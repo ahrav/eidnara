@@ -1,0 +1,24 @@
+
+== pi-capoff  user file: {"history_summarizer":{"model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"},"memory":{"pasted_text":{"enabled":false},"auto_capture":false},"context_researcher":{"disable":true}}  [NOT ENDED]
+03:41:14 S1 opened
+     footer: [setStatus] eidnara: 0 (0%)
+03:41:18 S1 hello (first request)
+     answered[----]: Noted.
+     model was sent: 17554b/1m block[----] toolAnswer[----] -> Noted.
+     tools given: eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce,todowrite
+     block: 
+     TOLD: [notify] This request went out without the project's memory: Eidnara's daemon is not up yet.
+     footer: [setStatus] eidnara: 4.4K (3%) · off
+03:41:26 S1 /eidnara-status
+     said[----]: Memory Project - /data/tsw/tmp/h229.nEBdg8/w/pi-capoff/repo - Memories: 0 **Memory:** Automatic capture is off: it takes nothing from what you say in this session now.
+03:41:27 S1 memory write: the agent stores a sentence on purpose (eidnara_memory create)
+     answered[----]: TOOL SAID: {"action":"create","outcome":"applied","commitSeq":3,"knownAsOf":3,"objectId":"mem_d64b0566cf554e543e1ceaac3094f3fe","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while m
+     model was sent: 17979b/5m block[----] toolAnswer[----] -> tool eidnara_memory {"action":"create","content":"The staging port is  || 18730b/7m block[----] toolAnswer[----] -> TOOL SAID: §4§ {"action":"create","outcome":"applied","commitSeq":3,"k
+     footer: [setStatus] eidnara: 4.8K (3%) · on
+03:41:28 S1 tool access: the agent searches (eidnara_search) for the stored sentence
+     answered[--P-]: TOOL SAID: Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan. Found 1 result for "staging port": [1] [memory] score=1.00 id=mem_d64b0566cf554e543e1ceaac3094f3fe category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) The 
+     model was sent: 19318b/9m block[----] toolAnswer[----] -> tool eidnara_search {"query":"staging port"} || 19923b/11m block[----] toolAnswer[--P-] -> TOOL SAID: §7§ Memory: the fused search route is unavailable (no_manif
+     footer: [setStatus] eidnara: 5.1K (3%) · on
+03:41:29 S1 automatic capture: a sentence typed in passing
+     answered[----]: Noted.
+     model was sent: 20520b/13m block[----] toolAnswer[--P-] -> Noted.

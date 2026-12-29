@@ -1,0 +1,257 @@
+{
+ "cell": "pi-negcolon",
+ "harness": "pi",
+ "variant": "ship",
+ "phases": "N",
+ "suffix": "",
+ "lane": "a",
+ "dataRoot": "/data/tsw/tmp/h229.nEBdg8/d/pi-negcolon",
+ "configHome": "/data/tsw/tmp/h229.nEBdg8/c/pi-negcolon",
+ "repo": "/data/tsw/tmp/h229.nEBdg8/w/pi-negcolon/repo",
+ "userFile": {
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "history_summarizer": {
+   "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  },
+  "memory": {
+   "pasted_text": {
+    "enabled": false
+   }
+  },
+  "context_researcher": {
+   "disable": true
+  }
+ },
+ "began": "2026-12-29T03:50:20.274Z",
+ "steps": [
+  {
+   "step": "N1 opened",
+   "at": "03:50:20",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ]
+  },
+  {
+   "step": "N1 hello",
+   "at": "03:50:24",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:50:23",
+     "bytes": 17556,
+     "messages": 1,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": [
+    "[setStatus] eidnara: 0 (0%) · off",
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet.",
+    "[setStatus] eidnara: 4.4K (3%) · off"
+   ]
+  },
+  {
+   "step": "N1 a rule behind a line that ends in a colon (the README: kept for search at most)",
+   "at": "03:50:29",
+   "typed": "One more thing:\n\nWe deploy from the nightly branch only.",
+   "answered": "Noted.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:50:28",
+     "bytes": 17875,
+     "messages": 5,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": [
+    "[setStatus] eidnara: 4.4K (3%) · on",
+    "[setStatus] eidnara: 4.5K (3%) · on"
+   ]
+  },
+  {
+   "step": "N1 wait: was it read for memory",
+   "at": "03:50:32",
+   "extractorAsked": 1,
+   "extractorNamedAMemory": true,
+   "waitedMs": 2502,
+   "extractorSaid": [
+    "03:50:28 memory_capture: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We deploy from the nightly branch only.\",\"quote\":\"We deploy from the nightly branch only.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ]
+  },
+  {
+   "step": "N1 /eidnara-memory-mark list",
+   "at": "03:50:36",
+   "typed": "/eidnara-memory-mark list",
+   "said": "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h229.nEBdg8/w/pi-negcolon/repo, page 1 of 1.\n\n- mem_25e3be14a60ccdcf39d860336d9e61ff\n  not in block: User stated: We deploy from the nightly branch only.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+   "saidHas": "----N",
+   "modelCalls": 0
+  },
+  {
+   "step": "N1 other model calls",
+   "at": "03:50:36",
+   "calls": [
+    "03:50:20 refused-host pi.dev: ",
+    "03:50:20 refused-host pi.dev: ",
+    "03:50:20 refused-host pi.dev: ",
+    "03:50:24 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+    "03:50:28 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We deploy from the nightly branch only.\",\"quote\":\"We deploy from the nightly branch only.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ]
+  },
+  {
+   "step": "N2 next session, first message: what it is given unasked",
+   "at": "03:50:37",
+   "typed": "Good morning.",
+   "answered": "Noted.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:50:36",
+     "bytes": 17725,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": [
+    "[setStatus] eidnara: 0 (0%) · on",
+    "[setStatus] eidnara: 4.4K (3%) · on"
+   ]
+  },
+  {
+   "step": "N2 search for the list item",
+   "at": "03:50:38",
+   "typed": "CALL eidnara_search {\"query\":\"deploy hotfix branch\"}",
+   "answered": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"deploy hotfix branch\":\n\n[1] [memory] score=0.67 id=mem_25e3be14a60ccdcf39d860336d9e61ff category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nUser stated: We deploy from the nightly branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"64aeb5ab\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the nightly branch only.\",\"ses",
+   "answerHas": "----HN",
+   "modelWasSent": [
+    {
+     "at": "03:50:37",
+     "bytes": 17880,
+     "messages": 5,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"deploy hotfix branch\"}",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    },
+    {
+     "at": "03:50:37",
+     "bytes": 18872,
+     "messages": 7,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"deploy hotfix branch\":\n\n[1] [memory] score=0.67 id=mem_25e3be14a60ccdcf39d860336d9e61ff category=PROJECT_RULES match=lexical trust=[labeled] (kept for search;  [cut at 300 of 611]",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": "§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 1 result for \"deploy hotfix branch\":\n[1] [memory] score=0.67 id=mem_25e3be14a60ccdcf39d860336d9e61ff category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nUser stated: We deploy from the nightly branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"64aeb5ab\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the nightly branch only.\",\"session\":\"01a2bfeb-a237-7527-be00-b5999a927968\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "toolHas": "----HN"
+    }
+   ],
+   "toldUnasked": [
+    "[setStatus] eidnara: 4.5K (3%) · on",
+    "[setStatus] eidnara: 4.9K (3%) · on"
+   ]
+  },
+  {
+   "step": "N2 search for the sentence behind the colon",
+   "at": "03:50:39",
+   "typed": "CALL eidnara_search {\"query\":\"deploy nightly branch\"}",
+   "answered": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"deploy nightly branch\":\n\n[1] [memory] score=1.00 id=mem_25e3be14a60ccdcf39d860336d9e61ff category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nUser stated: We deploy from the nightly branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"64aeb5ab\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the nightly branch only.\",\"se",
+   "answerHas": "----N",
+   "modelWasSent": [
+    {
+     "at": "03:50:38",
+     "bytes": 19663,
+     "messages": 9,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"deploy nightly branch\"}",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": "§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 1 result for \"deploy hotfix branch\":\n[1] [memory] score=0.67 id=mem_25e3be14a60ccdcf39d860336d9e61ff category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nUser stated: We deploy from the nightly branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"64aeb5ab\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the nightly branch only.\",\"session\":\"01a2bfeb-a237-7527-be00-b5999a927968\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "toolHas": "----HN"
+    },
+    {
+     "at": "03:50:38",
+     "bytes": 20657,
+     "messages": 11,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §7§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"deploy nightly branch\":\n\n[1] [memory] score=1.00 id=mem_25e3be14a60ccdcf39d860336d9e61ff category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; [cut at 300 of 611]",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": "§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 1 result for \"deploy hotfix branch\":\n[1] [memory] score=0.67 id=mem_25e3be14a60ccdcf39d860336d9e61ff category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nUser stated: We deploy from the nightly branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"64aeb5ab\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the nightly branch only.\",\"session\":\"01a2bfeb-a237-7527-be00-b5999a927968\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n§7§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 1 result for \"deploy nightly branch\":\n[1] [memory] score=1.00 id=mem_25e3be14a60ccdcf39d860336d9e61ff category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nUser stated: We deploy from the nightly branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"64aeb5ab\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the nightly branch only.\",\"session\":\"01a2bfeb-a237-7527-be00-b5999a927968\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "toolHas": "----HN"
+    }
+   ],
+   "toldUnasked": [
+    "[setStatus] eidnara: 5.3K (4%) · on"
+   ]
+  }
+ ],
+ "ended": "2026-12-29T03:50:39.479Z",
+ "userFileAtEnd": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n"
+}

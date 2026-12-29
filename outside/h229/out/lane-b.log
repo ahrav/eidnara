@@ -1,0 +1,20 @@
+03:37:28 lane b starts: opencode:ship:ABC
+CELL-DONE oc-ship 03:38:20
+03:38:20 lane b ended: opencode:ship:ABC (exit 0)
+03:38:20 lane b starts: opencode:compoff:ABC
+CELL-DONE oc-compoff 03:39:37
+03:39:37 lane b ended: opencode:compoff:ABC (exit 0)
+03:39:37 lane b starts: opencode:ship:CAB:-on:oc-compoff
+CELL-DONE oc-compoff-on 03:40:21
+03:40:21 lane b ended: opencode:ship:CAB:-on:oc-compoff (exit 0)
+03:40:21 lane b starts: opencode:sumdis:ABC
+CELL-DONE oc-sumdis 03:44:09
+03:44:09 lane b ended: opencode:sumdis:ABC (exit 0)
+03:44:09 lane b starts: opencode:ship:ABC:-on:oc-sumdis
+CELL-DONE oc-sumdis-on 03:47:24
+03:47:24 lane b ended: opencode:ship:ABC:-on:oc-sumdis (exit 0)
+03:47:24 lane b starts: opencode:ship:C::oc-badsum:BAD
+CELL-DONE oc-badsum 03:48:20
+03:48:20 lane b ended: opencode:ship:C::oc-badsum:BAD (exit 0)
+lane.sh: line 15: syntax error near unexpected token `('
+lane.sh: line 15: `  echo "$(date -u +%T) lane $lane ended: $spec (exit $?)"'

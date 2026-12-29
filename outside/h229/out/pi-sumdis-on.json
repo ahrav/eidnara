@@ -1,0 +1,853 @@
+{
+ "cell": "pi-sumdis-on",
+ "harness": "pi",
+ "variant": "ship",
+ "phases": "ABC",
+ "suffix": "-on",
+ "lane": "a",
+ "dataRoot": "/data/tsw/tmp/h229.nEBdg8/d/pi-sumdis",
+ "configHome": "/data/tsw/tmp/h229.nEBdg8/c/pi-sumdis",
+ "repo": "/data/tsw/tmp/h229.nEBdg8/w/pi-sumdis/repo",
+ "userFile": {
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "history_summarizer": {
+   "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  },
+  "memory": {
+   "pasted_text": {
+    "enabled": false
+   }
+  },
+  "context_researcher": {
+   "disable": true
+  }
+ },
+ "began": "2026-12-29T03:44:55.843Z",
+ "steps": [
+  {
+   "step": "S1 opened",
+   "at": "03:44:56",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ]
+  },
+  {
+   "step": "S1 hello (first request)",
+   "at": "03:44:57",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:44:56",
+     "bytes": 17716,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": [
+    "[setStatus] eidnara: 0 (0%) · on",
+    "[setStatus] eidnara: 4.4K (3%) · on"
+   ]
+  },
+  {
+   "step": "S1 /eidnara-status",
+   "at": "03:45:05",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 2 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h229.nEBdg8/w/pi-sumdis/repo\n- Memories: 3, 1 by search alone\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "saidHas": "----",
+   "modelCalls": 0
+  },
+  {
+   "step": "S1 memory write: the agent stores a sentence on purpose (eidnara_memory create)",
+   "at": "03:45:06",
+   "typed": "Please remember that the staging port is 4242.\nCALL eidnara_memory {\"action\":\"create\",\"content\":\"The staging port is 4242.\",\"category\":\"CONFIG_VALUES\"}",
+   "answered": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":168,\"knownAsOf\":168,\"objectId\":\"mem_83e4cf0c40f5144930b3318244f52a38\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_83e4cf0c40f5144930b3318244f52a38\"]}",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:45:05",
+     "bytes": 18462,
+     "messages": 5,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_memory {\"action\":\"create\",\"content\":\"The staging port is 4242.\",\"category\":\"CONFIG_VALUES\"}",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_5b2209a04796736e1958142742c5dff0: User stated: We deploy from the main branch only.\nmem_e3c2d0ecfb8d1a2f0beb6e13da8009d6: User stated: By the way, we deploy from the release branch only, so keep main out of the release notes.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "RM--",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    },
+    {
+     "at": "03:45:05",
+     "bytes": 19217,
+     "messages": 7,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §4§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":168,\"knownAsOf\":168,\"objectId\":\"mem_83e4cf0c40f5144930b3318244f52a38\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is [cut at 300 of 426]",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_5b2209a04796736e1958142742c5dff0: User stated: We deploy from the main branch only.\nmem_e3c2d0ecfb8d1a2f0beb6e13da8009d6: User stated: By the way, we deploy from the release branch only, so keep main out of the release notes.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "RM--",
+     "summaryInRequest": false,
+     "toolAnswer": "§4§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":168,\"knownAsOf\":168,\"objectId\":\"mem_83e4cf0c40f5144930b3318244f52a38\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_83e4cf0c40f5144930b3318244f52a38\"]}",
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": [
+    "[setStatus] eidnara: 4.6K (3%) · on",
+    "[setStatus] eidnara: 4.9K (3%) · on"
+   ]
+  },
+  {
+   "step": "S1 tool access: the agent searches (eidnara_search) for the stored sentence",
+   "at": "03:45:07",
+   "typed": "CALL eidnara_search {\"query\":\"staging port\"}",
+   "answered": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"staging port\":\n\n[1] [memory] score=1.00 id=mem_83e4cf0c40f5144930b3318244f52a38 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4242.\n\n[2] [memory] score=1.00 id=mem_9d9c6ee70ae5f590d5e6d7bfd151356d category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4343.",
+   "answerHas": "--PQ",
+   "modelWasSent": [
+    {
+     "at": "03:45:06",
+     "bytes": 19809,
+     "messages": 9,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"staging port\"}",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_5b2209a04796736e1958142742c5dff0: User stated: We deploy from the main branch only.\nmem_e3c2d0ecfb8d1a2f0beb6e13da8009d6: User stated: By the way, we deploy from the release branch only, so keep main out of the release notes.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "RM--",
+     "summaryInRequest": false,
+     "toolAnswer": "§4§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":168,\"knownAsOf\":168,\"objectId\":\"mem_83e4cf0c40f5144930b3318244f52a38\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_83e4cf0c40f5144930b3318244f52a38\"]}",
+     "toolHas": "----"
+    },
+    {
+     "at": "03:45:06",
+     "bytes": 20620,
+     "messages": 11,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §7§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"staging port\":\n\n[1] [memory] score=1.00 id=mem_83e4cf0c40f5144930b3318244f52a38 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line [cut at 300 of 560]",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_5b2209a04796736e1958142742c5dff0: User stated: We deploy from the main branch only.\nmem_e3c2d0ecfb8d1a2f0beb6e13da8009d6: User stated: By the way, we deploy from the release branch only, so keep main out of the release notes.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "RM--",
+     "summaryInRequest": false,
+     "toolAnswer": "§4§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":168,\"knownAsOf\":168,\"objectId\":\"mem_83e4cf0c40f5144930b3318244f52a38\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_83e4cf0c40f5144930b3318244f52a38\"]}\n§7§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 2 results for \"staging port\":\n[1] [memory] score=1.00 id=mem_83e4cf0c40f5144930b3318244f52a38 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4242.\n[2] [memory] score=1.00 id=mem_9d9c6ee70ae5f590d5e6d7bfd151356d category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4343.",
+     "toolHas": "--PQ"
+    }
+   ],
+   "toldUnasked": [
+    "[setStatus] eidnara: 5K (3%) · on",
+    "[setStatus] eidnara: 5.3K (4%) · on"
+   ]
+  },
+  {
+   "step": "S1 automatic capture: a sentence typed in passing",
+   "at": "03:45:07",
+   "typed": "Please add a short line about testing to the README. By the way, we deploy from the release branch only, so keep main out of the release notes.",
+   "answered": "Noted.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:45:07",
+     "bytes": 21423,
+     "messages": 13,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_5b2209a04796736e1958142742c5dff0: User stated: We deploy from the main branch only.\nmem_e3c2d0ecfb8d1a2f0beb6e13da8009d6: User stated: By the way, we deploy from the release branch only, so keep main out of the release notes.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "RM--",
+     "summaryInRequest": false,
+     "toolAnswer": "§4§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":168,\"knownAsOf\":168,\"objectId\":\"mem_83e4cf0c40f5144930b3318244f52a38\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_83e4cf0c40f5144930b3318244f52a38\"]}\n§7§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 2 results for \"staging port\":\n[1] [memory] score=1.00 id=mem_83e4cf0c40f5144930b3318244f52a38 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4242.\n[2] [memory] score=1.00 id=mem_9d9c6ee70ae5f590d5e6d7bfd151356d category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4343.",
+     "toolHas": "--PQ"
+    }
+   ],
+   "toldUnasked": [
+    "[setStatus] eidnara: 5.4K (4%) · on"
+   ]
+  },
+  {
+   "step": "S1 wait: was the sentence read for memory with nothing asked",
+   "at": "03:46:25",
+   "extractorAsked": 1,
+   "extractorNamedAMemory": false,
+   "waitedMs": 77770,
+   "extractorSaid": [
+    "03:45:07 memory_capture: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ]
+  },
+  {
+   "step": "S1 /eidnara-memory-mark list (after the sentence in passing)",
+   "at": "03:46:29",
+   "typed": "/eidnara-memory-mark list",
+   "said": "[notify] ## Eidnara Memory\n\n4 memories of /data/tsw/tmp/h229.nEBdg8/w/pi-sumdis/repo, page 1 of 2.\n\n- mem_5b2209a04796736e1958142742c5dff0\n  block: User stated: We deploy from the main branch only.\n- mem_e3c2d0ecfb8d1a2f0beb6e13da8009d6\n  block: User stated: By the way, we deploy from the release branch only, so keep main out of the r…\n- mem_83e4cf0c40f5144930b3318244f52a38\n  not in block (written with the memory tool; a search finds it): The staging port is 4242.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 2\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+   "saidHas": "RMP-",
+   "modelCalls": 0
+  },
+  {
+   "step": "S1 memory write: the agent corrects its sentence (eidnara_memory revise mem_83e4cf0c40f5144930b3318244f52a38)",
+   "at": "03:46:30",
+   "typed": "Correction: the staging port is 4343 now.\nCALL eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_83e4cf0c40f5144930b3318244f52a38\",\"content\":\"The staging port is 4343.\",\"category\":\"CONFIG_VALUES\"}",
+   "answered": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":176,\"knownAsOf\":176,\"objectId\":\"mem_c0727c99b50fcdf9d558e87abe524bbb\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_83e4cf0c40f5144930b3318244f52a38\",\"mem_c0727c99b50fcdf9d558e87abe524bbb\"]}",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:46:29",
+     "bytes": 21737,
+     "messages": 15,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_83e4cf0c40f5144930b3318244f52a38\",\"content\":\"The staging port is 4343.\",\"category\":\"CONFIG_VALUES\"}",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_5b2209a04796736e1958142742c5dff0: User stated: We deploy from the main branch only.\nmem_e3c2d0ecfb8d1a2f0beb6e13da8009d6: User stated: By the way, we deploy from the release branch only, so keep main out of the release notes.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "RM--",
+     "summaryInRequest": false,
+     "toolAnswer": "§4§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":168,\"knownAsOf\":168,\"objectId\":\"mem_83e4cf0c40f5144930b3318244f52a38\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_83e4cf0c40f5144930b3318244f52a38\"]}\n§7§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 2 results for \"staging port\":\n[1] [memory] score=1.00 id=mem_83e4cf0c40f5144930b3318244f52a38 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4242.\n[2] [memory] score=1.00 id=mem_9d9c6ee70ae5f590d5e6d7bfd151356d category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4343.",
+     "toolHas": "--PQ"
+    },
+    {
+     "at": "03:46:29",
+     "bytes": 22584,
+     "messages": 17,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §12§ {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":176,\"knownAsOf\":176,\"objectId\":\"mem_c0727c99b50fcdf9d558e87abe524bbb\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, i [cut at 300 of 466]",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_5b2209a04796736e1958142742c5dff0: User stated: We deploy from the main branch only.\nmem_e3c2d0ecfb8d1a2f0beb6e13da8009d6: User stated: By the way, we deploy from the release branch only, so keep main out of the release notes.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "RM--",
+     "summaryInRequest": false,
+     "toolAnswer": "§4§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":168,\"knownAsOf\":168,\"objectId\":\"mem_83e4cf0c40f5144930b3318244f52a38\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_83e4cf0c40f5144930b3318244f52a38\"]}\n§7§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 2 results for \"staging port\":\n[1] [memory] score=1.00 id=mem_83e4cf0c40f5144930b3318244f52a38 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4242.\n[2] [memory] score=1.00 id=mem_9d9c6ee70ae5f590d5e6d7bfd151356d category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4343.\n§12§ {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":176,\"knownAsOf\":176,\"objectId\":\"mem_c0727c99b50fcdf9d558e87abe524bbb\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_83e4cf0c40f5144930b3318244f52a38\",\"mem_c0727c99b50fcdf9d558e87abe524bbb\"]}",
+     "toolHas": "--PQ"
+    }
+   ],
+   "toldUnasked": [
+    "[setStatus] eidnara: 5.5K (4%) · on",
+    "[setStatus] eidnara: 5.8K (4%) · on"
+   ]
+  },
+  {
+   "step": "S1 the person corrects the captured sentence by stating the new rule",
+   "at": "03:46:31",
+   "typed": "We deploy from the main branch only.",
+   "answered": "Noted.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:46:30",
+     "bytes": 23207,
+     "messages": 19,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_5b2209a04796736e1958142742c5dff0: User stated: We deploy from the main branch only.\nmem_e3c2d0ecfb8d1a2f0beb6e13da8009d6: User stated: By the way, we deploy from the release branch only, so keep main out of the release notes.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "RM--",
+     "summaryInRequest": false,
+     "toolAnswer": "§4§ {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":168,\"knownAsOf\":168,\"objectId\":\"mem_83e4cf0c40f5144930b3318244f52a38\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_83e4cf0c40f5144930b3318244f52a38\"]}\n§7§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 2 results for \"staging port\":\n[1] [memory] score=1.00 id=mem_83e4cf0c40f5144930b3318244f52a38 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4242.\n[2] [memory] score=1.00 id=mem_9d9c6ee70ae5f590d5e6d7bfd151356d category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4343.\n§12§ {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":176,\"knownAsOf\":176,\"objectId\":\"mem_c0727c99b50fcdf9d558e87abe524bbb\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_83e4cf0c40f5144930b3318244f52a38\",\"mem_c0727c99b50fcdf9d558e87abe524bbb\"]}",
+     "toolHas": "--PQ"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 wait: was the correction read for memory",
+   "at": "03:47:49",
+   "extractorAsked": 1,
+   "extractorNamedAMemory": false,
+   "waitedMs": 77811,
+   "extractorSaid": [
+    "03:46:30 memory_capture: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ]
+  },
+  {
+   "step": "S1 /eidnara-memory-mark list (after the correction)",
+   "at": "03:47:53",
+   "typed": "/eidnara-memory-mark list",
+   "said": "[notify] ## Eidnara Memory\n\n4 memories of /data/tsw/tmp/h229.nEBdg8/w/pi-sumdis/repo, page 1 of 2.\n\n- mem_5b2209a04796736e1958142742c5dff0\n  block: User stated: We deploy from the main branch only.\n- mem_e3c2d0ecfb8d1a2f0beb6e13da8009d6\n  block: User stated: By the way, we deploy from the release branch only, so keep main out of the r…\n- mem_c0727c99b50fcdf9d558e87abe524bbb\n  not in block (written with the memory tool; a search finds it): The staging port is 4343.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 2\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+   "saidHas": "RM-Q",
+   "modelCalls": 0
+  },
+  {
+   "step": "S1 /eidnara-status (end)",
+   "at": "03:47:57",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 5,646 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 5.6k / 150k usable (3.8%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 43 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h229.nEBdg8/w/pi-sumdis/repo\n- Memories: 4, 2 by search alone\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "saidHas": "----",
+   "modelCalls": 0
+  },
+  {
+   "step": "S1 other model calls",
+   "at": "03:47:57",
+   "calls": [
+    "03:44:56 refused-host pi.dev: ",
+    "03:44:56 refused-host pi.dev: ",
+    "03:44:56 refused-host pi.dev: ",
+    "03:44:56 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]},{\"message_id\":\"source_6\",\"memories\":[]},{\"message_id\":\"source_7\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"By the way, we deploy from the release branch only, so keep main out of the release notes.\",\"quote\":\"By the way, we deploy from the release branch only, so ke [cut at 500 of 1598]",
+    "03:44:56 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:44:56 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:44:57 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:44:57 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:44:57 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:44:57 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:44:57 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:44:57 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:44:57 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:44:57 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:44:57 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:44:57 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:44:57 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:44:57 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:44:57 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:44:57 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:44:57 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:44:57 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:44:58 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:44:58 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:44:58 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:44:58 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:44:58 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:44:58 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:44:58 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]},{\"message_id\":\"source_6\",\"memories\":[]},{\"message_id\":\"source_7\",\"memories\":[]},{\"message_id\":\"source_8\",\"memories\":[]}]}",
+    "03:45:05 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+    "03:45:06 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+    "03:45:07 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+    "03:46:29 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+    "03:46:30 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ]
+  },
+  {
+   "step": "S1 closed; eidnara daemon status",
+   "at": "03:47:57",
+   "said": "Daemon status: running (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 26 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 166, ended with their session 0, offers refused by a full queue 0"
+  },
+  {
+   "step": "S2 opened",
+   "at": "03:47:57",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ]
+  },
+  {
+   "step": "S2 first message: what the next session is given unasked",
+   "at": "03:47:59",
+   "typed": "Good morning.",
+   "answered": "Noted.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:47:58",
+     "bytes": 18206,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_5b2209a04796736e1958142742c5dff0: User stated: We deploy from the main branch only.\nmem_e3c2d0ecfb8d1a2f0beb6e13da8009d6: User stated: By the way, we deploy from the release branch only, so keep main out of the release notes.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "RM--",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": [
+    "[setStatus] eidnara: 0 (0%) · on",
+    "[setStatus] eidnara: 4.6K (3%) · on"
+   ]
+  },
+  {
+   "step": "S2 tool access: search for the agent's sentence",
+   "at": "03:47:59",
+   "typed": "CALL eidnara_search {\"query\":\"staging port\"}",
+   "answered": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"staging port\":\n\n[1] [memory] score=1.00 id=mem_c0727c99b50fcdf9d558e87abe524bbb category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4343.\n\n[2] [memory] score=1.00 id=mem_9d9c6ee70ae5f590d5e6d7bfd151356d category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4343.",
+   "answerHas": "---Q",
+   "modelWasSent": [
+    {
+     "at": "03:47:59",
+     "bytes": 18353,
+     "messages": 5,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"staging port\"}",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_5b2209a04796736e1958142742c5dff0: User stated: We deploy from the main branch only.\nmem_e3c2d0ecfb8d1a2f0beb6e13da8009d6: User stated: By the way, we deploy from the release branch only, so keep main out of the release notes.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "RM--",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    },
+    {
+     "at": "03:47:59",
+     "bytes": 19164,
+     "messages": 7,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"staging port\":\n\n[1] [memory] score=1.00 id=mem_c0727c99b50fcdf9d558e87abe524bbb category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line [cut at 300 of 560]",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_5b2209a04796736e1958142742c5dff0: User stated: We deploy from the main branch only.\nmem_e3c2d0ecfb8d1a2f0beb6e13da8009d6: User stated: By the way, we deploy from the release branch only, so keep main out of the release notes.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "RM--",
+     "summaryInRequest": false,
+     "toolAnswer": "§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 2 results for \"staging port\":\n[1] [memory] score=1.00 id=mem_c0727c99b50fcdf9d558e87abe524bbb category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4343.\n[2] [memory] score=1.00 id=mem_9d9c6ee70ae5f590d5e6d7bfd151356d category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4343.",
+     "toolHas": "---Q"
+    }
+   ],
+   "toldUnasked": [
+    "[setStatus] eidnara: 4.9K (3%) · on"
+   ]
+  },
+  {
+   "step": "S2 tool access: search for the captured sentence",
+   "at": "03:48:00",
+   "typed": "CALL eidnara_search {\"query\":\"deploy branch\"}",
+   "answered": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"deploy branch\":\n\n[1] [memory] score=1.00 id=mem_5b2209a04796736e1958142742c5dff0 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the main branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3da1c6b2\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the main branch only.\",\"session\":\"01a2bfe3-06af-729a-ab4f-4f4589461573\",\"source\":\"memory_capture\",\"speaker\":\"user",
+   "answerHas": "-M--",
+   "modelWasSent": [
+    {
+     "at": "03:47:59",
+     "bytes": 19873,
+     "messages": 9,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"deploy branch\"}",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_5b2209a04796736e1958142742c5dff0: User stated: We deploy from the main branch only.\nmem_e3c2d0ecfb8d1a2f0beb6e13da8009d6: User stated: By the way, we deploy from the release branch only, so keep main out of the release notes.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "RM--",
+     "summaryInRequest": false,
+     "toolAnswer": "§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 2 results for \"staging port\":\n[1] [memory] score=1.00 id=mem_c0727c99b50fcdf9d558e87abe524bbb category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4343.\n[2] [memory] score=1.00 id=mem_9d9c6ee70ae5f590d5e6d7bfd151356d category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4343.",
+     "toolHas": "---Q"
+    },
+    {
+     "at": "03:48:00",
+     "bytes": 21376,
+     "messages": 11,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §7§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"deploy branch\":\n\n[1] [memory] score=1.00 id=mem_5b2209a04796736e1958142742c5dff0 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the main bra [cut at 300 of 611]",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_5b2209a04796736e1958142742c5dff0: User stated: We deploy from the main branch only.\nmem_e3c2d0ecfb8d1a2f0beb6e13da8009d6: User stated: By the way, we deploy from the release branch only, so keep main out of the release notes.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "RM--",
+     "summaryInRequest": false,
+     "toolAnswer": "§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 2 results for \"staging port\":\n[1] [memory] score=1.00 id=mem_c0727c99b50fcdf9d558e87abe524bbb category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4343.\n[2] [memory] score=1.00 id=mem_9d9c6ee70ae5f590d5e6d7bfd151356d category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4343.\n§7§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 2 results for \"deploy branch\":\n[1] [memory] score=1.00 id=mem_5b2209a04796736e1958142742c5dff0 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the main branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3da1c6b2\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the main branch only.\",\"session\":\"01a2bfe3-06af-729a-ab4f-4f4589461573\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n[2] [memory] score=1.00 id=mem_e3c2d0ecfb8d1a2f0beb6e13da8009d6 category=PROJECT_RULES match=lexical\nUser stated: By the way, we deploy from the release branch only, so keep main out of the release notes.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b92543d1\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"By the way, we deploy from the release branch only, so keep main out of the release notes.\",\"session\":\"01a2bfe3-06af-729a-ab4f-4f4589461573\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "toolHas": "RM-Q"
+    }
+   ],
+   "toldUnasked": [
+    "[setStatus] eidnara: 5K (3%) · on",
+    "[setStatus] eidnara: 5.5K (4%) · on"
+   ]
+  },
+  {
+   "step": "S2 a question in the person's words (the scripted agent searches with them)",
+   "at": "03:48:01",
+   "typed": "Which branch do we deploy from?",
+   "answered": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_5b2209a04796736e1958142742c5dff0 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the main branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3da1c6b2\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the main branch only.\",\"session\":\"01a2bfe3-06af-729a-ab4f-4f4589461573\",\"source\":\"memory_captu",
+   "answerHas": "-M--",
+   "modelWasSent": [
+    {
+     "at": "03:48:00",
+     "bytes": 22151,
+     "messages": 13,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"Which branch do we deploy from?\"}",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_5b2209a04796736e1958142742c5dff0: User stated: We deploy from the main branch only.\nmem_e3c2d0ecfb8d1a2f0beb6e13da8009d6: User stated: By the way, we deploy from the release branch only, so keep main out of the release notes.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "RM--",
+     "summaryInRequest": false,
+     "toolAnswer": "§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 2 results for \"staging port\":\n[1] [memory] score=1.00 id=mem_c0727c99b50fcdf9d558e87abe524bbb category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4343.\n[2] [memory] score=1.00 id=mem_9d9c6ee70ae5f590d5e6d7bfd151356d category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4343.\n§7§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 2 results for \"deploy branch\":\n[1] [memory] score=1.00 id=mem_5b2209a04796736e1958142742c5dff0 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the main branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3da1c6b2\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the main branch only.\",\"session\":\"01a2bfe3-06af-729a-ab4f-4f4589461573\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n[2] [memory] score=1.00 id=mem_e3c2d0ecfb8d1a2f0beb6e13da8009d6 category=PROJECT_RULES match=lexical\nUser stated: By the way, we deploy from the release branch only, so keep main out of the release notes.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b92543d1\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"By the way, we deploy from the release branch only, so keep main out of the release notes.\",\"session\":\"01a2bfe3-06af-729a-ab4f-4f4589461573\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "toolHas": "RM-Q"
+    },
+    {
+     "at": "03:48:00",
+     "bytes": 23691,
+     "messages": 15,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §10§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_5b2209a04796736e1958142742c5dff0 category=PROJECT_RULES match=lexical\nUser stated: We deplo [cut at 300 of 611]",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_5b2209a04796736e1958142742c5dff0: User stated: We deploy from the main branch only.\nmem_e3c2d0ecfb8d1a2f0beb6e13da8009d6: User stated: By the way, we deploy from the release branch only, so keep main out of the release notes.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "RM--",
+     "summaryInRequest": false,
+     "toolAnswer": "§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 2 results for \"staging port\":\n[1] [memory] score=1.00 id=mem_c0727c99b50fcdf9d558e87abe524bbb category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4343.\n[2] [memory] score=1.00 id=mem_9d9c6ee70ae5f590d5e6d7bfd151356d category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4343.\n§7§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 2 results for \"deploy branch\":\n[1] [memory] score=1.00 id=mem_5b2209a04796736e1958142742c5dff0 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the main branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3da1c6b2\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the main branch only.\",\"session\":\"01a2bfe3-06af-729a-ab4f-4f4589461573\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n[2] [memory] score=1.00 id=mem_e3c2d0ecfb8d1a2f0beb6e13da8009d6 category=PROJECT_RULES match=lexical\nUser stated: By the way, we deploy from the release branch only, so keep main out of the release notes.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b92543d1\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"By the way, we deploy from the release branch only, so keep main out of the release notes.\",\"session\":\"01a2bfe3-06af-729a-ab4f-4f4589461573\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n§10§ Memory: the fused search route is unavailable (no_manifest); results come from the l [cut at 1800 of 2893]",
+     "toolHas": "RM-Q"
+    }
+   ],
+   "toldUnasked": [
+    "[setStatus] eidnara: 5.6K (4%) · on",
+    "[setStatus] eidnara: 6.1K (4%) · on"
+   ]
+  },
+  {
+   "step": "S2 other model calls",
+   "at": "03:48:01",
+   "calls": [
+    "03:47:57 refused-host pi.dev: ",
+    "03:47:57 refused-host pi.dev: ",
+    "03:47:57 refused-host pi.dev: ",
+    "03:47:58 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+    "03:47:59 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+    "03:48:00 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+    "03:48:00 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ]
+  },
+  {
+   "step": "S3 opened",
+   "at": "03:48:02",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ]
+  },
+  {
+   "step": "S3 a rule at the start of the long session",
+   "at": "03:48:03",
+   "typed": "For this session: the ledger word is quartz.",
+   "answered": "Noted.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:48:02",
+     "bytes": 18237,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_5b2209a04796736e1958142742c5dff0: User stated: We deploy from the main branch only.\nmem_e3c2d0ecfb8d1a2f0beb6e13da8009d6: User stated: By the way, we deploy from the release branch only, so keep main out of the release notes.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "RM--",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": [
+    "[setStatus] eidnara: 0 (0%) · on",
+    "[setStatus] eidnara: 4.6K (3%) · on"
+   ]
+  },
+  {
+   "step": "S3 after the long part: a search for the first topic",
+   "at": "03:48:20",
+   "typed": "CALL eidnara_search {\"query\":\"topic1 module ledger quartz\"}",
+   "answered": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"topic1 module ledger quartz\" in the memories of /data/tsw/tmp/h229.nEBdg8/w/pi-sumdis/repo.\n\nA model wrote these summaries. A later message can have changed what they say, and then the later one holds.\n\n[messages 1-5] messages 1 to 5\nSUMMARY-H229 For this session: the ledger word is quartz.; Noted.; Tell me about the topic1 module. FILL 48 topic1; The topic1 module keeps its ledger of ordinary work in pl\n\n[messages 9-12] messages 9 to 12\nSUMMARY-H229 Tell me abou",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:48:19",
+     "bytes": 364289,
+     "messages": 16,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"topic1 module ledger quartz\"}",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_5b2209a04796736e1958142742c5dff0: User stated: We deploy from the main branch only.\nmem_e3c2d0ecfb8d1a2f0beb6e13da8009d6: User stated: By the way, we deploy from the release branch only, so keep main out of the release notes.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "RM--",
+     "summaryInRequest": true,
+     "toolAnswer": null,
+     "toolHas": "----"
+    },
+    {
+     "at": "03:48:19",
+     "bytes": 365524,
+     "messages": 18,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §20§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"topic1 module ledger quartz\" in the memories of /data/tsw/tmp/h229.nEBdg8/w/pi-sumdis/repo.\n\nA model wrote these summaries. A later message can have changed [cut at 300 of 611]",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_5b2209a04796736e1958142742c5dff0: User stated: We deploy from the main branch only.\nmem_e3c2d0ecfb8d1a2f0beb6e13da8009d6: User stated: By the way, we deploy from the release branch only, so keep main out of the release notes.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "blockHas": "RM--",
+     "summaryInRequest": true,
+     "toolAnswer": "§20§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nNo results found for \"topic1 module ledger quartz\" in the memories of /data/tsw/tmp/h229.nEBdg8/w/pi-sumdis/repo.\nA model wrote these summaries. A later message can have changed what they say, and then the later one holds.\n[messages 1-5] messages 1 to 5\nSUMMARY-H229 For this session: the ledger word is quartz.; Noted.; Tell me about the topic1 module. FILL 48 topic1; The topic1 module keeps its ledger of ordinary work in pl\n[messages 9-12] messages 9 to 12\nSUMMARY-H229 Tell me about the topic4 module. FILL 48 topic4; The topic4 module keeps its ledger of ordinary work in plain; Tell me about the topic5 module. FILL 48 topic5;\n[messages 6-8] messages 6 to 8\nSUMMARY-H229 The topic2 module keeps its ledger of ordinary work in plain; Tell me about the topic3 module. FILL 48 topic3; The topic3 module keeps its ledger of ordinary wo",
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": [
+    "[setStatus] eidnara: 91.1K (61%) · on",
+    "[setStatus] eidnara: 91.5K (61%) · on"
+   ]
+  },
+  {
+   "step": "S3 /eidnara-status (end)",
+   "at": "03:48:24",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 91,073 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 5\n- HistorySegments: 3\n- AWS credentials: environment ready\n- Context: 91.1k / 150k usable (60.7%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 43,856 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h229.nEBdg8/w/pi-sumdis/repo\n- Memories: 4, 2 by search alone\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "saidHas": "----",
+   "modelCalls": 0
+  },
+  {
+   "step": "S3 other model calls (not the conversation, not the summarizer)",
+   "at": "03:48:24",
+   "calls": [
+    "03:48:02 refused-host pi.dev: ",
+    "03:48:02 refused-host pi.dev: ",
+    "03:48:02 refused-host pi.dev: ",
+    "03:48:02 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+    "03:48:03 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:48:04 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:48:06 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:48:08 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:48:09 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:48:11 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:48:12 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:48:14 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:48:19 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ]
+  }
+ ],
+ "summarizerAnswersProse": false,
+ "fold": {
+  "foldedAtTurn": 6,
+  "turns": [
+   {
+    "turn": 1,
+    "at": "03:48:04",
+    "answerChars": 49275,
+    "answerHead": "The topic1 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "03:48:03",
+      "bytes": 18384,
+      "messages": 5,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:48:03 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 16.9K (11%) · on"
+   },
+   {
+    "turn": 2,
+    "at": "03:48:06",
+    "answerChars": 49275,
+    "answerHead": "The topic2 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "03:48:04",
+      "bytes": 67800,
+      "messages": 7,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:48:04 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 29.3K (20%) · on"
+   },
+   {
+    "turn": 3,
+    "at": "03:48:08",
+    "answerChars": 49275,
+    "answerHead": "The topic3 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "03:48:06",
+      "bytes": 117216,
+      "messages": 9,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:48:06 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 41.6K (28%) · on"
+   },
+   {
+    "turn": 4,
+    "at": "03:48:09",
+    "answerChars": 49275,
+    "answerHead": "The topic4 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "03:48:08",
+      "bytes": 166632,
+      "messages": 11,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:48:08 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 54K (36%) · on"
+   },
+   {
+    "turn": 5,
+    "at": "03:48:11",
+    "answerChars": 49275,
+    "answerHead": "The topic5 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "03:48:09",
+      "bytes": 216050,
+      "messages": 13,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [
+     "03:48:10 182046 bytes -> <output><history_segments><history_segment start=\"1\" end=\"5\" title=\"messages 1 to 5\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H229 For this session: t [cut at 160 of 845]"
+    ],
+    "otherCalls": [
+     "03:48:09 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 66.3K (44%) · on"
+   },
+   {
+    "turn": 6,
+    "at": "03:48:12",
+    "answerChars": 49275,
+    "answerHead": "The topic6 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "03:48:11",
+      "bytes": 216020,
+      "messages": 10,
+      "summaryInRequest": true
+     }
+    ],
+    "summarizerCalls": [
+     "03:48:11 182883 bytes -> <output><history_segments><history_segment start=\"6\" end=\"8\" title=\"messages 6 to 8\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H229 The topic2 module k [cut at 160 of 535]"
+    ],
+    "otherCalls": [
+     "03:48:11 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: -- (--) · on"
+   },
+   {
+    "turn": 7,
+    "at": "03:48:14",
+    "answerChars": 49275,
+    "answerHead": "The topic7 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "03:48:12",
+      "bytes": 265438,
+      "messages": 12,
+      "summaryInRequest": true
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:48:12 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 78.7K (52%) · on"
+   },
+   {
+    "turn": 8,
+    "at": "03:48:16",
+    "answerChars": 49275,
+    "answerHead": "The topic8 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "03:48:14",
+      "bytes": 314856,
+      "messages": 14,
+      "summaryInRequest": true
+     }
+    ],
+    "summarizerCalls": [
+     "03:48:15 182258 bytes -> <output><history_segments><history_segment start=\"9\" end=\"12\" title=\"messages 9 to 12\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H229 Tell me about the [cut at 160 of 539]"
+    ],
+    "otherCalls": [
+     "03:48:14 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 91K (61%) · on"
+   }
+  ]
+ },
+ "ended": "2026-12-29T03:48:24.074Z",
+ "userFileAtEnd": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n"
+}

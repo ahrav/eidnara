@@ -1,0 +1,29 @@
+03:37:28 lane c starts: pi:memoff:AB
+CELL-DONE pi-memoff 03:40:39
+03:40:39 lane c ended: pi:memoff:AB (exit 0)
+03:40:39 lane c starts: pi:ship:AB:-on:pi-memoff
+CELL-DONE pi-memoff-on 03:41:14
+03:41:14 lane c ended: pi:ship:AB:-on:pi-memoff (exit 0)
+03:41:14 lane c starts: pi:capoff:AB
+CELL-DONE pi-capoff 03:44:22
+03:44:22 lane c ended: pi:capoff:AB (exit 0)
+03:44:22 lane c starts: pi:ship:AB:-on:pi-capoff
+CELL-DONE pi-capoff-on 03:44:57
+03:44:57 lane c ended: pi:ship:AB:-on:pi-capoff (exit 0)
+03:44:57 lane c starts: pi:injoff:AB
+CELL-DONE pi-injoff 03:45:35
+03:45:35 lane c ended: pi:injoff:AB (exit 0)
+03:45:35 lane c starts: pi:ship:AB:-on:pi-injoff
+CELL-DONE pi-injoff-on 03:46:10
+03:46:10 lane c ended: pi:ship:AB:-on:pi-injoff (exit 0)
+03:46:10 lane c starts: pi:nosum:ABC
+CELL-DONE pi-nosum 03:50:10
+03:50:10 lane c ended: pi:nosum:ABC (exit 0)
+03:50:10 lane c starts: pi:alloff:AB
+CELL-DONE pi-alloff 03:53:15
+03:53:15 lane c ended: pi:alloff:AB (exit 0)
+03:53:15 lane c starts: pi:ship:AB:-on:pi-alloff
+CELL-DONE pi-alloff-on 03:53:53
+03:53:53 lane c ended: pi:ship:AB:-on:pi-alloff (exit 0)
+lane.sh: line 15: syntax error near unexpected token `('
+lane.sh: line 15: `  echo "$(date -u +%T) lane $lane ended: $spec (exit $?)"'

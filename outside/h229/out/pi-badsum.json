@@ -1,0 +1,705 @@
+{
+ "cell": "pi-badsum",
+ "harness": "pi",
+ "variant": "ship",
+ "phases": "C",
+ "suffix": "",
+ "lane": "a",
+ "dataRoot": "/data/tsw/tmp/h229.nEBdg8/d/pi-badsum",
+ "configHome": "/data/tsw/tmp/h229.nEBdg8/c/pi-badsum",
+ "repo": "/data/tsw/tmp/h229.nEBdg8/w/pi-badsum/repo",
+ "userFile": {
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "history_summarizer": {
+   "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  },
+  "memory": {
+   "pasted_text": {
+    "enabled": false
+   }
+  },
+  "context_researcher": {
+   "disable": true
+  }
+ },
+ "began": "2026-12-29T03:48:24.132Z",
+ "steps": [
+  {
+   "step": "S3 opened",
+   "at": "03:48:24",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ]
+  },
+  {
+   "step": "S3 a rule at the start of the long session",
+   "at": "03:48:28",
+   "typed": "For this session: the ledger word is quartz.",
+   "answered": "Noted.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:48:27",
+     "bytes": 17592,
+     "messages": 1,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": [
+    "[setStatus] eidnara: 0 (0%) · off",
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet.",
+    "[setStatus] eidnara: 4.4K (3%) · off"
+   ]
+  },
+  {
+   "step": "S3 after the long part: a search for the first topic",
+   "at": "03:49:15",
+   "typed": "CALL eidnara_search {\"query\":\"topic1 module ledger quartz\"}",
+   "answered": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"topic1 module ledger quartz\" in the memories of /data/tsw/tmp/h229.nEBdg8/w/pi-badsum/repo.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:49:14",
+     "bytes": 708182,
+     "messages": 27,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"topic1 module ledger quartz\"}",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    },
+    {
+     "at": "03:49:14",
+     "bytes": 708677,
+     "messages": 29,
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §57§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"topic1 module ledger quartz\" in the memories of /data/tsw/tmp/h229.nEBdg8/w/pi-badsum/repo.",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": "§57§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nNo results found for \"topic1 module ledger quartz\" in the memories of /data/tsw/tmp/h229.nEBdg8/w/pi-badsum/repo.",
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": [
+    "[setStatus] eidnara: 177.1K (118%) · on",
+    "[setStatus] eidnara: 177.2K (118%) · on"
+   ]
+  },
+  {
+   "step": "S3 /eidnara-status (end)",
+   "at": "03:49:19",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 177,046 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- ⚠ HistorySummarizer: The last try to summarize this session failed. `amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0` gave no summary that Eidnara could use: its answer did not pass the check, or the provider ended it, as a content filter does. Eidnara tries again by itself. Or choose another model with `eidnara setup`.\n- Context: 177k / 150k usable (118.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 27 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h229.nEBdg8/w/pi-badsum/repo\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "saidHas": "----",
+   "modelCalls": 0
+  },
+  {
+   "step": "S3 other model calls (not the conversation, not the summarizer)",
+   "at": "03:49:19",
+   "calls": [
+    "03:48:24 refused-host pi.dev: ",
+    "03:48:24 refused-host pi.dev: ",
+    "03:48:24 refused-host pi.dev: ",
+    "03:48:27 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+    "03:48:28 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:48:30 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:48:31 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:48:33 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:48:35 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:48:36 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:48:38 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:48:39 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:48:41 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:48:43 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:48:44 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:48:46 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:48:48 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:48:49 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:48:51 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:48:53 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+    "03:48:53 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+    "03:48:54 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+    "03:48:54 refused-too-long [aws-sdk-js/3.1126.0 ua/2.1 os/]: ",
+    "03:48:55 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+    "03:48:56 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:48:58 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:48:59 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:49:01 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:49:03 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:49:04 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}"
+   ]
+  }
+ ],
+ "summarizerAnswersProse": true,
+ "fold": {
+  "foldedAtTurn": -1,
+  "turns": [
+   {
+    "turn": 1,
+    "at": "03:48:30",
+    "answerChars": 49275,
+    "answerHead": "The topic1 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "03:48:28",
+      "bytes": 17901,
+      "messages": 5,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:48:28 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 16.8K (11%) · on"
+   },
+   {
+    "turn": 2,
+    "at": "03:48:31",
+    "answerChars": 49275,
+    "answerHead": "The topic2 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "03:48:30",
+      "bytes": 67317,
+      "messages": 7,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:48:30 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 29.1K (19%) · on"
+   },
+   {
+    "turn": 3,
+    "at": "03:48:33",
+    "answerChars": 49275,
+    "answerHead": "The topic3 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "03:48:31",
+      "bytes": 116733,
+      "messages": 9,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:48:31 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 41.5K (28%) · on"
+   },
+   {
+    "turn": 4,
+    "at": "03:48:35",
+    "answerChars": 49275,
+    "answerHead": "The topic4 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "03:48:33",
+      "bytes": 166149,
+      "messages": 11,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:48:33 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 53.9K (36%) · on"
+   },
+   {
+    "turn": 5,
+    "at": "03:48:36",
+    "answerChars": 49275,
+    "answerHead": "The topic5 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "03:48:35",
+      "bytes": 215567,
+      "messages": 13,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [
+     "03:48:35 178257 bytes -> I am sorry, I cannot summarize this."
+    ],
+    "otherCalls": [
+     "03:48:35 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 66.2K (44%) · on"
+   },
+   {
+    "turn": 6,
+    "at": "03:48:38",
+    "answerChars": 49275,
+    "answerHead": "The topic6 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "03:48:36",
+      "bytes": 264985,
+      "messages": 15,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:48:36 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 78.6K (52%) · on"
+   },
+   {
+    "turn": 7,
+    "at": "03:48:39",
+    "answerChars": 49275,
+    "answerHead": "The topic7 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "03:48:38",
+      "bytes": 314403,
+      "messages": 17,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:48:38 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 90.9K (61%) · on"
+   },
+   {
+    "turn": 8,
+    "at": "03:48:41",
+    "answerChars": 49275,
+    "answerHead": "The topic8 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "03:48:39",
+      "bytes": 363821,
+      "messages": 19,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:48:39 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 103.3K (69%) · on"
+   },
+   {
+    "turn": 9,
+    "at": "03:48:43",
+    "answerChars": 49275,
+    "answerHead": "The topic9 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "03:48:41",
+      "bytes": 413239,
+      "messages": 21,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:48:41 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 115.6K (77%) · on"
+   },
+   {
+    "turn": 10,
+    "at": "03:48:44",
+    "answerChars": 49183,
+    "answerHead": "The topic10 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "03:48:43",
+      "bytes": 462659,
+      "messages": 23,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:48:43 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 128K (85%) · on"
+   },
+   {
+    "turn": 11,
+    "at": "03:48:46",
+    "answerChars": 49183,
+    "answerHead": "The topic11 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "03:48:44",
+      "bytes": 511987,
+      "messages": 25,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:48:44 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 140.3K (94%) · on"
+   },
+   {
+    "turn": 12,
+    "at": "03:48:48",
+    "answerChars": 49183,
+    "answerHead": "The topic12 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "03:48:46",
+      "bytes": 561315,
+      "messages": 27,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:48:46 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 152.6K (102%) · on"
+   },
+   {
+    "turn": 13,
+    "at": "03:48:49",
+    "answerChars": 49183,
+    "answerHead": "The topic13 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "03:48:48",
+      "bytes": 610643,
+      "messages": 29,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:48:48 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 165K (110%) · on"
+   },
+   {
+    "turn": 14,
+    "at": "03:48:51",
+    "answerChars": 49183,
+    "answerHead": "The topic14 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "03:48:49",
+      "bytes": 659971,
+      "messages": 31,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:48:49 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 177.3K (118%) · on"
+   },
+   {
+    "turn": 15,
+    "at": "03:48:53",
+    "answerChars": 49183,
+    "answerHead": "The topic15 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "03:48:51",
+      "bytes": 709299,
+      "messages": 33,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:48:51 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 189.6K (126%) · on"
+   },
+   {
+    "turn": 16,
+    "at": "03:48:54",
+    "answerChars": 49183,
+    "answerHead": "The topic16 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "03:48:53",
+      "bytes": 758626,
+      "messages": 35,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:48:53 memory_capture",
+     "03:48:53 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 202K (135%) · on"
+   },
+   {
+    "turn": 17,
+    "at": "03:48:56",
+    "answerChars": 0,
+    "answerHead": "",
+    "requests": [
+     {
+      "at": "03:48:54",
+      "bytes": 692084,
+      "messages": 1,
+      "summaryInRequest": false
+     },
+     {
+      "at": "03:48:54",
+      "bytes": 1358,
+      "messages": 1,
+      "summaryInRequest": false
+     },
+     {
+      "at": "03:48:54",
+      "bytes": 214889,
+      "messages": 7,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:48:54 memory_capture",
+     "03:48:54 refused-too-long",
+     "03:48:55 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 66K (44%) · on"
+   },
+   {
+    "turn": 18,
+    "at": "03:48:58",
+    "answerChars": 49183,
+    "answerHead": "The topic18 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "03:48:56",
+      "bytes": 264217,
+      "messages": 9,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:48:56 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 78.4K (52%) · on"
+   },
+   {
+    "turn": 19,
+    "at": "03:48:59",
+    "answerChars": 49183,
+    "answerHead": "The topic19 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "03:48:58",
+      "bytes": 313545,
+      "messages": 11,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:48:58 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 90.7K (60%) · on"
+   },
+   {
+    "turn": 20,
+    "at": "03:49:01",
+    "answerChars": 49183,
+    "answerHead": "The topic20 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "03:48:59",
+      "bytes": 362873,
+      "messages": 13,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:48:59 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 103K (69%) · on"
+   },
+   {
+    "turn": 21,
+    "at": "03:49:02",
+    "answerChars": 49183,
+    "answerHead": "The topic21 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "03:49:01",
+      "bytes": 412201,
+      "messages": 15,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:49:01 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 115.3K (77%) · on"
+   },
+   {
+    "turn": 22,
+    "at": "03:49:04",
+    "answerChars": 49183,
+    "answerHead": "The topic22 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "03:49:03",
+      "bytes": 461529,
+      "messages": 17,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:49:03 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 127.7K (85%) · on"
+   },
+   {
+    "turn": 23,
+    "at": "03:49:06",
+    "answerChars": 49183,
+    "answerHead": "The topic23 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "03:49:04",
+      "bytes": 510857,
+      "messages": 19,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:49:04 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 140K (93%) · on"
+   },
+   {
+    "turn": 24,
+    "at": "03:49:07",
+    "answerChars": 49183,
+    "answerHead": "The topic24 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "03:49:06",
+      "bytes": 560185,
+      "messages": 21,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:49:06 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 152.3K (102%) · on"
+   },
+   {
+    "turn": 25,
+    "at": "03:49:09",
+    "answerChars": 49183,
+    "answerHead": "The topic25 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "03:49:07",
+      "bytes": 609513,
+      "messages": 23,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:49:08 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 164.7K (110%) · on"
+   },
+   {
+    "turn": 26,
+    "at": "03:49:11",
+    "answerChars": 49183,
+    "answerHead": "The topic26 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "03:49:09",
+      "bytes": 658841,
+      "messages": 25,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:49:09 memory_capture"
+    ],
+    "toldUnasked": [],
+    "status": "[setStatus] eidnara: 177K (118%) · on"
+   }
+  ]
+ },
+ "ended": "2026-12-29T03:49:19.200Z",
+ "userFileAtEnd": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n"
+}

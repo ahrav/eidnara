@@ -1,0 +1,35 @@
+{
+ "cell": "oc-stale",
+ "steps": [
+  {
+   "step": "hello",
+   "at": "04:16:38",
+   "answered": "Noted."
+  },
+  {
+   "step": "list",
+   "at": "04:16:40",
+   "said": "Eidnara Memory\n\n2 memories of /data/tsw/tmp/h229.nEBdg8/w/oc-ship/repo, page 1 of 1.\n\n- mem_164edc83566d3b7de7d729675e18c968\n  block: User stated: We deploy from the main branch only.\n- mem_8684e34a9cdccb7cccacbfc8bf63be00\n  not in block (written with the memory tool; a search finds it): The staging port is 4343.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "mark_stale mem_164edc83566d3b7de7d729675e18c968",
+   "at": "04:16:40",
+   "said": "Eidnara Memory: Confirmation Needed\n\nNothing was written. To apply it, run:\n/eidnara-memory-mark mark_stale mem_164edc83566d3b7de7d729675e18c968 --yes\nOr, from a shell in this project's directory:\nopencode run --command eidnara-memory-mark -- mark_stale mem_164edc83566d3b7de7d729675e18c968 --yes\n\nThe memory, as the list shows it:\n- mem_164edc83566d3b7de7d729675e18c968\n  block: User stated: We deploy from the main branch only.\n\nmark_stale on mem_164edc83566d3b7de7d729675e18c968 changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled"
+  },
+  {
+   "step": "mark_stale mem_164edc83566d3b7de7d729675e18c968 --yes",
+   "at": "04:16:40",
+   "said": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_164edc83566d3b7de7d729675e18c968\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #80."
+  },
+  {
+   "step": "list behind the mark",
+   "at": "04:16:40",
+   "said": "Eidnara Memory\n\n2 memories of /data/tsw/tmp/h229.nEBdg8/w/oc-ship/repo, page 1 of 1.\n\n- mem_164edc83566d3b7de7d729675e18c968\n  stale, not in block: User stated: We deploy from the main branch only.\n- mem_8684e34a9cdccb7cccacbfc8bf63be00\n  not in block (written with the memory tool; a search finds it): The staging port is 4343.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\n\"stale\": you marked it so. To have it back, state the rule again.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "the agent searches: deploy branch",
+   "at": "04:16:40",
+   "answered": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"deploy branch\":\n\n[1] [memory] score=1.00 id=mem_164edc83566d3b7de7d729675e18c968 category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nUser stated: We deploy from the main branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2bfe02721001W2Y7emlf4ZTK2Z\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the main branch on"
+  }
+ ]
+}

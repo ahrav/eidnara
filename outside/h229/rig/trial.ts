@@ -1,0 +1,21 @@
+// A first Pi session by hand: which tools the agent is given, and what the first request holds.
+import { mkdirSync } from "node:fs";
+import { eidnara, type Lane, now, peerRecords, personEnv, PiSession, run, S, setCell } from "./lib";
+const lane: Lane = { name: "a", port: 18229 };
+const cell = "trial";
+const root = `${S}/w/${cell}`;
+mkdirSync(`${root}/repo`, { recursive: true });
+const env = personEnv(lane, `${S}/d/${cell}`);
+mkdirSync(env.XDG_DATA_HOME as string, { recursive: true, mode: 0o700 });
+run("bash", ["-c", "git init -q -b main . && echo '# shop' > README.md && git add -A && git -c user.name=h229 -c user.email=h229@example.invalid commit -qm first"], env, `${root}/repo`);
+setCell(lane, `${cell}-s1`);
+console.log(now(), "open Pi");
+const pi = await PiSession.open(`${root}/repo`, env, `${root}/pi-s1.jsonl`);
+console.log(now(), "opened; told:", pi.told);
+console.log(now(), "answer:", await pi.prompt("Hello."));
+console.log(now(), "told:", pi.told);
+console.log(now(), "status:", await pi.command("/eidnara-status"));
+await pi.quit();
+console.log(now(), "quit; stderr tail:", pi.stderr.slice(-1500));
+console.log(eidnara(["daemon", "status"], env, `${root}/repo`).out);
+for (const r of peerRecords(lane, `${cell}-s1`)) console.log(r.at, r.caller, r.agent?.slice(0, 40), JSON.stringify(r.reply).slice(0, 200));

@@ -1,0 +1,26 @@
+03:37:28 lane d starts: opencode:memoff:AB
+CELL-DONE oc-memoff 03:40:28
+03:40:28 lane d ended: opencode:memoff:AB (exit 0)
+03:40:28 lane d starts: opencode:ship:AB:-on:oc-memoff
+CELL-DONE oc-memoff-on 03:40:51
+03:40:51 lane d ended: opencode:ship:AB:-on:oc-memoff (exit 0)
+03:40:51 lane d starts: opencode:capoff:AB
+CELL-DONE oc-capoff 03:43:51
+03:43:51 lane d ended: opencode:capoff:AB (exit 0)
+03:43:51 lane d starts: opencode:ship:AB:-on:oc-capoff
+CELL-DONE oc-capoff-on 03:44:13
+03:44:13 lane d ended: opencode:ship:AB:-on:oc-capoff (exit 0)
+03:44:13 lane d starts: opencode:injoff:AB
+CELL-DONE oc-injoff 03:44:42
+03:44:42 lane d ended: opencode:injoff:AB (exit 0)
+03:44:42 lane d starts: opencode:ship:AB:-on:oc-injoff
+CELL-DONE oc-injoff-on 03:45:05
+03:45:05 lane d ended: opencode:ship:AB:-on:oc-injoff (exit 0)
+03:45:05 lane d starts: opencode:alloff:AB
+CELL-DONE oc-alloff 03:48:00
+03:48:00 lane d ended: opencode:alloff:AB (exit 0)
+03:48:00 lane d starts: opencode:ship:AB:-on:oc-alloff
+CELL-DONE oc-alloff-on 03:48:26
+03:48:26 lane d ended: opencode:ship:AB:-on:oc-alloff (exit 0)
+lane.sh: line 15: syntax error near unexpected token `('
+lane.sh: line 15: `  echo "$(date -u +%T) lane $lane ended: $spec (exit $?)"'

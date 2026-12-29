@@ -1,0 +1,7 @@
+03:50:00 lane a starts: pi:ship:N::pi-neglist
+CELL-DONE pi-neglist 03:50:20
+03:50:20 lane a ended: pi:ship:N::pi-neglist (exit 0)
+03:50:20 lane a starts: pi:ship:N::pi-negcolon
+CELL-DONE pi-negcolon 03:50:39
+03:50:39 lane a ended: pi:ship:N::pi-negcolon (exit 0)
+LANE-DONE 03:50:39

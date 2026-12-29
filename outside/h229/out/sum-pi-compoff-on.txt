@@ -1,0 +1,90 @@
+
+== pi-compoff-on  user file: {"history_summarizer":{"model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"},"memory":{"pasted_text":{"enabled":false}},"context_researcher":{"disable":true}}
+03:39:58 S3 opened
+     footer: [setStatus] eidnara: 0 (0%)
+03:40:00 S3 a rule at the start of the long session
+     answered[----]: Noted.
+     model was sent: 18095b/3m block[-M--] toolAnswer[----] -> Noted.
+     footer: [setStatus] eidnara: 4.5K (3%) · on
+03:40:16 S3 after the long part: a search for the first topic
+     answered[----]: TOOL SAID: Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan. No results found for "topic1 module ledger quartz" in the memories of /data/tsw/tmp/h229.nEBdg8/w/pi-compoff/repo. A model wrote these summaries. A later message can have changed what they say, and then the later o
+     model was sent: 364147b/16m block[-M--] toolAnswer[----] SUMMARY -> tool eidnara_search {"query":"topic1 module ledger quartz"} || 365383b/18m block[-M--] toolAnswer[----] SUMMARY -> TOOL SAID: §20§ Memory: the fused search route is unavailable (no_mani
+     footer: [setStatus] eidnara: 91.5K (61%) · on
+03:40:20 S3 /eidnara-status (end)
+     said[----]: Memory Project - /data/tsw/tmp/h229.nEBdg8/w/pi-compoff/repo - Memories: 2, 1 by search alone **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+03:40:20 S3 other model calls (not the conversation, not the summarizer)
+     other calls: 13: 03:39:58 refused-host pi.dev:  | 03:39:59 refused-host pi.dev:  | 03:39:59 refused-host pi.dev:  | 03:39:59 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {"version":1,"decisions":[{"message_id":"source_1","
+03:40:21 S1 opened
+     footer: [setStatus] eidnara: 0 (0%)
+03:40:22 S1 hello (first request)
+     answered[----]: Noted.
+     model was sent: 18057b/3m block[-M--] toolAnswer[----] -> Noted.
+     tools given: eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce,todowrite
+     block: <project-memory> <PROJECT_RULES> mem_c074d0d72da60398ec0d9a27efde1be7: User stated: We deploy from the main branch only. </PROJECT_RULES> The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. </project-memory>
+     footer: [setStatus] eidnara: 4.5K (3%) · on
+03:40:30 S1 /eidnara-status
+     said[----]: Memory Project - /data/tsw/tmp/h229.nEBdg8/w/pi-compoff/repo - Memories: 2, 1 by search alone **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+03:40:31 S1 memory write: the agent stores a sentence on purpose (eidnara_memory create)
+     answered[----]: TOOL SAID: {"action":"create","outcome":"applied","commitSeq":212,"knownAsOf":212,"objectId":"mem_c1a58df501151e2dde05b9a8e46f1e71","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given whi
+     model was sent: 18320b/5m block[-M--] toolAnswer[----] -> tool eidnara_memory {"action":"create","content":"The staging port is  || 19075b/7m block[-M--] toolAnswer[----] -> TOOL SAID: §4§ {"action":"create","outcome":"applied","commitSeq":212,
+     footer: [setStatus] eidnara: 4.9K (3%) · on
+03:40:32 S1 tool access: the agent searches (eidnara_search) for the stored sentence
+     answered[--PQ]: TOOL SAID: Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan. Found 2 results for "staging port": [1] [memory] score=1.00 id=mem_c1a58df501151e2dde05b9a8e46f1e71 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) The
+     model was sent: 19667b/9m block[-M--] toolAnswer[----] -> tool eidnara_search {"query":"staging port"} || 20478b/11m block[-M--] toolAnswer[--PQ] -> TOOL SAID: §7§ Memory: the fused search route is unavailable (no_manif
+     footer: [setStatus] eidnara: 5.3K (4%) · on
+03:40:33 S1 automatic capture: a sentence typed in passing
+     answered[----]: Noted.
+     model was sent: 21281b/13m block[-M--] toolAnswer[--PQ] -> Noted.
+03:40:35 S1 wait: was the sentence read for memory with nothing asked
+     extractor asked 1 time(s), named a memory: true, waited 2503 ms
+03:40:39 S1 /eidnara-memory-mark list (after the sentence in passing)
+     said[R-PQ]: Eidnara Memory 3 memories of /data/tsw/tmp/h229.nEBdg8/w/pi-compoff/repo, page 1 of 1. - mem_7f61a55e672c6d315ec1775b8a25731f block: User stated: By the way, we deploy from the release branch only, so keep main out of the r… - mem_c1a58df501151e2dde05b9a8e46f1e71 not in block (written with the memory tool; a search finds it): The staging port is 4242. - mem_91f6f5a8ae2de5365c0a09d04a2413e7 not in block (written with 
+03:40:40 S1 memory write: the agent corrects its sentence (eidnara_memory revise mem_c1a58df501151e2dde05b9a8e46f1e71)
+     answered[----]: TOOL SAID: {"action":"revise","outcome":"applied","commitSeq":221,"knownAsOf":221,"objectId":"mem_e5055c09149d5617c48eaa0fb8f83130","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given whi
+     model was sent: 21255b/15m block[----] toolAnswer[--PQ] -> tool eidnara_memory {"action":"revise","objectId":"mem_c1a58df501151e2 || 22102b/17m block[----] toolAnswer[--PQ] -> TOOL SAID: §12§ {"action":"revise","outcome":"applied","commitSeq":221
+     footer: [setStatus] eidnara: 5.6K (4%) · on
+03:40:41 S1 the person corrects the captured sentence by stating the new rule
+     answered[----]: Noted.
+     model was sent: 22725b/19m block[----] toolAnswer[--PQ] -> Noted.
+     footer: [setStatus] eidnara: 5.7K (4%) · on
+03:40:43 S1 wait: was the correction read for memory
+     extractor asked 1 time(s), named a memory: true, waited 2503 ms
+03:40:47 S1 /eidnara-memory-mark list (after the correction)
+     said[-M-Q]: Eidnara Memory 3 memories of /data/tsw/tmp/h229.nEBdg8/w/pi-compoff/repo, page 1 of 1. - mem_70687ef687586803d6ba9f6aec00583a block: User stated: We deploy from the main branch only. - mem_e5055c09149d5617c48eaa0fb8f83130 not in block (written with the memory tool; a search finds it): The staging port is 4343. - mem_91f6f5a8ae2de5365c0a09d04a2413e7 not in block (written with the memory tool; a search finds it): The s
+03:40:51 S1 /eidnara-status (end)
+     said[----]: Memory Project - /data/tsw/tmp/h229.nEBdg8/w/pi-compoff/repo - Memories: 3, 2 by search alone **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+03:40:51 S1 other model calls
+     other calls: 9: 03:40:21 refused-host pi.dev:  | 03:40:21 refused-host pi.dev:  | 03:40:21 refused-host pi.dev:  | 03:40:21 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {"version":1,"decisions":[{"message_id":"source_1","
+03:40:51 S1 closed; eidnara daemon status
+     said[]: Daemon status: running (healthy) AWS credentials: environment ready Capture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 19 s ago Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 206, ended with their session 0, offers refused by a full queue 0
+03:40:52 S2 opened
+     footer: [setStatus] eidnara: 0 (0%)
+03:40:53 S2 first message: what the next session is given unasked
+     answered[----]: Noted.
+     model was sent: 18064b/3m block[-M--] toolAnswer[----] -> Noted.
+     tools given: eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce,todowrite
+     block: <project-memory> <PROJECT_RULES> mem_70687ef687586803d6ba9f6aec00583a: User stated: We deploy from the main branch only. </PROJECT_RULES> The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. </project-memory>
+     footer: [setStatus] eidnara: 4.5K (3%) · on
+03:40:54 S2 tool access: search for the agent's sentence
+     answered[---Q]: TOOL SAID: Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan. Found 2 results for "staging port": [1] [memory] score=1.00 id=mem_e5055c09149d5617c48eaa0fb8f83130 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) The
+     model was sent: 18211b/5m block[-M--] toolAnswer[----] -> tool eidnara_search {"query":"staging port"} || 19022b/7m block[-M--] toolAnswer[---Q] -> TOOL SAID: §4§ Memory: the fused search route is unavailable (no_manif
+     footer: [setStatus] eidnara: 4.9K (3%) · on
+03:40:55 S2 tool access: search for the captured sentence
+     answered[-M--]: TOOL SAID: Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan. Found 1 result for "deploy branch": [1] [memory] score=1.00 id=mem_70687ef687586803d6ba9f6aec00583a category=PROJECT_RULES match=lexical User stated: We deploy from the main branch only. {"anchor":"anchored","citat
+     model was sent: 19731b/9m block[-M--] toolAnswer[---Q] -> tool eidnara_search {"query":"deploy branch"} || 20629b/11m block[-M--] toolAnswer[-M-Q] -> TOOL SAID: §7§ Memory: the fused search route is unavailable (no_manif
+     footer: [setStatus] eidnara: 5.3K (4%) · on
+03:40:56 S2 a question in the person's words (the scripted agent searches with them)
+     answered[-M--]: TOOL SAID: Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan. Found 1 result for "Which branch do we deploy from?": [1] [memory] score=0.67 id=mem_70687ef687586803d6ba9f6aec00583a category=PROJECT_RULES match=lexical User stated: We deploy from the main branch only. {"anchor"
+     model was sent: 21405b/13m block[-M--] toolAnswer[-M-Q] -> tool eidnara_search {"query":"Which branch do we deploy from?"} || 22340b/15m block[-M--] toolAnswer[-M-Q] -> TOOL SAID: §10§ Memory: the fused search route is unavailable (no_mani
+     footer: [setStatus] eidnara: 5.7K (4%) · on
+03:40:56 S2 other model calls
+     other calls: 7: 03:40:52 refused-host pi.dev:  | 03:40:52 refused-host pi.dev:  | 03:40:52 refused-host pi.dev:  | 03:40:52 memory_capture [aws-sdk-js/3.1126.0 ua/2.1 os/]: {"version":1,"decisions":[{"message_id":"source_1","
+   FOLD: summary first in a request at turn 6
+     turn 1 03:40:01 answer 49275c The topic1 module keeps its ledger of ordinary work in plain | requests 18242b/5m | summarizer 0 | other 03:40:00 memory_capture | [setStatus] eidnara: 16.9K (11%) · on 
+     turn 2 03:40:03 answer 49275c The topic2 module keeps its ledger of ordinary work in plain | requests 67658b/7m | summarizer 0 | other 03:40:01 memory_capture | [setStatus] eidnara: 29.2K (19%) · on 
+     turn 3 03:40:04 answer 49275c The topic3 module keeps its ledger of ordinary work in plain | requests 117074b/9m | summarizer 0 | other 03:40:03 memory_capture | [setStatus] eidnara: 41.6K (28%) · on 
+     turn 4 03:40:06 answer 49275c The topic4 module keeps its ledger of ordinary work in plain | requests 166490b/11m | summarizer 0 | other 03:40:04 memory_capture | [setStatus] eidnara: 53.9K (36%) · on 
+     turn 5 03:40:08 answer 49275c The topic5 module keeps its ledger of ordinary work in plain | requests 215908b/13m | summarizer 1 (03:40:07 177982 bytes -> <output><history_segments><history_segment start="1" end="5" titl) | other 03:40:06 memory_capture | [setStatus] eidnara: 66.3K (44%) · on 
+     turn 6 03:40:09 answer 49275c The topic6 module keeps its ledger of ordinary work in plain | requests 215878b/10m/S | summarizer 1 (03:40:08 180936 bytes -> <output><history_segments><history_segment start="6" end="8" titl) | other 03:40:08 memory_capture | [setStatus] eidnara: -- (--) · on 
+     turn 7 03:40:11 answer 49275c The topic7 module keeps its ledger of ordinary work in plain | requests 265296b/12m/S | summarizer 0 | other 03:40:09 memory_capture | [setStatus] eidnara: 78.6K (52%) · on 
+     turn 8 03:40:12 answer 49275c The topic8 module keeps its ledger of ordinary work in plain | requests 314714b/14m/S | summarizer 1 (03:40:11 181257 bytes -> <output><history_segments><history_segment start="9" end="12" tit) | other 03:40:11 memory_capture | [setStatus] eidnara: 91K (61%) · on 

@@ -1,0 +1,7 @@
+03:50:00 lane b starts: opencode:ship:N::oc-neglist
+CELL-DONE oc-neglist 03:50:22
+03:50:22 lane b ended: opencode:ship:N::oc-neglist (exit 0)
+03:50:22 lane b starts: opencode:ship:N::oc-negcolon
+CELL-DONE oc-negcolon 03:50:44
+03:50:44 lane b ended: opencode:ship:N::oc-negcolon (exit 0)
+LANE-DONE 03:50:44

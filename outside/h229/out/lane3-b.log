@@ -1,0 +1,10 @@
+03:53:38 lane b starts: opencode:ship:C::oc-hint
+CELL-DONE oc-hint 03:54:07
+03:54:07 lane b ended: opencode:ship:C::oc-hint (exit 0)
+03:54:07 lane b starts: opencode:asoff:C
+CELL-DONE oc-asoff 03:54:35
+03:54:35 lane b ended: opencode:asoff:C (exit 0)
+03:54:35 lane b starts: opencode:projmem:AB
+CELL-DONE oc-projmem 03:57:35
+03:57:35 lane b ended: opencode:projmem:AB (exit 0)
+LANE-DONE 03:57:35

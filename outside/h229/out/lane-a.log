@@ -1,0 +1,20 @@
+03:37:28 lane a starts: pi:ship:ABC
+CELL-DONE pi-ship 03:38:28
+03:38:28 lane a ended: pi:ship:ABC (exit 0)
+03:38:28 lane a starts: pi:compoff:ABC
+CELL-DONE pi-compoff 03:39:58
+03:39:58 lane a ended: pi:compoff:ABC (exit 0)
+03:39:58 lane a starts: pi:ship:CAB:-on:pi-compoff
+CELL-DONE pi-compoff-on 03:40:56
+03:40:56 lane a ended: pi:ship:CAB:-on:pi-compoff (exit 0)
+03:40:56 lane a starts: pi:sumdis:ABC
+CELL-DONE pi-sumdis 03:44:55
+03:44:55 lane a ended: pi:sumdis:ABC (exit 0)
+03:44:55 lane a starts: pi:ship:ABC:-on:pi-sumdis
+CELL-DONE pi-sumdis-on 03:48:24
+03:48:24 lane a ended: pi:ship:ABC:-on:pi-sumdis (exit 0)
+03:48:24 lane a starts: pi:ship:C::pi-badsum:BAD
+CELL-DONE pi-badsum 03:49:19
+03:49:19 lane a ended: pi:ship:C::pi-badsum:BAD (exit 0)
+lane.sh: line 15: syntax error near unexpected token `('
+lane.sh: line 15: `  echo "$(date -u +%T) lane $lane ended: $spec (exit $?)"'

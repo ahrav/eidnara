@@ -1,0 +1,31 @@
+
+== oc-sumdis  user file: {"history_summarizer":{"model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","disable":true},"memory":{"pasted_text":{"enabled":false}},"context_researcher":{"disable":true}}  [NOT ENDED]
+03:40:26 S1 opened
+03:40:31 S1 hello (first request)
+     answered[----]: Noted.
+     model was sent: 46807b/1m block[----] toolAnswer[----] -> Noted.
+     tools given: eidnara_memory,eidnara_note,eidnara_search,todowrite
+     block: 
+03:40:35 S1 /eidnara-status
+     said[----]: Memory Project - /data/tsw/tmp/h229.nEBdg8/w/oc-sumdis/repo **Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 2 messages wait to be read for memory, the oldest since Dec 29, 2026, 3:40 AM. A long one counts as several. history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well.
+03:40:36 S1 memory write: the agent stores a sentence on purpose (eidnara_memory create)
+     answered[----]: TOOL SAID: {"action":"create","outcome":"applied","commitSeq":3,"knownAsOf":3,"objectId":"mem_83b112096987889b8c7068494e985228","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while m
+     model was sent: 47062b/3m block[----] toolAnswer[----] -> tool eidnara_memory {"action":"create","content":"The staging port is  || 47790b/5m block[----] toolAnswer[----] -> TOOL SAID: {"action":"create","outcome":"applied","commitSeq":3,"known
+     TOLD: [toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run: eidnara doctor
+03:40:36 S1 tool access: the agent searches (eidnara_search) for the stored sentence
+     answered[--P-]: TOOL SAID: Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan. Found 1 result for "staging port": [1] [memory] score=1.00 id=mem_83b112096987889b8c7068494e985228 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) The 
+     model was sent: 48369b/7m block[----] toolAnswer[----] -> tool eidnara_search {"query":"staging port"} || 48951b/9m block[----] toolAnswer[--P-] -> TOOL SAID: Memory: the fused search route is unavailable (no_manifest)
+03:40:37 S1 automatic capture: a sentence typed in passing
+     answered[----]: Noted.
+     model was sent: 49539b/11m block[----] toolAnswer[--P-] -> Noted.
+03:41:55 S1 wait: was the sentence read for memory with nothing asked
+     extractor asked 0 time(s), named a memory: false, waited 77742 ms
+03:41:55 S1 /eidnara-memory-mark list (after the sentence in passing)
+     said[--P-]: Eidnara Memory 1 memory of /data/tsw/tmp/h229.nEBdg8/w/oc-sumdis/repo, page 1 of 1. - mem_83b112096987889b8c7068494e985228 not in block (written with the memory tool; a search finds it): The staging port is 4242. "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on. A memory written with the memory tool is kept for search. To have the rule in the block, state i
+03:41:56 S1 memory write: the agent corrects its sentence (eidnara_memory revise mem_83b112096987889b8c7068494e985228)
+     answered[----]: TOOL SAID: {"action":"revise","outcome":"applied","commitSeq":5,"knownAsOf":5,"objectId":"mem_ac4a04fde5f96049ec70372b071a59ba","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while m
+     model was sent: 49843b/13m block[----] toolAnswer[--P-] -> tool eidnara_memory {"action":"revise","objectId":"mem_83b112096987889 || 50662b/15m block[----] toolAnswer[--P-] -> TOOL SAID: {"action":"revise","outcome":"applied","commitSeq":5,"known
+     TOLD: [toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run: eidnara doctor
+03:41:57 S1 the person corrects the captured sentence by stating the new rule
+     answered[----]: Noted.
+     model was sent: 51270b/17m block[----] toolAnswer[--P-] -> Noted.

@@ -1,0 +1,1086 @@
+{
+ "cell": "oc-nosum",
+ "harness": "opencode",
+ "variant": "asis",
+ "phases": "ABC",
+ "suffix": "",
+ "lane": "c",
+ "dataRoot": "/data/tsw/tmp/h229.nEBdg8/d/oc-nosum",
+ "configHome": "/data/tsw/tmp/h229.nEBdg8/c/oc-nosum",
+ "repo": "/data/tsw/tmp/h229.nEBdg8/w/oc-nosum/repo",
+ "userFile": {
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "context_researcher": {
+   "disable": true
+  }
+ },
+ "projectFile": null,
+ "began": "2026-12-29T03:57:22.697Z",
+ "steps": [
+  {
+   "step": "S1 opened",
+   "at": "03:58:09",
+   "toldAtOpen": []
+  },
+  {
+   "step": "S1 hello (first request)",
+   "at": "03:58:13",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:58:13",
+     "bytes": 46805,
+     "messages": 1,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "lastTyped": "<session-history></session-history>\n(no new content since last materialization)\n\nHello.\n",
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 /eidnara-status",
+   "at": "03:58:17",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n**Compaction:** disabled at plugin startup (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart) — the Fold Authority section shows the authority the daemon applies.\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 0 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 1 received, 0 rejected\n- Daemon: fold authority native; user config encoded:/data/tsw/tmp/h229.nEBdg8/c/oc-nosum/eidnara/eidnara.jsonc; session ses_d400d379 (last active 5s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive\n\n### Fold Authority\n- On disk: ` OpenCode's native compaction folds (no summarizer model is configured) `\n- Plugin startup: OpenCode's native compaction folds (no summarizer model is configured)\n- Daemon applied (session.status): OpenCode's native compaction folds\n- User config: daemon /data/tsw/tmp/h229.nEBdg8/c/oc-nosum/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h229.nEBdg8/c/oc-nosum/eidnara/eidnara.jsonc\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD first_render ×1\n\n### Memory Project\n- /data/tsw/tmp/h229.nEBdg8/w/oc-nosum/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 2 messages wait to be read for memory, the oldest since Dec 29, 2026, 3:58 AM. A long one counts as several. Memory extraction waits for a summarizer model. Messages that wait can expire after seven days; memories already saved are unaffected. Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session.",
+   "saidHas": "----",
+   "modelCalls": 0
+  },
+  {
+   "step": "S1 memory write: the agent stores a sentence on purpose (eidnara_memory create)",
+   "at": "03:58:18",
+   "typed": "Please remember that the staging port is 4242.\nCALL eidnara_memory {\"action\":\"create\",\"content\":\"The staging port is 4242.\",\"category\":\"CONFIG_VALUES\"}",
+   "answered": "TOOL SAID: {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":3,\"knownAsOf\":3,\"objectId\":\"mem_f90b9ef6c8e3655fb06dce1162e458a4\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_f90b9ef6c8e3655fb06dce1162e458a4\"]}",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:58:17",
+     "bytes": 47060,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_memory {\"action\":\"create\",\"content\":\"The staging port is 4242.\",\"category\":\"CONFIG_VALUES\"}",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "lastTyped": "Please remember that the staging port is 4242.\nCALL eidnara_memory {\"action\":\"create\",\"content\":\"The staging port is 4242.\",\"category\":\"CONFIG_VALUES\"}\n",
+     "toolAnswer": null,
+     "toolHas": "----"
+    },
+    {
+     "at": "03:58:17",
+     "bytes": 47788,
+     "messages": 5,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":3,\"knownAsOf\":3,\"objectId\":\"mem_f90b9ef6c8e3655fb06dce1162e458a4\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what la [cut at 300 of 418]",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "lastTyped": "\n",
+     "toolAnswer": "{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":3,\"knownAsOf\":3,\"objectId\":\"mem_f90b9ef6c8e3655fb06dce1162e458a4\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_f90b9ef6c8e3655fb06dce1162e458a4\"]}",
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": [
+    "[toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ]
+  },
+  {
+   "step": "S1 tool access: the agent searches (eidnara_search) for the stored sentence",
+   "at": "03:58:19",
+   "typed": "CALL eidnara_search {\"query\":\"staging port\"}",
+   "answered": "TOOL SAID: Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"staging port\":\n\n[1] [memory] score=1.00 id=mem_f90b9ef6c8e3655fb06dce1162e458a4 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4242.",
+   "answerHas": "--P-",
+   "modelWasSent": [
+    {
+     "at": "03:58:18",
+     "bytes": 48367,
+     "messages": 7,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"staging port\"}",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "lastTyped": "CALL eidnara_search {\"query\":\"staging port\"}\n",
+     "toolAnswer": "{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":3,\"knownAsOf\":3,\"objectId\":\"mem_f90b9ef6c8e3655fb06dce1162e458a4\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_f90b9ef6c8e3655fb06dce1162e458a4\"]}",
+     "toolHas": "----"
+    },
+    {
+     "at": "03:58:18",
+     "bytes": 48949,
+     "messages": 9,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"staging port\":\n\n[1] [memory] score=1.00 id=mem_f90b9ef6c8e3655fb06dce1162e458a4 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of i [cut at 300 of 353]",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "lastTyped": "\n",
+     "toolAnswer": "{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":3,\"knownAsOf\":3,\"objectId\":\"mem_f90b9ef6c8e3655fb06dce1162e458a4\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_f90b9ef6c8e3655fb06dce1162e458a4\"]}\nMemory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 1 result for \"staging port\":\n[1] [memory] score=1.00 id=mem_f90b9ef6c8e3655fb06dce1162e458a4 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4242.",
+     "toolHas": "--P-"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 automatic capture: a sentence typed in passing",
+   "at": "03:58:20",
+   "typed": "Please add a short line about testing to the README. By the way, we deploy from the release branch only, so keep main out of the release notes.",
+   "answered": "Noted.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:58:19",
+     "bytes": 49537,
+     "messages": 11,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "lastTyped": "Please add a short line about testing to the README. By the way, we deploy from the release branch only, so keep main out of the release notes.\n",
+     "toolAnswer": "{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":3,\"knownAsOf\":3,\"objectId\":\"mem_f90b9ef6c8e3655fb06dce1162e458a4\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_f90b9ef6c8e3655fb06dce1162e458a4\"]}\nMemory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 1 result for \"staging port\":\n[1] [memory] score=1.00 id=mem_f90b9ef6c8e3655fb06dce1162e458a4 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4242.",
+     "toolHas": "--P-"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 wait: was the sentence read for memory with nothing asked",
+   "at": "03:59:38",
+   "extractorAsked": 0,
+   "extractorNamedAMemory": false,
+   "waitedMs": 77732,
+   "extractorSaid": []
+  },
+  {
+   "step": "S1 /eidnara-memory-mark list (after the sentence in passing)",
+   "at": "03:59:38",
+   "typed": "/eidnara-memory-mark list",
+   "said": "Eidnara Memory\n\n1 memory of /data/tsw/tmp/h229.nEBdg8/w/oc-nosum/repo, page 1 of 1.\n\n- mem_f90b9ef6c8e3655fb06dce1162e458a4\n  not in block (written with the memory tool; a search finds it): The staging port is 4242.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+   "saidHas": "--P-",
+   "modelCalls": 0
+  },
+  {
+   "step": "S1 memory write: the agent corrects its sentence (eidnara_memory revise mem_f90b9ef6c8e3655fb06dce1162e458a4)",
+   "at": "03:59:38",
+   "typed": "Correction: the staging port is 4343 now.\nCALL eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_f90b9ef6c8e3655fb06dce1162e458a4\",\"content\":\"The staging port is 4343.\",\"category\":\"CONFIG_VALUES\"}",
+   "answered": "TOOL SAID: {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":5,\"knownAsOf\":5,\"objectId\":\"mem_568da865d3642452a65935838c0b7fad\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_568da865d3642452a65935838c0b7fad\",\"mem_f90b9ef6c8e3655fb06dce1162e458a4\"]}",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:59:38",
+     "bytes": 49841,
+     "messages": 13,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_f90b9ef6c8e3655fb06dce1162e458a4\",\"content\":\"The staging port is 4343.\",\"category\":\"CONFIG_VALUES\"}",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "lastTyped": "Correction: the staging port is 4343 now.\nCALL eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_f90b9ef6c8e3655fb06dce1162e458a4\",\"content\":\"The staging port is 4343.\",\"category\":\"CONFIG_VALUES\"}\n",
+     "toolAnswer": "{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":3,\"knownAsOf\":3,\"objectId\":\"mem_f90b9ef6c8e3655fb06dce1162e458a4\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_f90b9ef6c8e3655fb06dce1162e458a4\"]}\nMemory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 1 result for \"staging port\":\n[1] [memory] score=1.00 id=mem_f90b9ef6c8e3655fb06dce1162e458a4 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4242.",
+     "toolHas": "--P-"
+    },
+    {
+     "at": "03:59:38",
+     "bytes": 50660,
+     "messages": 15,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":5,\"knownAsOf\":5,\"objectId\":\"mem_568da865d3642452a65935838c0b7fad\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what la [cut at 300 of 457]",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "lastTyped": "\n",
+     "toolAnswer": "{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":3,\"knownAsOf\":3,\"objectId\":\"mem_f90b9ef6c8e3655fb06dce1162e458a4\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_f90b9ef6c8e3655fb06dce1162e458a4\"]}\nMemory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 1 result for \"staging port\":\n[1] [memory] score=1.00 id=mem_f90b9ef6c8e3655fb06dce1162e458a4 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4242.\n{\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":5,\"knownAsOf\":5,\"objectId\":\"mem_568da865d3642452a65935838c0b7fad\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_568da865d3642452a65935838c0b7fad\",\"mem_f90b9ef6c8e3655fb06dce1162e458a4\"]}",
+     "toolHas": "--P-"
+    }
+   ],
+   "toldUnasked": [
+    "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ]
+  },
+  {
+   "step": "S1 the person corrects the captured sentence by stating the new rule",
+   "at": "03:59:39",
+   "typed": "We deploy from the main branch only.",
+   "answered": "Noted.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:59:38",
+     "bytes": 51268,
+     "messages": 17,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "lastTyped": "We deploy from the main branch only.\n",
+     "toolAnswer": "{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":3,\"knownAsOf\":3,\"objectId\":\"mem_f90b9ef6c8e3655fb06dce1162e458a4\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_f90b9ef6c8e3655fb06dce1162e458a4\"]}\nMemory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 1 result for \"staging port\":\n[1] [memory] score=1.00 id=mem_f90b9ef6c8e3655fb06dce1162e458a4 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4242.\n{\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":5,\"knownAsOf\":5,\"objectId\":\"mem_568da865d3642452a65935838c0b7fad\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_568da865d3642452a65935838c0b7fad\",\"mem_f90b9ef6c8e3655fb06dce1162e458a4\"]}",
+     "toolHas": "--P-"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 wait: was the correction read for memory",
+   "at": "04:00:57",
+   "extractorAsked": 0,
+   "extractorNamedAMemory": false,
+   "waitedMs": 77804,
+   "extractorSaid": []
+  },
+  {
+   "step": "S1 /eidnara-memory-mark list (after the correction)",
+   "at": "04:00:57",
+   "typed": "/eidnara-memory-mark list",
+   "said": "Eidnara Memory\n\n1 memory of /data/tsw/tmp/h229.nEBdg8/w/oc-nosum/repo, page 1 of 1.\n\n- mem_568da865d3642452a65935838c0b7fad\n  not in block (written with the memory tool; a search finds it): The staging port is 4343.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+   "saidHas": "---Q",
+   "modelCalls": 0
+  },
+  {
+   "step": "S1 /eidnara-status (end)",
+   "at": "04:00:57",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n**Compaction:** disabled at plugin startup (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart) — the Fold Authority section shows the authority the daemon applies.\n\n### Module Cache\n- Usage: 12,665 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 0 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 9 received, 0 rejected\n- Daemon: fold authority native; user config encoded:/data/tsw/tmp/h229.nEBdg8/c/oc-nosum/eidnara/eidnara.jsonc; session ses_d400d379 (last active 1m ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive\n\n### Fold Authority\n- On disk: ` OpenCode's native compaction folds (no summarizer model is configured) `\n- Plugin startup: OpenCode's native compaction folds (no summarizer model is configured)\n- Daemon applied (session.status): OpenCode's native compaction folds\n- User config: daemon /data/tsw/tmp/h229.nEBdg8/c/oc-nosum/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h229.nEBdg8/c/oc-nosum/eidnara/eidnara.jsonc\n- Context: 12.7k / 150k usable (8.4%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×7\n\n### Memory Project\n- /data/tsw/tmp/h229.nEBdg8/w/oc-nosum/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 12 messages wait to be read for memory, the oldest since Dec 29, 2026, 3:58 AM. A long one counts as several. Memory extraction waits for a summarizer model. Messages that wait can expire after seven days; memories already saved are unaffected. Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session.",
+   "saidHas": "----",
+   "modelCalls": 0
+  },
+  {
+   "step": "S1 other model calls",
+   "at": "04:00:57",
+   "calls": [
+    "03:58:09 title [opencode/1.19.6 ai-sdk/provide]: Deploy branch"
+   ]
+  },
+  {
+   "step": "S1 closed; eidnara daemon status",
+   "at": "04:00:58",
+   "said": "Daemon status: running (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 12, leased 0, retrying 0, paused 0, prepared 0; oldest 2 min; sampled 15 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0"
+  },
+  {
+   "step": "S2 opened",
+   "at": "04:00:59",
+   "toldAtOpen": []
+  },
+  {
+   "step": "S2 first message: what the next session is given unasked",
+   "at": "04:01:01",
+   "typed": "Good morning.",
+   "answered": "Noted.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "04:01:00",
+     "bytes": 46812,
+     "messages": 1,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "lastTyped": "<session-history></session-history>\n(no new content since last materialization)\n\nGood morning.\n",
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 tool access: search for the agent's sentence",
+   "at": "04:01:01",
+   "typed": "CALL eidnara_search {\"query\":\"staging port\"}",
+   "answered": "TOOL SAID: Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"staging port\":\n\n[1] [memory] score=1.00 id=mem_568da865d3642452a65935838c0b7fad category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4343.",
+   "answerHas": "---Q",
+   "modelWasSent": [
+    {
+     "at": "04:01:01",
+     "bytes": 46951,
+     "messages": 3,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"staging port\"}",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "lastTyped": "CALL eidnara_search {\"query\":\"staging port\"}\n",
+     "toolAnswer": null,
+     "toolHas": "----"
+    },
+    {
+     "at": "04:01:01",
+     "bytes": 47533,
+     "messages": 5,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"staging port\":\n\n[1] [memory] score=1.00 id=mem_568da865d3642452a65935838c0b7fad category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of i [cut at 300 of 353]",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "lastTyped": "\n",
+     "toolAnswer": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 1 result for \"staging port\":\n[1] [memory] score=1.00 id=mem_568da865d3642452a65935838c0b7fad category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4343.",
+     "toolHas": "---Q"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 tool access: search for the captured sentence",
+   "at": "04:01:02",
+   "typed": "CALL eidnara_search {\"query\":\"deploy branch\"}",
+   "answered": "TOOL SAID: Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"deploy branch\" in the memories of /data/tsw/tmp/h229.nEBdg8/w/oc-nosum/repo.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "04:01:01",
+     "bytes": 48027,
+     "messages": 7,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"deploy branch\"}",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "lastTyped": "CALL eidnara_search {\"query\":\"deploy branch\"}\n",
+     "toolAnswer": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 1 result for \"staging port\":\n[1] [memory] score=1.00 id=mem_568da865d3642452a65935838c0b7fad category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4343.",
+     "toolHas": "---Q"
+    },
+    {
+     "at": "04:01:02",
+     "bytes": 48469,
+     "messages": 9,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"deploy branch\" in the memories of /data/tsw/tmp/h229.nEBdg8/w/oc-nosum/repo.",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "lastTyped": "\n",
+     "toolAnswer": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 1 result for \"staging port\":\n[1] [memory] score=1.00 id=mem_568da865d3642452a65935838c0b7fad category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4343.\nMemory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nNo results found for \"deploy branch\" in the memories of /data/tsw/tmp/h229.nEBdg8/w/oc-nosum/repo.",
+     "toolHas": "---Q"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 a question in the person's words (the scripted agent searches with them)",
+   "at": "04:01:03",
+   "typed": "Which branch do we deploy from?",
+   "answered": "TOOL SAID: Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"Which branch do we deploy from?\" in the memories of /data/tsw/tmp/h229.nEBdg8/w/oc-nosum/repo.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "04:01:02",
+     "bytes": 48804,
+     "messages": 11,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"Which branch do we deploy from?\"}",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "lastTyped": "Which branch do we deploy from?\n",
+     "toolAnswer": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 1 result for \"staging port\":\n[1] [memory] score=1.00 id=mem_568da865d3642452a65935838c0b7fad category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4343.\nMemory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nNo results found for \"deploy branch\" in the memories of /data/tsw/tmp/h229.nEBdg8/w/oc-nosum/repo.",
+     "toolHas": "---Q"
+    },
+    {
+     "at": "04:01:02",
+     "bytes": 49282,
+     "messages": 13,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"Which branch do we deploy from?\" in the memories of /data/tsw/tmp/h229.nEBdg8/w/oc-nosum/repo.",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "lastTyped": "\n",
+     "toolAnswer": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nFound 1 result for \"staging port\":\n[1] [memory] score=1.00 id=mem_568da865d3642452a65935838c0b7fad category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe staging port is 4343.\nMemory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nNo results found for \"deploy branch\" in the memories of /data/tsw/tmp/h229.nEBdg8/w/oc-nosum/repo.\nMemory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nNo results found for \"Which branch do we deploy from?\" in the memories of /data/tsw/tmp/h229.nEBdg8/w/oc-nosum/repo.",
+     "toolHas": "---Q"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 other model calls",
+   "at": "04:01:03",
+   "calls": [
+    "04:00:59 title [opencode/1.19.6 ai-sdk/provide]: Deploy branch"
+   ]
+  },
+  {
+   "step": "S3 opened",
+   "at": "04:01:05",
+   "toldAtOpen": []
+  },
+  {
+   "step": "S3 a rule at the start of the long session",
+   "at": "04:01:06",
+   "typed": "For this session: the ledger word is quartz.",
+   "answered": "Noted.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "04:01:06",
+     "bytes": 46843,
+     "messages": 1,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "lastTyped": "<session-history></session-history>\n(no new content since last materialization)\n\nFor this session: the ledger word is quartz.\n",
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S3 a message that shares words with the folded history (is a search hint put beside it)",
+   "at": "04:01:52",
+   "typed": "Remind me of the ledger word for this session and of the topic1 module.",
+   "answered": "Noted.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "04:01:51",
+     "bytes": 244301,
+     "messages": 11,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "lastTyped": "",
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S3 after the long part: a search for the first topic",
+   "at": "04:01:53",
+   "typed": "CALL eidnara_search {\"query\":\"topic1 module ledger quartz\"}",
+   "answered": "TOOL SAID: Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"topic1 module ledger quartz\" in the memories of /data/tsw/tmp/h229.nEBdg8/w/oc-nosum/repo.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "04:01:52",
+     "bytes": 244455,
+     "messages": 13,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"topic1 module ledger quartz\"}",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "lastTyped": "",
+     "toolAnswer": null,
+     "toolHas": "----"
+    },
+    {
+     "at": "04:01:52",
+     "bytes": 244925,
+     "messages": 15,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"topic1 module ledger quartz\" in the memories of /data/tsw/tmp/h229.nEBdg8/w/oc-nosum/repo.",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "lastTyped": "",
+     "toolAnswer": "Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nNo results found for \"topic1 module ledger quartz\" in the memories of /data/tsw/tmp/h229.nEBdg8/w/oc-nosum/repo.",
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S3 /eidnara-status (end)",
+   "at": "04:01:53",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n**Compaction:** disabled at plugin startup (no summarizer model is configured; run `eidnara setup`, answer `Choose a summarizer model`, and restart) — the Fold Authority section shows the authority the daemon applies.\n\n### Module Cache\n- Usage: 61,114 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 0 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 34 received, 0 rejected\n- Daemon: fold authority native; user config encoded:/data/tsw/tmp/h229.nEBdg8/c/oc-nosum/eidnara/eidnara.jsonc; session ses_d400a880 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive\n\n### Fold Authority\n- On disk: ` OpenCode's native compaction folds (no summarizer model is configured) `\n- Plugin startup: OpenCode's native compaction folds (no summarizer model is configured)\n- Daemon applied (session.status): OpenCode's native compaction folds\n- User config: daemon /data/tsw/tmp/h229.nEBdg8/c/oc-nosum/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h229.nEBdg8/c/oc-nosum/eidnara/eidnara.jsonc\n- Context: 61.1k / 150k usable (40.7%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×5, HARD first_render ×1, SOFT+ - ×28\n\n### Memory Project\n- /data/tsw/tmp/h229.nEBdg8/w/oc-nosum/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 158 messages wait to be read for memory, the oldest since Dec 29, 2026, 3:58 AM. A long one counts as several. Memory extraction waits for a summarizer model. Messages that wait can expire after seven days; memories already saved are unaffected. Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session.",
+   "saidHas": "----",
+   "modelCalls": 0
+  },
+  {
+   "step": "S3 other model calls (not the conversation, not the summarizer)",
+   "at": "04:01:53",
+   "calls": [
+    "04:01:05 title [opencode/1.19.6 ai-sdk/provide]: Deploy branch"
+   ]
+  }
+ ],
+ "summarizerAnswersProse": false,
+ "fold": {
+  "foldedAtTurn": -1,
+  "turns": [
+   {
+    "turn": 1,
+    "at": "04:01:08",
+    "answerChars": 49274,
+    "answerHead": "The topic1 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "04:01:06",
+      "bytes": 46982,
+      "messages": 3,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 2,
+    "at": "04:01:10",
+    "answerChars": 49274,
+    "answerHead": "The topic2 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "04:01:08",
+      "bytes": 96389,
+      "messages": 5,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 3,
+    "at": "04:01:11",
+    "answerChars": 49274,
+    "answerHead": "The topic3 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "04:01:10",
+      "bytes": 145796,
+      "messages": 7,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 4,
+    "at": "04:01:13",
+    "answerChars": 49274,
+    "answerHead": "The topic4 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "04:01:11",
+      "bytes": 195203,
+      "messages": 9,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 5,
+    "at": "04:01:14",
+    "answerChars": 49274,
+    "answerHead": "The topic5 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "04:01:13",
+      "bytes": 244610,
+      "messages": 11,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 6,
+    "at": "04:01:16",
+    "answerChars": 49274,
+    "answerHead": "The topic6 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "04:01:14",
+      "bytes": 294017,
+      "messages": 13,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 7,
+    "at": "04:01:17",
+    "answerChars": 49274,
+    "answerHead": "The topic7 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "04:01:16",
+      "bytes": 343424,
+      "messages": 15,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 8,
+    "at": "04:01:19",
+    "answerChars": 49274,
+    "answerHead": "The topic8 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "04:01:17",
+      "bytes": 392831,
+      "messages": 17,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 9,
+    "at": "04:01:21",
+    "answerChars": 49274,
+    "answerHead": "The topic9 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "04:01:19",
+      "bytes": 442238,
+      "messages": 19,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 10,
+    "at": "04:01:22",
+    "answerChars": 49182,
+    "answerHead": "The topic10 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "04:01:21",
+      "bytes": 491647,
+      "messages": 21,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 11,
+    "at": "04:01:24",
+    "answerChars": 49182,
+    "answerHead": "The topic11 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "04:01:22",
+      "bytes": 540964,
+      "messages": 23,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 12,
+    "at": "04:01:25",
+    "answerChars": 49182,
+    "answerHead": "The topic12 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "04:01:24",
+      "bytes": 590281,
+      "messages": 25,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 13,
+    "at": "04:01:27",
+    "answerChars": 6,
+    "answerHead": "Noted.",
+    "requests": [
+     {
+      "at": "04:01:25",
+      "bytes": 639598,
+      "messages": 27,
+      "summaryInRequest": false
+     },
+     {
+      "at": "04:01:25",
+      "bytes": 600936,
+      "messages": 1,
+      "summaryInRequest": false
+     },
+     {
+      "at": "04:01:26",
+      "bytes": 145505,
+      "messages": 5,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 14,
+    "at": "04:01:29",
+    "answerChars": 49182,
+    "answerHead": "The topic14 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "04:01:27",
+      "bytes": 145646,
+      "messages": 7,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 15,
+    "at": "04:01:30",
+    "answerChars": 49182,
+    "answerHead": "The topic15 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "04:01:29",
+      "bytes": 194963,
+      "messages": 9,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 16,
+    "at": "04:01:32",
+    "answerChars": 49182,
+    "answerHead": "The topic16 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "04:01:30",
+      "bytes": 244280,
+      "messages": 11,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 17,
+    "at": "04:01:33",
+    "answerChars": 49182,
+    "answerHead": "The topic17 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "04:01:32",
+      "bytes": 293597,
+      "messages": 13,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 18,
+    "at": "04:01:35",
+    "answerChars": 49182,
+    "answerHead": "The topic18 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "04:01:33",
+      "bytes": 342914,
+      "messages": 15,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 19,
+    "at": "04:01:37",
+    "answerChars": 49182,
+    "answerHead": "The topic19 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "04:01:35",
+      "bytes": 392231,
+      "messages": 17,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 20,
+    "at": "04:01:38",
+    "answerChars": 49182,
+    "answerHead": "The topic20 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "04:01:37",
+      "bytes": 441548,
+      "messages": 19,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 21,
+    "at": "04:01:40",
+    "answerChars": 49182,
+    "answerHead": "The topic21 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "04:01:38",
+      "bytes": 490865,
+      "messages": 21,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 22,
+    "at": "04:01:41",
+    "answerChars": 49182,
+    "answerHead": "The topic22 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "04:01:40",
+      "bytes": 540182,
+      "messages": 23,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 23,
+    "at": "04:01:43",
+    "answerChars": 49182,
+    "answerHead": "The topic23 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "04:01:41",
+      "bytes": 589499,
+      "messages": 25,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 24,
+    "at": "04:01:45",
+    "answerChars": 6,
+    "answerHead": "Noted.",
+    "requests": [
+     {
+      "at": "04:01:43",
+      "bytes": 638816,
+      "messages": 27,
+      "summaryInRequest": false
+     },
+     {
+      "at": "04:01:43",
+      "bytes": 601047,
+      "messages": 1,
+      "summaryInRequest": false
+     },
+     {
+      "at": "04:01:43",
+      "bytes": 145505,
+      "messages": 5,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 25,
+    "at": "04:01:46",
+    "answerChars": 49182,
+    "answerHead": "The topic25 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "04:01:45",
+      "bytes": 145646,
+      "messages": 7,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [],
+    "toldUnasked": []
+   },
+   {
+    "turn": 26,
+    "at": "04:01:48",
+    "answerChars": 49182,
+    "answerHead": "The topic26 module keeps its ledger of ordinary work in plain rows and each row ",
+    "requests": [
+     {
+      "at": "04:01:46",
+      "bytes": 194963,
+      "messages": 9,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [],
+    "toldUnasked": []
+   }
+  ]
+ },
+ "ended": "2026-12-29T04:01:53.593Z",
+ "userFileAtEnd": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n"
+}

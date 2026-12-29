@@ -1,0 +1,10 @@
+03:53:38 lane a starts: pi:ship:C::pi-hint
+CELL-DONE pi-hint 03:54:04
+03:54:04 lane a ended: pi:ship:C::pi-hint (exit 0)
+03:54:04 lane a starts: pi:asoff:C
+CELL-DONE pi-asoff 03:54:30
+03:54:30 lane a ended: pi:asoff:C (exit 0)
+03:54:30 lane a starts: pi:projmem:AB
+CELL-DONE pi-projmem 03:57:38
+03:57:38 lane a ended: pi:projmem:AB (exit 0)
+LANE-DONE 03:57:38

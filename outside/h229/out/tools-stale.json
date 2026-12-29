@@ -1,0 +1,44 @@
+{
+ "found": {
+  "request_id": "call-1",
+  "results": [
+   {
+    "key": "mem_abb515086053f7e3626e79e8c5efd19d",
+    "label": "outdated",
+    "revision": 2,
+    "source": "memory"
+   }
+  ],
+  "sources": [
+   {
+    "freshness": "current",
+    "outcome": "complete",
+    "source": "memory"
+   }
+  ]
+ },
+ "findBlocks": [
+  "The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match.",
+  "outdated: The store holds the record as stale: what it says may have held once and may hold no longer. Use it as history, and look for the current fact before relying on it."
+ ],
+ "read": {
+  "content": {
+   "category": "PROJECT_RULES",
+   "rationale": "We deploy from the main branch only.",
+   "summary": "User stated: We deploy from the main branch only."
+  },
+  "outcome": "content",
+  "provenance": {
+   "label": "outdated",
+   "lineage": "memory_capture",
+   "scope": "workspace",
+   "source_kind": "assistant"
+  },
+  "request_id": "call-2",
+  "revision": 2
+ },
+ "readBlocks": [
+  "Use the content as the label's line below says; it is the record at the revision asked for.",
+  "outdated: The store holds the record as stale: what it says may have held once and may hold no longer. Use it as history, and look for the current fact before relying on it."
+ ]
+}

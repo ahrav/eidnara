@@ -1,0 +1,1110 @@
+{
+ "cell": "tools-pi-ship",
+ "client": "a plain MCP client on standard input and output (bun, this file); protocol revision 2025-11-25",
+ "dataRoot": "/data/tsw/tmp/h229.nEBdg8/d/pi-ship",
+ "configHome": "/data/tsw/tmp/h229.nEBdg8/c/pi-ship",
+ "repo": "/data/tsw/tmp/h229.nEBdg8/w/pi-ship/repo",
+ "steps": [
+  {
+   "step": "T1 tool access, mapped launch (the README's second launch)",
+   "at": "03:39:58",
+   "launch": "eidnara-host gateway --tools '{\"request_id\":\"launch\",\"versions\":[1],\"workspace\":\"ws-1\",\"principal\":\"me\",\"host_session\":\"tools-1\",\"sources\":[\"memory\"],\"operations\":[\"find\",\"read\"],\"directory\":\"/data/tsw/tmp/h229.nEBdg8/w/pi-ship/repo\",\"existing_project\":true}'",
+   "hello": "{\"capabilities\":{\"tools\":{}},\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"eidnara\",\"version\":\"0.1.0\"}}",
+   "toolsListed": [
+    "memory_find",
+    "memory_read"
+   ],
+   "calls": [
+    {
+     "memory_find": {
+      "query": "deploy branch",
+      "sources": [
+       "memory"
+      ],
+      "limit": 8
+     },
+     "got": {
+      "isError": false,
+      "answer": {
+       "request_id": "call-1",
+       "results": [
+        {
+         "key": "mem_abb515086053f7e3626e79e8c5efd19d",
+         "revision": 2,
+         "source": "memory"
+        }
+       ],
+       "sources": [
+        {
+         "freshness": "current",
+         "outcome": "complete",
+         "source": "memory"
+        }
+       ]
+      },
+      "furtherTextBlocks": [
+       "The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match."
+      ]
+     },
+     "reads": [
+      {
+       "read": {
+        "source": "memory",
+        "key": "mem_abb515086053f7e3626e79e8c5efd19d",
+        "revision": 2
+       },
+       "got": {
+        "isError": false,
+        "answer": {
+         "content": {
+          "category": "PROJECT_RULES",
+          "rationale": "We deploy from the main branch only.",
+          "summary": "User stated: We deploy from the main branch only."
+         },
+         "outcome": "content",
+         "provenance": {
+          "lineage": "memory_capture",
+          "scope": "workspace",
+          "source_kind": "assistant"
+         },
+         "request_id": "call-2",
+         "revision": 2
+        },
+        "furtherTextBlocks": [
+         "Use the content; it is current at the revision asked for."
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "memory_find": {
+      "query": "staging port",
+      "sources": [
+       "memory"
+      ],
+      "limit": 8
+     },
+     "got": {
+      "isError": false,
+      "answer": {
+       "request_id": "call-3",
+       "results": [
+        {
+         "key": "mem_e5e2f7e0b2152bc8da222813eeb54739",
+         "label": "inferred",
+         "revision": 2,
+         "source": "memory"
+        }
+       ],
+       "sources": [
+        {
+         "freshness": "current",
+         "outcome": "complete",
+         "source": "memory"
+        }
+       ]
+      },
+      "furtherTextBlocks": [
+       "The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match.",
+       "inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."
+      ]
+     },
+     "reads": [
+      {
+       "read": {
+        "source": "memory",
+        "key": "mem_e5e2f7e0b2152bc8da222813eeb54739",
+        "revision": 2
+       },
+       "got": {
+        "isError": false,
+        "answer": {
+         "content": {
+          "category": "CONFIG_VALUES",
+          "rationale": "",
+          "summary": "The staging port is 4343."
+         },
+         "outcome": "content",
+         "provenance": {
+          "label": "inferred",
+          "lineage": "eidnara_memory",
+          "scope": "workspace",
+          "source_kind": "assistant"
+         },
+         "request_id": "call-4",
+         "revision": 2
+        },
+        "furtherTextBlocks": [
+         "Use the content; it is current at the revision asked for.",
+         "inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "memory_find": {
+      "query": "release",
+      "sources": [
+       "memory"
+      ],
+      "limit": 8
+     },
+     "got": {
+      "isError": false,
+      "answer": {
+       "request_id": "call-5",
+       "results": [],
+       "sources": [
+        {
+         "freshness": "current",
+         "outcome": "complete",
+         "source": "memory"
+        }
+       ]
+      },
+      "furtherTextBlocks": [
+       "The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match."
+      ]
+     },
+     "reads": []
+    },
+    {
+     "memory_find": {
+      "query": "4343",
+      "sources": [
+       "memory"
+      ],
+      "limit": 8
+     },
+     "got": {
+      "isError": false,
+      "answer": {
+       "request_id": "call-6",
+       "results": [
+        {
+         "key": "mem_e5e2f7e0b2152bc8da222813eeb54739",
+         "label": "inferred",
+         "revision": 2,
+         "source": "memory"
+        }
+       ],
+       "sources": [
+        {
+         "freshness": "current",
+         "outcome": "complete",
+         "source": "memory"
+        }
+       ]
+      },
+      "furtherTextBlocks": [
+       "The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match.",
+       "inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."
+      ]
+     },
+     "reads": [
+      {
+       "read": {
+        "source": "memory",
+        "key": "mem_e5e2f7e0b2152bc8da222813eeb54739",
+        "revision": 2
+       },
+       "got": {
+        "isError": false,
+        "answer": {
+         "content": {
+          "category": "CONFIG_VALUES",
+          "rationale": "",
+          "summary": "The staging port is 4343."
+         },
+         "outcome": "content",
+         "provenance": {
+          "label": "inferred",
+          "lineage": "eidnara_memory",
+          "scope": "workspace",
+          "source_kind": "assistant"
+         },
+         "request_id": "call-7",
+         "revision": 2
+        },
+        "furtherTextBlocks": [
+         "Use the content; it is current at the revision asked for.",
+         "inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "serverLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3710,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}\n{\"event\":\"initialize\",\"offered\":\"2025-11-25\",\"served\":\"2025-11-25\"}\n{\"event\":\"answered\",\"request_id\":\"call-1\",\"outcome\":\"complete\",\"duration_us\":2846,\"wait_us\":19}\n{\"event\":\"answered\",\"request_id\":\"call-2\",\"outcome\":\"content\",\"duration_us\":1204,\"wait_us\":21}\n{\"event\":\"answered\",\"request_id\":\"call-3\",\"outcome\":\"complete\",\"duration_us\":1455,\"wait_us\":17}\n{\"event\":\"answered\",\"request_id\":\"call-4\",\"outcome\":\"content\",\"duration_us\":793,\"wait_us\":12}\n{\"event\":\"answered\",\"request_id\":\"call-5\",\"outcome\":\"complete\",\"duration_us\":577,\"wait_us\":11}\n{\"event\":\"answered\",\"request_id\":\"call-6\",\"outcome\":\"complete\",\"duration_us\":1219,\"wait_us\":10}\n{\"event\":\"answered\",\"request_id\":\"call-7\",\"outcome\":\"content\",\"duration_us\":771,\"wait_us\":9}\n{\"event\":\"input_ended\"}\n",
+   "serverExit": 0
+  },
+  {
+   "step": "T2 tool access, the README's first launch (workspace alone, no directory)",
+   "at": "03:39:58",
+   "launch": "eidnara-host gateway --tools '{\"request_id\":\"launch\",\"versions\":[1],\"workspace\":\"ws-1\",\"principal\":\"me\",\"host_session\":\"tools-1\",\"sources\":[\"memory\"],\"operations\":[\"find\",\"read\"]}'",
+   "hello": "{\"capabilities\":{\"tools\":{}},\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"eidnara\",\"version\":\"0.1.0\"}}",
+   "toolsListed": [
+    "memory_find",
+    "memory_read"
+   ],
+   "calls": [
+    {
+     "memory_find": {
+      "query": "deploy branch",
+      "sources": [
+       "memory"
+      ],
+      "limit": 8
+     },
+     "got": {
+      "isError": false,
+      "answer": {
+       "request_id": "call-1",
+       "results": [],
+       "sources": [
+        {
+         "freshness": "current",
+         "outcome": "complete",
+         "source": "memory"
+        }
+       ]
+      },
+      "furtherTextBlocks": [
+       "The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match."
+      ]
+     },
+     "reads": []
+    },
+    {
+     "memory_find": {
+      "query": "staging port",
+      "sources": [
+       "memory"
+      ],
+      "limit": 8
+     },
+     "got": {
+      "isError": false,
+      "answer": {
+       "request_id": "call-2",
+       "results": [],
+       "sources": [
+        {
+         "freshness": "current",
+         "outcome": "complete",
+         "source": "memory"
+        }
+       ]
+      },
+      "furtherTextBlocks": [
+       "The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match."
+      ]
+     },
+     "reads": []
+    }
+   ],
+   "serverLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3488,\"wait_us\":0,\"mapped\":false,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}\n{\"event\":\"initialize\",\"offered\":\"2025-11-25\",\"served\":\"2025-11-25\"}\n{\"event\":\"answered\",\"request_id\":\"call-1\",\"outcome\":\"complete\",\"duration_us\":595,\"wait_us\":17}\n{\"event\":\"answered\",\"request_id\":\"call-2\",\"outcome\":\"complete\",\"duration_us\":399,\"wait_us\":18}\n{\"event\":\"input_ended\"}\n",
+   "serverExit": 0
+  },
+  {
+   "step": "T3 memory writes through the tool server",
+   "at": "03:39:59",
+   "toolsListed": [
+    "memory_find {\"readOnlyHint\":true}",
+    "memory_read {\"readOnlyHint\":true}"
+   ],
+   "tries": [
+    {
+     "call": "memory_write",
+     "got": {
+      "protocolError": {
+       "code": -32602,
+       "message": "Unknown tool"
+      }
+     }
+    },
+    {
+     "call": "memory_put",
+     "got": {
+      "protocolError": {
+       "code": -32602,
+       "message": "Unknown tool"
+      }
+     }
+    },
+    {
+     "call": "eidnara_memory",
+     "got": {
+      "protocolError": {
+       "code": -32602,
+       "message": "Unknown tool"
+      }
+     }
+    },
+    {
+     "call": "memory_correct",
+     "got": {
+      "protocolError": {
+       "code": -32602,
+       "message": "Unknown tool"
+      }
+     }
+    },
+    {
+     "call": "memory_find with a member the tool does not define (write)",
+     "got": {
+      "isError": true,
+      "answer": {
+       "refusal": "malformed_request",
+       "request_id": "call-1"
+      },
+      "furtherTextBlocks": [
+       "Fix the request; the same line is refused again."
+      ]
+     }
+    }
+   ],
+   "serverExit": 0
+  },
+  {
+   "step": "T4 seeding mode: a put without the marker file, then with it",
+   "at": "03:39:59",
+   "withoutMarker": "exit 1: eidnara-host gateway: seeding rejected (seeding_marker_absent); nothing was written\neidnara-host gateway: the marker file /data/tsw/tmp/h229.nEBdg8/d/pi-ship/eidnara/portable-seeding.marker is absent or is not a regular file",
+   "withMarker": "exit 0: {\"object_id\":\"mem_fc28675ec4f341f137b6a77ad58ee39e\",\"revision\":1}"
+  },
+  {
+   "step": "T4a after the put: Find and Read",
+   "at": "03:39:59",
+   "launch": "eidnara-host gateway --tools '{\"request_id\":\"launch\",\"versions\":[1],\"workspace\":\"ws-1\",\"principal\":\"me\",\"host_session\":\"tools-1\",\"sources\":[\"memory\"],\"operations\":[\"find\",\"read\"],\"directory\":\"/data/tsw/tmp/h229.nEBdg8/w/pi-ship/repo\",\"existing_project\":true}'",
+   "hello": "{\"capabilities\":{\"tools\":{}},\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"eidnara\",\"version\":\"0.1.0\"}}",
+   "toolsListed": [
+    "memory_find",
+    "memory_read"
+   ],
+   "calls": [
+    {
+     "memory_find": {
+      "query": "review port",
+      "sources": [
+       "memory"
+      ],
+      "limit": 8
+     },
+     "got": {
+      "isError": false,
+      "answer": {
+       "request_id": "call-1",
+       "results": [
+        {
+         "key": "mem_fc28675ec4f341f137b6a77ad58ee39e",
+         "label": "inferred",
+         "revision": 1,
+         "source": "memory"
+        },
+        {
+         "key": "mem_e5e2f7e0b2152bc8da222813eeb54739",
+         "label": "inferred",
+         "revision": 2,
+         "source": "memory"
+        }
+       ],
+       "sources": [
+        {
+         "freshness": "current",
+         "outcome": "complete",
+         "source": "memory"
+        }
+       ]
+      },
+      "furtherTextBlocks": [
+       "The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match.",
+       "inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."
+      ]
+     },
+     "reads": [
+      {
+       "read": {
+        "source": "memory",
+        "key": "mem_fc28675ec4f341f137b6a77ad58ee39e",
+        "revision": 1
+       },
+       "got": {
+        "isError": false,
+        "answer": {
+         "content": {
+          "category": "CONFIG_VALUES",
+          "rationale": "",
+          "summary": "The tool-only harness stores that the review port is 5151."
+         },
+         "outcome": "content",
+         "provenance": {
+          "label": "inferred",
+          "lineage": "eidnara_memory",
+          "scope": "workspace",
+          "source_kind": "assistant"
+         },
+         "request_id": "call-2",
+         "revision": 1
+        },
+        "furtherTextBlocks": [
+         "Use the content; it is current at the revision asked for.",
+         "inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."
+        ]
+       }
+      },
+      {
+       "read": {
+        "source": "memory",
+        "key": "mem_e5e2f7e0b2152bc8da222813eeb54739",
+        "revision": 2
+       },
+       "got": {
+        "isError": false,
+        "answer": {
+         "content": {
+          "category": "CONFIG_VALUES",
+          "rationale": "",
+          "summary": "The staging port is 4343."
+         },
+         "outcome": "content",
+         "provenance": {
+          "label": "inferred",
+          "lineage": "eidnara_memory",
+          "scope": "workspace",
+          "source_kind": "assistant"
+         },
+         "request_id": "call-3",
+         "revision": 2
+        },
+        "furtherTextBlocks": [
+         "Use the content; it is current at the revision asked for.",
+         "inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "serverLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":2863,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}\n{\"event\":\"initialize\",\"offered\":\"2025-11-25\",\"served\":\"2025-11-25\"}\n{\"event\":\"answered\",\"request_id\":\"call-1\",\"outcome\":\"complete\",\"duration_us\":1878,\"wait_us\":19}\n{\"event\":\"answered\",\"request_id\":\"call-2\",\"outcome\":\"content\",\"duration_us\":794,\"wait_us\":32}\n{\"event\":\"answered\",\"request_id\":\"call-3\",\"outcome\":\"content\",\"duration_us\":729,\"wait_us\":14}\n{\"event\":\"input_ended\"}\n",
+   "serverExit": 0
+  },
+  {
+   "step": "T4b seeding mode: a correct of that memory",
+   "at": "03:39:59",
+   "said": "exit 0: {\"object_id\":\"mem_f129d537ab907f78a1cb39d66b3978fc\",\"revision\":2}"
+  },
+  {
+   "step": "T4c after the correct: Find and Read",
+   "at": "03:39:59",
+   "launch": "eidnara-host gateway --tools '{\"request_id\":\"launch\",\"versions\":[1],\"workspace\":\"ws-1\",\"principal\":\"me\",\"host_session\":\"tools-1\",\"sources\":[\"memory\"],\"operations\":[\"find\",\"read\"],\"directory\":\"/data/tsw/tmp/h229.nEBdg8/w/pi-ship/repo\",\"existing_project\":true}'",
+   "hello": "{\"capabilities\":{\"tools\":{}},\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"eidnara\",\"version\":\"0.1.0\"}}",
+   "toolsListed": [
+    "memory_find",
+    "memory_read"
+   ],
+   "calls": [
+    {
+     "memory_find": {
+      "query": "review port",
+      "sources": [
+       "memory"
+      ],
+      "limit": 8
+     },
+     "got": {
+      "isError": false,
+      "answer": {
+       "request_id": "call-1",
+       "results": [
+        {
+         "key": "mem_fc28675ec4f341f137b6a77ad58ee39e",
+         "label": "inferred",
+         "revision": 2,
+         "source": "memory"
+        },
+        {
+         "key": "mem_e5e2f7e0b2152bc8da222813eeb54739",
+         "label": "inferred",
+         "revision": 2,
+         "source": "memory"
+        }
+       ],
+       "sources": [
+        {
+         "freshness": "current",
+         "outcome": "complete",
+         "source": "memory"
+        }
+       ]
+      },
+      "furtherTextBlocks": [
+       "The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match.",
+       "inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."
+      ]
+     },
+     "reads": [
+      {
+       "read": {
+        "source": "memory",
+        "key": "mem_fc28675ec4f341f137b6a77ad58ee39e",
+        "revision": 2
+       },
+       "got": {
+        "isError": false,
+        "answer": {
+         "content": {
+          "category": "CONFIG_VALUES",
+          "rationale": "",
+          "summary": "The tool-only harness stores that the review port is 5252."
+         },
+         "outcome": "content",
+         "provenance": {
+          "label": "inferred",
+          "lineage": "eidnara_memory",
+          "scope": "workspace",
+          "source_kind": "assistant"
+         },
+         "request_id": "call-2",
+         "revision": 2
+        },
+        "furtherTextBlocks": [
+         "Use the content; it is current at the revision asked for.",
+         "inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."
+        ]
+       }
+      },
+      {
+       "read": {
+        "source": "memory",
+        "key": "mem_e5e2f7e0b2152bc8da222813eeb54739",
+        "revision": 2
+       },
+       "got": {
+        "isError": false,
+        "answer": {
+         "content": {
+          "category": "CONFIG_VALUES",
+          "rationale": "",
+          "summary": "The staging port is 4343."
+         },
+         "outcome": "content",
+         "provenance": {
+          "label": "inferred",
+          "lineage": "eidnara_memory",
+          "scope": "workspace",
+          "source_kind": "assistant"
+         },
+         "request_id": "call-3",
+         "revision": 2
+        },
+        "furtherTextBlocks": [
+         "Use the content; it is current at the revision asked for.",
+         "inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "serverLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3106,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}\n{\"event\":\"initialize\",\"offered\":\"2025-11-25\",\"served\":\"2025-11-25\"}\n{\"event\":\"answered\",\"request_id\":\"call-1\",\"outcome\":\"complete\",\"duration_us\":1884,\"wait_us\":19}\n{\"event\":\"answered\",\"request_id\":\"call-2\",\"outcome\":\"content\",\"duration_us\":855,\"wait_us\":31}\n{\"event\":\"answered\",\"request_id\":\"call-3\",\"outcome\":\"content\",\"duration_us\":817,\"wait_us\":15}\n{\"event\":\"input_ended\"}\n",
+   "serverExit": 0
+  },
+  {
+   "step": "T5 a rule typed into a tool call's query: is it captured",
+   "at": "03:40:00",
+   "launch": "eidnara-host gateway --tools '{\"request_id\":\"launch\",\"versions\":[1],\"workspace\":\"ws-1\",\"principal\":\"me\",\"host_session\":\"tools-1\",\"sources\":[\"memory\"],\"operations\":[\"find\",\"read\"],\"directory\":\"/data/tsw/tmp/h229.nEBdg8/w/pi-ship/repo\",\"existing_project\":true}'",
+   "hello": "{\"capabilities\":{\"tools\":{}},\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"eidnara\",\"version\":\"0.1.0\"}}",
+   "toolsListed": [
+    "memory_find",
+    "memory_read"
+   ],
+   "calls": [
+    {
+     "memory_find": {
+      "query": "we always squash commits before merging zorblat",
+      "sources": [
+       "memory"
+      ],
+      "limit": 8
+     },
+     "got": {
+      "isError": false,
+      "answer": {
+       "request_id": "call-1",
+       "results": [
+        {
+         "key": "mem_abb515086053f7e3626e79e8c5efd19d",
+         "revision": 2,
+         "source": "memory"
+        }
+       ],
+       "sources": [
+        {
+         "freshness": "current",
+         "outcome": "complete",
+         "source": "memory"
+        }
+       ]
+      },
+      "furtherTextBlocks": [
+       "The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match."
+      ]
+     },
+     "reads": [
+      {
+       "read": {
+        "source": "memory",
+        "key": "mem_abb515086053f7e3626e79e8c5efd19d",
+        "revision": 2
+       },
+       "got": {
+        "isError": false,
+        "answer": {
+         "content": {
+          "category": "PROJECT_RULES",
+          "rationale": "We deploy from the main branch only.",
+          "summary": "User stated: We deploy from the main branch only."
+         },
+         "outcome": "content",
+         "provenance": {
+          "lineage": "memory_capture",
+          "scope": "workspace",
+          "source_kind": "assistant"
+         },
+         "request_id": "call-2",
+         "revision": 2
+        },
+        "furtherTextBlocks": [
+         "Use the content; it is current at the revision asked for."
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "serverLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3318,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}\n{\"event\":\"initialize\",\"offered\":\"2025-11-25\",\"served\":\"2025-11-25\"}\n{\"event\":\"answered\",\"request_id\":\"call-1\",\"outcome\":\"complete\",\"duration_us\":2299,\"wait_us\":30}\n{\"event\":\"answered\",\"request_id\":\"call-2\",\"outcome\":\"content\",\"duration_us\":1271,\"wait_us\":17}\n{\"event\":\"input_ended\"}\n",
+   "serverExit": 0
+  },
+  {
+   "step": "T5a eidnara daemon status behind it (the capture queue)",
+   "at": "03:40:00",
+   "said": "Daemon status: running (healthy)\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 28 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 64, ended with their session 0, offers refused by a full queue 0"
+  },
+  {
+   "step": "T5b a later launch: Find for the rule's words",
+   "at": "03:40:00",
+   "launch": "eidnara-host gateway --tools '{\"request_id\":\"launch\",\"versions\":[1],\"workspace\":\"ws-1\",\"principal\":\"me\",\"host_session\":\"tools-1\",\"sources\":[\"memory\"],\"operations\":[\"find\",\"read\"],\"directory\":\"/data/tsw/tmp/h229.nEBdg8/w/pi-ship/repo\",\"existing_project\":true}'",
+   "hello": "{\"capabilities\":{\"tools\":{}},\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"eidnara\",\"version\":\"0.1.0\"}}",
+   "toolsListed": [
+    "memory_find",
+    "memory_read"
+   ],
+   "calls": [
+    {
+     "memory_find": {
+      "query": "zorblat",
+      "sources": [
+       "memory"
+      ],
+      "limit": 8
+     },
+     "got": {
+      "isError": false,
+      "answer": {
+       "request_id": "call-1",
+       "results": [],
+       "sources": [
+        {
+         "freshness": "current",
+         "outcome": "complete",
+         "source": "memory"
+        }
+       ]
+      },
+      "furtherTextBlocks": [
+       "The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match."
+      ]
+     },
+     "reads": []
+    },
+    {
+     "memory_find": {
+      "query": "squash commits",
+      "sources": [
+       "memory"
+      ],
+      "limit": 8
+     },
+     "got": {
+      "isError": false,
+      "answer": {
+       "request_id": "call-2",
+       "results": [],
+       "sources": [
+        {
+         "freshness": "current",
+         "outcome": "complete",
+         "source": "memory"
+        }
+       ]
+      },
+      "furtherTextBlocks": [
+       "The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match."
+      ]
+     },
+     "reads": []
+    }
+   ],
+   "serverLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3059,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}\n{\"event\":\"initialize\",\"offered\":\"2025-11-25\",\"served\":\"2025-11-25\"}\n{\"event\":\"answered\",\"request_id\":\"call-1\",\"outcome\":\"complete\",\"duration_us\":686,\"wait_us\":14}\n{\"event\":\"answered\",\"request_id\":\"call-2\",\"outcome\":\"complete\",\"duration_us\":522,\"wait_us\":19}\n{\"event\":\"input_ended\"}\n",
+   "serverExit": 0
+  },
+  {
+   "step": "T6 memory.enabled set to false in the user file of the daemon's environment",
+   "at": "03:40:02",
+   "userFile": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    },\n    \"enabled\": false\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n"
+  },
+  {
+   "step": "T6a a server bound before the switch: its Find before and after",
+   "at": "03:40:02",
+   "before": {
+    "isError": false,
+    "answer": {
+     "request_id": "call-1",
+     "results": [
+      {
+       "key": "mem_abb515086053f7e3626e79e8c5efd19d",
+       "revision": 2,
+       "source": "memory"
+      }
+     ],
+     "sources": [
+      {
+       "freshness": "current",
+       "outcome": "complete",
+       "source": "memory"
+      }
+     ]
+    },
+    "furtherTextBlocks": [
+     "The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match."
+    ]
+   },
+   "after": {
+    "isError": false,
+    "answer": {
+     "request_id": "call-2",
+     "results": [
+      {
+       "key": "mem_abb515086053f7e3626e79e8c5efd19d",
+       "revision": 2,
+       "source": "memory"
+      }
+     ],
+     "sources": [
+      {
+       "freshness": "current",
+       "outcome": "complete",
+       "source": "memory"
+      }
+     ]
+    },
+    "furtherTextBlocks": [
+     "The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match."
+    ]
+   }
+  },
+  {
+   "step": "T6b a new launch while memory is off",
+   "at": "03:40:02",
+   "launch": "eidnara-host gateway --tools '{\"request_id\":\"launch\",\"versions\":[1],\"workspace\":\"ws-1\",\"principal\":\"me\",\"host_session\":\"tools-1\",\"sources\":[\"memory\"],\"operations\":[\"find\",\"read\"],\"directory\":\"/data/tsw/tmp/h229.nEBdg8/w/pi-ship/repo\",\"existing_project\":true}'",
+   "hello": "{\"capabilities\":{\"tools\":{}},\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"eidnara\",\"version\":\"0.1.0\"}}",
+   "toolsListed": [
+    "memory_find",
+    "memory_read"
+   ],
+   "calls": [
+    {
+     "memory_find": {
+      "query": "deploy branch",
+      "sources": [
+       "memory"
+      ],
+      "limit": 8
+     },
+     "got": {
+      "isError": false,
+      "answer": {
+       "request_id": "call-1",
+       "results": [],
+       "sources": [
+        {
+         "freshness": "current",
+         "outcome": "complete",
+         "source": "memory"
+        }
+       ]
+      },
+      "furtherTextBlocks": [
+       "The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match."
+      ]
+     },
+     "reads": []
+    },
+    {
+     "memory_find": {
+      "query": "staging port",
+      "sources": [
+       "memory"
+      ],
+      "limit": 8
+     },
+     "got": {
+      "isError": false,
+      "answer": {
+       "request_id": "call-2",
+       "results": [],
+       "sources": [
+        {
+         "freshness": "current",
+         "outcome": "complete",
+         "source": "memory"
+        }
+       ]
+      },
+      "furtherTextBlocks": [
+       "The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match."
+      ]
+     },
+     "reads": []
+    }
+   ],
+   "serverLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3247,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}\n{\"event\":\"initialize\",\"offered\":\"2025-11-25\",\"served\":\"2025-11-25\"}\n{\"event\":\"answered\",\"request_id\":\"call-1\",\"outcome\":\"complete\",\"duration_us\":445,\"wait_us\":14}\n{\"event\":\"answered\",\"request_id\":\"call-2\",\"outcome\":\"complete\",\"duration_us\":303,\"wait_us\":16}\n{\"event\":\"input_ended\"}\n",
+   "serverExit": 0
+  },
+  {
+   "step": "T6c a Read of a known key by a server bound while memory is off",
+   "at": "03:40:02",
+   "got": {
+    "isError": false,
+    "answer": {
+     "outcome": "missing",
+     "request_id": "call-1"
+    },
+    "furtherTextBlocks": [
+     "Drop the key stored for that source; the record is gone, never was that source's, or is hidden from the binding."
+    ]
+   }
+  },
+  {
+   "step": "T6d the user file put back (memory on again)",
+   "at": "03:40:04",
+   "userFile": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n"
+  },
+  {
+   "step": "T6e the server bound while memory was off, asked again",
+   "at": "03:40:04",
+   "got": {
+    "isError": false,
+    "answer": {
+     "request_id": "call-2",
+     "results": [],
+     "sources": [
+      {
+       "freshness": "current",
+       "outcome": "complete",
+       "source": "memory"
+      }
+     ]
+    },
+    "furtherTextBlocks": [
+     "The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match."
+    ]
+   }
+  },
+  {
+   "step": "T6f a new launch with memory on again",
+   "at": "03:40:04",
+   "launch": "eidnara-host gateway --tools '{\"request_id\":\"launch\",\"versions\":[1],\"workspace\":\"ws-1\",\"principal\":\"me\",\"host_session\":\"tools-1\",\"sources\":[\"memory\"],\"operations\":[\"find\",\"read\"],\"directory\":\"/data/tsw/tmp/h229.nEBdg8/w/pi-ship/repo\",\"existing_project\":true}'",
+   "hello": "{\"capabilities\":{\"tools\":{}},\"protocolVersion\":\"2025-11-25\",\"serverInfo\":{\"name\":\"eidnara\",\"version\":\"0.1.0\"}}",
+   "toolsListed": [
+    "memory_find",
+    "memory_read"
+   ],
+   "calls": [
+    {
+     "memory_find": {
+      "query": "deploy branch",
+      "sources": [
+       "memory"
+      ],
+      "limit": 8
+     },
+     "got": {
+      "isError": false,
+      "answer": {
+       "request_id": "call-1",
+       "results": [
+        {
+         "key": "mem_abb515086053f7e3626e79e8c5efd19d",
+         "revision": 2,
+         "source": "memory"
+        }
+       ],
+       "sources": [
+        {
+         "freshness": "current",
+         "outcome": "complete",
+         "source": "memory"
+        }
+       ]
+      },
+      "furtherTextBlocks": [
+       "The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match."
+      ]
+     },
+     "reads": [
+      {
+       "read": {
+        "source": "memory",
+        "key": "mem_abb515086053f7e3626e79e8c5efd19d",
+        "revision": 2
+       },
+       "got": {
+        "isError": false,
+        "answer": {
+         "content": {
+          "category": "PROJECT_RULES",
+          "rationale": "We deploy from the main branch only.",
+          "summary": "User stated: We deploy from the main branch only."
+         },
+         "outcome": "content",
+         "provenance": {
+          "lineage": "memory_capture",
+          "scope": "workspace",
+          "source_kind": "assistant"
+         },
+         "request_id": "call-2",
+         "revision": 2
+        },
+        "furtherTextBlocks": [
+         "Use the content; it is current at the revision asked for."
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "memory_find": {
+      "query": "staging port",
+      "sources": [
+       "memory"
+      ],
+      "limit": 8
+     },
+     "got": {
+      "isError": false,
+      "answer": {
+       "request_id": "call-3",
+       "results": [
+        {
+         "key": "mem_e5e2f7e0b2152bc8da222813eeb54739",
+         "label": "inferred",
+         "revision": 2,
+         "source": "memory"
+        },
+        {
+         "key": "mem_fc28675ec4f341f137b6a77ad58ee39e",
+         "label": "inferred",
+         "revision": 2,
+         "source": "memory"
+        }
+       ],
+       "sources": [
+        {
+         "freshness": "current",
+         "outcome": "complete",
+         "source": "memory"
+        }
+       ]
+      },
+      "furtherTextBlocks": [
+       "The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match.",
+       "inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."
+      ]
+     },
+     "reads": [
+      {
+       "read": {
+        "source": "memory",
+        "key": "mem_e5e2f7e0b2152bc8da222813eeb54739",
+        "revision": 2
+       },
+       "got": {
+        "isError": false,
+        "answer": {
+         "content": {
+          "category": "CONFIG_VALUES",
+          "rationale": "",
+          "summary": "The staging port is 4343."
+         },
+         "outcome": "content",
+         "provenance": {
+          "label": "inferred",
+          "lineage": "eidnara_memory",
+          "scope": "workspace",
+          "source_kind": "assistant"
+         },
+         "request_id": "call-4",
+         "revision": 2
+        },
+        "furtherTextBlocks": [
+         "Use the content; it is current at the revision asked for.",
+         "inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."
+        ]
+       }
+      },
+      {
+       "read": {
+        "source": "memory",
+        "key": "mem_fc28675ec4f341f137b6a77ad58ee39e",
+        "revision": 2
+       },
+       "got": {
+        "isError": false,
+        "answer": {
+         "content": {
+          "category": "CONFIG_VALUES",
+          "rationale": "",
+          "summary": "The tool-only harness stores that the review port is 5252."
+         },
+         "outcome": "content",
+         "provenance": {
+          "label": "inferred",
+          "lineage": "eidnara_memory",
+          "scope": "workspace",
+          "source_kind": "assistant"
+         },
+         "request_id": "call-5",
+         "revision": 2
+        },
+        "furtherTextBlocks": [
+         "Use the content; it is current at the revision asked for.",
+         "inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it."
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "serverLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3519,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}\n{\"event\":\"initialize\",\"offered\":\"2025-11-25\",\"served\":\"2025-11-25\"}\n{\"event\":\"answered\",\"request_id\":\"call-1\",\"outcome\":\"complete\",\"duration_us\":2543,\"wait_us\":13}\n{\"event\":\"answered\",\"request_id\":\"call-2\",\"outcome\":\"content\",\"duration_us\":1385,\"wait_us\":29}\n{\"event\":\"answered\",\"request_id\":\"call-3\",\"outcome\":\"complete\",\"duration_us\":1432,\"wait_us\":19}\n{\"event\":\"answered\",\"request_id\":\"call-4\",\"outcome\":\"content\",\"duration_us\":923,\"wait_us\":14}\n{\"event\":\"answered\",\"request_id\":\"call-5\",\"outcome\":\"content\",\"duration_us\":984,\"wait_us\":17}\n{\"event\":\"input_ended\"}\n",
+   "serverExit": 0
+  },
+  {
+   "step": "end: eidnara daemon status",
+   "at": "03:40:04",
+   "said": "Daemon status: running (healthy)\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 3 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 64, ended with their session 0, offers refused by a full queue 0"
+  }
+ ]
+}

@@ -1,0 +1,4 @@
+03:57:22 lane c starts: opencode:asis:ABC::oc-nosum
+CELL-DONE oc-nosum 04:01:53
+04:01:53 lane c ended: opencode:asis:ABC::oc-nosum (exit 0)
+LANE-DONE 04:01:53

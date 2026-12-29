@@ -1,0 +1,332 @@
+{
+ "cell": "pi-alloff",
+ "harness": "pi",
+ "variant": "alloff",
+ "phases": "AB",
+ "suffix": "",
+ "lane": "c",
+ "dataRoot": "/data/tsw/tmp/h229.nEBdg8/d/pi-alloff",
+ "configHome": "/data/tsw/tmp/h229.nEBdg8/c/pi-alloff",
+ "repo": "/data/tsw/tmp/h229.nEBdg8/w/pi-alloff/repo",
+ "userFile": {
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "history_summarizer": {
+   "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  },
+  "memory": {
+   "pasted_text": {
+    "enabled": false
+   }
+  },
+  "context_researcher": {
+   "disable": true
+  },
+  "enabled": false
+ },
+ "began": "2026-12-29T03:50:10.466Z",
+ "steps": [
+  {
+   "step": "S1 opened",
+   "at": "03:50:10",
+   "toldAtOpen": []
+  },
+  {
+   "step": "S1 hello (first request)",
+   "at": "03:50:11",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:50:10",
+     "bytes": 6017,
+     "messages": 1,
+     "eidnaraTools": [],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 /eidnara-status",
+   "at": "03:50:19",
+   "typed": "/eidnara-status",
+   "said": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"/eidnara-status\"}],\"timestamp\":1798516215790}\n{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"/eidnara-status\"}],\"timestamp\":1798516215790}\n{\"role\":\"assistant\",\"content\":[],\"api\":\"bedrock-converse-stream\",\"provider\":\"amazon-bedrock\",\"model\":\"us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"pending\",\"timestamp\":1798516215792}\n{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Noted.\"}],\"api\":\"bedrock-converse-stream\",\"provider\":\"amazon-bedrock\",\"model\":\"us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"usage\":{\"input\":1531,\"output\":2,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":1533,\"cost\":{\"input\":0.0016841,\"output\":0.000011,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.0016951,\"totalFromProvider\":false}},\"stopReason\":\"stop\",\"timestamp\":1798516215792,\"rawStopReason\":\"end_turn\",\"durationMs\":8,\"thinkingLevel\":\"medium\"}",
+   "saidHas": "----",
+   "modelCalls": 1
+  },
+  {
+   "step": "S1 memory write: the agent stores a sentence on purpose (eidnara_memory create)",
+   "at": "03:50:20",
+   "typed": "Please remember that the staging port is 4242.\nCALL eidnara_memory {\"action\":\"create\",\"content\":\"The staging port is 4242.\",\"category\":\"CONFIG_VALUES\"}",
+   "answered": "NO SUCH TOOL eidnara_memory; tools: read, bash, edit, write",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:50:19",
+     "bytes": 6378,
+     "messages": 5,
+     "eidnaraTools": [],
+     "reply": "NO SUCH TOOL eidnara_memory; tools: read, bash, edit, write",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 tool access: the agent searches (eidnara_search) for the stored sentence",
+   "at": "03:50:21",
+   "typed": "CALL eidnara_search {\"query\":\"staging port\"}",
+   "answered": "NO SUCH TOOL eidnara_search; tools: read, bash, edit, write",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:50:20",
+     "bytes": 6570,
+     "messages": 7,
+     "eidnaraTools": [],
+     "reply": "NO SUCH TOOL eidnara_search; tools: read, bash, edit, write",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 automatic capture: a sentence typed in passing",
+   "at": "03:50:22",
+   "typed": "Please add a short line about testing to the README. By the way, we deploy from the release branch only, so keep main out of the release notes.",
+   "answered": "Noted.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:50:21",
+     "bytes": 6857,
+     "messages": 9,
+     "eidnaraTools": [],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 wait: was the sentence read for memory with nothing asked",
+   "at": "03:51:39",
+   "extractorAsked": 0,
+   "extractorNamedAMemory": false,
+   "waitedMs": 77620,
+   "extractorSaid": []
+  },
+  {
+   "step": "S1 /eidnara-memory-mark list (after the sentence in passing)",
+   "at": "03:51:43",
+   "typed": "/eidnara-memory-mark list",
+   "said": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"/eidnara-memory-mark list\"}],\"timestamp\":1798516299830}\n{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"/eidnara-memory-mark list\"}],\"timestamp\":1798516299830}\n{\"role\":\"assistant\",\"content\":[],\"api\":\"bedrock-converse-stream\",\"provider\":\"amazon-bedrock\",\"model\":\"us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"pending\",\"timestamp\":1798516299831}\n{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Noted.\"}],\"api\":\"bedrock-converse-stream\",\"provider\":\"amazon-bedrock\",\"model\":\"us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"usage\":{\"input\":1744,\"output\":2,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":1746,\"cost\":{\"input\":0.0019184,\"output\":0.000011,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.0019294,\"totalFromProvider\":false}},\"stopReason\":\"stop\",\"timestamp\":1798516299831,\"rawStopReason\":\"end_turn\",\"durationMs\":8,\"thinkingLevel\":\"medium\"}",
+   "saidHas": "----",
+   "modelCalls": 1
+  },
+  {
+   "step": "S1 memory write: the agent corrects its sentence (eidnara_memory revise no id seen)",
+   "at": "03:51:44",
+   "typed": "Correction: the staging port is 4343 now.\nCALL eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_00000000000000000000000000000000\",\"content\":\"The staging port is 4343.\",\"category\":\"CONFIG_VALUES\"}",
+   "answered": "NO SUCH TOOL eidnara_memory; tools: read, bash, edit, write",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:51:43",
+     "bytes": 7277,
+     "messages": 13,
+     "eidnaraTools": [],
+     "reply": "NO SUCH TOOL eidnara_memory; tools: read, bash, edit, write",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 the person corrects the captured sentence by stating the new rule",
+   "at": "03:51:45",
+   "typed": "We deploy from the main branch only.",
+   "answered": "Noted.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:51:44",
+     "bytes": 7457,
+     "messages": 15,
+     "eidnaraTools": [],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 wait: was the correction read for memory",
+   "at": "03:53:03",
+   "extractorAsked": 0,
+   "extractorNamedAMemory": false,
+   "waitedMs": 77643,
+   "extractorSaid": []
+  },
+  {
+   "step": "S1 /eidnara-memory-mark list (after the correction)",
+   "at": "03:53:07",
+   "typed": "/eidnara-memory-mark list",
+   "said": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"/eidnara-memory-mark list\"}],\"timestamp\":1798516383088}\n{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"/eidnara-memory-mark list\"}],\"timestamp\":1798516383088}\n{\"role\":\"assistant\",\"content\":[],\"api\":\"bedrock-converse-stream\",\"provider\":\"amazon-bedrock\",\"model\":\"us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"pending\",\"timestamp\":1798516383089}\n{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Noted.\"}],\"api\":\"bedrock-converse-stream\",\"provider\":\"amazon-bedrock\",\"model\":\"us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"usage\":{\"input\":1894,\"output\":2,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":1896,\"cost\":{\"input\":0.0020834,\"output\":0.000011,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.0020944,\"totalFromProvider\":false}},\"stopReason\":\"stop\",\"timestamp\":1798516383089,\"rawStopReason\":\"end_turn\",\"durationMs\":8,\"thinkingLevel\":\"medium\"}",
+   "saidHas": "----",
+   "modelCalls": 1
+  },
+  {
+   "step": "S1 /eidnara-status (end)",
+   "at": "03:53:11",
+   "typed": "/eidnara-status",
+   "said": "{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"/eidnara-status\"}],\"timestamp\":1798516387091}\n{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"/eidnara-status\"}],\"timestamp\":1798516387091}\n{\"role\":\"assistant\",\"content\":[],\"api\":\"bedrock-converse-stream\",\"provider\":\"amazon-bedrock\",\"model\":\"us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"pending\",\"timestamp\":1798516387093}\n{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Noted.\"}],\"api\":\"bedrock-converse-stream\",\"provider\":\"amazon-bedrock\",\"model\":\"us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"usage\":{\"input\":1920,\"output\":2,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":1922,\"cost\":{\"input\":0.002112,\"output\":0.000011,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.0021230000000000003,\"totalFromProvider\":false}},\"stopReason\":\"stop\",\"timestamp\":1798516387093,\"rawStopReason\":\"end_turn\",\"durationMs\":7,\"thinkingLevel\":\"medium\"}",
+   "saidHas": "----",
+   "modelCalls": 1
+  },
+  {
+   "step": "S1 other model calls",
+   "at": "03:53:11",
+   "calls": [
+    "03:50:10 refused-host pi.dev: ",
+    "03:50:10 refused-host pi.dev: ",
+    "03:50:10 refused-host pi.dev: "
+   ]
+  },
+  {
+   "step": "S1 closed; eidnara daemon status",
+   "at": "03:53:11",
+   "said": "Daemon status: stopped (not_running)"
+  },
+  {
+   "step": "S2 opened",
+   "at": "03:53:11",
+   "toldAtOpen": []
+  },
+  {
+   "step": "S2 first message: what the next session is given unasked",
+   "at": "03:53:12",
+   "typed": "Good morning.",
+   "answered": "Noted.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:53:11",
+     "bytes": 6024,
+     "messages": 1,
+     "eidnaraTools": [],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 tool access: search for the agent's sentence",
+   "at": "03:53:13",
+   "typed": "CALL eidnara_search {\"query\":\"staging port\"}",
+   "answered": "NO SUCH TOOL eidnara_search; tools: read, bash, edit, write",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:53:12",
+     "bytes": 6163,
+     "messages": 3,
+     "eidnaraTools": [],
+     "reply": "NO SUCH TOOL eidnara_search; tools: read, bash, edit, write",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 tool access: search for the captured sentence",
+   "at": "03:53:14",
+   "typed": "CALL eidnara_search {\"query\":\"deploy branch\"}",
+   "answered": "NO SUCH TOOL eidnara_search; tools: read, bash, edit, write",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:53:13",
+     "bytes": 6356,
+     "messages": 5,
+     "eidnaraTools": [],
+     "reply": "NO SUCH TOOL eidnara_search; tools: read, bash, edit, write",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 a question in the person's words (the scripted agent searches with them)",
+   "at": "03:53:14",
+   "typed": "Which branch do we deploy from?",
+   "answered": "Noted.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:53:14",
+     "bytes": 6531,
+     "messages": 7,
+     "eidnaraTools": [],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 other model calls",
+   "at": "03:53:14",
+   "calls": [
+    "03:53:11 refused-host pi.dev: ",
+    "03:53:11 refused-host pi.dev: ",
+    "03:53:11 refused-host pi.dev: "
+   ]
+  }
+ ],
+ "ended": "2026-12-29T03:53:15.013Z",
+ "userFileAtEnd": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  },\n  \"enabled\": false\n}\n"
+}

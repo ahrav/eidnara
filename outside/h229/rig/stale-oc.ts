@@ -1,0 +1,23 @@
+// The same in OpenCode 1.19.6 (cell oc-ship): a rule marked stale by the person, then searched for by the agent.
+import { writeFileSync } from "node:fs";
+import { type Lane, now, OcSession, personEnv, S, setCell } from "./lib";
+const lane: Lane = { name: "b", port: 18230 };
+const root = "oc-ship";
+const env = personEnv(lane, `${S}/d/${root}`, `${S}/h`, `${S}/c/${root}`);
+const repo = `${S}/w/${root}/repo`;
+const steps: Array<Record<string, unknown>> = [];
+const save = (): void => writeFileSync(`${S}/out/oc-stale.json`, JSON.stringify({ cell: "oc-stale", steps }, null, 1));
+setCell(lane, "oc-stale-s1");
+const oc = await OcSession.open(repo, env, `${S}/w/${root}/oc-stale-s1.jsonl`);
+steps.push({ step: "hello", at: now(), answered: await oc.prompt("Hello.") });
+const list = await oc.command("eidnara-memory-mark", "list");
+steps.push({ step: "list", at: now(), said: list });
+const id = /- (mem_[0-9a-f]{32})\\n\s+block: User stated: We deploy from the main/.exec(list)?.[1] ?? /(mem_[0-9a-f]{32})[^m]*?block: User stated: We deploy from the main/.exec(list)?.[1];
+steps.push({ step: `mark_stale ${id}`, at: now(), said: await oc.command("eidnara-memory-mark", `mark_stale ${id}`) });
+steps.push({ step: `mark_stale ${id} --yes`, at: now(), said: await oc.command("eidnara-memory-mark", `mark_stale ${id} --yes`) });
+steps.push({ step: "list behind the mark", at: now(), said: await oc.command("eidnara-memory-mark", "list") });
+steps.push({ step: "the agent searches: deploy branch", at: now(), answered: await oc.prompt(`CALL eidnara_search {"query":"deploy branch"}`) });
+await oc.quit();
+save();
+console.log("STALE-OC-DONE");
+process.exit(0);

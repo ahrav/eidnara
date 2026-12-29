@@ -1,0 +1,7 @@
+03:53:38 lane d starts: pi:projcap:AB
+CELL-DONE pi-projcap 03:56:49
+03:56:49 lane d ended: pi:projcap:AB (exit 0)
+03:56:49 lane d starts: opencode:projcap:AB
+CELL-DONE oc-projcap 03:59:48
+03:59:48 lane d ended: opencode:projcap:AB (exit 0)
+LANE-DONE 03:59:48

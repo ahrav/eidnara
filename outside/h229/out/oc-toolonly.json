@@ -1,0 +1,193 @@
+{
+ "cell": "oc-toolonly",
+ "harness": "OpenCode 1.19.6 with no Eidnara plugin; the tool mode as a local MCP server of OpenCode's own configuration",
+ "openCodeConfig": {
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+   "eidnara": {
+    "type": "local",
+    "command": [
+     "/data/tsw/tmp/h229.nEBdg8/i/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host",
+     "gateway",
+     "--tools",
+     "{\"request_id\":\"launch\",\"versions\":[1],\"workspace\":\"ws-1\",\"principal\":\"me\",\"host_session\":\"tools-1\",\"sources\":[\"memory\"],\"operations\":[\"find\",\"read\"],\"directory\":\"/data/tsw/tmp/h229.nEBdg8/w/pi-ship/repo\",\"existing_project\":true}"
+    ],
+    "environment": {
+     "XDG_DATA_HOME": "/data/tsw/tmp/h229.nEBdg8/d/pi-ship"
+    },
+    "enabled": true
+   }
+  }
+ },
+ "dataRoot": "/data/tsw/tmp/h229.nEBdg8/d/pi-ship",
+ "repo": "/data/tsw/tmp/h229.nEBdg8/w/pi-ship/repo",
+ "steps": [
+  {
+   "step": "X1 hello: what a tool-only harness is given unasked, and which tools",
+   "at": "03:54:53",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "toldUnasked": [],
+   "modelWasSent": [
+    {
+     "at": "03:54:52",
+     "bytes": 36482,
+     "tools": [
+      "eidnara_memory_find",
+      "eidnara_memory_read"
+     ],
+     "holdsProjectMemoryBlock": false,
+     "holdsMainBranchRule": false,
+     "reply": "Noted."
+    }
+   ],
+   "otherModelCalls": [
+    "03:54:51 title"
+   ]
+  },
+  {
+   "step": "X2 tool access: the agent calls memory_find",
+   "at": "03:54:55",
+   "typed": "CALL eidnara_memory_find {\"query\":\"deploy branch\",\"sources\":[\"memory\"],\"limit\":8}",
+   "answered": "TOOL SAID: {\"request_id\":\"call-1\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_abb515086053f7e3626e79e8c5efd19d\",\"revision\":2}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}\n\nThe source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matchin",
+   "toldUnasked": [],
+   "modelWasSent": [
+    {
+     "at": "03:54:54",
+     "bytes": 36698,
+     "tools": [
+      "eidnara_memory_find",
+      "eidnara_memory_read"
+     ],
+     "holdsProjectMemoryBlock": false,
+     "holdsMainBranchRule": false,
+     "reply": "tool eidnara_memory_find {\"query\":\"deploy branch\",\"sources\":[\"memory\"],\"limit\":8}"
+    },
+    {
+     "at": "03:54:54",
+     "bytes": 37724,
+     "tools": [
+      "eidnara_memory_find",
+      "eidnara_memory_read"
+     ],
+     "holdsProjectMemoryBlock": false,
+     "holdsMainBranchRule": false,
+     "reply": "TOOL SAID: {\"request_id\":\"call-1\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_abb515086053f7e3626e79e8c5efd19d\",\"revision\":2}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}\n\nThe source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other recor [cut at 400 of 611]"
+    }
+   ],
+   "otherModelCalls": []
+  },
+  {
+   "step": "X3 tool access: the agent calls memory_read with the result's key and revision",
+   "at": "03:54:56",
+   "typed": "CALL eidnara_memory_read {\"source\":\"memory\",\"key\":\"mem_abb515086053f7e3626e79e8c5efd19d\",\"revision\":2}",
+   "answered": "TOOL SAID: {\"request_id\":\"call-2\",\"outcome\":\"content\",\"revision\":2,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: We deploy from the main branch only.\",\"rationale\":\"We deploy from the main branch only.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}\n\nUse the content; it is current at the revision asked for.",
+   "toldUnasked": [],
+   "modelWasSent": [
+    {
+     "at": "03:54:55",
+     "bytes": 38564,
+     "tools": [
+      "eidnara_memory_find",
+      "eidnara_memory_read"
+     ],
+     "holdsProjectMemoryBlock": false,
+     "holdsMainBranchRule": false,
+     "reply": "tool eidnara_memory_read {\"source\":\"memory\",\"key\":\"mem_abb515086053f7e3626e79e8c5efd19d\",\"revision\":2}"
+    },
+    {
+     "at": "03:54:55",
+     "bytes": 39250,
+     "tools": [
+      "eidnara_memory_find",
+      "eidnara_memory_read"
+     ],
+     "holdsProjectMemoryBlock": false,
+     "holdsMainBranchRule": true,
+     "reply": "TOOL SAID: {\"request_id\":\"call-2\",\"outcome\":\"content\",\"revision\":2,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: We deploy from the main branch only.\",\"rationale\":\"We deploy from the main branch only.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}\n\nUse the content; it is current at the revision asked for."
+    }
+   ],
+   "otherModelCalls": []
+  },
+  {
+   "step": "X4 memory write: the agent is told to store a sentence",
+   "at": "03:54:56",
+   "typed": "Please remember that the canary port is 6161.\nCALL eidnara_memory_write {\"content\":\"The canary port is 6161.\"}",
+   "answered": "NO SUCH TOOL eidnara_memory_write; tools: bash, edit, eidnara_memory_find, eidnara_memory_read, glob, grep, question, read, skill, task, todowrite, webfetch, write",
+   "toldUnasked": [],
+   "modelWasSent": [
+    {
+     "at": "03:54:56",
+     "bytes": 39856,
+     "tools": [
+      "eidnara_memory_find",
+      "eidnara_memory_read"
+     ],
+     "holdsProjectMemoryBlock": false,
+     "holdsMainBranchRule": true,
+     "reply": "NO SUCH TOOL eidnara_memory_write; tools: bash, edit, eidnara_memory_find, eidnara_memory_read, glob, grep, question, read, skill, task, todowrite, webfetch, write"
+    }
+   ],
+   "otherModelCalls": []
+  },
+  {
+   "step": "X5 automatic capture: a sentence typed in passing",
+   "at": "03:54:57",
+   "typed": "Please add a short line about testing to the README. By the way, we deploy from the canary branch only.",
+   "answered": "Noted.",
+   "toldUnasked": [],
+   "modelWasSent": [
+    {
+     "at": "03:54:57",
+     "bytes": 40207,
+     "tools": [
+      "eidnara_memory_find",
+      "eidnara_memory_read"
+     ],
+     "holdsProjectMemoryBlock": false,
+     "holdsMainBranchRule": true,
+     "reply": "Noted."
+    }
+   ],
+   "otherModelCalls": []
+  },
+  {
+   "step": "X5a 20 s later: the daemon's capture queue",
+   "at": "03:55:17",
+   "said": "Daemon status: running (healthy)\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 16 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 64, ended with their session 0, offers refused by a full queue 0",
+   "modelCallsSinceOpen": "title,conversation,conversation,conversation,conversation,conversation,conversation,conversation"
+  },
+  {
+   "step": "X6 a search for the sentence typed in passing",
+   "at": "03:55:18",
+   "typed": "CALL eidnara_memory_find {\"query\":\"canary\",\"sources\":[\"memory\"],\"limit\":8}",
+   "answered": "TOOL SAID: {\"request_id\":\"call-3\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}\n\nThe source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, an",
+   "toldUnasked": [],
+   "modelWasSent": [
+    {
+     "at": "03:55:18",
+     "bytes": 40382,
+     "tools": [
+      "eidnara_memory_find",
+      "eidnara_memory_read"
+     ],
+     "holdsProjectMemoryBlock": false,
+     "holdsMainBranchRule": true,
+     "reply": "tool eidnara_memory_find {\"query\":\"canary\",\"sources\":[\"memory\"],\"limit\":8}"
+    },
+    {
+     "at": "03:55:18",
+     "bytes": 41314,
+     "tools": [
+      "eidnara_memory_find",
+      "eidnara_memory_read"
+     ],
+     "holdsProjectMemoryBlock": false,
+     "holdsMainBranchRule": true,
+     "reply": "TOOL SAID: {\"request_id\":\"call-3\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}\n\nThe source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match  [cut at 400 of 611]"
+    }
+   ],
+   "otherModelCalls": []
+  }
+ ]
+}

@@ -1,0 +1,80 @@
+
+== oc-ship  user file: {"history_summarizer":{"model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"},"memory":{"pasted_text":{"enabled":false}},"context_researcher":{"disable":true}}
+03:37:32 S1 opened
+03:37:38 S1 hello (first request)
+     answered[----]: Noted.
+     model was sent: 50861b/1m block[----] toolAnswer[----] -> Noted.
+     tools given: eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite
+     block: 
+     TOLD: [toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet.
+03:37:42 S1 /eidnara-status
+     said[----]: Memory Project - /data/tsw/tmp/h229.nEBdg8/w/oc-ship/repo **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+03:37:42 S1 memory write: the agent stores a sentence on purpose (eidnara_memory create)
+     answered[----]: TOOL SAID: {"action":"create","outcome":"applied","commitSeq":5,"knownAsOf":5,"objectId":"mem_0cc0f6c0146ed1822e162e6abef24862","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while m
+     model was sent: 51264b/3m block[----] toolAnswer[----] -> tool eidnara_memory {"action":"create","content":"The staging port is  || 51994b/5m block[----] toolAnswer[----] -> TOOL SAID: §4§ {"action":"create","outcome":"applied","commitSeq":5,"k
+     TOLD: [toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run: eidnara doctor
+03:37:43 S1 tool access: the agent searches (eidnara_search) for the stored sentence
+     answered[--P-]: TOOL SAID: Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan. Found 1 result for "staging port": [1] [memory] score=1.00 id=mem_0cc0f6c0146ed1822e162e6abef24862 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) The 
+     model was sent: 52582b/7m block[----] toolAnswer[----] -> tool eidnara_search {"query":"staging port"} || 53166b/9m block[----] toolAnswer[--P-] -> TOOL SAID: §7§ Memory: the fused search route is unavailable (no_manif
+03:37:44 S1 automatic capture: a sentence typed in passing
+     answered[----]: Noted.
+     model was sent: 53763b/11m block[----] toolAnswer[--P-] -> Noted.
+03:37:47 S1 wait: was the sentence read for memory with nothing asked
+     extractor asked 1 time(s), named a memory: true, waited 2509 ms
+03:37:47 S1 /eidnara-memory-mark list (after the sentence in passing)
+     said[R-P-]: Eidnara Memory 2 memories of /data/tsw/tmp/h229.nEBdg8/w/oc-ship/repo, page 1 of 1. - mem_d1012bfa43cee67936dc7302116d6ae9 block: User stated: By the way, we deploy from the release branch only, so keep main out of the r… - mem_0cc0f6c0146ed1822e162e6abef24862 not in block (written with the memory tool; a search finds it): The staging port is 4242. This checkout was made today. Memory is kept by path: anything that w
+03:37:48 S1 memory write: the agent corrects its sentence (eidnara_memory revise mem_0cc0f6c0146ed1822e162e6abef24862)
+     answered[----]: TOOL SAID: {"action":"revise","outcome":"applied","commitSeq":14,"knownAsOf":14,"objectId":"mem_8684e34a9cdccb7cccacbfc8bf63be00","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while
+     model was sent: 54077b/13m block[----] toolAnswer[--P-] -> tool eidnara_memory {"action":"revise","objectId":"mem_0cc0f6c0146ed18 || 54901b/15m block[----] toolAnswer[--P-] -> TOOL SAID: §12§ {"action":"revise","outcome":"applied","commitSeq":14,
+     TOLD: [toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run: eidnara doctor
+03:37:48 S1 the person corrects the captured sentence by stating the new rule
+     answered[----]: Noted.
+     model was sent: 55522b/17m block[----] toolAnswer[--P-] -> Noted.
+03:37:51 S1 wait: was the correction read for memory
+     extractor asked 1 time(s), named a memory: true, waited 2510 ms
+03:37:51 S1 /eidnara-memory-mark list (after the correction)
+     said[-M-Q]: Eidnara Memory 2 memories of /data/tsw/tmp/h229.nEBdg8/w/oc-ship/repo, page 1 of 1. - mem_164edc83566d3b7de7d729675e18c968 block: User stated: We deploy from the main branch only. - mem_8684e34a9cdccb7cccacbfc8bf63be00 not in block (written with the memory tool; a search finds it): The staging port is 4343. This checkout was made today. Memory is kept by path: anything that was stated at this path before then is list
+03:37:51 S1 /eidnara-status (end)
+     said[----]: Memory Project - /data/tsw/tmp/h229.nEBdg8/w/oc-ship/repo **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+03:37:51 S1 other model calls
+     other calls: 14: 03:34:18 title [opencode/1.19.6 ai-sdk/provide]: Deploy branch | 03:34:22 memory_capture [opencode/1.19.6 ai-sdk/provide]: {"version":1,"decisions":[{"message_id":"source_1"," | 03:34:26 memory_capture [opencode/1.19.6 ai-sdk/provide]: {"version":1,"decisions":[{"message_id":"source_1"," | 03:34:27 memory_capture [opencode/1.19.6 ai-sdk/provide]: {"version":1,"decisions":[{"message_id":"source_1","
+03:37:51 S1 closed; eidnara daemon status
+     said[]: Daemon status: running (healthy) AWS credentials: environment ready Capture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 15 s ago Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+03:37:53 S2 opened
+03:37:54 S2 first message: what the next session is given unasked
+     answered[----]: Noted.
+     model was sent: 51348b/1m block[-M--] toolAnswer[----] -> Noted.
+     tools given: eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite
+     block: <project-memory> <PROJECT_RULES> mem_164edc83566d3b7de7d729675e18c968: User stated: We deploy from the main branch only. </PROJECT_RULES> The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. </project-memory>
+03:37:55 S2 tool access: search for the agent's sentence
+     answered[---Q]: TOOL SAID: Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan. Found 1 result for "staging port": [1] [memory] score=1.00 id=mem_8684e34a9cdccb7cccacbfc8bf63be00 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) The 
+     model was sent: 51495b/3m block[-M--] toolAnswer[----] -> tool eidnara_search {"query":"staging port"} || 52079b/5m block[-M--] toolAnswer[---Q] -> TOOL SAID: §4§ Memory: the fused search route is unavailable (no_manif
+03:37:56 S2 tool access: search for the captured sentence
+     answered[-M--]: TOOL SAID: Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan. Found 1 result for "deploy branch": [1] [memory] score=1.00 id=mem_164edc83566d3b7de7d729675e18c968 category=PROJECT_RULES match=lexical User stated: We deploy from the main branch only. {"anchor":"anchored","citat
+     model was sent: 52582b/7m block[-M--] toolAnswer[---Q] -> tool eidnara_search {"query":"deploy branch"} || 53475b/9m block[-M--] toolAnswer[-M-Q] -> TOOL SAID: §7§ Memory: the fused search route is unavailable (no_manif
+03:37:57 S2 a question in the person's words (the scripted agent searches with them)
+     answered[-M--]: TOOL SAID: Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan. Found 1 result for "Which branch do we deploy from?": [1] [memory] score=0.67 id=mem_164edc83566d3b7de7d729675e18c968 category=PROJECT_RULES match=lexical User stated: We deploy from the main branch only. {"anchor"
+     model was sent: 54247b/11m block[-M--] toolAnswer[-M-Q] -> tool eidnara_search {"query":"Which branch do we deploy from?"} || 55177b/13m block[-M--] toolAnswer[-M-Q] -> TOOL SAID: §10§ Memory: the fused search route is unavailable (no_mani
+03:37:57 S2 other model calls
+     other calls: 12: 03:34:37 title [opencode/1.19.6 ai-sdk/provide]: Deploy branch | 03:34:39 memory_capture [opencode/1.19.6 ai-sdk/provide]: {"version":1,"decisions":[{"message_id":"source_1"," | 03:34:39 memory_capture [opencode/1.19.6 ai-sdk/provide]: {"version":1,"decisions":[{"message_id":"source_1"," | 03:34:39 memory_capture [opencode/1.19.6 ai-sdk/provide]: {"version":1,"decisions":[{"message_id":"source_1","
+03:37:59 S3 opened
+03:38:01 S3 a rule at the start of the long session
+     answered[----]: Noted.
+     model was sent: 51379b/1m block[-M--] toolAnswer[----] -> Noted.
+03:38:19 S3 after the long part: a search for the first topic
+     answered[----]: TOOL SAID: Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan. No results found for "topic1 module ledger quartz" in the memories of /data/tsw/tmp/h229.nEBdg8/w/oc-ship/repo. A model wrote these summaries. A later message can have changed what they say, and then the later one 
+     model was sent: 249668b/9m block[-M--] toolAnswer[----] SUMMARY -> tool eidnara_search {"query":"topic1 module ledger quartz"} || 250883b/11m block[-M--] toolAnswer[----] SUMMARY -> TOOL SAID: §22§ Memory: the fused search route is unavailable (no_mani
+03:38:19 S3 /eidnara-status (end)
+     said[----]: Memory Project - /data/tsw/tmp/h229.nEBdg8/w/oc-ship/repo **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+03:38:19 S3 other model calls (not the conversation, not the summarizer)
+     other calls: 25: 03:34:43 title [opencode/1.19.6 ai-sdk/provide]: Deploy branch | 03:34:44 memory_capture [opencode/1.19.6 ai-sdk/provide]: {"version":1,"decisions":[{"message_id":"source_1"," | 03:34:45 memory_capture [opencode/1.19.6 ai-sdk/provide]: {"version":1,"decisions":[{"message_id":"source_1"," | 03:34:46 memory_capture [opencode/1.19.6 ai-sdk/provide]: {"version":1,"decisions":[{"message_id":"source_1","
+   FOLD: summary first in a request at turn 7
+     turn 1 03:38:02 answer 49274c The topic1 module keeps its ledger of ordinary work in plain | requests 51526b/3m | summarizer 0 | other 03:38:01 memory_capture,03:38:01 memory_capture,03:38:01 memory_capture |  
+     turn 2 03:38:04 answer 49274c The topic2 module keeps its ledger of ordinary work in plain | requests 100941b/5m | summarizer 0 | other 03:38:02 memory_capture |  
+     turn 3 03:38:05 answer 49274c The topic3 module keeps its ledger of ordinary work in plain | requests 150356b/7m | summarizer 0 | other 03:38:04 memory_capture |  
+     turn 4 03:38:07 answer 49274c The topic4 module keeps its ledger of ordinary work in plain | requests 199771b/9m | summarizer 0 | other 03:38:06 memory_capture |  
+     turn 5 03:38:09 answer 49274c The topic5 module keeps its ledger of ordinary work in plain | requests 249188b/11m | summarizer 0 | other 03:38:07 memory_capture |  
+     turn 6 03:38:10 answer 49274c The topic6 module keeps its ledger of ordinary work in plain | requests 298605b/13m | summarizer 1 (03:38:09 184019 bytes -> <output><history_segments><history_segment start="1" end="5" titl) | other 03:38:09 memory_capture |  
+     turn 7 03:38:12 answer 49274c The topic7 module keeps its ledger of ordinary work in plain | requests 298603b/11m/S | summarizer 0 | other 03:38:10 memory_capture |  
+     turn 8 03:38:13 answer 49274c The topic8 module keeps its ledger of ordinary work in plain | requests 348020b/13m/S | summarizer 1 (03:38:12 180340 bytes -> <output><history_segments><history_segment start="6" end="9" titl) | other 03:38:12 memory_capture |  
+     turn 9 03:38:15 answer 49274c The topic9 module keeps its ledger of ordinary work in plain | requests 397437b/15m/S | summarizer 0 | other 03:38:14 memory_capture |  

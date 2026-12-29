@@ -1,0 +1,29 @@
+OUTSIDE use: the table's first row reads "Pi 1.8.0 or a later 1.x … supported", and on Pi 1.8.0 no history is folded
+
+## What I need
+
+Nothing. This is an outside seat's finding for the lead.
+
+## What I have
+
+Seat h229 (use, usability). This is the one cell of the README's table that a run contradicts: Pi × history editing, for a release that the row itself names. The build: the default branch at `0ecf6da830e4`, installed by the README's Install block, host x86_64. The record: `pi-old18`.
+
+**What the table says** (README L249): `| Pi 1.8.0 or a later 1.x (\`@earendil-works/pi-coding-agent\`); CI tests 1.10.0 | \`@eidnara/pi\` | supported |`. npm lists six releases that this covers today: 1.8.0, 1.9.0, 1.9.1, 1.10.0, 1.11.0, 1.12.0.
+
+**What I did.** The same install, the same user file as shipped (`history_summarizer.model` named by `eidnara setup`), a fresh data root, and Pi 1.8.0 first on `PATH` (`npm install -g @earendil-works/pi-coding-agent@1.8.0` into a prefix of its own). Then the walk of the other cells: session 1 (store, search, a sentence in passing, corrections) and the long session.
+
+**What each surface said, word for word.**
+
+- `eidnara doctor --harness pi`: `PASS Pi 1.8.0 detected at …/g18/bin/pi`, `PASS Pi version meets minimum 1.8.0 requirement`, then `WARN The daemon's own Pi calls need Pi 1.10.0, 1.11.0 or 1.12.0, and this is Pi 1.8.0. Without a copy from before the daemon folds no history of Pi sessions. Run \`npm install -g @earendil-works/pi-coding-agent@1.12.0\` (where PATH finds another Pi, put that one first), and open Pi again.`
+- Pi, behind the first request of each session: `For its model calls, Eidnara's daemon runs Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 alone and has no copy, so it cannot fold history or sort memories for this session. This installation brings none (the installed release is not 1.10.0, 1.11.0 or 1.12.0). Install what \`eidnara doctor --harness pi\` names. Then start again. Or let Pi compact by itself: set \`compaction.enabled\` to \`false\` in eidnara.jsonc, and start again. Eidnara's log has the rest.`
+- Tool access, memory writes and automatic capture ran as on Pi 1.12.0: the search answered `The staging port is 4242.`; create and revise `"outcome":"applied"`; the list showed `block: User stated: By the way, we deploy from the release branch only, …` and then `block: User stated: We deploy from the main branch only.`
+- The long session: **0 requests to the summarizer in 26 turns** (as shipped on Pi 1.12.0: 3 in 8 turns, and the first summary in the request of turn 6). The conversation requests grew from 18,096 bytes and 5 messages to 758,821 bytes and 35 messages at turn 16; the footer read `eidnara: 202K (135%) · on`. The request of turn 17 was over the scripted model's 800,000 bytes and was refused (`Input is too long for requested model.`); the turn ended with no answer (0 characters); Pi then compacted by itself (requests of 692,084 and 1,358 bytes) and went on with 215,084 bytes and 7 messages. With `compaction.enabled: false` on Pi 1.12.0 (`pi-compoff`) Pi compacted at turn 15, before any refusal: here Eidnara keeps the window and cannot fold it, so the person pays one refused turn first.
+- `/eidnara-status` at the end: `Usage: 177,138 / 150,000 tokens`, `Boundary: absent`, `HistorySegments: 0`, and `⚠ HistorySummarizer: The last try to summarize this session failed. The daemon could not call \`amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\`. It can lack a verified copy of Pi, or a slow disk kept it from verifying one in time. Eidnara tries again by itself. If this stays, install the release of Pi that Eidnara's README names, and open Pi again.`
+
+**The count.** Of the six releases that the row covers, three (1.8.0, 1.9.0, 1.9.1) fold no history and sort no memories, by the notice's and the doctor's own words; I ran 1.8.0 (1 of the 3) and 1.12.0. Summarizer requests: 0 of 26 turns on 1.8.0 against 3 in 8 turns on 1.12.0. Turns that ended with no answer: 1 of 26.
+
+**Where it stands.** The row, `README.md` L249. Two other sentences of the same README name the narrower set: L473-474, "The daemon's own Pi model calls run from a verified copy of Pi 1.10.0, 1.11.0 or 1.12.0", and L735-737, "When the daemon has no copy of the pinned release of your harness and gets none from your installation, it makes no model calls for that harness: it folds no history and sorts no memories." The status sends the person to "the release of Pi that Eidnara's README names", and the README names two sets. In the code the two sets stand apart as well: the plugin's minimum (`PI_MINIMUM_VERSION = "1.8.0"`, `packages/cli/src/lib/pi-helpers.ts` L345, which the doctor prints as `Pi version meets minimum 1.8.0 requirement`) and the releases that the harness closure pins (`crates/host-runtime/src/harness_closure.rs`; the sentence of them in `packages/opencode-plugin/src/shared/harness-closure-fit.ts`).
+
+**What I would change.** The row should say what each release gets: "Pi 1.10.0, 1.11.0 or 1.12.0: supported; Pi 1.8.0 to 1.9.1: memory alone, no history is folded and no memories are sorted". The ticket that generates the table from one file a harness is the place: the file of Pi should hold both sets (the plugin's minimum, and the releases that the daemon runs model calls with), and the table should print the capability by release, so that the row and L473 cannot part again. The product's own words at the place are good: the notice names the cause, the two cures and the doctor.
+
+**Limits.** One run on Pi 1.8.0; 1.9.0 and 1.9.1 were not run and are taken from the notice's words ("the installed release is not 1.10.0, 1.11.0 or 1.12.0"). "Sort memories" was not walked. The model is a script; the size of a turn (48 KB) and the refusal at 800,000 bytes are the script's.

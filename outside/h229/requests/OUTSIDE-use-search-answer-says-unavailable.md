@@ -1,0 +1,35 @@
+OUTSIDE use: on the README's install every search answers from "the legacy snapshot scan", and a rule the person marked stale comes back to the agent with no word that it is stale
+
+## What I need
+
+Nothing. This is an outside seat's finding for the lead.
+
+## What I have
+
+Seat h229 (use, usability). The cells are Pi × tool access and OpenCode × tool access, as shipped, and the person's own correction of a memory (`/eidnara-memory-mark mark_stale`), with the tool-only harness beside them. The build: the default branch at `0ecf6da830e4`, installed by the README's Install block; Pi 1.12.0, OpenCode 1.19.6, a scripted model; host x86_64. Records: every cell, and `pi-stale`, `oc-stale`, `tools-stale`.
+
+**1. The first line of every answer.** Each answer of `eidnara_search` that the scripted model was sent, in both harnesses, in every cell with memory on, began:
+
+```text
+Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+```
+
+The count: 121 of 121 search answers in 44 records. OpenCode's status says the same in other words: `Search admission: refused (no_manifest)`. `eidnara daemon status` reads `Readiness local_embeddings: idle (healthy)` and `Check readiness.kernel: warn (no_required_consumer)`. Neither "fused search route", nor "no_manifest", nor "legacy snapshot scan" stands in `README.md` or in the CLI's README; `no_manifest` stands in `docs/search-projection.md` L404 alone. The README calls the thing "ranked search" (L111-113, L1429) and says in the install section (L506-508) that the daemon loads the embedding model "when it finds the two admission records of the search index … A standard installation has neither, and `eidnara daemon status` then shows `local_embeddings` as `idle`, which is healthy". No sentence says how a person gets the two records. So on the install that the README gives, ranked search is never available; the agent is told so in every answer, in words that read as a fault ("unavailable", "legacy"), and the person who reads a transcript cannot learn from the README that this is the shipped state.
+
+**2. What follows for a rule that the person retires.** The README says (L111-112): "A rule marked stale leaves the block and the tool's ranked results; for a question of more than 16 words, and while ranked search is not available, the tool reads the stored rows and can still return it." On this install "while ranked search is not available" is always. The walk, in Pi, on the cell that held the rule "We deploy from the main branch only.":
+
+- `/eidnara-memory-mark mark_stale mem_bb49…`: Pi's dialog `Apply mark_stale to mem_bb49… :: … mark_stale on mem_bb49… changes what is served (active -> stale):` / `- auto_inject: visible -> hidden` / `- auto_search: visible -> hidden` / `- explicit_search: visible -> labeled`; confirmed. The list then: `- mem_bb49… / stale, not in block: User stated: We deploy from the main branch only.` and `"stale": you marked it so. To have it back, state the rule again.`
+- The next session's first request held no `<project-memory>` block: right.
+- The agent's search, in that session and in the next, `CALL eidnara_search {"query":"deploy branch"}`, and the question "Which branch do we deploy from?": the model was sent `Found 1 result for "deploy branch":` / `[1] [memory] score=1.00 id=mem_bb4996fc1b5f1775430a4fbbe63e5535 category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)` / `User stated: We deploy from the main branch only.` / `{"anchor":"anchored",…,"speaker":"user"}`.
+
+The retired rule is the first result, with score 1.00, the words "User stated", and the mark `trust=[labeled] (kept for search; no line of its own in <project-memory>)`: the same mark and the same words as on a memory that the agent wrote itself a minute before (`The staging port is 4343.`). Nothing in the answer says stale. The tool's description, which the model has, says of the tag: "it was never approved for that block, or was later replaced, ended, disputed or marked stale. The tag does not say who wrote the result". So the agent cannot tell a rule that its user took back from a note of its own. In OpenCode the same (`oc-stale`): the mark's answer was `Eidnara Memory: Applied` / `mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. …`, and the next search gave the rule as `[1] … score=1.00 … trust=[labeled] (kept for search; no line of its own in <project-memory>)`.
+
+**3. The harness with tool access alone is told more.** The same record through `eidnara-host gateway --tools` (`tools-stale`): `memory_find` gave `{"key":"mem_abb5…","label":"outdated","revision":2,"source":"memory"}` with the block `outdated: The store holds the record as stale: what it says may have held once and may hold no longer. Use it as history, and look for the current fact before relying on it.`, and `memory_read` gave the content with `"label":"outdated"` and `Use the content as the label's line below says; it is the record at the revision asked for.` So of three harnesses the one with the least of Eidnara is the one whose agent learns that the person retired the rule.
+
+**The counts.** Search answers that open with the line: 121 of 121. Words of that line that a README holds: 0 of 3 word groups. Searches behind a `mark_stale` that returned the retired rule: 4 of 4 (three in Pi, one in OpenCode), each as result 1; of those that said stale or outdated: 0 of 4; the tool mode: 1 of 1 said `outdated`.
+
+**Where it stands.** The line: `packages/opencode-plugin/src/tools/eidnara-search/execute.ts` (the Pi plugin shares the tool). The mark: `packages/opencode-plugin/src/tools/eidnara-search/constants.ts`. The labels of the contract (`inferred`, `outdated`, `disputed`): the gateway's Find and Read, `docs/portable-contract.md`. The README: L107-124 (Search), L506-508, L1429; `docs/search-projection.md` L404.
+
+**What I would change.** (1) In the search answer, name a stale result as stale, with the tool mode's own sentence: `trust=[labeled: stale]` and "the user marked it stale: use it as history". The store knows it (the list prints `stale`, the contract prints `outdated`). (2) Either take the first line out of the answers of a standard installation, where the scan is the shipped road, or say it in the README's words ("ranked search is not set up on this installation; this answer reads the stored rows"), and name `no_manifest` once in the README with what it means and whether a person is meant to cure it. (3) In the table of harnesses, "tool access" for Pi and OpenCode should say which search is served as shipped.
+
+**Limits.** One project with two or three memories, so "behind the others" had no others to stand behind. One run of each. The scripted agent searches when told; whether a real model acts on a labeled result is not shown here.

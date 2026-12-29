@@ -1,0 +1,21 @@
+// Edit of the cell: phase N takes one statement a root (NEG=list or NEG=colon), so that the scripted extractor names no stored rule.
+import { readFileSync, writeFileSync } from "node:fs";
+const file = "/data/tsw/tmp/h229.nEBdg8/rig/cell.ts";
+let t = readFileSync(file, "utf8");
+const a = t.indexOf(`        let from = records(label).length;\n        await typed(s, label, "N1 a rule as a list item`);
+const b = t.indexOf(`        await command(s, label, "N1 /eidnara-memory-mark list"`);
+if (a < 0 || b < 0) throw new Error("missing");
+t = `${t.slice(0, a)}        const from = records(label).length;
+        if (process.env.NEG === "colon") await typed(s, label, "N1 a rule behind a line that ends in a colon (the README: kept for search at most)", "One more thing:\\n\\nWe deploy from the nightly branch only.");
+        else await typed(s, label, "N1 a rule as a list item (the README: kept for search at most)", "Notes for today:\\n\\n- we deploy from the hotfix branch only\\n- lunch at noon");
+        await captured(label, from, "N1 wait: was it read for memory", 40_000);
+${t.slice(b)}`;
+writeFileSync(file, t);
+const lane = "/data/tsw/tmp/h229.nEBdg8/rig/lane.sh";
+let l = readFileSync(lane, "utf8");
+const x = `  if [ -n "$bad" ]; then export BAD_SUMMARY=1; else unset BAD_SUMMARY; fi`;
+if (!l.includes(x)) throw new Error("lane: missing");
+l = l.replace(x, `${x}\n  case "$root" in *negcolon) export NEG=colon;; *neglist) export NEG=list;; *) unset NEG;; esac`);
+l = l.replace(`IFS=: read -r harness variant phases suffix root bad <<< "$spec"`, `IFS=: read -r harness variant phases suffix root bad <<< "$spec"`);
+writeFileSync(lane, l);
+console.log("edited");

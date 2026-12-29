@@ -1,0 +1,348 @@
+{
+ "cell": "oc-alloff",
+ "harness": "opencode",
+ "variant": "alloff",
+ "phases": "AB",
+ "suffix": "",
+ "lane": "d",
+ "dataRoot": "/data/tsw/tmp/h229.nEBdg8/d/oc-alloff",
+ "configHome": "/data/tsw/tmp/h229.nEBdg8/c/oc-alloff",
+ "repo": "/data/tsw/tmp/h229.nEBdg8/w/oc-alloff/repo",
+ "userFile": {
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "history_summarizer": {
+   "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  },
+  "memory": {
+   "pasted_text": {
+    "enabled": false
+   }
+  },
+  "context_researcher": {
+   "disable": true
+  },
+  "enabled": false
+ },
+ "began": "2026-12-29T03:45:05.531Z",
+ "steps": [
+  {
+   "step": "S1 opened",
+   "at": "03:45:09",
+   "toldAtOpen": []
+  },
+  {
+   "step": "S1 hello (first request)",
+   "at": "03:45:11",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:45:10",
+     "bytes": 32071,
+     "messages": 1,
+     "eidnaraTools": [
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 /eidnara-status",
+   "at": "03:45:15",
+   "typed": "/eidnara-status",
+   "said": "{\"name\":\"UnknownError\",\"data\":{\"message\":\"Unexpected server error. Check server logs for details.\",\"ref\":\"err_58407c5e\"}}",
+   "saidHas": "----",
+   "modelCalls": 0
+  },
+  {
+   "step": "S1 memory write: the agent stores a sentence on purpose (eidnara_memory create)",
+   "at": "03:45:15",
+   "typed": "Please remember that the staging port is 4242.\nCALL eidnara_memory {\"action\":\"create\",\"content\":\"The staging port is 4242.\",\"category\":\"CONFIG_VALUES\"}",
+   "answered": "NO SUCH TOOL eidnara_memory; tools: bash, edit, glob, grep, question, read, skill, task, todowrite, webfetch, write",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:45:15",
+     "bytes": 32360,
+     "messages": 3,
+     "eidnaraTools": [
+      "todowrite"
+     ],
+     "reply": "NO SUCH TOOL eidnara_memory; tools: bash, edit, glob, grep, question, read, skill, task, todowrite, webfetch, write",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 tool access: the agent searches (eidnara_search) for the stored sentence",
+   "at": "03:45:16",
+   "typed": "CALL eidnara_search {\"query\":\"staging port\"}",
+   "answered": "NO SUCH TOOL eidnara_search; tools: bash, edit, glob, grep, question, read, skill, task, todowrite, webfetch, write",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:45:15",
+     "bytes": 32608,
+     "messages": 5,
+     "eidnaraTools": [
+      "todowrite"
+     ],
+     "reply": "NO SUCH TOOL eidnara_search; tools: bash, edit, glob, grep, question, read, skill, task, todowrite, webfetch, write",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 automatic capture: a sentence typed in passing",
+   "at": "03:45:17",
+   "typed": "Please add a short line about testing to the README. By the way, we deploy from the release branch only, so keep main out of the release notes.",
+   "answered": "Noted.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:45:16",
+     "bytes": 32951,
+     "messages": 7,
+     "eidnaraTools": [
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 wait: was the sentence read for memory with nothing asked",
+   "at": "03:46:35",
+   "extractorAsked": 0,
+   "extractorNamedAMemory": false,
+   "waitedMs": 77668,
+   "extractorSaid": []
+  },
+  {
+   "step": "S1 /eidnara-memory-mark list (after the sentence in passing)",
+   "at": "03:46:35",
+   "typed": "/eidnara-memory-mark list",
+   "said": "{\"name\":\"UnknownError\",\"data\":{\"message\":\"Unexpected server error. Check server logs for details.\",\"ref\":\"err_7533bd54\"}}",
+   "saidHas": "----",
+   "modelCalls": 0
+  },
+  {
+   "step": "S1 memory write: the agent corrects its sentence (eidnara_memory revise no id seen)",
+   "at": "03:46:35",
+   "typed": "Correction: the staging port is 4343 now.\nCALL eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_00000000000000000000000000000000\",\"content\":\"The staging port is 4343.\",\"category\":\"CONFIG_VALUES\"}",
+   "answered": "NO SUCH TOOL eidnara_memory; tools: bash, edit, glob, grep, question, read, skill, task, todowrite, webfetch, write",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:46:35",
+     "bytes": 33255,
+     "messages": 9,
+     "eidnaraTools": [
+      "todowrite"
+     ],
+     "reply": "NO SUCH TOOL eidnara_memory; tools: bash, edit, glob, grep, question, read, skill, task, todowrite, webfetch, write",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 the person corrects the captured sentence by stating the new rule",
+   "at": "03:46:36",
+   "typed": "We deploy from the main branch only.",
+   "answered": "Noted.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:46:35",
+     "bytes": 33491,
+     "messages": 11,
+     "eidnaraTools": [
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 wait: was the correction read for memory",
+   "at": "03:47:54",
+   "extractorAsked": 0,
+   "extractorNamedAMemory": false,
+   "waitedMs": 77689,
+   "extractorSaid": []
+  },
+  {
+   "step": "S1 /eidnara-memory-mark list (after the correction)",
+   "at": "03:47:54",
+   "typed": "/eidnara-memory-mark list",
+   "said": "{\"name\":\"UnknownError\",\"data\":{\"message\":\"Unexpected server error. Check server logs for details.\",\"ref\":\"err_6227a511\"}}",
+   "saidHas": "----",
+   "modelCalls": 0
+  },
+  {
+   "step": "S1 /eidnara-status (end)",
+   "at": "03:47:54",
+   "typed": "/eidnara-status",
+   "said": "{\"name\":\"UnknownError\",\"data\":{\"message\":\"Unexpected server error. Check server logs for details.\",\"ref\":\"err_9a7f9795\"}}",
+   "saidHas": "----",
+   "modelCalls": 0
+  },
+  {
+   "step": "S1 other model calls",
+   "at": "03:47:54",
+   "calls": [
+    "03:45:09 title [opencode/1.19.6 ai-sdk/provide]: Deploy branch"
+   ]
+  },
+  {
+   "step": "S1 closed; eidnara daemon status",
+   "at": "03:47:54",
+   "said": "Daemon status: stopped (not_running)"
+  },
+  {
+   "step": "S2 opened",
+   "at": "03:47:55",
+   "toldAtOpen": []
+  },
+  {
+   "step": "S2 first message: what the next session is given unasked",
+   "at": "03:47:57",
+   "typed": "Good morning.",
+   "answered": "Noted.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:47:56",
+     "bytes": 32078,
+     "messages": 1,
+     "eidnaraTools": [
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 tool access: search for the agent's sentence",
+   "at": "03:47:58",
+   "typed": "CALL eidnara_search {\"query\":\"staging port\"}",
+   "answered": "NO SUCH TOOL eidnara_search; tools: bash, edit, glob, grep, question, read, skill, task, todowrite, webfetch, write",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:47:57",
+     "bytes": 32251,
+     "messages": 3,
+     "eidnaraTools": [
+      "todowrite"
+     ],
+     "reply": "NO SUCH TOOL eidnara_search; tools: bash, edit, glob, grep, question, read, skill, task, todowrite, webfetch, write",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 tool access: search for the captured sentence",
+   "at": "03:47:59",
+   "typed": "CALL eidnara_search {\"query\":\"deploy branch\"}",
+   "answered": "NO SUCH TOOL eidnara_search; tools: bash, edit, glob, grep, question, read, skill, task, todowrite, webfetch, write",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:47:58",
+     "bytes": 32500,
+     "messages": 5,
+     "eidnaraTools": [
+      "todowrite"
+     ],
+     "reply": "NO SUCH TOOL eidnara_search; tools: bash, edit, glob, grep, question, read, skill, task, todowrite, webfetch, write",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 a question in the person's words (the scripted agent searches with them)",
+   "at": "03:47:59",
+   "typed": "Which branch do we deploy from?",
+   "answered": "Noted.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:47:59",
+     "bytes": 32731,
+     "messages": 7,
+     "eidnaraTools": [
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 other model calls",
+   "at": "03:47:59",
+   "calls": [
+    "03:47:56 title [opencode/1.19.6 ai-sdk/provide]: Deploy branch"
+   ]
+  }
+ ],
+ "ended": "2026-12-29T03:48:00.333Z",
+ "userFileAtEnd": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  },\n  \"enabled\": false\n}\n"
+}

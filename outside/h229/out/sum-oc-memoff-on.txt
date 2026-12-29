@@ -1,0 +1,58 @@
+
+== oc-memoff-on  user file: {"history_summarizer":{"model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"},"memory":{"pasted_text":{"enabled":false}},"context_researcher":{"disable":true}}
+03:40:29 S1 opened
+03:40:31 S1 hello (first request)
+     answered[----]: Noted.
+     model was sent: 51005b/1m block[----] toolAnswer[----] -> Noted.
+     tools given: eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite
+     block: 
+03:40:35 S1 /eidnara-status
+     said[----]: Memory Project - /data/tsw/tmp/h229.nEBdg8/w/oc-memoff/repo **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+03:40:36 S1 memory write: the agent stores a sentence on purpose (eidnara_memory create)
+     answered[----]: TOOL SAID: {"action":"create","outcome":"applied","commitSeq":5,"knownAsOf":5,"objectId":"mem_6a7b0c40eedd8d314f1f8ac483005117","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while m
+     model was sent: 51268b/3m block[----] toolAnswer[----] -> tool eidnara_memory {"action":"create","content":"The staging port is  || 51998b/5m block[----] toolAnswer[----] -> TOOL SAID: §4§ {"action":"create","outcome":"applied","commitSeq":5,"k
+     TOLD: [toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run: eidnara doctor
+03:40:37 S1 tool access: the agent searches (eidnara_search) for the stored sentence
+     answered[--P-]: TOOL SAID: Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan. Found 1 result for "staging port": [1] [memory] score=1.00 id=mem_6a7b0c40eedd8d314f1f8ac483005117 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) The 
+     model was sent: 52586b/7m block[----] toolAnswer[----] -> tool eidnara_search {"query":"staging port"} || 53170b/9m block[----] toolAnswer[--P-] -> TOOL SAID: §7§ Memory: the fused search route is unavailable (no_manif
+03:40:38 S1 automatic capture: a sentence typed in passing
+     answered[----]: Noted.
+     model was sent: 53767b/11m block[----] toolAnswer[--P-] -> Noted.
+03:40:40 S1 wait: was the sentence read for memory with nothing asked
+     extractor asked 1 time(s), named a memory: true, waited 2505 ms
+03:40:40 S1 /eidnara-memory-mark list (after the sentence in passing)
+     said[R-P-]: Eidnara Memory 2 memories of /data/tsw/tmp/h229.nEBdg8/w/oc-memoff/repo, page 1 of 1. - mem_3d7eb780e828f157c5c976ce6b945a37 block: User stated: By the way, we deploy from the release branch only, so keep main out of the r… - mem_6a7b0c40eedd8d314f1f8ac483005117 not in block (written with the memory tool; a search finds it): The staging port is 4242. This checkout was made today. Memory is kept by path: anything that
+03:40:41 S1 memory write: the agent corrects its sentence (eidnara_memory revise mem_6a7b0c40eedd8d314f1f8ac483005117)
+     answered[----]: TOOL SAID: {"action":"revise","outcome":"applied","commitSeq":13,"knownAsOf":13,"objectId":"mem_512ab9b89256632846b6bad52cec426e","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while
+     model was sent: 54081b/13m block[----] toolAnswer[--P-] -> tool eidnara_memory {"action":"revise","objectId":"mem_6a7b0c40eedd8d3 || 54905b/15m block[----] toolAnswer[--P-] -> TOOL SAID: §12§ {"action":"revise","outcome":"applied","commitSeq":13,
+     TOLD: [toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run: eidnara doctor
+03:40:42 S1 the person corrects the captured sentence by stating the new rule
+     answered[----]: Noted.
+     model was sent: 55526b/17m block[----] toolAnswer[--P-] -> Noted.
+03:40:44 S1 wait: was the correction read for memory
+     extractor asked 1 time(s), named a memory: true, waited 2506 ms
+03:40:44 S1 /eidnara-memory-mark list (after the correction)
+     said[-M-Q]: Eidnara Memory 2 memories of /data/tsw/tmp/h229.nEBdg8/w/oc-memoff/repo, page 1 of 1. - mem_4de5deaaf3209ba890b51e50a9a8d631 block: User stated: We deploy from the main branch only. - mem_512ab9b89256632846b6bad52cec426e not in block (written with the memory tool; a search finds it): The staging port is 4343. This checkout was made today. Memory is kept by path: anything that was stated at this path before then is li
+03:40:44 S1 /eidnara-status (end)
+     said[----]: Memory Project - /data/tsw/tmp/h229.nEBdg8/w/oc-memoff/repo **Memory:** Capture is on: Eidnara takes in what you say in this session for memory.
+03:40:44 S1 other model calls
+     other calls: 7: 03:40:30 title [opencode/1.19.6 ai-sdk/provide]: Deploy branch | 03:40:31 memory_capture [opencode/1.19.6 ai-sdk/provide]: {"version":1,"decisions":[{"message_id":"source_1"," | 03:40:35 memory_capture [opencode/1.19.6 ai-sdk/provide]: {"version":1,"decisions":[{"message_id":"source_1"," | 03:40:36 memory_capture [opencode/1.19.6 ai-sdk/provide]: {"version":1,"decisions":[{"message_id":"source_1","
+03:40:45 S1 closed; eidnara daemon status
+     said[]: Daemon status: running (healthy) AWS credentials: environment ready Capture queue: waiting 0, leased 2, retrying 0, paused 0, prepared 0; oldest 0 s; sampled 8 s ago Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 6, ended with their session 0, offers refused by a full queue 0
+03:40:46 S2 opened
+03:40:48 S2 first message: what the next session is given unasked
+     answered[----]: Noted.
+     model was sent: 51352b/1m block[-M--] toolAnswer[----] -> Noted.
+     tools given: eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite
+     block: <project-memory> <PROJECT_RULES> mem_4de5deaaf3209ba890b51e50a9a8d631: User stated: We deploy from the main branch only. </PROJECT_RULES> The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. </project-memory>
+03:40:49 S2 tool access: search for the agent's sentence
+     answered[---Q]: TOOL SAID: Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan. Found 1 result for "staging port": [1] [memory] score=1.00 id=mem_512ab9b89256632846b6bad52cec426e category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) The 
+     model was sent: 51499b/3m block[-M--] toolAnswer[----] -> tool eidnara_search {"query":"staging port"} || 52085b/5m block[-M--] toolAnswer[---Q] -> TOOL SAID: §4§ Memory: the fused search route is unavailable (no_manif
+03:40:50 S2 tool access: search for the captured sentence
+     answered[-M--]: TOOL SAID: Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan. Found 1 result for "deploy branch": [1] [memory] score=1.00 id=mem_4de5deaaf3209ba890b51e50a9a8d631 category=PROJECT_RULES match=lexical User stated: We deploy from the main branch only. {"anchor":"anchored","citat
+     model was sent: 52588b/7m block[-M--] toolAnswer[---Q] -> tool eidnara_search {"query":"deploy branch"} || 53483b/9m block[-M--] toolAnswer[-M-Q] -> TOOL SAID: §7§ Memory: the fused search route is unavailable (no_manif
+03:40:51 S2 a question in the person's words (the scripted agent searches with them)
+     answered[-M--]: TOOL SAID: Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan. Found 1 result for "Which branch do we deploy from?": [1] [memory] score=0.67 id=mem_4de5deaaf3209ba890b51e50a9a8d631 category=PROJECT_RULES match=lexical User stated: We deploy from the main branch only. {"anchor"
+     model was sent: 54255b/11m block[-M--] toolAnswer[-M-Q] -> tool eidnara_search {"query":"Which branch do we deploy from?"} || 55187b/13m block[-M--] toolAnswer[-M-Q] -> TOOL SAID: §10§ Memory: the fused search route is unavailable (no_mani
+03:40:51 S2 other model calls
+     other calls: 6: 03:40:47 title [opencode/1.19.6 ai-sdk/provide]: Deploy branch | 03:40:48 memory_capture [opencode/1.19.6 ai-sdk/provide]: {"version":1,"decisions":[{"message_id":"source_1"," | 03:40:48 memory_capture [opencode/1.19.6 ai-sdk/provide]: {"version":1,"decisions":[{"message_id":"source_1"," | 03:40:48 memory_capture [opencode/1.19.6 ai-sdk/provide]: {"version":1,"decisions":[{"message_id":"source_1","

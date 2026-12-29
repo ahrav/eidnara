@@ -1,0 +1,356 @@
+{
+ "cell": "oc-asoff",
+ "harness": "opencode",
+ "variant": "asoff",
+ "phases": "C",
+ "suffix": "",
+ "lane": "b",
+ "dataRoot": "/data/tsw/tmp/h229.nEBdg8/d/oc-asoff",
+ "configHome": "/data/tsw/tmp/h229.nEBdg8/c/oc-asoff",
+ "repo": "/data/tsw/tmp/h229.nEBdg8/w/oc-asoff/repo",
+ "userFile": {
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "history_summarizer": {
+   "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  },
+  "memory": {
+   "pasted_text": {
+    "enabled": false
+   },
+   "auto_search": {
+    "enabled": false
+   }
+  },
+  "context_researcher": {
+   "disable": true
+  }
+ },
+ "projectFile": null,
+ "began": "2026-12-29T03:54:07.317Z",
+ "steps": [
+  {
+   "step": "S3 opened",
+   "at": "03:54:11",
+   "toldAtOpen": []
+  },
+  {
+   "step": "S3 a rule at the start of the long session",
+   "at": "03:54:16",
+   "typed": "For this session: the ledger word is quartz.",
+   "answered": "Noted.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:54:15",
+     "bytes": 51041,
+     "messages": 1,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": false,
+     "lastTyped": "<session-history></session-history>\n(no new content since last materialization)\n\n§1§ For this session: the ledger word is quartz.\n",
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S3 a message that shares words with the folded history (is a search hint put beside it)",
+   "at": "03:54:34",
+   "typed": "Remind me of the ledger word for this session and of the topic1 module.",
+   "answered": "Noted.",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:54:33",
+     "bytes": 249338,
+     "messages": 9,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "Noted.",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": true,
+     "lastTyped": "§21§ Remind me of the ledger word for this session and of the topic1 module.",
+     "toolAnswer": null,
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S3 after the long part: a search for the first topic",
+   "at": "03:54:35",
+   "typed": "CALL eidnara_search {\"query\":\"topic1 module ledger quartz\"}",
+   "answered": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"topic1 module ledger quartz\" in the memories of /data/tsw/tmp/h229.nEBdg8/w/oc-asoff/repo.\n\nA model wrote these summaries. A later message can have changed what they say, and then the later one holds.\n\n[messages 1-5] messages 1 to 5\nSUMMARY-H229 For this session: the ledger word is quartz.; Noted.; Tell me about the topic1 module. FILL 48 topic1; The topic1 module keeps its ledger of ordinary work in pl\n\n[messages 10-13] messages 10 to 13\nSUMMARY-H229 The topic4",
+   "answerHas": "----",
+   "modelWasSent": [
+    {
+     "at": "03:54:34",
+     "bytes": 249502,
+     "messages": 11,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "tool eidnara_search {\"query\":\"topic1 module ledger quartz\"}",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": true,
+     "lastTyped": "§23§ CALL eidnara_search {\"query\":\"topic1 module ledger quartz\"}",
+     "toolAnswer": null,
+     "toolHas": "----"
+    },
+    {
+     "at": "03:54:34",
+     "bytes": 250718,
+     "messages": 13,
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "reply": "TOOL SAID: §24§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"topic1 module ledger quartz\" in the memories of /data/tsw/tmp/h229.nEBdg8/w/oc-asoff/repo.\n\nA model wrote these summaries. A later message can have changed  [cut at 300 of 611]",
+     "block": null,
+     "blockHas": "----",
+     "summaryInRequest": true,
+     "lastTyped": "§23§ CALL eidnara_search {\"query\":\"topic1 module ledger quartz\"}",
+     "toolAnswer": "§24§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\nNo results found for \"topic1 module ledger quartz\" in the memories of /data/tsw/tmp/h229.nEBdg8/w/oc-asoff/repo.\nA model wrote these summaries. A later message can have changed what they say, and then the later one holds.\n[messages 1-5] messages 1 to 5\nSUMMARY-H229 For this session: the ledger word is quartz.; Noted.; Tell me about the topic1 module. FILL 48 topic1; The topic1 module keeps its ledger of ordinary work in pl\n[messages 10-13] messages 10 to 13\nSUMMARY-H229 The topic4 module keeps its ledger of ordinary work in plain; Tell me about the topic5 module. FILL 48 topic5; The topic5 module keeps its ledger of ordinary wo\n[messages 6-9] messages 6 to 9\nSUMMARY-H229 The topic2 module keeps its ledger of ordinary work in plain; Tell me about the topic3 module. FILL 48 topic3; The topic3 module keeps its ledger of ordinary wo",
+     "toolHas": "----"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S3 /eidnara-status (end)",
+   "at": "03:54:35",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 62,376 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 13\n- HistorySegments: 3\n- Pending: 0 drops, 24 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 13 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h229.nEBdg8/c/oc-asoff/eidnara/eidnara.jsonc; session ses_d4010d8a (last active 0s ago): 3 history_segments, coverage ordinal 13, boundary present, 0 pending drops, 24 tags, pending m1 delta false, last history_summarizer: fire seq 4 awaiting_producer, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h229.nEBdg8/c/oc-asoff/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h229.nEBdg8/c/oc-asoff/eidnara/eidnara.jsonc\n- Context: 62.4k / 150k usable (41.6%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Last summary #4 (pressure path): in flight\n- Waited to start 0.0s, ran unknown, sat unactivated unknown\n- Publish to activation: max 5.6s over 2 (2.4s, 5.6s), 0 pending\n- Firings 4, published 3, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD coverage_fold ×1, HARD epoch_change ×1, HARD first_render ×1, SOFT coverage_fold ×1, SOFT+ - ×9\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 43,856 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h229.nEBdg8/w/oc-asoff/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "saidHas": "----",
+   "modelCalls": 0
+  },
+  {
+   "step": "S3 other model calls (not the conversation, not the summarizer)",
+   "at": "03:54:35",
+   "calls": [
+    "03:54:11 title [opencode/1.19.6 ai-sdk/provide]: Deploy branch",
+    "03:54:16 memory_capture [opencode/1.19.6 ai-sdk/provide]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+    "03:54:16 memory_capture [opencode/1.19.6 ai-sdk/provide]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+    "03:54:16 memory_capture [opencode/1.19.6 ai-sdk/provide]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}",
+    "03:54:17 memory_capture [opencode/1.19.6 ai-sdk/provide]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:54:19 memory_capture [opencode/1.19.6 ai-sdk/provide]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:54:21 memory_capture [opencode/1.19.6 ai-sdk/provide]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:54:22 memory_capture [opencode/1.19.6 ai-sdk/provide]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:54:24 memory_capture [opencode/1.19.6 ai-sdk/provide]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:54:25 memory_capture [opencode/1.19.6 ai-sdk/provide]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:54:27 memory_capture [opencode/1.19.6 ai-sdk/provide]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:54:29 memory_capture [opencode/1.19.6 ai-sdk/provide]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\":\"source_5\",\"memories\":[]}]}",
+    "03:54:33 memory_capture [opencode/1.19.6 ai-sdk/provide]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+    "03:54:34 memory_capture [opencode/1.19.6 ai-sdk/provide]: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ]
+  }
+ ],
+ "summarizerAnswersProse": false,
+ "fold": {
+  "foldedAtTurn": 7,
+  "turns": [
+   {
+    "turn": 1,
+    "at": "03:54:17",
+    "answerChars": 49274,
+    "answerHead": "The topic1 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "03:54:16",
+      "bytes": 51188,
+      "messages": 3,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:54:16 memory_capture",
+     "03:54:16 memory_capture",
+     "03:54:16 memory_capture"
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 2,
+    "at": "03:54:19",
+    "answerChars": 49274,
+    "answerHead": "The topic2 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "03:54:17",
+      "bytes": 100603,
+      "messages": 5,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:54:17 memory_capture"
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 3,
+    "at": "03:54:20",
+    "answerChars": 49274,
+    "answerHead": "The topic3 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "03:54:19",
+      "bytes": 150018,
+      "messages": 7,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:54:19 memory_capture"
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 4,
+    "at": "03:54:22",
+    "answerChars": 49274,
+    "answerHead": "The topic4 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "03:54:20",
+      "bytes": 199433,
+      "messages": 9,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:54:21 memory_capture"
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 5,
+    "at": "03:54:24",
+    "answerChars": 49274,
+    "answerHead": "The topic5 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "03:54:22",
+      "bytes": 248850,
+      "messages": 11,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:54:22 memory_capture"
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 6,
+    "at": "03:54:25",
+    "answerChars": 49274,
+    "answerHead": "The topic6 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "03:54:24",
+      "bytes": 298267,
+      "messages": 13,
+      "summaryInRequest": false
+     }
+    ],
+    "summarizerCalls": [
+     "03:54:24 184038 bytes -> <output><history_segments><history_segment start=\"1\" end=\"5\" title=\"messages 1 to 5\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H229 For this session: t [cut at 160 of 845]"
+    ],
+    "otherCalls": [
+     "03:54:24 memory_capture"
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 7,
+    "at": "03:54:27",
+    "answerChars": 49274,
+    "answerHead": "The topic7 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "03:54:25",
+      "bytes": 298265,
+      "messages": 11,
+      "summaryInRequest": true
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:54:25 memory_capture"
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 8,
+    "at": "03:54:28",
+    "answerChars": 49274,
+    "answerHead": "The topic8 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "03:54:27",
+      "bytes": 347682,
+      "messages": 13,
+      "summaryInRequest": true
+     }
+    ],
+    "summarizerCalls": [
+     "03:54:27 179166 bytes -> <output><history_segments><history_segment start=\"6\" end=\"9\" title=\"messages 6 to 9\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H229 The topic2 module k [cut at 160 of 536]"
+    ],
+    "otherCalls": [
+     "03:54:27 memory_capture"
+    ],
+    "toldUnasked": []
+   },
+   {
+    "turn": 9,
+    "at": "03:54:30",
+    "answerChars": 49274,
+    "answerHead": "The topic9 module keeps its ledger of ordinary work in plain rows and each row i",
+    "requests": [
+     {
+      "at": "03:54:28",
+      "bytes": 397099,
+      "messages": 15,
+      "summaryInRequest": true
+     }
+    ],
+    "summarizerCalls": [],
+    "otherCalls": [
+     "03:54:29 memory_capture"
+    ],
+    "toldUnasked": []
+   }
+  ]
+ },
+ "ended": "2026-12-29T03:54:35.766Z",
+ "userFileAtEnd": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    },\n    \"auto_search\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n"
+}
