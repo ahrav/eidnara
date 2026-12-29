@@ -1729,7 +1729,10 @@ async fn a_statement_is_delivered_where_its_later_rule_is_rejected_meanwhile() {
 
 /// The user marks a stored memory.
 async fn mark(daemon: &KernelDaemon, event: &str, memory: &Value) {
-    let operation = json!({"op": "disposition", "object_id": memory, "event": event});
+    let mut operation = json!({"op": "disposition", "object_id": memory, "event": event});
+    if event == "mark_disputed" {
+        operation["evidence_ref"] = json!({"path": "src/lib.rs", "git_object_id": "a".repeat(40)});
+    }
     let mut request = commit_request(daemon.project(), event, event, vec![operation]);
     request["source_kind"] = json!("user");
     request["intent"]["actor"] = json!("user:pi");
@@ -1738,37 +1741,81 @@ async fn mark(daemon: &KernelDaemon, event: &str, memory: &Value) {
     assert_eq!(marked["state"]["kind"], "available", "{marked}");
 }
 
-/// The contested correction is marked stale before the request for the repeat that the user typed ahead of it, and the
-/// repeat lacks its closing mark. The Kernel then serves no approved statement of these words, so the repeat is written
-/// beside it, for search, and the contest stays.
+/// The contested correction is marked stale or disputed, ahead of the request for the repeat that the user typed before
+/// it or while the model answers. The Kernel then serves no approved statement of these words. A repeat without the
+/// closing mark is written beside it, for search, and names it; a word-for-word one, with the mark, writes nothing. No
+/// repeat settles the contest or is recorded as an approved statement.
 #[tokio::test]
 async fn an_earlier_repeat_of_a_stale_contested_statement_is_stored_for_search() {
     if ran_in_a_child("an_earlier_repeat_of_a_stale_contested_statement_is_stored_for_search") {
         return;
     }
-    let daemon = start().await;
-    let opencode = (bind_opencode(&daemon).await, SECOND);
-    let repeat = CORRECTION.strip_suffix('.').unwrap();
-    offer_on(&daemon, PI_SESSION, ("repeat", "user", repeat)).await;
-    offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
-    extract_on(&daemon, opencode, no_links).await;
-    offer_on(&daemon, opencode, ("observed", "assistant", REPORT)).await;
-    let contests = |offered: &Value| json!({"contests": [offered[0]["id"]]});
-    extract_on(&daemon, opencode, contests).await;
-    assert_eq!(stored_of(&daemon, "contested_by").await, 1);
-    let (correction, _) = record_of(&daemon, CORRECTION).await;
-    mark(&daemon, "mark_stale", &correction).await;
-    extract_on(&daemon, PI_SESSION, |offered| {
-        let rows = offered.as_array().unwrap();
-        let contested = rows.iter().find(|row| row["contested"] == true);
-        json!({"duplicate_of": contested.expect("the contested correction is offered")["id"]})
-    })
-    .await;
-    let written = memories_of(&daemon, "explicit_search", "\\\"message\\\":\\\"repeat\\\"").await;
-    assert_eq!(written.len(), 1, "{written:?}");
-    assert_eq!(written[0]["labeled"], true, "{written:?}");
-    assert_eq!(stored_of(&daemon, "contested_by").await, 1);
-    daemon.shutdown().await;
+    let shorter = CORRECTION.strip_suffix('.').unwrap();
+    for (repeat, event, is_behind_the_claim, lifetime, written) in [
+        (shorter, "mark_stale", false, "lasting", 1),
+        (CORRECTION, "mark_stale", false, "lasting", 0),
+        (shorter, "mark_disputed", false, "lasting", 1),
+        (CORRECTION, "mark_disputed", false, "lasting", 0),
+        (shorter, "mark_stale", true, "lasting", 1),
+        (CORRECTION, "mark_stale", true, "lasting", 0),
+        (shorter, "mark_stale", false, "current_work", 1),
+    ] {
+        let case = format!("{repeat} {event} {is_behind_the_claim} {lifetime}");
+        let daemon = start().await;
+        let opencode = (bind_opencode(&daemon).await, SECOND);
+        offer_on(&daemon, PI_SESSION, ("repeat", "user", repeat)).await;
+        offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
+        extract_on(&daemon, opencode, no_links).await;
+        offer_on(&daemon, opencode, ("observed", "assistant", REPORT)).await;
+        let contests = |offered: &Value| json!({"contests": [offered[0]["id"]]});
+        extract_on(&daemon, opencode, contests).await;
+        let (contested, _) = record_of(&daemon, CORRECTION).await;
+        if !is_behind_the_claim {
+            mark(&daemon, event, &contested).await;
+        }
+        let work = next(&daemon).await;
+        if is_behind_the_claim {
+            mark(&daemon, event, &contested).await;
+        }
+        let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+        let rows = prompt["existing_memories"].as_array().unwrap();
+        let named = rows.iter().find(|row| row["contested"] == true);
+        let mut answer: Value = serde_json::from_str(&whole_answer(&work)).unwrap();
+        let memory = &mut answer["decisions"][0]["memories"][0];
+        memory["lifetime"] = json!(lifetime);
+        memory["duplicate_of"] = named.expect("the contested correction is offered")["id"].clone();
+        let submit = json!({"method": "memory.capture.submit", "session_id": SESSION, "lease": work["lease"],
+            "model": work["model"], "output": answer.to_string()});
+        let settled = daemon.call(submit).await;
+        assert_eq!(settled["state"], "processed", "{case}: {settled}");
+        // The rows of the repeat's own message, in each domain.
+        let of_repeat = |read: Value| {
+            let rows = read["rows"].as_array().unwrap().clone();
+            let record = |row: &Value| {
+                let record = row["decision"]["payload"]["rationale"].as_str();
+                serde_json::from_str::<Value>(record.unwrap_or_default()).unwrap_or_default()
+            };
+            rows.into_iter()
+                .map(|row| (record(&row), row))
+                .filter(|(record, _)| record["message"] == "repeat")
+                .collect::<Vec<_>>()
+        };
+        let found = of_repeat(daemon.read("explicit_search", None, None).await);
+        assert_eq!(found.len(), written, "{case}: {found:?}");
+        for (record, row) in found {
+            assert_eq!(row["object"]["domain_id"], "memory", "{case}: {row}");
+            assert_eq!(row["labeled"], true, "{case}: {row}");
+            assert_eq!(
+                (&record["lifetime"], &record["restates"]),
+                (&json!("request"), &contested),
+                "{case}: {row}"
+            );
+        }
+        let delivered = of_repeat(daemon.read("auto_inject", None, None).await);
+        assert_eq!(delivered.len(), 0, "{case}: {delivered:?}");
+        assert_eq!(stored_of(&daemon, "contested_by").await, 1, "{case}");
+        daemon.shutdown().await;
+    }
 }
 
 /// The late statement repeats one that the user rejected, here with the second line of a failure behind it. The usual
