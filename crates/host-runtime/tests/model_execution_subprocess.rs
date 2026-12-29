@@ -164,6 +164,10 @@ fn main() {
             opencode_run_that_cannot_empty_the_working_directory_fails,
         ),
         (
+            "opencode_run_that_fails_leaves_the_working_directory_empty_for_the_next",
+            opencode_run_that_fails_leaves_the_working_directory_empty_for_the_next,
+        ),
+        (
             "opencode_run_takes_the_working_directory_behind_a_dead_holder",
             opencode_run_takes_the_working_directory_behind_a_dead_holder,
         ),
@@ -192,6 +196,10 @@ fn main() {
         (
             "pi_runs_share_one_working_directory",
             pi_runs_share_one_working_directory,
+        ),
+        (
+            "pi_run_takes_the_working_directory_as_it_stands",
+            pi_run_takes_the_working_directory_as_it_stands,
         ),
         (
             "pi_refuses_a_working_directory_that_is_a_symlink",
@@ -973,6 +981,14 @@ mod fixture {
             fs::write(format!("{name}/file"), "made up").expect("a file in it");
         }
         if let Ok(closed) = std::env::var(CLOSED_ENV) {
+            // `HOME` names the run's private directory, which stays where it is closed with a file in it.
+            let closed = if closed == "HOME" {
+                let home = PathBuf::from(std::env::var_os("HOME").expect("the child's HOME"));
+                fs::write(home.join("file"), "made up").expect("a file in the private directory");
+                home
+            } else {
+                closed.into()
+            };
             fs::set_permissions(closed, fs::Permissions::from_mode(0o500)).expect("closed");
         }
         print_transcript_and_exit();
@@ -1514,6 +1530,24 @@ fn pi_backend_with_limits(
     thinking: Option<&str>,
     limits: SubprocessLimits,
 ) -> PiBackend {
+    pi_backend_of(
+        setup,
+        &state_root(),
+        extra,
+        provider_extensions,
+        thinking,
+        limits,
+    )
+}
+
+fn pi_backend_of(
+    setup: &RunSetup,
+    root: &StateRoot,
+    extra: &[(&str, &str)],
+    provider_extensions: Vec<PathBuf>,
+    thinking: Option<&str>,
+    limits: SubprocessLimits,
+) -> PiBackend {
     let closure = fixture_closure(setup, "pi", &provider_extensions);
     PiBackend::with_limits(
         PiRuntimeDescriptor {
@@ -1527,7 +1561,7 @@ fn pi_backend_with_limits(
                 .collect(),
         },
         setup.snapshot(extra),
-        state_root(),
+        root.clone(),
         thinking.map(ToOwned::to_owned),
         limits,
     )
@@ -1818,7 +1852,7 @@ fn opencode_runs_share_one_working_directory() {
     assert_ne!(first_db, second_db);
 }
 
-/// The whole second run lies within the first, and each child leaves a file. Rejects two runs in one directory, a second run that waits or takes the first one's file, and a file that outlives its run in either place.
+/// The whole second run lies within the first, and each child leaves a file. Rejects two runs in one directory, a second run that waits or takes the first one's file, a file that outlives its run in either place, and a run beside another that asks for no core-file limit.
 fn opencode_run_beside_another_starts_in_its_private_directory() {
     let (_data_dir, root) = own_state_root();
     let setup = RunSetup::new();
@@ -1866,6 +1900,8 @@ fn opencode_run_beside_another_starts_in_its_private_directory() {
     let second_found = fs::read(out.join("second/stats.json")).expect("stats");
     let second_found: serde_json::Value = serde_json::from_slice(&second_found).expect("stats");
     assert_eq!(second_found["cwd_entries"], serde_json::json!([]));
+    assert_eq!(second_found["core_limit_soft"], 0);
+    assert_eq!(second_found["core_limit_hard"], 0);
     assert_eq!(beside, ["first"]);
     assert_eq!(names_in(&shared), [""; 0]);
     assert!(!second_home.exists());
@@ -1928,7 +1964,7 @@ fn opencode_runs_start_in_an_empty_working_directory_and_leave_it_empty() {
     assert_eq!(names_in(elsewhere.path()), ["kept"]);
 }
 
-/// One of three directories that the child leaves cannot be emptied, each in its turn, since the listing gives them in no order. Rejects a run that passes such an entry over on its way out or in, and one that leaves the other two for it.
+/// One of three directories that the child leaves cannot be emptied, each in its turn, since the listing gives them in no order. Rejects a run that passes such an entry over on its way out or in, one that leaves the other two for it, and one that counts the failure where the shutdown of the root does not read it.
 fn opencode_run_that_cannot_empty_the_working_directory_fails() {
     for closed in ["left", "more", "rest"] {
         let (_data_dir, root) = own_state_root();
@@ -1938,7 +1974,7 @@ fn opencode_run_that_cannot_empty_the_working_directory_fails() {
             "success.ndjson",
             &opencode_success_lines("hi"),
         );
-        let backend = opencode_backend_under(
+        let backend = Arc::new(opencode_backend_under(
             &setup,
             &root,
             &[
@@ -1946,7 +1982,7 @@ fn opencode_run_that_cannot_empty_the_working_directory_fails() {
                 (BEHAVIOR_ENV, "leave_files"),
                 (CLOSED_ENV, closed),
             ],
-        );
+        ));
         let run = || {
             let request = request(
                 setup.project.path(),
@@ -1954,7 +1990,7 @@ fn opencode_run_that_cannot_empty_the_working_directory_fails() {
                 "anthropic/claude",
                 Some(SYSTEM_SENTINEL),
             );
-            execute(&backend, request).0
+            execute(&*backend, request).0
         };
         let behind = run();
         fs::remove_file(setup.out.path().join("cwd.txt")).expect("the first child's record");
@@ -1973,6 +2009,93 @@ fn opencode_run_that_cannot_empty_the_working_directory_fails() {
         assert_eq!(left, [closed]);
         assert_eq!(failed(&ahead).class, ErrorClass::Permanent);
         assert!(!setup.out.path().join("cwd.txt").exists());
+        let component = ModelExecutionComponent::new(backend.clone(), root.clone());
+        let reported = rt()
+            .block_on(CompositeComponent::shutdown(&component))
+            .expect_err("the entry that stayed behind the first run is reported");
+        let one = "1 run(s) could not remove their private run files";
+        assert!(reported.0.starts_with(one), "{reported}");
+    }
+}
+
+/// A run under `root` that ends well and leaves nothing: the working directory and the `HOME` of its child.
+fn plain_opencode_run(setup: &RunSetup, root: &StateRoot) -> (PathBuf, PathBuf) {
+    let transcript = write_transcript(
+        setup.scratch.path(),
+        "plain.ndjson",
+        &opencode_success_lines("hi"),
+    );
+    let backend = opencode_backend_under(
+        setup,
+        root,
+        &[(TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy())],
+    );
+    let request = request(
+        setup.project.path(),
+        Harness::OpenCode,
+        "anthropic/claude",
+        Some(SYSTEM_SENTINEL),
+    );
+    let (terminal, _) = execute(&backend, request);
+    assert!(
+        matches!(terminal, BackendTerminal::Completed { .. }),
+        "{terminal:?}"
+    );
+    let (cwd, home, _) = recorded_dirs(setup.out.path());
+    (cwd, home)
+}
+
+/// A run that fails with its child proven gone: the child ends with status 1, the run is cancelled while its child lives, or the run's private directory cannot be removed. What the child left in the shared directory goes with the run, and the next run has the directory. Rejects a run that empties the directory behind a child that ended well alone, one that passes the emptying over behind a failed cleanup of its private directory, and one that keeps the lock behind a failure.
+fn opencode_run_that_fails_leaves_the_working_directory_empty_for_the_next() {
+    for case in ["status 1", "cancelled", "private directory stays"] {
+        let (_data_dir, root) = own_state_root();
+        let shared = root.path().join("cwd");
+        let setup = RunSetup::new();
+        let transcript = write_transcript(
+            setup.scratch.path(),
+            "success.ndjson",
+            &opencode_success_lines("hi"),
+        );
+        let transcript = transcript.to_string_lossy();
+        let child: &[(&str, &str)] = match case {
+            "status 1" => &[(BEHAVIOR_ENV, "leave_files"), (EXIT_ENV, "1")],
+            "cancelled" => &[(BEHAVIOR_ENV, "overlap")],
+            _ => &[(BEHAVIOR_ENV, "leave_files"), (CLOSED_ENV, "HOME")],
+        };
+        let extra = [&[(TRANSCRIPT_FILE_ENV, &*transcript)], child].concat();
+        let backend = opencode_backend_under(&setup, &root, &extra);
+        let request = request(
+            setup.project.path(),
+            Harness::OpenCode,
+            "anthropic/claude",
+            Some(SYSTEM_SENTINEL),
+        );
+        let cancel = CancellationToken::new();
+        let recorded = setup.out.path().join("first/recorded");
+        let canceller = (case == "cancelled").then(|| {
+            let cancel = cancel.clone();
+            std::thread::spawn(move || {
+                wait_for_file(&recorded, Duration::from_secs(10));
+                cancel.cancel();
+            })
+        });
+        let (terminal, _) = execute_with_cancel(&backend, request, &cancel);
+        if let Some(canceller) = canceller {
+            canceller.join().expect("the child records itself");
+        }
+        let left = names_in(&shared);
+        if case == "private directory stays" {
+            let (_, home, _) = recorded_dirs(setup.out.path());
+            fs::set_permissions(&home, fs::Permissions::from_mode(0o700)).expect("opened");
+            assert!(home.join("file").exists(), "the private directory went");
+        }
+        assert!(
+            matches!(terminal, BackendTerminal::Failed(_)),
+            "{case}: {terminal:?}"
+        );
+        assert_eq!(left, [""; 0], "{case}");
+        let (cwd, _) = plain_opencode_run(&setup, &root);
+        assert_eq!(cwd, shared, "{case}");
     }
 }
 
@@ -2426,6 +2549,41 @@ fn pi_runs_share_one_working_directory() {
     }
     assert_eq!(observed[0].0, observed[1].0);
     assert_ne!(observed[0].1, observed[1].1);
+}
+
+/// A Pi run takes the shared directory as it stands, and its child sees what is there. Rejects a Pi run that empties the directory as an OpenCode run does, and a fixture that reports every working directory as empty: the control for the empty listings that the OpenCode cases read.
+fn pi_run_takes_the_working_directory_as_it_stands() {
+    let (_data_dir, root) = own_state_root();
+    let shared = root.path().join("cwd");
+    host_runtime::secure_runtime_dir(&shared).expect("the shared directory");
+    fs::write(shared.join("made-up"), "made up").expect("a file that stands there");
+    let setup = RunSetup::new();
+    let transcript = write_transcript(
+        setup.scratch.path(),
+        "success.ndjson",
+        &pi_success_lines("hi", "stop"),
+    );
+    let backend = pi_backend_of(
+        &setup,
+        &root,
+        &[(TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy())],
+        Vec::new(),
+        None,
+        quick_limits(),
+    );
+    let request = request(
+        setup.project.path(),
+        Harness::Pi,
+        "anthropic/claude",
+        Some(SYSTEM_SENTINEL),
+    );
+    let (terminal, _) = execute(&backend, request);
+    assert!(
+        matches!(terminal, BackendTerminal::Completed { .. }),
+        "{terminal:?}"
+    );
+    assert_eq!(setup.stats()["cwd_entries"], serde_json::json!(["made-up"]));
+    assert_eq!(names_in(&shared), ["made-up"]);
 }
 
 /// A working directory path that another principal could redirect starts no child and leaves no run directory.
