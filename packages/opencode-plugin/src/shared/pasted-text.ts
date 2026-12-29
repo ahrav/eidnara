@@ -1,0 +1,224 @@
+import { createHash } from "node:crypto";
+
+/**
+ * A terminal tells the program in it which input was pasted and not typed (bracketed paste, `ESC [ 200 ~` to
+ * `ESC [ 201 ~`), and Pi and OpenCode hand each paste to a plugin as one event. A mark is what is kept of one: no text
+ * of it, and enough to find it again in the message that is sent.
+ */
+export interface PasteMark {
+    /** How many characters it shows ({@link visible}). */
+    chars: number;
+    /** Their SHA-256. */
+    digest: string;
+    /** The first of them, which a search looks for. */
+    head: string;
+}
+
+/** A pasted piece of a message, in UTF-16 units, its end behind it. */
+export type PastedSpan = readonly [start: number, end: number];
+
+const HEAD_CHARS = 24;
+/** Marks kept; past it the oldest goes, and its text counts as typed. */
+const MAX_MARKS = 64;
+/** How many places that begin like a paste are compared with it: a text of one letter repeated has as many as letters. */
+const MAX_PLACES = 64;
+
+/**
+ * The characters of `text` that show, and where each stands. A harness's editor writes line ends and tabs its own way,
+ * drops control characters and trims, so a paste and its copy in a message are equal in these alone.
+ */
+function visible(text: string): { chars: string; at: Uint32Array } {
+    const at = new Uint32Array(text.length);
+    let chars = "";
+    let count = 0;
+    let from = 0;
+    for (const { index, 0: run } of text.matchAll(/[\s\p{Cc}]+/gu)) {
+        chars += text.slice(from, index);
+        for (let unit = from; unit < index; unit++) at[count++] = unit;
+        from = index + run.length;
+    }
+    chars += text.slice(from);
+    for (let unit = from; unit < text.length; unit++) at[count++] = unit;
+    return { chars, at };
+}
+
+const digestOf = (chars: string): string =>
+    createHash("sha256").update(chars, "utf16le").digest("hex");
+
+/** The mark of a paste, `undefined` for one that shows nothing. */
+export function pasteMark(pasted: string): PasteMark | undefined {
+    const { chars } = visible(pasted);
+    return chars === ""
+        ? undefined
+        : { chars: chars.length, digest: digestOf(chars), head: chars.slice(0, HEAD_CHARS) };
+}
+
+/** Whether a paste fills lines of its own: a name or a path pasted inside a typed sentence is a part of that sentence. */
+function fillsLines(text: string, [start, end]: PastedSpan): boolean {
+    return (
+        text.slice(start, end).includes("\n") ||
+        (/(?:^|\n)[^\S\n]*$/.test(text.slice(Math.max(0, start - 256), start)) &&
+            /^[^\S\n]*(?:\n|$)/.test(text.slice(end, end + 256)))
+    );
+}
+
+/**
+ * The pieces of `text` that `marks` name, in order: each that fills lines of its own, where the user typed words beside
+ * them. A message that was pasted whole is the user's own prompt, as from a dictation tool or an editor, and has none; a
+ * paste that was changed after it was put in is the user's as well, since it is found no more.
+ */
+export function pastedSpans(text: string, marks: Iterable<PasteMark>): PastedSpan[] {
+    const { chars, at } = visible(text);
+    const found: PastedSpan[] = [];
+    for (const mark of marks) {
+        let from = chars.indexOf(mark.head);
+        for (let places = 0; from >= 0 && places < MAX_PLACES; places++) {
+            const end = from + mark.chars;
+            if (end > chars.length) break;
+            const isFree = found.every(([first, last]) => end <= first || from >= last);
+            if (isFree && digestOf(chars.slice(from, end)) === mark.digest) {
+                found.push([from, end]);
+                break;
+            }
+            from = chars.indexOf(mark.head, from + 1);
+        }
+    }
+    found.sort(([a], [b]) => a - b);
+    let typed = "";
+    let behind = 0;
+    for (const [first, last] of found) {
+        typed += `${chars.slice(behind, first)} `;
+        behind = last;
+    }
+    typed += chars.slice(behind);
+    if (!/[\p{L}\p{N}]/u.test(typed)) return [];
+    return found
+        .map(([first, last]): PastedSpan => [at[first] as number, (at[last - 1] as number) + 1])
+        .filter((span) => fillsLines(text, span));
+}
+
+/**
+ * The newest pastes of a process. One that a message held stays, since a person takes a prompt back out of the editor's
+ * history and sends it again.
+ */
+export class PasteMarks {
+    private readonly marks: PasteMark[] = [];
+
+    add(mark: PasteMark | undefined): void {
+        if (!mark) return;
+        this.marks.push(mark);
+        if (this.marks.length > MAX_MARKS) this.marks.shift();
+    }
+
+    spansIn(text: string): PastedSpan[] {
+        return this.marks.length === 0 ? [] : pastedSpans(text, this.marks);
+    }
+}
+
+/** `value` as a mark that another process made, `undefined` for anything else. */
+export function readPasteMark(value: unknown): PasteMark | undefined {
+    const { chars, digest, head } = (value ?? {}) as Partial<Record<keyof PasteMark, unknown>>;
+    return Number.isSafeInteger(chars) &&
+        typeof digest === "string" &&
+        /^[0-9a-f]{64}$/.test(digest) &&
+        typeof head === "string" &&
+        head.length === Math.min(chars as number, HEAD_CHARS)
+        ? { chars: chars as number, digest, head }
+        : undefined;
+}
+
+/** `value` as the spans of `text`: ascending, disjoint, inside it. Anything else names none. */
+export function readSpans(value: unknown, text: string): PastedSpan[] {
+    if (!Array.isArray(value)) return [];
+    let behind = 0;
+    for (const span of value) {
+        if (!Array.isArray(span) || span.length !== 2) return [];
+        const [start, end] = span;
+        if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) return [];
+        if (start < behind || end <= start || end > text.length) return [];
+        behind = end;
+    }
+    return value as PastedSpan[];
+}
+
+/** Whether a code fence that `text` opens is still open at its end, by the rule of the daemon's capture. */
+function endsInsideFence(text: string): boolean {
+    let open: string | undefined;
+    for (const line of text.split("\n")) {
+        const marks = line.trim();
+        if (open === undefined) {
+            const run = /^(?:`{3,}|~{3,})/.exec(marks)?.[0];
+            if (run) open = run;
+        } else if (marks.length >= open.length && marks === open.charAt(0).repeat(marks.length)) {
+            open = undefined;
+        }
+    }
+    return open !== undefined;
+}
+
+/** Line ends that hide what stands behind them from the daemon's reading of a message. */
+const HIDDEN_LINE_ENDS = /\r\n?|[\v\f\u0085\u2028\u2029]/g;
+
+export interface MarkedMessage {
+    /** The message with each paste in a code fence of its own, or named by its size. */
+    text: string;
+    /** The pastes that `text` names alone, since the message is longer than the limit with them. */
+    named: PastedSpan[];
+}
+
+/**
+ * The message as memory capture is given it: what the user typed as they typed it, and each pasted piece in a code fence,
+ * which is how a user can tell capture by hand that a text is not their own. The fence is longer than any in the piece, so
+ * nothing in it ends it. A paste with which the message is longer than `limit` bytes is named by its size in its place,
+ * the longest first; its text is then offered beside the message.
+ */
+export function markPasted(
+    text: string,
+    spans: readonly PastedSpan[],
+    limit: number,
+): MarkedMessage {
+    const sizes = spans.map(([start, end]) => Buffer.byteLength(text.slice(start, end)));
+    const byLength = [...sizes.entries()].sort(([, a], [, b]) => b - a).map(([index]) => index);
+    for (let count = sizes.filter((size) => size > limit).length; ; count++) {
+        const isNamed = new Set(byLength.slice(0, count));
+        const marked = withMarks(text, spans, sizes, isNamed);
+        if (count === spans.length || Buffer.byteLength(marked) <= limit)
+            return { text: marked, named: spans.filter((_, index) => isNamed.has(index)) };
+    }
+}
+
+function withMarks(
+    text: string,
+    spans: readonly PastedSpan[],
+    sizes: readonly number[],
+    isNamed: ReadonlySet<number>,
+): string {
+    let out = "";
+    let behind = 0;
+    for (const [index, [start, end]] of spans.entries()) {
+        out += text.slice(behind, start);
+        behind = end;
+        const name = `[pasted text, ${sizes[index]} bytes]`;
+        const pasted = text.slice(start, end);
+        if (endsInsideFence(out)) {
+            out += isNamed.has(index) ? name : pasted;
+            continue;
+        }
+        // A line of the user's that ends in a colon announces the paste. Capture lets one take the standing of all that
+        // follows it, since it cannot tell where the announced text ends; here it is known.
+        const ahead = out.trimEnd();
+        const isLeadIn = /[:\uff1a][*_]*$/.test(ahead);
+        out = isLeadIn ? `${ahead} ${name}\n\n` : ahead === "" ? "" : `${ahead}\n\n`;
+        if (isNamed.has(index)) {
+            if (!isLeadIn) out += `${name}\n\n`;
+        } else {
+            const body = pasted.replace(HIDDEN_LINE_ENDS, "\n");
+            let fence = "```";
+            for (const [run] of body.matchAll(/`{3,}/g))
+                if (run.length >= fence.length) fence = `${run}\``;
+            out += `${fence}pasted\n${body}\n${fence}\n\n`;
+        }
+        behind += /^\s*/.exec(text.slice(end))?.[0].length ?? 0;
+    }
+    return (out + text.slice(behind)).trimEnd();
+}

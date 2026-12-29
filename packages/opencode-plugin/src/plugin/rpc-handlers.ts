@@ -76,6 +76,7 @@ import {
 import { beginsWithMemories, blockMemoryCount, countMemories } from "../shared/memory-list";
 import { memoryRoots, shownRootEnd, youngCheckoutNotice } from "../shared/memory-project";
 import { modelUsageLines } from "../shared/model-usage";
+import { readPasteMark } from "../shared/pasted-text";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import type { SidebarSnapshot, StatusDetail } from "../shared/rpc-types";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../shared/source-health";
@@ -1097,6 +1098,12 @@ export function registerRpcHandlers(
         if (capture !== undefined) detail.captureStatus = capture;
         // SAFETY: same JSON-serializable status-detail record as the snapshot above.
         return detail as unknown as Record<string, unknown>;
+    });
+
+    // The terminal client tells of a paste as it is made, ahead of the message. It sends no text of it.
+    rpcServer.handle("pasted", async (params) => {
+        liveSessionState.pasteMarks.add(readPasteMark(params));
+        return {};
     });
 
     rpcServer.handle("toast-duration", async () => ({

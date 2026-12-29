@@ -105,6 +105,7 @@ import {
     memoryOffNotice,
     NativeCaptureError,
     noticeUnreadText,
+    PASTED_RECORD,
     type PiTyped,
     type PiTypedRecordData,
     piCaptureMessages,
@@ -124,6 +125,7 @@ import {
     type ReviewClassifierPump,
 } from "@eidnara/opencode/shared/memory-review-classifier";
 import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
+import { type PastedSpan, PasteMarks, pasteMark } from "@eidnara/opencode/shared/pasted-text";
 import {
     createPromptSurfaceRuntime,
     promptSurfaceWireFields,
@@ -912,6 +914,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
          */
         given?: { prompt: string; at: number };
         typed: boolean;
+        /** The pieces of `text` that the terminal said were pasted. */
+        pasted?: readonly PastedSpan[];
         at: number;
         /** Its place among the session's events, which a step of the wall clock cannot reorder. */
         seq: number;
@@ -937,6 +941,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         runStartSeq?: number;
         /** What each user entry offers; the oldest pairings drop first. */
         paired: BoundedSessionMap<PiTyped>;
+        /** The pasted pieces of each user entry that has some, as its record beside it names them. */
+        pastes: BoundedSessionMap<readonly PastedSpan[]>;
         /** Records not yet written, one write having failed; tried again at the next pairing. */
         unwritten: PiTypedRecordData[];
         /**
@@ -1000,6 +1006,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             typing = {
                 waiting: [],
                 paired: new BoundedSessionMap(MAX_PAIRED_ENTRIES),
+                pastes: new BoundedSessionMap(MAX_PAIRED_ENTRIES),
                 unwritten: [],
                 own: [],
                 silenced: 0,
@@ -1563,8 +1570,29 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
         return { entries: entries.reverse(), leaf: branch.idAt(branch.length - 1) };
     }
+    /**
+     * What the terminal said was pasted. Pi's terminal hands each paste to a listener whole and
+     * between its two marks, ahead of the editor. A listener ends with its session, and the next start sets it again.
+     * A text that Pi takes from the clipboard itself (Ctrl+V, a right click) passes no listener and counts as typed.
+     */
+    const pasteMarks = new PasteMarks();
+    const PASTE_BEGINS = "\u001b[200~";
+    const PASTE_ENDS = "\u001b[201~";
+    /** How a tmux popup writes a control character of a paste, such as a line end: as the key that gives it. */
+    const CONTROL_KEY = /\p{Cc}\[\d+;5u/gu;
+    pi.on("session_start", (_event, ctx) => {
+        if (ctx.mode !== "tui") return;
+        ctx.ui.onTerminalInput((data) => {
+            if (data.startsWith(PASTE_BEGINS) && data.endsWith(PASTE_ENDS)) {
+                const pasted = data.slice(PASTE_BEGINS.length, -PASTE_ENDS.length);
+                pasteMarks.add(pasteMark(pasted.replaceAll(CONTROL_KEY, "\n")));
+            }
+            return undefined;
+        });
+    });
     pi.on("input", (event, ctx) => {
         try {
+            const pasted = event.source === "interactive" ? pasteMarks.spansIn(event.text) : [];
             const sessionId = sessionIdFromContext(ctx);
             if (!sessionId) return;
             const typing = typingOf(sessionId, ctx.sessionManager);
@@ -1586,6 +1614,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 text: event.text,
                 given: own?.given,
                 typed: ctx.hasUI === true && source,
+                ...(pasted.length > 0 ? { pasted } : {}),
                 at: Date.now(),
                 seq: typing.nextSeq++,
             });
@@ -1721,6 +1750,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 typeof stamp === "number" &&
                 stamp - at <= LATE_STAMP_MS;
             offers.set(entry, isTold ? { text } : { text, at });
+            if (input.pasted && text === storedText(entry))
+                typing.pastes.set(entry.id, input.pasted);
         };
         // The events taken by age have a bound of their own, so that no take by age drops an
         // event taken by its text: the oldest kept event of the same kind goes.
@@ -1810,6 +1841,15 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const { text, at } = offer;
             if (text !== storedText(entry) || at !== undefined)
                 writeTypedRecord(sessionId, typing, piTypedRecordData(entry.id, text, at));
+            const spans = typing.pastes.peek(entry.id);
+            if (spans) {
+                try {
+                    // A later process offers the message with the same marks.
+                    pi.appendEntry(PASTED_RECORD, { entry: entry.id, spans });
+                } catch (error) {
+                    warnFailed(sessionId, "pasted text record not written:", error);
+                }
+            }
         }
         typing.readLeaf = leaf ?? typing.readLeaf;
         return users.filter((entry) => typing.paired.has(entry.id));
@@ -1829,6 +1869,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     function typedFor(sessionId: string) {
         const paired = typingBySession.get(sessionId)?.paired;
         return (entryId: string) => paired?.peek(entryId);
+    }
+    function pastedFor(sessionId: string) {
+        const pastes = typingBySession.get(sessionId)?.pastes;
+        return (entryId: string) => pastes?.peek(entryId);
     }
     /**
      * Ahead of a model call, pairs the new user entries and starts their offer, so that a run that
@@ -1866,9 +1910,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             // The offer's texts are read now, while this process holds the pairing. The mark bounds
             // the messages, and not the records that say what the user typed in them.
             const typed = typedFor(sessionId);
+            const pasted = pastedFor(sessionId);
             const waiting = entries.filter(({ type }, index) => index < end || type === "custom");
-            const earlier = [...piCaptureMessages(waiting, { notBefore, typed })];
-            const added = [...piCaptureMessages(paired, { typed })];
+            const earlier = [...piCaptureMessages(waiting, { notBefore, typed, pasted })];
+            const added = [...piCaptureMessages(paired, { typed, pasted })];
             const send = (messages: typeof added) => captureCheckpoint({ ...scope, messages });
             const previous = typedOffers.get(sessionId);
             // While no daemon serves the session each offer waits out its time, and a switch and the close
@@ -2151,6 +2196,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             let messages: Iterable<CaptureMessage> = piCaptureMessages(left, {
                 notBefore,
                 typed,
+                pasted: pastedFor(scope.sessionId),
             });
             if (turn?.isLast) {
                 const held = [...messages];

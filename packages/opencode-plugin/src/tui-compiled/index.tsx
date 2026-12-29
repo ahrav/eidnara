@@ -19,13 +19,14 @@ import { openCodeConfigFileNotice } from "../shared/config-refusal-notice";
 import { detectConflicts, resolveCompactionForBoot } from "../shared/conflict-detector";
 import { fixConflicts } from "../shared/conflict-fixer";
 import { formatThresholdPercent } from "../shared/format-threshold";
+import { pasteMark } from "../shared/pasted-text";
 import { formatMemoryStatus } from "../shared/rpc-types";
 import { formatTailHygiene } from "../shared/tail-hygiene-status";
 import { formatWindowDerivationLine } from "../shared/window-geometry";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../shared/with-timeout";
 import { nativeCompactionContextLabel } from "./compaction-off";
 import { startNotificationSocket, stopNotificationSocket } from "./data/notification-socket";
-import { closeRpc, hasLiveEndpoint, initRpcClient, loadStatusDetail, loadToastDurationMs } from "./data/session-rpc";
+import { closeRpc, getRpcClient, hasLiveEndpoint, initRpcClient, loadStatusDetail, loadToastDurationMs } from "./data/session-rpc";
 import { ResultDialog, ScrollingDialog } from "./result-dialog";
 import { EVERYTHING_ELSE, EVERYTHING_ELSE_NOTE, memoryRootRows, summarizerState } from "./sidebar-values";
 import { createSidebarContentSlot } from "./slots/sidebar-content";
@@ -1421,7 +1422,19 @@ const tui = async (api, _options, _meta) => {
     // again after each reconnect; the socket holds that connection's backlog until the load settles.
     onConnected: refreshToastDurationMs
   });
+
+  // The server's hook sees the prompt as one text. The terminal alone knows which part of it was pasted.
+  const notePaste = ({
+    bytes
+  }) => {
+    const mark = pasteMark(new TextDecoder().decode(bytes));
+    if (mark) getRpcClient()?.call("pasted", {
+      ...mark
+    }).catch(() => {});
+  };
+  api.renderer.keyInput.on("paste", notePaste);
   api.lifecycle.onDispose(() => {
+    api.renderer.keyInput.off("paste", notePaste);
     sidebarSlot.dispose();
     stopNotificationSocket();
     closeRpc();

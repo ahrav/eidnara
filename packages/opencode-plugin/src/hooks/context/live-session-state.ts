@@ -1,6 +1,7 @@
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { createModelLimits, type ModelLimits } from "../../shared/models-dev-cache";
 import type { UnservedAddresses } from "../../shared/moved-address";
+import { PasteMarks } from "../../shared/pasted-text";
 import type { ContextUsageEntry } from "./event-handler";
 import type { AgentBySession, LiveModelBySession, VariantBySession } from "./hook-handlers";
 
@@ -58,6 +59,8 @@ export interface LiveSessionState {
     deletedSessions: Set<string>;
     /** The limits of the models as OpenCode names them for this instance's directory. */
     modelLimits: ModelLimits;
+    /** What the terminals of this instance said was pasted into their prompts. */
+    pasteMarks: PasteMarks;
     /** Why the last reading for memory brought nothing, where OpenCode does not list its model. The next one that is
      * answered, by whichever model, takes it away. */
     unlistedReader: string | undefined;
@@ -184,6 +187,7 @@ export function createLiveSessionState(directory?: string): LiveSessionState {
         sessionOrigins: new BoundedSessionMap<string | number>(MAX_TRACKED_SESSIONS),
         deletedSessions: new Set<string>(),
         modelLimits: createModelLimits(directory),
+        pasteMarks: new PasteMarks(),
         unlistedReader: undefined,
         standingNotices: new BoundedSessionMap<string>(MAX_TRACKED_SESSIONS),
     };

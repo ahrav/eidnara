@@ -51,6 +51,7 @@ import {
     type MemoryCaptureDrain,
     type MemoryCaptureScope,
     markEditorAttachments,
+    markOpenCodePastedParts,
     markOpenCodeUntypedParts,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
@@ -1862,6 +1863,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             if (Array.isArray(parts)) {
                 if (untypedRun) markOpenCodeUntypedParts(parts);
                 if (servesEditor()) markEditorAttachments(parts);
+                const pastes = deps.liveSessionState?.pasteMarks;
+                if (pastes) markOpenCodePastedParts(parts, (text) => pastes.spansIn(text));
             }
             return chatMessage(input, output);
         },

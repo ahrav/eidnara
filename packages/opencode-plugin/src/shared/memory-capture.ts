@@ -20,6 +20,7 @@ import { isHostCallError } from "./host-client/errors";
 import { memoryOffCause } from "./kernel-client/state";
 import { MEMORY_MARK_COMMAND } from "./memory-mark-command";
 import { fitNotice, type NoticePart, wholeNotice } from "./notice-limit";
+import { markPasted, type PastedSpan, readSpans } from "./pasted-text";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
 import { hasPluginMarker, removeInjectedBlocks } from "./system-directive";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "./with-timeout";
@@ -37,11 +38,16 @@ export interface CaptureMessage {
      * before capture was on again and a message that names no time.
      */
     created_at_ms?: number;
+    /** The pieces of `text` that a terminal said were pasted ({@link markPasted}). They leave with no message. */
+    pasted?: readonly PastedSpan[];
 }
 
 /** A message as it goes to the daemon. One with a side is a fragment, and the sides are the message's text
  * directly before and directly behind it. */
-type OfferedMessage = Omit<CaptureMessage, "lead" | "tail"> & { lead?: string; tail?: string };
+type OfferedMessage = Omit<CaptureMessage, "lead" | "tail" | "pasted"> & {
+    lead?: string;
+    tail?: string;
+};
 
 const CHUNK_BYTES = 16 * 1024;
 /** How much of a message goes with a fragment on each side of it: more than the longest credential the
@@ -76,21 +82,48 @@ function isWireId(id: string): boolean {
  * identity includes the native message id and byte offset, never model output. The text around a
  * fragment goes with it, so the daemon sees a credential that the cut runs through, and stores no
  * piece of it. A message whose id the daemon would refuse goes out as fragments too, since one such
- * id refuses its whole batch. */
-export function* captureFragments(message: CaptureMessage): Generator<OfferedMessage> {
+ * id refuses its whole batch. A message with a paste in it goes out whole where what the user typed fits, with the
+ * paste marked, and a paste that does not fit beside it goes as the fragments of that part of the message. */
+export function* captureFragments({
+    pasted = [],
+    ...message
+}: CaptureMessage): Generator<OfferedMessage> {
     if (blank(message.text)) return;
     const bytes = Buffer.from(message.text, "utf8");
+    if (pasted.length > 0 && isWireId(message.id)) {
+        const marked = markPasted(message.text, pasted, CHUNK_BYTES);
+        const text = Buffer.from(marked.text, "utf8").toString("utf8");
+        if (Buffer.byteLength(text) <= CHUNK_BYTES) {
+            yield { ...message, text };
+            for (const [start, end] of marked.named) {
+                const from = Buffer.byteLength(message.text.slice(0, start));
+                const to = from + Buffer.byteLength(message.text.slice(start, end));
+                yield* fragmentsOf(message, bytes, from, to);
+            }
+            return;
+        }
+    }
     if (bytes.length <= CHUNK_BYTES && isWireId(message.id)) {
         // A lone surrogate leaves as U+FFFD, as it does from the split path.
         yield { ...message, text: bytes.toString("utf8") };
         return;
     }
+    yield* fragmentsOf(message, bytes, 0, bytes.length);
+}
+
+/** The fragments of the part of a message between two byte offsets, each at the start of a character. */
+function* fragmentsOf(
+    message: Omit<CaptureMessage, "pasted">,
+    bytes: Buffer,
+    first: number,
+    last: number,
+): Generator<OfferedMessage> {
     // Ill-formed ids are read as UTF-16, where two of them differ.
     const source = createHash("sha256")
         .update(Buffer.from(message.id, isWellFormed(message.id) ? "utf8" : "utf16le"))
         .digest("hex");
-    for (let start = 0; start < bytes.length; ) {
-        const end = characterStart(bytes, Math.min(start + CHUNK_BYTES, bytes.length), -1);
+    for (let start = first; start < last; ) {
+        const end = characterStart(bytes, Math.min(start + CHUNK_BYTES, last), -1);
         const text = bytes.subarray(start, end).toString("utf8");
         if (!blank(text)) {
             const from = characterStart(bytes, Math.max(start - CONTEXT_BYTES, 0), 1);
@@ -130,6 +163,24 @@ export const TYPED_RECORD = "eidnara-typed";
  * the hooks of earlier plugins are over, and that is the time the plugin has. The daemon reads it too.
  */
 export const TYPED_AT = "eidnara-typed-at";
+
+/**
+ * The name of the record of the pieces of a user message that a terminal said were pasted: a Pi custom entry's type,
+ * whose data is `{ entry, spans }`, and an OpenCode text part's metadata key, whose value is the spans of that part.
+ */
+export const PASTED_RECORD = "eidnara-pasted";
+
+/** What the Pi records say was pasted, by the id of the user entry they belong to. The latest of an entry counts. */
+function piPastedRecords(entries: Iterable<unknown>): Map<string, unknown> {
+    const records = new Map<string, unknown>();
+    for (const value of entries) {
+        const custom = record(value);
+        if (custom?.type !== "custom" || custom.customType !== PASTED_RECORD) continue;
+        const data = record(custom.data);
+        if (typeof data?.entry === "string") records.set(data.entry, data.spans);
+    }
+    return records;
+}
 
 /** The earliest of the times known, `undefined` where none is. A transcript can give more than a call takes arguments. */
 function earliest(times: Iterable<number | undefined>): number | undefined {
@@ -467,6 +518,8 @@ export interface PiCaptureSourceOptions extends CaptureSourceOptions {
      * outranks that of a record among the entries read.
      */
     typed?: (entryId: string) => PiTyped | undefined;
+    /** The pieces of a user entry's text that this process saw pasted, ahead of a record's. */
+    pasted?: (entryId: string) => readonly PastedSpan[] | undefined;
 }
 
 /** `undefined` means the age is unknown, which never excludes a message. */
@@ -530,6 +583,7 @@ export function* piCaptureMessages(
 ): Generator<CaptureMessage> {
     const read = [...entries];
     const records = piTypedRecords(read);
+    const pastes = piPastedRecords(read);
     for (const value of read) {
         const entry = record(value);
         const message = record(entry?.message);
@@ -554,7 +608,19 @@ export function* piCaptureMessages(
                 : { text: stored };
         // The message's own time ahead of its entry's: the entry of an answer is written at its end.
         const said = saidAt(createdAtMs(message.timestamp) ?? createdAtMs(entry.timestamp), at);
-        if (text?.trim()) yield { id: entry.id, role: message.role, text, ...said };
+        if (!text?.trim()) continue;
+        // The spans are those of the stored text; what is offered in its place was typed.
+        const pasted =
+            message.role === "user" && text === stored
+                ? readSpans(options.pasted?.(entry.id) ?? pastes.get(entry.id), text)
+                : [];
+        yield {
+            id: entry.id,
+            role: message.role,
+            text,
+            ...said,
+            ...(pasted.length > 0 ? { pasted } : {}),
+        };
     }
 }
 
@@ -650,7 +716,8 @@ function* openCodeOwnMessages(
             ? parts.flatMap((part) => userWords(part, options.editor === true))
             : parts.map((part) => part.text);
     const text = line ?? words().join("\n");
-    if (text.trim()) yield { id, role, text, ...said };
+    const pasted = role === "user" && line === undefined ? pastedParts(parts, text) : [];
+    if (text.trim()) yield { id, role, text, ...said, ...(pasted.length > 0 ? { pasted } : {}) };
     if (role !== "user") return;
     for (const value of stored) {
         const part = record(value);
@@ -659,6 +726,35 @@ function* openCodeOwnMessages(
         const partId = part.id;
         if (typeof partId !== "string") continue;
         yield { id: `opencode-line-comment#${partKey(partId)}`, role, text: comment, ...said };
+    }
+}
+
+/** The pasted pieces of a message whose `text` is its parts' text as they stand, joined by newlines; else none. */
+function pastedParts(
+    parts: readonly (Record<string, unknown> & { text: string })[],
+    text: string,
+): PastedSpan[] {
+    if (parts.map((part) => part.text).join("\n") !== text) return [];
+    let ahead = 0;
+    return parts.flatMap((part) => {
+        const from = ahead;
+        ahead += part.text.length + 1;
+        return readSpans(record(part.metadata)?.[PASTED_RECORD], part.text).map(
+            ([start, end]): PastedSpan => [from + start, from + end],
+        );
+    });
+}
+
+/** Records on each text part of a message the pieces of it that `take` finds pasted. */
+export function markOpenCodePastedParts(
+    parts: Iterable<unknown>,
+    take: (text: string) => readonly PastedSpan[],
+): void {
+    for (const value of parts) {
+        const part = sourceTextPart(value);
+        const spans = part ? take(part.text) : [];
+        if (part && spans.length > 0)
+            part.metadata = { ...record(part.metadata), [PASTED_RECORD]: spans };
     }
 }
 

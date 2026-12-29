@@ -17,6 +17,7 @@ import {
 } from "../shared/conflict-detector";
 import { fixConflicts } from "../shared/conflict-fixer";
 import { formatThresholdPercent } from "../shared/format-threshold";
+import { pasteMark } from "../shared/pasted-text";
 import { formatMemoryStatus } from "../shared/rpc-types";
 import { formatTailHygiene } from "../shared/tail-hygiene-status";
 import { formatWindowDerivationLine } from "../shared/window-geometry";
@@ -29,6 +30,7 @@ import {
 } from "./data/notification-socket";
 import {
     closeRpc,
+    getRpcClient,
     hasLiveEndpoint,
     initRpcClient,
     loadStatusDetail,
@@ -1213,7 +1215,18 @@ const tui: TuiPlugin = async (api, _options, _meta) => {
         onConnected: refreshToastDurationMs,
     });
 
+    // The server's hook sees the prompt as one text. The terminal alone knows which part of it was pasted.
+    const notePaste = ({ bytes }: { bytes: Uint8Array }) => {
+        const mark = pasteMark(new TextDecoder().decode(bytes));
+        if (mark)
+            getRpcClient()
+                ?.call("pasted", { ...mark })
+                .catch(() => {});
+    };
+    api.renderer.keyInput.on("paste", notePaste);
+
     api.lifecycle.onDispose(() => {
+        api.renderer.keyInput.off("paste", notePaste);
         sidebarSlot.dispose();
         stopNotificationSocket();
         closeRpc();
