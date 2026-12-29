@@ -1,6 +1,7 @@
 //! The case files of the release against the scripted provider: every case passes, the `stale` cases, the cautions
-//! file, the hide file and the files of the host's own records alone go unserved on a provider that lists `memory`
-//! alone, a provider that breaks a rule fails the file that holds it, and the files reach every outcome word, gap and
+//! file, the hide file, shared case 3's file behind a hide and the files of the host's own records alone go unserved on
+//! a provider that lists `memory` alone, a provider that breaks a rule fails the file that holds it, and the files reach
+//! every outcome word, gap and
 //! refusal that a case can build. Direct tests through the provider interface show what a case file cannot send
 //! or state. A case file cannot send a request with an empty request id, a query that is a record's key or the handle
 //! of a binding that was closed, and it runs on one store. It cannot state the capability list, the served versions, a
@@ -88,8 +89,8 @@ fn on_a_provider_that_lists_memory_alone_the_cases_that_need_another_source_alon
         .map(|case| case.name)
         .collect();
     assert_eq!(hosted, HashSet::from(HOST_RECORDS_FILES.map(named_in)));
-    // The cases that state a caution or hide a memory are the cautions file, the hide file and one of those four, which
-    // lacks the capability it names first.
+    // The cases that state a caution or hide a memory are the cautions file, the hide file, shared case 3's file behind a
+    // hide and one of those four, which lacks the capability it names first.
     let marked: HashSet<String> = (fixtures().into_iter())
         .filter(marks)
         .map(|case| case.name)
@@ -99,6 +100,7 @@ fn on_a_provider_that_lists_memory_alone_the_cases_that_need_another_source_alon
             "label-cautioned.json",
             "hide.json",
             "host-records-beside-hidden.json",
+            "shared-case-3-fresh-run-behind-a-hide.json",
         ]
         .map(named_in),
     );

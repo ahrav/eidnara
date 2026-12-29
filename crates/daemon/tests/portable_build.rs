@@ -30,6 +30,8 @@ mod gateway_process;
 mod host_records;
 #[path = "portable_gateway/sequences.rs"]
 mod sequences;
+#[path = "portable_build/shared_cases.rs"]
+mod shared_cases;
 #[path = "portable_gateway/six_scopes.rs"]
 mod six_scopes;
 #[path = "portable_gateway/version_2.rs"]
@@ -214,8 +216,8 @@ fn case_names(files: &[&str]) -> Vec<String> {
 }
 
 /// CF1, C3, RT1, the isolation cases and the store's outage on a real build, with its data root given through a
-/// symbolic link: every case passes but the four `stale` cases, which need the derived source the build does not
-/// list, and the cautions file and the two files that hide a memory, which need Find on the cautioned source it does not
+/// symbolic link: every case passes but the five `stale` cases, which need the derived source the build does not
+/// list, and the cautions file and the three files that hide a memory, which need Find on the cautioned source it does not
 /// list; named here by their files, they are the report's whole not-served list. A case behind the outage passes on a
 /// store that is up again. The report names the contract version, the SHA-256 of the launcher the provider is given,
 /// whose text names the binary by its path and by the SHA-256 of its bytes, so that the identity moves with the binary,
@@ -228,15 +230,19 @@ fn every_case_file_passes_on_a_real_build_but_the_cases_it_does_not_serve() {
         "find-stale-corrected",
         "find-stale-retired",
         "find-stale-scan-bound",
+        "shared-case-2-delayed-search",
     ];
     let stale: HashSet<String> = case_names(&stale_files).into_iter().collect();
     for case in cases.iter().filter(|case| stale.contains(&case.name)) {
         assert_eq!(case.capability, Some(derived_find()), "{}", case.name);
     }
-    let marked: HashSet<String> =
-        case_names(&["label-cautioned", "hide", "host-records-beside-hidden"])
-            .into_iter()
-            .collect();
+    let marked_files = [
+        "label-cautioned",
+        "hide",
+        "host-records-beside-hidden",
+        "shared-case-3-fresh-run-behind-a-hide",
+    ];
+    let marked: HashSet<String> = case_names(&marked_files).into_iter().collect();
     let lacking = |name: &String| {
         (stale.contains(name).then(derived_find))
             .or_else(|| marked.contains(name).then(cautioned_find))
@@ -2905,11 +2911,11 @@ fn through_client(cases: &[portable_conformance::Case]) -> (portable_conformance
     (report, routes)
 }
 
-/// CF1 through a client on a real build: every case has the result of the run at the interface, the four `stale`
-/// cases, the cautions file and the two files that hide a memory not served in both runs, no step leaves its route, and
-/// the counts by route are 310 sent, 6 refused and 14 raw: the scripted provider's 391 steps less the 61 of the seven
-/// cases not served, which stop at their first Bind (33 of the `stale` cases, 9 of the cautions file, 14 of `hide.json`
-/// and 5 of `host-records-beside-hidden.json`).
+/// CF1 through a client on a real build: every case has the result of the run at the interface, the five `stale`
+/// cases, the cautions file and the three files that hide a memory not served in both runs, no step leaves its route, and
+/// the counts by route are 355 sent, 6 refused and 14 raw: the scripted provider's 454 steps less the 79 of the nine
+/// cases not served, which stop at their first Bind (42 of the `stale` cases, 9 of the cautions file, 14 of `hide.json`,
+/// 5 of `host-records-beside-hidden.json` and 9 of `shared-case-3-fresh-run-behind-a-hide.json`).
 /// The client answers at most three steps with its own `unavailable`: the calls `behind-the-end.json` sends behind
 /// its gateway's own `unavailable` answer, where the provider waits for the gateway's exit up to its probe of 6 s
 /// and the client 1,250 ms, so a slow teardown lets the client answer first, with the answer the provider gives.
@@ -2937,6 +2943,8 @@ fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_rea
         "label-cautioned",
         "hide",
         "host-records-beside-hidden",
+        "shared-case-2-delayed-search",
+        "shared-case-3-fresh-run-behind-a-hide",
     ])
     .into_iter()
     .collect();
@@ -2953,14 +2961,14 @@ fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_a_rea
         Vec::<String>::new(),
         "steps where the client left its route"
     );
-    assert_eq!((routes.sent, routes.refused, routes.raw), (310, 6, 14));
+    assert_eq!((routes.sent, routes.refused, routes.raw), (355, 6, 14));
     let own = routes.unavailable;
     assert!(own <= 3, "{own} steps the client answered itself");
 }
 
 /// The planted faults of a client on a real build: the release set runs through each, twelve builds at a time, each
 /// with a data root and a daemon of its own, and the comparison with the run at the interface names the faults the
-/// set catches there, where the four `stale` cases, the cautions file and the files that hide a memory are not served. Each run
+/// set catches there, where the five `stale` cases, the cautions file and the files that hide a memory are not served. Each run
 /// allows the client's own `unavailable` at three steps, the calls behind a gateway's end, as the run with no fault
 /// does.
 #[test]
@@ -3113,12 +3121,12 @@ fn a_calls_binding_ends_at_its_close_and_its_own_handle_is_its_own() {
     }
 }
 
-/// CF1 through the tool mode on a real build: 30 of the 42 case files run with the example `tool_caller` in
+/// CF1 through the tool mode on a real build: 35 of the 48 case files run with the example `tool_caller` in
 /// each gateway's place, which starts `gateway --tools` with the case's Bind and sends each Find and Read as a tool
-/// call, and each gives the result it has at the interface and through the contract crate's client: 24 pass, the
-/// isolation cases of two servers at once among them, and 6 are not served, as by every build of release 1. The other 12
+/// call, and each gives the result it has at the interface and through the contract crate's client: 27 pass, the
+/// isolation cases of two servers at once among them, and 8 are not served, as by every build of release 1. The other 13
 /// stand here by name, each with its reason, which the files' own steps give. The program's log holds one word for each
-/// Find and Read of the 24. The server works each call under its launch's one deadline, 5,000 ms, where most of the files
+/// Find and Read of the 27. The server works each call under its launch's one deadline, 5,000 ms, where most of the files
 /// state 1,000 for theirs, so this run holds the results and no deadline of a case; `portable_gateway/scripted.rs` holds
 /// that a call has its launch's.
 #[test]
@@ -3138,6 +3146,10 @@ fn the_carried_release_cases_give_the_same_results_through_the_tool_mode_on_a_re
         ("host-records-withheld", "candidates no call carries"),
         ("identity-project", "a Bind expected refused"),
         ("out-of-range", "a deadline no call carries"),
+        (
+            "shared-case-3-replay-and-fresh-work",
+            "a Bind expected refused",
+        ),
         ("unavailable", "a Bind expected refused"),
     ];
     let unserved = [
@@ -3147,9 +3159,11 @@ fn the_carried_release_cases_give_the_same_results_through_the_tool_mode_on_a_re
         "find-stale-scan-bound",
         "hide",
         "label-cautioned",
+        "shared-case-2-delayed-search",
+        "shared-case-3-fresh-run-behind-a-hide",
     ];
     let mut cases = load_cases(&fixtures_dir()).expect("the case files load");
-    assert_eq!(cases.len(), 42);
+    assert_eq!(cases.len(), 48);
     let beyond: Vec<(String, &str)> = (cases.iter())
         .filter_map(|case| Some((case.name.clone(), beyond_a_tool_call(case)?)))
         .collect();
@@ -3299,10 +3313,11 @@ fn a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_s
 /// behind the conformance crate's example `client_filter`, `gateway --seed` on the test seeder, and every other command
 /// on the binary. The provider writes its raw lines to the filter, and the filter's client writes each request it can
 /// say to the real gateway. Every case has the result of the run at the interface, and the filter's log holds the
-/// count worked by hand from the case files: of the 391 Bind, Find and Read steps, the seven cases not served stop
-/// behind their first Bind and leave 61 unsent (33 of the `stale` cases, 9 of the cautions file, 14 of `hide.json` and 5
-/// of `host-records-beside-hidden.json`); of the 330 lines left, the 14 with a member the contract does not define and
-/// the 6 of `out-of-range.json` out of range are refused by the filter itself; and of the 310 that go to its client, the three steps of
+/// count worked by hand from the case files: of the 454 Bind, Find and Read steps, the nine cases not served stop
+/// behind their first Bind and leave 79 unsent (42 of the `stale` cases, 9 of the cautions file, 14 of `hide.json`, 5
+/// of `host-records-beside-hidden.json` and 9 of `shared-case-3-fresh-run-behind-a-hide.json`); of the 375 lines left,
+/// the 14 with a member the contract does not define and
+/// the 6 of `out-of-range.json` out of range are refused by the filter itself; and of the 355 that go to its client, the three steps of
 /// `behind-the-end.json` behind the Find whose answer found the store lost are the client's own `unavailable`,
 /// since the gateway ended behind that answer. The filter keeps serving there, and at that gateway's close it exits
 /// with 1, which the provider's check of the exit accepts behind a lost daemon; the case passes only where that
@@ -3328,8 +3343,8 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in
     assert_eq!(through.build, format!("{launcher:x}"));
     let count = |word: &str| words.lines().filter(|line| *line == word).count();
     let counted = (count("client"), count("itself"), count("unavailable"));
-    assert_eq!(counted, (307, 20, 3), "the filter's lines");
-    assert_eq!(words.lines().count(), 330, "one word for each line sent");
+    assert_eq!(counted, (352, 20, 3), "the filter's lines");
+    assert_eq!(words.lines().count(), 375, "one word for each line sent");
 }
 
 /// Runs the case files of `dir` on a real build, which serves and passes each of the `count` and leaves no daemon

@@ -1573,7 +1573,7 @@ fn an_attribution_is_stored_and_read_by_its_named_members() {
         r#"{"summary":"s","rationale":"r","author":7}"#,
         r#"{"summary":"s","rationale":"r","applies_to":["alice"]}"#,
         r#"{"summary":"s","rationale":"r","author":"a","author":"a"}"#,
-        // A name that is present and `null` names nobody, which for `applies_to` would say the whole workspace.
+        // A `null` name is refused: read as absent, `applies_to` would say that the store names no principal the decision applies to.
         r#"{"summary":"s","rationale":"r","author":null,"applies_to":"bob"}"#,
         r#"{"summary":"s","rationale":"r","author":"bob","applies_to":null}"#,
     ] {

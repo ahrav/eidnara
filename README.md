@@ -147,7 +147,9 @@ sessions, and a long session keeps working inside its context window.
   summaries each word of three letters or more counts, apart from common ones. A question may have at most 4,096 bytes
   and 512 tokens. The search by words takes a run of letters with no space in it as one word, so in Chinese or Japanese
   text it finds a whole clause and no word inside one. The agent edits memory through `eidnara_memory`, which binds the
-  same project as `eidnara_search`. What it writes there is kept for search, and its answer says so. The tool cannot
+  same project as `eidnara_search`. What it writes there is kept for search, and its answer says so. It refuses a text
+  that opens with `User stated: `, `Relayed text: `, `Assistant reported: ` or `From a user message: `, the words that memory capture puts ahead of
+  what was said in a session. The tool cannot
   revise, archive or merge a rule of yours that capture had approved for the block, or another memory that rests on an
   approval: take such a rule out yourself, with `/eidnara-memory-mark mark_stale` or `explicit_reject`. To change a
   rule of yours, state the new rule in a plain sentence, which normally replaces it while memory capture is on.
@@ -1760,7 +1762,9 @@ the steps for it. A new session then lists, finds and is given none of the state
 the Kernel root that you moved aside, and the Memory Store can hold it too, in the messages and the prompt text of
 earlier sessions.
 
-In a long session a whole request can be estimated over the model's usable input. What Eidnara adds on balance, the
+A whole request can be counted over the model's usable input, in a long session or at a first message beside a large
+document; Eidnara counts by the provider's own count of the latest answered request and the text added since, and by 3.5
+bytes a token and a quarter more where it has no such count, as before a first answer. What Eidnara adds on balance, the
 memory block with the project documents, may then take up to a quarter of that input. A larger addition is left out, the
 memory block with it, and a notice says so once while the session is open: document files near the 128 KiB cap can be
 too large. OpenCode takes a notice off the screen; `/eidnara-status` says it there for as long as it holds. The addition

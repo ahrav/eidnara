@@ -28,18 +28,18 @@ use serde_json::{Map, Value, json};
 #[test]
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
-    let of_version_2 = cases.len();
-    assert_eq!(of_version_2, 60);
+    let own = cases.len();
+    assert_eq!(own, 64);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
         assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
     }
     assert!(both.passed, "{both:?}");
-    let release = run(&mut ScriptedProvider::new(), &cases[of_version_2..], "one");
-    assert_eq!(both.cases[of_version_2..], release.cases);
+    let release = run(&mut ScriptedProvider::new(), &cases[own..], "one");
+    assert_eq!(both.cases[own..], release.cases);
     let mut without = ScriptedProvider::both_versions().with_write();
-    let without = run(&mut without, &cases[..of_version_2], "both");
+    let without = run(&mut without, &cases[..own], "both");
     let [capture, select, summarize, edit] = FOUR;
     let unserved = [
         ("capture-alone", capture),
@@ -214,6 +214,12 @@ enum Fault {
     PassesOverTheLoss,
     /// Every binding is served as one of alice's.
     BindsAsAlice,
+    /// A Find that its scan did not cut answers `partial` with `scan_bound` where another gateway's Find of the same words
+    /// is cut behind the same results: the bound is asked of the records ahead of what the binding may see.
+    BoundsAheadOfTheReader,
+    /// A Read on a binding of version 1 that the records answer `missing` answers `changed` where another gateway's Read
+    /// of the pair does: the revisions are compared ahead of what the binding may see.
+    ComparesAheadOfTheReader,
     /// A result under version 2 carries no provenance, or a host's own record does.
     SendsNoProvenance,
     SendsACandidatesProvenance,
@@ -722,6 +728,66 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::TellsAnEarlierOffer, "capture-offer-twice", 8),
         (Fault::TakesAnOfferUnderAnyHandle, "capture-offer-twice", 10),
         (Fault::StoresTheParts(4, 0), "capture-offer-twice", 11),
+        // The other principal's first Find, which would show alice's own note, and one step more of each of the two: in the
+        // second its last Find, where her note is the older one, and in the first the Read of her note's superseded pair on
+        // a binding of version 1.
+        (Fault::BindsAsAlice, "shared-case-2-in-a-repository", 9),
+        (
+            Fault::ComparesAheadOfTheReader,
+            "shared-case-2-in-a-repository",
+            28,
+        ),
+        (
+            Fault::BindsAsAlice,
+            "shared-case-2-in-a-repository-under-a-scan-bound",
+            6,
+        ),
+        (
+            Fault::BoundsAheadOfTheReader,
+            "shared-case-2-in-a-repository-under-a-scan-bound",
+            11,
+        ),
+        (
+            Fault::DeniesAnEnd(1),
+            "shared-case-3-fresh-run-behind-an-end",
+            10,
+        ),
+        (
+            Fault::EndsNothing,
+            "shared-case-3-fresh-run-behind-an-end",
+            11,
+        ),
+        (
+            Fault::EndsOnEveryGateway,
+            "shared-case-3-fresh-run-behind-an-end",
+            22,
+        ),
+        // The `reach` behind the end, which the file's last step holds to have mapped nothing.
+        (
+            Fault::MapsASecondReach,
+            "shared-case-3-fresh-run-behind-an-end",
+            24,
+        ),
+        (
+            Fault::NamesNoClassForMemory,
+            "shared-case-3-transient-input",
+            2,
+        ),
+        (
+            Fault::RanksByTheFirstText,
+            "shared-case-3-transient-input",
+            4,
+        ),
+        (
+            Fault::AnswersKeptCandidates,
+            "shared-case-3-transient-input",
+            5,
+        ),
+        (
+            Fault::ServesAReturnedCandidate,
+            "shared-case-3-transient-input",
+            7,
+        ),
     ];
     // Of each case of a `write`, the step of the one with an unwritten key and the step of the Find behind them all, which
     // sees each of the first three applied: a `put`, a `correct` and a `retire`, of an alias the `retire` first. The Read
@@ -3205,6 +3271,22 @@ impl Provider for Faulty {
         let mut answer = self.inner.find(&gateway, &sent)?;
         if let FindBody::Found { results, sources } = &mut answer.body {
             self.found.clone_from(results);
+            if self.has(Fault::BoundsAheadOfTheReader) {
+                for (other, (_, handle)) in &self.binds {
+                    let mut theirs = sent.clone();
+                    theirs.request.handle.clone_from(handle);
+                    let theirs = self.inner.find(other, &theirs)?.body;
+                    if let FindBody::Found {
+                        results: cut,
+                        sources: told,
+                    } = theirs
+                        && cut == *results
+                        && matches!(told[0].coverage, Coverage::Partial { .. })
+                    {
+                        *sources = told;
+                    }
+                }
+            }
             if let Some(copy) = &self.copied {
                 results.clone_from(copy);
                 let freshness = Freshness::Stale;
@@ -3353,6 +3435,19 @@ impl Provider for Faulty {
             return Ok(answer);
         }
         let unwritten = !self.stored.contains(&sent.request.key);
+        if self.has(Fault::ComparesAheadOfTheReader)
+            && *outcome == ReadOutcome::Missing
+            && self.binds[&gateway].0.request.versions == [1]
+        {
+            for (other, (_, handle)) in &self.binds {
+                let mut theirs = sent.clone();
+                theirs.request.handle.clone_from(handle);
+                let theirs = self.inner.read(other, &theirs)?.body;
+                if let ReadBody::Answered(changed @ ReadOutcome::Changed { .. }) = theirs {
+                    *outcome = changed;
+                }
+            }
+        }
         if self.retired_on == Some((gateway.clone(), sent.request.key.clone())) {
             *outcome = ReadOutcome::Missing;
         }
