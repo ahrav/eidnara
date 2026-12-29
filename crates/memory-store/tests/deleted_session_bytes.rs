@@ -2,9 +2,10 @@
 //! not through SQLite.
 
 use std::path::Path;
+use std::time::Duration;
 
 use memory_store::memory_capture::{CaptureEnqueue, CaptureSource};
-use memory_store::{MemoryStore, StoredHistorySegment};
+use memory_store::{MemoryStore, MemoryStoreError, StoreError, StoredHistorySegment};
 
 /// Stands in each line of the deleted session's text and nowhere else.
 const DELETED: &str = "zebra-quartz-7731";
@@ -230,6 +231,12 @@ fn small_rows_leave_the_log_while_page_gaps_can_keep_copies() {
     assert_eq!((log, shared_memory), (0, 0));
 }
 
+fn truncates(store: &MemoryStore) -> bool {
+    store
+        .truncate_cleared_captures(Duration::from_secs(1))
+        .unwrap()
+}
+
 /// Queues `text` in the queue of `project` on Pi and answers the source's job.
 fn queue(store: &MemoryStore, project: &str, text: &str, now_ms: i64) -> String {
     let source = CaptureSource {
@@ -271,7 +278,7 @@ fn a_dropped_text_leaves_the_files() {
         "the search finds the text in both files behind the drop: {database}, {log}"
     );
 
-    assert!(store.truncate_cleared_captures().unwrap());
+    assert!(truncates(&store));
     assert_text_gone(
         dir.path(),
         "behind the drop and the truncation that it asks for",
@@ -297,7 +304,7 @@ fn the_truncation_goes_by_what_was_cleared() {
         let truncates_nothing = |when: &str| {
             let bytes = log_bytes();
             assert!(bytes > 0, "{when}");
-            assert!(!store.truncate_cleared_captures().unwrap(), "{when}");
+            assert!(!truncates(&store), "{when}");
             assert_eq!(log_bytes(), bytes, "{when}");
         };
         queue(
@@ -322,7 +329,7 @@ fn the_truncation_goes_by_what_was_cleared() {
         let (_, log, _) = family_counts(dir.path(), DELETED);
         assert!(log > 0, "the log holds the expired text until a truncation");
 
-        assert!(store.truncate_cleared_captures().unwrap());
+        assert!(truncates(&store));
         assert_text_gone(
             dir.path(),
             "behind the expiry and the truncation that it asks for",
@@ -340,4 +347,93 @@ fn the_truncation_goes_by_what_was_cleared() {
         );
         truncates_nothing("behind a sweep that looked for expired messages and found none");
     }
+}
+
+/// The sweep expires a message and then fails at the deletion of an older row, so its write is rolled back. The mark stands
+/// all the same: it is set inside the write. It fails a mark that is set behind the commit, which a truncation in between
+/// would miss.
+#[test]
+fn a_write_sets_the_mark_ahead_of_its_commit() {
+    const HOUR_MS: i64 = 60 * 60 * 1000;
+    const LATER: i64 = 70 * 24 * HOUR_MS;
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "mark-in-the-write");
+    queue(&store, "/project", "Keep the walnut on the list.", 1);
+    let dropped = store.drop_unprepared_captures("/project", "pi", false, None, 2);
+    assert_eq!(dropped.unwrap().count, 1);
+    queue(&store, "/other", "Keep the maple on the list.", 3);
+    assert_eq!(store.sweep_memory_captures(LATER).unwrap(), 0);
+    store
+        .execute_tag_sql_for_test(
+            "CREATE TRIGGER kept BEFORE DELETE ON memory_capture_jobs
+             BEGIN SELECT RAISE(ABORT, 'kept'); END",
+        )
+        .unwrap();
+    assert!(truncates(&store), "the drop's own mark is taken");
+    assert!(!truncates(&store));
+
+    store.sweep_memory_captures(LATER + HOUR_MS).unwrap_err();
+    assert_eq!(store.unprepared_in_queue("/other", "pi").unwrap().0, 1);
+    assert!(truncates(&store));
+}
+
+/// A reader of another process holds the log through a drop and past the end of the store, as past a daemon that was
+/// killed. The next store knows from the log it opens over that a truncation is owed. It fails a mark that begins clear at
+/// each start.
+#[test]
+fn a_store_that_opens_over_a_log_truncates_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "inherited-log");
+    queue(
+        &store,
+        "/project",
+        &format!("Keep {DELETED} off the list."),
+        1,
+    );
+    let reader = rusqlite::Connection::open(dir.path().join("memory.sqlite")).unwrap();
+    reader.execute_batch("BEGIN").unwrap();
+    let count = "SELECT COUNT(*) FROM memory_capture_jobs";
+    let read: i64 = reader.query_row(count, [], |row| row.get(0)).unwrap();
+    assert_eq!(read, 1);
+    let dropped = store.drop_unprepared_captures("/project", "pi", false, None, 2);
+    assert_eq!(dropped.unwrap().count, 1);
+    drop(store);
+
+    let store = MemoryStore::open_for_test(dir.path(), "inherited-log");
+    reader.execute_batch("ROLLBACK").unwrap();
+    let (_, log, _) = family_counts(dir.path(), DELETED);
+    assert!(log > 0, "the log holds the text past the restart");
+    assert!(truncates(&store));
+    assert_text_gone(dir.path(), "behind the first truncation of the next store");
+}
+
+/// The wait for the store's own connection counts against the same limit, and a call that it ends leaves the mark. It fails
+/// a limit on another process's locks alone.
+#[test]
+fn a_truncation_waits_for_the_connection_within_its_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = MemoryStore::open_for_test(dir.path(), "taken-connection");
+    queue(&store, "/project", "Keep the walnut on the list.", 1);
+    let dropped = store.drop_unprepared_captures("/project", "pi", false, None, 2);
+    assert_eq!(dropped.unwrap().count, 1);
+    let (taken, is_taken) = std::sync::mpsc::channel();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    std::thread::scope(|scope| {
+        let store = &store;
+        scope.spawn(move || {
+            store.with_conn_for_test(|_| {
+                taken.send(()).unwrap();
+                let _ = released.recv_timeout(Duration::from_secs(10));
+                Ok(())
+            })
+        });
+        is_taken.recv().unwrap();
+        let refused = store.truncate_cleared_captures(Duration::from_millis(20));
+        drop(release);
+        assert!(matches!(
+            refused,
+            Err(MemoryStoreError::Store(StoreError::Deadline))
+        ));
+    });
+    assert!(truncates(&store));
 }

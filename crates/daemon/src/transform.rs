@@ -28360,9 +28360,9 @@ pub(crate) mod tests {
         assert_eq!(serde_json::to_vec(replay.messages()).unwrap(), active_bytes);
     }
 
-    /// A message that the user typed stands in the session's stored rows byte for byte where Eidnara manages the context
-    /// window, on OpenCode and on Pi, and a session without the tool stores none. The question and the receipt of a drop
-    /// say so.
+    /// A short message that the user typed stands in the session's stored rows byte for byte where Eidnara manages the
+    /// context window, on OpenCode and on Pi. Without the tool, and with no compression of texts, no such row is stored.
+    /// This reads those rows and no other table.
     #[test]
     fn a_typed_message_is_a_stored_row_where_the_window_is_managed() {
         let typed = "  Keep the walnut list, \u{e9}t\u{e9} \u{2014} as it is.\n";

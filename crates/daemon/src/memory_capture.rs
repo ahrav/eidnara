@@ -2279,10 +2279,17 @@ fn capture_project(binding: &SessionBinding) -> String {
     binding.reader().reader_key()
 }
 
-/// Takes the texts that a write cleared in the queue out of the store's files. A failure, as behind a reader that holds
-/// the truncation off, is a line of the log: the rows are cleared in any case, and the next pass tries again.
-pub(crate) fn truncate_cleared_captures(store: &MemoryStore) {
-    if let Err(error) = store.truncate_cleared_captures() {
+/// How long a user's drop waits for the truncation behind it, for the connection and for a reader of another process
+/// together. The plugins give the whole call 15 seconds.
+const DROP_TRUNCATION_WAIT: Duration = Duration::from_secs(5);
+/// How long the daemon's pass waits so. Every other call of the store waits behind it, so it is half a second.
+pub(crate) const PASS_TRUNCATION_WAIT: Duration = Duration::from_millis(500);
+
+/// Takes the texts that a write cleared in the queue out of the store's database file and its log. A failure, as behind a
+/// reader that holds the truncation off, is a line of the log: the rows are cleared in any case, and the next pass tries
+/// again.
+pub(crate) fn truncate_cleared_captures(store: &MemoryStore, within: Duration) {
+    if let Err(error) = store.truncate_cleared_captures(within) {
         reportln!(
             "daemon: the store's log could not be written back: {error}; the next pass tries again"
         );
@@ -2795,7 +2802,7 @@ impl HandlerCore {
                 dropped.map(|dropped| {
                     // The rows are cleared whatever comes of this, so the answer is the same.
                     if dropped.count > 0 {
-                        truncate_cleared_captures(&store);
+                        truncate_cleared_captures(&store, DROP_TRUNCATION_WAIT);
                     }
                     json!({"state":"dropped","count":dropped.count,"since":dropped.since,
                         "elsewhere":dropped.elsewhere})

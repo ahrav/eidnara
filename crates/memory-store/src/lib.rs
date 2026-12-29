@@ -8366,9 +8366,11 @@ pub struct MemoryStore {
     pub(crate) memory_capture_plan_counts: Mutex<memory_capture::PlanCounts>,
     /// What left the capture queue, and what it refused, since the store opened.
     pub(crate) memory_capture_since_open: memory_capture::CaptureSinceOpen,
-    /// Whether a write cleared the text of a queued message since this store was opened and its write-ahead log was last
-    /// truncated. It is set and taken under the store's connection, so a truncation that takes it stands behind the write
-    /// that set it.
+    /// Whether the store's files can hold a queued message's text that a write cleared: one did since the write-ahead log
+    /// was last truncated, or the store was opened over a log that was not empty. A write sets it under the store's
+    /// connection and a truncation takes it there, so a truncation that takes it stands behind the write that set it. A
+    /// write that is rolled back leaves it set, which costs one truncation. The delete of a session does not set it: its
+    /// caller hears of a truncation that failed and sends the delete again.
     pub(crate) memory_capture_text_cleared: std::sync::atomic::AtomicBool,
     transform_root_prune: TransformRootPrune,
     #[cfg(any(test, feature = "test-support"))]
@@ -8736,6 +8738,8 @@ impl MemoryStore {
     /// [`StoreError::Baseline`] ahead of the engine, so a caller can tell it from an error of the engine's; one beside a
     /// log or a journal is left to the engine.
     pub fn open(descriptor: &StorageDescriptor) -> Result<Self, MemoryStoreError> {
+        let inherits_a_log = matches!(&descriptor.backend, storage::StorageBackend::Sqlite { path }
+            if std::fs::metadata(format!("{path}-wal")).is_ok_and(|log| log.len() > 0));
         let inner = open_sqlite_by_header(descriptor, BASELINE)?;
         let note_caller_project = Arc::new(Mutex::new(None::<NoteCallerScope>));
         let facade_authority_scope = Arc::new(Mutex::new(None::<FacadeAuthorityScope>));
@@ -8840,7 +8844,7 @@ impl MemoryStore {
             memory_capture_given_up: Mutex::default(),
             memory_capture_plan_counts: Mutex::default(),
             memory_capture_since_open: memory_capture::CaptureSinceOpen::default(),
-            memory_capture_text_cleared: std::sync::atomic::AtomicBool::new(false),
+            memory_capture_text_cleared: std::sync::atomic::AtomicBool::new(inherits_a_log),
             transform_root_prune: TransformRootPrune::Pruned(0),
             #[cfg(any(test, feature = "test-support"))]
             abandon_history_summarizer_hook: std::sync::Arc::new(std::sync::Mutex::new(None)),
@@ -9754,7 +9758,7 @@ impl MemoryStore {
     /// keeps the frames a deleted row was written with until then. SQLite does not sync the
     /// truncation, so a power cut can bring the frames back. The call drops the connection's cached
     /// statements, as each maintenance call does: it belongs behind a deletion. A cleared text of the
-    /// capture queue is one, and a pass runs it behind such a text alone
+    /// capture queue is one, and a pass runs it only where the mark of one stands
     /// ([`Self::truncate_cleared_captures`]).
     ///
     /// # Errors
@@ -9764,7 +9768,13 @@ impl MemoryStore {
     /// connection runs a checkpoint of its own, and when the checkpoint itself fails. The log then
     /// keeps its frames until a later call that nothing holds off.
     pub fn truncate_write_ahead_log(&self) -> Result<(), MemoryStoreError> {
-        let held_off = self.inner.with_conn_unfenced(|conn| {
+        self.truncate_log(None)
+    }
+
+    /// [`Self::truncate_write_ahead_log`], whose waits for the connection and for another connection's locks end at
+    /// `deadline` where there is one. It bounds no copying of pages.
+    pub(crate) fn truncate_log(&self, deadline: Option<Instant>) -> Result<(), MemoryStoreError> {
+        let truncate = |conn: &storage::MaintenanceConn<'_>| {
             let held_off: bool =
                 conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))?;
             if !held_off {
@@ -9772,7 +9782,11 @@ impl MemoryStore {
                     .store(false, Ordering::Relaxed);
             }
             Ok(held_off)
-        })?;
+        };
+        let held_off = match deadline {
+            Some(deadline) => self.inner.with_conn_unfenced_within(deadline, truncate),
+            None => self.inner.with_conn_unfenced(truncate),
+        }?;
         if held_off {
             return Err(StoreError::Backend(
                 "another connection held off the write-ahead log's truncation".to_owned(),

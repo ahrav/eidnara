@@ -60,10 +60,7 @@ configures checkpointing: a content search for `wal_autocheckpoint`,
 `wal_checkpoint`, and `journal_size_limit` across `crates/` and
 `storage/src/lib.rs` finds no occurrences. So resets happen at SQLite's
 default 1000-page autocheckpoint cadence, which for a store that commits on
-every transform pass is routine, not rare. At HEAD
-`crates/memory-store/src/lib.rs#truncate_write_ahead_log` now forces one as well: behind
-the deletion of a session or of a project's memory, and behind a write that cleared
-the text of a queued message.
+every transform pass is routine, not rare.
 
 The concrete failure is therefore: a store that has been running long enough to
 wrap its WAL, with a concurrent reader holding a snapshot across the wrap, can
@@ -71,15 +68,23 @@ observe the reset defect. What that defect does to reads is upstream's business;
 what matters here is that the crate wrote down "do not run below 3.47.1" and
 then shipped 3.46.0.
 
+At HEAD, which bundles a later engine (`Cargo.lock`),
+`crates/memory-store/src/lib.rs#truncate_log` asks for a checkpoint too:
+behind the deletion of a session or of a project's memory, behind a write that
+cleared the text of a queued message, and once where the store was opened over a log
+that was not empty.
+
 ## Timing windows and dependencies
 
 - The exposure is per WAL wrap, so its frequency is a function of write volume
   and the autocheckpoint threshold, not of wall time.
-- Concurrent readers are present by construction: `journal_mode = WAL` is set
-  precisely for them (`storage:285-286` comment), and the snapshot
-  reads hold one read transaction over several statements
+- `journal_mode = WAL` is set for concurrent readers (`storage:285-286` comment). The
+  store's own snapshot reads hold one read transaction over several statements
   (`crates/memory-store/src/lib.rs#load_transform_snapshot_with_hook`,
-  `crates/memory-store/src/lib.rs#load_session_status_snapshot`).
+  `crates/memory-store/src/lib.rs#load_session_status_snapshot`), but on the one
+  connection that its checkpoints use, so a reader across a wrap has a connection of its
+  own, as in
+  `crates/memory-store/tests/deleted_session_bytes.rs#a_reader_at_the_logs_end_holds_the_truncation_off`.
 - The escape hatch is blocked by a stated coupling: `Cargo.toml:30` says
   "Raising it requires bumping storage in the same change", and
   `Cargo.toml:24-25` explains why: "rusqlite pinned to the same
@@ -102,7 +107,7 @@ To observe a consequence rather than the version mismatch, a test would need:
 1. A store with WAL active and no checkpoint override.
 2. Enough committed write volume to cross the autocheckpoint threshold and wrap
    the WAL at least twice.
-3. A reader holding an `unchecked_transaction` snapshot across the wrap.
+3. A reader on a connection of its own that holds its snapshot across the wrap.
 4. An oracle comparing the reader's snapshot contents against the values that
    were durable when its snapshot opened.
 

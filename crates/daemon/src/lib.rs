@@ -30261,9 +30261,13 @@ mod tests {
                 memchr::memmem::find_iter(&bytes, MARKER).count()
             })
         };
-        let capture = |id: &str| {
+        let waiting = || {
+            let project = capture_key(&project);
+            store.unprepared_in_queue(&project, "opencode").unwrap().0
+        };
+        let capture = |id: &str, text: &str| {
             let request = json!({"method":"memory.capture","session_id":"ses","messages":[
-                {"id":id,"role":"user","text":format!("{MARKER}: use port 4321 for {id}.")}]});
+                {"id":id,"role":"user","text":text}]});
             let handler = &handler;
             async move {
                 let answer = handler.handle_memory_capture(test_route(7), &request).await;
@@ -30283,18 +30287,13 @@ mod tests {
         };
         let dropped = json!({"state":"dropped","count":1,"since":0,"elsewhere":0});
 
-        capture("staging").await;
+        let marked = format!("{MARKER}: use port 4321 for staging.");
+        capture("staging", &marked).await;
         store.truncate_write_ahead_log().unwrap();
         assert!(marks()[0] > 0, "the search finds the text while it waits");
         assert_eq!(drop_waiting().await, dropped);
         assert_eq!(marks(), [0, 0, 0], "behind the answer of the drop");
 
-        let stored = || {
-            let rows = store.load_tags_for_session("ses").unwrap();
-            rows.into_iter()
-                .map(|row| row.source_bytes)
-                .collect::<Vec<_>>()
-        };
         store
             .execute_tag_sql_for_test(&format!(
                 "INSERT INTO tags(session_id, tag_number, block_id, kind, source_bytes)
@@ -30305,7 +30304,7 @@ mod tests {
         let of_the_stored_message = marks();
         assert_eq!(of_the_stored_message, [1, 0, 0]);
 
-        capture("production").await;
+        capture("production", &marked).await;
         let reader = rusqlite::Connection::open(&database).unwrap();
         reader.execute_batch("BEGIN").unwrap();
         let read: i64 = reader
@@ -30318,6 +30317,8 @@ mod tests {
         assert_eq!(read, 1, "the reader's snapshot holds the waiting message");
         assert_eq!(drop_waiting().await, dropped);
         assert!(marks()[1] > 0, "the reader keeps the text in the log");
+        assert_eq!(waiting(), 0, "the row is cleared all the same");
+        capture("later", "Use port 4322 for the rest.").await;
 
         reader.execute_batch("ROLLBACK").unwrap();
         let pass = memory_reviewer::lifecycle::sweep_and_sample;
@@ -30327,7 +30328,9 @@ mod tests {
                 .healthy
         );
         assert_eq!(marks(), of_the_stored_message, "behind the next pass");
-        assert_eq!(stored(), [MARKER.as_bytes()]);
+        let stored = store.load_tags_for_session("ses").unwrap();
+        assert!(matches!(&stored[..], [row] if row.source_bytes == MARKER.as_bytes()));
+        assert_eq!(waiting(), 1, "the pass drops nothing of its own");
     }
 
     /// Leaves `lock` as a holder that panics under it leaves it.

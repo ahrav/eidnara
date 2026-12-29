@@ -6,6 +6,8 @@
 //! A prune, of an enqueue or of the daemon's pass, that can expire sources also deletes each
 //! completed row whose enqueue, and each abandoned one whose abandonment, lay more than
 //! [`CAPTURE_REPLAY_RETENTION_MS`] back at the prune before it too.
+//! A released text leaves its row and not yet the store's files: [`MemoryStore::truncate_cleared_captures`] takes it out
+//! of the write-ahead log and of the older version of its page.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Write;
@@ -1797,21 +1799,26 @@ impl MemoryStore {
     }
 
     /// Called inside the write that clears a captured text, so no truncation between that write and the mark misses it.
+    /// Each write that clears one calls this.
     fn mark_text_cleared(&self) {
         self.memory_capture_text_cleared
             .store(true, Ordering::Relaxed);
     }
 
-    /// Runs [`Self::truncate_write_ahead_log`] where a captured text was cleared since that last went through, and answers
-    /// whether one was. No row holds such a text, and the log or an older page of the database file does until then.
+    /// Runs [`Self::truncate_write_ahead_log`] where the mark of a cleared text stands, waits at most `within` for the
+    /// connection and another connection's locks together, and answers whether the mark stood. The queue's row no longer
+    /// holds such a text. Until this goes through, the log or an older version of the row's page in the database file can.
+    /// It reaches those two alone: two kinds of copy that outlast it stand at `secure_delete` in the comment of
+    /// `ConnectionProfile::apply`, and a session's stored history keeps the same words.
     ///
     /// # Errors
     ///
-    /// As [`Self::truncate_write_ahead_log`]. The next call tries again.
-    pub fn truncate_cleared_captures(&self) -> Result<bool, MemoryStoreError> {
+    /// As [`Self::truncate_write_ahead_log`], and [`StoreError::Deadline`] where the connection stayed taken. The mark
+    /// then stands for the next call.
+    pub fn truncate_cleared_captures(&self, within: Duration) -> Result<bool, MemoryStoreError> {
         let is_cleared = self.memory_capture_text_cleared.load(Ordering::Relaxed);
         if is_cleared {
-            self.truncate_write_ahead_log()?;
+            self.truncate_log(Some(Instant::now() + within))?;
         }
         Ok(is_cleared)
     }
@@ -1950,6 +1957,12 @@ mod tests {
         }
     }
 
+    fn truncates(store: &MemoryStore) -> bool {
+        store
+            .truncate_cleared_captures(Duration::from_secs(1))
+            .unwrap()
+    }
+
     fn accepted(result: CaptureEnqueue) -> String {
         match result {
             CaptureEnqueue::Accepted { job_id, .. } => job_id,
@@ -2032,7 +2045,7 @@ mod tests {
             [row.rowid]
         );
         assert!(store.complete_memory_capture(row, 7).unwrap());
-        assert!(store.truncate_cleared_captures().unwrap());
+        assert!(truncates(&store));
         assert!(
             store
                 .queued_memory_capture_rowids("/project", "pi")
@@ -5406,7 +5419,7 @@ mod tests {
             .unwrap();
         assert_eq!(ended, 3);
         // The delete truncates the log itself. Where a reader holds that off, the daemon's pass does it.
-        assert!(store.truncate_cleared_captures().unwrap());
+        assert!(truncates(&store));
         for is_unattended in [false, true] {
             assert_eq!(store.take_given_up_captures(10, is_unattended), None);
         }
@@ -6408,6 +6421,7 @@ mod tests {
             let overview = store.memory_capture_overview(now_ms, &HashSet::new());
             assert_eq!(overview.unwrap().given_up, left, "{hours} hours on");
         }
+        assert!(!truncates(&store), "the text went with the failures");
     }
 
     /// Each write that gives a source up, with each code the daemon hands it, adds one. A count that names the codes and
@@ -6438,11 +6452,11 @@ mod tests {
             let id = queue(code);
             let row = store.capture_row_for_test("/project", &id);
             for _ in 0..MAX_CAPTURE_ATTEMPTS {
-                store.fail_memory_capture(row, code, 0, true, NOW).unwrap();
+                let is_given_up = store.fail_memory_capture(row, code, 0, true, NOW).unwrap();
+                assert_eq!(truncates(&store), is_given_up, "{code}");
             }
             count += 1;
             assert_eq!(given_up(), count, "{code}");
-            assert!(store.truncate_cleared_captures().unwrap(), "{code}");
         }
         for code in [
             "invalid_preparation",
@@ -6456,6 +6470,7 @@ mod tests {
             }
             assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
             store.prepare_memory_capture(row, "[]").unwrap();
+            assert!(!truncates(&store), "{code}");
             let freeze = ("[]", MAX_CAPTURE_ATTEMPTS);
             let refusal = if code == "reconciliation_conflict" {
                 store.retry_memory_capture_reconciliation(row, freeze, 0, NOW)
@@ -6465,7 +6480,7 @@ mod tests {
             assert_eq!(refusal.unwrap(), CaptureRefusal::Abandoned, "{code}");
             count += 1;
             assert_eq!(given_up(), count, "{code}");
-            assert!(store.truncate_cleared_captures().unwrap(), "{code}");
+            assert!(truncates(&store), "{code}");
         }
         queue("expiring");
         // A queue that nobody asked, a moment past its 30 days.

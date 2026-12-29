@@ -11,6 +11,7 @@ use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use crate::kernel_routes::{KernelOpenCoordinator, KernelState};
+use crate::memory_capture::{PASS_TRUNCATION_WAIT, truncate_cleared_captures};
 
 /// Idle interval between passes when the last slice advanced nothing and the sample landed.
 pub const SAMPLE_INTERVAL: Duration = Duration::from_secs(30);
@@ -381,7 +382,7 @@ fn maintenance_slice(
     Ok(Some(advanced))
 }
 
-/// One cleanup-and-sample pass: the Memory Store closes expired jobs and selections and retires the jobs and pages settled a retention window ago, some of the texts that an earlier release stored beside its summaries go, the capture queue is pruned where neither an enqueue nor a pass has done it within the hour, the Memory Store's log is truncated where a captured text was cleared since that last ran, the Kernel runs one maintenance slice and prunes its outbox when it is ready, and the facts are sampled. `last_sampled_at_ms` is kept on the unavailable block when a step that the pass answers for fails ([`Pass::healthy`]). `cancelled` is read before every blocking step; `None` means it fired, and the steps already taken keep their effects.
+/// One cleanup-and-sample pass: the Memory Store closes expired jobs and selections and retires the jobs and pages settled a retention window ago, some of the texts that an earlier release stored beside its summaries go, the capture queue is pruned where neither an enqueue nor a pass has done it within the hour, the Memory Store's log is truncated where the mark of a cleared text stands, the Kernel runs one maintenance slice and prunes its outbox when it is ready, and the facts are sampled. `last_sampled_at_ms` is kept on the unavailable block when a step that the pass answers for fails ([`Pass::healthy`]). `cancelled` is read before every blocking step; `None` means it fired, and the steps already taken keep their effects.
 pub fn sweep_and_sample(
     store: &MemoryStore,
     kernel: Option<&kernel::KernelStore>,
@@ -403,6 +404,9 @@ pub fn sweep_and_sample(
         Ok((jobs, selections)) => (jobs as u64, selections as u64),
         Err(error) => {
             reportln!("daemon: memory_reviewer expiry sweep failed: {error}");
+            if !cancelled() {
+                truncate_cleared_captures(store, PASS_TRUNCATION_WAIT);
+            }
             return Some(unavailable(false));
         }
     };
@@ -437,7 +441,7 @@ pub fn sweep_and_sample(
     if cancelled() {
         return None;
     }
-    crate::memory_capture::truncate_cleared_captures(store);
+    truncate_cleared_captures(store, PASS_TRUNCATION_WAIT);
     if let Some(kernel) = kernel {
         if cancelled() {
             return None;
@@ -1415,6 +1419,7 @@ mod tests {
     fn a_held_off_truncation_is_one_line_of_the_log() {
         const CHILD: &str = "EIDNARA_TEST_HELD_OFF_TRUNCATION_CHILD";
         const END: &str = "end of the child's reports";
+        const WELL_BELOW_THE_STORES_FIVE_SECONDS: Duration = Duration::from_secs(2);
         if std::env::var_os(CHILD).is_some() {
             std::thread::spawn(|| {
                 std::thread::sleep(Duration::from_secs(60));
@@ -1430,8 +1435,10 @@ mod tests {
             assert_eq!(held, 1);
             let dropped = store.drop_unprepared_captures("/project", "pi", false, None, 2);
             assert_eq!(dropped.unwrap().count, 1);
+            let began = Instant::now();
             let pass = sweep_and_sample(&store, None, 2, None, &|| false).unwrap();
             assert!(pass.healthy);
+            assert!(began.elapsed() < WELL_BELOW_THE_STORES_FIVE_SECONDS);
             reportln!("{END}");
             std::io::stdin().read_line(&mut String::new()).unwrap();
             return;
@@ -1450,12 +1457,18 @@ mod tests {
         let logged: Vec<String> = std::io::BufRead::lines(log)
             .map(Result::unwrap)
             .take_while(|line| !line.ends_with(END))
+            .collect();
+        assert!(
+            child.wait_with_output().unwrap().status.success(),
+            "{logged:?}"
+        );
+        assert!(!logged.iter().any(|line| line.contains("planted message")));
+        let line = "daemon: the store's log could not be written back: store: storage backend: another connection held off the write-ahead log's truncation; the next pass tries again";
+        let of_the_daemon: Vec<_> = (logged.iter())
             .filter(|line| line.contains(" daemon: "))
             .collect();
-        assert!(child.wait_with_output().unwrap().status.success());
-        let line = "daemon: the store's log could not be written back: store: storage backend: another connection held off the write-ahead log's truncation; the next pass tries again";
         assert!(
-            matches!(&logged[..], [one] if one.split_once(' ').unwrap().1 == line),
+            matches!(&of_the_daemon[..], [one] if one.split_once(' ').unwrap().1 == line),
             "{logged:?}"
         );
     }
@@ -1984,6 +1997,23 @@ mod tests {
         );
         assert_eq!(pass.block.sampled_at_ms, Some(41));
         assert!(pass.block.facts.is_none());
+
+        queue_message(&store, ("/project", "pi"), "dropped", 1);
+        let dropped = store.drop_unprepared_captures("/project", "pi", false, None, 2);
+        assert_eq!(dropped.unwrap().count, 1);
+        store
+            .execute_tag_sql_for_test("ALTER TABLE memory_reviewer_receipts RENAME TO away")
+            .unwrap();
+        store.expire_memory_reviewer_work(2).unwrap_err();
+        let pass = sweep_and_sample(&store, None, 2, Some(41), &|| false).unwrap();
+        assert!(!pass.healthy);
+        assert_eq!(pass.block.sampled_at_ms, Some(41));
+        let log = std::fs::metadata(store_dir.path().join("memory.sqlite-wal"));
+        assert_eq!(
+            log.unwrap().len(),
+            0,
+            "a cleared text waits for no reviewer"
+        );
     }
 
     /// Cancellation is checked before each blocking step; an in-flight store sweep completes before cancellation prevents the Kernel slice.

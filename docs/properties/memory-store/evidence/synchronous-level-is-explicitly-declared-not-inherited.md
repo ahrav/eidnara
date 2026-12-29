@@ -68,10 +68,12 @@ the next checkpoint. Since no checkpoint policy is configured anywhere (no
 crate), a `NORMAL` store acknowledges writes that are lost on power failure for
 an unbounded amount of write volume. The verifier would report zero violations
 for that store. At HEAD
-`crates/memory-store/src/lib.rs#truncate_write_ahead_log` now forces one: behind the
-deletion of a session or of a project's memory, and behind a write that cleared the
-text of a queued message, so what is committed between two of these still waits for
-the next checkpoint.
+`crates/memory-store/src/lib.rs#truncate_log` now forces one: behind the
+deletion of a session or of a project's memory, behind a write that cleared the text
+of a queued message, and once where the store was opened over a log that was not empty,
+to take old frames out of the log. No commit waits for it to
+be durable: each fenced write runs at `FULL`
+(`crates/storage/src/lib.rs#pin_fence_durability`).
 
 ## Timing windows and dependencies
 
@@ -101,7 +103,7 @@ verifier is correct and proves nothing about the store.
 
 A second, stronger test would be a coverage check on the *preconditions* of the
 `NORMAL` hazard rather than the hazard itself: assert that WAL is active, that
-`synchronous` is readable, and that no code path forces a checkpoint. Those
+`synchronous` is readable, and that no checkpoint runs in the tested interval. Those
 three jointly create the window, and they fire on a correct implementation, so
 they do not require observing data loss.
 
