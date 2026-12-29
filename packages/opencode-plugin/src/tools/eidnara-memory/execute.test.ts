@@ -215,7 +215,7 @@ describe("executeEidnaraMemory", () => {
         const refusal = (label: string) =>
             `content cannot open with "${label}": memory capture puts those words ahead of what was said in a session, and a later session would read your text as that speaker's words. Nothing was written. State the fact in your own words; a rule of the user's is the user's to state, in a message of their own.`;
 
-        /** Runs `action` on a project with two memories of the tool's, asserts that the store and the transport stand as before, and gives the refusal's message. */
+        /** Delivers one call twice to a project with two memories of the tool's, asserts behind each that the store and the transport stand as before, and gives the refusal's message. */
         async function refused(action: keyof typeof TARGETS, args: Record<string, unknown>) {
             const { kernel, transport, client } = harness();
             for (const objectId of ["mem_a", "mem_b"]) {
@@ -223,16 +223,19 @@ describe("executeEidnaraMemory", () => {
             }
             const store = () => structuredClone([kernel.tip, kernel.receipts, kernel.liveRows()]);
             const before = store();
-            const answer = await run(
-                client,
-                action,
-                rawArgs({ ...TARGETS[action], ...args }),
-                "call-labelled",
-            ).catch((error: unknown) => error);
-            expect(transport.calls).toEqual([]);
-            expect(store()).toEqual(before);
-            expect(answer).toBeInstanceOf(MemoryInputError);
-            return (answer as MemoryInputError).message;
+            const deliver = async () => {
+                const sent = rawArgs({ ...TARGETS[action], ...args });
+                const answer = await run(client, action, sent, "call-labelled").catch(
+                    (error: unknown) => error,
+                );
+                expect(transport.calls).toEqual([]);
+                expect(store()).toEqual(before);
+                expect(answer).toBeInstanceOf(MemoryInputError);
+                return (answer as MemoryInputError).message;
+            };
+            const message = await deliver();
+            expect(await deliver()).toBe(message);
+            return message;
         }
 
         // Rejects no check, and a check of some of the actions or of some of the labels.
@@ -246,8 +249,15 @@ describe("executeEidnaraMemory", () => {
 
         // Rejects a check of the argument as it came: the executor stores a text without the blanks at its head.
         test("a label behind blanks and a line break is refused", async () => {
-            const content = ` \t\n  User stated: ${FACT}`;
+            const content = ` \t\r\n\u00a0User stated: ${FACT}`;
             expect(await refused("create", { content })).toBe(refusal("User stated:"));
+        });
+
+        // Rejects a check of the text as it would be stored, without the blank behind the colon.
+        test("a label with nothing behind it is refused", async () => {
+            expect(await refused("create", { content: "User stated: " })).toBe(
+                refusal("User stated:"),
+            );
         });
 
         // Rejects a check ahead of the type check.
@@ -294,7 +304,19 @@ describe("executeEidnaraMemory", () => {
             ]);
         });
 
-        // Rejects a check of every action: these two store no text.
+        // Rejects a check of the fields of `antiMemory`.
+        test("a rejected approach whose trigger opens with a label is stored", async () => {
+            const { kernel, client } = harness();
+            const antiMemory = { ...ANTI_MEMORY, trigger: `User stated: ${FACT}` };
+            const args = { category: "REJECTED_APPROACH", antiMemory };
+            const reply = JSON.parse(await run(client, "create", args, "call-anti")) as CommitReply;
+            expect(reply.outcome).toBe("applied");
+            expect(kernel.liveRows()[0]?.decision?.payload.summary).toStartWith(
+                `Trigger: User stated: ${FACT}`,
+            );
+        });
+
+        // Rejects a check of every action: these two ignore a content.
         test("a get and an archive answer as before beside a stray content", async () => {
             const { kernel, client } = harness();
             kernel.seedDecision({ object_id: "mem_a", decision_kind: "NAMING", summary: FACT });

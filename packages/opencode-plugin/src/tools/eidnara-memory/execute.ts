@@ -701,7 +701,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
     const identity = { sessionId, toolCallId, projectRoot: client.projectRoot };
     // Every action reads at least one optional string field with `.trim()`, and the wrappers pass raw arguments through when schema parsing fails, so the type check runs once here rather than per action; archive has no shape assertion of its own to carry it.
     assertEidnaraMemoryFieldTypes(input.args);
-    // A later session's search prints a stored text as it stands, so the agent's own text under one of capture's labels would read as that speaker's words. The check takes the content that the call states: a revise that states none keeps its predecessor's text, which can be one that capture wrote.
+    // A later session's search prints a stored text as it stands, so the agent's own text under one of capture's labels would read as that speaker's words. The check takes the content that the call states: a revise that states none keeps its predecessor's text, which can be one that capture wrote. `reason` and `evidence` are not checked, although the search prints them behind the text.
     if (action === "create" || action === "revise" || action === "merge") {
         const label = input.args.content?.trimStart().match(CAPTURE_LABEL)?.[0].trimEnd();
         if (label !== undefined) {
