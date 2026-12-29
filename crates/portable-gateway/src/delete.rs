@@ -21,10 +21,11 @@ const PRODUCER: &str = "eidnara-host";
 /// The audit cause of a delete, and the host session and the request id of its Bind.
 const CAUSE: &str = "workspace_delete_memory";
 
-/// The request's `deadline_ms`, behind which the daemon starts no batch and nothing of what follows the last one: no
-/// commit of the claims, no artifact and no checkpoint. The client waits 30 seconds for the answer; the rest of them is
-/// for a step that has begun by then, the last reads and the way back.
-const DEADLINE_MS: u64 = 25_000;
+/// The request's `deadline_ms`, an erase's too, behind which the daemon starts no batch and nothing of what follows the
+/// last one: no commit of the claims, no artifact and no checkpoint. Until 5 seconds ahead of it the daemon waits for its
+/// claim consumer. The client waits 30 seconds for the answer; the rest of them is for a step that has begun by then, the
+/// last reads and the way back.
+pub(crate) const DEADLINE_MS: u64 = 25_000;
 
 /// One delete, as an operator orders it. It has no `Debug`, since no log line may hold its values.
 pub struct MemoryDelete {

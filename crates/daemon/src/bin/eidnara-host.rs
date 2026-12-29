@@ -1023,8 +1023,8 @@ fn print_line(line: &serde_json::Value) -> std::io::Result<()> {
 }
 
 /// Erases one memory and prints the daemon's answer to it as one JSON line, where the erase is applied; the status is 0
-/// for an answer that says `done` alone. One line on standard error says what an applied erase leaves, or why there is
-/// no line on standard output. The command puts no value of the arguments into that line.
+/// for an answer that says `done` alone. One line on standard error says the next step of any other answer and what an
+/// applied erase leaves, or why there is no line on standard output. The command puts no value of the arguments into that line.
 fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let done = (|| {
@@ -1038,11 +1038,11 @@ fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
             let kind = error.kind();
             format!("the erase was applied, and its line was not printed: {kind}")
         })?;
-        Ok(answer["state"] == "done")
+        Ok(step_behind(&answer))
     })();
     let (status, line) = match done {
-        Ok(true) => (0, ERASE_DONE.to_owned()),
-        Ok(false) => (1, ERASE_PENDING.to_owned()),
+        Ok(None) => (0, ERASE_DONE.to_owned()),
+        Ok(Some(step)) => (1, format!("{step}; {ERASE_PENDING}")),
         Err(line) => (1, line),
     };
     errln!("eidnara-host workspace: {line}");
@@ -1051,6 +1051,23 @@ fn erase_record(erase: &portable_gateway::RecordErase) -> i32 {
 
 const ERASE_DONE: &str = "the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed";
 const ERASE_PENDING: &str = "the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed";
+
+/// The operator's next step by the `cause` of an answer that is not `done`; `None` where it is.
+fn step_behind(answer: &serde_json::Value) -> Option<&'static str> {
+    if answer["state"] == "done" {
+        return None;
+    }
+    Some(match answer["cause"].as_str() {
+        Some("claim_artifacts" | "write_ahead_log") => {
+            "run the same command again in a few seconds"
+        }
+        Some("records") => "run the same command again to take what is left",
+        Some("search_projection") => {
+            "rebuild search as the README says, then run the same command again"
+        }
+        _ => "run the same command again",
+    })
+}
 
 /// Deletes the memory of a workspace, with the lines and the status of [`erase_record`]: a line on standard output
 /// where the delete has begun. The refusal of a directory below a checkout's root names the directory and the root.
@@ -1067,11 +1084,11 @@ fn delete_memory(delete: &portable_gateway::MemoryDelete) -> i32 {
             let kind = error.kind();
             format!("the delete has begun, and its line was not printed: {kind}")
         })?;
-        Ok(answer["state"] == "done")
+        Ok(step_behind(&answer))
     })();
     let (status, line) = match done {
-        Ok(true) => (0, DELETE_DONE.to_owned()),
-        Ok(false) => (1, DELETE_PENDING.to_owned()),
+        Ok(None) => (0, DELETE_DONE.to_owned()),
+        Ok(Some(step)) => (1, format!("{step}; {DELETE_PENDING}")),
         Err(line) => (1, line),
     };
     errln!("eidnara-host workspace: {line}");
@@ -3838,6 +3855,28 @@ fn main() {
 mod tests {
     use super::*;
     use sha2::Digest;
+
+    /// The words are the ruled ones: a step for each cause that the wire document names, one for a cause that this build does
+    /// not know, and none for `done`.
+    #[test]
+    fn a_pending_answer_has_a_next_step_by_its_cause() {
+        let soon = "run the same command again in a few seconds";
+        for (cause, step) in [
+            ("claim_artifacts", soon),
+            ("write_ahead_log", soon),
+            ("records", "run the same command again to take what is left"),
+            (
+                "search_projection",
+                "rebuild search as the README says, then run the same command again",
+            ),
+            ("a_later_cause", "run the same command again"),
+        ] {
+            let answer = serde_json::json!({"state": "pending", "cause": cause, "joined": []});
+            assert_eq!(step_behind(&answer), Some(step), "{cause}");
+        }
+        let done = serde_json::json!({"state": "done", "joined": []});
+        assert_eq!(step_behind(&done), None);
+    }
 
     /// The wait for a free slot and the wait for the writer share one bound: a log whose queue is full and whose
     /// writer never ends holds an exit once, not twice. The slot, the lost line and the open ends stand for a stream

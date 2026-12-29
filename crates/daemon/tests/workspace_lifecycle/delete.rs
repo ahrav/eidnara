@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use super::claims::{NOW, behind, cite, evidence_of, live, materialize_within, others};
-use super::command::{Scripted, printed};
+use super::command::{SOON, Scripted, printed};
 use super::files::{commit, send, start};
 use super::projection;
 use super::route::{approve, preview_under, reused, state, write, write_within};
@@ -1219,7 +1219,7 @@ async fn another_workspace_stands_as_it_was_across_a_delete_a_creation_a_rebindi
 }
 
 const DONE: &str = "eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n";
-const PENDING: &str = "eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n";
+const PENDING: &str = "the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\n";
 
 /// Runs the command: its status, the member `erase` it printed, `null` for none, and its standard error.
 fn delete_in(root: &Path, args: &[&str]) -> (i32, Value, String) {
@@ -1316,7 +1316,8 @@ async fn the_command_deletes_a_mapped_project_whose_memory_is_off() {
         checkout.to_str().unwrap(),
     ];
     let held = delete_in(&root, &args);
-    assert_eq!(held, (1, pending("write_ahead_log"), PENDING.to_owned()));
+    let line = format!("eidnara-host workspace: {SOON}; {PENDING}");
+    assert_eq!(held, (1, pending("write_ahead_log"), line));
     drop(reader);
     assert_eq!(delete_in(&root, &args), (0, done(), DONE.to_owned()));
     assert_gone(&root, &texts);
@@ -1601,6 +1602,11 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
     let (status, stdout, stderr) = ended(delete_command(&root, &worded));
     let line = "eidnara-host workspace: delete rejected (conflict: reason_withheld); nothing was written\n";
     assert_eq!((status, stdout.as_str(), stderr.as_str()), (1, "", line));
+    *host.answer.lock().unwrap() = answer(pending("claim_artifacts"));
+    let (status, stdout, stderr) = ended(delete_command(&root, &args));
+    let line = format!("eidnara-host workspace: {SOON}; {PENDING}");
+    let printed = (status, printed(&stdout), stderr);
+    assert_eq!(printed, (1, pending("claim_artifacts"), line));
     *host.answer.lock().unwrap() = answer(done());
     // The longest id and operator that the parser takes.
     let (id, operator) = ("w".repeat(256), "o".repeat(512));
@@ -1616,8 +1622,8 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
     assert_eq!((output.status.code(), stderr.as_str()), (Some(1), line));
 
     let mut requests = std::mem::take(&mut *host.requests.lock().unwrap());
-    assert_eq!(requests.len(), 15, "one request a run");
-    let mut request = requests.remove(14);
+    assert_eq!(requests.len(), 16, "one request a run");
+    let mut request = requests.remove(15);
     let bound = request.as_object_mut().unwrap();
     assert!(bound.remove("session_id").is_some());
     let project = unmapped_root("zebrine-workspace");
