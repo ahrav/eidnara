@@ -23,14 +23,16 @@ use super::scripted::{
 };
 use super::sequences::Rng;
 use super::{
-    ALPHA_ROOT, BETA_ROOT, Daemon, ScriptedHost, bind_request, decoded, handle_of, put, seeded,
-    start,
+    ALPHA_ROOT, BETA_ROOT, Daemon, ScriptedHost, bind_request, decoded, handle_of, put, scope_of,
+    seeded, start,
 };
 
-/// A route of the double: the root it was opened at, and whether the workspace's memory was off then.
+/// A route of the double: the root it was opened at, the principal it names, and whether the workspace's memory was off
+/// then.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Opened {
     pub(super) root: PathBuf,
+    principal: Option<String>,
     is_off: bool,
 }
 
@@ -84,6 +86,10 @@ pub(super) struct Store {
     /// The state each answered read was asked at, `None` for the tip.
     asked_at: Vec<Option<u64>>,
     behind: Option<Behind>,
+    /// What stands behind the shared scope's id in each row's, or, with no colon ahead of it, in its place.
+    scope_behind: Option<&'static str>,
+    /// The name that the payload of the row `own` holds as `null`.
+    null_name: Option<&'static str>,
     /// The time a call takes on the clock, by its route's root.
     takes: BTreeMap<PathBuf, Duration>,
     pub(super) elapsed: Duration,
@@ -170,9 +176,10 @@ impl Store {
         memories
     }
 
-    fn take(&mut self, root: &Path) -> Opened {
+    fn take(&mut self, root: &Path, principal: Option<&str>) -> Opened {
         let opened = Opened {
             root: root.to_owned(),
+            principal: principal.map(str::to_owned),
             is_off: self.off.contains(root),
         };
         self.open.push(opened.clone());
@@ -183,10 +190,15 @@ impl Store {
 impl Seam for Workspaces {
     type Route = Opened;
 
-    async fn open(&self, root: &Path, _session: &str) -> Result<Opened, Unreachable> {
+    async fn open(
+        &self,
+        root: &Path,
+        _session: &str,
+        principal: Option<&str>,
+    ) -> Result<Opened, Unreachable> {
         let mut store = self.store();
         store.connects += 1;
-        Ok(store.take(root))
+        Ok(store.take(root, principal))
     }
 
     async fn open_beside(
@@ -194,6 +206,7 @@ impl Seam for Workspaces {
         first: &Opened,
         root: &Path,
         _session: &str,
+        principal: Option<&str>,
     ) -> Result<Opened, Unreachable> {
         let pends = |at_open: &mut (usize, AtOpen)| matches!(at_open, (0, AtOpen::Pend));
         if self.store().at_open.take_if(pends).is_some() {
@@ -207,7 +220,7 @@ impl Seam for Workspaces {
             Some((left, at_open)) => store.at_open = Some((left - 1, at_open)),
             None => {}
         }
-        Ok(store.take(root))
+        Ok(store.take(root, principal))
     }
 
     async fn close_beside(&self, route: &Opened) -> bool {
@@ -265,10 +278,25 @@ impl Seam for Workspaces {
         if let Rows::Objects { ids, .. } = rows {
             served.retain(|(_, id, _)| ids.contains(&id.as_str()));
         }
+        let scope = match store.scope_behind {
+            Some(own) if own.starts_with(':') => scope_of(&route.root) + own,
+            Some(other) => other.to_owned(),
+            None => scope_of(&route.root),
+        };
+        let null_name = store.null_name;
         drop(store);
-        let rows = served
-            .iter()
-            .map(|(seq, id, summary)| memory(*seq, id, summary));
+        let rows = served.iter().map(|(seq, id, summary)| {
+            let mut row = memory(*seq, id, summary);
+            if let Some(name) = null_name.filter(|_| id == "own") {
+                row["decision"]["payload"][name] = Value::Null;
+            }
+            row["scope_id"] = json!(if id == "own" {
+                scope.clone()
+            } else {
+                scope_of(&route.root)
+            });
+            row
+        });
         let mut answer = page(rows.collect(), false).unwrap();
         // The daemon answers a route whose memory is off at 0, whatever the store's tip and whatever it is asked.
         answer["known_as_of"] = json!(if route.is_off { 0 } else { as_of });
@@ -452,6 +480,7 @@ pub(super) fn found(results: &[(&str, &str)], reports: Vec<Value>) -> Value {
         let mut result = json!({"source": source, "key": key, "revision": 1});
         if *source != HOST {
             result["label"] = json!("inferred");
+            result["provenance"] = json!({"scope": "workspace"});
         }
         result
     });
@@ -476,7 +505,8 @@ pub(super) fn word(source: &str, outcome: &str) -> Value {
 
 /// AU2, I4: a `reach` refused at its ninth entry, by an open that fails and by an identity that no longer stands behind
 /// its open, closes each route it opened, maps nothing and leaves the binding open to a later one. That one maps all
-/// nine on the binding's one connection, and a second behind it is `denied` and changes nothing.
+/// nine on the binding's one connection, each on a route that names the binding's principal as Bind's own does, and a
+/// second behind it is `denied` and changes nothing.
 #[tokio::test]
 async fn a_reach_refused_at_its_ninth_entry_leaves_no_route_open_and_a_later_one_maps() {
     let double = Workspaces::default();
@@ -508,6 +538,11 @@ async fn a_reach_refused_at_its_ninth_entry_leaves_no_route_open_and_a_later_one
     assert_eq!(bound.reach(&entries).await, json!({"outcome": "reached"}));
     let open = double.store().open.clone();
     assert_eq!((open.len(), double.store().connects), (10, 1));
+    let names = |route: &Opened| route.principal.as_deref() == Some("p-1");
+    assert!(
+        open.iter().all(names),
+        "a route names no principal, or another: {open:?}"
+    );
     let ninth = bound.find(&["s9"], "alpha", 8).await;
     assert_eq!(ninth, found(&[("s9", "in-9")], vec![complete("s9")]));
     assert_eq!(
@@ -1409,7 +1444,7 @@ async fn an_alias_keeps_the_memory_switch_that_its_reach_read() {
         switch_memory(&daemon, &project, tier, config).await;
         // The read that tells this switch from an empty store answers with the state it asks for where memory is on.
         let wire = Wire::at(&daemon.fixture.connection_file());
-        let route = wire.open(&project, "look").await.unwrap();
+        let route = wire.open(&project, "look", None).await.unwrap();
         let (ids, as_of) = (&[][..], Some(1));
         let look = wire.read(&route, Rows::Objects { ids, as_of }, Duration::from_secs(5));
         let look = decoded(&look.await.unwrap());
@@ -1496,10 +1531,10 @@ async fn a_refused_reach_ends_its_routes_on_the_host_and_no_other() {
 async fn a_call_on_an_aliass_route_tells_the_end_of_its_connection_from_its_own() {
     let host = ScriptedHost::start();
     let wire = Wire::at(host.config().connection_file());
-    let first = wire.open(Path::new(ALPHA_ROOT), "own").await.unwrap();
-    let closed = wire.open_beside(&first, Path::new(BETA_ROOT), "closed");
+    let first = wire.open(Path::new(ALPHA_ROOT), "own", None).await.unwrap();
+    let closed = wire.open_beside(&first, Path::new(BETA_ROOT), "closed", None);
     let closed = closed.await.unwrap();
-    let alias = wire.open_beside(&first, Path::new(BETA_ROOT), "alias");
+    let alias = wire.open_beside(&first, Path::new(BETA_ROOT), "alias", None);
     let alias = alias.await.unwrap();
     let limit = Duration::from_secs(5);
     assert!(wire.close_beside(&closed).await, "the connection stands");
@@ -1513,4 +1548,57 @@ async fn a_call_on_an_aliass_route_tells_the_end_of_its_connection_from_its_own(
         assert_eq!(ended, Err(CallFailed::Unanswered), "{call} call");
     }
     assert!(!wire.close_beside(&alias).await, "the connection has ended");
+}
+
+/// A version 2 answer names the shared scope and a principal's own by the forms of their ids. A row under any other, as
+/// of a root that the daemon resolved elsewhere, makes the page none: the source answers `unavailable`, and no word that
+/// would be wrong.
+#[tokio::test]
+async fn a_row_under_a_scope_that_no_answer_names_is_no_page() {
+    let double = Workspaces::default();
+    double.write("ws-own", 1, "own", "alpha");
+    double.write("ws-own", 2, "shared", "alpha");
+    let bound = Bound::new(&double, &bind_of("ws-own", &[])).await;
+    let unavailable = json!({"source": "memory", "outcome": "unavailable"});
+    for (scope, word) in [
+        (None, Some("workspace")),
+        (Some(":principal:0a"), Some("principal")),
+        (Some("project:0a"), None),
+        (Some(":team:0a"), None),
+    ] {
+        double.store().scope_behind = scope;
+        let found = bound.find(&["memory"], "alpha", 4).await;
+        let read = bound.read("memory", "own").await;
+        if let Some(word) = word {
+            let stated = [0, 1].map(|at| found["results"][at]["provenance"]["scope"].clone());
+            assert_eq!(stated, [json!("workspace"), json!(word)]);
+            assert_eq!(read["provenance"]["scope"], word, "{read}");
+        } else {
+            assert_eq!(found, json!({"results": [], "sources": [unavailable]}));
+            assert_eq!(read, json!({"outcome": "unavailable"}), "{scope:?}");
+        }
+    }
+}
+
+/// A row whose payload holds a name as `null` makes the page none: read as absent, a `null` for `applies_to` would say
+/// that the record applies to the whole workspace.
+#[tokio::test]
+async fn a_row_with_a_name_that_is_null_is_no_page() {
+    let unavailable = json!({"source": "memory", "outcome": "unavailable"});
+    for name in ["applies_to", "author"] {
+        let double = Workspaces::default();
+        double.write("ws-null", 1, "own", "alpha");
+        let bound = Bound::new(&double, &bind_of("ws-null", &[])).await;
+        let found = bound.find(&["memory"], "alpha", 4).await;
+        assert_eq!(found["results"][0]["key"], "own", "{found}");
+        double.store().null_name = Some(name);
+        let found = bound.find(&["memory"], "alpha", 4).await;
+        assert_eq!(
+            found,
+            json!({"results": [], "sources": [unavailable]}),
+            "{name}"
+        );
+        let read = bound.read("memory", "own").await;
+        assert_eq!(read, json!({"outcome": "unavailable"}), "{name}");
+    }
 }

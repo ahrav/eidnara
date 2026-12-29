@@ -1,0 +1,165 @@
+{
+    "settings": [
+        {
+            "cache_ttl": "45m",
+            "default": "45m",
+            "models": {}
+        },
+        {
+            "cache_ttl": "0",
+            "default": "0",
+            "models": {}
+        },
+        {
+            "cache_ttl": "10000",
+            "default": "10000",
+            "models": {}
+        },
+        {
+            "cache_ttl": " 5h ",
+            "default": "5h",
+            "models": {}
+        },
+        {
+            "cache_ttl": "Never",
+            "default": "Never",
+            "models": {}
+        },
+        {
+            "cache_ttl": "9999",
+            "default": "5m",
+            "models": {}
+        },
+        {
+            "cache_ttl": "300",
+            "default": "5m",
+            "models": {}
+        },
+        {
+            "cache_ttl": "10min",
+            "default": "5m",
+            "models": {}
+        },
+        {
+            "cache_ttl": "5 m",
+            "default": "5m",
+            "models": {}
+        },
+        {
+            "cache_ttl": "5M",
+            "default": "5m",
+            "models": {}
+        },
+        {
+            "cache_ttl": "m",
+            "default": "5m",
+            "models": {}
+        },
+        {
+            "cache_ttl": "",
+            "default": "5m",
+            "models": {}
+        },
+        {
+            "cache_ttl": " ",
+            "default": "5m",
+            "models": {}
+        },
+        {
+            "cache_ttl": 5,
+            "default": "5m",
+            "models": {}
+        },
+        {
+            "cache_ttl": null,
+            "default": "5m",
+            "models": {}
+        },
+        {
+            "cache_ttl": [
+                "5m"
+            ],
+            "default": "5m",
+            "models": {}
+        },
+        {
+            "cache_ttl": {},
+            "default": "5m",
+            "models": {}
+        },
+        {
+            "cache_ttl": {
+                "a/b": "10m"
+            },
+            "default": "5m",
+            "models": {
+                "a/b": "10m"
+            }
+        },
+        {
+            "cache_ttl": {
+                "default": "never",
+                "a/b": "10min",
+                "c/d": "1h"
+            },
+            "default": "never",
+            "models": {
+                "c/d": "1h"
+            }
+        },
+        {
+            "cache_ttl": {
+                "default": "1h",
+                "a/b": "300",
+                "c/d": "0"
+            },
+            "default": "1h",
+            "models": {
+                "c/d": "0"
+            }
+        },
+        {
+            "cache_ttl": {
+                "default": "5",
+                "a/b": "10m"
+            },
+            "default": "5m",
+            "models": {
+                "a/b": "10m"
+            }
+        },
+        {
+            "cache_ttl": {
+                "default": "",
+                "a/b": ""
+            },
+            "default": "5m",
+            "models": {}
+        },
+        {
+            "cache_ttl": {
+                "default": 5,
+                "a/b": "10m"
+            },
+            "default": "5m",
+            "models": {}
+        },
+        {
+            "cache_ttl": {
+                "default": "1h",
+                "a/b": 5,
+                "c/d": "2h"
+            },
+            "default": "5m",
+            "models": {}
+        },
+        {
+            "cache_ttl": {
+                "default": "1h",
+                "a/b": null
+            },
+            "default": "5m",
+            "models": {}
+        }
+    ]
+}
