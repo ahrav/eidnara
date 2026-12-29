@@ -24,8 +24,8 @@ use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
 use super::backend::{
-    BackendError, BackendEvent, BackendTerminal, EXIT_STATUS_DETAIL, ErrorClass, EventSink,
-    HARNESS_UNAVAILABLE_DETAIL, Harness, SinkStatus, TIMED_OUT_DETAIL,
+    BackendError, BackendEvent, BackendTerminal, ChildRelease, EXIT_STATUS_DETAIL, ErrorClass,
+    EventSink, HARNESS_UNAVAILABLE_DETAIL, Harness, SinkStatus, TIMED_OUT_DETAIL,
 };
 use super::network::NetworkSettings;
 
@@ -395,6 +395,17 @@ pub async fn run(
     cancel: &CancellationToken,
     filter: StdoutFilter,
 ) -> io::Result<SubprocessResult> {
+    run_with_child_release(spec, limits, cancel, filter, None).await
+}
+
+/// Runs a model child and lets the supervisor observe its actual exec-barrier release.
+pub(super) async fn run_with_child_release(
+    spec: SubprocessSpec,
+    limits: &SubprocessLimits,
+    cancel: &CancellationToken,
+    filter: StdoutFilter,
+    child_release: Option<ChildRelease>,
+) -> io::Result<SubprocessResult> {
     let SubprocessSpec {
         executable,
         args,
@@ -618,9 +629,19 @@ pub async fn run(
             // The run gave up during publication; the barrier stays withheld so the child aborts. The published record is returned for the abort path to remove; a dropped run leaves it to a successor's sweep.
             return Some(record);
         }
-        // The already-published record is returned even when this write fails; the caller owns its removal.
+        // The already-published record is returned even when the barrier stays closed; the caller owns its removal.
         if let Some(exec_barrier_write) = take_ends(&registrar_barrier) {
-            let _ = rustix::io::write(&exec_barrier_write, &[1u8]);
+            // This is the only byte written to this empty pipe. Hold the run's terminal lock for
+            // the write and its mark so cancellation cannot settle between them.
+            let mut release = || {
+                !registrar_abort.is_cancelled()
+                    && tokio::time::Instant::now() < run_deadline
+                    && matches!(rustix::io::write(&exec_barrier_write, &[1u8]), Ok(1))
+            };
+            let _ = match child_release {
+                Some(child_release) => child_release(&mut release),
+                None => release(),
+            };
         }
         Some(record)
     });
@@ -1276,7 +1297,7 @@ pub(crate) fn filesystem_jobs_idle() -> bool {
 /// The removals the cleanup thread has accepted and has yet to finish.
 static DEFERRED_REMOVALS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-/// The removals of private directories that returned an error or were never attempted, counted under the directory that held each one, for the life of the process.
+/// The removals of private directories that returned an error or were never attempted, counted under the directory that held each one, for the life of the process. A failure to empty the shared working directory behind a run is counted with those of that run.
 ///
 /// The count says that a removal is unproven and not what stands on the disk. Behind an error the directory may stand whole or in part, under its own name or another, or be gone, and no later job of this process removes what is left. A directory that left its path before the removal ran is no longer under its own name, so the registry cannot answer for it. The removal's own result is the evidence, and it is counted where the removal returns, whether or not its run is still waiting. A removal that is never attempted is counted where that is known: its directory could not be queued, or `create` found no directory it could read the identity of behind its `mkdir`, ahead of any run file. The count is kept by path, so every handle to one state root reads the same count.
 fn removal_errors() -> &'static Mutex<std::collections::HashMap<PathBuf, usize>> {
@@ -1528,6 +1549,21 @@ async fn terminate_group(
     signalled
 }
 
+/// Ends what `enter_work_dir` began behind a child that is proven gone: empties the shared working directory, where the run had it, and gives its lock back. It has a grace of its own, as `bounded_cleanup` has. A failure is one of the run's cleanup. It is counted beside those of `run_dir`, the run's private directory, so a shutdown reports it, except where the job never started; the next run that enters empties the directory.
+pub(crate) async fn leave_work_dir(
+    held: Option<std::os::fd::OwnedFd>,
+    run_dir: PathBuf,
+    limits: &SubprocessLimits,
+) -> Result<(), CleanupFailure> {
+    let Some(held) = held else { return Ok(()) };
+    let emptied = off_runtime(move || {
+        group_registry::empty_dir(&held).inspect_err(|_| count_removal_error(&run_dir))
+    });
+    let left = tokio::time::timeout(limits.termination_grace, emptied).await;
+    let left = left.map_err(|_| cleanup_unproven())?.flatten();
+    left.map_err(|err| CleanupFailure { kind: err.kind() })
+}
+
 /// Report sensitive-file cleanup failures by error kind only; never include paths or file contents.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CleanupFailure {
@@ -1674,6 +1710,18 @@ impl PrivateDir {
             Ok((dir, work_dir))
         })
         .await?
+    }
+
+    /// A fresh private directory and a working directory that no other OpenCode run is in: the shared one where `enter_work_dir` gives it to this run, else the private one. It is for a harness that takes configuration and code from its working directory. The caller keeps the descriptor until its child has ended, and gives it to [`leave_work_dir`] then. Where the child is not proven gone, the caller keeps the descriptor open for the life of the process, so that no later OpenCode run is in the shared directory beside what survived. Dropping it gives the lock back and empties nothing; the next run that enters does. A child that is forked meanwhile has a copy up to its `exec`, and a run that asks in that moment starts in its private directory.
+    pub(crate) async fn create_with_own_work_dir_async(
+        root: group_registry::StateRoot,
+        prefix: &'static str,
+    ) -> io::Result<(Self, PathBuf, Option<std::os::fd::OwnedFd>)> {
+        let entered = root.clone();
+        let held = off_runtime(move || entered.enter_work_dir()).await??;
+        let (dir, shared) = Self::create_with_work_dir_async(root, prefix).await?;
+        let work_dir = held.as_ref().map_or(dir.path().into(), |_| shared);
+        Ok((dir, work_dir, held))
     }
 
     /// Creates `name` as a fresh regular file forced to `0600` regardless of the inherited umask.
@@ -2535,7 +2583,7 @@ pub mod group_registry {
     use rustix::fs::{AtFlags, FileType, Mode, OFlags, Stat, openat, statat, unlinkat};
 
     use super::*;
-    use crate::instance::owner_uid;
+    use crate::instance::{flock_nonblocking, owner_uid};
     use crate::store_fs::{is_stale_mtime, read_dir_entries, remove_dir_on_its_mount};
 
     /// The Linux `/proc/<pid>/stat` field 22 records a process start time in clock ticks since boot.
@@ -2859,7 +2907,7 @@ pub mod group_registry {
         Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
     }
 
-    /// `<managed eidnara dir>/model_execution`: the crash-ownership registry, the `runs/` root for per-run private directories, and `cwd/`, the working directory Pi runs share.
+    /// `<managed eidnara dir>/model_execution`: the crash-ownership registry, the `runs/` root for per-run private directories, and `cwd/`, the working directory Pi and OpenCode runs share.
     ///
     /// The directory is shared by every host incarnation configured with the same data root, so a successor finds its predecessor's records.
     /// The sweep kills groups named by registry files, so no other principal may write the directory or any ancestor; `resolve` enforces that through the hardened traversal.
@@ -2897,7 +2945,7 @@ pub mod group_registry {
             self.run_root_dir().map(|_| self.dir.join(RUN_ROOT_NAME))
         }
 
-        /// The removals of private directories under this root's run root that returned an error or were never attempted in this process.
+        /// The removals of private directories under this root's run root that returned an error or were never attempted in this process, and the failures to empty `cwd/` behind a run.
         pub(crate) fn removal_errors(&self) -> usize {
             super::removal_errors()
                 .lock()
@@ -2917,16 +2965,41 @@ pub mod group_registry {
             ))
         }
 
-        /// The working directory every Pi run starts in: `cwd/`, a directory created empty beside `runs/` that persists across runs and restarts.
+        /// The working directory every Pi run and one OpenCode run at a time start in: `cwd/`, a directory created empty beside `runs/` that persists across runs and restarts.
         ///
-        /// Pi ends the system prompt it sends with the current date and its working directory.
-        /// One path for all runs keeps a caller's system prompt byte-identical from run to run within a day, so a provider prompt cache serves it on the next run.
-        /// A run's hook, system prompt file, and `HOME` stay in its private run directory, and the run's zero core-file limit keeps a crash from writing here.
+        /// Each harness ends the system prompt it sends with its working directory, OpenCode with the date behind it.
+        /// One path for all runs keeps a caller's system prompt byte-identical from run to run, through OpenCode within a day, so a provider prompt cache can serve it on the next run.
+        /// A run's hook, system prompt file, database, and `HOME` stay in its private run directory, and the run's zero core-file limit keeps a crash from writing a core file here. A Pi run takes the directory as it stands; an OpenCode run goes through [`Self::enter_work_dir`].
         pub(crate) fn work_dir(&self) -> io::Result<PathBuf> {
             let dir = self.registry_dir().map(|_| self.dir.join("cwd"))?;
             secure_dir(&dir)?;
             Ok(dir)
         }
+
+        /// Takes `cwd/` for one run and empties it. The lock on the returned descriptor keeps every other run out that enters here, and the kernel gives it back where a daemon dies. `None` where another run has the directory: this one then starts in its private directory, and its system prompt is not the one a cache holds.
+        ///
+        /// The directory is Eidnara's own, `0700` under the data root, and nothing that a person keeps stands in it. OpenCode imports the plugins that it finds there, and a plugin of the machine's can write a prompt there, so no run may find what another one left. An entry that cannot be removed refuses the run.
+        pub(crate) fn enter_work_dir(&self) -> io::Result<Option<std::os::fd::OwnedFd>> {
+            let held = secure_dir(&self.work_dir()?)?;
+            let alone = rustix::fs::FlockOperation::NonBlockingLockExclusive;
+            let alone = flock_nonblocking(&held, &self.dir, "flock", alone);
+            if !alone.map_err(io::Error::other)? {
+                return Ok(None);
+            }
+            empty_dir(&held)?;
+            Ok(Some(held))
+        }
+    }
+
+    /// Removes every entry of the directory: a link as a link, and nothing on another mount. What cannot go does not stop the rest, and the first such error is the answer.
+    pub(super) fn empty_dir(dir: &std::os::fd::OwnedFd) -> io::Result<()> {
+        let mut left = Ok(());
+        for name in read_dir_entries(dir)? {
+            if unlinkat(dir, &name, AtFlags::empty()).is_err() {
+                left = left.and(remove_dir_on_its_mount(dir, &name));
+            }
+        }
+        left
     }
 
     /// The sweeps work under the descriptor this returns. A run's own writes go by pathname after the hardened traversal; every ancestor is owned by this user or root and is not writable by others, so another principal cannot redirect the pathname.
@@ -3881,6 +3954,33 @@ mod tests {
         assert_eq!(root.removal_errors(), 1, "and is counted once");
     }
 
+    /// `shutdown` reports the count. Rejects a failure that the run alone tells.
+    #[tokio::test]
+    async fn a_shared_directory_that_does_not_empty_is_counted_for_the_shutdown() {
+        let mode = <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode;
+        for (stays, counted) in [(false, 0), (true, 1)] {
+            let data = tempfile::tempdir().expect("a data root");
+            let root = super::group_registry::StateRoot::resolve(Some(data.path()));
+            let root = root.expect("a root");
+            let run_dir = root.run_root().expect("a run root").join("a-run");
+            let held = root.enter_work_dir().expect("the way in");
+            assert!(held.is_some());
+            let left = root.path().join("cwd/left");
+            std::fs::create_dir(&left).expect("a directory");
+            std::fs::write(left.join("file"), "made up").expect("a file");
+            if stays {
+                std::fs::set_permissions(&left, mode(0o500)).expect("closed");
+            }
+            let limits = super::SubprocessLimits::default();
+            let ended = super::leave_work_dir(held, run_dir, &limits).await;
+            if stays {
+                std::fs::set_permissions(&left, mode(0o700)).expect("opened");
+            }
+            assert_eq!(ended.is_err(), stays);
+            assert_eq!(root.removal_errors(), counted);
+        }
+    }
+
     #[test]
     fn cleanup_removes_the_directory_it_made() {
         a_guard_removes_only_what_it_made(Under::ItsDirectory, false);
@@ -4676,6 +4776,41 @@ mod tests {
                 assert_eq!(refused.raw_os_error(), Some(libc::ENOENT), "{refused:?}");
                 assert_eq!(records(data), 0, "the directory's error leaves a record");
                 assert!(!has_a_child(), "the run's child is still at the spawner");
+            });
+        }
+
+        /// The harness executes only behind the release that its run lets pass, and the run sees that one release. A
+        /// release that the run refuses ends the child ahead of `exec`, as a registration that failed.
+        #[test]
+        fn a_child_runs_only_behind_the_release_that_its_run_lets_pass() {
+            let test = "a_child_runs_only_behind_the_release_that_its_run_lets_pass";
+            in_a_child_of(test, |runtime, data| {
+                let (cancel, limits) = (CancellationToken::new(), SubprocessLimits::default());
+                let seen = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+                let ended = |passes: bool| {
+                    let seen = Arc::clone(&seen);
+                    let release: ChildRelease =
+                        Arc::new(move |release: &mut dyn FnMut() -> bool| {
+                            let released = passes && release();
+                            seen.fetch_add(usize::from(released), Ordering::SeqCst);
+                            released
+                        });
+                    let filter = StdoutFilter::default();
+                    let spec = marking(data, data);
+                    let run = run_with_child_release(spec, &limits, &cancel, filter, Some(release));
+                    let run = async { timeout(PATIENCE, run).await.expect("the run ends") };
+                    runtime.block_on(run)
+                };
+                assert_transient(ended(false));
+                let refused = (executions(data), records(data), seen.load(Ordering::SeqCst));
+                assert_eq!(refused, (0, 0, 0), "a refused release let the harness run");
+                assert_exits(ended(true));
+                let passed = (executions(data), seen.load(Ordering::SeqCst));
+                assert_eq!(
+                    passed,
+                    (1, 1),
+                    "the run did not see its child's one release"
+                );
             });
         }
 
@@ -6304,6 +6439,28 @@ mod tests {
                             late.await
                         }));
                     });
+                },
+            );
+        }
+
+        /// Every blocking slot is taken, so the emptying cannot begin within its grace. Rejects an emptying that is taken as done where its grace ran out. The case stands here for its child process: a wait for every slot beside a case of the shared process that takes them one at a time ends for neither.
+        #[test]
+        fn an_emptying_that_outlasts_its_grace_is_unproven() {
+            in_a_child_of(
+                "an_emptying_that_outlasts_its_grace_is_unproven",
+                |runtime, data| {
+                    let root = group_registry::StateRoot::resolve(Some(data)).expect("a root");
+                    let run_dir = root.run_root().expect("a run root").join("a-run");
+                    let held = root.enter_work_dir().expect("the way in");
+                    assert!(held.is_some());
+                    let every = take_every_slot();
+                    let limits = SubprocessLimits {
+                        termination_grace: Duration::ZERO,
+                        ..Default::default()
+                    };
+                    let ended = runtime.block_on(leave_work_dir(held, run_dir, &limits));
+                    drop(every);
+                    assert_eq!(ended, Err(cleanup_unproven()));
                 },
             );
         }

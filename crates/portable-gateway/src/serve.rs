@@ -11,8 +11,9 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    BindBody, CLIENT_GRACE_MS, Coverage, EndBody, Fault, FindBody, MAX_LINE_BYTES, Malformed,
-    ReachBody, ReadBody, ReadOutcome, Refusal, Request, SourceReport, decode_request_or_fault,
+    BindBody, CLIENT_GRACE_MS, CaptureBody, Coverage, EndBody, Fault, FindBody, MAX_LINE_BYTES,
+    Malformed, ReachBody, ReadBody, ReadOutcome, Refusal, Request, SourceReport, WriteBody,
+    decode_request_or_fault,
 };
 use serde::Serialize;
 
@@ -56,9 +57,9 @@ pub const ANOTHER_BUILD: &str =
 /// the line yielded one, `outcome`, `duration_us`, which measures microseconds from receipt through completion of
 /// `output.flush()`, and `wait_us`, the microseconds the line waited from its arrival to its receipt, which is 0
 /// here, since `serve` reads a line as it takes it up. The outcome is `bound` or the refusal word for a Bind; `reached`,
-/// `denied` or the refusal word for a `reach`; `ended`, `denied` or the refusal word for an `end`; the
-/// refusal word, or the least coverage word among the reports of the sources it searched (`unavailable`, `partial`,
-/// `complete`), for a Find, `denied` where it searched none; the refusal word, `content` or the outcome word for a Read;
+/// `denied` or the refusal word for a `reach`; `ended`, `denied` or the refusal word for an `end`; `denied` or the
+/// refusal word for a `write` or a `capture`; the refusal word, or the least coverage word among the reports of the
+/// sources it searched (`unavailable`, `partial`, `complete`), for a Find, `denied` where it searched none; the refusal word, `content` or the outcome word for a Read;
 /// and `malformed_request` for a line that decodes as no request. Where `serve` returns `Ok`,
 /// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
 /// `duration_us`, `wait_us`, `request_id` when available, and the cause of two refusals, which holds no value of the
@@ -120,7 +121,8 @@ pub async fn serve<D: Daemon>(
 /// is no later than the arrival, so it has given that line up. A shed line is decoded and checked as every line is,
 /// so a malformed or denied one answers as it would; it then reads no record, calls no daemon and answers
 /// `unavailable`, as a request whose budget is spent. A wait of exactly the deadline and the grace is not shed, a
-/// Bind, a `reach` and an `end` never are, and every other line is answered as [`serve`] answers it.
+/// Bind, a `reach`, an `end`, and a `write` and a `capture`, which are denied, never are, and every other line is answered
+/// as [`serve`] answers it.
 ///
 /// The log is [`serve`]'s, and an `answered` line's `wait_us` holds the line's wait from its arrival to its take-up.
 /// A wait for the next arrival blocks as a read of [`serve`]'s input does.
@@ -400,7 +402,7 @@ pub(crate) struct Answered {
     pub(crate) line: Vec<u8>,
     request_id: Option<String>,
     pub(crate) outcome: String,
-    fault: Option<Fault>,
+    pub(crate) fault: Option<Fault>,
     cause: Option<Cause>,
     /// Whether a decoded Bind maps its workspace to an existing project; `None` for every other line.
     pub(crate) mapped: Option<bool>,
@@ -504,6 +506,22 @@ pub(crate) async fn answer<D: Daemon>(
             let outcome = match &answer.body {
                 EndBody::Refused { refusal } => word(refusal),
                 EndBody::Answered { outcome } => word(outcome),
+            };
+            Answered::of(&answer, answer.request_id.clone(), outcome)
+        }
+        Ok(Request::Write(request)) => {
+            let answer = gateway.write(&request);
+            let outcome = match &answer.body {
+                WriteBody::Refused { refusal } => word(refusal),
+                WriteBody::Answered(outcome) => word(outcome),
+            };
+            Answered::of(&answer, answer.request_id.clone(), outcome)
+        }
+        Ok(Request::Capture(request)) => {
+            let answer = gateway.capture(&request);
+            let outcome = match &answer.body {
+                CaptureBody::Refused { refusal } => word(refusal),
+                CaptureBody::Answered { outcome } => word(outcome),
             };
             Answered::of(&answer, answer.request_id.clone(), outcome)
         }
@@ -1380,8 +1398,9 @@ mod tests {
             (format!(r#"{{"read":["r","h","memory","k",4,500]}}{}"#, " ".repeat(70_000)), None, "wrong_type", None),
             // The same list with an empty key: the range is weighed ahead of the form.
             (format!(r#"{{"read":["r","h","memory","",4,500]}}{}"#, " ".repeat(70_000)), None, "out_of_range", Some("key")),
+            (format!(r#"{{"write":["r","h","memory","w",500]}}{}"#, " ".repeat(70_000)), None, "out_of_range", None),
             (format!(r#""bind"{}"#, " ".repeat(70_000)), None, "wrong_type", None),
-            (format!(r#"{{"write":{{"request_id":"n11","query":"{long}"}}}}"#), Some("n11"), "no_operation", None),
+            (format!(r#"{{"erase":{{"request_id":"n11","query":"{long}"}}}}"#), Some("n11"), "no_operation", None),
             (format!(r#"["{long}"]"#), None, "no_operation", None),
             (format!(r#"["{long}"}}"#), None, "not_json", None),
             (missing_at(65_536), Some("n"), "missing_member", Some("deadline_ms")),

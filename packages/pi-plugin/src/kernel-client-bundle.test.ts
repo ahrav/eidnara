@@ -8,6 +8,8 @@ import {
     OPERATION_LITERAL,
     operationLiteralHits,
     reachableModules,
+    WIRE_DOCUMENT,
+    withoutWireDocument,
 } from "@eidnara/opencode/testing/module-graph";
 
 /** The shared client Pi imports through the `@eidnara/opencode/*` alias. */
@@ -94,7 +96,7 @@ describe("Pi kernel-client bundle reachability", () => {
         expect(graph.inputs.length).toBeGreaterThan(0);
         expect(reachableModules(graph, SQLITE_PATTERN)).toEqual([]);
         expect(reachableModules(graph, CLAIM_STORAGE_PATTERN)).toEqual([]);
-        expect(graph.text).not.toMatch(OPERATION_LITERAL);
+        expect(withoutWireDocument(graph.text)).not.toMatch(OPERATION_LITERAL);
     });
 
     it("reaches no claim storage or claim.*/memory_classifier.* literal from Pi's resolver and leaves the native host module external", async () => {
@@ -102,7 +104,7 @@ describe("Pi kernel-client bundle reachability", () => {
         expect(graph.inputs.length).toBeGreaterThan(0);
         expect(reachableModules(graph, CLAIM_STORAGE_PATTERN)).toEqual([]);
         expect(graph.text).toMatch(/from\s+["']@eidnara\/shm-native["']/);
-        expect(graph.text).not.toMatch(OPERATION_LITERAL);
+        expect(withoutWireDocument(graph.text)).not.toMatch(OPERATION_LITERAL);
     });
 
     it("the shipped entry points reach only the read-only harness-database reader and carry no claim.*/memory_classifier.* literal", () => {
@@ -116,6 +118,7 @@ describe("Pi kernel-client bundle reachability", () => {
             }
         }
         expect(sources.size).toBeGreaterThan(0);
+        expect(sources.delete(resolve(PACKAGE_ROOT, "../..", WIRE_DOCUMENT))).toBe(true);
         expect(operationLiteralHits([...sources])).toEqual([]);
     }, 120_000);
 

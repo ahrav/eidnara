@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import { checkPlatform } from "@eidnara/opencode/shared/host-lifecycle/bootstrap";
 import * as adapters from "../adapters";
 import { getAdapter } from "../adapters";
+import { dispatchCli } from "../dispatch";
 import * as harnessSelect from "../lib/harness-select";
 import * as prompts from "../lib/prompts";
 import type { DaemonStorageObservation } from "./daemon";
@@ -74,8 +75,20 @@ describe("eidnara doctor", () => {
     });
 
     test.each([
-        ["both harnesses", ["opencode", "pi"], "OpenCode and Pi are both installed, and"],
-        ["no harness", [], "No supported harness was detected on PATH (opencode, pi), and"],
+        [
+            "both harnesses",
+            ["opencode", "pi"],
+            "OpenCode and Pi are both installed, and with no terminal nobody can say which one to diagnose. " +
+                "Nothing was done. Name it with --harness opencode or --harness pi.",
+        ],
+        [
+            "no harness",
+            [],
+            "No supported harness was detected on PATH (opencode, pi), and with no terminal nobody can say which one to diagnose. " +
+                "Nothing was done. Name it with --harness opencode or --harness pi. " +
+                "A harness with tool access alone needs neither: `eidnara daemon status` says whether the daemon runs, " +
+                "and the README's section \"The gateway's tool mode\" gives the launch.",
+        ],
         ["one harness", ["pi"], undefined],
     ] as const)("with no terminal and %s it checks the one there is, or fails and says how to name one", async (_name, kinds, said) => {
         const terminal = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
@@ -92,12 +105,8 @@ describe("eidnara doctor", () => {
             spyOn(prompts.log, "step").mockImplementation(() => undefined),
         ];
         try {
-            const outcome = await runDoctor({ argv: [] }).catch((error: Error) => error.message);
-            if (said === undefined) expect(outcome).toBe(1);
-            else {
-                expect(outcome).toStartWith(said);
-                expect(outcome).toEndWith("Name it with --harness opencode or --harness pi.");
-            }
+            const outcome = await dispatchCli(["doctor"]).catch((error: Error) => error.message);
+            expect(outcome).toBe(said ?? 1);
             expect(checked).toHaveBeenCalledTimes(said === undefined ? 1 : 0);
             for (const question of asked) expect(question).not.toHaveBeenCalled();
         } finally {
