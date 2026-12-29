@@ -556,7 +556,11 @@ struct Laid {
 }
 
 fn visible_text(index: usize) -> String {
-    let half = if index % 2 == 0 { HALF } else { "plain" };
+    let half = if index.is_multiple_of(2) {
+        HALF
+    } else {
+        "plain"
+    };
     format!("{ALL} {half} {} ledger entry {index}", UNIQUE[index])
 }
 
@@ -573,7 +577,11 @@ fn hidden_text(index: usize) -> String {
 async fn lay_visible(store: &Store, half: usize, bait_earlier: bool) -> Vec<Record> {
     let mut records = Vec::new();
     for index in half * 6..half * 6 + 6 {
-        let writer = if index % 2 == 0 { CALLER } else { OTHER };
+        let writer = if index.is_multiple_of(2) {
+            CALLER
+        } else {
+            OTHER
+        };
         let name = format!("v-{index:02}");
         let written = store
             .put(
@@ -1819,11 +1827,11 @@ async fn hidden_pairs_oracle() {
     let letters: Vec<char> = ('a'..='z').collect();
     let absent = ["jq", "qz", "xj", "zx", "jx", "qj", "zq", "xq", "jz", "qx"];
     let mut base: Vec<u64> = Vec::new();
-    for round in 0..12 {
+    for letter in letters.iter().take(12) {
         base.extend(
             absent
                 .iter()
-                .map(|term| caller.probe(&format!("{term}{}", letters[round]), 1).0),
+                .map(|term| caller.probe(&format!("{term}{letter}"), 1).0),
         );
     }
     let base = median(base.into_iter());
