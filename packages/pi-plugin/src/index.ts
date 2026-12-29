@@ -1139,6 +1139,17 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             warnFailed(readableSessionId(ctx), "unread settings file notice not shown:", error);
         }
     });
+    // A list of transient tools that cannot be read makes every tool's result transient: the session says so once a runtime.
+    let isUnreadListShown = false;
+    pi.on("session_start", (_event, ctx) => {
+        if (!ctx.hasUI || isUnreadListShown || loaded.unreadTransientTools === undefined) return;
+        try {
+            ctx.ui.notify(`Eidnara config warning: ${loaded.unreadTransientTools}`, "warning");
+            isUnreadListShown = true;
+        } catch (error) {
+            warnFailed(readableSessionId(ctx), "transient tools notice not shown:", error);
+        }
+    });
 
     registerCtxFlushCommand(pi, daemonSessionDeps);
     info("registered /eidnara-flush");

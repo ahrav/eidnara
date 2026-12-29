@@ -79,6 +79,8 @@ export interface LoadPiConfigResult {
     /** Whether the user's file itself says no to the home directory as a project; `config` reads the same where the key is absent. */
     isHomeDeclined: boolean;
     warnings: string[];
+    /** The warning on the user's file where its list of transient tools cannot be read, which `warnings` holds first. */
+    unreadTransientTools?: string;
     loadedFromPaths: string[];
     admission: ConfigAdmission;
 }
@@ -462,6 +464,7 @@ export function loadPiConfig(opts: LoadPiConfigOptions = {}): LoadPiConfigResult
         registrationPromptSurface,
         isHomeDeclined,
         warnings,
+        unreadTransientTools,
         loadedFromPaths,
         admission,
     } = loadPiConfigDetailed(opts);
@@ -470,6 +473,7 @@ export function loadPiConfig(opts: LoadPiConfigOptions = {}): LoadPiConfigResult
         registrationPromptSurface,
         isHomeDeclined,
         warnings,
+        ...(unreadTransientTools === undefined ? {} : { unreadTransientTools }),
         loadedFromPaths,
         admission,
     };
@@ -622,6 +626,7 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userRaw?.allow_home_project === false,
         warnings,
+        ...(unread === undefined ? {} : { unreadTransientTools: unread }),
         loadedFromPaths: loadedFiles.map((loaded) => loaded.path),
         loadOutcome: combinedOutcome({
             sources,
