@@ -510,6 +510,7 @@ struct Play {
     said: BTreeMap<String, i64>,
     trail: Vec<String>,
     verbose: bool,
+    settling: bool,
 }
 
 impl Play {
@@ -528,6 +529,7 @@ impl Play {
             said: BTreeMap::new(),
             trail: Vec::new(),
             verbose: std::env::var_os("WEEK_VERBOSE").is_some(),
+            settling: false,
         };
         play.boot(None).await;
         play
@@ -669,6 +671,7 @@ impl Play {
             if is_extraction(&work) {
                 self.extractions += 1;
                 if self.change == Change::Late
+                    && !self.settling
                     && self.late.is_none()
                     && self.extractions % 5 == (self.run + 1) % 5
                 {
@@ -1052,6 +1055,8 @@ impl Play {
     /// Lets what waits be read: the model's late answer arrives, and the next session of each harness drains until
     /// the daemon names no work, for eight seconds at most. Returns the word each drain ended with.
     async fn settle(&mut self) -> BTreeMap<String, String> {
+        // No answer is late behind the week's end.
+        self.settling = true;
         if let Some((session, work, _)) = self.late.take() {
             self.answer(session, &work).await;
         }
