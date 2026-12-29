@@ -2878,8 +2878,10 @@ that they hold what was said or recorded there, and that conventions kept in the
 The sentence is charged to the budget with the block's tags. The summarizer's prompt carries a block of the facts its
 read selected (below) and no such line. A session replays the m0 an earlier build composed until its next recomposition,
 and a block that recomposition composes ends with the sentence. A line of a fact or of work in progress opens with the
-fact's id and a colon. The line of a fact or of work in progress kept for the route's principal alone reads
-`<id or number>: (for this user alone) <text>`; the words in parentheses are no part of the stored text, and the budget
+fact's id, a mark of the daemon's where the line takes one, and a colon. The line of a fact or of work in progress kept
+for the route's principal alone reads
+`<id or number>: (for this user alone) <text>`, with the daemon's mark, where the line takes one, ahead of the colon; the
+words in parentheses are no part of the stored text, and the budget
 charges them. A build whose numbered block is on (the daemon's `NUMBERED_BLOCK`, off in this build; no
 configuration tier sets it) gives a session bound under the `pi` or `opencode` harness, whose plugin registers
 `eidnara_search` over project memory, a block whose such line opens with its number in the block instead, counted from 1
@@ -3050,13 +3052,14 @@ blob no answer is kept for, and a HEAD that moved is read anew. The block's revi
 `; last changed`, and the budget charges every line up to there and then for one fixed clause, the form of the most
 tokens, so an edit or a commit of a listed file changes neither the rows a budget admits nor the revision, and folds no
 m0; the line a session holds is the one its last composition read. When the read lists a file, each fact that capture
-stored as the user's statement ends with ` [<time>]`, the UTC minute of the commit that first recorded the statement,
+stored as the user's statement takes ` [<time>]` behind its line's handle, the UTC minute of the commit that first recorded
+the statement,
 read from the commit log in one statement for the pass. Capture records a statement after the user made it, so the
 statement was made at that minute or before it, and a statement the user repeats later keeps the time of its first
-record; a time outside the years 0000 to 9999 reads `[at an unknown time]`. A statement shown with its contest already
-carries the day it was first recorded, as `stated <day>`, and takes no second mark, a statement whose commit the log
-holds no time for, or that names a commit later than the one that wrote its row, takes no mark and keeps its rendered
-line, the two-span line when its rationale holds a `lead`, the facts carry the mark also when the budget then admits no
+record; a time outside the years 0000 to 9999 reads `[at an unknown time]`. A statement shown with its contest or with
+the value it replaced already carries the day it was first recorded, as `stated <day>`, and takes no second mark, a
+statement whose commit the log holds no time for, or that names a commit later than the one that wrote its row, takes no mark
+and keeps its rendered line, the two-span line when its rationale holds a `lead`, the facts carry the mark also when the budget then admits no
 line of the element, and `eidnara_search` shows no such mark. A summarizer that fires on a pass whose read serves it
 holds the facts as that read rendered them, the times and the contest marks included; a summarizer read that no pass
 read serves lists no file and so carries no such time. The daemon's clock dates a record and a committer's clock dates a
@@ -3066,8 +3069,8 @@ the lines that fits that share with its tags, the other facts are then selected 
 element is absent when no line fits. Its `note` says that a message of the user named the files, that the agent read
 them or named them in a command it ran, that the paths are relative to the project root, that each file existed when the
 block was composed, that memory holds none of their content, that a line ends with when the file last changed, which is
-its last commit's time or, marked on disk, its modification time, which a checkout also sets, that a `User stated` line
-that ends with a time in square brackets was recorded then, at or after the user made it, and what the times order: a
+its last commit's time or, marked on disk, its modification time, which a checkout also sets, that a time in brackets
+behind a `User stated` line's handle is when it was recorded, at or after the user made it, and what the times order: a
 statement made after a file's last change is newer than the file, and a file committed after a statement was recorded is
 newer than the statement in the lines changed since then. A pass that re-renders m0 composes the element anew; a pass
 that serves the m0 of an earlier pass serves that pass's list. The block the summarizer's prompt carries holds no
@@ -3357,9 +3360,10 @@ approved, one a labeled correction keeps live and contests included, or a
 labeled quotation of the user, holds none, and a note retired because a
 replaced statement restated it is not counted. Each fact that later rewrites
 the statement, for a contest, a settlement, or its end, keeps the record. The
-`<project-memory>` block renders a statement whose rationale holds the record
-as
-`<statement> (stated <date>; it replaces a value recorded <date> that the user had not stated)`
+`<project-memory>` block renders the line of a statement whose rationale
+holds the record as
+`<handle> (stated <date>; it replaces a value recorded <date> that the user had not stated): <statement>`,
+where `<handle>` is the line's id or number,
 on every pass that shows no contest of the statement, a pass whose Kernel
 serves the contesting fact no longer among them,
 the dates being the UTC days on which the statement's first commit and the
@@ -3372,9 +3376,9 @@ a statement whose rationale holds a `lead` as
 `User stated: <lead> […] <quotation>`: two spans of one message, the mark
 `[…]` separating them, whether or not the message holds text between the
 two; the stored summary is `User stated: <quotation>`, and the contest,
-replacement, and recorded-time forms wrap the two-span text. The `<project-memory>` block renders
-a contested statement as
-`<statement> (stated <date>; contested <date> by <fact id>: "<excerpt>")`,
+replacement, and recorded-time marks stand behind the line's handle,
+ahead of the two-span text. The `<project-memory>` block renders the line of a contested statement as
+`<handle> (stated <date>; contested <date> by <fact id>: "<excerpt>"): <statement>`,
 the dates being the UTC days on which the statement's first commit and the
 newest contest's commit were recorded, `unknown date` when the commit log
 holds none or the record names a commit later than the row's own. The fact id
