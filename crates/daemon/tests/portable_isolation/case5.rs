@@ -401,9 +401,9 @@ fn read_by(client: &mut Client, handle: &str, result: &FindResult) -> ReadOutcom
 }
 
 /// Binds `who` through the client under version 2 with `reach`, `end` and the alias `other_team`, maps the alias to
-/// team y, and reads each note that a Find names. The handle, and the results of a further Find by their source, beside
-/// which the client holds the notes.
-fn reading_both_teams(client: &mut Client, who: &Who) -> (String, Vec<FindResult>) {
+/// team y, and reads each note that a Find names, so that the client holds it beside a further Find's result. The
+/// handle.
+fn reading_both_teams(client: &mut Client, who: &Who) -> String {
     let bind = BindRequest {
         operations: ["find", "read", "reach", "end"].map(str::to_owned).to_vec(),
         ..who.reaching(&["other_team"]).request("")
@@ -437,17 +437,26 @@ fn reading_both_teams(client: &mut Client, who: &Who) -> (String, Vec<FindResult
         let read = read_by(client, &handle, &result);
         assert!(matches!(read, ReadOutcome::Content { .. }), "{read:?}");
     }
-    let mut results = searched(client, &handle, CURRENT);
-    results.sort_by(|one, next| one.source.cmp(&next.source));
-    (handle, results)
+    handle
 }
 
 /// 5.10: `who`'s host maps the alias `other_team` to team y through the client, reads the one note of each workspace,
 /// `own` and `granted`, until the client holds both, and ends the alias. Fails a client whose `end` drops nothing, which
-/// then gives the alias's note until the next Find, and one whose `end` empties what it holds.
+/// then gives the alias's note until the next Find, and one whose `end` empties what it holds. Ahead of the Find whose
+/// results it keeps, the host writes five Finds of its own beside the client, for a word that no note holds: a client
+/// that hands one of their answers on, which name no note, fails as well.
 fn withdrawn_from_the_client(site: &Site, who: &Who, [own, granted]: [&str; 2]) {
-    let (mut client, input, serving) = connected(site);
-    let (handle, results) = reading_both_teams(&mut client, who);
+    let (mut client, mut input, serving) = connected(site);
+    let handle = reading_both_teams(&mut client, who);
+    // The client reads at most four waiting lines ahead of a call, so one of these five answers comes while its own
+    // Find waits. Their deadline is short, so that they hold the client's Find back by a second at most.
+    for at in 0..5 {
+        let beside = json!({"find": {"request_id": format!("beside-{at}"), "handle": handle, "query": "kiosk",
+            "sources": ["memory", "other_team"], "limit": 10, "deadline_ms": 200}});
+        writeln!(input, "{beside}").expect("a line beside the client");
+    }
+    let mut results = searched(&mut client, &handle, CURRENT);
+    results.sort_by(|one, next| one.source.cmp(&next.source));
     let [own_note, alias_note] = &results[..] else {
         panic!("{results:?} are not one note of each source");
     };
@@ -488,7 +497,8 @@ fn withdrawn_from_the_client(site: &Site, who: &Who, [own, granted]: [&str; 2]) 
 /// that drops another key or another source with it.
 async fn withdrawn_at_an_answer(site: &Site, who: &Who, notes: [(&Written, &str); 3]) {
     let (mut client, mut input, serving) = connected(site);
-    let (handle, results) = reading_both_teams(&mut client, who);
+    let handle = reading_both_teams(&mut client, who);
+    let results = searched(&mut client, &handle, CURRENT);
     assert_eq!(results.len(), notes.len(), "{results:?}");
     let [retired, kept, alias] = notes.map(|(note, _)| {
         let named = results.iter().find(|result| result.key == note.object_id);

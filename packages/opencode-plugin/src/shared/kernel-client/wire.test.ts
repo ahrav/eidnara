@@ -116,6 +116,11 @@ describe("parseReadResponse", () => {
         expect(parsed.payload?.rows[0]?.token).toEqual({ object_id: "o1", known_as_of: 7 });
         expect(parsed.payload?.truncated).toBe(false);
         expect(parseReadResponse({ ...good, truncated: true }).payload?.truncated).toBe(true);
+        expect(parsed.payload).not.toHaveProperty("block_left_out");
+        for (const block_left_out of [[], ["a"]])
+            expect(parseReadResponse({ ...good, block_left_out }).payload).toMatchObject({
+                block_left_out,
+            });
     });
 
     test("a page that names one object twice is refused whole", () => {
@@ -209,6 +214,8 @@ describe("parseReadResponse", () => {
         ["negative tip", { ...good, tip: -1 }],
         ["rows not an array", { ...good, rows: {} }],
         ["truncated as string", { ...good, truncated: "yes" }],
+        ["block_left_out as a number", { ...good, block_left_out: 1 }],
+        ["block_left_out of numbers", { ...good, block_left_out: [1] }],
         ["row token disagrees with known_as_of", { ...good, rows: [readRow("o1", 6)] }],
         [
             "row with unknown sensitivity",

@@ -267,9 +267,11 @@ eidnara daemon status --json
 `status` and `doctor` are read-only. They do not start, stage, repair, or stop
 the daemon. Right behind a start `status` can say `running (kernel_starting)`
 with `wait_and_retry` and end with status 1: the daemon runs, and its memory
-store is still opening, so a script asks again. `restart` is one serialized
-lifecycle transaction, not separate CLI stop and start calls. `stop` uses
-authenticated lifecycle control and does not signal a publication PID.
+store is still opening, so a script asks again. A `warn` with
+`no_required_consumer` is no fault and no sign of an update, and by itself it
+leaves the exit status at 0. `restart` is one serialized lifecycle transaction,
+not separate CLI stop and start calls. `stop` uses authenticated lifecycle control
+and does not signal a publication PID.
 
 Run `restart` while no agent is at work. It ends the calls that the daemon makes.
 Requests that a harness sends in the meantime go out without memory and

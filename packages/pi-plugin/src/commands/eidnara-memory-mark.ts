@@ -18,7 +18,6 @@ import {
     renderMemoryList,
 } from "@eidnara/opencode/shared/memory-list";
 import {
-    formatMemoryMarkConfirmation,
     formatMemoryMarkUsage,
     MEMORY_MARK_COMMAND,
     MEMORY_MARK_DESCRIPTION,
@@ -233,10 +232,10 @@ export function registerEidnaraMemoryMarkCommand(
                     // Without a dialog the runner asks for the confirm flag instead.
                     ...(ctx.hasUI
                         ? {
-                              confirm: (preview: DispositionPreview, memory?: string) =>
+                              confirm: (preview: DispositionPreview, question: string) =>
                                   ctx.ui.confirm(
                                       `Apply ${preview.event} to ${markableId(preview.object_id)}`,
-                                      formatMemoryMarkConfirmation(preview, memory),
+                                      question,
                                   ),
                           }
                         : {}),

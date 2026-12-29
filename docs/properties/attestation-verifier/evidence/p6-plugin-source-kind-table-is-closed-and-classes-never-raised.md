@@ -6,7 +6,7 @@ The specification's Property Catalog ([#1169](https://github.com/ahrav/eidnara/i
 
 ## Evidence trail
 
-`derive_classes` (`crates/daemon/src/kernel_routes/commit.rs:370`) matches the four kinds and returns `None` otherwise; the caller maps `None` to `InvalidInput`. `a_plugin_write_is_capped_at_inference_classes` (`:1258`) and `a_plugin_route_cannot_declare_a_class_above_the_derived_one` (`crates/daemon/tests/kernel_routes.rs:1147`) cover the cap.
+`derive_classes` (`crates/daemon/src/kernel_routes/commit.rs#derive_classes`) matches the four kinds and returns `None` otherwise; the caller maps `None` to `InvalidInput`. `a_plugin_write_is_capped_at_inference_classes` (`crates/daemon/src/kernel_routes/commit.rs#a_plugin_write_is_capped_at_inference_classes`) and `a_plugin_route_cannot_declare_a_class_above_the_derived_one` (`crates/daemon/tests/kernel_routes.rs#a_plugin_route_cannot_declare_a_class_above_the_derived_one`) cover the cap.
 
 ## Failure scenario
 
