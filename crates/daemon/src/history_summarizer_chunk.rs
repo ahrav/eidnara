@@ -1956,39 +1956,48 @@ mod tests {
     }
 
     /// The fingerprint counts bytes. It is stored, so it counts none of a transient result, also of one that the provider
-    /// ran itself.
+    /// ran itself, and none of the answer behind it.
     #[test]
     fn the_fingerprint_of_a_chunk_counts_nothing_of_a_transient_result() {
-        use crate::transient::TransientTools;
-        let fingerprint = |words: &str, tools: &TransientTools, provider_executed: bool| {
-            let call = BlockKind::ToolCall {
-                id: "c".to_owned(),
-                name: "vault".to_owned(),
-                input: json!({}),
-                provider_executed,
+        use crate::transient::{TransientAnswers, TransientTools};
+        let fingerprint =
+            |[words, said]: [&str; 2], tools: &TransientTools, provider_executed: bool| {
+                let call = BlockKind::ToolCall {
+                    id: "c".to_owned(),
+                    name: "vault".to_owned(),
+                    input: json!({}),
+                    provider_executed,
+                };
+                let output = memory_store::OutputKind::Text {
+                    text: words.to_owned(),
+                };
+                let result = BlockKind::ToolResult {
+                    id: "c".to_owned(),
+                    tool_name: "vault".to_owned(),
+                    output: memory_store::ToolOutput::bare(output),
+                    provider_executed,
+                };
+                let messages = vec![
+                    msg("a", 1, "assistant", vec![call, result]),
+                    msg("b", 2, "assistant", vec![text(said)]),
+                ];
+                let last = crate::transient::LastWindow::default();
+                let known = std::collections::BTreeMap::new();
+                let answers = TransientAnswers::of(&messages, &[], tools, &known, last);
+                let window = crate::wire::MessageProjection::new(&messages).with_answers(&answers);
+                let blocks = window.project(tools).unwrap().blocks;
+                let built = build_history_summarizer_chunk(&messages, &blocks, 1, 1_000, 3);
+                let items: Vec<_> = built.snapshot.iter().map(|item| item.as_item()).collect();
+                crate::history_summarizer::compute_chunk_fingerprint(&items)
             };
-            let output = memory_store::OutputKind::Text {
-                text: words.to_owned(),
-            };
-            let result = BlockKind::ToolResult {
-                id: "c".to_owned(),
-                tool_name: "vault".to_owned(),
-                output: memory_store::ToolOutput::bare(output),
-                provider_executed,
-            };
-            let messages = vec![msg("a", 1, "assistant", vec![call, result])];
-            let window = crate::wire::MessageProjection::new(&messages);
-            let blocks = window.project(tools).unwrap().blocks;
-            let built = build_history_summarizer_chunk(&messages, &blocks, 1, 1_000, 3);
-            let items: Vec<_> = built.snapshot.iter().map(|item| item.as_item()).collect();
-            crate::history_summarizer::compute_chunk_fingerprint(&items)
-        };
         let (short, long) = ("amber maps", "amber lantern folds seven quiet maps");
         let (every, none) = (TransientTools::every(), TransientTools::none());
         for by_provider in [false, true] {
             let of = |words, tools| fingerprint(words, tools, by_provider);
-            assert_eq!(of(short, &every), of(long, &every), "{by_provider}");
-            assert_ne!(of(short, none), of(long, none), "{by_provider}");
+            for longer in [[long, short], [short, long]] {
+                assert_eq!(of([short; 2], &every), of(longer, &every), "{by_provider}");
+                assert_ne!(of([short; 2], none), of(longer, none), "{by_provider}");
+            }
         }
     }
 

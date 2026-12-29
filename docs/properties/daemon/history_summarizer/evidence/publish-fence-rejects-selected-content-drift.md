@@ -199,4 +199,4 @@ Dependencies:
   before. The call's own block keeps its digest, so an edit of that is seen. Since
   #2073 the same holds of a transient answer: its text, its reasoning and its calls
   have the fixed word, and the chunk fingerprint counts no byte of them
-  (`crates/daemon/src/transient_answer_tests.rs#a_fold_over_a_transient_answer_is_shown_its_size_and_its_tools_alone`).
+  (`crates/daemon/src/history_summarizer_chunk.rs#the_fingerprint_of_a_chunk_counts_nothing_of_a_transient_result`).
