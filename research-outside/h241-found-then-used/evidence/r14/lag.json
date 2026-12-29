@@ -1,0 +1,53 @@
+{
+ "run1": {
+  "searches": 1,
+  "seen": [
+   {
+    "ms": 347,
+    "lag": null,
+    "old": false,
+    "fresh": true,
+    "second": true,
+    "notes": [
+     "§7§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.",
+     "§10§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan."
+    ],
+    "results": "Found 1 result"
+   }
+  ]
+ },
+ "run2": {
+  "searches": 1,
+  "seen": [
+   {
+    "ms": 340,
+    "lag": null,
+    "old": false,
+    "fresh": true,
+    "second": true,
+    "notes": [
+     "§16§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.",
+     "§19§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan."
+    ],
+    "results": "Found 2 results"
+   }
+  ]
+ },
+ "run3": {
+  "searches": 1,
+  "seen": [
+   {
+    "ms": 361,
+    "lag": null,
+    "old": false,
+    "fresh": true,
+    "second": true,
+    "notes": [
+     "§25§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.",
+     "§28§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan."
+    ],
+    "results": "Found 3 results"
+   }
+  ]
+ }
+}

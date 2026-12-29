@@ -1,0 +1,14 @@
+2026-12-29T07:46:31.724Z first start: the daemon serves 13 ms behind the first message, 9663 ms in all
+2026-12-29T07:46:33.309Z drained: 0
+2026-12-29T07:46:39.893Z the later statement drained: 0
+2026-12-29T07:46:39.972Z changes: ["Disposition active -> rejected, by explicit_reject on mem_934fac4c9ed8448123edda14f5d0e1a4","Disposition active -> stale, by mark_stale on mem_176e3c2d83e22d16200f70fdfaf6ba23","Disposition active -> disputed, by mark_disputed on mem_22cb44366fa69d3209b5e5914768953d"]; erase exit 1: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+2026-12-29T07:46:40.223Z the session's own rows: 5 from 36 capture commits of 36 jobs; still standing: 1
+2026-12-29T07:46:40.223Z   mem_93f912e478537213863241c92b7af50d: replaced by mem_4af282316b092fbb3eeca1c4a5d2fc92: "The valtren gauge must always use the value kesto417."
+2026-12-29T07:46:40.223Z   mem_934fac4c9ed8448123edda14f5d0e1a4: taken out by the user (hidden from every read): "The dulmar relay must always use the value ravo330."
+2026-12-29T07:46:40.223Z   mem_176e3c2d83e22d16200f70fdfaf6ba23: marked stale by the user: "The sornek valve must always use the value tiba551."
+2026-12-29T07:46:40.223Z   mem_22cb44366fa69d3209b5e5914768953d: disputed: "The quorin beacon must always use the value mefu772."
+2026-12-29T07:46:40.223Z time: {"sql":1.7,"readsAsOf":[4.9,2.8,2.7,2.4,2.7,3.9,2.9,2.5,2.4,2.7,4,2.6,2.6,2.8,3.1,2.9,4.3,2.6,2.6,2.7,2.5,3.9,2.5,2.6,2.3,2.3,2.5,3.8,2.5,2.4,2.4,2.9,2.5,4.1,2.3,2.3],"readAtTip":2.7,"chain":2.5,"total":111.8} (each read opens a connection and a route of its own)
+2026-12-29T07:46:40.659Z ask end: daemon stop exit 0 in 436 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

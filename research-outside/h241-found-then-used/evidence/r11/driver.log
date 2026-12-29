@@ -1,0 +1,15 @@
+2026-12-29T07:47:52.727Z first start: the daemon serves 13 ms behind the first message, 9187 ms in all
+2026-12-29T07:47:54.399Z drained: 0
+2026-12-29T07:48:01.011Z the later statement drained: 0
+2026-12-29T07:48:01.088Z changes: ["Disposition active -> rejected, by explicit_reject on mem_c84e003c22121e41e3ff313a70d408b3","Disposition active -> stale, by mark_stale on mem_69be856916e7582205befbf14ac5ae52","Disposition active -> disputed, by mark_disputed on mem_78c478caf09b4b814bd52d217e68f9ba"]; erase exit 1: {"cause":"claim_artifacts","joined":[],"state":"pending"}
+2026-12-29T07:48:01.360Z the session's own rows: 5 from 36 capture commits of 36 jobs; still standing: 1
+2026-12-29T07:48:01.360Z   mem_efab023ae2c9a33e44e629a647b50076: replaced by mem_44f6c417e83d5bf7e709b5298d9f4025: "The valtren gauge must always use the value kesto417."
+2026-12-29T07:48:01.360Z   mem_c84e003c22121e41e3ff313a70d408b3: taken out by the user (hidden from every read): "The dulmar relay must always use the value ravo330."
+2026-12-29T07:48:01.360Z   mem_69be856916e7582205befbf14ac5ae52: marked stale by the user: "The sornek valve must always use the value tiba551."
+2026-12-29T07:48:01.360Z   mem_78c478caf09b4b814bd52d217e68f9ba: disputed: "The quorin beacon must always use the value mefu772."
+2026-12-29T07:48:01.360Z the erased rule mem_dbb5f411a6ac2a647438d3d646014714 in a read as of its capture commit 8: no row; that read holds the erased text: false
+2026-12-29T07:48:01.360Z time: {"sql":1.7,"readsAsOf":[4.8,2.7,2.6,2.7,2.6,3.9,2.8,2.6,2.7,2.8,3.6,2.7,2.8,2.7,3,2.9,4.3,2.7,2.6,2.7,2.5,3.9,2.7,2.9,2.6,2.5,2.6,4.1,2.5,2.6,2.5,3.2,4.5,3,2.4,2.5],"readAtTip":2.7,"chain":3.6,"total":116} (each read opens a connection and a route of its own)
+2026-12-29T07:48:01.795Z ask end: daemon stop exit 0 in 435 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

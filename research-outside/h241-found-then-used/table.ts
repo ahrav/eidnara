@@ -184,6 +184,19 @@ async function setup(): Promise<void> {
         if (found) ids.set(row.id, found.id);
     }
     note(`stored: ${JSON.stringify(Object.fromEntries(ids))}`);
+    if (process.env.H241_ADMISSION === "1") {
+        // The projection is waited for: admitted, current, and level with the store.
+        const end = Date.now() + 180_000;
+        for (;;) {
+            const status = (await searchStatus()) as { record?: { state?: string }; admission?: { state?: string }; progress?: { lag_commits?: number | null } };
+            if (status.record?.state === "current" && status.admission?.state === "admitted" && status.progress?.lag_commits === 0) break;
+            if (Date.now() > end) {
+                note(`the projection did not come level: ${JSON.stringify(status).slice(0, 400)}`);
+                break;
+            }
+            await Bun.sleep(500);
+        }
+    }
     note(`search status: ${JSON.stringify(await searchStatus()).slice(0, 400)}`);
 }
 
@@ -326,6 +339,12 @@ async function runRow(row: Row, lane: number): Promise<void> {
         .catch((error: unknown) => `rows: ${String(error).slice(0, 200)}`);
     // ---- used
     const used: Record<string, unknown> = {};
+    if (process.env.H241_ADMISSION === "1") {
+        // The ranked route: one search at once behind the change, with the projection's state before and behind it.
+        const before = await searchStatus();
+        const at = performance.now();
+        used.searchAtOnce = { statusBefore: before, answer: (await o.tool("eidnara_search", { query: row.subject }))?.text, ms: Math.round(performance.now() - at), statusBehind: await searchStatus() };
+    }
     for (const name of ["v1", "v2"] as const) {
         const { gate, at } = gates[name] as { gate: Gate; at?: Pointer };
         if (!at) {

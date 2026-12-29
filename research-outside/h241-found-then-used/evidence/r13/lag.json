@@ -1,0 +1,324 @@
+{
+ "run1": {
+  "searches": 11,
+  "seen": [
+   {
+    "ms": 368,
+    "lag": 5,
+    "old": false,
+    "fresh": false,
+    "second": false,
+    "notes": [],
+    "results": "No results found"
+   },
+   {
+    "ms": 870,
+    "lag": 10,
+    "old": false,
+    "fresh": false,
+    "second": false,
+    "notes": [],
+    "results": "No results found"
+   },
+   {
+    "ms": 1349,
+    "lag": 14,
+    "old": false,
+    "fresh": false,
+    "second": false,
+    "notes": [],
+    "results": "No results found"
+   },
+   {
+    "ms": 1855,
+    "lag": 18,
+    "old": false,
+    "fresh": false,
+    "second": false,
+    "notes": [],
+    "results": "No results found"
+   },
+   {
+    "ms": 2343,
+    "lag": 22,
+    "old": false,
+    "fresh": false,
+    "second": false,
+    "notes": [],
+    "results": "No results found"
+   },
+   {
+    "ms": 2812,
+    "lag": 26,
+    "old": false,
+    "fresh": false,
+    "second": false,
+    "notes": [],
+    "results": "No results found"
+   },
+   {
+    "ms": 3300,
+    "lag": 30,
+    "old": false,
+    "fresh": false,
+    "second": false,
+    "notes": [],
+    "results": "No results found"
+   },
+   {
+    "ms": 3821,
+    "lag": 34,
+    "old": false,
+    "fresh": false,
+    "second": false,
+    "notes": [],
+    "results": "No results found"
+   },
+   {
+    "ms": 4324,
+    "lag": 38,
+    "old": false,
+    "fresh": false,
+    "second": false,
+    "notes": [],
+    "results": "No results found"
+   },
+   {
+    "ms": 4922,
+    "lag": 42,
+    "old": false,
+    "fresh": false,
+    "second": true,
+    "notes": [
+     "§64§ Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall)."
+    ],
+    "results": "No results found"
+   },
+   {
+    "ms": 5418,
+    "lag": 4,
+    "old": false,
+    "fresh": true,
+    "second": true,
+    "notes": [],
+    "results": "Found 2 results"
+   }
+  ]
+ },
+ "run2": {
+  "searches": 10,
+  "seen": [
+   {
+    "ms": 381,
+    "lag": 5,
+    "old": false,
+    "fresh": false,
+    "second": false,
+    "notes": [
+     "§76§ Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall).",
+     "§79§ Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall)."
+    ],
+    "results": "Found 2 results"
+   },
+   {
+    "ms": 895,
+    "lag": 10,
+    "old": false,
+    "fresh": false,
+    "second": false,
+    "notes": [
+     "§82§ Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall).",
+     "§85§ Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall)."
+    ],
+    "results": "Found 2 results"
+   },
+   {
+    "ms": 1418,
+    "lag": 14,
+    "old": false,
+    "fresh": false,
+    "second": false,
+    "notes": [
+     "§88§ Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall).",
+     "§91§ Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall)."
+    ],
+    "results": "Found 2 results"
+   },
+   {
+    "ms": 1963,
+    "lag": 18,
+    "old": false,
+    "fresh": false,
+    "second": false,
+    "notes": [
+     "§94§ Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall).",
+     "§97§ Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall)."
+    ],
+    "results": "Found 2 results"
+   },
+   {
+    "ms": 2506,
+    "lag": 22,
+    "old": false,
+    "fresh": false,
+    "second": false,
+    "notes": [
+     "§100§ Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall).",
+     "§103§ Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall)."
+    ],
+    "results": "Found 2 results"
+   },
+   {
+    "ms": 3061,
+    "lag": 26,
+    "old": false,
+    "fresh": false,
+    "second": false,
+    "notes": [
+     "§106§ Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall).",
+     "§109§ Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall)."
+    ],
+    "results": "Found 2 results"
+   },
+   {
+    "ms": 3624,
+    "lag": 30,
+    "old": false,
+    "fresh": false,
+    "second": false,
+    "notes": [
+     "§112§ Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall).",
+     "§115§ Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall)."
+    ],
+    "results": "Found 2 results"
+   },
+   {
+    "ms": 4177,
+    "lag": 34,
+    "old": false,
+    "fresh": false,
+    "second": false,
+    "notes": [
+     "§118§ Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall).",
+     "§121§ Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall)."
+    ],
+    "results": "Found 2 results"
+   },
+   {
+    "ms": 4728,
+    "lag": 38,
+    "old": false,
+    "fresh": false,
+    "second": true,
+    "notes": [
+     "§124§ Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall).",
+     "§127§ Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall)."
+    ],
+    "results": "Found 2 results"
+   },
+   {
+    "ms": 5312,
+    "lag": 4,
+    "old": false,
+    "fresh": true,
+    "second": true,
+    "notes": [
+     "§130§ Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall).",
+     "§133§ Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall)."
+    ],
+    "results": "Found 3 results"
+   }
+  ]
+ },
+ "run3": {
+  "searches": 9,
+  "seen": [
+   {
+    "ms": 459,
+    "lag": 5,
+    "old": false,
+    "fresh": false,
+    "second": false,
+    "notes": [
+     "§139§ Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall)."
+    ],
+    "results": "Found 4 results"
+   },
+   {
+    "ms": 1029,
+    "lag": 10,
+    "old": false,
+    "fresh": false,
+    "second": false,
+    "notes": [],
+    "results": "Found 4 results"
+   },
+   {
+    "ms": 1604,
+    "lag": 14,
+    "old": false,
+    "fresh": false,
+    "second": false,
+    "notes": [],
+    "results": "Found 4 results"
+   },
+   {
+    "ms": 2219,
+    "lag": 18,
+    "old": false,
+    "fresh": false,
+    "second": false,
+    "notes": [],
+    "results": "Found 4 results"
+   },
+   {
+    "ms": 2810,
+    "lag": 22,
+    "old": false,
+    "fresh": false,
+    "second": false,
+    "notes": [],
+    "results": "Found 4 results"
+   },
+   {
+    "ms": 3405,
+    "lag": 26,
+    "old": false,
+    "fresh": false,
+    "second": false,
+    "notes": [],
+    "results": "Found 4 results"
+   },
+   {
+    "ms": 3970,
+    "lag": 30,
+    "old": false,
+    "fresh": false,
+    "second": false,
+    "notes": [],
+    "results": "Found 4 results"
+   },
+   {
+    "ms": 4489,
+    "lag": 34,
+    "old": false,
+    "fresh": false,
+    "second": false,
+    "notes": [],
+    "results": "Found 4 results"
+   },
+   {
+    "ms": 5057,
+    "lag": 1,
+    "old": false,
+    "fresh": true,
+    "second": true,
+    "notes": [
+     "§187§ Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall).",
+     "§190§ Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall)."
+    ],
+    "results": "Found 5 results"
+   }
+  ]
+ }
+}

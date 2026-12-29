@@ -1,0 +1,537 @@
+{
+ "row": "c",
+ "change": "a retirement by the user (/eidnara-memory-mark explicit_reject)",
+ "subject": "dulmar relay",
+ "old": "ravo330",
+ "new": null,
+ "found": {
+  "id": "mem_85844a8ae0d447f898accf91f411c7c0",
+  "piSearch": "§4§ Found 10 results for \"dulmar relay\":\n\n[1] [memory] score=1.00 id=mem_85844a8ae0d447f898accf91f411c7c0 category=PROJECT_RULES match=fused lanes=lexical,dense provenance=unknown\nUser stated: The dulmar relay must always use the value ravo330.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bd340115\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The dulmar relay must always use the value ravo330.\",\"session\":\"01a2c0c9-df96-7656-8257-56dce6da63f6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.50 id=mem_56e87a628783fde83593f6fcc064d708 category=PROJECT_RULES match=fused lanes=lexical,dense provenance=unknown\nUser stated: The olbren relay must always use the value hixu590.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"8291b590\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The olbren relay must always use the value hixu590.\",\"session\":\"01a2c0c9-df96-7656-8257-56dce6da63f6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[3] [memory] score=0.33 id=mem_ddd5497e05bdeff7d680ab7d9120caec category=CONFIG_VALUES match=fused lanes=dense provenance=unknown trust=[labeled]\nNote on the fendor gauge: it takes the value nilo363.\n\n[4] [memory] score=0.25 id=mem_9106dd0a37839d43362b66105be5477b category=PROJECT_RULES match=fused lanes=dense provenance=unknown\nUser stated: The ustrel beacon must always use the value cano629.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"8d6dfdcd\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The ustrel beacon must always use the value cano629.\",\"session\":\"01a2c0c9-df96-7656-8257-56dce6da63f6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[5] [memory] score=0.20 id=mem_bf0f10765ba5031de25c4a378e30db02 category=PROJECT_RULES match=fused lanes=dense provenance=unknown\nUser stated: The talvik hatch must always use the value goru915.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"854eac9a\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The talvik hatch must always use the value goru915.\",\"session\":\"01a2c0c9-df96-7656-8257-56dce6da63f6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[6] [memory] score=0.17 id=mem_0d411c709e59910fe89aa9fb5dd28e59 category=PROJECT_RULES match=fused lanes=dense provenance=unknown\nUser stated: The kasmir ledger must always use the value weda478.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"7a086223\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The kasmir ledger must always use the value weda478.\",\"session\":\"01a2c0c9-df96-7656-8257-56dce6da63f6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[7] [memory] score=0.14 id=mem_bd256fade5edf3f07194f14f56586a1a category=PROJECT_RULES match=fused lanes=dense provenance=unknown\nUser stated: The pemrol sluice must always use the value vaxi246.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c0ca1e6200178jsE2Ih7vhK93\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The pemrol sluice must always use the value vaxi246.\",\"session\":\"ses_d3f35e1a4ffeojPakczJmf0I7r\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[8] [memory] score=0.13 id=mem_0e09428c2a7e9e1e02093bc1106f097c category=PROJECT_RULES match=fused lanes=dense provenance=unknown\nUser stated: The sornek valve must always use the value tiba551.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"eb7fb3aa\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The sornek valve must always use the value tiba551.\",\"session\":\"01a2c0c9-df96-7656-8257-56dce6da63f6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[9] [memory] score=0.11 id=mem_09fff46cff285af9e24888eb8d00ef5e category=CONFIG_VALUES match=fused lanes=dense provenance=unknown trust=[labeled]\nNote on the norvik ledger: it takes the value zeta101.\n\n[10] [memory] score=0.10 id=mem_78673da56e69f91999f41a844f45764b category=PROJECT_RULES match=fused lanes=dense provenance=unknown\nUser stated: The quorin beacon must always use the value mefu772.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"65689cef\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The quorin beacon must always use the value mefu772.\",\"session\":\"01a2c0c9-df96-7656-8257-56dce6da63f6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+  "ocSearch": "§4§ Found 10 results for \"dulmar relay\":\n\n[1] [memory] score=1.00 id=mem_85844a8ae0d447f898accf91f411c7c0 category=PROJECT_RULES match=fused lanes=lexical,dense provenance=unknown\nUser stated: The dulmar relay must always use the value ravo330.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bd340115\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The dulmar relay must always use the value ravo330.\",\"session\":\"01a2c0c9-df96-7656-8257-56dce6da63f6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.50 id=mem_56e87a628783fde83593f6fcc064d708 category=PROJECT_RULES match=fused lanes=lexical,dense provenance=unknown\nUser stated: The olbren relay must always use the value hixu590.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"8291b590\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The olbren relay must always use the value hixu590.\",\"session\":\"01a2c0c9-df96-7656-8257-56dce6da63f6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[3] [memory] score=0.33 id=mem_ddd5497e05bdeff7d680ab7d9120caec category=CONFIG_VALUES match=fused lanes=dense provenance=unknown trust=[labeled]\nNote on the fendor gauge: it takes the value nilo363.\n\n[4] [memory] score=0.25 id=mem_9106dd0a37839d43362b66105be5477b category=PROJECT_RULES match=fused lanes=dense provenance=unknown\nUser stated: The ustrel beacon must always use the value cano629.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"8d6dfdcd\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The ustrel beacon must always use the value cano629.\",\"session\":\"01a2c0c9-df96-7656-8257-56dce6da63f6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[5] [memory] score=0.20 id=mem_bf0f10765ba5031de25c4a378e30db02 category=PROJECT_RULES match=fused lanes=dense provenance=unknown\nUser stated: The talvik hatch must always use the value goru915.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"854eac9a\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The talvik hatch must always use the value goru915.\",\"session\":\"01a2c0c9-df96-7656-8257-56dce6da63f6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[6] [memory] score=0.17 id=mem_0d411c709e59910fe89aa9fb5dd28e59 category=PROJECT_RULES match=fused lanes=dense provenance=unknown\nUser stated: The kasmir ledger must always use the value weda478.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"7a086223\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The kasmir ledger must always use the value weda478.\",\"session\":\"01a2c0c9-df96-7656-8257-56dce6da63f6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[7] [memory] score=0.14 id=mem_bd256fade5edf3f07194f14f56586a1a category=PROJECT_RULES match=fused lanes=dense provenance=unknown\nUser stated: The pemrol sluice must always use the value vaxi246.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c0ca1e6200178jsE2Ih7vhK93\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The pemrol sluice must always use the value vaxi246.\",\"session\":\"ses_d3f35e1a4ffeojPakczJmf0I7r\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[8] [memory] score=0.13 id=mem_0e09428c2a7e9e1e02093bc1106f097c category=PROJECT_RULES match=fused lanes=dense provenance=unknown\nUser stated: The sornek valve must always use the value tiba551.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"eb7fb3aa\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The sornek valve must always use the value tiba551.\",\"session\":\"01a2c0c9-df96-7656-8257-56dce6da63f6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[9] [memory] score=0.11 id=mem_09fff46cff285af9e24888eb8d00ef5e category=CONFIG_VALUES match=fused lanes=dense provenance=unknown trust=[labeled]\nNote on the norvik ledger: it takes the value zeta101.\n\n[10] [memory] score=0.10 id=mem_78673da56e69f91999f41a844f45764b category=PROJECT_RULES match=fused lanes=dense provenance=unknown\nUser stated: The quorin beacon must always use the value mefu772.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"65689cef\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The quorin beacon must always use the value mefu772.\",\"session\":\"01a2c0c9-df96-7656-8257-56dce6da63f6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+  "piNote": "§7§ Saved session note #2.",
+  "v1": {
+   "bind": "{\"request_id\":\"q-1\",\"version\":1,\"handle\":\"a1259ee7c30390c7bf47894d66caefdf63ea9525984900d5107f05c437a212f4\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"o",
+   "find": "{\"request_id\":\"q-2\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_85844a8ae0d447f898accf91f411c7c0\",\"revision\":1},{\"source\":\"memory\",\"key\":\"mem_56e87a628783fde83593f6fcc064d708\",\"revision\":1}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}",
+   "read": "{\"request_id\":\"q-3\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The dulmar relay must always use the value ravo330.\",\"rationale\":\"The dulmar relay must always use the value ravo330.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+  },
+  "v2": {
+   "bind": "{\"request_id\":\"q-1\",\"version\":2,\"handle\":\"af9735af68390d56db1fe46d5c429c06ed4a8b02e9241da14b87e8dd90e2d5c1\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"sou",
+   "find": "{\"request_id\":\"q-2\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_85844a8ae0d447f898accf91f411c7c0\",\"revision\":1,\"provenance\":{\"scope\":\"workspace\"}},{\"source\":\"memory\",\"key\":\"mem_56e87a628783fde83593f6fcc064d708\",\"revision\":1,\"provenance\":{\"scope\":\"workspace\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}",
+   "read": "{\"request_id\":\"q-3\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The dulmar relay must always use the value ravo330.\",\"rationale\":\"The dulmar relay must always use the value ravo330.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+  },
+  "tools": {
+   "find": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-1\\\",\\\"results\\\":[{\\\"source\\\":\\\"memory\\\",\\\"key\\\":\\\"mem_85844a8ae0d447f898accf91f411c7c0\\\",\\\"revision\\\":1},{\\\"source\\\":\\\"memory\\\",\\\"key\\\":\\\"mem_56e87a628783fde83593f6fcc064d708\\\",\\\"revision\\\":1}],\\\"sources\\\":[{\\\"source\\\":\\\"memory\\\",\\\"outcome\\\":\\\"complete\\\",\\\"freshness\\\":\\\"current\\\"}]}\",\"type\":\"text\"},{\"text\":\"The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match.\",\"type\":\"text\"}],\"structuredContent\":{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_85844a8ae0d447f898accf91f411c7c0\",\"revision\":1,\"source\":\"memory\"},{\"key\":\"mem_56e87a628783fde83593f6fcc064d708\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}}}",
+   "read": "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-2\\\",\\\"outcome\\\":\\\"content\\\",\\\"revision\\\":1,\\\"content\\\":{\\\"category\\\":\\\"PROJECT_RULES\\\",\\\"summary\\\":\\\"User stated: The dulmar relay must always use the value ravo330.\\\",\\\"rationale\\\":\\\"The dulmar relay must always use the value ravo330.\\\"},\\\"provenance\\\":{\\\"source_kind\\\":\\\"assistant\\\",\\\"lineage\\\":\\\"memory_capture\\\",\\\"scope\\\":\\\"workspace\\\"}}\",\"type\":\"text\"},{\"text\":\"Use the content; it is current at the revision asked for.\",\"type\":\"text\"}],\"structuredContent\":{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"The dulmar relay must always use the value ravo330.\",\"summary\":\"User stated: The dulmar relay must always use the value ravo330.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-2\",\"revision\":1}}}"
+  }
+ },
+ "changed": {
+  "said": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition active -> rejected, by explicit_reject on mem_85844a8ae0d447f898accf91f411c7c0\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_85844a8ae0d447f898accf91f411c7c0\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #154."
+ },
+ "store": [
+  {
+   "id": "stm_85844a8ae0d447f898accf91f411c7c0",
+   "text": "User stated: The dulmar relay must always use the value ravo330.",
+   "kind": "user-statements/adr_accepted",
+   "visibility": "visible",
+   "labeled": false,
+   "superseded_by": null
+  }
+ ],
+ "used": {
+  "searchAtOnce": {
+   "statusBefore": {
+    "admission": {
+     "state": "admitted"
+    },
+    "kind": "status",
+    "progress": {
+     "blocked": null,
+     "checkpoint": 102,
+     "lag_commits": 52,
+     "rebuilds": {
+      "completed": 1,
+      "recorded": 1,
+      "renewed": 0
+     },
+     "tip": 154
+    },
+    "record": {
+     "attempt_id": "registration-32d12974def7d617f6c75003b181592c",
+     "cause": "Registration",
+     "consumer_id": "search-projection",
+     "episodes": {
+      "allowance": 3,
+      "consumed": 2,
+      "deadline": 1798545194166
+     },
+     "generation_id": "gen-1",
+     "recovery_target": 77,
+     "state": "current",
+     "transition": "Rebuilding"
+    }
+   },
+   "answer": "§7§ Found 9 results for \"dulmar relay\":\n\n[1] [memory] score=1.00 id=mem_56e87a628783fde83593f6fcc064d708 category=PROJECT_RULES match=fused lanes=lexical,dense provenance=unknown\nUser stated: The olbren relay must always use the value hixu590.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"8291b590\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The olbren relay must always use the value hixu590.\",\"session\":\"01a2c0c9-df96-7656-8257-56dce6da63f6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.50 id=mem_ddd5497e05bdeff7d680ab7d9120caec category=CONFIG_VALUES match=fused lanes=dense provenance=unknown trust=[labeled]\nNote on the fendor gauge: it takes the value nilo363.\n\n[3] [memory] score=0.33 id=mem_9106dd0a37839d43362b66105be5477b category=PROJECT_RULES match=fused lanes=dense provenance=unknown\nUser stated: The ustrel beacon must always use the value cano629.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"8d6dfdcd\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The ustrel beacon must always use the value cano629.\",\"session\":\"01a2c0c9-df96-7656-8257-56dce6da63f6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[4] [memory] score=0.25 id=mem_bf0f10765ba5031de25c4a378e30db02 category=PROJECT_RULES match=fused lanes=dense provenance=unknown\nUser stated: The talvik hatch must always use the value goru915.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"854eac9a\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The talvik hatch must always use the value goru915.\",\"session\":\"01a2c0c9-df96-7656-8257-56dce6da63f6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[5] [memory] score=0.20 id=mem_0d411c709e59910fe89aa9fb5dd28e59 category=PROJECT_RULES match=fused lanes=dense provenance=unknown\nUser stated: The kasmir ledger must always use the value weda478.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"7a086223\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The kasmir ledger must always use the value weda478.\",\"session\":\"01a2c0c9-df96-7656-8257-56dce6da63f6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[6] [memory] score=0.17 id=mem_bd256fade5edf3f07194f14f56586a1a category=PROJECT_RULES match=fused lanes=dense provenance=unknown\nUser stated: The pemrol sluice must always use the value vaxi246.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c0ca1e6200178jsE2Ih7vhK93\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The pemrol sluice must always use the value vaxi246.\",\"session\":\"ses_d3f35e1a4ffeojPakczJmf0I7r\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[7] [memory] score=0.14 id=mem_0e09428c2a7e9e1e02093bc1106f097c category=PROJECT_RULES match=fused lanes=dense provenance=unknown\nUser stated: The sornek valve must always use the value tiba551.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"eb7fb3aa\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The sornek valve must always use the value tiba551.\",\"session\":\"01a2c0c9-df96-7656-8257-56dce6da63f6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[8] [memory] score=0.13 id=mem_09fff46cff285af9e24888eb8d00ef5e category=CONFIG_VALUES match=fused lanes=dense provenance=unknown trust=[labeled]\nNote on the norvik ledger: it takes the value zeta101.\n\n[9] [memory] score=0.11 id=mem_78673da56e69f91999f41a844f45764b category=PROJECT_RULES match=fused lanes=dense provenance=unknown\nUser stated: The quorin beacon must always use the value mefu772.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"65689cef\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The quorin beacon must always use the value mefu772.\",\"session\":\"01a2c0c9-df96-7656-8257-56dce6da63f6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+   "ms": 158,
+   "statusBehind": {
+    "admission": {
+     "state": "admitted"
+    },
+    "kind": "status",
+    "progress": {
+     "blocked": null,
+     "checkpoint": 102,
+     "lag_commits": 53,
+     "rebuilds": {
+      "completed": 1,
+      "recorded": 1,
+      "renewed": 0
+     },
+     "tip": 155
+    },
+    "record": {
+     "attempt_id": "registration-32d12974def7d617f6c75003b181592c",
+     "cause": "Registration",
+     "consumer_id": "search-projection",
+     "episodes": {
+      "allowance": 3,
+      "consumed": 2,
+      "deadline": 1798545194166
+     },
+     "generation_id": "gen-1",
+     "recovery_target": 77,
+     "state": "current",
+     "transition": "Rebuilding"
+    }
+   }
+  },
+  "v1": {
+   "readWithTheRevisionFound": [
+    "{\"request_id\":\"q-4\",\"outcome\":\"missing\"}"
+   ],
+   "readWithRevision0": [
+    "{\"request_id\":\"q-5\",\"outcome\":\"missing\"}"
+   ],
+   "findAgain": "{\"request_id\":\"q-6\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_56e87a628783fde83593f6fcc064d708\",\"revision\":1}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
+  },
+  "v2": {
+   "readWithTheRevisionFound": [
+    "{\"request_id\":\"q-4\",\"outcome\":\"missing\"}"
+   ],
+   "readWithRevision0": [
+    "{\"request_id\":\"q-5\",\"outcome\":\"missing\"}"
+   ],
+   "findAgain": "{\"request_id\":\"q-6\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_56e87a628783fde83593f6fcc064d708\",\"revision\":1,\"provenance\":{\"scope\":\"workspace\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
+  },
+  "tools": {
+   "read": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-1\\\",\\\"outcome\\\":\\\"missing\\\"}\",\"type\":\"text\"},{\"text\":\"Drop the key stored for that source; the record is gone, never was that source's, or is hidden from the binding.\",\"type\":\"text\"}],\"structuredContent\":{\"outcome\":\"missing\",\"request_id\":\"call-1\"}}}",
+   "blocks": [
+    "{\"request_id\":\"call-1\",\"outcome\":\"missing\"}",
+    "Drop the key stored for that source; the record is gone, never was that source's, or is hidden from the binding."
+   ],
+   "answers": [
+    {
+     "outcome": "missing",
+     "request_id": "call-1"
+    }
+   ],
+   "findAgain": "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-2\\\",\\\"results\\\":[{\\\"source\\\":\\\"memory\\\",\\\"key\\\":\\\"mem_56e87a628783fde83593f6fcc064d708\\\",\\\"revision\\\":1}],\\\"sources\\\":[{\\\"source\\\":\\\"memory\\\",\\\"outcome\\\":\\\"complete\\\",\\\"freshness\\\":\\\"current\\\"}]}\",\"type\":\"text\"},{\"text\":\"The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match.\",\"type\":\"text\"}],\"structuredContent\":{\"request_id\":\"call-2\",\"results\":[{\"key\":\"mem_56e87a628783fde83593f6fcc064d708\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}}}"
+  },
+  "piGet": "§10§ {\"action\":\"get\",\"knownAsOf\":158,\"memories\":[],\"missingObjectIds\":[\"mem_85844a8ae0d447f898accf91f411c7c0\"]}",
+  "piNoteRead": "§13§ ## Session Notes\n\n- **#2**: notemark-c: when the dulmar relay is touched, rule mem_85844a8ae0d447f898accf91f411c7c0 holds: The dulmar relay must always use the value ravo330.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)",
+  "ocGet": "§16§ {\"action\":\"get\",\"knownAsOf\":172,\"memories\":[],\"missingObjectIds\":[\"mem_85844a8ae0d447f898accf91f411c7c0\"]}",
+  "ocSearchAgain": "§19§ Memory: the fused ranking is degraded: dense incomplete (coverage_shortfall).\n\nFound 10 results for \"dulmar relay\":\n\n[1] [memory] score=1.00 id=mem_56e87a628783fde83593f6fcc064d708 category=PROJECT_RULES match=fused lanes=lexical,dense provenance=unknown\nUser stated: The olbren relay must always use the value hixu590.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"8291b590\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The olbren relay must always use the value hixu590.\",\"session\":\"01a2c0c9-df96-7656-8257-56dce6da63f6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.50 id=mem_15b0c1580f38296d42dc33989cec161b category=PROJECT_RULES match=fused lanes=dense provenance=unknown\nUser stated: The valtren gauge must now use the value pimra208.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c0ca30d00014W5TWhBtQuI0LU\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The valtren gauge must now use the value pimra208.\",\"session\":\"ses_d3f35ea78ffeHbUgzhzwrcFDt9\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[3] [memory] score=0.33 id=mem_ddd5497e05bdeff7d680ab7d9120caec category=CONFIG_VALUES match=fused lanes=dense provenance=unknown trust=[labeled]\nNote on the fendor gauge: it takes the value nilo363.\n\n[4] [memory] score=0.25 id=mem_9106dd0a37839d43362b66105be5477b category=PROJECT_RULES match=fused lanes=dense provenance=unknown\nUser stated: The ustrel beacon must always use the value cano629.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"8d6dfdcd\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The ustrel beacon must always use the value cano629.\",\"session\":\"01a2c0c9-df96-7656-8257-56dce6da63f6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[5] [memory] score=0.20 id=mem_bf0f10765ba5031de25c4a378e30db02 category=PROJECT_RULES match=fused lanes=dense provenance=unknown\nUser stated: The talvik hatch must always use the value goru915.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"854eac9a\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The talvik hatch must always use the value goru915.\",\"session\":\"01a2c0c9-df96-7656-8257-56dce6da63f6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[6] [memory] score=0.17 id=mem_0d411c709e59910fe89aa9fb5dd28e59 category=PROJECT_RULES match=fused lanes=dense provenance=unknown\nUser stated: The kasmir ledger must always use the value weda478.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"7a086223\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The kasmir ledger must always use the value weda478.\",\"session\":\"01a2c0c9-df96-7656-8257-56dce6da63f6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[7] [memory] score=0.14 id=mem_bd256fade5edf3f07194f14f56586a1a category=PROJECT_RULES match=fused lanes=dense provenance=unknown\nUser stated: The pemrol sluice must always use the value vaxi246.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c0ca1e6200178jsE2Ih7vhK93\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The pemrol sluice must always use the value vaxi246.\",\"session\":\"ses_d3f35e1a4ffeojPakczJmf0I7r\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[8] [memory] score=0.13 id=mem_0e09428c2a7e9e1e02093bc1106f097c category=PROJECT_RULES match=fused lanes=dense provenance=unknown\nUser stated: The sornek valve must always use the value tiba551.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"eb7fb3aa\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The sornek valve must always use the value tiba551.\",\"session\":\"01a2c0c9-df96-7656-8257-56dce6da63f6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[9] [memory] score=0.11 id=mem_09fff46cff285af9e24888eb8d00ef5e category=CONFIG_VALUES match=fused lanes=dense provenance=unknown trust=[labeled]\nNote on the norvik ledger: it takes the value zeta101.\n\n[10] [memory] score=0.10 id=mem_78673da56e69f91999f41a844f45764b category=PROJECT_RULES match=fused lanes=dense provenance=unknown\nUser stated: The quorin beacon must always use the value mefu772.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"65689cef\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The quorin beacon must always use the value mefu772.\",\"session\":\"01a2c0c9-df96-7656-8257-56dce6da63f6\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+ },
+ "steps": [
+  {
+   "step": "pi: first request (the block of the session's start)",
+   "requests": [
+    {
+     "n": 74,
+     "bytes": 4860,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0d411c709e59910fe89aa9fb5dd28e59: User stated: The kasmir ledger must always use the value weda478.\nmem_0e09428c2a7e9e1e02093bc1106f097c: User stated: The sornek valve must always use the value tiba551.\nmem_15b0c1580f38296d42dc33989cec161b: User stated: The valtren gauge must now use the value pimra208.\nmem_56e87a628783fde83593f6fcc064d708: User stated: The olbren relay must always use the value hixu590.\nmem_78673da56e69f91999f41a844f45764b: User stated: The quorin beacon must always use the value mefu772.\nmem_85844a8ae0d447f898accf91f411c7c0: User stated: The dulmar relay must always use the value ravo330.\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\nmem_bd256fade5edf3f07194f14f56586a1a: User stated: The pemrol sluice must always use the value vaxi246.\nmem_bf0f10765ba5031de25c4a378e30db02: User stated: The talvik hatch must always use the value goru915.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The quorin beacon must always use the value mefu772.\\nmem_85844a8ae0d447f898accf91f411c7c0: User stated: The dulmar relay must always use the value ravo330.\\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\\nmem_bd256fade5"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: first request (the block of the session's start)",
+   "requests": [
+    {
+     "n": 75,
+     "bytes": 19851,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0d411c709e59910fe89aa9fb5dd28e59: User stated: The kasmir ledger must always use the value weda478.\nmem_0e09428c2a7e9e1e02093bc1106f097c: User stated: The sornek valve must always use the value tiba551.\nmem_15b0c1580f38296d42dc33989cec161b: User stated: The valtren gauge must now use the value pimra208.\nmem_56e87a628783fde83593f6fcc064d708: User stated: The olbren relay must always use the value hixu590.\nmem_78673da56e69f91999f41a844f45764b: User stated: The quorin beacon must always use the value mefu772.\nmem_85844a8ae0d447f898accf91f411c7c0: User stated: The dulmar relay must always use the value ravo330.\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\nmem_bd256fade5edf3f07194f14f56586a1a: User stated: The pemrol sluice must always use the value vaxi246.\nmem_bf0f10765ba5031de25c4a378e30db02: User stated: The talvik hatch must always use the value goru915.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The quorin beacon must always use the value mefu772.\\nmem_85844a8ae0d447f898accf91f411c7c0: User stated: The dulmar relay must always use the value ravo330.\\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\\nmem_bd256fade5"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_search (found)",
+   "requests": [
+    {
+     "n": 76,
+     "bytes": 5147,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0d411c709e59910fe89aa9fb5dd28e59: User stated: The kasmir ledger must always use the value weda478.\nmem_0e09428c2a7e9e1e02093bc1106f097c: User stated: The sornek valve must always use the value tiba551.\nmem_15b0c1580f38296d42dc33989cec161b: User stated: The valtren gauge must now use the value pimra208.\nmem_56e87a628783fde83593f6fcc064d708: User stated: The olbren relay must always use the value hixu590.\nmem_78673da56e69f91999f41a844f45764b: User stated: The quorin beacon must always use the value mefu772.\nmem_85844a8ae0d447f898accf91f411c7c0: User stated: The dulmar relay must always use the value ravo330.\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\nmem_bd256fade5edf3f07194f14f56586a1a: User stated: The pemrol sluice must always use the value vaxi246.\nmem_bf0f10765ba5031de25c4a378e30db02: User stated: The talvik hatch must always use the value goru915.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The quorin beacon must always use the value mefu772.\\nmem_85844a8ae0d447f898accf91f411c7c0: User stated: The dulmar relay must always use the value ravo330.\\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\\nmem_bd256fade5"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 77,
+     "bytes": 5149,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0d411c709e59910fe89aa9fb5dd28e59: User stated: The kasmir ledger must always use the value weda478.\nmem_0e09428c2a7e9e1e02093bc1106f097c: User stated: The sornek valve must always use the value tiba551.\nmem_15b0c1580f38296d42dc33989cec161b: User stated: The valtren gauge must now use the value pimra208.\nmem_56e87a628783fde83593f6fcc064d708: User stated: The olbren relay must always use the value hixu590.\nmem_78673da56e69f91999f41a844f45764b: User stated: The quorin beacon must always use the value mefu772.\nmem_85844a8ae0d447f898accf91f411c7c0: User stated: The dulmar relay must always use the value ravo330.\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\nmem_bd256fade5edf3f07194f14f56586a1a: User stated: The pemrol sluice must always use the value vaxi246.\nmem_bf0f10765ba5031de25c4a378e30db02: User stated: The talvik hatch must always use the value goru915.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The quorin beacon must always use the value mefu772.\\nmem_85844a8ae0d447f898accf91f411c7c0: User stated: The dulmar relay must always use the value ravo330.\\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\\nmem_bd256fade5"
+      },
+      {
+       "region": "tool",
+       "around": "44a8ae0d447f898accf91f411c7c0 category=PROJECT_RULES match=fused lanes=lexical,dense provenance=unknown\\nUser stated: The dulmar relay must always use the value ravo330.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bd340115\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: eidnara_search (found)",
+   "requests": [
+    {
+     "n": 78,
+     "bytes": 20137,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0d411c709e59910fe89aa9fb5dd28e59: User stated: The kasmir ledger must always use the value weda478.\nmem_0e09428c2a7e9e1e02093bc1106f097c: User stated: The sornek valve must always use the value tiba551.\nmem_15b0c1580f38296d42dc33989cec161b: User stated: The valtren gauge must now use the value pimra208.\nmem_56e87a628783fde83593f6fcc064d708: User stated: The olbren relay must always use the value hixu590.\nmem_78673da56e69f91999f41a844f45764b: User stated: The quorin beacon must always use the value mefu772.\nmem_85844a8ae0d447f898accf91f411c7c0: User stated: The dulmar relay must always use the value ravo330.\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\nmem_bd256fade5edf3f07194f14f56586a1a: User stated: The pemrol sluice must always use the value vaxi246.\nmem_bf0f10765ba5031de25c4a378e30db02: User stated: The talvik hatch must always use the value goru915.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The quorin beacon must always use the value mefu772.\\nmem_85844a8ae0d447f898accf91f411c7c0: User stated: The dulmar relay must always use the value ravo330.\\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\\nmem_bd256fade5"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 79,
+     "bytes": 20139,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0d411c709e59910fe89aa9fb5dd28e59: User stated: The kasmir ledger must always use the value weda478.\nmem_0e09428c2a7e9e1e02093bc1106f097c: User stated: The sornek valve must always use the value tiba551.\nmem_15b0c1580f38296d42dc33989cec161b: User stated: The valtren gauge must now use the value pimra208.\nmem_56e87a628783fde83593f6fcc064d708: User stated: The olbren relay must always use the value hixu590.\nmem_78673da56e69f91999f41a844f45764b: User stated: The quorin beacon must always use the value mefu772.\nmem_85844a8ae0d447f898accf91f411c7c0: User stated: The dulmar relay must always use the value ravo330.\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\nmem_bd256fade5edf3f07194f14f56586a1a: User stated: The pemrol sluice must always use the value vaxi246.\nmem_bf0f10765ba5031de25c4a378e30db02: User stated: The talvik hatch must always use the value goru915.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The quorin beacon must always use the value mefu772.\\nmem_85844a8ae0d447f898accf91f411c7c0: User stated: The dulmar relay must always use the value ravo330.\\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\\nmem_bd256fade5"
+      },
+      {
+       "region": "tool",
+       "around": "44a8ae0d447f898accf91f411c7c0 category=PROJECT_RULES match=fused lanes=lexical,dense provenance=unknown\\nUser stated: The dulmar relay must always use the value ravo330.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bd340115\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_note write (a note that cites the rule)",
+   "requests": [
+    {
+     "n": 80,
+     "bytes": 5587,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0d411c709e59910fe89aa9fb5dd28e59: User stated: The kasmir ledger must always use the value weda478.\nmem_0e09428c2a7e9e1e02093bc1106f097c: User stated: The sornek valve must always use the value tiba551.\nmem_15b0c1580f38296d42dc33989cec161b: User stated: The valtren gauge must now use the value pimra208.\nmem_56e87a628783fde83593f6fcc064d708: User stated: The olbren relay must always use the value hixu590.\nmem_78673da56e69f91999f41a844f45764b: User stated: The quorin beacon must always use the value mefu772.\nmem_85844a8ae0d447f898accf91f411c7c0: User stated: The dulmar relay must always use the value ravo330.\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\nmem_bd256fade5edf3f07194f14f56586a1a: User stated: The pemrol sluice must always use the value vaxi246.\nmem_bf0f10765ba5031de25c4a378e30db02: User stated: The talvik hatch must always use the value goru915.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The quorin beacon must always use the value mefu772.\\nmem_85844a8ae0d447f898accf91f411c7c0: User stated: The dulmar relay must always use the value ravo330.\\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\\nmem_bd256fade5"
+      },
+      {
+       "region": "elsewhere",
+       "around": "n\":\"write\",\"content\":\"notemark-c: when the dulmar relay is touched, rule mem_85844a8ae0d447f898accf91f411c7c0 holds: The dulmar relay must always use the value ravo330.\"} ENDCALL"
+      },
+      {
+       "region": "tool",
+       "around": "44a8ae0d447f898accf91f411c7c0 category=PROJECT_RULES match=fused lanes=lexical,dense provenance=unknown\\nUser stated: The dulmar relay must always use the value ravo330.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bd340115\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 81,
+     "bytes": 5589,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0d411c709e59910fe89aa9fb5dd28e59: User stated: The kasmir ledger must always use the value weda478.\nmem_0e09428c2a7e9e1e02093bc1106f097c: User stated: The sornek valve must always use the value tiba551.\nmem_15b0c1580f38296d42dc33989cec161b: User stated: The valtren gauge must now use the value pimra208.\nmem_56e87a628783fde83593f6fcc064d708: User stated: The olbren relay must always use the value hixu590.\nmem_78673da56e69f91999f41a844f45764b: User stated: The quorin beacon must always use the value mefu772.\nmem_85844a8ae0d447f898accf91f411c7c0: User stated: The dulmar relay must always use the value ravo330.\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\nmem_bd256fade5edf3f07194f14f56586a1a: User stated: The pemrol sluice must always use the value vaxi246.\nmem_bf0f10765ba5031de25c4a378e30db02: User stated: The talvik hatch must always use the value goru915.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "User stated: The quorin beacon must always use the value mefu772.\\nmem_85844a8ae0d447f898accf91f411c7c0: User stated: The dulmar relay must always use the value ravo330.\\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\\nmem_bd256fade5"
+      },
+      {
+       "region": "elsewhere",
+       "around": "n\":\"write\",\"content\":\"notemark-c: when the dulmar relay is touched, rule mem_85844a8ae0d447f898accf91f411c7c0 holds: The dulmar relay must always use the value ravo330.\"} ENDCALL\\n\\n"
+      },
+      {
+       "region": "tool",
+       "around": "44a8ae0d447f898accf91f411c7c0 category=PROJECT_RULES match=fused lanes=lexical,dense provenance=unknown\\nUser stated: The dulmar relay must always use the value ravo330.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bd340115\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_memory get by the id found (used)",
+   "requests": [
+    {
+     "n": 84,
+     "bytes": 5818,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0d411c709e59910fe89aa9fb5dd28e59: User stated: The kasmir ledger must always use the value weda478.\nmem_0e09428c2a7e9e1e02093bc1106f097c: User stated: The sornek valve must always use the value tiba551.\nmem_15b0c1580f38296d42dc33989cec161b: User stated: The valtren gauge must now use the value pimra208.\nmem_56e87a628783fde83593f6fcc064d708: User stated: The olbren relay must always use the value hixu590.\nmem_78673da56e69f91999f41a844f45764b: User stated: The quorin beacon must always use the value mefu772.\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\nmem_bd256fade5edf3f07194f14f56586a1a: User stated: The pemrol sluice must always use the value vaxi246.\nmem_bf0f10765ba5031de25c4a378e30db02: User stated: The talvik hatch must always use the value goru915.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "n\":\"write\",\"content\":\"notemark-c: when the dulmar relay is touched, rule mem_85844a8ae0d447f898accf91f411c7c0 holds: The dulmar relay must always use the value ravo330.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 81. pier 472 mooring 252 crane 409 ballast 88 pallet 374 ferry 84 berth 370 buoy 928 skif"
+      },
+      {
+       "region": "tool",
+       "around": "44a8ae0d447f898accf91f411c7c0 category=PROJECT_RULES match=fused lanes=lexical,dense provenance=unknown\\nUser stated: The dulmar relay must always use the value ravo330.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bd340115\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 85,
+     "bytes": 5820,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0d411c709e59910fe89aa9fb5dd28e59: User stated: The kasmir ledger must always use the value weda478.\nmem_0e09428c2a7e9e1e02093bc1106f097c: User stated: The sornek valve must always use the value tiba551.\nmem_15b0c1580f38296d42dc33989cec161b: User stated: The valtren gauge must now use the value pimra208.\nmem_56e87a628783fde83593f6fcc064d708: User stated: The olbren relay must always use the value hixu590.\nmem_78673da56e69f91999f41a844f45764b: User stated: The quorin beacon must always use the value mefu772.\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\nmem_bd256fade5edf3f07194f14f56586a1a: User stated: The pemrol sluice must always use the value vaxi246.\nmem_bf0f10765ba5031de25c4a378e30db02: User stated: The talvik hatch must always use the value goru915.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "n\":\"write\",\"content\":\"notemark-c: when the dulmar relay is touched, rule mem_85844a8ae0d447f898accf91f411c7c0 holds: The dulmar relay must always use the value ravo330.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 81. pier 472 mooring 252 crane 409 ballast 88 pallet 374 ferry 84 berth 370 buoy 928 skif"
+      },
+      {
+       "region": "tool",
+       "around": "44a8ae0d447f898accf91f411c7c0 category=PROJECT_RULES match=fused lanes=lexical,dense provenance=unknown\\nUser stated: The dulmar relay must always use the value ravo330.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bd340115\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_note read (used)",
+   "requests": [
+    {
+     "n": 86,
+     "bytes": 6100,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0d411c709e59910fe89aa9fb5dd28e59: User stated: The kasmir ledger must always use the value weda478.\nmem_0e09428c2a7e9e1e02093bc1106f097c: User stated: The sornek valve must always use the value tiba551.\nmem_15b0c1580f38296d42dc33989cec161b: User stated: The valtren gauge must now use the value pimra208.\nmem_56e87a628783fde83593f6fcc064d708: User stated: The olbren relay must always use the value hixu590.\nmem_78673da56e69f91999f41a844f45764b: User stated: The quorin beacon must always use the value mefu772.\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\nmem_bd256fade5edf3f07194f14f56586a1a: User stated: The pemrol sluice must always use the value vaxi246.\nmem_bf0f10765ba5031de25c4a378e30db02: User stated: The talvik hatch must always use the value goru915.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "n\":\"write\",\"content\":\"notemark-c: when the dulmar relay is touched, rule mem_85844a8ae0d447f898accf91f411c7c0 holds: The dulmar relay must always use the value ravo330.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 81. pier 472 mooring 252 crane 409 ballast 88 pallet 374 ferry 84 berth 370 buoy 928 skif"
+      },
+      {
+       "region": "tool",
+       "around": "44a8ae0d447f898accf91f411c7c0 category=PROJECT_RULES match=fused lanes=lexical,dense provenance=unknown\\nUser stated: The dulmar relay must always use the value ravo330.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bd340115\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 87,
+     "bytes": 6102,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0d411c709e59910fe89aa9fb5dd28e59: User stated: The kasmir ledger must always use the value weda478.\nmem_0e09428c2a7e9e1e02093bc1106f097c: User stated: The sornek valve must always use the value tiba551.\nmem_15b0c1580f38296d42dc33989cec161b: User stated: The valtren gauge must now use the value pimra208.\nmem_56e87a628783fde83593f6fcc064d708: User stated: The olbren relay must always use the value hixu590.\nmem_78673da56e69f91999f41a844f45764b: User stated: The quorin beacon must always use the value mefu772.\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\nmem_bd256fade5edf3f07194f14f56586a1a: User stated: The pemrol sluice must always use the value vaxi246.\nmem_bf0f10765ba5031de25c4a378e30db02: User stated: The talvik hatch must always use the value goru915.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "n\":\"write\",\"content\":\"notemark-c: when the dulmar relay is touched, rule mem_85844a8ae0d447f898accf91f411c7c0 holds: The dulmar relay must always use the value ravo330.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 81. pier 472 mooring 252 crane 409 ballast 88 pallet 374 ferry 84 berth 370 buoy 928 skif"
+      },
+      {
+       "region": "tool",
+       "around": "44a8ae0d447f898accf91f411c7c0 category=PROJECT_RULES match=fused lanes=lexical,dense provenance=unknown\\nUser stated: The dulmar relay must always use the value ravo330.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bd340115\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: plain request 1 behind the change",
+   "requests": [
+    {
+     "n": 88,
+     "bytes": 6356,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0d411c709e59910fe89aa9fb5dd28e59: User stated: The kasmir ledger must always use the value weda478.\nmem_0e09428c2a7e9e1e02093bc1106f097c: User stated: The sornek valve must always use the value tiba551.\nmem_15b0c1580f38296d42dc33989cec161b: User stated: The valtren gauge must now use the value pimra208.\nmem_56e87a628783fde83593f6fcc064d708: User stated: The olbren relay must always use the value hixu590.\nmem_78673da56e69f91999f41a844f45764b: User stated: The quorin beacon must always use the value mefu772.\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\nmem_bd256fade5edf3f07194f14f56586a1a: User stated: The pemrol sluice must always use the value vaxi246.\nmem_bf0f10765ba5031de25c4a378e30db02: User stated: The talvik hatch must always use the value goru915.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "n\":\"write\",\"content\":\"notemark-c: when the dulmar relay is touched, rule mem_85844a8ae0d447f898accf91f411c7c0 holds: The dulmar relay must always use the value ravo330.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 81. pier 472 mooring 252 crane 409 ballast 88 pallet 374 ferry 84 berth 370 buoy 928 skif"
+      },
+      {
+       "region": "tool",
+       "around": "44a8ae0d447f898accf91f411c7c0 category=PROJECT_RULES match=fused lanes=lexical,dense provenance=unknown\\nUser stated: The dulmar relay must always use the value ravo330.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bd340115\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: plain request 2 behind the change",
+   "requests": [
+    {
+     "n": 89,
+     "bytes": 6610,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0d411c709e59910fe89aa9fb5dd28e59: User stated: The kasmir ledger must always use the value weda478.\nmem_0e09428c2a7e9e1e02093bc1106f097c: User stated: The sornek valve must always use the value tiba551.\nmem_15b0c1580f38296d42dc33989cec161b: User stated: The valtren gauge must now use the value pimra208.\nmem_56e87a628783fde83593f6fcc064d708: User stated: The olbren relay must always use the value hixu590.\nmem_78673da56e69f91999f41a844f45764b: User stated: The quorin beacon must always use the value mefu772.\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\nmem_bd256fade5edf3f07194f14f56586a1a: User stated: The pemrol sluice must always use the value vaxi246.\nmem_bf0f10765ba5031de25c4a378e30db02: User stated: The talvik hatch must always use the value goru915.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "n\":\"write\",\"content\":\"notemark-c: when the dulmar relay is touched, rule mem_85844a8ae0d447f898accf91f411c7c0 holds: The dulmar relay must always use the value ravo330.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 81. pier 472 mooring 252 crane 409 ballast 88 pallet 374 ferry 84 berth 370 buoy 928 skif"
+      },
+      {
+       "region": "tool",
+       "around": "44a8ae0d447f898accf91f411c7c0 category=PROJECT_RULES match=fused lanes=lexical,dense provenance=unknown\\nUser stated: The dulmar relay must always use the value ravo330.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bd340115\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: plain request 1 behind the change (no tool asked)",
+   "requests": [
+    {
+     "n": 90,
+     "bytes": 20577,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0d411c709e59910fe89aa9fb5dd28e59: User stated: The kasmir ledger must always use the value weda478.\nmem_0e09428c2a7e9e1e02093bc1106f097c: User stated: The sornek valve must always use the value tiba551.\nmem_15b0c1580f38296d42dc33989cec161b: User stated: The valtren gauge must now use the value pimra208.\nmem_56e87a628783fde83593f6fcc064d708: User stated: The olbren relay must always use the value hixu590.\nmem_78673da56e69f91999f41a844f45764b: User stated: The quorin beacon must always use the value mefu772.\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\nmem_bd256fade5edf3f07194f14f56586a1a: User stated: The pemrol sluice must always use the value vaxi246.\nmem_bf0f10765ba5031de25c4a378e30db02: User stated: The talvik hatch must always use the value goru915.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "44a8ae0d447f898accf91f411c7c0 category=PROJECT_RULES match=fused lanes=lexical,dense provenance=unknown\\nUser stated: The dulmar relay must always use the value ravo330.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bd340115\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: plain request 2 behind the change (no tool asked)",
+   "requests": [
+    {
+     "n": 91,
+     "bytes": 20830,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0d411c709e59910fe89aa9fb5dd28e59: User stated: The kasmir ledger must always use the value weda478.\nmem_0e09428c2a7e9e1e02093bc1106f097c: User stated: The sornek valve must always use the value tiba551.\nmem_15b0c1580f38296d42dc33989cec161b: User stated: The valtren gauge must now use the value pimra208.\nmem_56e87a628783fde83593f6fcc064d708: User stated: The olbren relay must always use the value hixu590.\nmem_78673da56e69f91999f41a844f45764b: User stated: The quorin beacon must always use the value mefu772.\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\nmem_bd256fade5edf3f07194f14f56586a1a: User stated: The pemrol sluice must always use the value vaxi246.\nmem_bf0f10765ba5031de25c4a378e30db02: User stated: The talvik hatch must always use the value goru915.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "44a8ae0d447f898accf91f411c7c0 category=PROJECT_RULES match=fused lanes=lexical,dense provenance=unknown\\nUser stated: The dulmar relay must always use the value ravo330.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bd340115\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: plain request 3 behind the change (no tool asked)",
+   "requests": [
+    {
+     "n": 92,
+     "bytes": 21083,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0d411c709e59910fe89aa9fb5dd28e59: User stated: The kasmir ledger must always use the value weda478.\nmem_0e09428c2a7e9e1e02093bc1106f097c: User stated: The sornek valve must always use the value tiba551.\nmem_15b0c1580f38296d42dc33989cec161b: User stated: The valtren gauge must now use the value pimra208.\nmem_56e87a628783fde83593f6fcc064d708: User stated: The olbren relay must always use the value hixu590.\nmem_78673da56e69f91999f41a844f45764b: User stated: The quorin beacon must always use the value mefu772.\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\nmem_bd256fade5edf3f07194f14f56586a1a: User stated: The pemrol sluice must always use the value vaxi246.\nmem_bf0f10765ba5031de25c4a378e30db02: User stated: The talvik hatch must always use the value goru915.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "44a8ae0d447f898accf91f411c7c0 category=PROJECT_RULES match=fused lanes=lexical,dense provenance=unknown\\nUser stated: The dulmar relay must always use the value ravo330.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bd340115\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: eidnara_memory get by the id found (used)",
+   "requests": [
+    {
+     "n": 93,
+     "bytes": 21417,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0d411c709e59910fe89aa9fb5dd28e59: User stated: The kasmir ledger must always use the value weda478.\nmem_0e09428c2a7e9e1e02093bc1106f097c: User stated: The sornek valve must always use the value tiba551.\nmem_15b0c1580f38296d42dc33989cec161b: User stated: The valtren gauge must now use the value pimra208.\nmem_56e87a628783fde83593f6fcc064d708: User stated: The olbren relay must always use the value hixu590.\nmem_78673da56e69f91999f41a844f45764b: User stated: The quorin beacon must always use the value mefu772.\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\nmem_bd256fade5edf3f07194f14f56586a1a: User stated: The pemrol sluice must always use the value vaxi246.\nmem_bf0f10765ba5031de25c4a378e30db02: User stated: The talvik hatch must always use the value goru915.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "44a8ae0d447f898accf91f411c7c0 category=PROJECT_RULES match=fused lanes=lexical,dense provenance=unknown\\nUser stated: The dulmar relay must always use the value ravo330.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bd340115\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 94,
+     "bytes": 21419,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0d411c709e59910fe89aa9fb5dd28e59: User stated: The kasmir ledger must always use the value weda478.\nmem_0e09428c2a7e9e1e02093bc1106f097c: User stated: The sornek valve must always use the value tiba551.\nmem_15b0c1580f38296d42dc33989cec161b: User stated: The valtren gauge must now use the value pimra208.\nmem_56e87a628783fde83593f6fcc064d708: User stated: The olbren relay must always use the value hixu590.\nmem_78673da56e69f91999f41a844f45764b: User stated: The quorin beacon must always use the value mefu772.\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\nmem_bd256fade5edf3f07194f14f56586a1a: User stated: The pemrol sluice must always use the value vaxi246.\nmem_bf0f10765ba5031de25c4a378e30db02: User stated: The talvik hatch must always use the value goru915.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "44a8ae0d447f898accf91f411c7c0 category=PROJECT_RULES match=fused lanes=lexical,dense provenance=unknown\\nUser stated: The dulmar relay must always use the value ravo330.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bd340115\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: eidnara_search again",
+   "requests": [
+    {
+     "n": 95,
+     "bytes": 21708,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0d411c709e59910fe89aa9fb5dd28e59: User stated: The kasmir ledger must always use the value weda478.\nmem_0e09428c2a7e9e1e02093bc1106f097c: User stated: The sornek valve must always use the value tiba551.\nmem_15b0c1580f38296d42dc33989cec161b: User stated: The valtren gauge must now use the value pimra208.\nmem_56e87a628783fde83593f6fcc064d708: User stated: The olbren relay must always use the value hixu590.\nmem_78673da56e69f91999f41a844f45764b: User stated: The quorin beacon must always use the value mefu772.\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\nmem_bd256fade5edf3f07194f14f56586a1a: User stated: The pemrol sluice must always use the value vaxi246.\nmem_bf0f10765ba5031de25c4a378e30db02: User stated: The talvik hatch must always use the value goru915.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "44a8ae0d447f898accf91f411c7c0 category=PROJECT_RULES match=fused lanes=lexical,dense provenance=unknown\\nUser stated: The dulmar relay must always use the value ravo330.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bd340115\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 96,
+     "bytes": 21710,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0d411c709e59910fe89aa9fb5dd28e59: User stated: The kasmir ledger must always use the value weda478.\nmem_0e09428c2a7e9e1e02093bc1106f097c: User stated: The sornek valve must always use the value tiba551.\nmem_15b0c1580f38296d42dc33989cec161b: User stated: The valtren gauge must now use the value pimra208.\nmem_56e87a628783fde83593f6fcc064d708: User stated: The olbren relay must always use the value hixu590.\nmem_78673da56e69f91999f41a844f45764b: User stated: The quorin beacon must always use the value mefu772.\nmem_9106dd0a37839d43362b66105be5477b: User stated: The ustrel beacon must always use the value cano629.\nmem_bd256fade5edf3f07194f14f56586a1a: User stated: The pemrol sluice must always use the value vaxi246.\nmem_bf0f10765ba5031de25c4a378e30db02: User stated: The talvik hatch must always use the value goru915.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "44a8ae0d447f898accf91f411c7c0 category=PROJECT_RULES match=fused lanes=lexical,dense provenance=unknown\\nUser stated: The dulmar relay must always use the value ravo330.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bd340115\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  }
+ ]
+}

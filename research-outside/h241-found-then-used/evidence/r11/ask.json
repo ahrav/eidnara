@@ -1,0 +1,154 @@
+{
+ "session": "01a2c0c5-1bdb-75d1-afb3-7d63d04c1528",
+ "captureJobs": 36,
+ "captureCommits": [
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19,
+  20,
+  21,
+  22,
+  23,
+  24,
+  25,
+  26,
+  27,
+  28,
+  29,
+  30,
+  31,
+  32,
+  33,
+  34,
+  35,
+  36,
+  37,
+  38,
+  39
+ ],
+ "ownRowsFound": 5,
+ "stillServedUnlabeled": [
+  "The kasmir ledger must always use the value weda478."
+ ],
+ "lines": [
+  {
+   "id": "mem_efab023ae2c9a33e44e629a647b50076",
+   "word": "replaced by mem_44f6c417e83d5bf7e709b5298d9f4025",
+   "line": "mem_efab023ae2c9a33e44e629a647b50076: replaced by mem_44f6c417e83d5bf7e709b5298d9f4025: \"The valtren gauge must always use the value kesto417.\"",
+   "chain": {
+    "first_id": "mem_efab023ae2c9a33e44e629a647b50076",
+    "head_first_id": "mem_efab023ae2c9a33e44e629a647b50076",
+    "head_id": "mem_44f6c417e83d5bf7e709b5298d9f4025",
+    "head_live": true,
+    "head_revision": 2,
+    "state": "resolved"
+   }
+  },
+  {
+   "id": "mem_c84e003c22121e41e3ff313a70d408b3",
+   "word": "taken out by the user (hidden from every read)",
+   "line": "mem_c84e003c22121e41e3ff313a70d408b3: taken out by the user (hidden from every read): \"The dulmar relay must always use the value ravo330.\"",
+   "chain": {
+    "first_id": "mem_c84e003c22121e41e3ff313a70d408b3",
+    "head_first_id": "mem_c84e003c22121e41e3ff313a70d408b3",
+    "head_id": "mem_c84e003c22121e41e3ff313a70d408b3",
+    "head_live": true,
+    "head_revision": 1,
+    "state": "resolved"
+   }
+  },
+  {
+   "id": "mem_69be856916e7582205befbf14ac5ae52",
+   "word": "marked stale by the user",
+   "line": "mem_69be856916e7582205befbf14ac5ae52: marked stale by the user: \"The sornek valve must always use the value tiba551.\"",
+   "chain": {
+    "caution": "outdated",
+    "first_id": "mem_69be856916e7582205befbf14ac5ae52",
+    "head_first_id": "mem_69be856916e7582205befbf14ac5ae52",
+    "head_id": "mem_69be856916e7582205befbf14ac5ae52",
+    "head_live": true,
+    "head_revision": 1,
+    "state": "resolved"
+   }
+  },
+  {
+   "id": "mem_78c478caf09b4b814bd52d217e68f9ba",
+   "word": "disputed",
+   "line": "mem_78c478caf09b4b814bd52d217e68f9ba: disputed: \"The quorin beacon must always use the value mefu772.\"",
+   "chain": {
+    "caution": "disputed",
+    "first_id": "mem_78c478caf09b4b814bd52d217e68f9ba",
+    "head_first_id": "mem_78c478caf09b4b814bd52d217e68f9ba",
+    "head_id": "mem_78c478caf09b4b814bd52d217e68f9ba",
+    "head_live": true,
+    "head_revision": 1,
+    "state": "resolved"
+   }
+  }
+ ],
+ "ms": {
+  "sql": 1.7,
+  "readsAsOf": [
+   4.8,
+   2.7,
+   2.6,
+   2.7,
+   2.6,
+   3.9,
+   2.8,
+   2.6,
+   2.7,
+   2.8,
+   3.6,
+   2.7,
+   2.8,
+   2.7,
+   3,
+   2.9,
+   4.3,
+   2.7,
+   2.6,
+   2.7,
+   2.5,
+   3.9,
+   2.7,
+   2.9,
+   2.6,
+   2.5,
+   2.6,
+   4.1,
+   2.5,
+   2.6,
+   2.5,
+   3.2,
+   4.5,
+   3,
+   2.4,
+   2.5
+  ],
+  "readAtTip": 2.7,
+  "chain": 3.6,
+  "total": 116
+ },
+ "tipRows": 24,
+ "erased": {
+  "id": "mem_dbb5f411a6ac2a647438d3d646014714",
+  "commit": 8,
+  "rowsAsOf": 6,
+  "rowAsOf": null,
+  "asOfReadHoldsTheErasedText": false
+ }
+}
