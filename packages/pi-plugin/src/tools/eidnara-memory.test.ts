@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { validateToolArguments } from "@earendil-works/pi-ai";
+import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { renderToolStateText } from "@eidnara/opencode/shared/kernel-client";
 import { FakeKernel } from "@eidnara/opencode/shared/kernel-client-testing/fake-kernel";
 import {
@@ -70,6 +71,7 @@ function textOf(result: ExecuteResult): string {
 
 function parseResult<T>(result: ExecuteResult): T {
     expect(result.isError).toBeUndefined();
+    expect(result.content).toHaveLength(1);
     return JSON.parse(textOf(result)) as T;
 }
 
@@ -742,65 +744,78 @@ describe("Pi eidnara_memory on what serves a write", () => {
 });
 
 describe("Pi eidnara_memory on what an archive did", () => {
-    /** What the `get` of `objectIds`, the memory list and the search answer, with each snapshot number as 0. */
+    /** The whole answers of the `get` of `objectIds`, the memory list and the search. */
     async function readersOf(tool: ReturnType<typeof harness>, objectIds: string[]) {
         const { kernelClient } = tool;
-        const ctx = { cwd: CWD, sessionManager: { getSessionId: () => SESSION } } as never;
-        const got = await tool.execute({ action: "get", objectIds }, "call-get");
-        const list = await renderMemoryList({
-            client: kernelClient({ sessionId: SESSION, projectRoot: CWD }),
-            projectRoot: CWD,
-            request: { page: 1, words: [] },
-        });
+        const projectRoot = resolveProjectRootDirectory(CWD);
         const search = createEidnaraSearchTool({ kernelClient, resolveProjectPath: () => PROJECT });
         const query = { query: "indent" } as never;
-        const found = await search.execute("call-search", query, undefined, undefined, ctx);
+        const ctx = { cwd: CWD, sessionManager: { getSessionId: () => SESSION } } as never;
         return {
-            get: textOf(got).replace(/"knownAsOf":\d+/g, `"knownAsOf":0`),
-            list: String(list?.text),
-            search: textOf(found as ExecuteResult),
+            get: await tool.execute({ action: "get", objectIds }, "call-get"),
+            list: await renderMemoryList({
+                client: kernelClient({ sessionId: SESSION, projectRoot }),
+                projectRoot,
+                request: { page: 1, words: [] },
+            }),
+            search: await search.execute("call-search", query, undefined, undefined, ctx),
         };
     }
 
-    it("an_applied_archive_says_what_it_did", async () => {
-        const tool = harness();
+    it.each([
+        ["beside one that stays", ["Indent YAML with spaces."]],
+        ["as the last one", []],
+    ])("an_applied_archive_says_what_it_did: %s", async (_case, staying) => {
+        // `other` is the same project, had it never held the archived memory.
+        const [tool, other] = [harness(), harness()];
         const create = async (into: typeof tool, content: string, callId: string) =>
             parseResult<CommitJson & { objectId: string }>(
                 await into.execute(createArgs(content), callId),
             ).objectId;
         const archived = await create(tool, "Indent Go with tabs.", "call-1");
-        const kept = await create(tool, "Indent YAML with spaces.", "call-2");
-        const ids = [archived, kept];
-        // The same project, had it never held the first memory.
-        const other = harness();
-        expect(await create(other, "Indent YAML with spaces.", "call-2")).toBe(kept);
-        const never = await readersOf(other, ids);
-        const holds = (said: Record<string, string>) =>
-            Object.values(said).map((text) => [
-                text.includes("Go with"),
-                text.includes("YAML with"),
-            ]);
-        expect(holds(never)).toEqual(Array(3).fill([false, true]));
-        expect(holds(await readersOf(tool, ids))).toEqual(Array(3).fill([true, true]));
-
-        for (const outcome of ["applied", "already applied"]) {
-            const answer = await tool.execute({ action: "archive", objectId: archived }, "call-3");
-            expect(parseResult<Record<string, unknown>>(answer)).toEqual({
-                action: "archive",
-                outcome,
-                commitSeq: 3,
-                knownAsOf: 3,
-                objects: [archived],
-                note: ARCHIVE_NOTE,
-            });
+        const ids = [archived];
+        for (const content of staying) {
+            const kept = await create(tool, content, content);
+            expect(await create(other, content, content)).toBe(kept);
+            ids.push(kept);
         }
-        // No reader tells it from a memory that never was.
+        const retiredAt = tool.kernel.tip + 1;
+        // `never` and `after` are read behind one more commit than the archive's, so its number does not pass for the snapshot's.
+        const readAt = retiredAt + 1;
+        other.kernel.tip = readAt;
+        const never = await readersOf(other, ids);
+        const before = await readersOf(tool, ids);
+        for (const [said, texts] of [
+            [never, staying],
+            [before, ["Indent Go with tabs.", ...staying]],
+        ] as const)
+            for (const answer of Object.values(said))
+                for (const text of texts) expect(JSON.stringify(answer)).toContain(text);
+
+        const archive = () => tool.execute({ action: "archive", objectId: archived }, "call-3");
+        const answer = (outcome: string) => ({
+            action: "archive",
+            outcome,
+            commitSeq: retiredAt,
+            knownAsOf: retiredAt,
+            objects: [archived],
+            note: ARCHIVE_NOTE,
+        });
+        expect(parseResult<unknown>(await archive())).toEqual(answer("applied"));
+        for (const said of Object.values(await readersOf(tool, ids)))
+            expect(JSON.stringify(said)).not.toContain("Indent Go with tabs.");
+        tool.kernel.tip = readAt;
+        expect(parseResult<unknown>(await archive())).toEqual(answer("already applied"));
+
+        // None of the three serves the archived record. No other record names it here, and the search is the one over the stored rows.
         const after = await readersOf(tool, ids);
         expect(after).toEqual(never);
-        expect(JSON.parse(after.get)).toEqual({
+        expect(parseResult<unknown>(after.get)).toEqual({
             action: "get",
-            knownAsOf: 0,
-            memories: [expect.objectContaining({ objectId: kept })],
+            knownAsOf: readAt,
+            memories: ids
+                .slice(1)
+                .map((objectId) => expect.objectContaining({ objectId, knownAsOf: readAt })),
             missingObjectIds: [archived],
         });
     });
@@ -853,7 +868,7 @@ describe("Pi eidnara_memory on a refused rewrite of the user's own rule", () => 
         const tool = harness(kernel);
         const refused = async (objectId: string) => {
             const result = await tool.execute({ action: "archive", objectId }, "call-archive");
-            expect(result.isError).toBe(true);
+            expect([result.content.length, result.isError]).toEqual([1, true]);
             return textOf(result);
         };
         kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };

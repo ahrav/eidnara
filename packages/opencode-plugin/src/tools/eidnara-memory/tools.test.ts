@@ -1,5 +1,6 @@
 import { describe, expect, setSystemTime, test } from "bun:test";
 import { CONTEXT_RESEARCHER_AGENT } from "../../agents/context-researcher";
+import { resolveProjectRootDirectory } from "../../features/context/project-identity";
 import { resolveSessionDirectory } from "../../hooks/context/session-directory";
 import { HostCallError } from "../../shared/host-client/errors";
 import { KernelClient, LaneFullError, TokenCache } from "../../shared/kernel-client";
@@ -2307,83 +2308,109 @@ describe("eidnara_memory on what serves a write", () => {
 });
 
 describe("eidnara_memory on what an archive did", () => {
-    /** What the `get` of `objectIds`, the memory list and the search answer, with each snapshot number as 0. */
+    /** The whole answers of the `get` of `objectIds`, the memory list and the search. */
     async function readersOf(tool: ReturnType<typeof harness>, objectIds: string[]) {
         const { kernelClient } = tool;
+        const projectRoot = resolveProjectRootDirectory(ROOT);
         const deps = { kernelClient, resolveProjectPath: () => PROJECT };
         const context = { sessionID: SESSION, directory: ROOT, callID: "call-search" };
-        const got = await tool.execute({ action: "get", objectIds }, "call-get");
-        const list = await renderMemoryList({
-            client: kernelClient({ sessionId: SESSION, projectRoot: ROOT }),
-            projectRoot: ROOT,
-            request: { page: 1, words: [] },
-        });
-        const search = createEidnaraSearchTools(deps).eidnara_search;
         return {
-            get: got.replace(/"knownAsOf":\d+/g, `"knownAsOf":0`),
-            list: String(list?.text),
-            search: String(await search?.execute({ query: "indent" }, context as never)),
+            get: await tool.execute({ action: "get", objectIds }, "call-get"),
+            list: await renderMemoryList({
+                client: kernelClient({ sessionId: SESSION, projectRoot }),
+                projectRoot,
+                request: { page: 1, words: [] },
+            }),
+            search: await createEidnaraSearchTools(deps).eidnara_search?.execute(
+                { query: "indent" },
+                context as never,
+            ),
         };
     }
 
-    test("an_applied_archive_says_what_it_did", async () => {
-        const tool = harness();
+    test.each([
+        ["beside one that stays", ["Indent YAML with spaces."]],
+        ["as the last one", []],
+    ])("an_applied_archive_says_what_it_did: %s", async (_case, staying) => {
+        // `other` is the same project, had it never held the archived memory.
+        const [tool, other] = [harness(), harness()];
         const create = async (into: typeof tool, content: string, callID: string) =>
             parseJson<CommitJson>(await into.execute(createArgs(content), callID))
                 .objectId as string;
         const archived = await create(tool, "Indent Go with tabs.", "call-1");
-        const kept = await create(tool, "Indent YAML with spaces.", "call-2");
-        const ids = [archived, kept];
-        // The same project, had it never held the first memory.
-        const other = harness();
-        expect(await create(other, "Indent YAML with spaces.", "call-2")).toBe(kept);
-        const never = await readersOf(other, ids);
-        const holds = (said: Record<string, string>) =>
-            Object.values(said).map((text) => [
-                text.includes("Go with"),
-                text.includes("YAML with"),
-            ]);
-        expect(holds(never)).toEqual(Array(3).fill([false, true]));
-        expect(holds(await readersOf(tool, ids))).toEqual(Array(3).fill([true, true]));
-
-        for (const outcome of ["applied", "already applied"]) {
-            const answer = await tool.execute({ action: "archive", objectId: archived }, "call-3");
-            expect(parseJson<Record<string, unknown>>(answer)).toEqual({
-                action: "archive",
-                outcome,
-                commitSeq: 3,
-                knownAsOf: 3,
-                objects: [archived],
-                note: ARCHIVE_NOTE,
-            });
+        const ids = [archived];
+        for (const content of staying) {
+            const kept = await create(tool, content, content);
+            expect(await create(other, content, content)).toBe(kept);
+            ids.push(kept);
         }
+        const retiredAt = tool.kernel.tip + 1;
+        // `never` and `after` are read behind one more commit than the archive's, so its number does not pass for the snapshot's.
+        const readAt = retiredAt + 1;
+        other.kernel.tip = readAt;
+        const never = await readersOf(other, ids);
+        const before = await readersOf(tool, ids);
+        for (const [said, texts] of [
+            [never, staying],
+            [before, ["Indent Go with tabs.", ...staying]],
+        ] as const)
+            for (const answer of Object.values(said))
+                for (const text of texts) expect(JSON.stringify(answer)).toContain(text);
+
+        const archive = () => tool.execute({ action: "archive", objectId: archived }, "call-3");
+        const answer = (outcome: string) => ({
+            action: "archive",
+            outcome,
+            commitSeq: retiredAt,
+            knownAsOf: retiredAt,
+            objects: [archived],
+            note: ARCHIVE_NOTE,
+        });
+        expect(parseJson<unknown>(await archive())).toEqual(answer("applied"));
+        for (const said of Object.values(await readersOf(tool, ids)))
+            expect(JSON.stringify(said)).not.toContain("Indent Go with tabs.");
+        tool.kernel.tip = readAt;
+        expect(parseJson<unknown>(await archive())).toEqual(answer("already applied"));
 
         // The deliveries retire the memory and take no text from it.
         const retire = [{ op: "retire_decision", object_id: archived }];
         const commits = tool.transport.calls.filter(({ method }) => method === "kernel.commit");
         expect(
-            commits.slice(2).map(({ body }) => (body as { operations: unknown }).operations),
+            commits
+                .slice(ids.length)
+                .map(({ body }) => (body as { operations: unknown }).operations),
         ).toEqual([retire, retire]);
 
-        // A new archive, a revise and a merge refuse it.
-        const rewrite = { category: "ARCHITECTURE", content: "Indent all with tabs." };
-        for (const args of [
-            { action: "archive", objectId: archived },
-            { action: "revise", objectId: archived },
-            { action: "merge", objectIds: [archived, kept] },
-        ])
-            expect(await tool.execute({ ...args, ...rewrite }, `call-${args.action}`)).toBe(
-                `Error: memory not found or not visible from this project: ${archived}`,
-            );
-        // No reader tells it from a memory that never was.
+        // None of the three serves the archived record. No other record names it here, and the search is the one over the stored rows.
         const after = await readersOf(tool, ids);
         expect(after).toEqual(never);
         expect(JSON.parse(after.get)).toEqual({
             action: "get",
-            knownAsOf: 0,
-            memories: [expect.objectContaining({ objectId: kept })],
+            knownAsOf: readAt,
+            memories: ids
+                .slice(1)
+                .map((objectId) => expect.objectContaining({ objectId, knownAsOf: readAt })),
             missingObjectIds: [archived],
         });
+    });
+
+    test("a new archive, a revise and a merge refuse an archived memory", async () => {
+        const kernel = new FakeKernel();
+        for (const object_id of ["mem_a", "mem_b"])
+            kernel.seedDecision({ object_id, decision_kind: "NAMING", summary: object_id });
+        const tool = harness(kernel);
+        const archive = { action: "archive", objectId: "mem_a" };
+        parseJson<CommitJson>(await tool.execute(archive, "call-1"));
+        const written = { category: "NAMING", content: "Again." };
+        for (const args of [
+            archive,
+            { action: "revise", objectId: "mem_a", ...written },
+            { action: "merge", objectIds: ["mem_a", "mem_b"], ...written },
+        ])
+            expect(await tool.execute(args, `call-${args.action}`)).toBe(
+                "Error: memory not found or not visible from this project: mem_a",
+            );
+        expect(kernel.liveRows().map((row) => row.object_id)).toEqual(["mem_b"]);
     });
 });
 
@@ -2502,17 +2529,15 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
     });
 
     test("a_refused_archive_answers_as_before_with_no_note", async () => {
-        const kernel = new FakeKernel();
-        const rule = { decision_kind: "PROJECT_RULES", summary: "A rule.", ...CAPTURED_RULE };
-        kernel.seedDecision({ ...rule, object_id: "mem_rule" });
-        const tool = harness(kernel);
+        const { kernel, tool, refused } = refusing();
+        expect(await refused({ action: "archive", objectId: "mem_a" })).toBe(
+            ARCHIVED_RULE("mem_a"),
+        );
         const archive = (objectId: string) =>
             tool.execute({ action: "archive", objectId }, "call-archive");
-        kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
-        expect(await archive("mem_rule")).toBe(ARCHIVED_RULE("mem_rule"));
-        kernel.beforeCommit = () => kernel.touch("mem_rule");
-        expect(await archive("mem_rule")).toBe(
-            "Error: The object changed since it was read; read it again before writing. Re-read mem_rule with eidnara_memory get, then retry.",
+        kernel.beforeCommit = () => kernel.touch("mem_a");
+        expect(await archive("mem_a")).toBe(
+            "Error: The object changed since it was read; read it again before writing. Re-read mem_a with eidnara_memory get, then retry.",
         );
         expect(await archive("mem_never")).toBe(
             "Error: memory not found or not visible from this project: mem_never",
