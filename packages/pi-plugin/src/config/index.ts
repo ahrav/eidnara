@@ -523,7 +523,8 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         const loaded = loadConfigFile(userPath, "user");
         if (loaded) loadedFiles.push(loaded);
     }
-    // As a file that could not be read. The refusal says the fault, and no warning stands beside it, so that one line says it.
+    // As a file that could not be read. The refusal says the fault, and the tier's own warnings hold none, so that one line
+    // says the fault. The line on tool results stands beside it, as for every file of the user that is not read.
     if (fault)
         loadedFiles.push({
             path: fault.file,
@@ -535,6 +536,7 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
             substitutionFailures: [],
             authorityRejections: [fault.sentence],
             loadOutcome: "project-file-io-error",
+            unreadTransientTools: takeUnreadTransientTools("user", fault.file, undefined, {}),
         });
 
     let rawConfig: Record<string, unknown> = {};

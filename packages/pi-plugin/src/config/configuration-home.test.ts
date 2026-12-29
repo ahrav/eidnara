@@ -62,6 +62,13 @@ function expectUnread(sentence: string): void {
     expect(warnings).toContain(
         `[merged config] ${file}/eidnara/eidnara.jsonc gives no JSON object and may turn memory off, so memory is off.`,
     );
+    // The daemon keeps no tool's result under such a home, and the session says so once, ahead of its other lines.
+    const transient = warnings.filter((warning) =>
+        warning.includes("every tool's result is transient"),
+    );
+    expect(transient).toHaveLength(1);
+    expect(transient[0]).toStartWith(`[user config] ${file}/eidnara/eidnara.jsonc: `);
+    expect(warnings[0]).toBe(transient[0]);
     expect(loadedFromPaths).toEqual([]);
 }
 

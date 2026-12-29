@@ -690,7 +690,7 @@ async fn what_was_said_while_the_directory_was_away_is_not_taken_once_it_is_back
         accepted(0)
     );
     a_moment().await;
-    let behind = said("behind", Some(now_ms()));
+    let behind = said("behind", Some(now_ms() + 1_100));
     assert_eq!(offer(&handler, &[away, behind]).await, accepted(1));
 }
 
@@ -725,7 +725,7 @@ async fn a_yes_under_a_path_that_goes_up_begins_with_the_look_that_finds_it() {
         accepted(0)
     );
     a_moment().await;
-    let behind = said("behind", Some(now_ms()));
+    let behind = said("behind", Some(now_ms() + 1_100));
     assert_eq!(offer(&handler, &[edited, behind]).await, accepted(1));
 }
 

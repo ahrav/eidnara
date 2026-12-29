@@ -614,7 +614,8 @@ export function loadSessionAdmission(directory: string): ConfigAdmission {
 
 /**
  * The user's tier, `null` where there is none. A home with a {@link homeFault} gives that of a file that could not be
- * read. Its refusal says the fault, and it has no warning beside that, so that one line says it.
+ * read. Its refusal says the fault, and its own warnings hold none, so that one line says the fault. The line on tool
+ * results stands beside it, as for every file of the user that is not read.
  */
 function loadUserTier(): LoadedConfigFileDetailed | null {
     // Without an absolute home from the environment there is no user tier to read. A link can go away or come while the path

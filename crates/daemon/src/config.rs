@@ -10115,6 +10115,14 @@ mod memory_switch {
             panic!("the file says yes");
         };
         assert_eq!(changed.stamped_ms, i64::MIN);
+        // A link on the way has a stamp of its own, which the path does not show either.
+        std::os::unix::fs::symlink(&up, dir.path().join("link")).unwrap();
+        let linked = dir.path().join("link/../cfg");
+        let word = CaptureConsent::default().says(linked.to_str(), None);
+        let Some(CaptureSetting::Yes { changed, .. }) = word else {
+            panic!("the file says yes");
+        };
+        assert_eq!(changed.stamped_ms, i64::MIN, "behind a link");
     }
 
     /// The `eidnara.json` beside an `eidnara.jsonc` that cannot be looked up gives its opt-out alone, and nobody can know what the first says of summaries. Rejects a word that takes the opt-out for a file that was read.
