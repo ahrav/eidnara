@@ -40802,6 +40802,8 @@ mod tests {
             repeated(),
             with_id_of(wire::MAX_MID_BYTES + 1),
             with_role_of(wire::MAX_MID_BYTES + 1),
+            // The bound is of bytes, and these are 65 characters.
+            vec![whole(), ck(&"é".repeat(65), 2, "a")],
         ] {
             assert_refused_at_the_second_root(&handler, &store, request(shown)).await;
         }
@@ -40813,7 +40815,9 @@ mod tests {
             transform::window_shows_session(&store, "ses", window.into_iter().collect()).unwrap()
         };
         assert!(shows(with_role_of(wire::MAX_MID_BYTES)));
-        let joined = request(with_id_of(wire::MAX_MID_BYTES));
+        let mut joined = with_id_of(wire::MAX_MID_BYTES);
+        joined.last_mut().unwrap().ck.role = "r".repeat(wire::MAX_MID_BYTES);
+        let joined = request(joined);
         let joined = call_transform_request_on_channel(&handler, 8, joined).await;
         assert_eq!(joined["status"], "ok", "{joined}");
     }
@@ -40954,11 +40958,35 @@ mod tests {
         name(None, Some("m3#0"));
         let shown = request(vec![ck("x1", 1, "x1"), todo("m3", 2)]);
         assert_refused_at_the_second_root(&handler, &store, shown).await;
+        // Both named ids beside one more message, with a role or an id of `bytes`.
+        let beside = |bytes: usize| {
+            let mut role = ck("m2", 2, "m2");
+            role.ck.role = "r".repeat(bytes);
+            let id = ck(&"i".repeat(bytes), 2, "m2");
+            [role, id].map(|other| vec![ck("m1", 1, "m1"), other, ck("m3", 3, "m3")])
+        };
+        name(Some("m1"), Some("m3#0"));
+        for shown in beside(wire::MAX_MID_BYTES + 1) {
+            assert_refused_at_the_second_root(&handler, &store, request(shown)).await;
+        }
 
+        let other_bytes = |mids: &[&str]| {
+            let shown = (1..).zip(mids);
+            shown
+                .map(|(ordinal, mid)| ck(mid, ordinal, "other bytes"))
+                .collect()
+        };
+        let [long_role, long_id] = beside(wire::MAX_MID_BYTES);
         for (at, (first, newest, shown)) in [
-            (Some("m1"), None, &["m1", "x2"][..]),
-            (None, Some("m3#0"), &["x1", "m3"]),
-            (Some("m1"), Some("m3#0"), &["x0", "m1", "x2", "m3", "x4"]),
+            (Some("m1"), None, other_bytes(&["m1", "x2"])),
+            (None, Some("m3#0"), other_bytes(&["x1", "m3"])),
+            (
+                Some("m1"),
+                Some("m3#0"),
+                other_bytes(&["x0", "m1", "x2", "m3", "x4"]),
+            ),
+            (Some("m1"), Some("m3#0"), long_role),
+            (Some("m1"), Some("m3#0"), long_id),
         ]
         .into_iter()
         .enumerate()
@@ -40970,11 +40998,7 @@ mod tests {
             binding.config = harness_folds.clone();
             handler.bind_route(test_route(8), binding);
             name(first, newest);
-            let shown = (1..)
-                .zip(shown)
-                .map(|(ordinal, mid)| ck(mid, ordinal, "other bytes"));
-            let shown = request(shown.collect());
-            let joined = call_transform_request_on_channel(&handler, 8, shown).await;
+            let joined = call_transform_request_on_channel(&handler, 8, request(shown)).await;
             assert_eq!(joined["status"], "ok", "{joined}");
             let status = json!({ "method": "session.status", "session_id": "ses" });
             let status = call_dispatch_request_on_channel(&handler, 8, status).await;
