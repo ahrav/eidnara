@@ -50,6 +50,7 @@ function run(
     toolCallId: string,
     signal?: AbortSignal,
     sessionId = SESSION,
+    actor = EIDNARA_MEMORY_ACTOR,
 ): Promise<string> {
     return executeEidnaraMemory({
         client,
@@ -57,7 +58,7 @@ function run(
         args: { ...args, action },
         action,
         identity: { sessionId, toolCallId },
-        actor: EIDNARA_MEMORY_ACTOR,
+        actor,
         disputeAdmitted: false,
     });
 }
@@ -932,30 +933,44 @@ describe("a memory that capture recorded and keeps for search", () => {
     const MERGE = (ids: string) =>
         `memory capture recorded ${ids} from what was said in a session, and this tool does not merge or rewrite what capture recorded; nothing was written. To correct it, create a memory of your own, unless one with those words stands already. The daemon admits an archive of each, unless the memory rests on the user's statement, or the session names a person and the memory is kept for the whole project.`;
 
-    /** Two memories of capture's, one of them sensitive and under an id that the list prints encoded, and one of the tool's. */
+    /**
+     * Three memories of capture's and two of the tool's. `mem_a` holds an agent's words, as an earlier build's rewrite
+     * left it; `my report` was filed under another category, is sensitive, names the person who spoke, and has an id
+     * that the list prints encoded; `mem_paste` is a pasted block. A label of capture's stands ahead of the tool's texts
+     * too, and one of them, `mem_tool`, is served with no label, so neither tells whose memory it is.
+     */
     function project() {
         const h = harness();
-        for (const [object_id, source_id, sensitivity] of [
-            ["mem_a", "memory_capture", "normal"],
-            ["my report", "memory_capture", "sensitive"],
-            ["mem_tool", "eidnara_memory", "normal"],
-        ] as const) {
+        const seeds = [
+            { object_id: "mem_a", source_revision: 2, summary: "Ferry data is imported by hand." },
+            { object_id: "my report", source_revision: 2, sensitivity: "sensitive" },
+            {
+                object_id: "mem_paste",
+                decision_kind: "PASTED_TEXT",
+                summary: "From a user message: a log.",
+            },
+            { object_id: "mem_note", source_id: "eidnara_memory" },
+            { object_id: "mem_tool", source_id: "eidnara_memory", labeled: false },
+        ] as const;
+        for (const seed of seeds) {
             h.kernel.seedDecision({
-                object_id,
                 decision_kind: "NAMING",
-                summary: `Assistant reported: ${object_id}.`,
+                summary: `Assistant reported: ${seed.object_id}.`,
                 rationale: "{}",
-                source_id,
-                sensitivity,
+                source_id: "memory_capture",
+                ...seed,
             });
         }
+        const report = h.kernel.objects.get("my report") as { decision: { payload: object } };
+        Object.assign(report.decision.payload, { author: "vadu" });
         return h;
     }
 
     const ANTI = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };
-    // Rejects no check; a check of `content` alone, of a reason that is not empty, of a revise alone, or of what a merge states; one that a category, a stricter sensitivity, or a row of the tool's own beside the captured one passes; and a refusal that names the tool's row, an id as it is stored, or the ids in another order than the caller's.
+    // Rejects no check; a check of `content` alone, of a text that is not empty, of a revise alone, or of what a merge states; one that a category, a stricter sensitivity, a later revision, a text with no label of capture's, a pasted block, or a row of the tool's own beside the captured one passes; one behind a merge's check of the categories; one that asks which harness calls; and a refusal that names the tool's row, an id as it is stored, or the ids in another order than the caller's.
     test.each([
         ["revise", { objectId: "mem_a", content: TEXT }, REVISE],
+        ["revise", { objectId: "mem_a", content: "" }, REVISE],
         ["revise", { objectId: "mem_a", content: TEXT, category: "CONSTRAINTS" }, REVISE],
         ["revise", { objectId: "mem_a", reason: "A later look." }, REVISE],
         ["revise", { objectId: "mem_a", reason: "" }, REVISE],
@@ -965,7 +980,12 @@ describe("a memory that capture recorded and keeps for search", () => {
             { objectIds: ["mem_a", "my report"], content: TEXT },
             MERGE("mem_a and --id=my%20report"),
         ],
-        ["merge", { objectIds: ["mem_tool", "mem_a"], content: TEXT }, MERGE("mem_a")],
+        ["merge", { objectIds: ["mem_note", "mem_a"], content: TEXT }, MERGE("mem_a")],
+        [
+            "merge",
+            { objectIds: ["mem_paste", "mem_a"], content: TEXT },
+            MERGE("mem_paste and mem_a"),
+        ],
         ["merge", { objectIds: ["mem_tool", "my report"], ...ANTI }, MERGE("--id=my%20report")],
         // These two keep the answers they had: a payload states none of the three texts, and an id that is not served comes first.
         [
@@ -982,15 +1002,18 @@ describe("a memory that capture recorded and keeps for search", () => {
         const { kernel, transport, client } = project();
         const store = () => structuredClone([kernel.tip, kernel.receipts, kernel.liveRows()]);
         const before = store();
-        const call = run(client, action, rawArgs({ ...args }), "call-rewrite");
-        const refused = await call.catch((error: unknown) => error);
-        expect(refused).toBeInstanceOf(MemoryInputError);
-        expect((refused as MemoryInputError).message).toBe(refusal);
+        for (const actor of [EIDNARA_MEMORY_ACTOR, "agent:pi", "agent:third"]) {
+            const sent = rawArgs({ ...args });
+            const call = run(client, action, sent, "call-rewrite", undefined, SESSION, actor);
+            const refused = await call.catch((error: unknown) => error);
+            expect(refused).toBeInstanceOf(MemoryInputError);
+            expect((refused as MemoryInputError).message).toBe(refusal);
+        }
         expect(transport.methods()).not.toContain("kernel.commit");
         expect(store()).toEqual(before);
     });
 
-    // Rejects advice that would publish a person's memory, since a note of the tool's is kept for the whole project; and a merge that is judged by its first target alone.
+    // Rejects advice that would publish a person's memory, since a note of the tool's is kept for the whole project; and a merge that is judged by its first target or by all of them. The table above rejects a judgment by who wrote a memory.
     test.each([
         ["revise", { objectId: "mem_a", content: TEXT }, REVISE],
         [
@@ -1010,6 +1033,15 @@ describe("a memory that capture recorded and keeps for search", () => {
         expect((refused as MemoryInputError).message).toBe(refusal.replace(advice, ""));
     });
 
+    // Rejects a check of capture's source id alone: a row of capture's has its source kind as well (`isCaptureRow`).
+    test("a row under capture's source id of another source kind takes a revise", async () => {
+        const { kernel, client } = project();
+        Object.assign(kernel.objects.get("mem_a") as object, { source_kind: "user" });
+        const args = { objectId: "mem_a", content: TEXT };
+        const reply = JSON.parse(await run(client, "revise", args, "call-other")) as CommitReply;
+        expect(reply.outcome).toBe("applied");
+    });
+
     // Rejects a check ahead of the replay probes, since what the call wrote is a captured row itself, and one that refuses a sensitive row served with no label.
     test.each([
         ["revise", { objectId: "mem_a", content: TEXT }],
@@ -1017,7 +1049,7 @@ describe("a memory that capture recorded and keeps for search", () => {
     ] as const)("a %s that was committed answers as already applied", async (action, args) => {
         const { kernel, client } = project();
         // The tool sends a rewrite of an approved rule to the daemon, and the fake one takes it, so the commit stands as an earlier build's would.
-        Object.assign(kernel.objects.get("mem_a") ?? {}, {
+        Object.assign(kernel.objects.get("mem_a") as object, {
             labeled: false,
             sensitivity: "sensitive",
         });

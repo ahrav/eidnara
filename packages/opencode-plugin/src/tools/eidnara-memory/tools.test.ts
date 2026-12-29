@@ -2439,11 +2439,11 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
             const { objectId } = parseJson<CommitJson>(
                 await tool.execute(createArgs("Another."), "call-refused"),
             );
-            Object.assign(kernel.objects.get(objectId as string) ?? {}, {
-                ...CAPTURED_RULE,
-                labeled,
-            });
-            expect(await refused(args)).toStartWith("Error: Admission policy rejected the request");
+            const own = kernel.objects.get(objectId as string) as object;
+            Object.assign(own, { ...CAPTURED_RULE, labeled });
+            const answer = await refused(args);
+            expect(answer).toStartWith("Error: Admission policy rejected the request");
+            expect(answer).not.toContain(objectId as string);
         }
     });
 
