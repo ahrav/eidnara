@@ -187,7 +187,7 @@ function fixedInputs({ workflow, inputs }: Comparison, age?: Age): FixedInputs {
     };
 }
 
-/** How long the product may take over the work that a turn left it: a working value above its longest judging run. */
+/** How long the product may take over the work that a turn left it: a working value above an ordinary judging run. */
 const SETTLE_MS = 480_000;
 
 /** An arm with what its gateways have recorded since the turn began. */
