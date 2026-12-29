@@ -39,6 +39,7 @@ import {
     captureNoStands,
     createMemoryCaptureCheckpoint,
     createMemoryCaptureDrain,
+    currentExtractionNotice,
     FOREIGN_SESSION_ELSEWHERE_NOTICE,
     foreignSessionNotice,
     givenUpNotice,
@@ -48,7 +49,6 @@ import {
     type MemoryCaptureScope,
     markEditorAttachments,
     markOpenCodeUntypedParts,
-    memoryExtractionNotice,
     NativeCaptureError,
     noteLossTold,
     noticeUnreadText,
@@ -700,11 +700,16 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * whole transcript, with no message named, behind the answers of several. Each such answer makes a
      * new entry, so an accepted checkpoint takes out only the one it began with. */
     const readAgainFrom = new BoundedSessionMap<{ messageId?: string }>(MAX_LIVE_USAGE_SESSIONS);
-    const captureDisabled = (sessionId: string): boolean =>
-        captureNoStands(deps.config, deps.directory, namedDirectoryBySession.get(sessionId)) ||
+    /** Whether nothing of the session is offered now. `unnamed` stands for its folder where OpenCode has named none yet, for
+     * a caller that asks again later. */
+    const captureDisabled = (sessionId: string, unnamed?: string): boolean => {
+        const named = namedDirectoryBySession.get(sessionId) ?? unnamed;
+        const route = sessionDirectoryBySession.get(sessionId) ?? named;
         // The private capture project is configured through its own `opencode.json`; without
         // project config layers the capture agent does not exist, so nothing is queued for it.
-        projectConfigDisabled();
+        if (projectConfigDisabled() || excludedFromCapture(sessionId)) return true;
+        return captureNoStands(deps.config, deps.directory, named, route);
+    };
     /** Set as `closeMemoryCapture` begins; nothing new is offered from then on. */
     let isCaptureClosing = false;
     /** Set by `closeMemoryCapture` behind its wait; checkpoints that resume afterwards write nothing. */
@@ -794,13 +799,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * checkpoint of the named session reads them from the transcript. A command's line, whose caller
      * passes `offer`, is not there, and an agent posts none, so it asks for no name and waits only
      * for what was typed ahead of it. `"copied"` says that text written at `writtenAt` is older than
-     * the session, so a fork copied it. */
+     * the session, so a fork copied it. `"held"` says that capture went off for the session here before
+     * all of it was sent. */
     const offerUserMessages = (
         sessionId: string,
         messages: CaptureMessage[],
         { offer, writtenAt }: { offer?: CaptureOffer; writtenAt?: number } = {},
     ): Promise<
-        "accepted" | "disabled" | "deleted" | "closed" | "excluded" | "unnamed" | "copied"
+        "accepted" | "disabled" | "held" | "deleted" | "closed" | "excluded" | "unnamed" | "copied"
     > => {
         const until = Date.now() + nameWait.forMs;
         const entry = { sessionId, messages };
@@ -822,11 +828,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                     projectRoot,
                     model: model ? `${model.providerID}/${model.modelID}` : undefined,
                     messages,
-                    stop: guard.stop,
+                    stop: () => guard.stop() || captureDisabled(sessionId),
                     signal: captureStop.signal,
                     offer,
                 });
-                return outcome === "stopped" ? guard.stoppedBy() : outcome;
+                if (outcome !== "stopped") return outcome;
+                return guard.stop() ? guard.stoppedBy() : "held";
             } finally {
                 guard.release();
                 inHand.delete(entry);
@@ -860,7 +867,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * the daemon's yes: as lost where the daemon cannot hold it, as unconfirmed where it may.
      */
     const offerCommandLine = (sessionId: string, line: string): void => {
-        if (untypedRun || excludedFromCapture(sessionId) || captureDisabled(sessionId)) return;
+        // Nothing else holds the line. So where the session has no name yet this folder stands for it, and the offer asks
+        // again behind its one read of the session.
+        if (untypedRun || captureDisabled(sessionId, deps.directory)) return;
         const offer: CaptureOffer = { handed: false, maybeStored: false };
         let told = false;
         const tell = (reason: string, cause?: unknown): void => {
@@ -900,6 +909,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                     if (outcome === "closed") closed();
                     else if (outcome === "deleted") stopped("its session was deleted");
                     else if (outcome === "disabled") tell("capture is off in the daemon");
+                    else if (outcome === "held") tell("capture is off for its session here");
                 },
                 (error) => {
                     if (captureClosed && !offer.handed) return closed();
@@ -957,7 +967,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             state?: { time?: { end?: number } };
         };
         if (typeof sessionId !== "string" || typeof messageId !== "string") return;
-        if (isCaptureClosing || captureDisabled(sessionId)) return;
+        if (isCaptureClosing || excludedFromCapture(sessionId)) return;
         const messages = openCodeQuestionAnswers(part, sessionId, {
             notBefore: Date.now() - CAPTURE_MAX_AGE_MS,
         });
@@ -967,9 +977,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             const alone = before === undefined || before.messageId === messageId;
             readAgainFrom.set(sessionId, alone ? { messageId } : {});
         };
+        if (captureDisabled(sessionId)) {
+            readAgain();
+            return;
+        }
         void offerUserMessages(sessionId, messages, { writtenAt: state?.time?.end }).then(
             (outcome) => {
-                if (outcome === "unnamed" || outcome === "disabled") readAgain();
+                if (["unnamed", "disabled", "held"].includes(outcome)) readAgain();
             },
             (error) => {
                 readAgain();
@@ -1019,7 +1033,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const checkpointMemory = async (sessionId: string, isFurther = false) => {
         // A close makes attempts of its own, which are further checkpoints.
         if (captureClosed || (isCaptureClosing && !isFurther)) return;
-        if (excludedFromCapture(sessionId) || captureDisabled(sessionId)) return;
+        // A session with no name yet gets it below, and each batch asks again.
+        if (captureDisabled(sessionId, deps.directory)) return;
         const failureBefore = waitingSessions.peek(sessionId);
         const until = Date.now() + nameWait.forMs;
         const guard = guardCheckpoint(sessionId);
@@ -1183,8 +1198,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             if (readingSessions.get(sessionId) === guard) readingSessions.delete(sessionId);
             guard.release();
             // Draining is what frees a full queue, so a refused checkpoint must not skip it; a
-            // session deleted meanwhile must not be drained under.
-            if (scope && !guard.stop()) memoryCaptureDrain.schedule(scope);
+            // session deleted meanwhile must not be drained under, nor one whose capture is off here by now.
+            if (scope && !guard.stop() && !captureDisabled(sessionId))
+                memoryCaptureDrain.schedule(scope);
         }
     };
     /** Checkpoints the waiting sessions once more, one after another, since each reads its transcript first. It stops at
@@ -1207,7 +1223,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 if (!waitingSessions.has(id) || readingSessions.has(id)) continue;
                 round.sessionId = id;
                 const outcome = await checkpointMemory(id, true);
-                if (excludedFromCapture(id) || captureDisabled(id)) waitingSessions.delete(id);
+                // While a project's file says no the session waits on, since it can have no later turn.
+                if (projectConfigDisabled() || excludedFromCapture(id)) waitingSessions.delete(id);
                 if (byAnswer && waitingSessions.has(id)) answersFrom = performance.now() + HOLD_MS;
                 if (outcome !== "no_daemon") continue;
                 // Where a route stands, the connection does too, and the failure is this session's own.
@@ -1764,12 +1781,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         servesEditor,
         foldAuthority: deps.foldAuthority,
         get memoryNotice() {
-            const { config, admission, directory } = deps;
-            // The load's no says nothing once it stands no longer for a session of this project.
-            const now = captureNoStands(config, directory, directory)
-                ? config
-                : { ...config, memory: undefined };
-            return memoryExtractionNotice(now, admission) ?? deps.liveSessionState?.unlistedReader;
+            const waits = currentExtractionNotice(deps.config, deps.admission, deps.directory);
+            return waits ?? deps.liveSessionState?.unlistedReader;
         },
         // The settings are those of this directory's project, and a terminal can open a session of another one. A read that
         // failed names none.

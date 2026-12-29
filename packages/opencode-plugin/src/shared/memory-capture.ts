@@ -12,6 +12,7 @@ import {
 } from "../config/fold-authority";
 import type { LoadedOffSources } from "../config/project-security";
 import { shownFilePath } from "../config/schema/eidnara";
+import { physicalIdentityPath } from "../features/context/project-identity";
 import type { KernelClientConfig } from "../hooks/context/kernel-transport";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { type AskedModelsConfig, activeReviewer } from "./asked-models";
@@ -312,45 +313,34 @@ export function projectCaptureOffText(
 
 /**
  * Whether the no to capture that `config`, the load of `directory`, holds still stands for a session, whose directory is
- * `named` as OpenCode gave it. A load that said yes adds no no. A no stands until a new start, but where the project's
- * `memory.auto_capture` alone was the load's: that one stands for as long as the files say no, which are read at each call.
- * It stands as well for a session of another project or of none that is named, and where a file is refused.
+ * `named` as OpenCode gave it. A load that said yes adds no no. A no stands until a new start, one in a wrong form too,
+ * but where a `false` at the project's `memory.auto_capture` alone was the load's: that one stands for as long as the
+ * files say no, which are read at each call. It stands as well for a session of another project or of none that is named,
+ * for one whose text goes to the daemon under the `route` of another folder, where a file gives no object or holds an
+ * unknown key, and where the read fails. A file that the loader reads and refuses for the folds alone, as one behind a
+ * link, counts by what it says: a new start takes it so on purpose, and the daemon judges it by its own read.
  */
 export function captureNoStands(
     config: Parameters<typeof memoryAutoCaptureEnabled>[0] & LoadedOffSources,
     directory: string,
     named: string | undefined,
+    route = named,
 ): boolean {
     if (memoryAutoCaptureEnabled(config)) return false;
     const { memory, captureOffSources, isOffByUser } = config;
     const isOtherNo = isOffByUser || memory?.enabled === false || memory?.auto_promote === false;
     // A no in a wrong form names no file.
     if (isOtherNo || captureOffSources === undefined || named === undefined) return true;
+    // A read of the session that failed leaves its text on the launch's route, and a later one can name another folder.
+    const isRouted = physicalIdentityPath(route ?? named) === physicalIdentityPath(named);
     const root = sessionConfigRoot(directory);
-    if (sessionConfigRoot(named) !== root) return true;
+    if (!isRouted || sessionConfigRoot(named) !== root) return true;
     try {
         const now = inspectPluginConfig(root).config;
         return now.isOffByUser === true || !memoryAutoCaptureEnabled(now);
     } catch {
         return true;
     }
-}
-
-const CAPTURE_IS_OFF =
-    "Automatic capture is off: it takes nothing from what you say in this session now.";
-
-/**
- * What a status says of capture where the daemon would take what is said and this process hands nothing in: `offers` is
- * `false`. `undefined` where nobody knows whether it does, and where {@link memoryStatusText} or
- * {@link captureStatusText} says it.
- */
-export function captureNotOfferedText(
-    status: unknown,
-    offers: boolean | undefined,
-): string | undefined {
-    const capture = record(status)?.capture;
-    const wouldTake = capture === "on" || capture === "unanswered";
-    return offers === false && wouldTake ? CAPTURE_IS_OFF : undefined;
 }
 
 /**
@@ -361,12 +351,21 @@ export function captureNotOfferedText(
  * user has no other place to see it. Its words then are `projectOff`, of {@link projectCaptureOffText}, where there is one.
  * This session gives nothing to a model for it then, so a model that is missing does not matter. What the store of sources
  * and the reviews do goes by switches of their own, of which this says nothing.
+ * With `offers` at `false` this process hands in nothing of what the user says in the session. The text then begins with
+ * that where `capture` is `"on"` or `"unanswered"`, and `notice` does not stand. A caller leaves `offers` out where it
+ * says nothing of that, as for a subagent's session.
  */
 export function memoryStatusText(
     status: unknown,
     notice: string | undefined,
     projectOff?: string,
+    offers?: boolean,
 ): string | undefined {
+    const capture = record(status)?.capture;
+    // The sentence of the daemon's own off, and behind it what waits and what is lost.
+    const off = waitingStatusText({ capture: "off" }, undefined);
+    if (offers === false && (capture === "on" || capture === "unanswered"))
+        return `${off} ${memoryStatusText(status, undefined) ?? ""}`.trimEnd();
     const lost = givenUpIn(status);
     const loss = lost && wholeNotice(givenUpParts(lost, undefined, true));
     const texts = [waitingStatusText(status, notice, projectOff), loss];
@@ -379,7 +378,9 @@ function waitingStatusText(
     projectOff?: string,
 ): string | undefined {
     const isOff = record(status)?.capture === "off";
-    const off = projectOff ?? CAPTURE_IS_OFF;
+    const off =
+        projectOff ??
+        "Automatic capture is off: it takes nothing from what you say in this session now.";
     const waits = waitingIn(status);
     if (waits === undefined) return isOff ? off : notice;
     const { count, since, others } = waits;
@@ -509,6 +510,17 @@ export function memoryExtractionNotice(
     return isSummarizerTurnedOff(config)
         ? `${SUMMARIZER_DISABLED_NOTICE} ${messagesWaitWhileOff(config.history_summarizer)}`
         : MEMORY_EXTRACTION_WAITS_NOTICE;
+}
+
+/** {@link memoryExtractionNotice} for a session that the plugin runs in `directory`, where the load's no may stand no longer. */
+export function currentExtractionNotice(
+    config: Parameters<typeof memoryExtractionNotice>[0] & LoadedOffSources,
+    admission: ConfigAdmission,
+    directory: string,
+): string | undefined {
+    const notice = memoryExtractionNotice({ ...config, memory: undefined }, admission);
+    // The files are read only where there is something to say.
+    return notice && !captureNoStands(config, directory, directory) ? notice : undefined;
 }
 
 /** The line of a footer in the place of {@link memoryExtractionNotice}. */

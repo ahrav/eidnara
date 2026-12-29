@@ -36,7 +36,11 @@ import {
 } from "../shared/rpc-types";
 import { Database } from "../shared/sqlite";
 import { closeQuietly } from "../shared/sqlite-helpers";
-import { CAPTURE_OFF_FILES, writeCaptureOffFiles } from "../testing/capture-off-files";
+import {
+    CAPTURE_IS_OFF as CAPTURE_OFF,
+    CAPTURE_OFF_FILES,
+    writeCaptureOffFiles,
+} from "../testing/capture-off-files";
 import { checkoutTree, youngCheckoutSentence } from "../testing/checkout-tree";
 import { answerOf } from "../testing/command-answer";
 import { gitEntryReads } from "../testing/git-entry-reads";
@@ -427,17 +431,11 @@ describe("registerRpcHandlers", () => {
                 sessionId: `ses-handler-capture-${auto_capture}`,
             })) as unknown as StatusDetail;
             expect(detail.captureStatus?.startsWith("Capture is on: ") === true).toBe(auto_capture);
-            expect(detail.memoryNotice).toBe(
-                auto_capture
-                    ? undefined
-                    : "Automatic capture is off: it takes nothing from what you say in this session now.",
-            );
+            expect(detail.memoryNotice).toBe(auto_capture ? undefined : CAPTURE_OFF);
         }
     });
 
     const CAPTURE_ON = "Capture is on: Eidnara takes in what you say in this session for memory.";
-    const CAPTURE_OFF =
-        "Automatic capture is off: it takes nothing from what you say in this session now.";
     const UNANSWERED =
         "Eidnara cannot tell now whether capture is on, since your settings file gave no answer in time.";
     const PROJECT_OFF =
@@ -494,12 +492,18 @@ describe("registerRpcHandlers", () => {
             const said = async () => {
                 const answer = await handlers.get("status-detail")?.({ sessionId });
                 const detail = answer as unknown as StatusDetail;
+                // A status that failed says nothing of capture either.
+                expect(detail.inputTokens).toBe(42_000);
                 const texts = [detail.captureStatus, detail.memoryNotice];
                 return texts.flatMap((text) => text?.replace(file, "FILE") ?? []);
             };
             expect(await said()).toEqual(under);
             rmSync(file);
             expect(await said()).toEqual(out);
+            // Text that goes under another folder's route is held back, also where OpenCode names this one by now.
+            live.sessionDirectoryBySession.set(sessionId, root);
+            expect(await said()).toEqual(under);
+            live.sessionDirectoryBySession.set(sessionId, directory);
             // Under the host's flag the plugin hands nothing in, whatever the files say.
             process.env.OPENCODE_DISABLE_PROJECT_CONFIG = "1";
             expect(await said()).toEqual(under);
@@ -810,6 +814,7 @@ describe("registerRpcHandlers", () => {
                 const params = { sessionId: `ses-on-${at.length}`, directory: terminalAt };
                 const answer = await terminal.handlers.get("status-detail")?.(params);
                 const detail = answer as never as StatusDetail;
+                expect(detail.inputTokens).toBe(42_000);
                 expect([detail.captureStatus, detail.memoryNotice]).toEqual([said, undefined]);
                 end();
             }

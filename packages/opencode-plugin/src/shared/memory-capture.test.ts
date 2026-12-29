@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadedOffSources, type MemoryOptOutTier } from "../config/project-security";
 import { shownFilePath } from "../config/schema/eidnara";
+import { CAPTURE_IS_OFF } from "../testing/capture-off-files";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
@@ -788,6 +789,24 @@ describe("what a status says of memory", () => {
             expect(captureStatusText({ capture }, true)).toBeUndefined();
         for (const capture of ["on", "unanswered"])
             expect(captureStatusText({ capture }, false)).toBeUndefined();
+    });
+
+    it("still counts what waits and what is lost where this process hands nothing in, with no word on a model", () => {
+        const waits = {
+            waiting_messages: { count: 3, oldest_at_ms: Date.UTC(2026, 11, 23) },
+            given_up: 2,
+        };
+        const counted = memoryStatusText({ ...waits, capture: "on" }, undefined);
+        expect(counted).toStartWith("3 messages wait to be read for memory");
+        expect(counted).toContain("Eidnara gave up on 2 messages");
+        for (const capture of ["on", "unanswered"])
+            expect(memoryStatusText({ ...waits, capture }, "A notice.", undefined, false)).toBe(
+                `${CAPTURE_IS_OFF} ${counted}`,
+            );
+        // A daemon that says nothing of capture leaves the text as it is.
+        expect(memoryStatusText(waits, "A notice.", undefined, false)).toBe(
+            memoryStatusText(waits, "A notice."),
+        );
     });
 });
 

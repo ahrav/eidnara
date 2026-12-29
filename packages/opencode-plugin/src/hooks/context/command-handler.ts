@@ -21,7 +21,6 @@ import {
 } from "../../shared/fold-authority-status";
 import { type KernelClientResolver, renderToolStateText } from "../../shared/kernel-client";
 import {
-    captureNotOfferedText,
     captureStatusText,
     editorPromptMark,
     markOpenCodeCommandParts,
@@ -933,15 +932,11 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 const offers = isSubagent ? undefined : deps.offersCapture?.(sessionId);
                 // What is said in a subagent's session is never taken, whatever a file says.
                 const projectOff = isSubagent ? undefined : deps.projectCaptureOff?.(sessionId);
-                const notOffered = captureNotOfferedText(rustStatus, offers);
-                // A model that is missing does not matter where nothing is handed in.
-                const notice = notOffered === undefined ? deps.memoryNotice : undefined;
                 const memory = [
                     deps.memoryOffUnread,
                     deps.standingNotice?.(sessionId),
                     captureStatusText(rustStatus, offers === true),
-                    notOffered,
-                    memoryStatusText(rustStatus, notice, projectOff),
+                    memoryStatusText(rustStatus, deps.memoryNotice, projectOff, offers),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
                 const named = await deps.namedProjectRoot?.(sessionId);

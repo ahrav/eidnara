@@ -1,9 +1,10 @@
 /// <reference types="bun-types" />
 
 import { afterEach, beforeEach, describe, expect, it, jest, mock, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import * as configuration from "../../config";
 import { inspectPluginConfig, loadSessionConfigDetailed } from "../../config";
 import { SUMMARIZER_DISABLED_NOTICE } from "../../config/fold-authority";
 import {
@@ -52,7 +53,11 @@ import {
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
 import { TimeoutError } from "../../shared/with-timeout";
-import { CAPTURE_OFF_FILES, writeCaptureOffFiles } from "../../testing/capture-off-files";
+import {
+    CAPTURE_OFF_FILES,
+    CAPTURE_IS_OFF as OFF,
+    writeCaptureOffFiles,
+} from "../../testing/capture-off-files";
 import { answerOf, expectSentinel } from "../../testing/command-answer";
 import { everyLogCall } from "../../testing/every-log-call";
 import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
@@ -1950,8 +1955,6 @@ describe("eidnara hook", () => {
         const SESSION = "capture-switch";
         const LINE = { memory: { auto_capture: false } };
         const ON = "Capture is on: Eidnara takes in what you say in this session for memory.";
-        const OFF =
-            "Automatic capture is off: it takes nothing from what you say in this session now.";
         const configHome = process.env.XDG_CONFIG_HOME;
         const hostFlag = process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
         afterEach(() => {
@@ -1962,8 +1965,8 @@ describe("eidnara hook", () => {
         });
 
         /** The hook as the plugin loads it in a folder of a checkout, over the file at its root and the `memory` of the
-         * user's own, with `beside` beside it. `named` is the folder that OpenCode names for the session, `null` for none, and `answer.capture` what
-         * the daemon's status says. */
+         * user's own, with `beside` beside it. `named` is the folder that OpenCode names for the session, `null` for none,
+         * `answer.capture` what the daemon's status says, and `answer.take` its answer to an offer. */
         function loadedOver(
             project: unknown,
             options: {
@@ -1979,6 +1982,7 @@ describe("eidnara hook", () => {
             const directory = join(root, "project", "app");
             for (const made of ["project/.git", "project/app", "project/lib", "other"])
                 mkdirSync(join(root, made), { recursive: true });
+            symlinkSync(directory, join(root, "linked"));
             /** Leaves the file with `settings`, a string as it stands, or takes it out where there are none. */
             const write = (file: string, settings: unknown) => {
                 rmSync(file, { force: true });
@@ -1997,10 +2001,13 @@ describe("eidnara hook", () => {
                 });
             writeUser(user, beside);
             writeProject(project);
-            const answer: { capture?: string } = { capture: "on" };
+            const answer: { capture?: string; take: () => unknown } = {
+                capture: "on",
+                take: () => ({ state: "accepted" }),
+            };
             const fake = createFakeModuleClient(({ method }) => {
-                if (method === "session.status") return { result: { ...answer } };
-                return { state: method === "memory.capture" ? "accepted" : "ready" };
+                if (method === "session.status") return { result: { capture: answer.capture } };
+                return method === "memory.capture" ? answer.take() : { state: "ready" };
             });
             const client = createClientMock();
             const session = hostSession(SESSION, join(root, named ?? ""), { parentID });
@@ -2011,23 +2018,65 @@ describe("eidnara hook", () => {
             const transcript: unknown[] = [];
             client.session.messages = mock(async () => ({ data: [...transcript] })) as never;
             Object.assign(client, { command: { list: mock(async () => ({ data: [] })) } });
-            const config = buildEidnaraHookConfig(loadSessionConfigDetailed(directory).config);
-            const launch = { client, config, directory, rustModeModuleClient: fake.client };
-            const hook = requireHook(createEidnaraHook(createDeps(launch)));
+            const open = () => {
+                const config = buildEidnaraHookConfig(loadSessionConfigDetailed(directory).config);
+                const launch = { client, config, directory, rustModeModuleClient: fake.client };
+                return requireHook(createEidnaraHook(createDeps(launch)));
+            };
+            let hook = open();
+            /** A new start of the server over the files as they stand, with the session in its store. */
+            const restart = () => {
+                hook = open();
+            };
             const event = (type: string, properties: Record<string, unknown>) =>
                 hook.event({ event: { type, properties } });
             /** What OpenCode sends as it creates the session, ahead of its first message. */
             const start = () => event("session.created", { sessionID: SESSION, info: session });
             /** A message in the store, with no hook ahead of it. */
-            const stored = (id: string, created = Date.now()) => {
-                const parts = [{ type: "text", text: "Always indent with tabs." }];
+            const stored = (
+                id: string,
+                created = Date.now(),
+                text = "Always indent with tabs.",
+            ) => {
+                const parts = [{ type: "text", text }];
                 const info = { id, role: "user", sessionID: SESSION, time: { created } };
                 transcript.push({ info, parts });
                 return { message: { id, role: "user" }, parts };
             };
-            const say = async (id: string) => {
-                await hook["chat.message"]({ sessionID: SESSION }, stored(id));
+            const settled = async () => {
                 for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
+            };
+            const say = async (id: string, text?: string) => {
+                await hook["chat.message"]({ sessionID: SESSION }, stored(id, undefined, text));
+                await settled();
+            };
+            /** A command that runs in a subagent. Its line is in no transcript. */
+            const command = async () => {
+                await hook["command.execute.before"](
+                    { command: "review", sessionID: SESSION, arguments: "skip the changelog" },
+                    { parts: [{ type: "subtask", agent: "general", prompt: "Review." }] },
+                );
+                await settled();
+            };
+            /** The user's answer to OpenCode's question, in the message `msg_question`. */
+            const reply = async (id: string) => {
+                const state = {
+                    status: "completed",
+                    input: { questions: [{ question: "Which?", options: [{ label: "jest" }] }] },
+                    metadata: { answers: [["vitest, always"]] },
+                    output: 'User has answered your questions: "Which?"="vitest, always". You can now continue with the user\'s answers in mind.',
+                    time: { start: Date.now(), end: Date.now() },
+                };
+                const asked = {
+                    id,
+                    sessionID: SESSION,
+                    messageID: "msg_question",
+                    callID: "call_1",
+                };
+                const part = { ...asked, type: "tool", tool: "question", state };
+                await event("message.part.updated", { part });
+                await settled();
+                return part;
             };
             const endTurn = async () => {
                 await event("session.idle", { sessionID: SESSION });
@@ -2043,6 +2092,8 @@ describe("eidnara hook", () => {
                 const input = { command: "eidnara-status", sessionID: SESSION, arguments: "" };
                 const parts = [{ type: "text", text: "" }];
                 const text = await answerOf(hook["command.execute.before"](input, { parts }));
+                // One that failed says nothing of memory either.
+                expect(text).toStartWith("Eidnara Status\n\n");
                 return text.match(/^\*\*Memory:\*\* (.*)$/m)?.[1];
             };
             /** A session's first message and the end of its turn: what was offered, and what the status says. */
@@ -2052,9 +2103,13 @@ describe("eidnara hook", () => {
                 await endTurn();
                 return { offered: offered(), memory: await status() };
             };
+            /** How often the session asked the daemon for what waits to be read. */
+            const drained = () =>
+                fake.calls.filter(({ method }) => method === "memory.capture.next").length;
             const files = { writeProject, writeUser };
-            const says = { start, stored, say, endTurn, event, hook };
-            return { ...files, ...says, offered, status, firstTurn, answer };
+            const says = { start, stored, say, endTurn, command, reply, settled };
+            const store = { client, transcript, restart, drained };
+            return { ...files, ...says, ...store, offered, status, firstTurn, answer };
         }
 
         it.each([
@@ -2073,14 +2128,42 @@ describe("eidnara hook", () => {
             expect([offered(), await status()]).toEqual([["native-one"], OFF]);
         });
 
-        it("offers the message of a session that is named behind it at the end of the turn", async () => {
+        it.each([
+            ["an event names behind it", true],
+            ["no event names", false],
+        ])("offers the message of a session that %s at the end of the turn", async (_, byEvent) => {
             const { writeProject, start, say, endTurn, offered } = loadedOver(LINE);
             writeProject(undefined);
             await say("native-one");
             expect(offered()).toEqual([]);
-            await start();
+            if (byEvent) await start();
             await endTurn();
             expect(offered()).toEqual(["native-one"]);
+        });
+
+        it("tries on without a further turn for a session that waited for the daemon as the line stood", async () => {
+            const loaded = loadedOver(LINE);
+            const { writeProject, offered, answer } = loaded;
+            writeProject(undefined);
+            await loaded.start();
+            loaded.stored("native-one");
+            jest.useFakeTimers();
+            const pass = async (ms: number) => {
+                jest.advanceTimersByTime(ms);
+                for (let turn = 0; turn < 200; turn++) await Promise.resolve();
+            };
+            answer.take = () => {
+                throw Object.assign(new Error("no daemon"), { code: "lifecycle_busy" });
+            };
+            await loaded.endTurn();
+            expect(offered()).toEqual(["native-one"]);
+            writeProject(LINE);
+            answer.take = () => ({ state: "accepted" });
+            await pass(5_000);
+            expect(offered()).toEqual(["native-one"]);
+            writeProject(undefined);
+            for (let minute = 0; minute < 2; minute++) await pass(60_000);
+            expect(offered()).toEqual(["native-one", "native-one"]);
         });
 
         for (const key of ["auto_capture", "auto_promote", "enabled"])
@@ -2107,46 +2190,151 @@ describe("eidnara hook", () => {
         });
 
         it("goes by the file for an answer to a question and for a subagent command's line too", async () => {
-            const { writeProject, start, event, hook, offered } = loadedOver(LINE);
-            const sayBoth = async (id: string) => {
-                const state = {
-                    status: "completed",
-                    input: { questions: [{ question: "Which?", options: [{ label: "jest" }] }] },
-                    metadata: { answers: [["vitest, always"]] },
-                    output: 'User has answered your questions: "Which?"="vitest, always". You can now continue with the user\'s answers in mind.',
-                    time: { start: Date.now(), end: Date.now() },
-                };
-                const asked = {
-                    id,
-                    sessionID: SESSION,
-                    messageID: "msg_question",
-                    callID: "call_1",
-                };
-                const part = { ...asked, type: "tool", tool: "question", state };
-                await event("message.part.updated", { part });
-                await hook["command.execute.before"](
-                    { command: "review", sessionID: SESSION, arguments: "skip the changelog" },
-                    { parts: [{ type: "subtask", agent: "general", prompt: "Review." }] },
-                );
-                for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
-            };
+            const { writeProject, start, reply, command, offered } = loadedOver(LINE);
             await start();
-            await sayBoth("prt_under");
+            await reply("prt_under");
+            await command();
             expect(offered()).toEqual([]);
             writeProject(undefined);
-            await sayBoth("prt_out");
+            await reply("prt_out");
+            await command();
             expect(offered()).toEqual([
                 "opencode-question-answer#prt_out#0#0",
                 expect.stringMatching(/^opencode-command-/),
             ]);
         });
 
-        it("stops no open session for a line that is written once the server runs, nor asks the user's file", async () => {
+        it("holds back what waits to be sent once the line is written again, and offers it once it is out", async () => {
+            const log = spyOn(logger, "log");
+            const loaded = loadedOver(LINE);
+            const { writeProject, offered, answer } = loaded;
+            writeProject(undefined);
+            await loaded.start();
+            const first = Promise.withResolvers<unknown>();
+            answer.take = () => first.promise;
+            // An offer to the daemon holds 64 KiB, so this message takes two, and the others wait behind it.
+            await loaded.say("native-long", "Always indent with tabs. ".repeat(4_000));
+            await loaded.say("native-two");
+            await loaded.reply("prt_waits");
+            await loaded.command();
+            const sent = offered();
+            expect(sent.length).toBeGreaterThan(0);
+            writeProject(LINE);
+            answer.take = () => ({ state: "accepted" });
+            first.resolve({ state: "accepted" });
+            await loaded.settled();
+            await loaded.endTurn();
+            expect(offered()).toEqual(sent);
+            const lost =
+                "memory capture lost a command's line: capture is off for its session here";
+            expect(log.mock.calls.map(([text]) => text)).toContain(lost);
+            writeProject(undefined);
+            await loaded.endTurn();
+            const later = offered().slice(sent.length);
+            expect(later.length).toBeGreaterThan(1);
+            expect(later.at(-1)).toBe("native-two");
+            expect(sent.filter((id) => later.includes(id))).toEqual([]);
+        });
+
+        it.each([
+            ["was given under the line", false],
+            ["waited to be sent as the line was written again", true],
+        ])("reads again an answer that %s, though the session had been read past its question", async (_, waits) => {
+            const loaded = loadedOver(LINE);
+            const { writeProject, transcript, offered, answer } = loaded;
+            writeProject(undefined);
+            await loaded.start();
+            const parts: unknown[] = [];
+            const time = { created: Date.now(), completed: Date.now() };
+            const question = { id: "msg_question", role: "assistant", sessionID: SESSION, time };
+            transcript.push({ info: question, parts });
+            await loaded.say("native-later");
+            await loaded.endTurn();
+            const first = Promise.withResolvers<unknown>();
+            answer.take = () => first.promise;
+            await loaded.say("native-last");
+            if (!waits) writeProject(LINE);
+            parts.push(await loaded.reply("prt_answer"));
+            writeProject(LINE);
+            answer.take = () => ({ state: "accepted" });
+            first.resolve({ state: "accepted" });
+            await loaded.settled();
+            await loaded.endTurn();
+            expect(offered()).toEqual(["native-later", "native-last"]);
+            writeProject(undefined);
+            await loaded.endTurn();
+            await loaded.endTurn();
+            const reply = "opencode-question-answer#prt_answer#0#0";
+            expect(offered()).toEqual(["native-later", "native-last", reply]);
+        });
+
+        it.each([
+            ["offers", "of the checkout", "project/lib", false, 1],
+            ["offers nothing of", "of another root", "other", false, 0],
+            ["offers nothing of", "whose read fails", "project/lib", true, 0],
+        ])("%s a subagent command's line of a session %s that no event named", async (_, _whose, named, fails, count) => {
+            const { writeProject, client, command, offered } = loadedOver(LINE, { named });
+            if (fails) client.session.get = mock(() => Promise.reject(new Error("busy"))) as never;
+            await command();
+            writeProject(undefined);
+            expect(offered()).toEqual([]);
+            await command();
+            expect(offered()).toHaveLength(count);
+        });
+
+        it.each([
+            ["offers", "the same folder", "project/app", ["native-one"], ON],
+            ["offers", "a link to that folder", "linked", ["native-one"], ON],
+            ["keeps the no for", "another folder of the checkout", "project/lib", [], OFF],
+        ])("%s a session on the launch's route that OpenCode names in %s later", async (_, _where, named, expected, memory) => {
+            const loaded = loadedOver(LINE, { named });
+            loaded.writeProject(undefined);
+            loaded.client.session.get = mock(() => Promise.reject(new Error("busy"))) as never;
+            // The read that fails leaves the session on the route of the folder in which OpenCode was started.
+            expect(await loaded.status()).toBe(OFF);
+            expect(await loaded.firstTurn()).toEqual({ offered: expected, memory });
+        });
+
+        it.each([
+            ["asks", "in the checkout", "project/lib", false, 1],
+            ["does not ask", "in another root", "other", false, 0],
+            ["does not ask", "nowhere, since the read fails", "project/lib", true, 0],
+        ])("%s for what waits to be read at the end of a turn whose session OpenCode then names %s", async (_, _where, named, fails, count) => {
+            const { writeProject, client, endTurn, drained } = loadedOver(LINE, { named });
+            writeProject(undefined);
+            if (fails) client.session.get = mock(() => Promise.reject(new Error("busy"))) as never;
+            await endTurn();
+            expect(drained()).toBe(count);
+        });
+
+        it("reads no file where the host's flag or the session's kind decides", async () => {
+            const { writeProject, start, say, reply } = loadedOver(LINE, {
+                parentID: "ses-parent",
+            });
+            writeProject(undefined);
+            await start();
+            const reads = spyOn(configuration, "inspectPluginConfig");
+            await say("native-one");
+            await reply("prt_child");
+            expect(reads).not.toHaveBeenCalled();
+            const own = loadedOver(LINE);
+            own.writeProject(undefined);
+            await own.start();
+            reads.mockClear();
+            process.env.OPENCODE_DISABLE_PROJECT_CONFIG = "1";
+            await own.say("native-one");
+            expect(reads).not.toHaveBeenCalled();
+            delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
+            await own.say("native-two");
+            expect(reads).toHaveBeenCalled();
+        });
+
+        it("stops no open session for a line that is written once the server runs, nor goes by the user's file", async () => {
             const { writeProject, writeUser, start, say, offered, status } = loadedOver(undefined);
             await start();
             await say("native-one");
             writeProject(LINE);
-            // The daemon turns an offer away by the user's own file, and the plugin does not ask it.
+            // The daemon turns an offer away by the user's own file, and the plugin does not go by it.
             writeUser({ auto_capture: false });
             await say("native-two");
             expect(offered()).toEqual(["native-one", "native-two"]);
@@ -2158,6 +2346,9 @@ describe("eidnara hook", () => {
         it.each<[string, "project/lib" | "other" | null, unknown, unknown]>([
             ["the file gives no object", "project/lib", LINE, "[]"],
             ["the file holds an unknown key", "project/lib", LINE, { no_such_key: 1 }],
+            ["memory.enabled stands", "project/lib", LINE, { memory: { enabled: false } }],
+            ["auto_promote stands", "project/lib", LINE, { memory: { auto_promote: false } }],
+            ["a wrong form stands", "project/lib", LINE, { memory: { auto_capture: "off" } }],
             ["the session is of another root", "other", LINE, undefined],
             ["OpenCode names no folder for the session", null, LINE, undefined],
             ["the load's no was memory.enabled", "project/lib", { memory: { enabled: false } }, {}],
@@ -2192,7 +2383,11 @@ describe("eidnara hook", () => {
             const { offered, memory } = await loaded.firstTurn();
             expect(offered).toEqual([]);
             // A file that the load could not read has a sentence of its own ahead.
-            expect(memory).toEndWith(OFF);
+            const ahead =
+                before === "[]"
+                    ? "Memory is off (Eidnara cannot read the project's file eidnara.jsonc; `eidnara doctor` says why), and nothing you say in this session is stored as a memory while it is off. "
+                    : "";
+            expect(memory).toBe(`${ahead}${OFF}`);
         });
 
         const UNANSWERED =
@@ -2247,6 +2442,49 @@ describe("eidnara hook", () => {
             await say("native-next");
             await endTurn();
             expect(offered().sort()).toEqual(["native-next", "native-under"]);
+        });
+
+        it("offers what was said under the line again behind a new start, where the daemon had bound the session under it", async () => {
+            const loaded = loadedOver(LINE);
+            const { writeProject, offered, answer } = loaded;
+            // The daemon answers so on a route that was bound with capture off, for as long as the route stands.
+            answer.take = () => ({ state: "disabled" });
+            await loaded.start();
+            await loaded.say("native-under");
+            writeProject(undefined);
+            await loaded.endTurn();
+            await loaded.endTurn();
+            // Each end of a turn tries it once more, and the daemon takes nothing.
+            expect(offered()).toEqual(["native-under", "native-under"]);
+            loaded.restart();
+            answer.take = () => ({ state: "accepted" });
+            await loaded.start();
+            await loaded.endTurn();
+            await loaded.endTurn();
+            expect(offered().slice(2)).toEqual(["native-under"]);
+        });
+
+        it("offers the rest of a transcript later where the line is written between two of its batches", async () => {
+            const loaded = loadedOver(LINE);
+            const { writeProject, offered, answer } = loaded;
+            writeProject(undefined);
+            await loaded.start();
+            // An offer to the daemon holds 32 messages.
+            const ids = Array.from({ length: 40 }, (_, at) => `native-${at}`);
+            for (const id of ids) loaded.stored(id);
+            const first = Promise.withResolvers<unknown>();
+            answer.take = () => first.promise;
+            const turn = loaded.endTurn();
+            await loaded.settled();
+            expect(offered()).toEqual(ids.slice(0, 32));
+            writeProject(LINE);
+            answer.take = () => ({ state: "accepted" });
+            first.resolve({ state: "accepted" });
+            await turn;
+            expect(offered()).toEqual(ids.slice(0, 32));
+            writeProject(undefined);
+            await loaded.endTurn();
+            expect(offered()).toEqual(ids);
         });
     });
 

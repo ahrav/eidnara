@@ -66,10 +66,9 @@ import {
 import { getLoggerDiagnostics, sessionLog } from "../shared/logger";
 import {
     captureNoStands,
-    captureNotOfferedText,
     captureStatusText,
+    currentExtractionNotice,
     isMemoryOffUnread,
-    memoryExtractionNotice,
     memoryOffNotice,
     memoryStatusText,
     projectCaptureOffText,
@@ -141,8 +140,9 @@ interface SessionOwner {
     projectCaptureOff: string | undefined;
     /** That memory is off since a settings file could not be read. Where somebody wrote a `false`, this is absent. */
     memoryOffUnread: string | undefined;
-    /** Whether this instance hands in what is said in a session that it runs, its subagents aside, as the files stand now. */
-    offersCapture: () => boolean;
+    /** Whether this instance hands in what is said in a session that it runs, its subagents aside, as the files stand now.
+     * `route` is the folder under which the session's text goes to the daemon. */
+    offersCapture: (route: string) => boolean;
     ownership: CompactionOwnership;
     foldAuthority?: PluginFoldAuthority;
     /** What the daemon of this instance says of the session; it throws where the daemon does not answer. */
@@ -934,17 +934,15 @@ export function registerRpcHandlers(
         liveSessionState,
         config: rawConfig,
         get memoryNotice() {
-            // The load's no says nothing once it stands no longer for a session of this project.
-            const now = captureNoStands(config, directory, directory)
-                ? config
-                : { ...config, memory: undefined };
-            return memoryExtractionNotice(now, args.admission) ?? liveSessionState.unlistedReader;
+            const waits = currentExtractionNotice(config, args.admission, directory);
+            return waits ?? liveSessionState.unlistedReader;
         },
         projectCaptureOff: projectCaptureOffText(config),
         memoryOffUnread: isMemoryOffUnread(config) ? memoryOffNotice(config) : undefined,
-        // A session has this owner only where OpenCode named this very directory for it.
-        offersCapture: () =>
-            !captureNoStands(config, directory, directory) && !projectConfigDisabled(),
+        // A session has this owner only where OpenCode named this very directory for it. Its text can still go under another
+        // folder's route, where the read of the session had failed.
+        offersCapture: (route) =>
+            !projectConfigDisabled() && !captureNoStands(config, directory, directory, route),
         ownership: {
             enabled: isCompactionEnabled(config),
             nativeActive: args.nativeCompaction?.auto,
@@ -1092,15 +1090,11 @@ export function registerRpcHandlers(
         if (compactionOff) detail.foldAuthorityLines?.push(`- ${compactionOff}`);
         // What is said in a subagent's session is never taken, whatever a file says.
         const projectOff = detail.isSubagent ? undefined : owner?.projectCaptureOff;
-        const offers = detail.isSubagent ? undefined : owner?.offersCapture();
-        const notOffered = captureNotOfferedText(inputs.moduleStatus, offers);
-        // A model that is missing does not matter where nothing is handed in.
-        const notice = notOffered === undefined ? owner?.memoryNotice : undefined;
+        const offers = detail.isSubagent ? undefined : owner?.offersCapture(dir);
         const memory = [
             owner?.memoryOffUnread,
             standing,
-            notOffered,
-            memoryStatusText(inputs.moduleStatus, notice, projectOff),
+            memoryStatusText(inputs.moduleStatus, owner?.memoryNotice, projectOff, offers),
         ].filter((text) => text !== undefined);
         if (memory.length > 0) detail.memoryNotice = memory.join(" ");
         const capture = captureStatusText(inputs.moduleStatus, offers === true);
