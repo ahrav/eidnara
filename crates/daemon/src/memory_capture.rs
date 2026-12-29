@@ -659,10 +659,10 @@ struct ExistingCaptureMemory {
     /// `false`.
     #[serde(default, rename = "user_statement")]
     automatic: bool,
-    /// Whether an observation contests the memory. A user statement that
-    /// outlives its task can settle it, by replacing the memory or by
-    /// repeating it word for word, and a newer plan by superseding the plan;
-    /// the wire document states the conditions of each.
+    /// Whether an observation contests the memory. Only a user statement
+    /// that outlives its task can settle it, by replacing the
+    /// memory or by repeating it word for word; the wire document states
+    /// the conditions of each.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     contested: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
