@@ -3083,6 +3083,14 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
                 await turn("second", secondClient, 26_000);
                 await turn("first", firstClient, 26_000);
             }
+            if (process.env.H266_DUMP)
+                for (const message of h.lastMainMessages())
+                    trace.push(
+                        `      ${message.role}: ${JSON.stringify(message.content)
+                            .slice(0, 4000)
+                            .replace(/The build reads its settings[^"]*/g, "…")
+                            .slice(0, 300)}`,
+                    );
             console.log(`[h266] opencode serve twice on one session\n    ${trace.join("\n    ")}`);
             writeFileSync(
                 OUT,
