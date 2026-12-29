@@ -1,0 +1,10 @@
+{
+  "name": "behind the loss of the store, a Find of the host's own records on a gateway that has answered unavailable",
+  "steps": [
+    {"workspace": {"name": "aUNIQ"}},
+    {"bind": {"gateway": "g", "workspace": "aUNIQ", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory", "host_records"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"store": "unavailable"},
+    {"find": {"gateway": "g", "query": "bravo", "sources": ["memory"], "limit": 5, "deadline_ms": 5000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "unavailable"}]}}},
+    {"find": {"gateway": "g", "query": "bravo", "sources": ["host_records"], "limit": 5, "deadline_ms": 5000, "candidates": [{"source": "host_records", "key": "hr-1", "revision": 1, "fields": ["bravo"]}], "expect": {"count": 1, "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}]}}}
+  ]
+}

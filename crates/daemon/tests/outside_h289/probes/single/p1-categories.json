@@ -1,0 +1,20 @@
+{
+  "name": "h289 probe: categories of other forms than the release's",
+  "steps": [
+    {"workspace": {"name": "aUNIQ"}},
+    {"put": {"memory": "m0", "workspace": "aUNIQ", "category": "decision", "summary": "alpha bravo", "rationale": "lower case", "writer": "assistant", "lineage": "eidnara_memory"}},
+    {"put": {"memory": "m1", "workspace": "aUNIQ", "category": "NOTE", "summary": "alpha charlie", "rationale": "a word no release names", "writer": "assistant", "lineage": "eidnara_memory"}},
+    {"put": {"memory": "m2", "workspace": "aUNIQ", "category": " DECISION ", "summary": "alpha delta", "rationale": "spaces around", "writer": "assistant", "lineage": "eidnara_memory"}},
+    {"put": {"memory": "m3", "workspace": "aUNIQ", "category": "DÉCISION", "summary": "alpha echo", "rationale": "a letter outside ASCII", "writer": "user", "lineage": "lane"}},
+    {"put": {"memory": "m4", "workspace": "aUNIQ", "category": "x", "summary": "alpha", "rationale": "", "writer": "model", "lineage": "lane"}},
+    {"put": {"memory": "m5", "workspace": "aUNIQ", "category": "PREFERENCE", "summary": "alpha foxtrot", "rationale": "", "writer": "memory_classifier", "lineage": "lane"}},
+    {"bind": {"gateway": "g", "workspace": "aUNIQ", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "alpha", "sources": ["memory"], "limit": 10, "deadline_ms": 5000, "expect": {"count": 6}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "m0"}, "deadline_ms": 5000, "expect": {"outcome": "content", "memory": "m0"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "m1"}, "deadline_ms": 5000, "expect": {"outcome": "content", "memory": "m1"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "m2"}, "deadline_ms": 5000, "expect": {"outcome": "content", "memory": "m2"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "m3"}, "deadline_ms": 5000, "expect": {"outcome": "content", "memory": "m3"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "m4"}, "deadline_ms": 5000, "expect": {"outcome": "content", "memory": "m4"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "m5"}, "deadline_ms": 5000, "expect": {"outcome": "content", "memory": "m5"}}}
+  ]
+}

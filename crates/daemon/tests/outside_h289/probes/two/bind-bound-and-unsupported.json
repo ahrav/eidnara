@@ -1,0 +1,94 @@
+{
+  "name": "h289 probe: two causes at once, bind-bound-and-unsupported",
+  "steps": [
+    {
+      "workspace": {
+        "name": "aUNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "bUNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "cUNIQ",
+        "directory": "d0",
+        "existing_project": true
+      }
+    },
+    {
+      "workspace": {
+        "name": "eUNIQ",
+        "directory": "d0",
+        "existing_project": true
+      }
+    },
+    {
+      "workspace": {
+        "name": "uUNIQ",
+        "directory": "absent",
+        "existing_project": true,
+        "unresolved": true
+      }
+    },
+    {
+      "put": {
+        "memory": "m0",
+        "workspace": "bUNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g",
+        "workspace": "aUNIQ",
+        "principal": "p",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g",
+        "workspace": "aUNIQ",
+        "principal": "p",
+        "host_session": "s",
+        "versions": [
+          7
+        ],
+        "sources": [
+          "memory"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "refused": "already_bound"
+        }
+      }
+    }
+  ]
+}

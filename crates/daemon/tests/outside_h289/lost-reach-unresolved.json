@@ -1,0 +1,11 @@
+{
+  "name": "behind the loss of the store, a reach of a workspace whose directory does not resolve, on a gateway that has answered unavailable",
+  "steps": [
+    {"workspace": {"name": "aUNIQ"}},
+    {"workspace": {"name": "uUNIQ", "directory": "absent", "existing_project": true, "unresolved": true}},
+    {"bind": {"gateway": "g", "workspace": "aUNIQ", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory", "team"], "operations": ["find", "read", "reach"], "expect": {"bound": {}}}},
+    {"store": "unavailable"},
+    {"read": {"gateway": "g", "source": "memory", "key": "unwritten", "deadline_ms": 5000, "expect": {"outcome": "unavailable"}}},
+    {"reach": {"gateway": "g", "sources": [{"source": "team", "workspace": "uUNIQ"}], "expect": {"refused": "directory_unresolved"}}}
+  ]
+}

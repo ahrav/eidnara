@@ -1,0 +1,89 @@
+{
+  "name": "h289 probe: behind the loss, end-behind-a-find",
+  "steps": [
+    {
+      "workspace": {
+        "name": "aUNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "bUNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "uUNIQ",
+        "directory": "absent",
+        "existing_project": true,
+        "unresolved": true
+      }
+    },
+    {
+      "put": {
+        "memory": "m0",
+        "workspace": "aUNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g",
+        "workspace": "aUNIQ",
+        "principal": "p",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "host_records",
+          "team"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "store": "unavailable"
+    },
+    {
+      "find": {
+        "gateway": "g",
+        "query": "alpha",
+        "sources": [
+          "memory"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "count": 0,
+          "sources": [
+            {
+              "source": "memory",
+              "outcome": "unavailable"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "end": {
+        "gateway": "g",
+        "source": "team",
+        "expect": "ended"
+      }
+    }
+  ]
+}

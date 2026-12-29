@@ -1,0 +1,115 @@
+{
+  "name": "h289 probe: five gateways bound at once",
+  "steps": [
+    {
+      "workspace": {
+        "name": "aUNIQ"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g0",
+        "workspace": "aUNIQ",
+        "principal": "p",
+        "host_session": "s",
+        "versions": [
+          1
+        ],
+        "sources": [
+          "memory"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g1",
+        "workspace": "aUNIQ",
+        "principal": "p",
+        "host_session": "s",
+        "versions": [
+          1
+        ],
+        "sources": [
+          "memory"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g2",
+        "workspace": "aUNIQ",
+        "principal": "p",
+        "host_session": "s",
+        "versions": [
+          1
+        ],
+        "sources": [
+          "memory"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g3",
+        "workspace": "aUNIQ",
+        "principal": "p",
+        "host_session": "s",
+        "versions": [
+          1
+        ],
+        "sources": [
+          "memory"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g4",
+        "workspace": "aUNIQ",
+        "principal": "p",
+        "host_session": "s",
+        "versions": [
+          1
+        ],
+        "sources": [
+          "memory"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    }
+  ]
+}

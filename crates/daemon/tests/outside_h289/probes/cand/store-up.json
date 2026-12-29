@@ -1,0 +1,57 @@
+{
+  "name": "h289 probe: bad candidates with the store up",
+  "steps": [
+    {
+      "workspace": {
+        "name": "aUNIQ"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g",
+        "workspace": "aUNIQ",
+        "principal": "p",
+        "host_session": "s",
+        "versions": [
+          1
+        ],
+        "sources": [
+          "memory",
+          "host_records"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "g",
+        "query": "bravo",
+        "sources": [
+          "memory",
+          "host_records"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "candidates": [
+          {
+            "source": "memory",
+            "key": "hr-0",
+            "revision": 1,
+            "fields": [
+              "bravo"
+            ]
+          }
+        ],
+        "expect": {
+          "refused": "malformed_request"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,122 @@
+{
+  "name": "h289 probe: two causes at once, find-malformed-and-unknown-handle",
+  "steps": [
+    {
+      "workspace": {
+        "name": "aUNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "bUNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "cUNIQ",
+        "directory": "d0",
+        "existing_project": true
+      }
+    },
+    {
+      "workspace": {
+        "name": "eUNIQ",
+        "directory": "d0",
+        "existing_project": true
+      }
+    },
+    {
+      "workspace": {
+        "name": "uUNIQ",
+        "directory": "absent",
+        "existing_project": true,
+        "unresolved": true
+      }
+    },
+    {
+      "put": {
+        "memory": "m0",
+        "workspace": "bUNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g",
+        "workspace": "aUNIQ",
+        "principal": "p",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "h",
+        "query": "alpha",
+        "sources": [
+          "memory"
+        ],
+        "limit": 33,
+        "deadline_ms": 5000,
+        "expect": {
+          "refused": "malformed_request"
+        }
+      }
+    },
+    {
+      "read": {
+        "gateway": "h",
+        "source": "memory",
+        "key": "unwritten",
+        "deadline_ms": 0,
+        "expect": {
+          "refused": "malformed_request"
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "h",
+        "query": "alpha",
+        "sources": [
+          "memory"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "candidates": [
+          {
+            "source": "host_records",
+            "key": "k",
+            "revision": 1,
+            "fields": [
+              "alpha"
+            ]
+          }
+        ],
+        "expect": {
+          "refused": "malformed_request"
+        }
+      }
+    }
+  ]
+}

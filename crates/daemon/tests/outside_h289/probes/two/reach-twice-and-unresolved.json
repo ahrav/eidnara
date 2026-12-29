@@ -1,0 +1,129 @@
+{
+  "name": "h289 probe: two causes at once, reach-twice-and-unresolved",
+  "steps": [
+    {
+      "workspace": {
+        "name": "aUNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "bUNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "cUNIQ",
+        "directory": "d0",
+        "existing_project": true
+      }
+    },
+    {
+      "workspace": {
+        "name": "eUNIQ",
+        "directory": "d0",
+        "existing_project": true
+      }
+    },
+    {
+      "workspace": {
+        "name": "uUNIQ",
+        "directory": "absent",
+        "existing_project": true,
+        "unresolved": true
+      }
+    },
+    {
+      "put": {
+        "memory": "m0",
+        "workspace": "bUNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g",
+        "workspace": "aUNIQ",
+        "principal": "p",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "bUNIQ"
+          },
+          {
+            "source": "shop",
+            "workspace": "bUNIQ"
+          }
+        ],
+        "expect": {
+          "refused": "malformed_request"
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "uUNIQ"
+          }
+        ],
+        "expect": {
+          "refused": "directory_unresolved"
+        }
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "bUNIQ"
+          }
+        ],
+        "expect": "reached"
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g",
+        "sources": [
+          {
+            "source": "shop",
+            "workspace": "uUNIQ"
+          }
+        ],
+        "expect": "denied"
+      }
+    }
+  ]
+}

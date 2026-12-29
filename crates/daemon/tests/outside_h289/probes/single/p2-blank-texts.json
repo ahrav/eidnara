@@ -1,0 +1,14 @@
+{
+  "name": "h289 probe: a blank summary, a summary of white space, and texts that end in white space",
+  "steps": [
+    {"workspace": {"name": "aUNIQ"}},
+    {"put": {"memory": "m0", "workspace": "aUNIQ", "category": "DECISION", "summary": "", "rationale": "alpha", "writer": "assistant", "lineage": "eidnara_memory"}},
+    {"put": {"memory": "m1", "workspace": "aUNIQ", "category": "DECISION", "summary": "   ", "rationale": "alpha bravo", "writer": "assistant", "lineage": "eidnara_memory"}},
+    {"put": {"memory": "m2", "workspace": "aUNIQ", "category": "DECISION", "summary": " alpha charlie \n", "rationale": "\talpha\t", "writer": "assistant", "lineage": "eidnara_memory"}},
+    {"bind": {"gateway": "g", "workspace": "aUNIQ", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "alpha", "sources": ["memory"], "limit": 10, "deadline_ms": 5000, "expect": {"count": 3}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "m0"}, "deadline_ms": 5000, "expect": {"outcome": "content", "memory": "m0"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "m1"}, "deadline_ms": 5000, "expect": {"outcome": "content", "memory": "m1"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "m2"}, "deadline_ms": 5000, "expect": {"outcome": "content", "memory": "m2"}}}
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "name": "h289 probe: Bind version-1-with-alias",
+  "steps": [
+    {
+      "workspace": {
+        "name": "aUNIQ"
+      }
+    },
+    {
+      "put": {
+        "memory": "m0",
+        "workspace": "aUNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g",
+        "workspace": "aUNIQ",
+        "principal": "p",
+        "host_session": "s",
+        "versions": [
+          1
+        ],
+        "sources": [
+          "memory",
+          "team"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "g",
+        "query": "alpha",
+        "sources": [
+          "memory"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "name": "f",
+        "expect": {}
+      }
+    },
+    {
+      "find": {
+        "gateway": "g",
+        "query": "alpha",
+        "sources": [
+          "memory"
+        ],
+        "limit": 5,
+        "deadline_ms": 5000,
+        "expect": {
+          "equal_to": "f"
+        }
+      }
+    }
+  ]
+}

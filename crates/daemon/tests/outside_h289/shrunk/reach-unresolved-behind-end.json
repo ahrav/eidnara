@@ -1,0 +1,99 @@
+{
+  "name": "h289 generated case of seed 5000063",
+  "steps": [
+    {
+      "workspace": {
+        "directory": "d0",
+        "existing_project": true,
+        "name": "w1UNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "directory": "du",
+        "existing_project": true,
+        "name": "wuUNIQ",
+        "unresolved": true
+      }
+    },
+    {
+      "put": {
+        "author": "p1",
+        "category": "DECISION",
+        "lineage": "eidnara_memory",
+        "memory": "m4",
+        "own": true,
+        "rationale": "golf",
+        "summary": "echo golf mike",
+        "workspace": "w1UNIQ",
+        "writer": "assistant"
+      }
+    },
+    {
+      "bind": {
+        "expect": {
+          "bound": {}
+        },
+        "gateway": "g1",
+        "host_session": "s1",
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "principal": "p1",
+        "sources": [
+          "memory",
+          "shop"
+        ],
+        "versions": [
+          2
+        ],
+        "workspace": "w1UNIQ"
+      }
+    },
+    {
+      "store": "unavailable"
+    },
+    {
+      "read": {
+        "deadline_ms": 5000,
+        "expect": {},
+        "gateway": "g1",
+        "key": {
+          "latest": "m4"
+        },
+        "name": "r23",
+        "source": "memory"
+      }
+    },
+    {
+      "read": {
+        "deadline_ms": 5000,
+        "expect": {
+          "equal_to": "r23"
+        },
+        "gateway": "g1",
+        "key": {
+          "latest": "m4"
+        },
+        "source": "memory"
+      }
+    },
+    {
+      "reach": {
+        "expect": {
+          "refused": "directory_unresolved"
+        },
+        "gateway": "g1",
+        "sources": [
+          {
+            "source": "shop",
+            "workspace": "wuUNIQ"
+          }
+        ]
+      }
+    }
+  ]
+}

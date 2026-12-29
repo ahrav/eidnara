@@ -1,0 +1,93 @@
+{
+  "name": "h289 generated case of seed 5000198",
+  "steps": [
+    {
+      "workspace": {
+        "name": "w0UNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "wzUNIQ"
+      }
+    },
+    {
+      "put": {
+        "category": "DECISION",
+        "lineage": "eidnara_memory",
+        "memory": "zz",
+        "rationale": "",
+        "summary": "juliett hotel romeo delta sierra",
+        "workspace": "wzUNIQ",
+        "writer": "assistant"
+      }
+    },
+    {
+      "bind": {
+        "expect": {
+          "bound": {}
+        },
+        "gateway": "g0",
+        "host_session": "s0",
+        "operations": [
+          "find",
+          "read"
+        ],
+        "principal": "p0",
+        "sources": [
+          "memory",
+          "shop"
+        ],
+        "versions": [
+          2
+        ],
+        "workspace": "w0UNIQ"
+      }
+    },
+    {
+      "store": "unavailable"
+    },
+    {
+      "find": {
+        "deadline_ms": 5000,
+        "expect": {
+          "excludes": [
+            "zz"
+          ]
+        },
+        "gateway": "g0",
+        "limit": 5,
+        "query": "JULIETT",
+        "sources": [
+          "shop",
+          "memory"
+        ]
+      }
+    },
+    {
+      "find": {
+        "candidates": [
+          {
+            "fields": [
+              "sierra"
+            ],
+            "key": "hr-0",
+            "revision": 1,
+            "source": "memory"
+          }
+        ],
+        "deadline_ms": 5000,
+        "expect": {
+          "refused": "malformed_request"
+        },
+        "gateway": "g0",
+        "limit": 3,
+        "query": "sierra",
+        "sources": [
+          "memory",
+          "host_records"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,151 @@
+{
+  "name": "h289 probe: two causes at once, end-then-calls",
+  "steps": [
+    {
+      "workspace": {
+        "name": "aUNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "bUNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "cUNIQ",
+        "directory": "d0",
+        "existing_project": true
+      }
+    },
+    {
+      "workspace": {
+        "name": "eUNIQ",
+        "directory": "d0",
+        "existing_project": true
+      }
+    },
+    {
+      "workspace": {
+        "name": "uUNIQ",
+        "directory": "absent",
+        "existing_project": true,
+        "unresolved": true
+      }
+    },
+    {
+      "put": {
+        "memory": "m0",
+        "workspace": "bUNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g",
+        "workspace": "aUNIQ",
+        "principal": "p",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "team",
+          "shop"
+        ],
+        "operations": [
+          "find",
+          "read",
+          "reach",
+          "end"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "end": {
+        "gateway": "g",
+        "expect": "ended"
+      }
+    },
+    {
+      "end": {
+        "gateway": "g",
+        "expect": "denied"
+      }
+    },
+    {
+      "reach": {
+        "gateway": "g",
+        "sources": [
+          {
+            "source": "team",
+            "workspace": "bUNIQ"
+          }
+        ],
+        "expect": "denied"
+      }
+    },
+    {
+      "find": {
+        "gateway": "g",
+        "query": "alpha",
+        "sources": [
+          "memory"
+        ],
+        "limit": 33,
+        "deadline_ms": 5000,
+        "expect": {
+          "refused": "malformed_request"
+        }
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g",
+        "workspace": "aUNIQ",
+        "principal": "p",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "refused": "already_bound"
+        }
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g",
+        "workspace": "aUNIQ",
+        "principal": "p",
+        "host_session": "s",
+        "versions": [],
+        "sources": [
+          "memory"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "refused": "malformed_request"
+        }
+      }
+    }
+  ]
+}

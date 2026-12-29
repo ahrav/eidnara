@@ -1,0 +1,87 @@
+{
+  "name": "h289 generated case of seed 2000005",
+  "steps": [
+    {
+      "workspace": {
+        "name": "w0UNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "wzUNIQ"
+      }
+    },
+    {
+      "put": {
+        "category": "DECISION",
+        "lineage": "eidnara_memory",
+        "memory": "zz",
+        "rationale": "",
+        "summary": "mike uniform november whiskey bravo",
+        "workspace": "wzUNIQ",
+        "writer": "assistant"
+      }
+    },
+    {
+      "bind": {
+        "expect": {
+          "bound": {
+            "version": 2
+          }
+        },
+        "gateway": "g1",
+        "host_session": "s1",
+        "operations": [
+          "find",
+          "read",
+          "reach"
+        ],
+        "principal": "p0",
+        "sources": [
+          "memory"
+        ],
+        "versions": [
+          1,
+          2
+        ],
+        "workspace": "w0UNIQ"
+      }
+    },
+    {
+      "store": "unavailable"
+    },
+    {
+      "find": {
+        "deadline_ms": 5000,
+        "expect": {
+          "excludes": [
+            "zz"
+          ]
+        },
+        "gateway": "g1",
+        "limit": 5,
+        "name": "f11",
+        "query": "bravo",
+        "sources": [
+          "memory"
+        ]
+      }
+    },
+    {
+      "find": {
+        "deadline_ms": 5000,
+        "expect": {
+          "excludes": [
+            "zz"
+          ]
+        },
+        "gateway": "g1",
+        "limit": 3,
+        "query": "",
+        "sources": [
+          "memory"
+        ]
+      }
+    }
+  ]
+}

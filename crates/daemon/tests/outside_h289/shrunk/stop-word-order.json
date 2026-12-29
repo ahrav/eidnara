@@ -1,0 +1,93 @@
+{
+  "name": "h289 generated case of seed 1008539",
+  "steps": [
+    {
+      "workspace": {
+        "directory": "d1",
+        "existing_project": true,
+        "name": "w0UNIQ"
+      }
+    },
+    {
+      "workspace": {
+        "name": "wzUNIQ"
+      }
+    },
+    {
+      "put": {
+        "category": "DECISION",
+        "lineage": "eidnara_memory",
+        "memory": "zz",
+        "rationale": "",
+        "summary": "lima november sierra whiskey delta",
+        "workspace": "wzUNIQ",
+        "writer": "assistant"
+      }
+    },
+    {
+      "put": {
+        "author": "p2",
+        "category": "DECISION",
+        "lineage": "eidnara_memory",
+        "memory": "m0",
+        "own": true,
+        "rationale": "this",
+        "summary": "lima sierra whiskey",
+        "workspace": "w0UNIQ",
+        "writer": "user"
+      }
+    },
+    {
+      "put": {
+        "category": "FACT",
+        "lineage": "eidnara_memory",
+        "memory": "m2",
+        "rationale": "The",
+        "summary": "delta AND sierra",
+        "workspace": "w0UNIQ",
+        "writer": "user"
+      }
+    },
+    {
+      "bind": {
+        "expect": {
+          "bound": {
+            "version": 2
+          }
+        },
+        "gateway": "g3",
+        "host_session": "s1",
+        "operations": [
+          "find",
+          "read",
+          "reach"
+        ],
+        "principal": "p2",
+        "sources": [
+          "memory"
+        ],
+        "versions": [
+          1,
+          2
+        ],
+        "workspace": "w0UNIQ"
+      }
+    },
+    {
+      "find": {
+        "deadline_ms": 5000,
+        "expect": {
+          "excludes": [
+            "zz"
+          ]
+        },
+        "gateway": "g3",
+        "limit": 2,
+        "query": "this sierra",
+        "sources": [
+          "memory"
+        ]
+      }
+    }
+  ]
+}
