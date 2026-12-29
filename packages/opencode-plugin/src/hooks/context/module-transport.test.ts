@@ -95,6 +95,7 @@ type TransportInternals = {
     connectionGeneration: number;
     generation: number;
     nextProbeMs: number;
+    backoffMs: number;
     clientOptions(): HostClientOptions;
     canonicalRoot(root: string): string;
     letGo(how?: "release" | "disown" | "retire"): Promise<void>;
@@ -4815,6 +4816,73 @@ describe("connection backoff is not a connection failure", () => {
             }),
         ).rejects.toMatchObject({ code: "EIDNARA_HOST_CONNECTION_BACKOFF" });
         expect(transport.connectionGeneration).toBe(before);
+    });
+});
+
+describe("a request of a session behind an attempt that did not reach the daemon", () => {
+    const transform = (transport: TransportInternals) =>
+        transport.call({
+            sessionId: "s",
+            projectRoot: "/tmp",
+            method: "transform",
+            body: { method: "transform" },
+        });
+
+    /** A transport whose attempts wait for `reach`, and whose route over the client that an attempt brings answers "served". */
+    function held() {
+        const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
+        const route = { channel: 7, epoch: 1 } as unknown as RouteHandle;
+        const client = { request: async () => "served" } as unknown as HostClient;
+        const reach = Promise.withResolvers<void>();
+        const attempts = { count: 0 };
+        transport.ensureConnected = async () => {
+            // A connection that stands is taken as it is, and is no attempt.
+            if (transport.client) return over(transport, transport.client);
+            attempts.count += 1;
+            await reach.promise;
+            transport.client = client;
+            return over(transport, client);
+        };
+        transport.ensureRoute = async (_session, _root, deadline) => {
+            const connected = await transport.ensureConnected(deadline);
+            return { ...connected, route, routeKey: "s\0/tmp" };
+        };
+        return { transport, reach, attempts };
+    }
+
+    test("the request does not wait the next attempt out, and the request behind it runs over the connection that the attempt made", async () => {
+        const { transport, reach, attempts } = held();
+        // An attempt has failed, and the pause behind it is over.
+        transport.backoffMs = 2_000;
+        transport.nextProbeMs = 0;
+
+        // The attempt stays under way: a daemon that stands still holds it for the two seconds of a handshake and more.
+        const outcome = await Promise.race([
+            transform(transport).then(
+                () => "answered",
+                (error: { code?: string }) => error.code,
+            ),
+            Bun.sleep(1_000).then(() => "waits for the attempt"),
+        ]);
+        expect(outcome).toBe("EIDNARA_HOST_CONNECTION_BACKOFF");
+        expect(attempts.count).toBe(1);
+
+        reach.resolve();
+        await Bun.sleep(0);
+        expect(await transform(transport)).toBe("served");
+        expect(attempts.count).toBe(1);
+    });
+
+    test("a first request, with no failed attempt behind it, waits for its attempt", async () => {
+        const { transport, reach } = held();
+        let settled = false;
+        const call = transform(transport).finally(() => {
+            settled = true;
+        });
+        await Bun.sleep(600);
+        expect(settled).toBe(false);
+        reach.resolve();
+        expect(await call).toBe("served");
     });
 });
 

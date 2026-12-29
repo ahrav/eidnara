@@ -97,6 +97,12 @@ const DEFAULT_MODULE_ID = "context";
 const CONNECT_BACKOFF_INITIAL_MS = 1_000;
 const CONNECT_BACKOFF_MAX_MS = 30_000;
 const HANDSHAKE_TIMEOUT_MS = 2_000;
+/**
+ * How long a request of the session waits for an attempt on a daemon that the last attempt did not reach. A daemon
+ * that is there answers a start check and a dial inside it; one that stands still takes the whole of each attempt's
+ * own limits, once for every request that comes behind the pause, for as long as it stands still.
+ */
+export const PROMPT_REDIAL_WAIT_MS = 250;
 /** Of a call that the pause behind a failed start or dial refused. Nothing of it was sent. */
 export const CONNECTION_BACKOFF_CODE = "EIDNARA_HOST_CONNECTION_BACKOFF";
 const MODULE_SEND_TIMEOUT_MS = 15_000;
@@ -891,6 +897,8 @@ export class HostModuleTransport {
     /** The last connect that failed. Two dials of this transport can wait for one connect, and its failure counts once. */
     private failedConnect: Promise<HostClient> | undefined;
     private backoffMs = CONNECT_BACKOFF_INITIAL_MS;
+    /** The attempt that a request of a session began and did not wait out; see {@link redialBehindPrompt}. */
+    private redial: Promise<void> | null = null;
     /** Consecutive dials whose connection-file snapshot deadline expired since the last success. */
     private snapshotExpiries = 0;
     private connectionGeneration = 0;
@@ -1128,14 +1136,14 @@ export class HostModuleTransport {
         if (this.ended) throw this.sessionClosedError(args.sessionId);
         const wrapupInFlight = (this.wrapupSessions.get(args.sessionId) ?? 0) > 0;
         // The transform deadline class, which `transform.boundary` discovery shares, is a hard ceiling: a caller-supplied `timeoutMs` shortens it but never lifts it, because both run on the prompt path and must settle within one bounded budget.
-        const operationTimeoutMs =
-            args.method === "transform" || args.method === "transform.boundary"
-                ? Math.min(args.timeoutMs ?? this.requestTimeoutMs, TRANSFORM_SEND_TIMEOUT_MS)
-                : (args.timeoutMs ??
-                  (args.method === "session.wrapup" ||
-                  (args.method === "session.status" && wrapupInFlight)
-                      ? MAX_WRAPUP_REQUEST_BUDGET_MS
-                      : this.requestTimeoutMs));
+        const isPromptPath = args.method === "transform" || args.method === "transform.boundary";
+        const operationTimeoutMs = isPromptPath
+            ? Math.min(args.timeoutMs ?? this.requestTimeoutMs, TRANSFORM_SEND_TIMEOUT_MS)
+            : (args.timeoutMs ??
+              (args.method === "session.wrapup" ||
+              (args.method === "session.status" && wrapupInFlight)
+                  ? MAX_WRAPUP_REQUEST_BUDGET_MS
+                  : this.requestTimeoutMs));
         // `operationDeadline` is an immutable absolute deadline created before session-lane admission.
         // `operationDeadline` is shared by connect, route open, and request.
         // The deadline covers admission, connect, route opening, request, and permitted replay; cleanup uses the facade's separate bounded ticket.
@@ -1199,6 +1207,7 @@ export class HostModuleTransport {
                     if (args.signal?.aborted) {
                         throw args.signal.reason ?? new Error("module transport call aborted");
                     }
+                    if (isPromptPath) await this.redialBehindPrompt();
                     ensuredRoute = await this.ensureRoute(
                         args.sessionId,
                         args.projectRoot,
@@ -2162,6 +2171,43 @@ export class HostModuleTransport {
         return connecting;
     }
 
+    /**
+     * The request of a session meets a transport with no connection whose last attempt did not reach the daemon, and the
+     * pause behind that attempt is over. The next attempt begins here, under the limit of a call that no request waits
+     * for, and goes on behind the request, which waits for it {@link PROMPT_REDIAL_WAIT_MS} at most and then fails as one
+     * inside the pause does. A call of any other kind makes its attempt itself, as before.
+     */
+    private async redialBehindPrompt(): Promise<void> {
+        if (this.client || this.backoffMs <= CONNECT_BACKOFF_INITIAL_MS) return;
+        if (!this.redial) {
+            // Inside the pause `ensureConnected` refuses by itself, and a call that does not start a daemon has none to wait for.
+            if (performance.now() < this.nextProbeMs) return;
+            const attempt = this.ensureConnected(Deadline.start(this.requestTimeoutMs))
+                .then(
+                    () => undefined,
+                    () => undefined,
+                )
+                .finally(() => {
+                    if (this.redial === attempt) this.redial = null;
+                });
+            this.redial = attempt;
+        }
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const waited = new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, PROMPT_REDIAL_WAIT_MS);
+        });
+        try {
+            await Promise.race([this.redial, waited]);
+        } finally {
+            clearTimeout(timer);
+        }
+        if (!this.client) {
+            throw this.connectionBackoffError(
+                "the daemon gave no answer at the last attempt, and the next one goes on behind this request",
+            );
+        }
+    }
+
     private closes(connectionFile: string): Promise<unknown> | undefined {
         return closingProcessClients(connectionFile, () => this.clientOptions(connectionFile));
     }
@@ -2172,10 +2218,11 @@ export class HostModuleTransport {
         this.failure = failure;
     }
 
-    private connectionBackoffError(): Error & { code?: string; behind?: unknown } {
+    private connectionBackoffError(said?: string): Error & { code?: string; behind?: unknown } {
         const remainingMs = Math.max(0, Math.ceil(this.nextProbeMs - performance.now()));
         const error = new Error(
             unconfirmedDaemonOf(this.failure) ??
+                said ??
                 `daemon connection backoff active for another ${remainingMs} ms`,
         ) as Error & { code?: string; behind?: unknown };
         error.code = CONNECTION_BACKOFF_CODE;
