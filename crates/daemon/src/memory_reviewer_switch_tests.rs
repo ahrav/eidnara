@@ -7628,17 +7628,16 @@ async fn a_failed_request_counts_unless_the_host_rules_a_model_out() {
 
     for repeats in [false, true] {
         rig.start_another_daemon();
-        let mut starts = rig.state.start_errors.lock().unwrap();
         let lost = HistorySummarizerCallFailure::untagged(
             HistorySummarizerSendOutcome::OutcomeUnknown,
             "connection_lost",
             "the connection ended behind the send".to_owned(),
         );
-        starts.push_back(Err(HistorySummarizerProducerError::Call(lost)));
+        let mut ends = vec![Err(HistorySummarizerProducerError::Call(lost))];
         if repeats {
-            starts.push_back(Err(host_terminal_for_test("queue_full")));
+            ends.push(Err(host_terminal_for_test("queue_full")));
         }
-        drop(starts);
+        rig.state.start_errors.lock().unwrap().extend(ends);
         rig.state.repeats_unknown.store(repeats, Ordering::SeqCst);
         rig.drain().await;
         assert!(
