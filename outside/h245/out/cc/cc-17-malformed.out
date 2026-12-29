@@ -1,0 +1,2 @@
+TOOL SAID: {"request_id":"call-1","refusal":"malformed_request"}
+Fix the request; the same line is refused again.

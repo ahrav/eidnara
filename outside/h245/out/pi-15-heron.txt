@@ -1,0 +1,6 @@
+{"at":"08:23:24","opened":"/data/tsw/tmp/h245.N53wAB/p/tidepool","told":["[setStatus] eidnara: 0 (0%)"]}
+{"at":"08:23:24","typed":"CALL eidnara_search {\"query\":\"heron\"}","agent":"TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"heron\" in the memories of /data/tsw/tmp/h245.N53wAB/p/tidepool."}
+{"at":"08:23:24","toldUnasked":["[setStatus] eidnara: 0 (0%) · on","[setStatus] eidnara: 4.6K (3%) · on","[setStatus] eidnara: 4.7K (3%) · on"]}
+{"at":"08:23:29","typed":"/eidnara-memory-mark list heron","surface":["[notify] ## Eidnara Memory\n\nNo memory of /data/tsw/tmp/h245.N53wAB/p/tidepool has \"heron\". A rejected memory is not listed, and one that a correction replaced can be missing as well."]}
+{"at":"08:23:29","toldUnasked":["[notify] ## Eidnara Memory\n\nNo memory of /data/tsw/tmp/h245.N53wAB/p/tidepool has \"heron\". A rejected memory is not listed, and one that a correction replaced can be missing as well."]}
+{"at":"08:23:29","quit":true,"stderrTail":""}

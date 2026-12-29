@@ -1,0 +1,76 @@
+[
+ {
+  "at": "08:21:37",
+  "opened": "/data/tsw/tmp/h245.N53wAB/p/tidepool",
+  "told": [
+   "[setStatus] eidnara: 0 (0%)"
+  ]
+ },
+ {
+  "at": "08:21:37",
+  "typed": "Which branch do we ship the tidepool service from?",
+  "agent": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 4 results for \"Which branch do we ship the tidepool service from?\":\n\n[1] [memory] score=0.78 id=mem_d6cbde9f852072caff1af52a65e0b52b category=PROJECT_RULES match=lexical\nUser stated: We ship the tidepool service from the lagoon branch now.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"7f732a57\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We ship the tidepool service from the lagoon branch now.\",\"session\":\"01a2c0d2-fe23-701d-8569-4d68a7994ea7\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.22 id=mem_bb1d609e0d0d0a2ccbf32038e793d52b category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe osprey cache is warmed before each tidepool release.\n\n[3] [memory] score=0.11 id=mem_9d3c50a97eb027fe5f59adea9742b742 category=PROJECT_RULES match=lexical\nUser stated: Never write the kelp ledger by hand.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"5317f21d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Never write the kelp ledger by hand.\",\"session\":\"01a2c0c9-5397-7555-b0dc-cfd780d7ba7c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[4] [memory] score=0.11 id=mem_fa9370a678c697ebcb64856ae715679f category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nUser stated: Always run the quillfish linter before a commit.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"77594e51\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Always run the quillfish linter before a commit.\",\"session\":\"01a2c0c9-5397-7555-b0dc-cfd780d7ba7c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+ },
+ {
+  "at": "08:21:37",
+  "toldUnasked": [
+   "[setStatus] eidnara: 0 (0%) · on",
+   "[setStatus] eidnara: 4.6K (3%) · on",
+   "[setStatus] eidnara: 5.6K (4%) · on"
+  ]
+ },
+ {
+  "at": "08:21:39",
+  "shell": "eidnara daemon restart",
+  "status": 0,
+  "out": [
+   "Daemon restart: running (started)",
+   "Effects: stop_committed=true start_committed=true",
+   "Check artifact.current_generation: pass (healthy)",
+   "Check lifecycle.fences: pass (healthy)",
+   "Check lifecycle.publication: pass (healthy)",
+   "Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=555fdf7b8dc7b9aec2ce7ad0337e5a97c4e7fe560bce6130c31b422fd8b38455 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0"
+  ]
+ },
+ {
+  "at": "08:21:39",
+  "typed": "Which branch do we ship the tidepool service from?",
+  "agent": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 4 results for \"Which branch do we ship the tidepool service from?\":\n\n[1] [memory] score=0.78 id=mem_d6cbde9f852072caff1af52a65e0b52b category=PROJECT_RULES match=lexical\nUser stated: We ship the tidepool service from the lagoon branch now.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"7f732a57\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We ship the tidepool service from the lagoon branch now.\",\"session\":\"01a2c0d2-fe23-701d-8569-4d68a7994ea7\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.22 id=mem_bb1d609e0d0d0a2ccbf32038e793d52b category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe osprey cache is warmed before each tidepool release.\n\n[3] [memory] score=0.11 id=mem_9d3c50a97eb027fe5f59adea9742b742 category=PROJECT_RULES match=lexical\nUser stated: Never write the kelp ledger by hand.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"5317f21d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Never write the kelp ledger by hand.\",\"session\":\"01a2c0c9-5397-7555-b0dc-cfd780d7ba7c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[4] [memory] score=0.11 id=mem_fa9370a678c697ebcb64856ae715679f category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nUser stated: Always run the quillfish linter before a commit.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"77594e51\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Always run the quillfish linter before a commit.\",\"session\":\"01a2c0c9-5397-7555-b0dc-cfd780d7ba7c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+ },
+ {
+  "at": "08:21:39",
+  "toldUnasked": [
+   "[setStatus] eidnara: 5.7K (4%) · on",
+   "[setStatus] eidnara: 6.8K (5%) · on"
+  ]
+ },
+ {
+  "at": "08:21:44",
+  "typed": "/eidnara-status",
+  "surface": [
+   "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 5,686 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 5.7k / 150k usable (3.8%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 11 tok · held until baseline refresh\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h245.N53wAB/p/tidepool\n- Memories: 4, 1 by search alone (1 marked stale)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  ]
+ },
+ {
+  "at": "08:21:44",
+  "toldUnasked": [
+   "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 5,686 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 5.7k / 150k usable (3.8%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 11 tok · held until baseline refresh\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h245.N53wAB/p/tidepool\n- Memories: 4, 1 by search alone (1 marked stale)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  ]
+ },
+ {
+  "at": "08:21:44",
+  "typed": "Which branch do we ship the tidepool service from?",
+  "agent": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 4 results for \"Which branch do we ship the tidepool service from?\":\n\n[1] [memory] score=0.78 id=mem_d6cbde9f852072caff1af52a65e0b52b category=PROJECT_RULES match=lexical\nUser stated: We ship the tidepool service from the lagoon branch now.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"7f732a57\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We ship the tidepool service from the lagoon branch now.\",\"session\":\"01a2c0d2-fe23-701d-8569-4d68a7994ea7\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.22 id=mem_bb1d609e0d0d0a2ccbf32038e793d52b category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe osprey cache is warmed before each tidepool release.\n\n[3] [memory] score=0.11 id=mem_9d3c50a97eb027fe5f59adea9742b742 category=PROJECT_RULES match=lexical\nUser stated: Never write the kelp ledger by hand.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"5317f21d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Never write the kelp ledger by hand.\",\"session\":\"01a2c0c9-5397-7555-b0dc-cfd780d7ba7c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[4] [memory] score=0.11 id=mem_fa9370a678c697ebcb64856ae715679f category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nUser stated: Always run the quillfish linter before a commit.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"77594e51\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Always run the quillfish linter before a commit.\",\"session\":\"01a2c0c9-5397-7555-b0dc-cfd780d7ba7c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+ },
+ {
+  "at": "08:21:44",
+  "toldUnasked": [
+   "[setStatus] eidnara: 7.9K (5%) · on"
+  ]
+ },
+ {
+  "at": "08:21:45",
+  "quit": true,
+  "stderrTail": ""
+ }
+]

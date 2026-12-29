@@ -1,0 +1,80 @@
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_fb8ad5a4d0c7e09596f8876a37afe727\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_fb8ad5a4d0c7e09596f8876a37afe727\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_fa9370a678c697ebcb64856ae715679f\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Always run the quillfish linter before a commit.\",\"summary\":\"User stated: Always run the quillfish linter before a commit.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-1\",\"revision\":1}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_fb8ad5a4d0c7e09596f8876a37afe727\",\"revision\":2,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"We ship the tidepool service from the lagoon branch now.\",\"summary\":\"User stated: We ship the tidepool service from the lagoon branch now.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-1\",\"revision\":2}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"key\":\"mem_fb8ad5a4d0c7e09596f8876a37afe727\",\"outcome\":\"changed\",\"request_id\":\"call-1\",\"revision\":2}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"key\":\"mem_fb8ad5a4d0c7e09596f8876a37afe727\",\"outcome\":\"changed\",\"request_id\":\"call-1\",\"revision\":2}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_fa9370a678c697ebcb64856ae715679f\",\"label\":\"outdated\",\"revision\":1,\"source\":\"memory\"},{\"key\":\"mem_fb8ad5a4d0c7e09596f8876a37afe727\",\"revision\":2,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_83ddf08010082697dce93c0f90eb47d0\",\"revision\":1,\"source\":\"memory\"},{\"key\":\"mem_fa9370a678c697ebcb64856ae715679f\",\"label\":\"outdated\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_fa9370a678c697ebcb64856ae715679f\",\"label\":\"outdated\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"outcome\":\"missing\",\"request_id\":\"call-1\"}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Always run the quillfish linter before a commit.\",\"summary\":\"User stated: Always run the quillfish linter before a commit.\"},\"outcome\":\"content\",\"provenance\":{\"label\":\"outdated\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-1\",\"revision\":1}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"Never write the kelp ledger by hand.\",\"summary\":\"User stated: Never write the kelp ledger by hand.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-1\",\"revision\":1}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_9d3c50a97eb027fe5f59adea9742b742\",\"revision\":1,\"source\":\"memory\"},{\"key\":\"mem_fb8ad5a4d0c7e09596f8876a37afe727\",\"revision\":2,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_fb8ad5a4d0c7e09596f8876a37afe727\",\"revision\":2,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_fb8ad5a4d0c7e09596f8876a37afe727\",\"revision\":2,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"outcome\":\"missing\",\"request_id\":\"call-1\"}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"outcome\":\"missing\",\"request_id\":\"call-1\"}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_bb1d609e0d0d0a2ccbf32038e793d52b\",\"label\":\"inferred\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":true,"c":"Claude requested permissions to use mcp__eidnara__memory_find, but you haven't granted it yet."}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_fb8ad5a4d0c7e09596f8876a37afe727\",\"revision\":2,\"source\":\"memory\"},{\"key\":\"mem_bb1d609e0d0d0a2ccbf32038e793d52b\",\"label\":\"inferred\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_9d3c50a97eb027fe5f59adea9742b742\",\"revision\":1,\"source\":\"memory\"},{\"key\":\"mem_fb8ad5a4d0c7e09596f8876a37afe727\",\"revision\":2,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_fa9370a678c697ebcb64856ae715679f\",\"label\":\"outdated\",\"revision\":1,\"source\":\"memory\"},{\"key\":\"mem_bb1d609e0d0d0a2ccbf32038e793d52b\",\"label\":\"inferred\",\"revision\":1,\"source\":\"memory\"},{\"key\":\"mem_fb8ad5a4d0c7e09596f8876a37afe727\",\"revision\":2,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_fa9370a678c697ebcb64856ae715679f\",\"label\":\"outdated\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_bb1d609e0d0d0a2ccbf32038e793d52b\",\"label\":\"inferred\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_fb8ad5a4d0c7e09596f8876a37afe727\",\"revision\":2,\"source\":\"memory\"},{\"key\":\"mem_bb1d609e0d0d0a2ccbf32038e793d52b\",\"label\":\"inferred\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"{\"request_id\":\"call-2\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_fb8ad5a4d0c7e09596f8876a37afe727\",\"revision\":2,\"source\":\"memory\"},{\"key\":\"mem_bb1d609e0d0d0a2ccbf32038e793d52b\",\"label\":\"inferred\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"File created successfully at: /data/tsw/tmp/h245.N53wAB/h/.claude/projects/-data-tsw-tmp-h245-N53wAB-p-tidepool/memory/tag-releases-with-heron-number.md"}
+{"e":false,"c":"The file /data/tsw/tmp/h245.N53wAB/h/.claude/projects/-data-tsw-tmp-h245-N53wAB-p-tidepool/memory/MEMORY.md has been updated successfully. (file state is current in your context — no need to Read it back)"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_fb8ad5a4d0c7e09596f8876a37afe727\",\"revision\":2,\"source\":\"memory\"},{\"key\":\"mem_bb1d609e0d0d0a2ccbf32038e793d52b\",\"label\":\"inferred\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"}]"}
+{"e":true,"c":"{\"request_id\":\"call-1\",\"refusal\":\"malformed_request\"}\nFix the request; the same line is refused again."}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_fb8ad5a4d0c7e09596f8876a37afe727\",\"revision\":2,\"source\":\"memory\"},{\"key\":\"mem_bb1d609e0d0d0a2ccbf32038e793d52b\",\"label\":\"inferred\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_a15cac9dc44b11fa2dc924d0d0d5dbfa\",\"revision\":1,\"source\":\"memory\"},{\"key\":\"mem_fa9370a678c697ebcb64856ae715679f\",\"label\":\"outdated\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}
+{"e":false,"c":"[{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_find\"},{\"type\":\"tool_reference\",\"tool_name\":\"mcp__eidnara__memory_read\"}]"}
+{"e":false,"c":"{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_fb8ad5a4d0c7e09596f8876a37afe727\",\"revision\":2,\"source\":\"memory\"},{\"key\":\"mem_bb1d609e0d0d0a2ccbf32038e793d52b\",\"label\":\"inferred\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"}

@@ -1,0 +1,56 @@
+[
+ {
+  "at": "08:44:52",
+  "opened": "/data/tsw/tmp/h245.N53wAB/p/gullwing",
+  "told": [
+   "[setStatus] eidnara: 0 (0%)"
+  ]
+ },
+ {
+  "at": "08:44:53",
+  "typed": "Never write the kelp ledger by hand.",
+  "agent": "Noted."
+ },
+ {
+  "at": "08:44:53",
+  "toldUnasked": [
+   "[setStatus] eidnara: 0 (0%) · on",
+   "[setStatus] eidnara: 4.4K (3%) · on"
+  ]
+ },
+ {
+  "at": "08:44:56",
+  "waitedForCapture": true,
+  "captureRequests": 1
+ },
+ {
+  "at": "08:45:04",
+  "typed": "/eidnara-memory-mark list",
+  "surface": [
+   "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h245.N53wAB/p/gullwing, page 1 of 1.\n\n- mem_319498f6a7f9322411dc042e6bc56bf7\n  block: User stated: Never write the kelp ledger by hand.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  ]
+ },
+ {
+  "at": "08:45:04",
+  "toldUnasked": [
+   "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h245.N53wAB/p/gullwing, page 1 of 1.\n\n- mem_319498f6a7f9322411dc042e6bc56bf7\n  block: User stated: Never write the kelp ledger by hand.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  ]
+ },
+ {
+  "at": "08:45:04",
+  "typed": "CALL eidnara_search {\"query\":\"kelp\"}",
+  "agent": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"kelp\":\n\n[1] [memory] score=1.00 id=mem_319498f6a7f9322411dc042e6bc56bf7 category=PROJECT_RULES match=lexical\nUser stated: Never write the kelp ledger by hand.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"c34b6a3a\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Never write the kelp ledger by hand.\",\"session\":\"01a2c0f9-4457-7543-a074-8177c7356fbe\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+ },
+ {
+  "at": "08:45:04",
+  "toldUnasked": [
+   "[setStatus] eidnara: 4.5K (3%) · on",
+   "[setStatus] eidnara: 4.8K (3%) · on"
+  ]
+ },
+ {
+  "at": "08:45:04",
+  "quit": true,
+  "stderrTail": ""
+ }
+]

@@ -1,0 +1,1 @@
+TOOL SAID: {"content":{"category":"PROJECT_RULES","rationale":"Always run the quillfish linter before a commit.","summary":"User stated: Always run the quillfish linter before a commit."},"outcome":"content","provenance":{"lineage":"memory_capture","scope":"workspace","source_kind":"assistant"},"request_id":"call-1","revision":1}

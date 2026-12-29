@@ -1,0 +1,40 @@
+[
+ {
+  "at": "08:07:14",
+  "opened": "/data/tsw/tmp/h245.N53wAB/p/tidepool",
+  "told": [
+   "[setStatus] eidnara: 0 (0%)"
+  ]
+ },
+ {
+  "at": "08:07:14",
+  "typed": "Where did the rule about the kelp ledger come from?",
+  "agent": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 3 results for \"Where did the rule about the kelp ledger come from?\":\n\n[1] [memory] score=0.33 id=mem_9d3c50a97eb027fe5f59adea9742b742 category=PROJECT_RULES match=lexical\nUser stated: Never write the kelp ledger by hand.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"5317f21d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Never write the kelp ledger by hand.\",\"session\":\"01a2c0c9-5397-7555-b0dc-cfd780d7ba7c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.22 id=mem_d6cbde9f852072caff1af52a65e0b52b category=PROJECT_RULES match=lexical\nUser stated: We ship the tidepool service from the lagoon branch now.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"7f732a57\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We ship the tidepool service from the lagoon branch now.\",\"session\":\"01a2c0d2-fe23-701d-8569-4d68a7994ea7\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[3] [memory] score=0.11 id=mem_fa9370a678c697ebcb64856ae715679f category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nUser stated: Always run the quillfish linter before a commit.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"77594e51\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Always run the quillfish linter before a commit.\",\"session\":\"01a2c0c9-5397-7555-b0dc-cfd780d7ba7c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+ },
+ {
+  "at": "08:07:14",
+  "toldUnasked": [
+   "[setStatus] eidnara: 0 (0%) · on",
+   "[setStatus] eidnara: 4.6K (3%) · on",
+   "[setStatus] eidnara: 5.5K (4%) · on"
+  ]
+ },
+ {
+  "at": "08:07:19",
+  "typed": "/eidnara-memory-mark list kelp",
+  "surface": [
+   "[notify] ## Eidnara Memory\n\n1 of 3 memories of /data/tsw/tmp/h245.N53wAB/p/tidepool with \"kelp\".\n\n- mem_9d3c50a97eb027fe5f59adea9742b742\n  block: User stated: Never write the kelp ledger by hand.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  ]
+ },
+ {
+  "at": "08:07:19",
+  "toldUnasked": [
+   "[notify] ## Eidnara Memory\n\n1 of 3 memories of /data/tsw/tmp/h245.N53wAB/p/tidepool with \"kelp\".\n\n- mem_9d3c50a97eb027fe5f59adea9742b742\n  block: User stated: Never write the kelp ledger by hand.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  ]
+ },
+ {
+  "at": "08:07:19",
+  "quit": true,
+  "stderrTail": ""
+ }
+]

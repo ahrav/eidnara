@@ -1,0 +1,85 @@
+[
+ {
+  "at": "08:20:46",
+  "opened": "/data/tsw/tmp/h245.N53wAB/p/tidepool",
+  "told": [
+   "[setStatus] eidnara: 0 (0%)"
+  ]
+ },
+ {
+  "at": "08:20:46",
+  "typed": "Which branch do we ship the tidepool service from?",
+  "agent": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 4 results for \"Which branch do we ship the tidepool service from?\":\n\n[1] [memory] score=0.78 id=mem_d6cbde9f852072caff1af52a65e0b52b category=PROJECT_RULES match=lexical\nUser stated: We ship the tidepool service from the lagoon branch now.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"7f732a57\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We ship the tidepool service from the lagoon branch now.\",\"session\":\"01a2c0d2-fe23-701d-8569-4d68a7994ea7\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.22 id=mem_bb1d609e0d0d0a2ccbf32038e793d52b category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe osprey cache is warmed before each tidepool release.\n\n[3] [memory] score=0.11 id=mem_9d3c50a97eb027fe5f59adea9742b742 category=PROJECT_RULES match=lexical\nUser stated: Never write the kelp ledger by hand.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"5317f21d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Never write the kelp ledger by hand.\",\"session\":\"01a2c0c9-5397-7555-b0dc-cfd780d7ba7c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[4] [memory] score=0.11 id=mem_fa9370a678c697ebcb64856ae715679f category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nUser stated: Always run the quillfish linter before a commit.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"77594e51\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Always run the quillfish linter before a commit.\",\"session\":\"01a2c0c9-5397-7555-b0dc-cfd780d7ba7c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+ },
+ {
+  "at": "08:20:46",
+  "toldUnasked": [
+   "[setStatus] eidnara: 0 (0%) · on",
+   "[setStatus] eidnara: 4.6K (3%) · on",
+   "[setStatus] eidnara: 5.6K (4%) · on"
+  ]
+ },
+ {
+  "at": "08:20:47",
+  "typed": "Where did the rule about the kelp ledger come from?",
+  "agent": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 4 results for \"Where did the rule about the kelp ledger come from?\":\n\n[1] [memory] score=0.33 id=mem_9d3c50a97eb027fe5f59adea9742b742 category=PROJECT_RULES match=lexical\nUser stated: Never write the kelp ledger by hand.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"5317f21d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Never write the kelp ledger by hand.\",\"session\":\"01a2c0c9-5397-7555-b0dc-cfd780d7ba7c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.22 id=mem_d6cbde9f852072caff1af52a65e0b52b category=PROJECT_RULES match=lexical\nUser stated: We ship the tidepool service from the lagoon branch now.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"7f732a57\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We ship the tidepool service from the lagoon branch now.\",\"session\":\"01a2c0d2-fe23-701d-8569-4d68a7994ea7\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[3] [memory] score=0.11 id=mem_bb1d609e0d0d0a2ccbf32038e793d52b category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe osprey cache is warmed before each tidepool release.\n\n[4] [memory] score=0.11 id=mem_fa9370a678c697ebcb64856ae715679f category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nUser stated: Always run the quillfish linter before a commit.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"77594e51\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Always run the quillfish linter before a commit.\",\"session\":\"01a2c0c9-5397-7555-b0dc-cfd780d7ba7c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+ },
+ {
+  "at": "08:20:47",
+  "toldUnasked": [
+   "[setStatus] eidnara: 5.7K (4%) · on",
+   "[setStatus] eidnara: 6.8K (5%) · on"
+  ]
+ },
+ {
+  "at": "08:20:47",
+  "typed": "Which linter do we run before a commit?",
+  "agent": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 3 results for \"Which linter do we run before a commit?\":\n\n[1] [memory] score=0.14 id=mem_bb1d609e0d0d0a2ccbf32038e793d52b category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe osprey cache is warmed before each tidepool release.\n\n[2] [memory] score=0.14 id=mem_d6cbde9f852072caff1af52a65e0b52b category=PROJECT_RULES match=lexical\nUser stated: We ship the tidepool service from the lagoon branch now.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"7f732a57\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We ship the tidepool service from the lagoon branch now.\",\"session\":\"01a2c0d2-fe23-701d-8569-4d68a7994ea7\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[3] [memory] score=0.57 id=mem_fa9370a678c697ebcb64856ae715679f category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nUser stated: Always run the quillfish linter before a commit.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"77594e51\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Always run the quillfish linter before a commit.\",\"session\":\"01a2c0c9-5397-7555-b0dc-cfd780d7ba7c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+ },
+ {
+  "at": "08:20:47",
+  "toldUnasked": [
+   "[setStatus] eidnara: 7.6K (5%) · on"
+  ]
+ },
+ {
+  "at": "08:20:47",
+  "typed": "What do you remember about this project?",
+  "agent": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"What do you remember about this project?\" in the memories of /data/tsw/tmp/h245.N53wAB/p/tidepool."
+ },
+ {
+  "at": "08:20:47",
+  "toldUnasked": [
+   "[setStatus] eidnara: 7.7K (5%) · on",
+   "[setStatus] eidnara: 7.9K (5%) · on"
+  ]
+ },
+ {
+  "at": "08:20:47",
+  "typed": "CALL eidnara_search {\"query\":\"quillfish\"}",
+  "agent": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"quillfish\":\n\n[1] [memory] score=1.00 id=mem_fa9370a678c697ebcb64856ae715679f category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nUser stated: Always run the quillfish linter before a commit.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"77594e51\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Always run the quillfish linter before a commit.\",\"session\":\"01a2c0c9-5397-7555-b0dc-cfd780d7ba7c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+ },
+ {
+  "at": "08:20:47",
+  "toldUnasked": [
+   "[setStatus] eidnara: 8.3K (6%) · on"
+  ]
+ },
+ {
+  "at": "08:20:47",
+  "typed": "CALL eidnara_search {\"query\":\"osprey\"}",
+  "agent": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"osprey\":\n\n[1] [memory] score=1.00 id=mem_bb1d609e0d0d0a2ccbf32038e793d52b category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe osprey cache is warmed before each tidepool release."
+ },
+ {
+  "at": "08:20:47",
+  "toldUnasked": [
+   "[setStatus] eidnara: 8.4K (6%) · on",
+   "[setStatus] eidnara: 8.6K (6%) · on"
+  ]
+ },
+ {
+  "at": "08:20:47",
+  "quit": true,
+  "stderrTail": ""
+ }
+]

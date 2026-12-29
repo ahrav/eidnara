@@ -1,0 +1,20 @@
+◇  Running doctor for Pi…
+┌  Eidnara for Pi Doctor
+◆  PASS Pi 1.12.0 detected at /data/tsw/tmp/h245.N53wAB/h/g/bin/pi
+◆  PASS Pi version meets minimum 1.8.0 requirement
+◆  PASS Pi 1.12.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy
+●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 75f43238427af7447584f7c825cbff2a506c8308ac21b27542af0dc1f3582cc5)
+◆  PASS Pi settings found at /data/tsw/tmp/h245.N53wAB/h/.pi/agent/settings.json
+◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h245.N53wAB/i/node_modules/@eidnara/pi
+◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h245.N53wAB/h/.config/eidnara/eidnara.jsonc
+●  INFO No project Eidnara config found at /data/tsw/tmp/h245.N53wAB/p/tidepool/.eidnara/eidnara.jsonc
+◆  PASS Pi Eidnara config loads successfully
+●  INFO Project: /data/tsw/tmp/h245.N53wAB/p/tidepool. Memory is kept under this path; another worktree or clone has its own.
+●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: enabled is false. One that was kept before stays.
+◆  PASS No conflicting Eidnara entries in Pi packages[]
+●  INFO No other Pi extensions listed in settings.json
+●  INFO Log file: /data/tsw/tmp/h245.N53wAB/t/eidnara-1001/pi/eidnara.log (1 KB)
+●  INFO Last plugin log line: [2026-12-29T07:50:39.131Z] [eidnara][pi] registered context transform handler
+◆  PASS Daemon check readiness.storage: pass (healthy)
+│  Summary: PASS 9 / WARN 0 / FAIL 0
+└  Doctor complete

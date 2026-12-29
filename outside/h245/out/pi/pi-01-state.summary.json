@@ -1,0 +1,60 @@
+[
+ {
+  "at": "07:52:33",
+  "opened": "/data/tsw/tmp/h245.N53wAB/p/tidepool",
+  "told": [
+   "[setStatus] eidnara: 0 (0%)"
+  ]
+ },
+ {
+  "at": "07:52:36",
+  "typed": "We ship the tidepool service from the harbor branch.",
+  "agent": "Noted."
+ },
+ {
+  "at": "07:52:36",
+  "toldUnasked": [
+   "[setStatus] eidnara: 0 (0%) · on",
+   "[setStatus] eidnara: 4.4K (3%) · on"
+  ]
+ },
+ {
+  "at": "07:52:36",
+  "typed": "Always run the quillfish linter before a commit.",
+  "agent": "Noted."
+ },
+ {
+  "at": "07:52:36",
+  "toldUnasked": [
+   "[setStatus] eidnara: 4.5K (3%) · on"
+  ]
+ },
+ {
+  "at": "07:52:36",
+  "typed": "Never write the kelp ledger by hand.",
+  "agent": "Noted."
+ },
+ {
+  "at": "07:52:39",
+  "waitedForCapture": true,
+  "captureRequests": 4
+ },
+ {
+  "at": "07:52:48",
+  "typed": "/eidnara-status",
+  "surface": [
+   "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 4,476 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 4.5k / 150k usable (3.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 11 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h245.N53wAB/p/tidepool\n- Memories: 3\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  ]
+ },
+ {
+  "at": "07:52:48",
+  "toldUnasked": [
+   "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 4,476 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 4.5k / 150k usable (3.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 11 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h245.N53wAB/p/tidepool\n- Memories: 3\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  ]
+ },
+ {
+  "at": "07:52:48",
+  "quit": true,
+  "stderrTail": ""
+ }
+]
