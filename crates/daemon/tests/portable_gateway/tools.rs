@@ -888,9 +888,10 @@ async fn no_log_line_and_no_result_holds_a_handle_a_query_or_a_name() {
         members
     };
     let held: Vec<Vec<String>> = notes(&log).iter().map(members).collect();
-    assert!(
-        held == [of_a_session.clone(), of_a_session].concat(),
-        "the members of the log's lines: {held:?}"
+    assert_eq!(
+        held,
+        [of_a_session.clone(), of_a_session].concat(),
+        "the members of the log's lines"
     );
     let keys = key_forms(&daemon);
     let secrets = keys.iter().map(String::as_str);
@@ -1449,18 +1450,20 @@ fn nothing_found() -> Value {
 /// that holds the query's stop word alone or has its word as its category alone, a record that is the binding's own
 /// principal's and is served under version 2 alone, a record that has expired, one whose word case folding keeps from the
 /// query's, both of which a Read answers, a word of one letter that a visible record holds, and a query with no word that
-/// is searched; and under a binding of version 2 a record that is another principal's own and a word that no record
-/// holds. Each is the first call of a server of its own. The controls are a Find that the hidden record was a result
-/// of ahead of its rejection, one that the visible record is a result of, one under version 2 that finds the principal's
-/// own, one under version 2 by the other principal, which finds that one's own, and the two Reads. A sentence that tells
-/// one cause from another fails, and so does one that a binding of version 2 alone gets.
+/// is searched; and under a binding of version 2 a record that is another principal's own and a record of the word in
+/// another workspace alone. Each is the first call of a server of its own. The controls are a Find that the hidden record
+/// was a result of ahead of its rejection, one that the visible record is a result of, one in the other workspace that
+/// its record is a result of, one under version 2 that finds the principal's own, one under version 2 by the other
+/// principal, which finds that one's own, and the two Reads; each control Find has the sentence of a Find with a result,
+/// under version 2 as under version 1. A sentence that tells one cause from another fails, and so does one that a
+/// binding of version 2 alone gets, with a result or with none.
 /// `a_server_keeps_the_memory_switch_its_launch_found` has a launch whose memory is off.
 #[tokio::test]
 async fn an_empty_find_reads_the_same_for_every_cause() {
     let daemon = Daemon::start().await;
     place_marker(&daemon);
     let hidden = label::put(&daemon, "ws-alpha", "hidden", "a lantern stands").await;
-    seeded(&daemon, &put("ws-theirs", "theirs", "a harbor opens")).await;
+    let theirs = seeded(&daemon, &put("ws-theirs", "theirs", "a harbor opens")).await;
     let common = seeded(&daemon, &put("ws-common", "common", "the ferry waits")).await;
     let mut own: Value =
         serde_json::from_str(&put("ws-common", "own", "a beacon burns")).expect("a statement");
@@ -1480,17 +1483,18 @@ async fn an_empty_find_reads_the_same_for_every_cause() {
     };
     let version_2 = launch("ws-common").replace(r#""versions":[1]"#, r#""versions":[1,2]"#);
     let of_the_other = version_2.replace(r#""principal":"p-1""#, r#""principal":"p-2""#);
-    assert_ne!(of_the_other, version_2);
     let key = |written: &Value| written["object_id"].as_str().expect("a key").to_owned();
     for (launch, query, key) in [
         (launch("ws-alpha"), "lantern", hidden.object_id.clone()),
         (launch("ws-common"), "ferry", key(&common)),
+        (launch("ws-theirs"), "harbor", key(&theirs)),
         (version_2.clone(), "beacon", key(&own)),
         (of_the_other, "anchor", key(&others)),
     ] {
         let shown = ask(launch, query).await;
         let results = &shown["structuredContent"]["results"];
         assert_eq!(results[0]["key"].as_str(), Some(key.as_str()), "{shown}");
+        assert_eq!(shown["content"][1]["text"], WITH_RESULTS, "{shown}");
     }
     let mut reader = server(&daemon, "ws-common").await;
     for (written, word) in [(&expired, "meadow"), (&sigma, "ΟΔΟΣ")] {
