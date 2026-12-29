@@ -1377,6 +1377,33 @@ fn a_reference_source_and_a_host_that_rechecks() {
         }
     }
 
+    // The paraphrase set again with more and fewer words of a memory as its metadata, a principal for each, and the
+    // bytes of the texts that the metadata holds. It stands behind the index's weighing, which it would change.
+    let whole_bytes: usize = memories.iter().map(String::len).sum();
+    for words in [3, 5, 8, 12, 1000] {
+        let principal = format!("cat-{words}");
+        let mut other = Session::open(&root, &principal, &principal, true);
+        let mut kept = 0;
+        for (number, memory) in memories.iter().enumerate() {
+            let opening = memory
+                .split_whitespace()
+                .take(words)
+                .collect::<Vec<_>>()
+                .join(" ");
+            kept += opening.len();
+            assert_eq!(other.refer(&name(number), 1, &[&opening]), "\"written\"");
+        }
+        let answers: Vec<_> = questions
+            .iter()
+            .map(|(question, target)| (other.referred(question, 10), name(*target)))
+            .collect();
+        println!(
+            "h291 rank on the paraphrase set over references of the first {words} words, (first, among 10): {:?}; {kept} of {whole_bytes} bytes of the texts kept",
+            hits(&answers)
+        );
+        logs.push_str(&other.gateway.finish().2);
+    }
+
     // Case I: a careless host hands a piece of the body in among the metadata; the provider cannot tell.
     let held = &desk.documents[&Desk::key(19)];
     println!(
@@ -1391,6 +1418,14 @@ fn a_reference_source_and_a_host_that_rechecks() {
     println!(
         "h291 case I places of that body's marker: {:?}",
         places.iter().map(|line| place(line)).collect::<Vec<_>>()
+    );
+    // The most of a body that one reference can carry: the bound on the fields of a `refer`, which is a candidate's.
+    let most = portable_contract::MAX_CANDIDATE_FIELDS_TOTAL_BYTES;
+    let long = |bytes: usize| "b".repeat(bytes);
+    println!(
+        "h291 case I a `refer` whose one field holds {most} bytes: {}; one byte more: {}",
+        ada.refer("doc/long", 1, &[&long(most)]),
+        ada.refer("doc/longer", 1, &[&long(most + 1)])
     );
     logs.push_str(&ada.gateway.finish().2);
     build.provider.stop().expect("the daemon stops");
