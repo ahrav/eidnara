@@ -5386,7 +5386,7 @@ async fn a_read_that_cannot_answer_is_unavailable() {
 /// O3.1: a head that its lookup gives `inferred` is found and read `outdated` where its row carries the labeled mark and
 /// its stored rationale is capture's record of work in progress with an end, a string `memory` and a string `session`:
 /// the record that the plugins' tests of an ended row plant. Every other head keeps the lookup's word, and no rationale
-/// fails a call. Such a record keeps it where the head is disputed, has no caution or is served with no labeled mark,
+/// fails a call. Such a record keeps it where the head is disputed or stale, has no caution or is served with no labeled mark,
 /// also where the scan read its row with that mark.
 /// It rejects a gateway that labels every labeled head `outdated`, one that goes by the words of the stored text, and
 /// one that puts the end ahead of a dispute.
@@ -5414,6 +5414,7 @@ async fn a_head_whose_record_holds_the_end_of_work_is_outdated() {
     let mut cases = vec![
         (ended.clone(), true, inferred, Some("outdated")),
         (ended.clone(), true, Some("disputed"), Some("disputed")),
+        (ended.clone(), true, Some("outdated"), Some("outdated")),
         (ended.clone(), false, inferred, inferred),
         (ended, false, None, None),
     ];

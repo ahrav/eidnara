@@ -609,7 +609,7 @@ const FIND_DESCRIPTION: &str = "Search only the memory of the workspace bound wh
     `provenance` with `scope`, `author` and `applies_to`), not record text; \
     pass its `source`, `key`, and `revision` unchanged to this server's `memory_read`. `label` is `inferred` (no \
     verification or approval stands behind the record: a claim to check), `outdated` (the store holds it as stale, as \
-    after the user's `mark_stale`, or as work that the user reported finished or cancelled: use it as history and look \
+    after the user's `mark_stale`, or the product recorded the work in progress as ended: use it as history and look \
     for the current fact) or `disputed` (rely on it only \
     where another source confirms it); a result \
     without one is served with no caution and holds over a labeled one, whatever their order. \
@@ -630,8 +630,8 @@ const READ_DESCRIPTION: &str = "Read one memory record, not a file, from the wor
     no speaker and is no sign of the user's own word. An opening such as `User stated:` is the writer's text too, and \
     can stand beside `assistant`. `label` is \
     `inferred` (no verification or approval stands behind the record: a claim to \
-    check), `outdated` (the store holds it as stale, as after the user's `mark_stale`, or as work that the \
-    user reported finished or cancelled: use it as history and look for the current fact) or `disputed` (rely on \
+    check), `outdated` (the store holds it as stale, as after the user's `mark_stale`, or the product \
+    recorded the work in progress as ended: use it as history and look for the current fact) or `disputed` (rely on \
     it only where another source confirms it); a result without one is served with no caution and holds over a \
     labeled one, whatever their order. For `changed`, read \
     again with the same `source` and both returned values, `key` and `revision`, at most three follows per original \

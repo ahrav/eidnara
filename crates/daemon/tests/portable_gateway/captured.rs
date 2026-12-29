@@ -1,17 +1,17 @@
 //! What Find and Read serve of a memory whose stored rationale is the capture's own record: the words that were
-//! said, and nothing else the record holds. The rows of the first two tests are written by the daemon's capture, whose
+//! said, and nothing else the record holds. The rows of the first four tests are written by the daemon's capture, whose
 //! model the tests play over `memory.capture.next` and `memory.capture.submit`, as a harness does; the others are
 //! seeded.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use daemon::kernel_route_fixtures::read_request as kernel_read;
+use daemon::kernel_route_fixtures::{commit_request, read_request as kernel_read};
 use portable_gateway::{Gateway, SeedMemory, SeedStatement};
 use serde_json::{Value, json};
 
 use super::find::find_request;
-use super::label::{bound_on, read, read_request};
+use super::label::{bound_on, disposition, read, read_request};
 use super::support::direct_host::request_json;
 use super::{ALPHA_ROOT, Daemon, bind_request, decoded, find, handle_of, seeded, start, tools};
 
@@ -236,8 +236,11 @@ const ENDINGS: [&str; 2] = [
     "Drop the painting of the parcel shed.",
 ];
 
-/// The scripted model's answer to `prompt` over those four: a plan is work in progress, and what ends one is a
-/// statement of another class that names the plan under `replaces`.
+/// What the user says still later of the first plan, whose record is an ended one by then.
+const FURTHER: &str = "The parcel labels went back to the desk printer.";
+
+/// The scripted model's answer to `prompt` over those five: a plan is work in progress, and each other text is a
+/// statement of another class that names its plan's record under `replaces`.
 fn planned(prompt: &Value) -> Value {
     if prompt.get("message").is_some() {
         return json!({"statements": []});
@@ -249,12 +252,20 @@ fn planned(prompt: &Value) -> Value {
             "category": "CONSTRAINTS", "content": text, "quote": text, "speaker": "user",
             "lifetime": "current_work",
         });
-        if let Some(at) = ENDINGS.iter().position(|ending| text == ending) {
-            let plan = format!("User stated: {}", PLANS[at]);
+        let later = [
+            (ENDINGS[0], 0, "status"),
+            (ENDINGS[1], 1, "request"),
+            (FURTHER, 0, "status"),
+        ];
+        if let Some((_, plan, class)) = later.iter().find(|(later, ..)| text == later) {
+            let is_plan = |memory: &&Value| {
+                let held = memory["content"].as_str().expect("a memory's text");
+                held.ends_with(PLANS[*plan])
+            };
             let mut offered = listed("existing_memories").iter();
-            let plan = offered.find(|memory| memory["content"] == plan);
-            memory["replaces"] = plan.expect("the plan is offered")["id"].clone();
-            memory["lifetime"] = json!(["status", "request"][at]);
+            let plan = offered.find(is_plan).expect("the plan is offered");
+            memory["replaces"] = plan["id"].clone();
+            memory["lifetime"] = json!(class);
         }
         json!({"message_id": message["id"], "memories": [memory]})
     };
@@ -347,6 +358,90 @@ async fn an_ended_plan_is_found_and_read_outdated() {
         assert!(!read.to_string().contains(ending), "{ending}: {read}");
     }
     assert_eq!(server.finish().0, 0);
+}
+
+/// The end of a plan, and then a further statement in the place of the ended record, are each a correction: the key
+/// stays, and the pair of the revision before it answers `changed` with the key and the next revision. The last pair
+/// gives the further statement, `inferred`. It rejects a gateway that answers an ended record under its old pair, and one
+/// that goes on answering the ended work once another record took its place.
+#[tokio::test]
+async fn an_ended_plan_keeps_its_key_and_gives_way_to_a_further_statement() {
+    let daemon = Daemon::start().await;
+    let message = |text: &str| json!([{"id": "m-1", "role": "user", "text": text}]);
+    capture(&daemon, "planning", message(PLANS[0]), planned).await;
+    let (gateway, handle) = bound_on(daemon.gateway(), "ws-alpha").await;
+    let keys = found(&gateway, &handle, "parcel").await;
+    let [key] = &keys[..] else {
+        panic!("one plan: {keys:?}")
+    };
+    let read_at =
+        async |revision| decoded(&read(&gateway, &read_request(&handle, key, revision)).await);
+    let changed = |revision: u64| json!({"request_id": "r-1", "outcome": "changed", "key": key, "revision": revision});
+    assert_eq!(read_at(1).await["content"]["rationale"], PLANS[0]);
+
+    capture(&daemon, "reporting", message(ENDINGS[0]), planned).await;
+    assert_eq!(read_at(1).await, changed(2));
+    let ended = read_at(2).await;
+    assert_eq!(ended["content"]["rationale"], PLANS[0]);
+    assert_eq!(ended["provenance"]["label"], "outdated");
+
+    capture(&daemon, "correcting", message(FURTHER), planned).await;
+    assert_eq!(read_at(2).await, changed(3));
+    let further = read_at(3).await;
+    assert_eq!(further["content"]["rationale"], FURTHER);
+    assert_eq!(further["provenance"]["label"], "inferred");
+    gateway.close().await;
+}
+
+/// A plan that has no approval when a remark names it is not ended but replaced: its key leads to the remark, and no
+/// result is `outdated`. One of the two was stored labeled, since the assistant said it; the user marked the other one
+/// stale. It rejects a gateway that labels a record by what stood under its key, or by the class of work alone.
+#[tokio::test]
+async fn a_plan_without_approval_is_replaced_by_its_remark_and_not_outdated() {
+    let daemon = Daemon::start().await;
+    let root = Path::new(ALPHA_ROOT);
+    let messages = |role: &str, texts: [&str; 2]| json!([{"id": "m-1", "role": "user", "text": texts[0]}, {"id": "m-2", "role": role, "text": texts[1]}]);
+    capture(&daemon, "planning", messages("assistant", PLANS), planned).await;
+    let stored = daemon.read(root, None).await;
+    let keys = PLANS.map(|plan| {
+        let is_plan = |row: &&Value| {
+            let said = row["decision"]["payload"]["summary"].as_str();
+            row["object"]["domain_id"] == "memory" && said.is_some_and(|said| said.ends_with(plan))
+        };
+        let row = stored["rows"].as_array().unwrap().iter().find(is_plan);
+        let row = row.unwrap_or_else(|| panic!("{plan:?}: {stored}"));
+        let record = row["decision"]["payload"]["rationale"].as_str().unwrap();
+        assert!(record.contains(r#""lifetime":"current_work""#), "{record}");
+        assert_eq!(row["labeled"], plan == PLANS[1], "{row}");
+        row["object"]["object_id"].as_str().unwrap().to_owned()
+    });
+    let (gateway, handle) = bound_on(daemon.gateway(), "ws-alpha").await;
+    let labeled = decoded(&read(&gateway, &read_request(&handle, &keys[1], 1)).await);
+    assert_eq!(labeled["provenance"]["label"], "inferred", "{labeled}");
+    let mark = vec![disposition(&keys[0], "mark_stale")];
+    let mut mark = commit_request(root, "marking", "stale", mark, vec![]);
+    mark["source_kind"] = json!("user");
+    let route = daemon.route(root, "opencode", "marking").await;
+    let marked = request_json(&daemon.client, route, mark).await;
+    assert_eq!(
+        marked["dispositions"][0]["disposition"], "stale",
+        "{marked}"
+    );
+    capture(&daemon, "reporting", messages("user", ENDINGS), planned).await;
+
+    let answer = decoded(&find(&gateway, &find_request(&handle, "parcel", 8)).await);
+    let results = answer["results"].as_array().expect("a Find's results");
+    assert_eq!(results.len(), 2, "{answer}");
+    for key in &keys {
+        let result = json!({"source": "memory", "key": key, "revision": 2, "label": "inferred"});
+        assert!(results.contains(&result), "{result}: {answer}");
+    }
+    for (key, ending) in keys.iter().zip(ENDINGS) {
+        let answer = decoded(&read(&gateway, &read_request(&handle, key, 2)).await);
+        assert_eq!(answer["content"]["rationale"], ending, "{answer}");
+        assert_eq!(answer["provenance"]["label"], "inferred", "{answer}");
+    }
+    gateway.close().await;
 }
 
 /// Seeds a memory in `ws-alpha` with the source kind, the lineage and the texts given, and answers its key. The row
