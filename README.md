@@ -147,7 +147,7 @@ sessions, and a long session keeps working inside its context window.
   summaries each word of three letters or more counts, apart from common ones. A question may have at most 4,096 bytes
   and 512 tokens. The search by words takes a run of letters with no space in it as one word, so in Chinese or Japanese
   text it finds a whole clause and no word inside one. The agent edits memory through `eidnara_memory`, which binds the
-  same project as `eidnara_search`. What it writes there is kept for search, and its answer says so. The tool cannot
+  same project as `eidnara_search`. What it writes there is kept for search, and its answer says so. A memory that it stores again in the same category and the same words, also in a later turn, is not stored twice: the answer names the one that stands. A rejected approach is stored each time, and so is a memory whose equal you marked stale or disputed, or one that memory could not compare, which the answer then says. The tool cannot
   revise, archive or merge a rule of yours that capture had approved for the block, or another memory that rests on an
   approval: take such a rule out yourself, with `/eidnara-memory-mark mark_stale` or `explicit_reject`. To change a
   rule of yours, state the new rule in a plain sentence, which normally replaces it while memory capture is on.
