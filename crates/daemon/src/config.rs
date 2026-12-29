@@ -290,12 +290,12 @@ pub struct DaemonConfig {
     /// With `auto_promote` and `memory_auto_capture` it is also the consent to record a failed command of a Pi session from its tool result, as a project memory fact that session deletion leaves in place and that has no retention deadline.
     pub source_capture_enabled: bool,
     /// User-only consent to score each settled source publication against the project's live
-    /// memory decisions and keep the overlaps as derived candidate rows, and to sweep those rows.
+    /// memory decisions and keep the overlaps as derived candidate rows, and to sweep those rows. An earlier version of the file can give this merged value; the sweep goes by [`ConfigCache::contradiction_candidates_enabled`].
     pub contradiction_candidates_enabled: bool,
     /// User-only consent to run the attestation verifier's bounded background pass over the
-    /// project's live decisions; read again at the start of every pass.
+    /// project's live decisions; read again at the start of every pass. A refused file or an earlier version can give this merged value; the pass goes by [`ConfigCache::verifier_enabled`].
     pub verifier_enabled: bool,
-    /// The MemoryReviewer switch. An enabled switch also sets `source_capture_enabled` and `contradiction_candidates_enabled`, whose rows are the evidence a review starts from.
+    /// The MemoryReviewer switch. An enabled switch also sets `source_capture_enabled` and `contradiction_candidates_enabled`, whose rows are the evidence a review starts from; the second not from a refused file with no earlier version held.
     pub memory_reviewer: MemoryReviewerConfig,
     /// The statement reading of capture.
     pub statement_reading: StatementReadingConfig,
@@ -1519,6 +1519,9 @@ impl ConfigCache {
         let (mut effective, mut warnings) =
             merge_tiers_with_warnings(user.as_ref(), project.as_ref());
         warnings.extend(key_warnings);
+        // A route goes by this field alone, so with no earlier version held it takes no grant from a file that the sweep's load refuses ([`Self::contradiction_candidates_enabled`]).
+        effective.contradiction_candidates_enabled &=
+            user_rejections.is_empty() || self.admitted_user.is_some();
         let project_searches = (project.as_ref())
             .and_then(|tier| switch_at(tier, ConfigKey::AutoSearchEnabled.pointer()))
             .unwrap_or(false);
@@ -1850,6 +1853,8 @@ impl CaptureConsent {
     /// [`home_fault`]. A key that Eidnara does not know can be a no by another name here as it can for capture.
     pub fn summaries(&self) -> SummaryWord {
         match &self.held.value {
+            // What stands as the value then is the opt-out of the file beside it alone.
+            _ if self.held.warning.is_some() => SummaryWord::Unread,
             Some(tier) if !tier.is_object() => SummaryWord::Unread,
             // The product's own switch, ahead of the ones for a part of it. Anything but a literal true is a no.
             Some(tier) if tier.get("enabled").is_some_and(|enabled| enabled != true) => {
@@ -1860,7 +1865,6 @@ impl CaptureConsent {
             Some(tier) if !holds_known_keys(tier) || !holds_known_keys_in(tier, "compaction") => {
                 SummaryWord::Unread
             }
-            None if self.held.warning.is_some() => SummaryWord::Unread,
             _ => SummaryWord::Yes,
         }
     }
@@ -9908,6 +9912,25 @@ mod memory_switch {
         assert_eq!(changed, Changed::NEVER);
     }
 
+    /// The `eidnara.json` beside an `eidnara.jsonc` that cannot be looked up gives its opt-out alone, and nobody can know what the first says of summaries. Rejects a word that takes the opt-out for a file that was read.
+    #[test]
+    fn an_opt_out_beside_an_unread_file_is_no_yes_to_summaries() {
+        for json in [None, Some(OFF), Some(ON)] {
+            let home = tempfile::tempdir().unwrap();
+            let dir = home.path().join("eidnara");
+            std::fs::create_dir(&dir).unwrap();
+            std::fs::write(dir.join("plain"), "").unwrap();
+            std::os::unix::fs::symlink("plain/target", dir.join("eidnara.jsonc")).unwrap();
+            if let Some(json) = json {
+                std::fs::write(dir.join("eidnara.json"), json).unwrap();
+            }
+            let mut consent = CaptureConsent::default();
+            let word = consent.says(home.path().to_str(), None);
+            assert!(matches!(word, CaptureSetting::No { .. }), "{json:?}");
+            assert_eq!(consent.summaries(), SummaryWord::Unread, "{json:?}");
+        }
+    }
+
     /// The plugins admit a file with a key that they have removed, so capture goes on for it.
     #[test]
     fn the_removed_keys_are_those_that_the_plugins_drop() {
@@ -10586,7 +10609,8 @@ mod tier_cache_consent {
     }
 
     /// A whole file that the load rejects for a key of another block leaves its own grants in the merge where no document
-    /// is held, and they count no more there. Rejects a reader that asks only whether the file parsed.
+    /// is held, and they count no more there. A route goes by the merge alone for its candidate rows, so that grant is not
+    /// in it either. Rejects a reader that asks only whether the file parsed, and a route that takes what the sweep refuses.
     #[test]
     fn a_grant_of_a_rejected_file_counts_for_nothing() {
         let home = tempfile::tempdir().unwrap();
@@ -10601,7 +10625,7 @@ mod tier_cache_consent {
 
         let mut cache = ConfigCache::default();
         let merged = cache.user_tier(home.path().to_str(), None);
-        assert!(merged.verifier_enabled && merged.contradiction_candidates_enabled);
+        assert!(merged.verifier_enabled && !merged.contradiction_candidates_enabled);
         assert!(!cache.verifier_enabled(home.path().to_str(), None));
         let user = Some(discover_user_tier(base));
         assert!(!cache.contradiction_candidates_enabled_from(user));
