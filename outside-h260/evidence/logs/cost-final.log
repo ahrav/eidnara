@@ -1,0 +1,32 @@
+== warm, 1,000
+m1000 warm 1 wall=0.22s maxrss=60484kB
+{"rules":56,"broken":[],"ms":185}
+m1000 warm 2 wall=0.22s maxrss=59652kB
+{"rules":56,"broken":[],"ms":184}
+m1000 warm 3 wall=0.22s maxrss=59580kB
+{"rules":56,"broken":[],"ms":187}
+== warm, 50,000
+m50000 warm 1 wall=14.06s maxrss=121224kB
+{"rules":56,"broken":[],"ms":14012}
+m50000 warm 2 wall=14.16s maxrss=125520kB
+{"rules":56,"broken":[],"ms":14106}
+m50000 warm 3 wall=14.02s maxrss=119228kB
+{"rules":56,"broken":[],"ms":13969}
+== cold, 50,000
+  0     0 1486295040 /data/tsw/tmp/h260.FVfAD5/r/out/m50000/eidnara/context/kernel/kernel.sqlite
+m50000 cold 1 wall=50.48s maxrss=116868kB
+{"rules":56,"broken":[],"ms":50434}
+  0     0 1486295040 /data/tsw/tmp/h260.FVfAD5/r/out/m50000/eidnara/context/kernel/kernel.sqlite
+m50000 cold 2 wall=50.65s maxrss=117292kB
+{"rules":56,"broken":[],"ms":50601}
+== cold, 1,000
+  0     0 37834752 /data/tsw/tmp/h260.FVfAD5/r/out/m1000/eidnara/context/kernel/kernel.sqlite
+m1000 cold 1 wall=0.96s maxrss=59712kB
+{"rules":56,"broken":[],"ms":928}
+  0     0 37834752 /data/tsw/tmp/h260.FVfAD5/r/out/m1000/eidnara/context/kernel/kernel.sqlite
+m1000 cold 2 wall=0.96s maxrss=60460kB
+{"rules":56,"broken":[],"ms":927}
+== warm again, 50,000
+m50000 warm 4 wall=14.12s maxrss=120316kB
+{"rules":56,"broken":[],"ms":14068}
+COST-DONE

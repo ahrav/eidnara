@@ -1,0 +1,10 @@
+  0     0 1486295040 /data/tsw/tmp/h260.FVfAD5/r/out/m50000/eidnara/context/kernel/kernel.sqlite
+m50000 cold 3 wall=50.46s maxrss=119020kB
+{"elapsed_ms":50414,"phases_ms":{"copy_stores":4894,"derive_tables":2471,"read_objects":32508,"rules":10520},"top":[{"rule":"K03","ms":2973},{"rule":"K13","ms":1799},{"rule":"K04","ms":1407},{"rule":"K17","ms":1211},{"rule":"K06","ms":658},{"rule":"K07","ms":614}]}
+  0     0 1486295040 /data/tsw/tmp/h260.FVfAD5/r/out/m50000/eidnara/context/kernel/kernel.sqlite
+m50000 doctor-ten cold wall=8.42s maxrss=110696kB
+{"elapsed_ms":8371,"phases_ms":{"copy_stores":4892,"derive_tables":2476,"read_objects":378,"rules":605},"rules":10}
+m50000 doctor-ten warm 1 wall=3.67s maxrss=111720kB
+m50000 doctor-ten warm 2 wall=3.65s maxrss=110868kB
+{"elapsed_ms":3603,"phases_ms":{"copy_stores":133,"derive_tables":2467,"read_objects":380,"rules":604},"rules":10}
+COLD-SPLIT-DONE
