@@ -9,11 +9,10 @@ import {
     rmSync,
     writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CapturedBedrockRequest } from "../src/bedrock-peer/server";
-import { shownAs } from "../src/standing-rules";
-import { CELLS, type Cell, DECISION, extraction, nameOf, runCells, type World } from "./typed-walk";
+import { RULE as DECISION, shownAs } from "../src/standing-rules";
+import { CELLS, type Cell, extraction, nameOf, runCells, type World } from "./typed-walk";
 
 /** What a scripted world does otherwise than a sound one. */
 interface Fault {
@@ -36,68 +35,88 @@ const blockOf = (rules: readonly string[]): string =>
 
 /**
  * The cell's world with a list of rules in place of the store. What is typed is read by the script's own extractor, and
- * a named rule gives way. Below a root OpenCode has a list of its own, and the tool mode reads the checkout's.
+ * a named rule gives way. A message is read once somebody waits for it, and the session that ends ahead of that leaves it.
+ * Below a root OpenCode has a list of its own, and the tool mode reads the checkout's. One session is open at a time, and
+ * no restart falls into one.
  */
 function scripted({ place }: Cell, fault: Fault, closed: (readonly string[])[]): World {
     const lists = { checkout: [] as string[], folder: [] as string[] };
-    const waiting: { harness: string; text: string }[] = [];
+    const other = { Pi: "OpenCode", OpenCode: "Pi" } as const;
+    const waiting = { Pi: [] as string[], OpenCode: [] as string[] };
     const record: string[] = [];
-    /** What the extractor has read. */
-    const known = new Set<string>();
+    const asked = Promise.withResolvers<void>();
     let restarts = 0;
     let daemon = 1;
     let session = 0;
-    let harness = "";
+    let harness: keyof typeof waiting = "Pi";
+    let isOpen = false;
     let isHeld = false;
-    const listOf = (name: string) =>
-        place === "below" && name === "OpenCode" ? lists.folder : lists.checkout;
-    const read = () => {
-        const list = listOf(harness);
-        for (const typed of waiting.filter((one) => one.harness === harness)) {
-            waiting.splice(waiting.indexOf(typed), 1);
-            const prompt = {
-                messages: [{ id: "u", role: "user", text: typed.text }],
-                existing_memories: list.map((content, at) => ({ id: String(at), content })),
-            };
-            for (const { quote, replaces } of JSON.parse(extraction(JSON.stringify(prompt)))
-                .decisions[0].memories) {
-                known.add(quote);
-                const isLate = quote === DECISION.quote && replaces !== undefined;
-                if (isLate && fault.keepsCorrection) continue;
-                if (replaces !== undefined) list.splice(Number(replaces), 1);
-                list.push(`User stated: ${quote}`);
-            }
+    const list = () =>
+        place === "below" && harness === "OpenCode" ? lists.folder : lists.checkout;
+    /** Reads the oldest message that waits in the open session's harness. */
+    const readNext = () => {
+        const rules = list();
+        const text = waiting[harness].shift();
+        if (text === undefined) throw new Error("nothing is left to read");
+        const prompt = {
+            messages: [{ id: "u", role: "user", text }],
+            existing_memories: rules.map((content, at) => ({ id: String(at), content })),
+        };
+        const [decided] = JSON.parse(extraction(JSON.stringify(prompt))).decisions;
+        for (const { quote, replaces } of decided.memories) {
+            const isLate = quote === DECISION.quote && replaces !== undefined;
+            if (isLate && fault.keepsCorrection) continue;
+            if (replaces !== undefined) rules.splice(Number(replaces), 1);
+            rules.push(`User stated: ${quote}`);
         }
+    };
+    const messagesLeft = () =>
+        waiting[harness].length + (place === "below" ? 0 : waiting[other[harness]].length);
+    const refuseOpenSession = () => {
+        if (isOpen) throw new Error("a session is open");
     };
     return {
         record,
         daemon: () => daemon,
         async restart() {
+            refuseOpenSession();
             restarts += 1;
             if (restarts !== fault.keepsAt) daemon += 1;
         },
         async open(name) {
+            refuseOpenSession();
+            isOpen = true;
             harness = name;
             session += 1;
         },
         async say(text) {
-            const rules = [...listOf(harness)];
+            const rules = [...list()];
             const block = blockOf(fault.block?.(rules, session) ?? rules);
             const body = fault.body?.(block, session) ?? { system: "", messages: block };
-            waiting.push({ harness, text });
-            if (isHeld) record.push("extraction asked");
-            if (isHeld && fault.releasesFirst) record.push("answer released");
-            if (!isHeld || fault.releasesFirst) read();
+            waiting[harness].push(text, "the answer");
+            // The request for an extraction comes behind the turn.
+            if (isHeld)
+                setImmediate(() => {
+                    record.push("extraction asked");
+                    if (fault.releasesFirst) record.push("answer released");
+                    asked.resolve();
+                });
             const request = { ...body, messages: `${body.messages}\n${text}`, lastUser: text };
             return { caller: "conversation", request } as unknown as CapturedBedrockRequest;
         },
-        async stored({ quote }) {
-            if (!known.has(quote)) throw new Error(`"${quote}" was not read`);
+        async stored(rule) {
+            while (!list().includes(shownAs(rule))) readNext();
+        },
+        async waiting() {
+            return messagesLeft();
+        },
+        async unread(left) {
+            while (messagesLeft() > left) readNext();
         },
         hold() {
             isHeld = true;
             return {
-                asked: Promise.resolve(),
+                asked: () => asked.promise,
                 release() {
                     isHeld = false;
                     if (!fault.releasesFirst) record.push("answer released");
@@ -106,7 +125,7 @@ function scripted({ place }: Cell, fault: Fault, closed: (readonly string[])[]):
         },
         async end() {
             if (isHeld) record.push("session ended");
-            harness = "";
+            isOpen = false;
         },
         async read() {
             return fault.tools?.([...lists.checkout]) ?? lists.checkout;
@@ -133,7 +152,13 @@ async function run(cells: readonly Cell[], fault: Fault = {}) {
 }
 
 const [PI_FIRST, OPENCODE_FIRST] = CELLS as [Cell, Cell];
-const EARLY = CELLS.filter(({ endsEarly }) => endsEarly);
+/** A marker of the tests' own, which stands also once the table has none. */
+const LATE = {
+    ticket: 1,
+    clause: "a fault",
+    shows: ["nothing", "the decision", "the decision"],
+} as const;
+const EARLY = CELLS.filter(({ endsEarly }) => endsEarly).map((cell) => ({ ...cell, limit: LATE }));
 const decision = shownAs(DECISION);
 
 describe("the typed walk", () => {
@@ -166,8 +191,11 @@ describe("the typed walk", () => {
             "nothing, then the correction, and the correction",
         ],
         [
-            "the second harness shows a part of the decision",
-            { block: (rules, session) => (session === 2 ? [decision.slice(0, -1)] : rules) },
+            "the second harness shows the decision with words of another",
+            {
+                block: (rules, session) =>
+                    session === 2 ? [`${decision} Not on Fridays.`] : rules,
+            },
             "a word of the decision, then the correction, and the correction",
         ],
         [
@@ -184,6 +212,11 @@ describe("the typed walk", () => {
             "the Read gives the decision beside the correction",
             { tools: (rules) => [decision, ...rules] },
             "the decision, then the correction, and the decision and the correction",
+        ],
+        [
+            "the Read gives the old value beside the correction",
+            { tools: (rules) => [...rules, "it was zq17"] },
+            "the decision, then the correction, and a word of the decision and the correction",
         ],
         [
             "the Read gives nothing",
@@ -244,14 +277,15 @@ describe("the typed walk", () => {
         }
     });
 
-    it("reads the last block of a request's body, and no rule from a system text that names the tag", async () => {
+    it("reads the rules in the last block of a request's body, an old value in each, and nothing from the system text", async () => {
         const system = `What stands in <project-memory> lasts. ${decision}`;
         const stale = blockOf([decision]);
         const bodies: [string, NonNullable<Fault["body"]>, number][] = [
             ["the guidance", (block) => ({ system, messages: block }), 0],
             ["the guidance alone", () => ({ system, messages: "" }), 1],
-            ["a block ahead", (block) => ({ system: "", messages: `${stale}\n${block}` }), 0],
-            ["a block behind", (block) => ({ system: "", messages: `${block}\n${stale}` }), 1],
+            ["the block twice", (block) => ({ system: "", messages: `${block}\n${block}` }), 0],
+            ["an old block ahead", (block) => ({ system: "", messages: `${stale}\n${block}` }), 1],
+            ["an old block behind", (block) => ({ system: "", messages: `${block}\n${stale}` }), 1],
         ];
         for (const [name, body, status] of bodies)
             expect((await run([PI_FIRST], { body })).status, name).toBe(status);
@@ -260,15 +294,16 @@ describe("the typed walk", () => {
 
 describe("the typed walk's refusals", () => {
     /** Runs the script with programs on its path that only leave a mark, in a temporary directory of `length` bytes. */
-    function start(length?: number, inRepository = false) {
-        const dir = mkdtempSync(join(tmpdir(), "w-"));
+    function start(length?: number, above?: string) {
+        // A path short enough for the cases below, whatever `TMPDIR` is here.
+        const dir = mkdtempSync("/tmp/w-");
         try {
             const mark = join(dir, "started");
             for (const name of ["cargo", "git", "node", "npm", "opencode"]) {
                 writeFileSync(join(dir, name), `#!/bin/sh\necho ${name} >> '${mark}'\nexit 1\n`);
                 chmodSync(join(dir, name), 0o700);
             }
-            if (inRepository) mkdirSync(join(dir, ".git"));
+            if (above) mkdirSync(join(dir, above));
             const room = `${dir}/`.padEnd(length ?? 0, "d");
             mkdirSync(room, { recursive: true });
             const { TMPDIR: _, ...env } = process.env;
@@ -291,7 +326,8 @@ describe("the typed walk's refusals", () => {
     it.each<[string, Parameters<typeof start>, string]>([
         ["without TMPDIR", [], "TMPDIR must name a directory"],
         ["with a data root of 83 bytes", [42], "has 83 bytes, and the fixture takes 82"],
-        ["below a repository", [41, true], "TMPDIR lies in the repository"],
+        ["below a repository", [41, ".git"], "/.git, which the cells would meet"],
+        ["below settings of OpenCode", [41, ".opencode"], "/.opencode, which the cells would meet"],
     ])("end it %s before it starts a program", (_name, args, reason) => {
         const { status, said, started } = start(...args);
         expect(said).toContain(reason);
