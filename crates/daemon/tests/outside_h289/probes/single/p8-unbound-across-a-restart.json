@@ -1,0 +1,25 @@
+{
+  "name": "h289 probe: gateways that hold no binding stand across a restart of the store",
+  "steps": [
+    {"workspace": {"name": "aUNIQ"}},
+    {"workspace": {"name": "uUNIQ", "directory": "absent", "existing_project": true, "unresolved": true}},
+    {"put": {"memory": "m0", "workspace": "aUNIQ", "category": "DECISION", "summary": "alpha", "rationale": "", "writer": "assistant", "lineage": "eidnara_memory"}},
+    {"find": {"gateway": "h", "query": "alpha", "sources": ["memory"], "limit": 5, "deadline_ms": 5000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "denied"}]}}},
+    {"bind": {"gateway": "k", "workspace": "uUNIQ", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"refused": "directory_unresolved"}}},
+    {"bind": {"gateway": "v", "workspace": "aUNIQ", "principal": "p", "host_session": "s", "versions": [9], "sources": ["memory"], "operations": ["find", "read"], "expect": {"refused": "unsupported_version"}}},
+    {"store": "restarted"},
+    {"find": {"gateway": "h", "query": "alpha", "sources": ["memory"], "limit": 5, "deadline_ms": 5000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "denied"}]}}},
+    {"read": {"gateway": "k", "source": "memory", "key": {"latest": "m0"}, "deadline_ms": 5000, "expect": {"outcome": "denied"}}},
+    {"find": {"gateway": "v", "query": "alpha", "sources": ["memory"], "limit": 33, "deadline_ms": 5000, "expect": {"refused": "malformed_request"}}},
+    {"bind": {"gateway": "h", "workspace": "aUNIQ", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "h", "query": "alpha", "sources": ["memory"], "limit": 5, "deadline_ms": 5000, "expect": {"count": 1, "includes": ["m0"]}}},
+    {"bind": {"gateway": "k", "workspace": "aUNIQ", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"read": {"gateway": "k", "source": "memory", "key": {"latest": "m0"}, "deadline_ms": 5000, "expect": {"outcome": "content", "memory": "m0"}}},
+    {"close": {"gateway": "h"}},
+    {"close": {"gateway": "k"}},
+    {"store": "restarted"},
+    {"store": "restarted"},
+    {"bind": {"gateway": "v", "workspace": "aUNIQ", "principal": "p", "host_session": "s", "versions": [1, 2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {"version": 2}}}},
+    {"read": {"gateway": "v", "source": "memory", "key": {"first": "m0"}, "deadline_ms": 5000, "expect": {"outcome": "content", "memory": "m0"}}}
+  ]
+}
