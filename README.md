@@ -1653,8 +1653,8 @@ session is still summarized by that model, and what you type is still stored wit
 you turn on by themselves go on while capture is off, for they have their own switches.
 `source_capture.enabled` stores the text of your messages for later lookups, and `memory_reviewer.enabled` stores it
 too. Neither stores a message of a session that names its person. With `memory_reviewer.review` at `memory`, or `memory_reviewer.apply` at `propose`, the review of single memories
-can send that text to its models, also what you said while capture was off. The review of whole sessions, which is the
-default, does not.
+can send that text to its models, also what you said while capture was off or the workspace was
+archived. The review of whole sessions, which is the default, does not.
 
 The review of single memories rests while memory is off. A `false` for `memory.enabled` or `enabled` in your own file
 stops it for every project, and one in a project's file, or in the file at the root of its checkout, for the memories of
