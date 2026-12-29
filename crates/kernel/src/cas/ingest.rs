@@ -2347,7 +2347,7 @@ mod tests {
         }
     }
 
-    /// A cleanup of new bytes that cannot start its transaction, here behind another connection's write lock at the sync
+    /// A cleanup of new bytes that cannot start its transaction, here behind another connection's write lock and a sync
     /// that a full device refuses, owes its reservation as one whose commit is refused does, and the next ingest removes
     /// it. A cleanup that owes behind the start of its transaction leaves the row to its lease.
     #[test]
@@ -2356,22 +2356,21 @@ mod tests {
         let no_wait = std::time::Duration::ZERO;
         store.lock_writer().unwrap().busy_timeout(no_wait).unwrap();
         let beside = Connection::open(root.path().join("kernel.sqlite")).unwrap();
-        let beside = std::sync::Arc::new(std::sync::Mutex::new(beside));
-        let locks = std::sync::Arc::clone(&beside);
-        store.on_storage_step_for_test(ArtifactStorageStep::PublishSync, move || {
-            let begun = locks.lock().unwrap().execute_batch("BEGIN IMMEDIATE");
-            begun.unwrap();
-            Some(rustix::io::Errno::NOSPC.raw_os_error())
-        });
+        let full = Some(rustix::io::Errno::NOSPC.raw_os_error());
+        store.on_storage_step_for_test(ArtifactStorageStep::PublishSync, move || full);
         let new = ArtifactIngestRequest {
             payload: b"new bytes".to_vec(),
             ..request("second")
         };
-        let kind = store.ingest_artifact(new).unwrap_err().kind();
+        let refused = store.ingest_artifact_with_protocol_hook_for_test(new, None, |at| {
+            if at == ArtifactIngestHook::AfterReservation {
+                beside.execute_batch("BEGIN IMMEDIATE").unwrap();
+            }
+        });
+        let kind = refused.unwrap_err().kind();
         assert_eq!(kind, ArtifactErrorKind::StorageExhausted);
         assert_eq!(store.owed_reservations().len(), 1);
         store.on_storage_step_for_test(ArtifactStorageStep::PublishSync, || None);
-        let beside = beside.lock().unwrap();
         beside.execute_batch("ROLLBACK").unwrap();
         store.ingest_artifact(request("third")).unwrap();
         let left = "SELECT COUNT(*) FROM artifact_ingestion_reservations";

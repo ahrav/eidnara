@@ -1005,28 +1005,31 @@ fn the_bytes_of_a_refused_commit_that_no_reopen_recovers_go_with_their_reservati
 }
 
 /// The bytes kept behind a refused commit whose settling write and release land are an orphan with no reservation: the
-/// collector leaves them within their hour and reclaims them behind it. A batch that keeps its reservations with its
-/// bytes fails here.
+/// collector leaves them within their hour and reclaims them behind it, behind a failed sync and behind a full device. A
+/// batch that keeps its reservations with its bytes, or keeps no bytes on a full device, fails here.
 #[test]
 fn the_bytes_kept_behind_a_refused_commit_with_no_reservation_are_the_collectors() {
     install_faults();
-    let directory = tempfile::tempdir().unwrap();
-    let store = KernelStore::open(directory.path()).unwrap();
-    insert_domain(&store, "a", 1).unwrap();
-    let mut fault = None;
-    let requests = vec![artifact("one"), artifact("two")];
-    let refused = store.ingest_exact_artifacts_with(intent("batch"), requests, None, |_, _| {
-        fault = Some(fail_log_syncs(directory.path(), 1));
-        Ok(String::new())
-    });
-    assert_eq!(refused.map(drop), Err(KernelError::Io));
-    assert_eq!(fault.expect("an armed fault").failed(), 1);
-    assert_eq!(references_and_reservations(&Files::of(&store)), (0, 0));
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-    let now = i64::try_from(now.unwrap().as_millis()).unwrap();
-    for (minutes, left) in [(50, 2), (70, 0)] {
-        let pass = store.run_staging_maintenance(now + minutes * 60_000);
-        assert_eq!(pass.unwrap().artifact_gc.failed_candidates, 0);
-        assert_eq!(objects(directory.path()), left, "{minutes} minutes behind");
+    type Fail = fn(&Path, usize) -> LogSyncFault;
+    for fail in [fail_log_syncs as Fail, fail_log_writes] {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        insert_domain(&store, "a", 1).unwrap();
+        let mut fault = None;
+        let requests = vec![artifact("one"), artifact("two")];
+        let refused = store.ingest_exact_artifacts_with(intent("batch"), requests, None, |_, _| {
+            fault = Some(fail(directory.path(), 1));
+            Ok(String::new())
+        });
+        assert_eq!(refused.map(drop), Err(KernelError::Io));
+        assert_eq!(fault.expect("an armed fault").failed(), 1);
+        assert_eq!(references_and_reservations(&Files::of(&store)), (0, 0));
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        let now = i64::try_from(now.unwrap().as_millis()).unwrap();
+        for (minutes, left) in [(50, 2), (70, 0)] {
+            let pass = store.run_staging_maintenance(now + minutes * 60_000);
+            assert_eq!(pass.unwrap().artifact_gc.failed_candidates, 0);
+            assert_eq!(objects(directory.path()), left, "{minutes} minutes behind");
+        }
     }
 }

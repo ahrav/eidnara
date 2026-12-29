@@ -179,7 +179,7 @@ pub fn fail_log_syncs(directory: &Path, count: usize) -> LogSyncFault {
 
 /// Fails syncs as [`fail_log_syncs`] does, behind the next `passing` syncs of those logs, which pass. A commit that
 /// restarts the log syncs its header first and its frames last: one that passes leaves the frames under a synced header.
-/// While syncs are left to pass, a fault armed later for the same log fails none.
+/// While syncs are left to pass, a later guard of syncs for the same log fails none.
 ///
 /// # Panics
 ///
