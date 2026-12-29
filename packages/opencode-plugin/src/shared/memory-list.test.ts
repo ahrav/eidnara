@@ -334,6 +334,22 @@ describe("renderMemoryList", () => {
         }
     });
 
+    test("names it also where the record spells a member's name with an escape, as JSON may", async () => {
+        const h = harness();
+        const change = { effect: "replaced", session: "s2", message: "m2", memory: id(9) };
+        h.kernel.seedDecision({
+            object_id: id(1),
+            projectRoot: PROJECT,
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Cut releases on Thursdays.",
+            rationale: JSON.stringify({ changed_by: change }).replace("_by", "\\u005fby"),
+            source_id: "memory_capture",
+        });
+        const row = `- ${id(1)}\n  not in block, replaced by ${id(9)}: User stated: Cut releases on Thursdays.`;
+        expect(await listedMemory(h.client, id(1))).toBe(row);
+        expect(await h.list()).toContain(`\n${row}\n`);
+    });
+
     test.each([
         ["a rule that is moot", "moot", id(9), "no longer applies"],
         ["a moot rule whose record names none", "moot", undefined, "no longer applies"],

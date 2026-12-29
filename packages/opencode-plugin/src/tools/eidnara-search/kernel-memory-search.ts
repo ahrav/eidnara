@@ -308,7 +308,7 @@ function workInProgressOf(row: ReadRow, decision: ReadDecision): WorkInProgress 
 
 function changeOf(row: ReadRow, decision: ReadDecision): MemoryChange | undefined {
     const { rationale } = decision.payload;
-    if (!isCaptureRow(row) || !row.labeled || !rationale.includes("changed_by")) return undefined;
+    if (!isCaptureRow(row) || !row.labeled) return undefined;
     let parsed: unknown;
     try {
         parsed = JSON.parse(rationale);
