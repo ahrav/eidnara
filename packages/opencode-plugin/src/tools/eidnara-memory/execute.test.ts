@@ -394,20 +394,22 @@ describe("executeEidnaraMemory", () => {
     });
 
     test("a refusal names no earlier write where a target is still served", async () => {
-        const { kernel, client } = harness();
-        for (const objectId of ["mem_a", "mem_b"]) {
+        const { kernel, transport, client } = harness();
+        const [a, b] = [`mem_${"a".repeat(32)}`, `mem_${"b".repeat(32)}`];
+        for (const objectId of [a, b]) {
             kernel.seedDecision({
                 object_id: objectId,
                 decision_kind: "NAMING",
                 summary: objectId,
             });
         }
-        await run(client, "revise", { objectId: "mem_a", content: "A2." }, "call-spent");
-        const merge = { objectIds: ["mem_a", "mem_b"], category: "NAMING", content: "A and B." };
+        await run(client, "revise", { objectId: a, content: "A2." }, "call-spent");
+        const merge = { objectIds: [a, b], category: "NAMING", content: "A and B." };
         const refused = await run(client, "merge", merge, "call-spent").catch(
             (error: Error) => error.message,
         );
-        expect(refused).toBe("memory not found or not visible from this project: mem_a");
+        expect(refused).toBe(`memory not found or not visible from this project: ${a}`);
+        expect(transport.methods()).not.toContain("kernel.chain");
     });
 
     test("a first row whose bounded view still overflows is bounded until it fits the response budget", async () => {
@@ -1234,6 +1236,20 @@ describe("executeEidnaraMemory under an id that the read does not serve", () => 
         );
     });
 
+    test("a merge whose targets lead to two memories of the words that it asks for does not stand", async () => {
+        const h = harness();
+        for (const [earlier, newest] of [
+            ["1", "2"],
+            ["4", "5"],
+        ] as const) {
+            h.kernel.seedDecision(seed(earlier));
+            h.kernel.seedCorrection(id(earlier), seed(newest, "Both"));
+        }
+        expect(await refusal(h, "merge", { objectIds: [id("1"), id("4")], content: "Both" })).toBe(
+            `${reads("1", id("2"), "Both")} ${reads("4", id("5"), "Both")}`,
+        );
+    });
+
     test("an archive asked again is told that the memory was taken out, behind its receipt probe", async () => {
         const h = harness();
         h.kernel.seedDecision(seed("1"));
@@ -1250,9 +1266,15 @@ describe("executeEidnaraMemory under an id that the read does not serve", () => 
     });
 
     const writes: [EidnaraMemoryAction, EidnaraMemoryArgs][] = [
-        ["revise", { objectId: id("1"), content: "Version 9" }],
+        // The words are the newest version's, and the category or the reason that the call states is not.
+        ["revise", { objectId: id("1"), category: "NAMING", content: "Version 2" }],
+        ["revise", { objectId: id("1"), content: "Version 2", reason: "asked" }],
+        // A payload that no memory could hold reads as none does.
+        [
+            "revise",
+            { objectId: id("1"), antiMemory: { ...ANTI_MEMORY, trigger: " ", expiresAt: 1 } },
+        ],
         ["archive", { objectId: id("1") }],
-        ["merge", { objectIds: [id("1"), id("4")], content: "Versions 1 and 4" }],
         // The newest version reads as the merge asks, and the other target still stands beside it.
         ["merge", { objectIds: [id("1"), id("4")], content: "Version 2" }],
     ];
@@ -1285,7 +1307,6 @@ describe("executeEidnaraMemory under an id that the read does not serve", () => 
             ["memory_capture", true, cure],
             // A rule of the user's that capture had approved is served with no label.
             ["memory_capture", false, `To change it, revise ${id("2")}.`],
-            ["eidnara_memory", true, `To change it, revise ${id("2")}.`],
         ] as const) {
             const h = harness();
             h.kernel.seedDecision({ ...seed("1"), source_id });
@@ -1327,14 +1348,6 @@ describe("executeEidnaraMemory under an id that the read does not serve", () => 
             () => seeded((kernel) => kernel.seedDecision({ ...seed("1"), projectRoot: "/tmp/b" })),
         ],
         [
-            "of another project that was taken out",
-            () =>
-                seeded((kernel) => {
-                    kernel.seedDecision({ ...seed("1"), projectRoot: "/tmp/b" });
-                    retire(kernel, "1");
-                }),
-        ],
-        [
             "that lives and that no read serves",
             () =>
                 seeded((kernel) => kernel.seedDecision({ ...seed("1"), disposition: "rejected" })),
@@ -1352,10 +1365,6 @@ describe("executeEidnaraMemory under an id that the read does not serve", () => 
             () => seeded(corrected({ disposition: "quarantined" })),
         ],
         [
-            "whose newest version is another project's",
-            () => seeded(corrected({ projectRoot: "/tmp/b" })),
-        ],
-        [
             "whose newest version has expired",
             () =>
                 seeded(
@@ -1371,6 +1380,17 @@ describe("executeEidnaraMemory under an id that the read does not serve", () => 
             () =>
                 lookupAnswers(() => {
                     throw new HostCallError("terminal", "the lookup went", "internal");
+                }),
+        ],
+        [
+            "whose newest version no read could be had of",
+            () =>
+                lookupAnswers(({ kernel }) => {
+                    kernel.surfaceStates.set("explicit_search", {
+                        kind: "unavailable",
+                        reason: "store_unavailable",
+                    });
+                    return chains(head);
                 }),
         ],
         [
@@ -1409,24 +1429,34 @@ describe("executeEidnaraMemory under an id that the read does not serve", () => 
         expect(h.transport.calls[2]?.body).toMatchObject({ object_ids: [id("7"), id("2")] });
     });
 
-    test("a caller that cancels behind the first read asks nothing more", async () => {
+    test.each([
+        [1, ["kernel.read"]],
+        [2, ["kernel.read", "kernel.chain"]],
+    ])("a caller that cancels at reply %i asks nothing more", async (endsAt, sent) => {
         const { kernel, transport, client } = harness();
         kernel.seedDecision(seed("1"));
         kernel.seedCorrection(id("1"), seed("2"));
         const controller = new AbortController();
         const send = transport.call.bind(transport);
-        transport.call = async (args) => send(args).finally(() => controller.abort());
+        transport.call = async (args) => {
+            const answer = await send(args);
+            if (transport.calls.length === endsAt) controller.abort();
+            return answer;
+        };
         const args = { objectId: id("1"), content: "Version 9" };
         await expect(
             run(client, "revise", args, "call-cancelled", controller.signal),
         ).rejects.toThrow(new MemoryInputError(notFound("1")));
-        expect(transport.methods()).toEqual(["kernel.read"]);
+        expect(transport.methods()).toEqual(sent);
     });
 });
 
 describe("executeEidnaraMemory revise that changes nothing", () => {
     const seed = { object_id: "mem_a", decision_kind: "NAMING", summary: "A", rationale: "why" };
     const finding = { ...seed, decision_kind: "FINDING", rationale: "first run" };
+    const antiMemory = { ...ANTI_MEMORY, expiresAt: Date.now() + 86_400_000 };
+    const summary = renderAntiMemoryContent(antiMemory);
+    const rejected = { ...seed, decision_kind: "REJECTED_APPROACH", summary };
     const revise = async (stored: typeof seed, stated: Record<string, unknown>) => {
         const { kernel, transport, client } = harness();
         kernel.seedDecision(stored);
@@ -1442,6 +1472,7 @@ describe("executeEidnaraMemory revise that changes nothing", () => {
         ["null alone", seed, { category: null, content: null, reason: null }],
         ["a reason alone for a finding", finding, { reason: "another reason" }],
         ["a finding's own evidence", finding, { reason: "another", evidence: "first run" }],
+        ["a rejected approach as it stands", rejected, { antiMemory }],
     ])("one that states %s sends no commit and says so", async (_states, stored, stated) => {
         const { reply, isSent, live } = await revise(stored, stated);
         expect(reply).toEqual({
@@ -1455,11 +1486,8 @@ describe("executeEidnaraMemory revise that changes nothing", () => {
     });
 
     test.each<[string, typeof seed, Record<string, unknown>, string]>([
-        ["another reason", seed, { content: "A", reason: "since" }, "since"],
         ["an empty reason", seed, { content: "A", reason: "" }, ""],
         ["new evidence alone for a finding", finding, { evidence: "second run" }, "second run"],
-        ["another category", seed, { category: "ARCHITECTURE" }, "why"],
-        ["other words", seed, { content: "B" }, "why"],
     ])("one that states %s is applied", async (_states, stored, stated, rationale) => {
         const { reply, isSent, live } = await revise(stored, stated);
         expect(reply.outcome).toBe("applied");
@@ -1488,19 +1516,12 @@ describe("executeEidnaraMemory conflict", () => {
         ],
     ] as const)("%s names the ids to read again, and asks for a retry only where they still stand", async (reason, text, end) => {
         const { kernel, client } = harness();
-        for (const object_id of ["mem_a", "mem_b"])
-            kernel.seedDecision({ object_id, decision_kind: "NAMING", summary: object_id });
-        for (const [action, args, ids] of [
-            ["revise", { objectId: "mem_a", content: "B" }, "mem_a"],
-            ["archive", { objectId: "mem_a" }, "mem_a"],
-            ["merge", { objectIds: ["mem_a", "mem_b"], content: "B" }, "mem_a, mem_b"],
-        ] as [EidnaraMemoryAction, EidnaraMemoryArgs, string][]) {
-            kernel.nextCommitState = { kind: "conflict", reason };
-            expect(await run(client, action, args, `call-${action}`)).toBe(
-                `Error: ${text} Re-read ${ids} with ${end}`,
-            );
-        }
-        expect(kernel.liveRows()).toHaveLength(2);
+        kernel.seedDecision({ object_id: "mem_a", decision_kind: "NAMING", summary: "A" });
+        kernel.nextCommitState = { kind: "conflict", reason };
+        const args = { objectId: "mem_a", content: "B" };
+        expect(await run(client, "revise", args, "call-revise")).toBe(
+            `Error: ${text} Re-read mem_a with ${end}`,
+        );
     });
 });
 

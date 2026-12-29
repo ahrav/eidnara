@@ -359,9 +359,9 @@ async function requireVisible(
         if (!byId.has(writtenId)) throw new MemoryInputError(await unserved(missing, targets));
         const refusal = `memory not found or not visible from this project: ${missing.join(", ")}`;
         // A committed revise or merge retired every target, so a target that is still served says that this request is another one.
-        const written = missing.length === targets.length;
+        const allGone = missing.length === targets.length;
         throw new MemoryInputError(
-            written ? `${refusal}. ${unmatchedWriteText(writtenId)}` : refusal,
+            allGone ? `${refusal}. ${unmatchedWriteText(writtenId)}` : refusal,
         );
     }
     return targets.map((id) => byId.get(id) as ReadRow);
@@ -600,7 +600,7 @@ function replayMatchesRow(args: EidnaraMemoryArgs, row: ReadRow): boolean {
     return decision.payload.summary === args.content.trim();
 }
 
-/** The revise and merge replay probe compares only the fields this request states: an omitted category, content, or reason inherits from the retired predecessors, which no read serves, so it is consistent with whatever the successor holds, and the daemon's digest probe on the row-rebuilt spec is what proves the identity committed that successor. An explicit field must equal the stored one so a request that names different content keeps the daemon's `operation_key_reused` rejection. A reason beside no evidence is not compared with a finding's rationale, which it did not replace. A generated anti-memory expiry is the one field a redelivery legitimately drifts on — it is day-aligned at delivery time — so the comparison re-renders under the stored expiry when the stored value could have been generated, mirroring the create probe. */
+/** The revise and merge replay probe compares only the fields this request states: an omitted category, content, or reason inherits from the retired predecessors, which no read serves, so it is consistent with whatever the successor holds, and the daemon's digest probe on the row-rebuilt spec is what proves the identity committed that successor. An explicit field must equal the stored one so a request that names different content keeps the daemon's `operation_key_reused` rejection. A reason beside no evidence is not compared with a finding's rationale, which it did not replace. A generated anti-memory expiry is the one field a redelivery legitimately drifts on — it is day-aligned at delivery time — so the comparison re-renders under the stored expiry when the stored value could have been generated, mirroring the create probe. `unservedText` puts the same question to the newest version behind a target that is not served, and no digest probe follows there: a comparison loosened for the probe's sake would call a change standing that is not. */
 function replayMatchesSuccessor(
     args: EidnaraMemoryArgs,
     row: ReadRow,
@@ -614,10 +614,10 @@ function replayMatchesSuccessor(
         (args.reason != null && decision.decision_kind !== FINDING_CATEGORY);
     if (statesRationale && decision.payload.rationale !== rationaleOf(args)) return false;
     if (args.antiMemory) {
-        if (!generatedExpiry) {
-            return renderAntiMemoryContent(args.antiMemory) === decision.payload.summary;
-        }
         try {
+            if (!generatedExpiry) {
+                return renderAntiMemoryContent(args.antiMemory) === decision.payload.summary;
+            }
             const stored = parseAntiMemoryContent(decision.payload.summary);
             if (!plausiblyGeneratedExpiry(stored.expiresAt, args.antiMemory.expiresAt)) {
                 return false;
@@ -695,7 +695,7 @@ async function readNewestVersions(
     return read.ok ? { ...read, heads } : { heads, rows: [], truncated: false };
 }
 
-/** What a call is told whose own read does not serve each of `targets`. A newest version is named only where a read of this call serves it, as `get` names it, and nothing is written to it. An id that the lookup does not resolve, or whose chain ends in a version that no read serves, is told as one that never was, so the answer does not hint at a record that is hidden. `readsAsAsked` compares what the call states with the newest version. */
+/** What a call is told whose own read does not serve each of `targets`. A newest version is named only where a read of this call serves it, as `get` names it, and nothing is written to it. An id that the lookup does not resolve, a live id that no read serves, and an earlier id whose newest version is not served are told as one that never was. An id that was retired with no version in its place is told as taken out, also where no read served it before. `readsAsAsked` compares what the call states with the newest version. */
 async function unservedText(
     client: KernelClient,
     missing: readonly string[],
@@ -717,8 +717,8 @@ async function unservedText(
         if (row && isServedMemoryDecisionRow(row, Date.now())) newest.set(id, row);
     }
     // A served target has no entry in `newest`, which keeps a merge that names one from standing.
-    const [survivor, ...others] = new Set(targets.map((id) => newest.get(id)));
-    const stands = survivor !== undefined && others.length === 0 && readsAsAsked(survivor);
+    const [survivor, ...others] = targets.map((id) => newest.get(id));
+    const stands = !!survivor && others.every((row) => row === survivor) && readsAsAsked(survivor);
     const told = missing.map((id) => {
         const end = ends.get(id);
         if (end?.head === id && !end.live)
@@ -906,7 +906,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         };
         const row = read.rows.find((served) => served.object.object_id === target);
         if (!row) {
-            // A committed archive retired its target, so a redelivery's targeted read serves nothing and the visibility check alone would misreport the replay as "memory not found". The daemon answers a matching `(operation_key, request_digest)` from its receipt ledger before token validation, so resubmitting the identical retire operation replays the original commit; the operation bytes match `client.archive`'s, keeping the digest identical. The probe's token pins `known_as_of` to snapshot 0, which predates every commit, so a first-delivery envelope trips the token conflict before mutating anything and falls through to the visibility error.
+            // A committed archive retired its target, so a redelivery's targeted read serves nothing and the visibility check alone would refuse the replay of an applied archive. The daemon answers a matching `(operation_key, request_digest)` from its receipt ledger before token validation, so resubmitting the identical retire operation replays the original commit; the operation bytes match `client.archive`'s, keeping the digest identical. The probe's token pins `known_as_of` to snapshot 0, which predates every commit, so a first-delivery envelope trips the token conflict before mutating anything and falls through to `unservedText`.
             const probe = await client.commit({
                 ...archiveMutation,
                 tokens: [{ object_id: target, known_as_of: 0 }],

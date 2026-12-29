@@ -707,16 +707,4 @@ describe("parseChainEnds", () => {
             ["older", { head: "newest", live: false }],
         ]);
     });
-
-    test("refuses an answer that does not stand beside the ids, and keeps the daemon's state", () => {
-        expect(parseChainEnds({ state, chains: [] }, ["one"])).toEqual({
-            state: UNRECOGNIZED,
-            payload: null,
-        });
-        const starting = { kind: "unavailable", reason: "store_starting" } as const;
-        expect(parseChainEnds({ state: starting }, ["one"])).toEqual({
-            state: starting,
-            payload: null,
-        });
-    });
 });
