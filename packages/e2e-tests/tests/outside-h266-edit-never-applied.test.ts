@@ -364,7 +364,9 @@ async function openCodeTalk(
         subagent = false,
         isFull = false,
         window = FULL_WINDOW,
-    }: { subagent?: boolean; isFull?: boolean; window?: Window } = {},
+        protectedTags,
+        executeThresholdPercentage,
+    }: { subagent?: boolean; isFull?: boolean; window?: Window; protectedTags?: number; executeThresholdPercentage?: number } = {},
 ) {
     const text = (n: number) => textFor(n, isFull ? 100 : 0);
     const { adapter, transport, maps, limits } = await pluginModules();
@@ -399,6 +401,8 @@ async function openCodeTalk(
     } = {};
     /** A second process of OpenCode on the same session, with its own plugin state. */
     let hookLoses = false;
+    /** What the hook left of the array at the last request, as it goes to the model. */
+    let lastSent: unknown[] = [];
     let spare: { client: typeof client; transform: typeof transform; usages: typeof usages } | undefined;
     /** Sends the next request, and each one that nothing else is said of. */
     const sends: Send = (request) => request();
@@ -530,6 +534,8 @@ async function openCodeTalk(
                     // The product's own share. Without one the history has no bound, and a short window none for it.
                     ...(window.isCounted ? { historyBudgetPercentage: 0.15 } : {}),
                     clearReasoningAge: 50,
+                    ...(protectedTags === undefined ? {} : { protectedTags }),
+                    ...(executeThresholdPercentage === undefined ? {} : { executeThresholdPercentage }),
                     cacheTtl: "5m",
                     compactionOff,
                     directory: project,
@@ -734,6 +740,7 @@ async function openCodeTalk(
                 (message) => numbers.get((message as { info?: { id?: string } }).info?.id ?? "") ?? [],
             );
             const request = { texts: output.messages.map(textOf), raw };
+            lastSent = output.messages;
             sent = tokensOf(request.texts);
             unanswered = window.isCounted && sent <= window.limit ? sent : 0;
             countUsage();
@@ -747,7 +754,8 @@ async function openCodeTalk(
                 rawList,
             );
         },
-        /** The array that OpenCode's own store holds, and what the last hook made of it. */
+        /** What went to the model at the last request. */
+        sent: () => lastSent,
         identity,
         assertRunIsDue: () => assertRunIsDue(stack, identity, branch.length),
         /** Whether the daemon left the conversation to OpenCode's own compaction at the last request. */
@@ -825,6 +833,7 @@ async function piTalk(
         startEvent,
         toldBy = [],
         hears = true,
+        moreTools = [],
         settings,
         isFull = false,
         hasSmaller = false,
@@ -849,6 +858,8 @@ async function piTalk(
         startEvent?: Json;
         /** Summaries of another session whose headings a row of Pi can hold, as behind a fork: what such a row tells. */
         toldBy?: readonly Segment[];
+        /** Tools of the plugin that the session may call, beside `read`. */
+        moreTools?: string[];
         /** Pi has an interface, and each notice to the user is written down. */
         hears?: boolean;
     } = {},
@@ -1034,7 +1045,7 @@ async function piTalk(
                           }
                         : {}),
                     settings,
-                    ...(shape === "tools" ? { tools: ["read"] } : {}),
+                    ...(shape === "tools" ? { tools: ["read", ...moreTools] } : {}),
                     ...(window.isCounted || hears
                         ? {
                               ui: {
@@ -2341,4 +2352,174 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
             await stack.stop();
         }
     });
+
+    // A reduced tool result: what the request holds of it, beside OpenCode's store, which holds it whole.
+    /** What the request of `talk` holds of the outputs of the tools of message `id`, and what the daemon has queued. */
+    const ocHeld = async (talk: OpenCodeTalk, stack: HermeticHostStack, id: string): Promise<string> => {
+        const sent = talk.sent() as { info?: { id?: string }; parts?: Json[] }[];
+        const message = sent.find(({ info }) => info?.id === id);
+        const outputs = (message?.parts ?? [])
+            .filter((part) => part.type === "tool")
+            .map((part) => String((part.state as Json | undefined)?.output).slice(0, 48));
+        const status = (await stack.contextRequest(talk.identity, {
+            method: "session.status",
+            session_id: talk.identity.session,
+        })) as { pending_drop_count?: number; tag_count?: number };
+        return `${message ? outputs.join(" | ") : "not in the request"} (queued ${status.pending_drop_count})`;
+    };
+    const ocDrop = (talk: OpenCodeTalk, stack: HermeticHostStack, drop: string, command: string) =>
+        stack.contextRequest(talk.identity, {
+            method: "agent_drops.append",
+            session_id: talk.identity.session,
+            drop,
+            command_id: command,
+        });
+    cell("opencode reduce explore", async () => {
+        const session = "oc-reduce";
+        const { root, stack } = await start();
+        const talk = await openCodeTalk(stack, session, join(root, session), "tools", {
+            isFull: true,
+            protectedTags: 1,
+            executeThresholdPercentage: 25,
+        });
+        try {
+            const trace: string[] = [];
+            const actions: string[] = [];
+            talk.wire({
+                after: (args, answer) => {
+                    if (args.method === "transform") actions.push(String((answer as Json).action));
+                    return answer;
+                },
+            });
+            talk.write(11);
+            await talk.ask();
+            trace.push(`before the drop: ${await ocHeld(talk, stack, "m2")}`);
+            trace.push(`the drop's answer: ${JSON.stringify(await ocDrop(talk, stack, "3,4", "h266-1")).slice(0, 300)}`);
+            for (let turn = 0; turn < 4; turn += 1) {
+                talk.write(5);
+                await talk.ask();
+                trace.push(`request ${turn + 1} behind the drop: ${await ocHeld(talk, stack, "m2")} ${briefOf(talk.seen.rows.at(-1))} actions=${actions.splice(0).join(",")}`);
+            }
+            console.log(`[h266] opencode reduce explore\n    ${trace.join("\n    ")}`);
+        } finally {
+            talk.close();
+            await stack.stop();
+        }
+    });
+
+    /** The newest request of Pi's that is no summary call of its own. */
+    const lastRequest = (talk: Awaited<ReturnType<typeof piTalk>>) =>
+        talk
+            .open()
+            .harness.requests.filter((request) => !isOfPi(request))
+            .at(-1);
+    /** What the newest request holds of the result of tool call `call`, and what the daemon has queued. */
+    const piHeld = async (
+        talk: Awaited<ReturnType<typeof piTalk>>,
+        stack: HermeticHostStack,
+        call: string,
+    ): Promise<string> => {
+        const result = lastRequest(talk)?.messages.find(
+            ({ role, toolCallId }) => role === "toolResult" && toolCallId === call,
+        );
+        const status = (await stack.contextRequest(talk.identity, {
+            method: "session.status",
+            session_id: talk.identity.session,
+        })) as { pending_drop_count?: number };
+        const text = result ? textOf(result) : "";
+        return `${result ? `${text.slice(0, 40).replace(/\n/g, " ")}.. ${text.length} chars` : "not in the request"} (queued ${status.pending_drop_count})`;
+    };
+    // A reduced tool result in Pi: the model asks for the drop of the newest result but one tag, the next pass takes
+    // the call and its result out of the request, and Pi's file holds both whole. Then the two sides are made to disagree.
+    const REDUCED = [
+        "and nothing else",
+        "and the answer of the pass that applies it is lost",
+        "and Pi is started anew behind that pass",
+        "and the daemon is started anew behind that pass",
+        "and a second process of Pi takes a turn behind that pass",
+        "and a second process of Pi that held the file from the start takes a turn behind that pass",
+    ];
+    for (const [kind, name] of REDUCED.entries()) {
+        for (const run of [1, 2, 3]) {
+            cell(`pi reduce ${name} ${run}`, async () => {
+                const session = `pi-reduce-${kind}-${run}`;
+                const { root, stack } = await start();
+                const options = {
+                    met: 0,
+                    settings: NEVER_EVICTING_PI,
+                    isFull: true,
+                    moreTools: ["eidnara_reduce"],
+                    config: { protected_tags: 1, execute_threshold_percentage: 25 },
+                };
+                const talk = await piTalk(stack, session, root, "tools", options);
+                let second: Awaited<ReturnType<typeof piTalk>> | undefined;
+                let restore: (() => void) | undefined;
+                try {
+                    const trace: string[] = [];
+                    if (kind === 5)
+                        second = await piTalk(stack, session, root, "tools", { ...options, existing: true, from: 1050 });
+                    await talk.foldsHere();
+                    for (let more = 1; more < run; more += 1) await talk.turn();
+                    const results = (lastRequest(talk)?.messages ?? []).filter(({ role }) => role === "toolResult");
+                    const target = results.at(-1) as { toolCallId?: string };
+                    const call = String(target.toolCallId);
+                    const inFile = (): string => {
+                        const entry = talk
+                            .open()
+                            .entries.getBranch()
+                            .find(({ message }) => message?.role === "toolResult" && message.toolCallId === call);
+                        return entry ? `${textOf(entry.message).length} chars` : "no entry";
+                    };
+                    trace.push(`before the drop: ${call}: request ${await piHeld(talk, stack, call)}; Pi's file ${inFile()}`);
+                    const tag = /§(\d+)§/.exec(textOf(target))?.[1];
+                    const answer = await stack.contextRequest(talk.identity, {
+                        method: "agent_drops.append",
+                        session_id: session,
+                        drop: String(tag),
+                        command_id: "h266-1",
+                    });
+                    trace.push(`the drop of tag ${tag}: ${JSON.stringify(answer).slice(0, 120)}`);
+                    if (kind === 1) {
+                        let isLost = false;
+                        restore = await onPiWire({
+                            after: (args, answer) => {
+                                if (args.method !== "transform" || isLost) return answer;
+                                isLost = true;
+                                return lost();
+                            },
+                        });
+                    }
+                    const look = async (label: string): Promise<void> => {
+                        const row = talk.seen.rows.at(-1);
+                        trace.push(
+                            `${label}: request ${await piHeld(talk, stack, call)}; Pi's file ${inFile()}; ${row?.applied ? "A" : "-"}${row?.folded ? "F" : "-"} raw[${row?.raw}] shown[${row?.shown}] untold[${row?.lost}]`,
+                        );
+                    };
+                    await talk.turn();
+                    await look("turn 1 behind the drop");
+                    if (kind === 2) await talk.restart();
+                    if (kind === 3) {
+                        await stack.restartHost();
+                        await awaitStore(stack, root);
+                    }
+                    if (kind === 4) {
+                        second = await piTalk(stack, session, root, "tools", { ...options, existing: true, from: 1050 });
+                        await second.turn();
+                    }
+                    if (kind === 5) await second?.turn();
+                    await talk.turn();
+                    await look("turn 2");
+                    await talk.turn();
+                    await look("turn 3");
+                    console.log(`[h266] pi reduce ${name} ${run}\n    ${trace.join("\n    ")}`);
+                    await piEnd(`reduced tool result ${name}`, run, talk, stack, { trace });
+                } finally {
+                    restore?.();
+                    await second?.close();
+                    await talk.close();
+                    await stack.stop();
+                }
+            });
+        }
+    }
 });
