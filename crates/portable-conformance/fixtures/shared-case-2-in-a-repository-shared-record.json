@@ -1,0 +1,21 @@
+{
+  "name": "shared case 2, in a repository, the principal's limit: a record of the project that is no principal's own is found and read, at each revision, by another user who maps the same directory under the same session name",
+  "capability": {"source": "memory", "operation": "read"},
+  "steps": [
+    {"workspace": {"name": "authorized", "directory": "repository", "existing_project": true}},
+    {"workspace": {"name": "different", "directory": "repository", "existing_project": true}},
+    {"put": {"memory": "pump", "workspace": "authorized", "category": "DECISION", "summary": "The orchard pump runs at noon", "rationale": "the well refills by morning", "writer": "user", "lineage": "pump"}},
+    {"bind": {"gateway": "host", "workspace": "authorized", "principal": "alice", "host_session": "session", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "other", "workspace": "different", "principal": "bob", "host_session": "session", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "other", "query": "pump", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["pump"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"read": {"gateway": "other", "source": "memory", "key": {"first": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "pump"}}},
+    {"correct": {"memory": "pump", "summary": "The orchard pump runs at dusk", "rationale": "less water dries off the soil in the evening"}},
+    {"read": {"gateway": "other", "source": "memory", "key": {"first": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "changed", "memory": "pump"}}},
+    {"read": {"gateway": "other", "source": "memory", "key": {"latest": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "pump"}}},
+    {"read": {"gateway": "host", "source": "memory", "key": {"latest": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "pump"}}}
+  ]
+}
