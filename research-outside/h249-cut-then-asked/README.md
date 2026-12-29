@@ -41,3 +41,8 @@ next turn; it prints what the next request to the model holds of the cancelled c
 for the run and removed) and behind the change, by turns, at three project sizes (`results/bench-create.txt`). It is a
 microbenchmark and stays here. `results/id-named.txt` is the cancel key swept over creates behind the second commit:
 the lost answer names the id, and a `get` of it tells whether the create stands.
+
+`results/harness-behind-the-final-code-commit.txt`: the two harness tests, `memory-epoch-opencode`, `memory-epoch-pi`
+and `rust-fm-oc-5` on bundles built from the last code commit of this branch.
+`results/tree-capture-tests-at-this-head.txt`: the tree's own `daemon-restart-pi.test.ts` and
+`typed-capture-pi.test.ts`, run once at this head for the table's row of a typed rule.

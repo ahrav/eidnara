@@ -1,0 +1,9 @@
+(pass) a Pi session whose daemon ends and comes back > queues each typed statement once, the one typed while no daemon ran among them [3601.36ms]
+(pass) a Pi session whose daemon ends and comes back > queues the statements in the order the user typed them [3306.98ms]
+(pass) a Pi session whose daemon ends and comes back > gives the next session the last statement where the daemon ran throughout [5398.03ms]
+(pass) a Pi session whose daemon ends and comes back > gives the next session the last statement where the daemon was away for the second [10439.68ms]
+(skip) Pi daemon-restart prerequisites > are present when EIDNARA_E2E_REQUIRE_PI=1
+(pass) Pi capture offers what the user typed > offers the typed line of a prompt template, not its body, before the model call and at the run's end [9018.04ms]
+(pass) Pi capture where the daemon has no key for its model > goes on for the first key that a session shows, and for no other [4253.92ms]
+(pass) Pi capture where the daemon has no key for its model > keeps nothing of a session that calls the model's provider elsewhere, also not as a first one [2277.08ms]
+(skip) Pi typed-capture prerequisites > are present when EIDNARA_E2E_REQUIRE_PI=1
