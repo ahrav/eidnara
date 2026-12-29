@@ -1121,6 +1121,35 @@ describe("a run of eval-ab", () => {
         expect(run.lines[0]).not.toContain("\n");
     });
 
+    it("refuses an --out that an earlier run used, ahead of the request and of the builds", async () => {
+        const root = mkdtempSync(join(tmpdir(), "ab-eval-used-"));
+        const out = join(root, "run");
+        mkdirSync(out);
+        writeFileSync(join(out, "earlier.txt"), "");
+        const { plan: _, ...asked } = parseArgs(["--arms", "pi-off", "--out", out]);
+        const called: string[] = [];
+        const heard = heardConsole();
+        try {
+            const run = runArms({ ...asked, sandbox: false }, world, {
+                upstream: (command, sent) => {
+                    called.push("request");
+                    return model(command, sent);
+                },
+                build: () => void called.push("build"),
+                makeArm: (spec) => {
+                    called.push(spec.name);
+                    throw new Error("no arm starts in a used directory");
+                },
+            });
+            await expect(run).rejects.toThrow("already holds an earlier run");
+            expect(called).toEqual([]);
+            expect(readdirSync(out)).toEqual(["earlier.txt"]);
+        } finally {
+            heard.restore();
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     const noneOf = (arm: string) => `${arm}: 2 of 2 probes got no answer`;
     const oneOf = "oc-off: 1 of 2 probes got no answer";
     const noMemory = "pi-on: Eidnara stored no memory";

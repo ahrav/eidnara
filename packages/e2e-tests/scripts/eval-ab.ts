@@ -29,7 +29,7 @@ import {
     type Upstream,
 } from "../src/ab-eval/gateway";
 import { procStats, stallFor, treeStats } from "../src/ab-eval/procs";
-import { claimRunDir, pointLatest, timestampedRunDir } from "../src/ab-eval/run-dir";
+import { claimRunDir, isUsedRunDir, pointLatest, timestampedRunDir } from "../src/ab-eval/run-dir";
 import {
     assertRunRootMaskable,
     plainPath,
@@ -410,13 +410,15 @@ export async function main(argv: string[], given: Given = {}): Promise<number> {
 /**
  * Asks the provider for one answer, builds the bundles, then lives `world` once in each arm, all at once. Returns the
  * exit status: 1 where the provider gave no answer, and no arm has started then, or where an arm failed or was not
- * whole.
+ * whole. An `--out` that an earlier run used is refused ahead of the request.
  */
 export async function runArms(
     opts: Options,
     world: World,
     { upstream, makeArm: make = makeArm, build = buildBundles }: Given = {},
 ): Promise<number> {
+    if (isUsedRunDir(opts.out))
+        throw new Error(`${opts.out} already holds an earlier run; pass a fresh --out`);
     try {
         await checkModel(MODEL, REQUEST_DEADLINE_MS, upstream ?? providerUpstream());
     } catch (error) {
