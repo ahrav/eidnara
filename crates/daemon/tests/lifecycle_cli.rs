@@ -3677,7 +3677,7 @@ fn a_gateway_given_a_relative_data_root_binds_no_daemon_under_the_home_directory
     assert_eq!(
         log.lines().next(),
         Some(
-            r#"eidnara-host gateway: no data directory (XDG_DATA_HOME="pinned-data" is not an absolute path), so Bind answers daemon_unreachable"#
+            r#"eidnara-host gateway: no data directory (XDG_DATA_HOME="pinned-data" is not an absolute path; a harness given this value goes by $HOME/.local/share), so Bind answers daemon_unreachable"#
         )
     );
 
@@ -3717,6 +3717,9 @@ fn a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_d
                 .output()
                 .expect("eidnara-host runs")
         };
+        let refused = format!(
+            "XDG_DATA_HOME={quoted} is not an absolute path; a harness given this value goes by $HOME/.local/share"
+        );
         for command in ["status", "probe", "start", "restart", "stop"] {
             let out = launch(&[command]);
             assert_eq!(out.status.code(), Some(1), "{command} {quoted}: {out:?}");
@@ -3728,12 +3731,11 @@ fn a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_d
             }
             assert_eq!(
                 String::from_utf8_lossy(&out.stderr),
-                format!("eidnara-host: XDG_DATA_HOME={quoted} is not an absolute path\n"),
+                format!("eidnara-host: {refused}\n"),
                 "{command}"
             );
         }
         // A value that is set and not absolute is refused in the resolution's own words, as for the commands above.
-        let refused = format!("XDG_DATA_HOME={quoted} is not an absolute path");
         for (args, refusal) in [
             (
                 &["search", "status"][..],
@@ -3752,14 +3754,17 @@ fn a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_d
     }
 
     // The control: with the variable absent, the home directory alone leads to that daemon.
-    let observed = Command::new(BIN)
-        .arg("status")
-        .env_clear()
-        .env("HOME", &home)
-        .output()
-        .expect("eidnara-host runs");
-    let observed: Value = serde_json::from_slice(&observed.stdout).expect("one result line");
-    assert_result(&observed, "status", true, "running", "healthy");
+    let unset = |command: &str| -> Value {
+        let out = Command::new(BIN)
+            .arg(command)
+            .env_clear()
+            .env("HOME", &home)
+            .env("EIDNARA_HOST_TEST_PHASE_CAP_MS", PHASE_CAP_MS)
+            .output()
+            .expect("eidnara-host runs");
+        serde_json::from_slice(&out.stdout).expect("one result line")
+    };
+    assert_result(&unset("status"), "status", true, "running", "healthy");
     assert_eq!(
         daemon_id(&janitor.root),
         incumbent,
@@ -3767,6 +3772,11 @@ fn a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_d
     );
     let made = std::fs::read_dir(&cwd).expect("working directory").count();
     assert_eq!(made, 0, "a refused launch wrote in its working directory");
+    // A harness with one of the values above has its daemon there, and `stop` ends it once the variable is absent. With
+    // the refusals above, this rejects a host that takes the home directory for a set value that is not absolute.
+    assert_result(&unset("stop"), "stop", true, "stopped", "stopped");
+    let status = unset("status");
+    assert_result(&status, "status", false, "stopped", "not_running");
 }
 
 /// A home directory behind a link has one daemon by either spelling, with its files in the directory that the link

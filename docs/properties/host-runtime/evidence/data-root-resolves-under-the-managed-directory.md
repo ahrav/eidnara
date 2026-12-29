@@ -116,7 +116,7 @@ daemon under a home directory's default root:
   that nothing is
   made in the working directory, and that a `status` launched with
   `XDG_DATA_HOME` absent and `HOME` set still finds the daemon under the home
-  root, with its identity.
+  root, with its identity, and a `stop` launched so ends it.
 
 Both fail on the resolver that fell back to `HOME`: the Bind returns a handle,
 and `status` answers `healthy`.

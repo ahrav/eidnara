@@ -79,9 +79,10 @@ impl fmt::Display for InstanceError {
                 f,
                 "no data directory: set XDG_DATA_HOME or HOME to an absolute path"
             ),
-            Self::DataHomeNotAbsolute(value) => {
-                write!(f, "XDG_DATA_HOME={value:?} is not an absolute path")
-            }
+            Self::DataHomeNotAbsolute(value) => write!(
+                f,
+                "XDG_DATA_HOME={value:?} is not an absolute path; a harness given this value goes by $HOME/.local/share"
+            ),
             Self::DataDirTooLong(path) => write!(
                 f,
                 "data directory {path:?} is {} bytes long; the daemon's setup socket allows at most {MAX_DATA_DIR_LEN} bytes",
