@@ -103,6 +103,7 @@ import {
     memoryOffNotice,
     NativeCaptureError,
     noteLossTold,
+    noticeFailedExtraction,
     noticeUnreadText,
     type PiTyped,
     type PiTypedRecordData,
@@ -2071,6 +2072,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         /** What kept the latest attempt from its model. A drain that ends pending can have asked none, as while a message
          * rests, and says nothing of it. */
         let obstacle: string | undefined;
+        /** The notice of unread text says more than that of a failed extraction, which is not told beside it. */
+        let isUnreadTold = false;
+        const tell = (notice: string): boolean => {
+            if (latest.ctx.hasUI) latest.ctx.ui.notify(notice, "warning");
+            return latest.ctx.hasUI;
+        };
         const drain = createMemoryCaptureDrain(
             captureClient,
             async (work, signal) => {
@@ -2081,6 +2088,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             {
                 onSettled: (scope, result: MemoryCaptureFlushResult) => {
                     if (result !== "pending") obstacle = undefined;
+                    // With capture off nobody has looked whether work is left.
+                    if (result === "ready") isUnreadTold = false;
                     setCaptureStatus(
                         latest.ctx,
                         result === "pending"
@@ -2104,17 +2113,21 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     )
                         ctx.ui.notify(rejectedRepeatNotice(memories, starts), "warning");
                 },
-                onFailed: ({ sessionId }, error) => {
+                onFailed: ({ sessionId }, error, isLossTold) => {
                     warnFailed(sessionId, "memory capture remains pending:", error);
-                    obstacle = error instanceof NativeCaptureError ? error.obstacle : undefined;
+                    const failed = error instanceof NativeCaptureError ? error : undefined;
+                    obstacle = failed?.obstacle;
                     const failure = obstacle ?? captureFailure(sessionId, error);
                     setCaptureStatus(latest.ctx, `Memory capture: ${failure}`);
+                    // A message that was given up is tried no more, and its own notice has just said so.
+                    if (failed && !isLossTold && !isUnreadTold)
+                        noticeFailedExtraction(failed, tell);
                 },
                 onUnread: (_scope, unread) => {
                     const { config } = resolveCurrentProjectDeps(latest.ctx);
                     noticeUnreadText({ ...unread, config }, (notice) => {
-                        if (latest.ctx.hasUI) latest.ctx.ui.notify(notice, "warning");
-                        return latest.ctx.hasUI;
+                        isUnreadTold = tell(notice);
+                        return isUnreadTold;
                     });
                 },
                 onGivenUp: (_scope, loss, isUnattended) => {
