@@ -1519,8 +1519,8 @@ message in the order above; the rest are dropped. The statements that join
 wait until every link and class of the extractor's memories of the source is
 final: those memories are widened to whole sentences, joined into runs,
 collapsed, settled within the source and the batch, and given their failure
-lines and, on a source extracted without reference memories, their copies
-among the withheld rows (all below) without them. Then, for each statement
+lines and, on a source's last attempt, their copies
+among the reference memories and the withheld rows (all below) without them. Then, for each statement
 in the order above, the first of three rules that applies decides. First,
 the statement adds nothing when a memory of the source delivers its words:
 the memory is eligible for approval as the user's statement (the statement
@@ -1988,13 +1988,13 @@ mark are one quotation here: the memory keeps the one that is whole statements
 under the statement rule, or else the longer; distinct replacement targets
 keep one memory each, since a memory supersedes exactly one predecessor. The
 frozen memory names `duplicate_of` only when every memory it joins names the
-same target, when the rule for a source extracted without reference
-memories (below) names one, or when the rule for a quotation judged to stand
+same target, when the duplicate rule for a source's last attempt
+(below) names one, or when the rule for a quotation judged to stand
 alone (next) names one, and a frozen memory that names under `duplicate_of` a reference
 memory not served on `auto_inject`, and whose stored text equals that of a
 reference memory of its own delivery class that is, up to its attribution label, edge whitespace, and
 closing end marks, is a duplicate of the served one; a named target that is
-served on `auto_inject` is kept, whatever its class, except by a user's statement of another text (below). A memory whose quotation a statement reading judged to stand alone, and which names no `duplicate_of`, `replaces`, `also_replaces`, or `contests`, names under `duplicate_of` the reference memory served on `auto_inject`, of its own delivery class, that holds its text up to the same differences. A statement the user repeats is therefore delivered once. Every link the daemon makes by text reads a `lead` as part of the statement: a memory with a `lead` is the same statement as a reference memory only when that memory's rationale records the same `lead`, so the same words under another `lead` are stored as their own fact and settle no contest of the other; a memory with no `lead` repeats the words, whatever `lead` the reference memory records. In the links the daemon makes by text on a request that carries the reference memories, a served fact is of a memory's own delivery class when the memory is a whole user statement eligible for approval and the fact is live work in progress exactly when the memory's class is `current_work`; for any other memory, which is stored labeled, every served fact is. The class is the one the memory carries when the link is made, before the rule for a `current_work` fact frozen contesting a fact served on `auto_inject` (below) is applied, and quotations joined into one statement carry the class that holds longest among them, or none when one of them carries none (below). A rule and a plan of the same words are therefore each stored under their own class, and such a statement with no served fact of its class holding its text is stored as its own fact. Relevant and sufficiently complete quote selection still depends
+served on `auto_inject` is kept, whatever its class, except by a user's statement of another text (below). A memory whose quotation a statement reading judged to stand alone, and which names no `duplicate_of`, `replaces`, `also_replaces`, or `contests`, names under `duplicate_of` the reference memory served on `auto_inject`, of its own delivery class, that holds its text up to the same differences. A statement the user repeats is therefore delivered once. Every link the daemon makes by text reads a `lead` as part of the statement: a memory with a `lead` is the same statement as a reference memory only when that memory's rationale records the same `lead`, so the same words under another `lead` are stored as their own fact and settle no contest of the other; a memory with no `lead` repeats the words, whatever `lead` the reference memory records. In the links the daemon makes by text on a request that carries the reference memories, a served fact is of a memory's own delivery class when the memory is a whole user statement eligible for approval and the fact is live work in progress exactly when the memory's class is `current_work`; for any other memory, which is stored labeled, every served fact is. The class is the one the memory carries when the link is made, before the rule for a `current_work` fact frozen contesting a fact served on `auto_inject` (below) is applied except at the final copy lookup on a source's last attempt, and quotations joined into one statement carry the class that holds longest among them, or none when one of them carries none (below). A rule and a plan of the same words are therefore each stored under their own class, and such a statement with no served fact of its class holding its text is stored as its own fact. Relevant and sufficiently complete quote selection still depends
 on model quality. Only user-source proposals may replace capture-owned
 memories; parsing and kernel publication both enforce this rule, and one
 target may be replaced once per batch whichever source claims it. User intent
@@ -2181,13 +2181,13 @@ a source has recorded in its current allowance select the shape of its next
 request. With none, the source is extracted with the other ripe sources at
 that count, beside the reference memories selected for the batch. After one,
 it is extracted alone, so each source of a failed batch gets its own request
-and the others are captured while one keeps failing. After two, it is
-extracted alone and its prompt carries an empty `existing_memories`. Every
-target an answer to that request names is released. The daemon marks a frozen
-memory a duplicate of a reference memory selected for its request when that
+and the others are captured while one keeps failing. After two, it is extracted alone and its prompt's `existing_memories` carries only replaceable reference memories:
+in the order they were selected for the request, each is kept when fewer than 8 are kept and its content fits what the kept ones leave of 4 KiB. Every
+target an answer to that request names that its prompt does not carry is released; one it carries is judged as at the earlier counts. The daemon marks a frozen
+memory with no `replaces` or `duplicate_of` target a duplicate of a reference memory selected for its request when that
 memory is served on `auto_inject` and the two stored texts, appended failure lines
 included, are equal up to the attribution label, edge whitespace, and closing end
-marks; a whole user statement eligible for approval is marked a duplicate of live work in progress only when its own class is `current_work`, and of any other such memory only when it is classed `lasting` or `unsettled` or carries no class, so a rule and a plan of the same words are each stored under their own class. The daemon writes every other frozen memory as a new row beside any stored row it restates or corrects. A memory frozen from that request keeps no `replaces`, `also_replaces`, or `contests` target, so it ends no live work in progress and records no contest. Cancellation
+marks; a whole user statement eligible for approval is marked a duplicate of live work in progress only when its own class is `current_work`, and of any other such memory only when it is classed `lasting` or `unsettled` or carries no class, so a rule and a plan of the same words are each stored under their own class. The daemon writes every other frozen memory that keeps no target as a new row beside any stored row it restates or corrects. A memory frozen from that request that keeps no `replaces`, `also_replaces`, or `contests` target ends no live work in progress and records no contest. Cancellation
 and unavailable native auth do not consume that allowance. Dispatch counts
 survive restart and drive exponential retry delay from one second to 128
 seconds; issued work carries its deadline, so a lease lost to a restart is
@@ -3471,7 +3471,7 @@ of another text can name a word-for-word copy of its own delivery class instead.
 Otherwise, when it names a contested fact under `duplicate_of`, it is stored as
 its own fact and the contest stays. A whole user statement of another text that names an uncontested fact served on `auto_inject` under `duplicate_of` is stored as its own fact too when its `lifetime` is `lasting`, `unsettled`, or absent. The lifetime check applies when the extractor matched the whole quotation. Where only a part was matched, or a statement reading independently named the quotation, the quotation keeps its own lifetime. A statement is not written beside the named fact when a still-queued source of the batch names that fact under `replaces` or `also_replaces`. This check applies to widened, joined and collapsed quotations as well, and a statement reading cannot store the same suppressed quotation under another category. Which of the two the user said later is not asked: a message that waited is stored beside a newer fact that it names. The frozen plan lists an uncontested fact a new statement is written beside under `beside`; where it moved since the claim read it the commit is a conflict and the source is extracted again. A statement classed `current_work`, `request`, or
 `status` settles no contest: its word-for-word repeat that names the contested fact under `duplicate_of` writes no fact while the Kernel serves that fact as approved and otherwise follows the duplicate rule (above), and its
-statement of another text is stored under the class its frozen plan gives it; a `current_work` repeat extracted without reference memories takes that link only to live work in progress of the same words among the reference memories selected for its request (above), and with none there it is stored as its own fact beside a contested fact of another class; the contest stays in either case. A statement of any
+statement of another text is stored under the class its frozen plan gives it; a `current_work` repeat left with no target on its source's last attempt takes that link only to live work in progress of the same words among the reference memories selected for its request (above), and with none there it is stored as its own fact beside a contested fact of another class; the contest stays in either case. A statement of any
 class that ends contested work in progress (above) ends that statement, and
 the ended fact holds no contest. The extractor is
 told which reference memories are `contested`; the flag reads the stored
