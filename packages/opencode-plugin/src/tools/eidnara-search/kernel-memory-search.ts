@@ -203,8 +203,11 @@ export function prepareSnapshotWords(query: string): SnapshotWords {
 /** The attribution that capture puts ahead of a quotation in a summary (host wire protocol, section 7.9): `USER_STATED`, `RELAYED_TEXT` or `ASSISTANT_REPORTED` of the daemon's `memory_capture.rs`. The list is a copy and changes with those. */
 export const CAPTURE_LABEL = /^(?:User stated|Relayed text|Assistant reported): /;
 
+/** What capture puts ahead of a pasted block of a user message (host wire protocol, section 7.9): a copy of `LABEL` of the daemon's `pasted_text.rs`, which changes with it. It names a message and no writer, so it is no attribution, and the words that terms are looked for in keep it. */
+export const PASTED_LABEL = /^From a user message: /;
+
 /**
- * The text that terms are looked for in: the summary and the rationale. A capture row gives the summary without its label
+ * The text that terms are looked for in: the summary and the rationale. A capture row gives the summary without its attribution label
  * and, of its `record`, the `lead` and `quote` alone; a rationale that is no record stays whole. The label and the record's
  * keys and fixed values repeat from rule to rule, so a term that matched them would find rules that do not say it.
  *

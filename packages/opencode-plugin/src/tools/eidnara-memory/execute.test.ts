@@ -205,7 +205,12 @@ describe("executeEidnaraMemory", () => {
     });
 
     describe("a content that opens with a label of capture's", () => {
-        const LABELS = ["User stated:", "Relayed text:", "Assistant reported:"];
+        const LABELS = [
+            "User stated:",
+            "Relayed text:",
+            "Assistant reported:",
+            "From a user message:",
+        ];
         const FACT = "Ferry data is imported by hand on Sundays.";
         const TARGETS = {
             create: { category: "NAMING" },
@@ -274,20 +279,22 @@ describe("executeEidnaraMemory", () => {
             }
         });
 
-        // Rejects a check of the argument as it came, one with a list of blanks of its own, and one of a head of up to 4,096 characters: the executor stores a text without the blanks at its head.
+        // Rejects a check of the argument as it came, one with a list of blanks of its own, and one of a head of up to 4,096 characters: the executor stores a text without the blanks at its head. The list and the label of a pasted block are two expressions, so each gets the text.
         test("a label behind blanks and a line break is refused", async () => {
             // Every character that `trim` takes off (ECMAScript, WhiteSpace and LineTerminator).
             const blanks =
                 "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
-            const content = `${" ".repeat(4096)}${blanks}User stated: ${FACT}`;
-            expect(await refused("create", { content })).toBe(refusal("User stated:"));
+            for (const label of ["User stated:", "From a user message:"]) {
+                const content = `${" ".repeat(4096)}${blanks}${label} ${FACT}`;
+                expect(await refused("create", { content })).toBe(refusal(label));
+            }
         });
 
         // Rejects a check of the text as it would be stored, without the blank behind the colon.
         test("a label with nothing behind it is refused", async () => {
-            expect(await refused("create", { content: "User stated: " })).toBe(
-                refusal("User stated:"),
-            );
+            for (const label of ["User stated:", "From a user message:"]) {
+                expect(await refused("create", { content: `${label} ` })).toBe(refusal(label));
+            }
         });
 
         // Rejects a check ahead of the type check, also one that reads the string form of what it is given or passes over what is no string.
@@ -339,6 +346,10 @@ describe("executeEidnaraMemory", () => {
             `User stated ${FACT}`,
             `User stated:${FACT}`,
             `"User stated: ${FACT}"`,
+            `Yesterday.\nFrom a user message: ${FACT}`,
+            `from a user message: ${FACT}`,
+            `From a user message ${FACT}`,
+            `From a user message:${FACT}`,
         ])("%s is stored whole", async (content) => {
             const { kernel, client } = harness();
             const args = { category: "NAMING", content };
