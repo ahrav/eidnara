@@ -178,9 +178,10 @@ Open questions:
 Type: safety
 Reachability: default-production - `disposition_request` calls
 `require_visible_evidence` for every dispute that names an `evidence_id`
-(`commit.rs:891-893`), in the commit's writer closure
-(`commit.rs:1066-1081`) and in the preview transaction
-(`commit.rs:893-913`).
+(`crates/daemon/src/kernel_routes/commit.rs#disposition_request`), in the
+commit's writer closure
+(`crates/daemon/src/kernel_routes/commit.rs#record_disposition`) and in the
+preview transaction (`crates/daemon/src/kernel_routes/commit.rs:1169-1178`).
 Status: active
 Exercised: yes - `a_dispute_citing_unusable_evidence_is_not_found_and_writes_nothing`
 (`crates/daemon/tests/kernel_routes.rs#a_dispute_citing_unusable_evidence_is_not_found_and_writes_nothing`) retires an evidence row through
@@ -317,19 +318,18 @@ Open questions:
   [open-questions.md](open-questions.md) Q1; no owner decision on the
   unscoped case is recorded. (needs human input)
 - Self-citation through the same route (portfolio gap G1). The route's
-  `insert_decision` and `insert_observation` accept any live evidence id
-  (`commit.rs:276`, `:316`; `require_parents` checks liveness only,
-  `crates/kernel/src/slice/write.rs:1114-1126`), and
-  `kernel_routes.rs:6525` shows a dispute citing that evidence later in
+  `insert_decision` and `insert_observation` answer an id of evidence that
+  another project holds, or that live scoped rows cite none of which the
+  route reads, as one never written
+  (`crates/daemon/src/kernel_routes/commit.rs#hide_citations_outside`),
+  and accept any other live evidence id. The test
+  `an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit`
+  shows a dispute citing that evidence later in
   the same envelope lands. Under the resolved OQ4-3 definition, evidence
-  is citable once this project cites it, in the same envelope included,
-  so the check bounds which project a citation is attached to, not which
-  evidence a client can reach. The insert path answers `available` for a
-  live id and `not_found` for an unknown one; that existence answer is
-  pre-existing behavior outside #1160. Whether visibility should mean
-  "already cited by this project" or "citable by this project", and
-  whether inserts should get the same check, is an owner decision.
-  (needs human input)
+  is citable once this project cites it, in the same envelope included.
+  Whether visibility should mean
+  "already cited by this project" or "citable by this project" is an
+  owner decision. (needs human input)
 - `Envelope::evidence_cited_in` (`crates/kernel/src/envelope.rs#evidence_cited_in`) stops at the
   first live citer whose scope the filter accepts, so an accepted dispute
   whose project citer is read first reads one citing row however many

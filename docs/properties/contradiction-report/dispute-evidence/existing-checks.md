@@ -28,6 +28,7 @@ catalog.
 | 6416 | `a_dispute_previewed_while_its_evidence_was_visible_is_judged_again_at_commit` | a preview answers `available`; the only project citer retires; the commit answers `not_found` with counts unchanged | liveness, visibility, preview | unaudited |
 | 6459 | `a_dispute_relaxes_a_contradicted_prior_only_with_a_valid_approval` | against a `contradicted` prior: without an approval `denied: true` and the disposition kept; with a valid approval `denied: false`, `disputed`, `outcome = deny`, evidence on the row | standing | unaudited |
 | 6516 | `an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit` | uncited live evidence answers `not_found`; an envelope with an `insert_decision` citing it and then the dispute lands with the id on the row (portfolio gap G1) | visibility | unaudited |
+| - | `a_record_cites_a_reference_of_its_own_holder_alone` (`crates/daemon/tests/kernel_routes/asking_project.rs#a_record_cites_a_reference_of_its_own_holder_alone`) | a decision, a successor and an observation that cite evidence another project holds answer `not_found` and write nothing, where nobody, the holder, its retired record or a live record of the project itself cites it; evidence of the project and evidence with no named holder is taken | visibility | unaudited |
 
 Helpers the tests rely on: `assert_refused_without_writing` (`:5703`),
 `write_counts` (`:5597`), `latest_admission` (`:5625`), `project_evidence`

@@ -9,6 +9,8 @@ and U5; the delivery implementation ticket assigns this slug.
 
 `crates/daemon/tests/claim_sources.rs` - `final_use_is_judged_per_surface_from_current_canonical_policy`, `a_purged_representation_splits_row_verdicts_and_both_accounting_sets_keep_the_object`.
 
+The gate by the asking project: `crates/daemon/tests/claim_sources.rs#bytes_the_project_does_not_hold_are_bytes_nobody_holds`.
+
 ## Failure scenario
 
 Merged counts hide how many rejections were also Unknown, or hide that a
@@ -32,10 +34,13 @@ selected, validated again at the later snapshot.
 
 - Sources examined: `retrieval::claims::validate_for_surface`, which fills the
   sets per row; `kernel::cas::read::egress_facts_tx`, which denies a
-  purge-tombstoned digest at any destination; `daemon::claim_sources`, which
+  purge-tombstoned digest at any destination to a project that held it, by a
+  live or an ended evidence row of its own or one whose holder is not
+  readable; `daemon::claim_sources`, which
   publishes each representation as a separate artifact.
-- Findings: yes. The verdict is per row and the artifact gate is per digest, so
-  a purge of one representation's artifact splits the object's rows. The
+- Findings: yes. The verdict is per row and the artifact gate is per digest and
+  asking project, so a purge of one representation's artifact splits the
+  object's rows for each project that is told of it. The
   daemon test constructs the purge and asserts both sets hold the object.
 - Missing evidence: none.
 - Conclusion: the overlap is the documented contract; presentation authority is

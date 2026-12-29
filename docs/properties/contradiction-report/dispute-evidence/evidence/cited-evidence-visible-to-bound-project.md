@@ -131,22 +131,26 @@ versus `not_found`) would reveal that E exists.
 
 ### Q: Can a client make evidence citable through the route's own inserts (portfolio G1)?
 
-- Sources examined: `insert_decision` and `insert_observation` wire
-  fields (`commit.rs:276`, `:316`); `require_parents`
-  (`crates/kernel/src/slice/write.rs:1114-1126`); `apply`
-  (`commit.rs:926-1069`); `kernel_routes.rs:6524`.
-- Findings: yes. The inserts accept any live evidence id; the Kernel
-  checks liveness only. The test refuses a dispute citing uncited live
+- Sources examined: the `evidence_id` fields of `insert_decision` and
+  `insert_observation` (`crates/daemon/src/kernel_routes/commit.rs`);
+  `crates/kernel/src/slice/write.rs#require_parents`; the two tests named
+  below.
+- Findings: yes, for evidence that its project holds and for evidence whose
+  row names no readable holder. An insert that cites evidence
+  another project holds answers as one that cites an id never written, and
+  so does one that cites evidence which live scoped rows cite, none of
+  which the route reads
+  (`crates/daemon/src/kernel_routes/commit.rs#hide_citations_outside`;
+  `crates/daemon/tests/kernel_routes/asking_project.rs#a_record_cites_a_reference_of_its_own_holder_alone`). Any other live id
+  the inserts accept. The test
+  `an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit`
+  refuses a dispute citing uncited live
   evidence with `not_found`, then lands one envelope holding an
   `insert_decision` citing that evidence and the dispute, with the id on
   the row. Under the resolved OQ4-3 definition, evidence is citable once
-  this project cites it, in the same envelope included. The insert path
-  answers `available` for a live id and `not_found` for an unknown one;
-  that existence answer is pre-existing behavior outside #1160. Whether
-  evidence ids are guessable was not determined.
+  this project cites it, in the same envelope included.
 - Missing evidence: an owner decision on whether visibility means
-  "already cited by this project" or "citable by this project", and
-  whether inserts get the same check.
+  "already cited by this project" or "citable by this project".
 - Conclusion: needs human input.
 
 ### Q: Is the citing-row read bounded?
