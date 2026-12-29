@@ -533,6 +533,14 @@
             ]
         },
         {
+            "path": "tests/transient-saved-copy-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "a transient tool's result that OpenCode cut and saved (an outside seat's prototype, h284): with the tool in retention.transient_tools, no file below Eidnara's data directory holds a line that stood in the saved copy alone after an unlisted read of that copy",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/standing-rules-pi.test.ts",
             "tier": "pi-rust",
             "rationale": "a rule that the user stated once holds in a later Pi session: typed over the RPC process, read for memory by a scripted extractor behind Pi's own Bedrock sign-in, approved, and shown in the <project-memory> block of the first request and of two requests behind a published fold; so does a Japanese rule with its exception, and a sentence behind a question stays for the search",
