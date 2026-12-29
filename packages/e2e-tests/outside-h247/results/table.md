@@ -21,8 +21,9 @@ Made-up messages behind a scripted model that proposes every rule it is shown; n
 | tag-block-rules | 0 of 2 | 0 of 2 | 0 of 2 | 0 of 2 | 0 of 2 | 0 of 2 | 0 of 2 | 0 of 2 |
 | readme-examples | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 |
 | unicode-rejected | 2 of 2 | 1 of 2 | 1 of 2 | 1 of 2 | 2 of 2 | 1 of 2 | 1 of 2 | 1 of 2 |
+| typographic-repeat | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 |
 | command-repeat | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 | 1 of 1 |
-| all | 27 of 39 | 23 of 39 | 22 of 39 | 22 of 39 | 25 of 40 | 26 of 40 | 24 of 40 | 24 of 40 |
+| all | 29 of 41 | 25 of 41 | 24 of 41 | 24 of 41 | 27 of 42 | 28 of 42 | 26 of 42 | 26 of 42 |
 
 ## Detail: one row a rule and harness; builds that agree share a row
 
@@ -404,6 +405,27 @@ What the person was told (notifications, footer, toasts, notices in the session,
 - opencode, d19: `opencode run --command eidnara-memory-mark -- explicit_reject: ""`
 - opencode, r27: `opencode run --command eidnara-memory-mark -- explicit_reject: "Error: Eidnara Memory: Applied\n\nOutcome reject, disposition active -> rejected, by explicit_reject on ID\nTo take it back, run:\n/eidnara-memory-mark mark_stale ID\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #5.\n"`; `opencode run --command eidnara-memory-mark -- explicit_reject: "Error: Eidnara Memory: Applied\n\nOutcome reject, disposition active -> rejected, by explicit_reject on ID\nTo take it back, run:\n/eidnara-memory-mark mark_stale ID\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #6.\n"`
 - opencode, tag, tip: `opencode run --command eidnara-memory-mark -- explicit_reject: "Error: Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition active -> rejected, by explicit_reject on ID\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale ID\nOnce that is applied, state the rule again. A rule stored again has a new id.\n"`
+
+### typographic-repeat: a probe behind the table: a rule typed again with a typographic apostrophe or a no-break space, which no Unicode normalization form makes equal
+
+| rule | harness | builds | offered to the model as | stored as | the next session's block | `eidnara_search` in the next session |
+|---|---|---|---|---|---|---|
+| kq57 | pi | d19, r27, tip | 2 times; "Nobody merges into the branch kq57 without t…" (63 bytes) | a rule for the block (2 memory rows, 2 approved) | 2 lines; User stated: Nobody merges into the branch kq57 without the reviewer’s word. | 2 hits |
+| kq57 | pi | tag | 2 times; "Nobody merges into the branch kq57 without t…" (63 bytes) | a rule for the block (2 memory rows, 2 approved) | 2 lines; User stated: Nobody merges into the branch kq57 without the reviewer's word. | 2 hits |
+| kq57 | opencode | d19 | 2 times; "Nobody merges into the branch kq57 without t…" (63 bytes) | a rule for the block (2 memory rows, 2 approved) | 2 lines; User stated: Nobody merges into the branch kq57 without the reviewer’s word. | 2 hits |
+| kq57 | opencode | r27, tag, tip | 2 times; "Nobody merges into the branch kq57 without t…" (63 bytes) | a rule for the block (2 memory rows, 2 approved) | 2 lines; User stated: Nobody merges into the branch kq57 without the reviewer's word. | 2 hits |
+| kq58 | pi | d19, r27, tip | 2 times; "Releases of this project are cut from the br…" (65 bytes) | a rule for the block (2 memory rows, 2 approved) | 2 lines; User stated: Releases of this project are cut from the branch kq58 on Fridays. | 2 hits |
+| kq58 | pi | tag | 2 times; "Releases of this project are cut from the br…" (65 bytes) | a rule for the block (2 memory rows, 2 approved) | 2 lines; User stated: Releases of this project are cut from the branch kq58 on Fridays. | 2 hits |
+| kq58 | opencode | d19, tip | 2 times; "Releases of this project are cut from the br…" (65 bytes) | a rule for the block (2 memory rows, 2 approved) | 2 lines; User stated: Releases of this project are cut from the branch kq58 on Fridays. | 2 hits |
+| kq58 | opencode | r27, tag | 2 times; "Releases of this project are cut from the br…" (65 bytes) | a rule for the block (2 memory rows, 2 approved) | 2 lines; User stated: Releases of this project are cut from the branch kq58 on Fridays. | 2 hits |
+
+- kq57: typed with a straight apostrophe (U+0027), then again with a typographic one (U+2019): "Nobody merges into the branch kq57 without the reviewer's word."
+- kq58: typed with spaces, then again with a no-break space (U+00A0) ahead of the last word: "Releases of this project are cut from the branch kq58 on Fridays."
+
+What the person was told (notifications, footer, toasts, notices in the session, a headless run's output):
+
+- pi, every build: nothing
+- opencode, every build: nothing
 
 ### command-repeat: a probe behind the table: a rule typed as a command's argument and then again as a plain sentence
 

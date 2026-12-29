@@ -67,6 +67,8 @@ export const RULES: readonly Rule[] = [
     rule("kq54", "Could you always tag images of this project with the label kq54?", "put as a question, a message of its own"),
     rule("kq55", "The caf\u00e9 tables of this project are booked through the service kq55.", "stated, taken out with `explicit_reject`, then stated again decomposed (NFD)", { forms: ["The cafe\u0301 tables of this project are booked through the service kq55."] }),
     rule("kq56", "Desks of this project are booked through the service kq56.", "stated, taken out with `explicit_reject`, then stated again byte for byte: the control of the probe"),
+    rule("kq57", "Nobody merges into the branch kq57 without the reviewer's word.", "typed with a straight apostrophe (U+0027), then again with a typographic one (U+2019)", { forms: ["Nobody merges into the branch kq57 without the reviewer\u2019s word."] }),
+    rule("kq58", "Releases of this project are cut from the branch kq58 on Fridays.", "typed with spaces, then again with a no-break space (U+00A0) ahead of the last word", { forms: ["Releases of this project are cut from the branch kq58 on\u00a0Fridays."] }),
     rule("kq43", "Snapshots of this project are taken at the hour kq43.", "stored first", { seed: true }),
     rule("kq23", "Correction: snapshots of this project are taken at the hour kq23, not at kq43.", "a correction typed as one list line", { corrects: "kq43" }),
     rule("kq44", "The default branch of this project is named kq44.", "stored first", { seed: true }),
@@ -386,6 +388,19 @@ export const CLASSES: readonly Klass[] = [
             await io.reject("kq56");
             await io.say((ruleOf("kq55").forms as string[])[0] as string);
             await io.say(R("kq56"));
+        },
+    },
+    {
+        name: "typographic-repeat",
+        says: "a probe behind the table: a rule typed again with a typographic apostrophe or a no-break space, which no Unicode normalization form makes equal",
+        harnesses: both,
+        asked: all("kq57", "kq58"),
+        async run(io) {
+            await io.say(R("kq57"));
+            await io.say(R("kq58"));
+            await io.settle();
+            await io.say((ruleOf("kq57").forms as string[])[0] as string);
+            await io.say((ruleOf("kq58").forms as string[])[0] as string);
         },
     },
     {

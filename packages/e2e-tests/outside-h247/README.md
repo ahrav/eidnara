@@ -5,7 +5,7 @@ with no ticket. Every message in it is made up, and the model is scripted: no co
 
 ## What it does
 
-`lib.ts` holds 18 classes of message with 42 made-up rules, each rule with a token of its own (`kq01` to `kq56`), and the
+`lib.ts` holds 19 classes of message with 44 made-up rules, each rule with a token of its own (`kq01` to `kq58`), and the
 scripted model: it proposes every rule that a user's message shows it, as the user's own lasting statement, and names
 `replaces` for a correction. `pi.ts` and `oc.ts` type one class into a Pi session (RPC mode) or an OpenCode session
 (`opencode serve`) over a release build of the daemon's fixture, with one daemon and one data root a run, then open the
