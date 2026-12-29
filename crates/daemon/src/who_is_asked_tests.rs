@@ -204,6 +204,8 @@ const TABLE: &[Row] = &[
     // A review takes both of these with it, so neither no holds beside one.
     row(File::Own(r#"{"source_capture": {"enabled": false}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
     row(File::Own(r#"{"contradiction_candidates": {"enabled": false}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
+    // It keeps the results of a tool from every model, and stops no caller.
+    row(File::Own(r#"{"retention": {"transient_tools": ["bash"]}}"#), BOTH, [Y, Y,  Y, Y, Y, Y,  Y, Y, Y,  Y]),
     // A file that nobody can read, and keys that can be a misspelled no. The daemon has accepted a whole file before,
     // and what that one names stands in where a file is refused. One that is started behind such a file asks less, not
     // more.
@@ -260,6 +262,7 @@ fn keeps_text_back(key: ConfigKey) -> bool {
         | MemoryStatementReadingChanges
         | SourceCaptureEnabled
         | ContradictionCandidatesEnabled
+        | RetentionTransientTools
         | MemoryReviewerEnabled => true,
         // Which model is asked, and how often or with how much.
         HistorySummarizerModuleModel
@@ -353,7 +356,13 @@ impl Desk {
         core.review_reads = UserConsent::of_user_tier(base.clone(), ConfigCache::review_reads);
 
         let status = Arc::new(MemoryReviewerStatus::default());
-        let mut worker = new_worker(&handler, &state, &store, dir.path(), &status);
+        let mut worker = new_worker(
+            &handler,
+            Arc::clone(&handler.producer_factory),
+            &store,
+            dir.path(),
+            &status,
+        );
         let (project_store, bindings) = (Arc::clone(&store), Arc::clone(&handler.bindings));
         let review_config = std::sync::Mutex::new(ConfigCache::default());
         // As the daemon builds it: the reviewer's keys are the user tier's as it stands at each pass.

@@ -8386,7 +8386,7 @@ async fn record_failures(handler: &Handler, project: &Path, session: &str, runs:
 }
 
 /// The memory rows explicit search serves, as the route returns them.
-async fn served_memory_rows(
+pub(super) async fn served_memory_rows(
     handler: &Handler,
     (channel, session): (u16, &str),
     project: &Path,
@@ -14921,13 +14921,13 @@ async fn a_stale_observation_is_not_quoted_but_an_active_labeled_one_is() {
     mark_contesting_observation(&handler, &project, &observation, "mark_stale").await;
     assert!(
         kernel
-            .contest_marked_ids_as_of(before_mark, ids)
+            .contest_marked_ids_as_of(before_mark, ids, None)
             .unwrap()
             .is_empty()
     );
     assert_eq!(
         kernel
-            .contest_marked_ids_as_of(kernel.tip().unwrap(), ids)
+            .contest_marked_ids_as_of(kernel.tip().unwrap(), ids, None)
             .unwrap()
             .as_slice(),
         ids

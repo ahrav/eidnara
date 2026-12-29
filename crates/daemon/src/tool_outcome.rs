@@ -217,6 +217,15 @@ fn push_excerpts(digest: &mut String, head: Option<&str>, tail: Option<&str>) {
     }
 }
 
+/// The outcome half of the digest of a result as the summarizer, the boundary and the fold are shown it: of a transient one ([`crate::transient`]) its status and its size alone, whatever the size.
+pub(crate) fn shown_outcome(is_transient: bool, output: &memory_store::ToolOutput) -> String {
+    if !is_transient {
+        return output_outcome(output);
+    }
+    let (status, text) = from_output(output);
+    digest_prefix(status, joined_len(&text))
+}
+
 /// The outcome half of the digest of `output`, read through [`from_output`].
 pub fn output_outcome(output: &memory_store::ToolOutput) -> String {
     let (status, text) = from_output(output);
@@ -456,6 +465,36 @@ mod digest_tests {
         let mut clipped = String::new();
         push_clipped(&mut clipped, text, max);
         clipped
+    }
+
+    /// A result over the length up to which a durable one is shown whole gives no excerpt either, and a failed one of several texts none.
+    #[test]
+    fn a_transient_outcome_is_the_status_and_the_size_alone() {
+        use memory_store::{OutputKind, ResultBlock, ResultBlockKind, ToolOutput};
+        let text = format!("amber first\n{}\ncopper last", filler());
+        let bytes = text.len();
+        let block = |text: String| ResultBlock {
+            kind: ResultBlockKind::Text { text },
+            provider_extras: Default::default(),
+        };
+        let long = ToolOutput::bare(OutputKind::Text { text });
+        let failed = ToolOutput::bare(OutputKind::ErrorContent {
+            blocks: vec![
+                block("amber first".to_owned()),
+                block("copper last".to_owned()),
+            ],
+        });
+        for (output, shown) in [
+            (long, format!("; completed; bytes={bytes}")),
+            (failed, "; error; bytes=23".to_owned()),
+        ] {
+            let durable = shown_outcome(false, &output);
+            assert!(
+                durable.contains("amber first") && durable.contains("copper last"),
+                "{durable}"
+            );
+            assert_eq!(shown_outcome(true, &output), shown);
+        }
     }
 
     /// `sc-digest-bounded-deterministic-char-boundary`: CRLF lines lose their carriage returns and trailing whitespace; a single nonblank line is `head` alone; quotes and marker brackets become single quotes; only the first and last nonblank lines appear.

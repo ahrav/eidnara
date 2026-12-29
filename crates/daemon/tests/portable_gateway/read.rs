@@ -109,7 +109,7 @@ fn insert(object_id: &str, summary: &str, revision: u64, extra: Value) -> Value 
 }
 
 /// A supersession of `replaced` by the decision `object_id` at `revision`.
-fn supersede(replaced: &str, object_id: &str, summary: &str, revision: u64) -> Value {
+pub(super) fn supersede(replaced: &str, object_id: &str, summary: &str, revision: u64) -> Value {
     let mut operation = insert(object_id, summary, revision, json!({}));
     operation["op"] = json!("supersede_decision");
     operation["replaced_object_id"] = json!(replaced);

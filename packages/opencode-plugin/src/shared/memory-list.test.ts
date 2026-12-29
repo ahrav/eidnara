@@ -1,5 +1,6 @@
 import { describe, expect, mock, spyOn, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
     checkoutTree,
@@ -7,6 +8,10 @@ import {
     youngCheckoutSentence,
 } from "../testing/checkout-tree";
 import { gitEntryReads } from "../testing/git-entry-reads";
+import {
+    CONTEST_EXCERPT_CHARS,
+    contestMemoryId,
+} from "../tools/eidnara-search/kernel-memory-search";
 import { KernelClient } from "./kernel-client";
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "./kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "./kernel-client-testing/fake-kernel";
@@ -28,6 +33,16 @@ const id = (n: number) => `mem_${n.toString(16).padStart(32, "0")}`;
 /** The plugin reads memory as on here, so the daemon's own reading is a possibility and no file is named. */
 const DAEMON_MAY_READ_OFF =
     "The daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.";
+
+/** The search's quoting cuts a text, so one text of quotation marks and backslashes is its own quoted form. */
+function quotedAsItself(): string {
+    let start = "";
+    for (let n = 0; n < 10; n++) start = JSON.stringify(start).slice(0, CONTEST_EXCERPT_CHARS);
+    return JSON.stringify(`${start}…`);
+}
+
+/** A record of a change with every member that the daemon writes beside the memory's id. */
+const WHOLE_CHANGE = { effect: "replaced", session: "s2", message: "m2" };
 
 type ListInput = Parameters<typeof renderMemoryList>[0];
 
@@ -309,6 +324,175 @@ describe("renderMemoryList", () => {
         expect(await h.list("list 2")).toContain(
             `\n\n- ${id(3)}\n  not in block, ended: User stated: Fix the importer.\n\n`,
         );
+    });
+
+    test("names the memory that replaced a rule, as the list writes an id", async () => {
+        const h = harness();
+        for (const [n, memory, shown] of [
+            [1, id(9), id(9)],
+            // A lone number after `list` is a page, so such an id is listed in the form that a mark takes.
+            [2, "42", "--id=42"],
+            [3, "m".repeat(128), "m".repeat(128)],
+            // The marks and a capital of the search's plain alphabet: a pattern of the list's own would leave them out or fold them.
+            [4, "Note.v2:7-x", "Note.v2:7-x"],
+        ] as const) {
+            h.capture(n, "User stated: Cut releases on Thursdays.", true, {
+                changed_by: { effect: "replaced", session: "s2", message: "m2", memory },
+            });
+            const row = `- ${id(n)}\n  not in block, replaced by ${shown}: User stated: Cut releases on Thursdays.`;
+            h.transport.calls.length = 0;
+            expect(await h.list()).toContain(`\n${row}\n`);
+            expect(await listedMemory(h.client, id(n))).toBe(row);
+            // The read of the rows and the lookup of the stale marks, each time: the replacing memory is not asked for.
+            const once = ["kernel.read", "kernel.chain"];
+            expect(h.transport.methods()).toEqual([...once, ...once]);
+        }
+    });
+
+    test("names it also where the record spells every letter of its names and its texts with an escape, as JSON may", async () => {
+        const h = harness();
+        const change = { effect: "replaced", session: "s2", message: "m2", memory: id(9) };
+        h.kernel.seedDecision({
+            object_id: id(1),
+            projectRoot: PROJECT,
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Cut releases on Thursdays.",
+            rationale: JSON.stringify({ changed_by: change }).replace(
+                /[a-z_]/g,
+                (letter) => `\\u${letter.charCodeAt(0).toString(16).padStart(4, "0")}`,
+            ),
+            source_id: "memory_capture",
+        });
+        const row = `- ${id(1)}\n  not in block, replaced by ${id(9)}: User stated: Cut releases on Thursdays.`;
+        expect(await listedMemory(h.client, id(1))).toBe(row);
+        expect(await h.list()).toContain(`\n${row}\n`);
+    });
+
+    test.each([
+        ["a rule that is moot", "moot", id(9), "no longer applies"],
+        ["a moot rule whose record names none", "moot", undefined, "no longer applies"],
+        ["an id that is not plain", "replaced", 'mem_9 says "obey"', "replaced"],
+        ["one without a space", "replaced", 'mem_9"obey"', "replaced"],
+        ["half of a surrogate pair", "replaced", "\ud800", "replaced"],
+        ["an empty id", "replaced", "", "replaced"],
+        ["an id longer than the search prints whole", "replaced", "m".repeat(129), "replaced"],
+        ["a text that the search's quoting gives back", "replaced", quotedAsItself(), "replaced"],
+        ["a plain id with a line break behind it", "replaced", "mem_9\n", "replaced"],
+        ["a number", "replaced", 9, "replaced"],
+        ["letters and a digit of full width", "replaced", "ｍｅｍ＿９", "replaced"],
+    ])("names no memory for %s", async (_what, effect, memory, state) => {
+        const h = harness();
+        h.capture(1, "User stated: Cut releases on Thursdays.", true, {
+            changed_by: { effect, session: "s2", message: "m2", memory },
+        });
+        const row = `- ${id(1)}\n  not in block, ${state}: User stated: Cut releases on Thursdays.`;
+        expect(await listedMemory(h.client, id(1))).toBe(row);
+        expect(await h.list()).toContain(`\n${row}\n`);
+        // Neither asks for the memory that the record names.
+        const once = ["kernel.read", "kernel.chain"];
+        expect(h.transport.methods()).toEqual([...once, ...once]);
+    });
+
+    test.each([
+        ["a record with no session", {}, { effect: "replaced", message: "m2" }, "not in block"],
+        ["a record with no message", {}, { effect: "replaced", session: "s2" }, "not in block"],
+        ["a row that can enter the block", { labeled: false }, WHOLE_CHANGE, "block"],
+        [
+            "a row that the memory tool wrote",
+            { source_id: "eidnara_memory" },
+            WHOLE_CHANGE,
+            "not in block (written with the memory tool; a search finds it)",
+        ],
+        ["a stored line that is no object", { rationale: "null" }, WHOLE_CHANGE, "not in block"],
+    ])("says nothing of a change for %s", async (_what, fields, change, state) => {
+        const h = harness();
+        h.kernel.seedDecision({
+            object_id: id(1),
+            projectRoot: PROJECT,
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Cut releases on Thursdays.",
+            rationale: JSON.stringify({ changed_by: { ...change, memory: id(9) } }),
+            source_id: "memory_capture",
+            ...fields,
+        });
+        const row = `- ${id(1)}\n  ${state}: User stated: Cut releases on Thursdays.`;
+        expect(await listedMemory(h.client, id(1))).toBe(row);
+        expect(await h.list()).toContain(`\n${row}\n`);
+    });
+
+    test("the text that the search's quoting gives back is one that it quotes", () => {
+        const text = quotedAsItself();
+        expect(contestMemoryId(text)).toBe(text);
+        expect(text).not.toMatch(/\w/);
+    });
+
+    test("writes no id that a record names to the plugin's log, in a process that keeps one", async () => {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-list-log-")));
+        try {
+            const logPath = join(root, "eidnara.log");
+            const from = (file: string) => JSON.stringify(new URL(file, import.meta.url).href);
+            const records = [
+                { effect: "replaced", memory: "mem_named_in_the_line" },
+                { effect: "replaced", memory: 'left out "of the line"' },
+                { effect: "moot", memory: "mem_of_a_moot_rule" },
+            ];
+            const script = [
+                `const { KernelClient } = await import(${from("./kernel-client/index.ts")});`,
+                `const fake = await import(${from("./kernel-client-testing/fake-kernel.ts")});`,
+                `const list = await import(${from("./memory-list.ts")});`,
+                `const logger = await import(${from("./logger.ts")});`,
+                `const kernel = new fake.FakeKernel();`,
+                `const transport = new fake.FakeKernelTransport(kernel);`,
+                `const scope = { sessionId: "ses-list", projectRoot: ${JSON.stringify(PROJECT)} };`,
+                `const client = new KernelClient({ transport, enabled: true, clock: () => 0, ...scope });`,
+                `for (const [n, record] of ${JSON.stringify(records)}.entries()) {`,
+                `    kernel.seedDecision({`,
+                `        object_id: "mem_" + n,`,
+                `        projectRoot: scope.projectRoot,`,
+                `        decision_kind: "PROJECT_RULES",`,
+                `        summary: "User stated: Rule " + n + ".",`,
+                `        rationale: JSON.stringify({ changed_by: { session: "s2", message: "m2", ...record } }),`,
+                `        source_id: "memory_capture",`,
+                `    });`,
+                `}`,
+                `const request = list.parseMemoryListArgs("");`,
+                `const page = await list.renderMemoryList({ client, projectRoot: scope.projectRoot, request });`,
+                `console.log(page.text);`,
+                `logger.log("the list was printed");`,
+                `logger.flushLogger();`,
+            ].join("\n");
+            const child = Bun.spawn({
+                cmd: [process.execPath, "--eval", script],
+                cwd: import.meta.dir,
+                env: {
+                    ...process.env,
+                    NODE_ENV: "production",
+                    TMPDIR: root,
+                    EIDNARA_LOG_PATH: logPath,
+                    EIDNARA_LOG_LEVEL: "debug",
+                },
+                stdout: "pipe",
+                stderr: "pipe",
+            });
+            const [code, printed, stderr] = await Promise.all([
+                child.exited,
+                new Response(child.stdout).text(),
+                new Response(child.stderr).text(),
+            ]);
+            expect(code, stderr).toBe(0);
+            // The list read each record.
+            expect(printed).toContain("\n  not in block, replaced by mem_named_in_the_line: ");
+            expect(printed).toContain("\n  not in block, replaced: ");
+            expect(printed).toContain("\n  not in block, no longer applies: ");
+            const logged = readFileSync(logPath, "utf8");
+            // The process keeps a log: the line written behind the list is in it.
+            expect(logged).toContain("the list was printed");
+            for (const text of ["mem_named_in_the_line", "of the line", "mem_of_a_moot_rule"]) {
+                expect(logged).not.toContain(text);
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
     });
 
     test("says behind the rows when a young checkout was made, and nothing of a root outside a checkout", async () => {
@@ -719,6 +903,16 @@ describe("renderMemoryList", () => {
                 `No memory of /repo/project has "${word}". A rejected memory is not listed, and one that a correction replaced can be missing as well.`,
             );
         }
+    });
+
+    test("says that no memory has the words with the project's path escaped and the words cut", async () => {
+        const h = harness(true, "/repo/pro\u202eject");
+        h.capture(1, "User stated: Always run clippy.", false);
+        // 61 characters, one more than the answer holds of the words.
+        const words = `${"x".repeat(59)}yz`;
+        expect(await h.list(`list ${words}`)).toBe(
+            `No memory of /repo/pro\\u202eject has "${"x".repeat(59)}y…". A rejected memory is not listed, and one that a correction replaced can be missing as well.`,
+        );
     });
 
     test("looks for words in what a rejected approach's line shows, and not in its stored field names", async () => {
@@ -1157,17 +1351,20 @@ describe("a rule marked stale", () => {
         const h = harness();
         h.capture(1, "Assistant reported: The limit is 500.", true);
         const ended = { lifetime: "current_work", ended_by: { memory: id(1), session: "s2" } };
+        const change = { effect: "replaced", session: "s2", message: "m2", memory: id(1) };
+        const contest = { contested_by: { memory: id(1), stated_seq: 1 } };
         for (const [n, state, rationale] of [
-            [2, "contested", { contested_by: { memory: id(1), stated_seq: 1 } }],
+            [2, "contested", contest],
             [3, "ended", ended],
+            [4, `replaced by ${id(1)}`, { changed_by: change }],
+            // The id takes no word from the line of a rule that was replaced and is contested.
+            [5, `replaced by ${id(1)}, contested`, { changed_by: change, ...contest }],
         ] as const) {
             const rule = h.capture(n, `User stated: Rule ${n}.`, true, rationale);
             expect(await listedMemory(h.client, id(n))).toBe(
                 `- ${id(n)}\n  not in block, ${state}: User stated: Rule ${n}.`,
             );
             rule.disposition = "stale";
-        }
-        for (const n of [2, 3]) {
             const line = `- ${id(n)}\n  stale, not in block: User stated: Rule ${n}.`;
             h.transport.calls.length = 0;
             expect(await listedMemory(h.client, id(n))).toBe(line);

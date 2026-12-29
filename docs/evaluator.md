@@ -3368,7 +3368,7 @@ The reviewer coordinator lane is a second arm on its own root
 (`fault::reviewer_liveness`), because its core is the memory store the first
 arm holds locked. Its core is the kernel, the memory store, and the production
 `memory_reviewer::worker::Worker`: one MODULE-authority project with one bound
-root, the deployment owner's activation record for exactly these stores, a
+root whose route states `not_moved` for `anthropic`, the deployment owner's activation record for exactly these stores, a
 local TLS peer as the provider endpoint, and the credential identity derived.
 Outside it, an external `BEGIN IMMEDIATE` on the search projection stays armed
 for the whole window and at the bound; the worker never opens the
@@ -3427,7 +3427,7 @@ with its safety check; a skipped retire leaves nothing to acknowledge), admits o
 admission (`i % 8 == 3`) is activated Ready under the campaign's bound root
 and handed to the production `memory_reviewer::worker::Worker` through
 `fault::ReviewerRig` (the owner's activation record for exactly these stores,
-a local TLS peer on an OS-allocated port, the credential identity derived),
+a route that states `not_moved` for `anthropic`, a local TLS peer on an OS-allocated port, the credential identity derived),
 and the rest go through the real reservation, staging, claim, and receipt
 path and stay pending, so the ledger holds both pending allowances and
 receipt charges. The step then drains to quiescence, counting the

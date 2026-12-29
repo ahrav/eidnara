@@ -24,8 +24,8 @@ use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
 use super::backend::{
-    BackendError, BackendEvent, BackendTerminal, EXIT_STATUS_DETAIL, ErrorClass, EventSink,
-    HARNESS_UNAVAILABLE_DETAIL, Harness, SinkStatus, TIMED_OUT_DETAIL,
+    BackendError, BackendEvent, BackendTerminal, ChildRelease, EXIT_STATUS_DETAIL, ErrorClass,
+    EventSink, HARNESS_UNAVAILABLE_DETAIL, Harness, SinkStatus, TIMED_OUT_DETAIL,
 };
 use super::network::NetworkSettings;
 
@@ -395,6 +395,17 @@ pub async fn run(
     cancel: &CancellationToken,
     filter: StdoutFilter,
 ) -> io::Result<SubprocessResult> {
+    run_with_child_release(spec, limits, cancel, filter, None).await
+}
+
+/// Runs a model child and lets the supervisor observe its actual exec-barrier release.
+pub(super) async fn run_with_child_release(
+    spec: SubprocessSpec,
+    limits: &SubprocessLimits,
+    cancel: &CancellationToken,
+    filter: StdoutFilter,
+    child_release: Option<ChildRelease>,
+) -> io::Result<SubprocessResult> {
     let SubprocessSpec {
         executable,
         args,
@@ -618,9 +629,19 @@ pub async fn run(
             // The run gave up during publication; the barrier stays withheld so the child aborts. The published record is returned for the abort path to remove; a dropped run leaves it to a successor's sweep.
             return Some(record);
         }
-        // The already-published record is returned even when this write fails; the caller owns its removal.
+        // The already-published record is returned even when the barrier stays closed; the caller owns its removal.
         if let Some(exec_barrier_write) = take_ends(&registrar_barrier) {
-            let _ = rustix::io::write(&exec_barrier_write, &[1u8]);
+            // This is the only byte written to this empty pipe. Hold the run's terminal lock for
+            // the write and its mark so cancellation cannot settle between them.
+            let mut release = || {
+                !registrar_abort.is_cancelled()
+                    && tokio::time::Instant::now() < run_deadline
+                    && matches!(rustix::io::write(&exec_barrier_write, &[1u8]), Ok(1))
+            };
+            let _ = match child_release {
+                Some(child_release) => child_release(&mut release),
+                None => release(),
+            };
         }
         Some(record)
     });
@@ -4676,6 +4697,41 @@ mod tests {
                 assert_eq!(refused.raw_os_error(), Some(libc::ENOENT), "{refused:?}");
                 assert_eq!(records(data), 0, "the directory's error leaves a record");
                 assert!(!has_a_child(), "the run's child is still at the spawner");
+            });
+        }
+
+        /// The harness executes only behind the release that its run lets pass, and the run sees that one release. A
+        /// release that the run refuses ends the child ahead of `exec`, as a registration that failed.
+        #[test]
+        fn a_child_runs_only_behind_the_release_that_its_run_lets_pass() {
+            let test = "a_child_runs_only_behind_the_release_that_its_run_lets_pass";
+            in_a_child_of(test, |runtime, data| {
+                let (cancel, limits) = (CancellationToken::new(), SubprocessLimits::default());
+                let seen = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+                let ended = |passes: bool| {
+                    let seen = Arc::clone(&seen);
+                    let release: ChildRelease =
+                        Arc::new(move |release: &mut dyn FnMut() -> bool| {
+                            let released = passes && release();
+                            seen.fetch_add(usize::from(released), Ordering::SeqCst);
+                            released
+                        });
+                    let filter = StdoutFilter::default();
+                    let spec = marking(data, data);
+                    let run = run_with_child_release(spec, &limits, &cancel, filter, Some(release));
+                    let run = async { timeout(PATIENCE, run).await.expect("the run ends") };
+                    runtime.block_on(run)
+                };
+                assert_transient(ended(false));
+                let refused = (executions(data), records(data), seen.load(Ordering::SeqCst));
+                assert_eq!(refused, (0, 0, 0), "a refused release let the harness run");
+                assert_exits(ended(true));
+                let passed = (executions(data), seen.load(Ordering::SeqCst));
+                assert_eq!(
+                    passed,
+                    (1, 1),
+                    "the run did not see its child's one release"
+                );
             });
         }
 

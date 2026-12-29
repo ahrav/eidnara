@@ -25,7 +25,7 @@ use crate::sqlite_runtime::{
 };
 use crate::{CachedSql, current_time_ms, map_sqlite, map_sqlite_to_io};
 
-const BUSY_TIMEOUT_MS: i64 = 5_000;
+const BUSY_TIMEOUT_MS: i64 = 5_000; // No shorter than the daemon's `PREVIEW_WAIT`, which relies on it.
 const PREPARED_STATEMENT_CACHE_CAPACITY: usize = 128;
 const READ_POOL_SIZE: usize = 2;
 /// The bytes of the database file each pooled reader may memory-map (`PRAGMA mmap_size`), so eligibility judgments read the
