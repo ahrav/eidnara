@@ -56,6 +56,8 @@ function harness(
         project?: string | null;
         mode?: "tui" | "rpc" | "json" | "print";
         sessionManager?: SessionManager;
+        /** The `memory.auto_inject.enabled` that the plugin loaded. */
+        autoInject?: boolean;
     } = {},
 ) {
     const fake = createFakePi();
@@ -117,6 +119,7 @@ function harness(
         lifetimes,
         projectRoot: () => (options.project === null ? undefined : PROJECT),
         memoryNotice: () => options.memoryNotice,
+        autoInject: options.autoInject,
     });
     const run = async (args: string, hasUI = true, replaceSessionOnConfirm = false) => {
         drawn = undefined;
@@ -191,7 +194,7 @@ describe("Pi /eidnara-memory-mark", () => {
             {
                 title: "Drop 2 messages",
                 message:
-                    'Drop 2 messages of this project in Pi ("/projects/pi") that wait to be read for memory? A long one counts as several. One that a model gives back before you answer is dropped as well. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and bring it back.',
+                    'Drop 2 messages of this project in Pi ("/projects/pi") that wait to be read for memory? A long one counts as several. One that a model gives back before you answer is dropped as well. Capture makes no memory of them, also when a session of theirs is opened again within 30 days. A fork that you made of it can offer them again, and so can the session itself where you delete it and bring it back. The drop keeps a model from reading them for memory, but for one that is at a model already. Where Eidnara manages a session\'s context window, their words also stay in that session\'s stored history in Eidnara\'s store until you delete the session and run /eidnara-forget, or the store is removed, as the README says under "Deleting what is stored of one Pi session".',
             },
         ]);
         expect(h.drops).toEqual([sent(true)]);
@@ -299,6 +302,9 @@ describe("Pi /eidnara-memory-mark", () => {
             "The memory, as the list shows it:\n- mem_verified\n  block: The words of the rule.\n\nquarantine on mem_verified changes what is served",
         );
         expect(h.confirmations[0]?.message).toContain("auto_inject: visible -> hidden");
+        const final =
+            "This cannot be taken back: the memory has no valid approval, so no mark brings it back.";
+        expect(h.confirmations[0]?.message).toEndWith(`\n\n${final}`);
         // The dialog alone shows the memory: an entry goes into the session's exports and shares.
         expect(h.entries).toHaveLength(1);
         expect(JSON.stringify(h.entries)).not.toContain("The words of the rule.");
@@ -309,8 +315,21 @@ describe("Pi /eidnara-memory-mark", () => {
         h.setAnswer(true);
         const applied = await h.run("quarantine mem_verified");
         expect(applied.level).toBe("success");
-        expect(applied.text).toContain("Receipt #");
+        expect(applied.text).toContain(`\n${final}\nReceipt #`);
+        expect(applied.text).not.toContain("mark_stale");
         expect(h.kernel.objects.get("mem_verified")?.disposition).toBe("quarantined");
+
+        // With a valid approval the dialog asks as before, and the answer names the way back.
+        h.kernel.seedApproval("approval-1");
+        h.kernel.seedDecision({
+            object_id: "mem_approved",
+            decision_kind: "PROJECT_RULES",
+            summary: "Use spaces.",
+            labeled: false,
+        }).approval_object_id = "approval-1";
+        const back = await h.run("quarantine mem_approved");
+        expect(h.confirmations[2]?.message).toEndWith("explicit_search: visible -> hidden");
+        expect(back.text).toContain("\n/eidnara-memory-mark mark_stale mem_approved\n");
 
         // A memory whose id no word can hold is read by the id that is stored, and shown in the form the mark takes.
         h.kernel.seedDecision({
@@ -320,7 +339,7 @@ describe("Pi /eidnara-memory-mark", () => {
             labeled: false,
         });
         await h.run("mark_stale --id=note%20one");
-        expect(h.confirmations[2]?.message).toStartWith(
+        expect(h.confirmations[3]?.message).toStartWith(
             "The memory, as the list shows it:\n- --id=note%20one\n  block: Use tabs.\n\nmark_stale on --id=note%20one changes what is served",
         );
     });
@@ -572,6 +591,104 @@ describe("Pi /eidnara-memory-mark", () => {
             expect(h.entries.at(-1)?.text).toContain("active -> stale");
         });
     }
+
+    it.each([
+        "tui",
+        "rpc",
+        "json",
+        "print",
+    ] as const)("shows where a memory came from, and neither the session nor the log keeps it: %s", async (mode) => {
+        const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+        try {
+            const h = harness({ mode });
+            h.kernel.seedDecision({
+                object_id: "mem_rule",
+                decision_kind: "PROJECT_RULES",
+                summary: "User stated: Always run clippy.",
+                labeled: false,
+                source_id: "memory_capture",
+                rationale: JSON.stringify({
+                    source: "memory_capture",
+                    session: "ses-source",
+                    message: "msg-source",
+                    quote: "Always run clippy.",
+                    speaker: "user",
+                }),
+            });
+            let drawn: CtxStatusEntryData | undefined;
+            const logged = await loggedBy(async () => {
+                drawn = await h.run("show mem_rule", mode === "tui" || mode === "rpc");
+            });
+            expect(logged).toEqual([["pi-status", "/eidnara-memory-mark: showed a stored memory"]]);
+            const text = [
+                "## Eidnara Memory",
+                "",
+                "- mem_rule",
+                "  block: User stated: Always run clippy.",
+                "",
+                "Source, as the stored line names it:",
+                "  who spoke: the user",
+                "  session: ses-source",
+                "  message: msg-source",
+                '  quoted sentence: "Always run clippy."',
+                "",
+                "It can enter the block.",
+                "This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.",
+            ].join("\n");
+            expect(drawn?.text).toBe(mode === "tui" ? text : undefined);
+            expect(h.notified).toEqual(mode === "rpc" ? [[text, "info"]] : []);
+            expect(stderr.mock.calls).toEqual(mode === "print" ? [[`${text}\n`]] : []);
+            // The events of the JSON mode are its only output, and the session keeps each.
+            const standIn =
+                "## Eidnara Memory\n\nWhat show answered is not kept in the session, whose exports and shares would carry what it quotes. The terminal, print mode and RPC mode show it when the command runs, and JSON mode does not. To see it, run /eidnara-memory-mark show with the memory's id.";
+            const kept = mode === "tui" || mode === "json" ? [standIn] : [];
+            expect(h.entries.map((entry) => entry.text)).toEqual(kept);
+            for (const word of ["mem_rule", "clippy", "ses-source", "msg-source"])
+                expect(JSON.stringify(h.entries)).not.toContain(word);
+            expect(h.transport.methods()).toEqual(["kernel.read"]);
+        } finally {
+            stderr.mockRestore();
+        }
+    });
+
+    it("says of a memory that can enter the block that no session is given it, where the plugin loaded the block as off", async () => {
+        const h = harness({ autoInject: false });
+        h.kernel.seedDecision({
+            object_id: "mem_rule",
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Always run clippy.",
+            labeled: false,
+        });
+        expect((await h.run("show mem_rule")).text).toContain(
+            "\nIt can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.\n",
+        );
+    });
+
+    it("answers a wrong line of the show form with the usage, and no line in a home directory without a project", async () => {
+        const h = harness();
+        for (const line of ["show", "show mem_rule --yes"]) {
+            const wrong = await h.run(line);
+            expect(wrong.level).toBe("error");
+            expect(wrong.text).toStartWith("## Eidnara Memory: Invalid Arguments\n\nUsage: ");
+        }
+        const homeless = harness({ project: null });
+        expect((await homeless.run("show mem_rule")).text).toContain("no project");
+        expect([...h.transport.calls, ...homeless.transport.calls]).toEqual([]);
+    });
+
+    it("answers nowhere when the session's routes go while a memory is shown", async () => {
+        const h = harness();
+        const reply = h.transport.call.bind(h.transport);
+        h.transport.call = async (args) => {
+            const answer = await reply(args);
+            h.releaseRoutes();
+            return answer;
+        };
+        expect(await loggedBy(() => h.run(`show mem_${"a".repeat(32)}`))).toEqual([]);
+        expect(h.transport.methods()).toEqual(["kernel.read"]);
+        expect(h.entries).toEqual([]);
+        expect(h.notified).toEqual([]);
+    });
 
     for (const mode of ["tui", "rpc", "json"] as const) {
         it(`asks with the id alone in the entry that stands for a missing dialog: ${mode}`, async () => {
@@ -831,16 +948,19 @@ describe("Pi /eidnara-memory-mark", () => {
         h.setAnswer(true, h.releaseRoutes);
         await h.run("quarantine mem_verified");
         expect(h.confirmations).toHaveLength(1);
-        expect(h.transport.methods()).toEqual(["kernel.commit", "kernel.read"]);
+        expect(h.transport.methods()).toEqual(["kernel.commit", "kernel.commit", "kernel.read"]);
         expect(h.entries).toEqual([]);
         // The switch can be called off, and the session's next command is not held back.
         h.setAnswer(true);
         expect((await h.run("quarantine mem_verified")).text).toContain("active -> quarantined");
     });
 
-    it("answers nowhere when the session is replaced while the list is read", async () => {
+    it.each([
+        "list",
+        "show mem_rule",
+    ])("answers nowhere when the session is replaced while the memories are read: %s", async (line) => {
         const h = harness();
-        const running = h.run("list");
+        const running = h.run(line);
         h.leaveSession();
         expect(await running).toBeUndefined();
         expect(h.entries).toEqual([]);

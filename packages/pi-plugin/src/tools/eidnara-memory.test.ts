@@ -612,6 +612,73 @@ describe("Pi eidnara_memory candidates", () => {
     });
 });
 
+describe("Pi eidnara_memory create of a finding", () => {
+    const finding = {
+        action: "create",
+        category: "FINDING",
+        content: "The nightly import stops at the staging queue.",
+        evidence: "src/queue.rs:41 returns AttemptsExhausted",
+    };
+
+    it("says in its schema what the evidence is", () => {
+        const { tool } = harness();
+        expect(tool.parameters.properties.evidence).toMatchObject({
+            type: "string",
+            description:
+                "What showed this finding: a command and its output, a file and its line, or a test. Required for category FINDING.",
+        });
+    });
+
+    it("stores a finding sent twice under one tool call once, with its evidence as the rationale", async () => {
+        const tool = harness();
+        // The evidence stands ahead of the reason, and a reduced call carries it as well.
+        const args = { ...finding, reason: "kept for later" };
+        const first = parseResult<CommitJson>(await tool.execute(args, "call-finding"));
+        const second = parseResult<CommitJson>(await tool.execute(reduced(args), "call-finding"));
+        expect(first.outcome).toBe("applied");
+        expect(second).toMatchObject({ outcome: "already applied", objects: first.objects });
+        expect(tool.kernel.liveRows().map((row) => row.decision)).toEqual([
+            {
+                decision_kind: "FINDING",
+                payload: { summary: finding.content, rationale: finding.evidence },
+            },
+        ]);
+    });
+
+    it("refuses a finding without evidence by what is missing ahead of every lookup", async () => {
+        const looked: string[] = [];
+        const look = (name: string) => () => {
+            looked.push(name);
+            throw new Error(name);
+        };
+        const tool = createEidnaraMemoryTool({
+            kernelClient: look("client"),
+            resolveProjectPath: look("project"),
+        });
+        const execute = (args: object) =>
+            tool.execute("call-bare", args as never, undefined, undefined, {
+                cwd: CWD,
+                sessionManager: { getSessionId: look("session") },
+            } as never);
+        const { evidence: _, ...bare } = finding;
+        for (const args of [
+            bare,
+            { ...bare, evidence: " \n" },
+            { ...bare, reason: "kept" },
+            reduced({ ...bare, evidence: null }),
+        ]) {
+            const result = await execute(args);
+            expect(result.isError).toBe(true);
+            expect(textOf(result)).toBe(
+                "Error: a FINDING needs 'evidence'. Say what showed it: a command and its output, a file and its line, or a test.",
+            );
+        }
+        // No client was asked for, so nothing was sent; a finding with evidence reaches a lookup, whichever the wrapper makes first.
+        expect(looked).toEqual([]);
+        await expect(execute(finding)).rejects.toThrow(/^(project|session|client)$/);
+    });
+});
+
 describe("Pi eidnara_memory on what serves a write", () => {
     it("a_write_says_that_it_is_stored_for_search_and_enters_no_block", async () => {
         const kernel = new FakeKernel();
@@ -668,5 +735,48 @@ describe("Pi eidnara_memory on what serves a write", () => {
             expect(said).not.toHaveProperty("served");
             expect(said).not.toHaveProperty("note");
         }
+    });
+});
+
+describe("Pi eidnara_memory on a refused rewrite of the user's own rule", () => {
+    const written = { category: "PROJECT_RULES", content: "Use tabs in Go." };
+    const ONE_RULE =
+        "Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /eidnara-memory-mark mark_stale mem_a to take it out. If memory was switched off for this session since this call read the memory, that is the cause instead.";
+    const TWO_RULES =
+        "Error: mem_a and mem_b rest on the user's own statement or on an approval, and this tool does not change or archive them; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /eidnara-memory-mark mark_stale with the id to take out. If memory was switched off for this session since this call read the memory, that is the cause instead.";
+    // An archive asks for no new rule, so its two ways are the user's marks.
+    const ARCHIVED_RULE =
+        "Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Tell the user the two ways, in a session opened at the root of this project: /eidnara-memory-mark mark_stale mem_a takes it out of the <project-memory> block, and /eidnara-memory-mark explicit_reject mem_a hides it from every list and search. Its text stays in the store either way. If memory was switched off for this session since this call read the memory, that is the cause instead.";
+
+    it.each([
+        ["revise", { objectId: "mem_a", ...written }, ONE_RULE],
+        ["archive", { objectId: "mem_a" }, ARCHIVED_RULE],
+        ["merge", { objectIds: ["mem_a", "mem_b"], ...written }, TWO_RULES],
+    ])("a_refused_rewrite_of_the_users_rule_names_that_cause_first_and_the_two_ways: %s", async (action, args, answer) => {
+        const kernel = new FakeKernel();
+        for (const object_id of ["mem_a", "mem_b"])
+            kernel.seedDecision({
+                object_id,
+                decision_kind: "PROJECT_RULES",
+                summary: `Rule ${object_id}.`,
+                source_id: "memory_capture",
+                labeled: false,
+            });
+        const tool = harness(kernel);
+        const tip = kernel.tip;
+        kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+        const refused = await tool.execute({ action, ...args }, "call-refused");
+        expect([textOf(refused), refused.isError]).toEqual([answer, true]);
+        expect(kernel.nextCommitState).toBeNull();
+        expect([kernel.tip, kernel.receipts.size]).toEqual([tip, 0]);
+        parseResult<CommitJson>(await tool.execute({ action, ...args }, "call-admitted"));
+        expect([kernel.tip, kernel.receipts.size]).toEqual([tip + 1, 1]);
+    });
+
+    it("the description says that such a memory takes no revise, archive or merge", () => {
+        // A Pi session is given no guidance (`docs/DECISIONS.md`, D9), so the description alone says it ahead of a call.
+        expect(harness().tool.description.split("\n")).toContain(
+            "A memory that rests on the user's own statement or approval takes no revise, archive or merge from this tool: the daemon refuses it and writes nothing.",
+        );
     });
 });

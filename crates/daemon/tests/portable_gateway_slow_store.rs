@@ -182,7 +182,7 @@ fn a_daemon_started_behind_a_stop_reads_its_store_once_a_held_sync_has_returned(
                     "the first daemon, process {}, still runs 30 s behind the last held sync",
                     first.pid
                 ));
-                first.kill();
+                let _ = first.kill();
             }
             if delay.is_some() {
                 let status = scene.lifecycle(&["status"]);

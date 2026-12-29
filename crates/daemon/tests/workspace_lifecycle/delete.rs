@@ -28,7 +28,7 @@ use super::claims::{NOW, cite, evidence_of, live, materialize_within};
 use super::command::{Scripted, printed};
 use super::files::{commit, send, start};
 use super::projection;
-use super::route::{approve, state, write};
+use super::route::{approve, preview_under, reused, state, write};
 use super::scene::*;
 use super::support::data_files::{holding, rows_holding};
 use super::support::direct_host::FixtureProcess;
@@ -57,11 +57,6 @@ fn materialize(store: &KernelStore) {
 /// How many source descriptors and evidence objects are live.
 fn published(root: &Path) -> [i64; 2] {
     ["observation", "evidence"].map(|kind| live(root, kind))
-}
-
-/// One number of the Kernel store.
-fn count(root: &Path, sql: &str) -> i64 {
-    kernel(root).query_row(sql, [], |row| row.get(0)).unwrap()
 }
 
 /// The decisions that hold another text than the marker or are live.
@@ -388,6 +383,9 @@ async fn a_deadline_between_two_batches_leaves_rows_and_evidence() {
         "{taken:?} batches, {rest} rows"
     );
     assert_eq!((payload(root, "note"), published(root)), (marker(), [2, 2]));
+    // The call left rows, and the write of a row that it took is refused already.
+    let again = daemon.commit("note", vec![insert("note", "note")]).await;
+    assert_eq!(again, reused());
     request["deadline_ms"] = json!(30_000);
     assert_eq!(
         erased(&daemon.call(request).await),
@@ -967,12 +965,26 @@ async fn a_delete_takes_a_statement_and_the_memories_it_approved() {
     assert_gone(root, &texts);
 }
 
-/// LC3 on the route: a deleted record takes no successor, and a write repeated under its operation key is answered
-/// from its receipt and stores nothing. The next write is one as any.
+/// LC3 on the route: a deleted record takes no successor, and the write that made it, repeated under its operation key,
+/// is refused as a reused key and stores nothing. So is the write of a record that an earlier erase took and the delete
+/// passed over, and the retirement of a third is answered from its receipt. The next write is one as any. A record that
+/// was folded into a live one ahead of the delete: the fold, repeated, is refused as well. So are a preview of a
+/// disposition under the key of the write of `note`, and that write under another digest.
 #[tokio::test]
 async fn a_deleted_record_takes_no_successor_and_a_repeated_write_stores_nothing() {
     let daemon = KernelDaemon::start().await;
-    let written = write(&daemon, "write", vec![insert("note", "note")]).await;
+    for id in ["note", "erased", "retired"] {
+        write(&daemon, id, vec![insert(id, id)]).await;
+    }
+    write(&daemon, "erase", vec![erase("erased")]).await;
+    let retire = json!({"op": "retire_decision", "object_id": "retired"});
+    write(&daemon, "retire", vec![retire.clone()]).await;
+    let survivor = spec("survivor", 2, &prose("survivor", 12), "");
+    let survivor = json!({"op": "insert_decision", "spec": survivor});
+    write(&daemon, "pair", vec![insert("folded", "folded"), survivor]).await;
+    let fold = vec![supersede("folded", "survivor", 2, "unused")];
+    let folded = write(&daemon, "fold", fold.clone()).await;
+    assert_eq!(folded["merged"], json!(["survivor"]), "{folded}");
     assert_eq!(
         write(&daemon, "delete", vec![delete()]).await["erase"],
         done()
@@ -981,12 +993,35 @@ async fn a_deleted_record_takes_no_successor_and_a_repeated_write_stores_nothing
     let successor = supersede("note", "note-2", 2, "a successor");
     let refused = daemon.commit("succeed", vec![successor]).await;
     assert_eq!(state_reason(&refused), Some("not_found"));
-    let again = write(&daemon, "write", vec![insert("note", "note")]).await;
-    let receipt = json!({"commit_seq": written["receipt"]["commit_seq"], "replayed": true});
-    assert_eq!((&again["receipt"], daemon.tip()), (&receipt, tip));
+    let reused = reused();
+    for id in ["note", "erased", "retired"] {
+        let again = daemon.commit(id, vec![insert(id, id)]).await;
+        assert_eq!(again, reused, "{id}");
+    }
+    assert_eq!(daemon.commit("fold", fold).await, reused);
+    let previewed = daemon.call(preview_under(&daemon, "note", "note")).await;
+    let guess = vec![insert("note", "guess")];
+    let guessed = daemon.commit_with_digest_seed("note", "a guess", guess);
+    assert_eq!([previewed, guessed.await], [reused.clone(), reused]);
+    let again = daemon.commit("retire", vec![retire]).await;
+    assert_eq!(again["receipt"]["replayed"], true, "{again}");
+    assert_eq!(daemon.tip(), tip);
     assert_eq!(payload(daemon.data_home(), "note"), marker());
     write(&daemon, "anew", vec![insert("anew", "note")]).await;
     assert_eq!(left(daemon.data_home()), 1);
+}
+
+/// The key of a write whose record an erase took is refused to that write, and to no delete of the project: sent under
+/// the write's producer and key, the delete is applied as a first request.
+#[tokio::test]
+async fn a_delete_under_the_key_of_an_erased_write_is_applied() {
+    let daemon = KernelDaemon::start().await;
+    write(&daemon, "write", vec![insert("note", "note")]).await;
+    write(&daemon, "erase", vec![erase("note")]).await;
+    let again = daemon.commit("write", vec![insert("note", "note")]).await;
+    assert_eq!(again, reused());
+    let deleted = write(&daemon, "write", vec![delete()]).await;
+    assert_eq!(deleted["receipt"]["replayed"], false, "{deleted}");
 }
 
 async fn put(daemon: &FixtureProcess, to: &Path, key: &str, operations: Vec<Value>) {
@@ -1245,7 +1280,8 @@ async fn the_command_deletes_a_mapped_project_whose_memory_is_off() {
 /// the root's is another. The command refuses it and writes nothing, also where a link leads there. The line has the
 /// directory as it was given and the root, with `?` for a control character. A second worktree and a directory outside a
 /// repository are roots of their own, and lose their own memory alone. So does the checkout's root, by its path and by a
-/// link to it.
+/// link to it. A path with `..` behind a link names one directory to a Bind and another one to every other program: it is
+/// refused too.
 #[tokio::test]
 async fn a_directory_below_a_checkouts_root_is_refused_and_each_root_loses_its_own_memory() {
     let state = tempfile::tempdir().expect("a state root");
@@ -1261,6 +1297,7 @@ async fn a_directory_below_a_checkouts_root_is_refused_and_each_root_loses_its_o
     std::fs::write(worktree.join(".git"), "gitdir: elsewhere").unwrap();
     std::os::unix::fs::symlink(&checkout, &to_root).unwrap();
     std::os::unix::fs::symlink(&below, &to_below).unwrap();
+    std::os::unix::fs::symlink(&below, plain.join("link")).unwrap();
     let daemon = start(&root);
     for (project, id) in [
         (&checkout, "of-root"),
@@ -1291,6 +1328,15 @@ async fn a_directory_below_a_checkouts_root_is_refused_and_each_root_loses_its_o
         assert_eq!(named(directory), (1, Value::Null, refusal));
         assert_eq!((commits(), stand(ids)), (before, [true; 4]));
     }
+    // The link leads into the checkout, whose root is then the parent of its target.
+    let turned = plain.join("link/..");
+    let refusal = format!(
+        "eidnara-host workspace: delete refused: {} does not lead to {}, whose memory the delete would take; give the folder by its own path, without a link or ..; nothing was written\n",
+        turned.display(),
+        plain.display()
+    );
+    assert_eq!(named(&turned), (1, Value::Null, refusal));
+    assert_eq!((commits(), stand(ids)), (before, [true; 4]));
 
     let taken = (0, done(), DONE.to_owned());
     assert_eq!(named(&worktree), taken);
@@ -1327,6 +1373,10 @@ fn a_wrong_argument_of_the_delete_is_a_usage_error() {
             given(&["--key", "zebrine"]),
             "unknown workspace argument: --key",
         ),
+        (
+            given(&["--principal", "zebrine"]),
+            "unknown workspace argument: --principal",
+        ),
         (given(&["zebrine"]), "unknown workspace argument"),
         (given(&operator), "duplicate --operator"),
         (
@@ -1335,6 +1385,10 @@ fn a_wrong_argument_of_the_delete_is_a_usage_error() {
         ),
         (
             vec!["--workspace", "zebrine", "--operator", "--key"],
+            "--operator requires a value",
+        ),
+        (
+            vec!["--workspace", "zebrine", "--operator", "--principal"],
             "--operator requires a value",
         ),
         (

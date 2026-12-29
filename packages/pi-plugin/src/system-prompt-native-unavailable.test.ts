@@ -41,7 +41,7 @@ describe("Pi system prompt without native token counting", () => {
                     'const deps = { kernelClient: kernel.kernelClient, projectIdentity: "test-project" };',
                     "let rendered = [];",
                     'const ctx = { ...fakeContext(sessionId), getSystemPrompt: () => "system prompt", getContextUsage: () => ({ tokens: 1000, contextWindow: 10000 }),',
-                    "  ui: { async custom(factory) { const component = factory({ requestRender() {} }, { fg: (_name, text) => text, bold: (text) => text }, undefined, () => {});",
+                    "  ui: { async custom(factory) { const component = factory({ requestRender() {}, terminal: { columns: 90, rows: 200 } }, { fg: (_name, text) => text, bold: (text) => text }, undefined, () => {});",
                     "    try { rendered = component.render(90); } finally { component.dispose(); } } } };",
                     'const detail = buildPiStatusDetail(pi, ctx, deps, sessionId, kernel.kernel.snapshot("explicit_search"));',
                     "await showStatusDialog(pi, ctx, deps);",

@@ -88,12 +88,17 @@ describe.skipIf(!prereqs.ok)("the messages that wait for memory in OpenCode", ()
         return String(error);
     }
 
-    /** The daemon reads its user's file anew at each question. */
-    const configure = (config: Record<string, unknown>): void =>
+    /**
+     * The daemon reads its user's file anew at each question. What a user types up to 20 ms behind a change of that file
+     * counts as typed ahead of it, and a script types that soon.
+     */
+    const configure = async (config: Record<string, unknown>): Promise<void> => {
         writeFileSync(
             join(h.env.dataDir, "fixture-config", "eidnara", "eidnara.jsonc"),
             JSON.stringify(config),
         );
+        await Bun.sleep(50);
+    };
 
     beforeAll(async () => {
         h = await RustTestHarness.createWithHost(
@@ -131,9 +136,9 @@ describe.skipIf(!prereqs.ok)("the messages that wait for memory in OpenCode", ()
         );
         sessionId = talk;
 
-        configure({ ...DAEMON_CONFIG, ...REVIEWS });
+        await configure({ ...DAEMON_CONFIG, ...REVIEWS });
         expect(await answered("eidnara-memory-mark", "drop-waiting")).toContain(REVIEW_READS_ON);
-        configure(DAEMON_CONFIG);
+        await configure(DAEMON_CONFIG);
         const asked = await answered("eidnara-memory-mark", "drop-waiting");
         expect(asked).toStartWith(
             "Eidnara Memory: Confirmation Needed\n\nDrop 4 messages of this project in OpenCode (",

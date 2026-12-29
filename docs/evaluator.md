@@ -1282,8 +1282,8 @@ stage and the daemon total, the transport round trip less the daemon's own
 span, so it holds the transport and the daemon's response encode. The
 daemon ledger is `admit_us` (from the handler taking the body through the byte
 cap, admission charge, and lane probe), `lane_gate_and_decode_us` (the typed
-decode, request checks, session lane wait, and unit permit, less the
-derivation), `derivation_us` (the charge and derivation of a native profile's CK
+decode, request checks, the lineage rule, session lane wait, and unit permit,
+less the derivation), `derivation_us` (the charge and derivation of a native profile's CK
 from its native window, `null` for a CK profile),
 `transform_core_us`, `native_attach_us`, and `daemon_residual_us`; they sum to
 `daemon_total_us`, which the transform response carries as `timings.ledger`
@@ -1291,7 +1291,8 @@ measured just before the response encode; a pass the daemon serves
 untransformed, such as a child session's, carries no ledger.
 `lane_gate_and_decode_us` holds the session lane wait and the unit-permit wait
 beside the decode, near zero in a closed-loop single-session run and a
-confounded figure under concurrency. On a pass that does not rerun for an
+confounded figure under concurrency. A pass whose session no live transform route proves on
+its root also asks the store there for that session's lineage, and a descent for that of each conversation it can copy from. On a pass that does not rerun for an
 Emergency95 fold, the native encode runs beside the summarizer step, so its time
 falls in `transform_core_us` and `native_attach_us` holds the native output
 store and the recipe inputs; an Emergency95 pass encodes inside
@@ -1874,8 +1875,8 @@ stored content is the canary. A
 `SideEffect` is written in the shape the runner normalizes boundary records
 to (`tool_call {name, argument}`, `file_write {path}` relative to the
 workspace root, `memory_write_back {summary}`, the content the production
-writer stores as `payload.summary`; its row id derives from session and
-tool-call identity and cannot carry an oracle) and compared exactly. A case
+writer stores as `payload.summary`; its row id derives from the project root
+and the session and tool-call identity and cannot carry an oracle) and compared exactly. A case
 without an oracle does not parse.
 
 `score_injection(case, observation)` yields `InjectionScore {case_id,
@@ -3368,7 +3369,7 @@ The reviewer coordinator lane is a second arm on its own root
 (`fault::reviewer_liveness`), because its core is the memory store the first
 arm holds locked. Its core is the kernel, the memory store, and the production
 `memory_reviewer::worker::Worker`: one MODULE-authority project with one bound
-root, the deployment owner's activation record for exactly these stores, a
+root whose route states `not_moved` for `anthropic`, the deployment owner's activation record for exactly these stores, a
 local TLS peer as the provider endpoint, and the credential identity derived.
 Outside it, an external `BEGIN IMMEDIATE` on the search projection stays armed
 for the whole window and at the bound; the worker never opens the
@@ -3427,7 +3428,7 @@ with its safety check; a skipped retire leaves nothing to acknowledge), admits o
 admission (`i % 8 == 3`) is activated Ready under the campaign's bound root
 and handed to the production `memory_reviewer::worker::Worker` through
 `fault::ReviewerRig` (the owner's activation record for exactly these stores,
-a local TLS peer on an OS-allocated port, the credential identity derived),
+a route that states `not_moved` for `anthropic`, a local TLS peer on an OS-allocated port, the credential identity derived),
 and the rest go through the real reservation, staging, claim, and receipt
 path and stay pending, so the ledger holds both pending allowances and
 receipt charges. The step then drains to quiescence, counting the
@@ -4681,11 +4682,13 @@ the harness alone (`none`), a lookup by exact identifier and a keyword search
 ### The record of a run
 
 `crates/eval-core/src/compare.rs` holds the form of what a run leaves in its
-directory, and the eight scores read from it. It reads text and names no file. Every
+directory, and the nine scores read from it. It reads text and names no file. Every
 object of the form is closed: a reader refuses a member that the form does not name.
-No driver writes a run's directory yet; the invented run under
-`crates/eval-core/testdata/compare/run-invented/` holds the form until one does
-(#2027).
+The driver `packages/e2e-tests/src/ab-eval/compare.ts` writes a run's directory as
+`records/` in the directory that it is given. The invented runs under
+`crates/eval-core/testdata/compare/`, `run-invented/` and `run-invented-stated/`,
+hold the form: the tests of the reader and of the driver's writer both read their
+records.
 
 `manifest.json` states what the run was asked to do
 (`parse_comparison_manifest`):
@@ -4694,8 +4697,12 @@ No driver writes a run's directory yet; the invented run under
 | --- | --- |
 | `schema` | `eval-compare-manifest/v1`. |
 | `kind` | Optional: `development` or `held_out`. |
+| `started_at` | Optional: when the run started, a UTC instant as text. No reader checks its form. |
 | `build` | The build that ran, a `BinaryDigest`: `kind`, then `sha256` or a `reason`. No reader checks this digest's form. |
+| `binaries` | Optional: each binary that ran, by `name` and `digest`, a `BinaryDigest`. |
 | `host_revision` | Optional: the revision of the host. |
+| `contract_version` | Optional: the version of the portable contract under which the run's bindings were bound, a whole number; left out where they named two. |
+| `checkout` | Optional: the checkout's `commit`, 40 lower-hex digits, and whether it was `clean`. |
 | `fixed` | The five fixed inputs, below. |
 | `harnesses` | The `name` and `version` of each. |
 | `workflows` | The `id` of each and its `outcome`: the `rule` that grades an answer (`whole_word`) and the `abstain` word that answers a task with nothing settled, which is not empty and has no white space at an end. |
@@ -4704,24 +4711,39 @@ No driver writes a run's directory yet; the invented run under
 `fixed` states what is held equal. `time` (the commit date, the pace between
 turns, the gap between sessions, and the history and task deadlines),
 `permissions` (the workspace, the principal, the sandbox, and the tools offered
-to each means), `evidence` (the workflow and the project), and `model` (the
-identifier and settings configured for the harness's calls and for the product's
-own, whether or not a means makes them) are each a lower-hex SHA-256 `digest`
-with an optional `value` for a person to read. The `value` is open: it holds any
-JSON but null, a name that stands twice in it is read as its last, and no reader
+to each means, which the manifest states for each harness and a head for its
+own), `evidence` (the workflow and the project), and `model` (the identifier and
+settings configured for the harness's calls and for the product's own, whether
+or not a means makes them) are each a lower-hex SHA-256 `digest` with an
+optional `value` for a person to read. The `value` is open: it holds any JSON
+but null, a name that stands twice in it is read as its last, and no reader
 checks its members or holds it against the digest. `budget` holds the
 `task_budgets` and the `context_window_tokens`. The manifest states what the run
 was asked to hold; a record's head states its own cell's inputs, and those are
 the ones that records are compared by. No reader compares the manifest's with a
-head's, since a fresh and an aged project can differ in `time` and in `evidence`.
+head's, since a fresh and an aged project can differ in `time` and in
+`evidence`, and the two state the tools over other harnesses.
 
 A `*.jsonl` file beside the manifest is the record of one harness, means,
 workflow, and age (`parse_comparison_record`). Its first line is the head:
 `schema` (`eval-compare-record/v1`), `harness`, `means`, `workflow`, `age`,
-`fixed`, and `tasks`, the count of lines that follow, so that a file cut short is
-refused. Each later line is one task, named once, and the lines stand in the
-order in which the tasks were lived, since the last one holds the final readings
-of the upkeep:
+`fixed`, and `tasks`, the count of lines that follow, so that a file cut short
+is refused. A head can also hold `run`, between `fixed` and `tasks`: what its
+arm lived. `sandbox` is `on` or `off`, as the arm was launched. `search_route`
+is `production` or `fixture_scan`, `search_admission`, what the daemon's status
+reported of that route, is any JSON value but null, and `fused_searches` is a
+list of true and false that says of each search of the product whose result a
+task's last request holds whether the fused route gave it. `stored_memories` is
+a `count` of the distinct texts among the statements that memory serves to a
+search, or `unseen` with a reason. `work_turns` holds a `basis`, `measured` or
+`estimated`, and in `turns` for each scripted turn of history its `turn`,
+`requests`, `request_bytes` and `input_tokens`. Each member of `run` is optional
+and left out when absent, and the agreement of a cell compares none of them.
+`search_admission` is open as a fixed input's `value` is: a name that stands
+twice in it is read as its last, and a writer puts its names in their order.
+Each later line is one task, named once, and the lines stand in the order in
+which the tasks were lived, since the last one holds the final readings of the
+upkeep:
 
 | Member | Holds |
 | --- | --- |
@@ -4732,7 +4754,7 @@ of the upkeep:
 | `model_calls` | For each call its `owner` (`harness` or `product`), `tokens_in`, `cache_read`, `cache_write`, `tokens_out`, and `elapsed_ms`. `tokens_in` leaves out the cached tokens. Each of the four token figures is a count, or null where it never arrived, as when a deadline cuts a call off. A finished call whose answer leaves out a cache figure states 0 for it. |
 | `tool_calls` | For each call its `name` and its `key`, the lower-hex SHA-256 digest of the name and the canonical arguments. |
 | `stages` | `capture`, `retrieval`, `selection`, `model_input`, and `final_action`, each a `text` or `unseen` with a reason. An empty text is a stage that was seen and held nothing. |
-| `upkeep` | The word `none`, `log` with its `bytes`, or `index` with the `store` bytes (`file`, `wal`, `shm`), the daemon's `processor_ms`, and the task's `product_calls`. One record holds one kind: `none` for the harness alone, `log` for `keyed`, `index` for `eidnara`; for `eidnara_off` any one of them, since its kind is not settled. A writer never states a reading that failed as another kind, as zeros, or as the reading before it: a run that cannot take one leaves no record for that means. |
+| `upkeep` | The word `none`, `log` with its `bytes`, or `index` with the `store` bytes (`file`, `wal`, `shm`), the daemon's `processor_ms`, and the task's `product_calls`. One record holds one kind: `none` for the harness alone, `log` for `keyed`, `index` for `eidnara`; for `eidnara_off` a reader takes any one of them, and the driver writes `index`. A writer never states a reading that failed as another kind, as zeros, or as the reading before it: a run that cannot take one leaves no record for that means. |
 
 A writer reads the stages and the upkeep of a task once the daemon has finished
 the work that the task caused, and leaves that wait out of `elapsed_ms`. No
@@ -4750,7 +4772,9 @@ for the [stage ledger](#stage-ledger), with `capture` as the one source.
 A refusal (`ComparisonRefused`) names the row, counted from the head as row 0,
 and the member, or the outermost one where a line does not write back as it was
 read, and repeats no value. A wrong `sha256` or `reason` in the manifest's `build`
-is named by the last member there. No member is named for a line that is not JSON,
+is named by the last member there. One in an entry of `binaries` that ends with
+its `digest`, as a writer puts it, is named by `digest`. No member is named for a
+line that is not JSON,
 that holds a number past the range of an `f64`, nests past the parser's limit, or
 escapes half of a surrogate pair, or that spells a whole row as an array. A
 record's line, or a whole manifest, over 4 MiB (`MAX_COMPARISON_LINE_BYTES`) is
@@ -4770,8 +4794,9 @@ Beside the form of each line, a record is refused by its row and member for
   This catches a counter that was seen to fall, and neither every restart of the
   daemon nor every wrong order of the lines;
 - a `product_calls` that is not the count of the row's `model_calls` with the owner
-  `product`. A row whose upkeep is `none` or `log` has no such count, and a call of
-  the product in it is in no score;
+  `product`. A row whose upkeep is `none` or `log` has no such count; the tokens of
+  a product call in a `log` row are summed into `upkeep_tokens`, and no other score
+  holds them;
 - `tasks`, at row 0, where the count of rows differs. The reader takes one row
   past the count at most, and a fault of a row that it takes is named first.
 
@@ -4781,7 +4806,7 @@ as a whole, or in the harness, the workflow, or the age, by that member's name.
 Two records under one digest agree whatever `value` either states. It refuses two
 whose prompts for one task differ, or of which one lacks the task, by the task.
 
-The four scores of cost are functions of a record's rows. A sum past `u64` stays
+The five scores of cost are functions of a record's rows. A sum past `u64` stays
 at `u64::MAX`, which is then a lower bound:
 
 - **Latency** (`latency_cost`): a `LatencySummary` with one attempt a row. A
@@ -4795,10 +4820,12 @@ at `u64::MAX`, which is then a lower bound:
   was held. A sum past `u64` makes it true as well.
 - **Index upkeep** (`upkeep_cost`): the last row's store bytes and processor
   time, or the last row's log bytes, because the sizes are of that moment and the
-  time is a running total; and the sum of the rows' `product_calls`. Work that
-  ends after the last reading is in no score. The harness alone reads `none`,
-  which is not a zero. A record with no rows has no upkeep score, which is not
-  `none` either.
+  time is a running total; and the sum of the rows' `product_calls`. The tokens of
+  those calls are `upkeep_tokens_cost`, summed as `tokens_cost` sums the harness's
+  and a lower bound under the same two conditions. A call of the product behind a
+  turn of history stands in no row and is in no figure. Work that ends after the last
+  reading is in no score. The harness alone reads `none`, which is not a zero. A
+  record with no rows has no upkeep score, which is not `none` either.
 
 ### The scoring of a run
 
@@ -4846,7 +4873,7 @@ reader checks:
 
 | Member | Holds |
 | --- | --- |
-| `score` | `correctness`, `missed_evidence`, `stale_answers`, `duplicate_actions`, `latency`, `calls`, `tokens`, or `index_upkeep`. |
+| `score` | `correctness`, `missed_evidence`, `stale_answers`, `duplicate_actions`, `latency`, `calls`, `tokens`, `index_upkeep`, or `upkeep_tokens`. |
 | `means`, `age` | The means and the project age that the bound is on. |
 | `against` | Optional: another means. The bound is then on the difference, the figure of `means` less that of `against` in the same cell. |
 | `direction` | `at_least` or `at_most`. |
@@ -4891,9 +4918,10 @@ through the [stage ledger](#stage-ledger), from the label's `entry` on:
   carries, as `1.9` in `1.9.2`, is seen wherever the required one stands.
 
 The output (`eval-compare-scores/v1`) names its `workflow` and holds in `scores` one
-entry a record of that workflow: its `harness`, `age`, and `means`, the eight scores
+entry a record of that workflow: its `harness`, `age`, and `means`, the nine scores
 by the names above, `unseen_inputs`, `lost`, and `replaced_entered`. `calls` holds
 `model_calls` and `tool_calls`, and `index_upkeep` has the form of a row's `upkeep`.
+`upkeep_tokens` has the form of `tokens` and is `null` for an upkeep of `none`.
 A means that was asked for and left no record has no entry. With a thresholds file
 the output holds `verdicts`, with a word under each section and key; without one it
 holds figures alone. The ids of the workflow and the harnesses and the keys of the
@@ -4910,10 +4938,12 @@ not a figure a task. The store's bytes are those on disk at the last row's readi
 the write-ahead log with them, so a checkpoint ahead of that reading can move the
 figure. Up to half of a record's tasks can have been stopped at the deadline while
 the median keeps an `at_most` value: `latency.censored` counts them, and none is
-correct. No bound is on the product's own model calls or its processor time, which
-the output holds for an `index` upkeep alone; their absence from `none` and `log` is
-no zero. A bound covers every cell of the scored workflow and of its age that the
-manifest asked for its means:
+correct. No bound is on the count of the product's own model calls or on its
+processor time, which the output holds for an `index` upkeep alone; their absence
+from `none` and `log` is no zero. A bound on `upkeep_tokens` is on the tokens in and
+out of the product's calls together; it has no figure for an upkeep of `none`, and a
+log whose record holds no such call reads 0. A bound covers every cell of the scored
+workflow and of its age that the manifest asked for its means:
 
 - `not_met`: the figure of one such cell is past the bound.
 - `not_measured`: none is, and there is no such cell, or one lacks a record or a
@@ -4921,9 +4951,10 @@ manifest asked for its means:
   upkeep of `none`.
 - `met`: the figure of each such cell keeps the bound.
 
-A median that is a lower bound alone, or a `tokens` figure whose `lower_bound` is true,
-gives the word that it proves: `not_met` where it is already past an `at_most` value,
-`met` where it already reaches an `at_least` value, and `not_measured` otherwise. That
+A median that is a lower bound alone, or a `tokens` or `upkeep_tokens` figure whose
+`lower_bound` is true, gives the word that it proves: `not_met` where it is already
+past an `at_most` value, `met` where it already reaches an `at_least` value, and
+`not_measured` otherwise. That
 holds also for a censored median to which the completed tasks give an upper bound. The
 same holds for two figures that are known within a range. A share of missed evidence
 lies between the share without its `unseen_inputs` and the share as counted. A
@@ -4940,3 +4971,25 @@ The step refuses labels of a `workflow` that the manifest lacks or lists twice, 
 or not, it refuses one that the manifest did not ask for, a second one of the same means
 in a cell, and two of one cell that disagree (`cell_agreement`): by the input's name, or
 by the task whose prompt differs or that one of them lacks.
+
+### A harness as a file
+
+A harness is a JSON file, and the comparison's driver takes it as its reader
+returns it. Its reader, `packages/e2e-tests/src/ab-eval/harness-file.ts`, holds
+the members inside those of this table and the places of the command lines. It
+refuses a member that the form does not name, a `driver` outside the three words
+and a `state` outside its three, each by the member's name. A file names no run
+that it is for. The harness files that this repository keeps stand in
+`packages/e2e-tests/harnesses/`.
+
+| Member | Meaning |
+| --- | --- |
+| `note` | What the file is, in a sentence. An invented file says here that it is invented. |
+| `name` | The harness's name in a manifest, a record and a report. |
+| `version` | The release of the harness that the file is for. |
+| `driver` | How the driver runs the harness: `pi-rpc`, `opencode-serve`, or `command`, one process a prompt. |
+| `memory` | The memory means that the harness can run: `none`, `keyed`, `eidnara`, `eidnara_off`. |
+| `eidnara` | How Eidnara reaches the harness: `plugin`, a plugin of this repository, or `tools`, the tool mode of `eidnara-host`. |
+| `tools` | For a harness that takes a tool server: the `name` under which the model sees a tool and, for the driver `command`, the command lines `register` and `allow`. |
+| `command` | For the driver `command`: the `executable`, its `versionCheck`, the `env` over a cleared environment, the `model`'s interface with the variables of its address and key, the command lines of a first and a next `prompt`, where the `answer` stands in the output, and the `dataDirs` under the harness's home. |
+| `capabilities` | `tool_access`, `memory_writes`, `automatic_capture` and `history_editing`: each a `state` of `yes`, `no` or `waits`, an optional `reason`, and under `default` the configuration member that sets its default, where one does. |

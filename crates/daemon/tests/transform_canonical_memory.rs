@@ -535,6 +535,30 @@ async fn rows_past_the_configured_budget_are_dropped_by_the_reader() {
         "Keep the public contract.",
     );
 
+    // What a new session's block has no room for, as the list of the memories asks for it.
+    let left_out = async || {
+        let request = json!({
+            "method": "kernel.read",
+            "session_id": SESSION,
+            "project_root": daemon.project().to_str().unwrap(),
+            "surface": "explicit_search",
+            "as_of": null,
+            "gated": false,
+            "block_room": true,
+        });
+        // Where the daemon commits by itself between its two reads, the answer names nothing.
+        for _ in 0..20 {
+            let page = daemon.call(request.clone()).await;
+            if let Some(ids) = page.get("block_left_out") {
+                return ids.clone();
+            }
+        }
+        panic!("no answer says what finds no room")
+    };
+    assert_eq!(left_out().await, json!([]));
+    let unasked = daemon.read("explicit_search", None, None).await;
+    assert!(unasked.get("block_left_out").is_none(), "{unasked}");
+
     // The budget holds the one row: the block leaves nothing out and
     // carries no element.
     let whole = daemon.call(transform_request()).await;
@@ -578,6 +602,7 @@ async fn rows_past_the_configured_budget_are_dropped_by_the_reader() {
     let (rest, element) = around_element(&with_element);
     assert_eq!(rest, bare_block, "{text}");
     assert_eq!(element.matches(r"\n").count(), 3, "{element}");
+    assert_eq!(left_out().await, json!(["mem-long"]));
 
     // A second row the budget excludes changes no rendered byte, so the
     // revision holds and the frozen m0 is kept.
@@ -597,6 +622,7 @@ async fn rows_past_the_configured_budget_are_dropped_by_the_reader() {
         "{second}"
     );
     assert_eq!(block(&served_text(&second)), with_element, "{second}");
+    assert_eq!(left_out().await, json!(["mem-longer", "mem-long"]));
     daemon.shutdown().await;
 }
 

@@ -441,6 +441,7 @@ pub fn generate(seed: u64) -> Sequence {
                     expect: BindExpect::Bound {
                         version: None,
                         retention: BTreeMap::new(),
+                        unsupported: Vec::new(),
                     },
                 })
             }
@@ -754,8 +755,8 @@ impl Side<'_> {
                 })
             }
             Step::Hide(_) => unreachable!("the mask holds every hide"),
-            Step::Reach(_) | Step::End(_) => {
-                unreachable!("no sequence draws a `reach` or an `end`")
+            Step::Reach(_) | Step::End(_) | Step::Write(_) | Step::Capture(_) => {
+                unreachable!("no sequence draws a `reach`, an `end`, a `write` or a `capture`")
             }
         }
     }
@@ -787,6 +788,7 @@ impl Side<'_> {
                 version,
                 handle,
                 mut capabilities,
+                unsupported,
                 scope,
             } => {
                 // A sequence asks `memory` alone, so the providers are compared in what they list for it.
@@ -799,7 +801,8 @@ impl Side<'_> {
                     )));
                 }
                 self.handles.insert(bind.gateway.clone(), handle);
-                json!({"bound": {"version": version, "capabilities": capabilities, "scope": scope}})
+                json!({"bound": {"version": version, "capabilities": capabilities, "unsupported": unsupported,
+                    "scope": scope}})
             }
             BindBody::Refused { refusal, versions } => {
                 json!({"refused": refusal, "versions": versions})

@@ -59,8 +59,10 @@ import { closeProcessHostClients } from "./shared/host-client/owner";
 import { isPersistentStartRefusal } from "./shared/host-lifecycle/contract";
 import {
     createStartRefusalAnnouncer,
+    SESSION_OUTDATED,
     START_NOTICE_REMEDY,
     STOP_THE_DAEMON,
+    startNoticeRemedy,
     UNCONFIRMED_DAEMON_NOTICE,
 } from "./shared/host-lifecycle/start-notice";
 import { setKeepSubagents } from "./shared/keep-subagents";
@@ -68,21 +70,29 @@ import { flushLogger, log, sessionLog } from "./shared/logger";
 import { endModelLimits, refreshModelLimitsFromApi } from "./shared/models-dev-cache";
 import { TYPE_COMPACT } from "./shared/moved-address";
 import { networkNoticeTitle } from "./shared/network-report";
+import { MAX_NOTICE_WORDS, wordsIn } from "./shared/notice-limit";
 import { endTurns, holdScreen, inTurn, type Turn } from "./shared/notice-turn";
 import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
 import { openCodeAddressSource, watchAddresses } from "./shared/provider-address";
-import { liveNotification } from "./shared/rpc-notifications";
+import { isTuiConnected, liveNotification } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
 import { summarizerOffNotice, tellSummarizerOff } from "./shared/summarizer-off-notice";
 
-const startRefusals = createStartRefusalAnnouncer(() => process.env);
+const startRefusals = createStartRefusalAnnouncer(() => process.env, "opencode");
 /**
  * Whether the last word on the daemon was that this process gets none, so that nothing folds here whatever a route was
  * answered before. The next answer to a route takes it back. A start that ran out of its time does not say so.
  */
 let isWithoutDaemon = false;
-/** A successful managed start makes any held refusal stale. */
-let managedStartsOk = 0;
+/** A notice that no terminal was there to take. Any instance hands it to the first one that says hello. */
+let heldRefusal: { toast: TuiToast; saysNoDaemon: boolean; isOfGoodStart: boolean } | undefined;
+/** Whether a terminal has taken the newest notice that this process gets no daemon. A daemon that serves takes it back. */
+let isRefusalShown = false;
+/** Behind a good start or the answer to a route, what was said of a start before it is over. */
+function endRefusal(): void {
+    isRefusalShown = false;
+    if (!heldRefusal?.isOfGoodStart) heldRefusal = undefined;
+}
 const lazyDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
     parentPackageName: "@eidnara/opencode",
@@ -106,7 +116,7 @@ const lazyDemandStart = createLazyManagedDemandStart({
 });
 const managedDemandStart: ManagedDemandStart = async (request) => {
     const result = await lazyDemandStart(request);
-    if (result.ok && result.storage !== "unavailable") managedStartsOk += 1;
+    if (result.ok && result.storage !== "unavailable") endRefusal();
     return result;
 };
 Object.assign(managedDemandStart, lazyDemandStart);
@@ -132,18 +142,25 @@ const isUnfolded = (config: Parameters<typeof foldsNothing>[0]): boolean =>
 
 /** The remedy leads the message, so a clipped notice still shows it. Behind it comes what to do where nothing folds. */
 function startRefusalToast(notice: string, unfolded: boolean): TuiToast {
-    const remedy = notice.includes(UNCONFIRMED_DAEMON_NOTICE)
-        ? STOP_THE_DAEMON
-        : START_NOTICE_REMEDY;
+    const byHarness = startNoticeRemedy("opencode");
+    const remedy = notice.endsWith(SESSION_OUTDATED)
+        ? SESSION_OUTDATED
+        : notice.endsWith(UNCONFIRMED_DAEMON_NOTICE)
+          ? STOP_THE_DAEMON
+          : byHarness;
     // The last one is the remedy of the notice. A path ahead of it can hold the same words.
     const at = notice.lastIndexOf(` ${remedy}`);
     const detail = at < 0 ? notice : notice.slice(0, at) + notice.slice(at + 1 + remedy.length);
     const shown = shownPlainText(detail, MAX_SHOWN_START_NOTICE_CHARS);
     // `eidnara doctor` checks no daemon that `host.connection_file` names.
     const leads = !notice.includes("host.connection_file");
+    const message = (lead: string): string =>
+        [leads && lead, unfolded && TYPE_COMPACT, shown].filter(Boolean).join("\n");
+    // The doctor's sentence is two words shorter without its harness, and leads where the one with it finds no room.
+    const isTooLong = remedy === byHarness && wordsIn(message(remedy)) > MAX_NOTICE_WORDS;
     return {
         title: `⚠️ ${networkNoticeTitle(notice) ?? "Eidnara is off"}`,
-        message: [leads && remedy, unfolded && TYPE_COMPACT, shown].filter(Boolean).join("\n"),
+        message: message(isTooLong ? START_NOTICE_REMEDY : remedy),
         variant: "warning",
         duration: LONG_NOTICE_DURATION_MS,
     };
@@ -215,15 +232,18 @@ const server: Plugin = async (ctx) => {
     const atItsTurn: Turn = { isAhead: true, holds: () => true };
     const showLong = (toast: TuiToast): boolean =>
         showTuiToast(toast) && holdScreen(toast.duration);
-    let heldRefusal: { toast: TuiToast; managedStartsOk: number | undefined } | undefined;
     startRefusals.listen((notice, logged, saysNoDaemon) => {
         log.error(`[eidnara] ${logged}`);
         const unfolded = saysNoDaemon && isUnfolded(loadedPluginConfig.config);
         const toast = startRefusalToast(notice, unfolded);
         // A start that tells of the network settings is a successful one, so its notice does not go stale by it.
-        const refusedAt = networkNoticeTitle(notice) === undefined ? managedStartsOk : undefined;
+        const isOfGoodStart = networkNoticeTitle(notice) !== undefined;
         // It does not wait: a later one says more, and nothing works meanwhile.
-        heldRefusal = showLong(toast) ? undefined : { toast, managedStartsOk: refusedAt };
+        const isShown = showLong(toast);
+        if (saysNoDaemon) isRefusalShown = isShown;
+        // A start that only ran out of its time says less than the refusal that waits.
+        else if (!isShown && !isOfGoodStart && heldRefusal?.saysNoDaemon) return;
+        heldRefusal = isShown ? undefined : { toast, saysNoDaemon, isOfGoodStart };
     });
     const pluginConfig = loadedPluginConfig.config;
     // A user file that cannot be read or parsed says nothing of the name, which instances that run may have read.
@@ -306,6 +326,8 @@ const server: Plugin = async (ctx) => {
         });
     };
     let isUnfoldedByRoute = false;
+    // Where the last terminal has gone it took the notice along, so the next word is the toast's.
+    liveSessionState.isRefusalShown = () => (isRefusalShown &&= isTuiConnected());
     liveSessionState.foldsNothing = () =>
         isWithoutDaemon ? isUnfolded(pluginConfig) : isUnfoldedByRoute;
     const named = namedForDaemon(pluginConfig, userFile);
@@ -331,6 +353,7 @@ const server: Plugin = async (ctx) => {
                 named,
             );
             isWithoutDaemon = false;
+            endRefusal();
             // Without the addresses the route claims no credential that the daemon has.
             isUnfoldedByRoute = moved === undefined || foldsNothing(pluginConfig, answer);
             // The hook is made with this client, whose first answer cannot come ahead of it.
@@ -389,14 +412,16 @@ const server: Plugin = async (ctx) => {
         rpcServer.start().catch((err) => {
             log(`[eidnara] RPC server failed to start: ${err}`);
         });
-        rpcServer.setHelloHandoff((send) => {
+        rpcServer.onSocketClosed = liveSessionState.isRefusalShown;
+        rpcServer.setHelloHandoff((send, sessionId) => {
+            if (sessionId !== undefined) eidnara.drainForOpening(sessionId);
             const show = (toast: TuiToast) =>
                 send(liveNotification("toast", { ...toast })) && holdScreen(toast.duration);
             // It comes at once here too, and what a route was answered with leaves it its time.
-            const held = heldRefusal;
-            const isStale =
-                held?.managedStartsOk !== undefined && held.managedStartsOk !== managedStartsOk;
-            if (held !== undefined && (isStale || show(held.toast))) heldRefusal = undefined;
+            if (heldRefusal !== undefined && show(heldRefusal.toast)) {
+                isRefusalShown ||= heldRefusal.saysNoDaemon;
+                heldRefusal = undefined;
+            }
             tellRoutes(show);
         });
 
@@ -476,7 +501,6 @@ const server: Plugin = async (ctx) => {
     const dispose = (): Promise<void> => {
         disposal ??= (async () => {
             endTurns(ctx.client);
-            heldRefusal = undefined;
             endModelLimits(liveSessionState.modelLimits);
             try {
                 rpcServer?.stop();
@@ -509,6 +533,7 @@ const server: Plugin = async (ctx) => {
             let closed: Promise<unknown> | undefined;
             if (liveInstances === 0) {
                 log("[eidnara] last instance disposed: closing the daemon connections");
+                heldRefusal = undefined;
                 // The memory tools have a transport of their own, which no instance ends. Left open, its socket,
                 // channel poller, route handles, and ring mappings would stay for the process lifetime. A call of
                 // theirs that waits for a start check would dial behind the sweep, so their calls end ahead of it.
