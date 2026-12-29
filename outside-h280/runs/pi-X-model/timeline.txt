@@ -1,0 +1,7 @@
+18:23:57.428 cell pi-X-model up; data root /data/tsw/tmp/h280-d-prhK5P
+18:23:58.100 the extraction's request stands at the supplier
+18:24:03.821 harness pids: 44109 ; sessions: ["01a2c30b-6a56-762a-aefb-dd37901c3d09"]
+18:24:03.822 ACT model
+18:25:21.950 settled, 75 s behind the act
+18:25:52.395 later read; cell ends
+down pi-X-model

@@ -1,0 +1,8 @@
+18:24:06.511 cell opencode-X-close up; data root /data/tsw/tmp/opencode-e2e-my91bt7n4h61/data
+18:24:09.220 the extraction's request stands at the supplier
+18:24:15.965 harness pids: 45143 ; sessions: ["ses_d3cf466e8ffeS459KbRa9HPAtN"]
+18:24:15.966 ACT close
+18:25:34.091 settled, 75 s behind the act
+18:25:34.102 the harness opened again with -c (continue the last session)
+18:26:19.555 later read; cell ends
+down opencode-X-close

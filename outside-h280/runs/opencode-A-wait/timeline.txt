@@ -1,0 +1,7 @@
+18:21:41.528 cell opencode-A-wait up; data root /data/tsw/tmp/opencode-e2e-my918q49e8kd/data
+18:21:45.658 the researcher's request stands at the supplier
+18:21:50.708 harness pids: 38227 ; sessions: ["ses_d3cf68f4cffdpJ24rjfZx6rSIz","ses_d3cf69d47ffeSBhHknUmDz1yXY"]
+18:21:50.709 ACT wait
+18:24:08.830 settled, 135 s behind the act
+18:24:39.284 later read; cell ends
+down opencode-A-wait

@@ -1,0 +1,7 @@
+18:21:32.945 cell pi-X-wait up; data root /data/tsw/tmp/h280-d-FqsLDB
+18:21:33.618 the extraction's request stands at the supplier
+18:21:39.332 harness pids: 37441 ; sessions: ["01a2c309-35f3-72bb-bf34-574a175f0c34"]
+18:21:39.333 ACT wait
+18:22:57.441 settled, 75 s behind the act
+18:23:27.890 later read; cell ends
+down pi-X-wait

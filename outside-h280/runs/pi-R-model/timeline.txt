@@ -1,0 +1,7 @@
+18:28:37.723 cell pi-R-model up; data root /data/tsw/tmp/h280-d-Wl9R2m
+18:28:46.914 the review's request stands at the supplier
+18:28:52.630 harness pids: 75059 ; sessions: ["01a2c30f-b147-76e7-a319-b41681d750ad","01a2c30f-c985-76e7-a319-b418afe085fb"]
+18:28:52.632 ACT model
+18:30:20.775 settled, 75 s behind the act
+18:30:51.232 later read; cell ends
+down pi-R-model

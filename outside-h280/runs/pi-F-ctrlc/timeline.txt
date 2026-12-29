@@ -1,0 +1,7 @@
+18:26:44.138 cell pi-F-ctrlc up; data root /data/tsw/tmp/h280-d-24Ig4j
+18:26:58.689 the fold's request stands at the supplier
+18:27:03.734 harness pids: 68569 ; sessions: ["01a2c30d-f592-7319-8c46-582369598992"]
+18:27:03.735 ACT ctrlc
+18:28:22.865 settled, 75 s behind the act
+18:29:38.340 later read; cell ends
+down pi-F-ctrlc

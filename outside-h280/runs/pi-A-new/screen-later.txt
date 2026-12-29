@@ -1,0 +1,11 @@
+ ✓ New session started
+ Extension "command:eidnara-aug" error: This extension ctx is stale after session replacement or reload. Do not use a captured pi or command ctx
+ after ctx.newSession(), ctx.fork(), ctx.switchSession(), or ctx.reload(). For newSession, fork, and switchSession, move post-replacement work into
+ withSession and use the ctx passed to withSession. For reload, do not use the old ctx after await ctx.reload().
+ after that: go on.
+ Scripted answer 4: noted.
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work
+↑500 ↓7 $0.001 1.7%/30k                                                                                    us.anthropic.claude-haiku-4-5-20251001-v1:0
+eidnara: 507 (2%) · on

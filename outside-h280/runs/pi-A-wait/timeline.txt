@@ -1,0 +1,7 @@
+18:21:33.949 cell pi-A-wait up; data root /data/tsw/tmp/h280-d-hZHlc0
+18:21:37.059 the researcher's request stands at the supplier
+18:21:42.106 harness pids: 37769 ; sessions: ["01a2c309-39e2-7195-a40f-a24b134cea16"]
+18:21:42.107 ACT wait
+18:24:00.224 settled, 135 s behind the act
+18:24:30.675 later read; cell ends
+down pi-A-wait

@@ -1,0 +1,8 @@
+18:25:30.460 cell opencode-R-esc up; data root /data/tsw/tmp/opencode-e2e-my91dmr4zj68/data
+18:25:43.228 the review's request stands at the supplier
+18:25:48.956 harness pids: 58795 ; sessions: ["ses_d3cf2fcacffeHJS43j57SuMHkk","ses_d3cf31f03ffenmoStZc32z1SC4"]
+18:25:48.958 ACT esc
+18:25:49.974 Escape pressed a second time, as the screen asked
+18:27:18.114 settled, 75 s behind the act
+18:27:48.571 later read; cell ends
+down opencode-R-esc

@@ -1,0 +1,8 @@
+18:25:19.452 cell opencode-A-late-esc up; data root /data/tsw/tmp/opencode-e2e-my91de9ocg4c/data
+18:25:23.586 the researcher's request stands at the supplier
+18:25:34.055 harness pids: 55267 ; sessions: ["ses_d3cf34a03ffenDT16XvAZt6vJd"]
+18:25:34.056 ACT esc
+18:25:35.073 Escape pressed a second time, as the screen asked
+18:26:08.204 settled, 30 s behind the act
+18:26:38.656 later read; cell ends
+down opencode-A-late-esc

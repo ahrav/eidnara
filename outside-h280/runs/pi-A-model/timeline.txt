@@ -1,0 +1,7 @@
+18:23:59.439 cell pi-A-model up; data root /data/tsw/tmp/h280-d-1zbTxp
+18:24:02.547 the researcher's request stands at the supplier
+18:24:07.603 harness pids: 44914 ; sessions: ["01a2c30b-722e-766a-a7ae-a3f43265acb2"]
+18:24:07.604 ACT model
+18:26:25.730 settled, 135 s behind the act
+18:26:56.175 later read; cell ends
+down pi-A-model

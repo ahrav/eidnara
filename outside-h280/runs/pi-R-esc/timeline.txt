@@ -1,0 +1,7 @@
+18:25:24.893 cell pi-R-esc up; data root /data/tsw/tmp/h280-d-EFMuSk
+18:25:34.085 the review's request stands at the supplier
+18:25:39.803 harness pids: 58791 ; sessions: ["01a2c30c-c009-7639-a449-69427c0d45ac","01a2c30c-d848-7639-a449-694593bb5fda"]
+18:25:39.805 ACT esc
+18:27:08.963 settled, 75 s behind the act
+18:27:39.417 later read; cell ends
+down pi-R-esc

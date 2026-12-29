@@ -1,0 +1,7 @@
+18:17:29.090 cell pi-F-model up; data root /data/tsw/tmp/h280-d-7x2x3T
+18:17:43.637 the fold's request stands at the supplier
+18:17:48.666 harness pids: ; sessions: ["01a2c305-7d6d-75ac-b157-5473076f2722"]
+18:17:48.667 ACT model
+18:19:06.748 settled, 75 s behind the act
+18:20:22.217 later read; cell ends
+down pi-F-model

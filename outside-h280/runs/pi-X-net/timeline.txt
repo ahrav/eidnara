@@ -1,0 +1,8 @@
+18:23:57.935 cell pi-X-net up; data root /data/tsw/tmp/h280-d-W3ptqq
+18:23:58.607 the extraction's request stands at the supplier
+18:24:04.324 harness pids: 44297 ; sessions: ["01a2c30b-6c4e-73cf-a8d5-2e1bdec962b6"]
+18:24:04.326 ACT net
+18:26:04.343 the supplier is reachable again after 120 s
+18:27:22.456 settled, 75 s behind the act
+18:27:52.906 later read; cell ends
+down pi-X-net

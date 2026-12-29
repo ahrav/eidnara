@@ -1,0 +1,8 @@
+18:25:17.939 cell opencode-F-late-kill up; data root /data/tsw/tmp/opencode-e2e-my91dd4200i1/data
+18:25:32.286 the fold's request stands at the supplier
+18:25:52.453 harness pids: 54745 ; sessions: ["ses_d3cf34fecffevZYqxzuifREkYp"]
+18:25:52.454 ACT kill
+18:26:25.588 settled, 30 s behind the act
+18:26:25.599 the harness opened again with -c (continue the last session)
+18:27:56.076 later read; cell ends
+down opencode-F-late-kill

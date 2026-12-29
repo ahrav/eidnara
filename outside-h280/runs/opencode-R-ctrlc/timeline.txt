@@ -1,0 +1,8 @@
+18:28:47.310 cell opencode-R-ctrlc up; data root /data/tsw/tmp/opencode-e2e-my91hundv99i/data
+18:29:00.072 the review's request stands at the supplier
+18:29:05.798 harness pids: 76775 ; sessions: ["ses_d3ceffbbbffeEVQf4RnCCBiClJ","ses_d3cf01e11ffeAH0ER4O4jVEDAC"]
+18:29:05.799 ACT ctrlc
+18:30:34.951 settled, 75 s behind the act
+18:30:34.965 the harness opened again with -c (continue the last session)
+18:31:20.424 later read; cell ends
+down opencode-R-ctrlc

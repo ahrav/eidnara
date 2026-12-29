@@ -1,0 +1,8 @@
+18:26:51.715 cell opencode-X-ctrlc up; data root /data/tsw/tmp/opencode-e2e-my91fdgea3xl/data
+18:26:54.428 the extraction's request stands at the supplier
+18:27:01.171 harness pids: 69033 ; sessions: ["ses_d3cf1e197ffeEGYvYQzl6L2NC1"]
+18:27:01.173 ACT ctrlc
+18:28:20.286 settled, 75 s behind the act
+18:28:20.301 the harness opened again with -c (continue the last session)
+18:29:05.754 later read; cell ends
+down opencode-X-ctrlc

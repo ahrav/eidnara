@@ -1,0 +1,7 @@
+18:26:45.144 cell pi-A-ctrlc up; data root /data/tsw/tmp/h280-d-bUYFRY
+18:26:48.254 the researcher's request stands at the supplier
+18:26:53.306 harness pids: 68814 ; sessions: ["01a2c30d-f980-74c3-9a65-62b4b33618a9"]
+18:26:53.308 ACT ctrlc
+18:29:12.439 settled, 135 s behind the act
+18:29:42.891 later read; cell ends
+down pi-A-ctrlc

@@ -1,0 +1,8 @@
+18:28:44.795 cell opencode-R-close up; data root /data/tsw/tmp/opencode-e2e-my91hspt6p2d/data
+18:28:57.554 the review's request stands at the supplier
+18:29:03.280 harness pids: 75600 ; sessions: ["ses_d3cf00590ffe1DGFjDGCab6AJf","ses_d3cf027e4ffekqZfwsltLDg0ou"]
+18:29:03.281 ACT close
+18:30:31.434 settled, 75 s behind the act
+18:30:31.450 the harness opened again with -c (continue the last session)
+18:31:16.907 later read; cell ends
+down opencode-R-close

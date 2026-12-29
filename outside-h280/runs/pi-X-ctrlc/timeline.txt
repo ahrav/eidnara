@@ -1,0 +1,7 @@
+18:26:44.643 cell pi-X-ctrlc up; data root /data/tsw/tmp/h280-d-2rDZu1
+18:26:45.315 the extraction's request stands at the supplier
+18:26:51.032 harness pids: 68705 ; sessions: ["01a2c30d-f78a-7285-a541-d5202db66d57"]
+18:26:51.034 ACT ctrlc
+18:28:10.150 settled, 75 s behind the act
+18:28:40.601 later read; cell ends
+down pi-X-ctrlc

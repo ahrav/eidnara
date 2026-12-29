@@ -1,0 +1,7 @@
+18:17:28.091 cell pi-F-new up; data root /data/tsw/tmp/h280-d-8Lds5p
+18:17:42.637 the fold's request stands at the supplier
+18:17:47.666 harness pids: ; sessions: ["01a2c305-7985-7566-b789-258fe1029b21"]
+18:17:47.667 ACT new
+18:19:06.154 settled, 75 s behind the act
+18:20:21.636 later read; cell ends
+down pi-F-new

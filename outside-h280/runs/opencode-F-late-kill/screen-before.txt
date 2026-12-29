@@ -1,0 +1,39 @@
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast        Seat h244 scripted session
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast        Context
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast        27,007 tokens
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast        90% used
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast        $0.05 spent
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast        LSP
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast        LSPs are disabled
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words
+  ┃
+     Scripted answer 16: noted.
+     ▣  Build · Claude Haiku 4.5 (US) · 46ms
+  ┃
+  ┃  behind the full window: go on.
+  ┃
+     ▣  Build · Claude Haiku 4.5 (US)
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my91dd4200i1/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   ⬝⬝⬝⬝⬝⬝⬝⬝  esc interrupt                                            27.0K (90%) · $0.05  ctrl+p commands    • OpenCode 1.19.6

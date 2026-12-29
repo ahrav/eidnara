@@ -1,0 +1,8 @@
+18:21:11.090 cell pi-F-close-r2 up; data root /data/tsw/tmp/h280-d-01TTa9
+18:21:25.632 the fold's request stands at the supplier
+18:21:30.673 harness pids: 31835 ; sessions: ["01a2c308-e092-76e1-be72-a74535a2f4e2"]
+18:21:30.675 ACT close
+18:22:48.796 settled, 75 s behind the act
+18:22:48.807 the harness opened again with -c (continue the last session)
+18:24:19.282 later read; cell ends
+down pi-F-close-r2

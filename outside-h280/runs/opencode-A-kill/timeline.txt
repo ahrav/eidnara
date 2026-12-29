@@ -1,0 +1,8 @@
+18:24:08.014 cell opencode-A-kill up; data root /data/tsw/tmp/opencode-e2e-my91bv55heji/data
+18:24:12.397 the researcher's request stands at the supplier
+18:24:17.452 harness pids: 46414 ; sessions: ["ses_d3cf45276ffeqOIVG32v2FvTVt","ses_d3cf46111ffeOvvS0bRV5PVpLC"]
+18:24:17.454 ACT kill
+18:26:35.577 settled, 135 s behind the act
+18:26:35.589 the harness opened again with -c (continue the last session)
+18:27:21.046 later read; cell ends
+down opencode-A-kill

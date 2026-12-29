@@ -1,0 +1,8 @@
+18:21:16.650 cell opencode-F-net up; data root /data/tsw/tmp/opencode-e2e-my9186x23dib/data
+18:21:30.829 the fold's request stands at the supplier
+18:21:35.878 harness pids: 31829 ; sessions: ["ses_d3cf6fe76ffeUhOK92ui15mrNZ"]
+18:21:35.880 ACT net
+18:23:35.897 the supplier is reachable again after 120 s
+18:24:54.010 settled, 75 s behind the act
+18:26:09.486 later read; cell ends
+down opencode-F-net

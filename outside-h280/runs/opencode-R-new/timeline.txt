@@ -1,0 +1,7 @@
+18:28:45.796 cell opencode-R-new up; data root /data/tsw/tmp/opencode-e2e-my91hthkbi12/data
+18:28:58.557 the review's request stands at the supplier
+18:29:04.283 harness pids: 76108 ; sessions: ["ses_d3cf001a6ffeJz95N0kCTMjZ1v","ses_d3cf023fbffeNhjSLLJCRWe2M2"]
+18:29:04.284 ACT new
+18:30:32.832 settled, 75 s behind the act
+18:31:03.294 later read; cell ends
+down opencode-R-new

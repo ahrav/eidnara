@@ -1,0 +1,8 @@
+18:28:36.719 cell pi-R-kill up; data root /data/tsw/tmp/h280-d-mvuFRh
+18:28:45.912 the review's request stands at the supplier
+18:28:51.628 harness pids: 74768 ; sessions: ["01a2c30f-ad4f-75f9-9601-14a3fd2eb074","01a2c30f-c59a-75f9-9601-14a581cc27ed"]
+18:28:51.630 ACT kill
+18:30:19.771 settled, 75 s behind the act
+18:30:19.786 the harness opened again with -c (continue the last session)
+18:31:05.242 later read; cell ends
+down pi-R-kill

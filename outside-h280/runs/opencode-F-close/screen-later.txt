@@ -1,0 +1,36 @@
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast        Seat h244 scripted session
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast        Context
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast        507 tokens
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast        2% used
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast        $0.05 spent
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast        LSP
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast        LSPs are disabled
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words ballast words ballast words ballast words ballast
+  ┃  words ballast words ballast words ballast words
+  ┃
+     Scripted answer 17: noted.
+     ▣  Build · Claude Haiku 4.5 (US) · 44ms
+  ┃
+  ┃  behind the full window: go on.
+  ┃
+     ▣  Build · Claude Haiku 4.5 (US) · interrupted
+  ┃
+  ┃  after that: go on.
+  ┃
+     Scripted answer 22: noted.
+     ▣  Build · Claude Haiku 4.5 (US) · 3.3s
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my918322pru7/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/opencode-e2e-my918322pru7/work                          507 (2%) · $0.05  ctrl+p commands    • OpenCode 1.19.6

@@ -1,0 +1,8 @@
+18:23:55.922 cell pi-X-close up; data root /data/tsw/tmp/h280-d-oBQwq7
+18:23:56.595 the extraction's request stands at the supplier
+18:24:02.311 harness pids: 43627 ; sessions: ["01a2c30b-647b-7694-bb51-b90ec3e7ea7f"]
+18:24:02.313 ACT close
+18:25:20.444 settled, 75 s behind the act
+18:25:20.456 the harness opened again with -c (continue the last session)
+18:26:05.903 later read; cell ends
+down pi-X-close

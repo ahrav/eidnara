@@ -1,0 +1,38 @@
+{
+  "label": "settled",
+  "at": "2026-12-29T18:22:48.754Z",
+  "harness": "pi",
+  "summarizerLive": false,
+  "sessions": {
+    "01a2c308-e092-76e1-be72-a74535a2f4e2": {
+      "history_segment_count": 2,
+      "model_usage": {
+        "session": [
+          {
+            "cache_read": 0,
+            "cache_write": 0,
+            "calls": 1,
+            "input": 27093,
+            "kind": "summary",
+            "output": 669,
+            "refused": 0,
+            "unreported": 0
+          }
+        ],
+        "since_ms": 1798568467656
+      },
+      "statusLines": [
+        "### Model calls of Eidnara's daemon since it started, Dec 29, 2026, 6:21 PM",
+        "- Summaries of this session: 1 call, 27,093 tokens read, 669 output tokens, with the model's reasoning.",
+        "- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill."
+      ],
+      "captureStatus": {
+        "completed": 16,
+        "failed": 1,
+        "pending": 1,
+        "prepared": 0,
+        "state": "available"
+      }
+    }
+  }
+}
