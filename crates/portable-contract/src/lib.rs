@@ -2,9 +2,9 @@
 //! `end`, `write` and `capture`, and in the answers of Find and Read who wrote a record, who reads it and whom it applies
 //! to.
 //!
-//! `docs/portable-contract.md` is the normative text; this crate holds the same messages as types, but for the forms
-//! `work` and `result` of a `capture` and the outcomes that only those forms can answer, and they change only together with
-//! it. Requests are closed: [`decode_request`], whose check of a line's shape and ranges every
+//! `docs/portable-contract.md` is the normative text; this crate holds the same messages as types, and they change only
+//! together with it. Of a `capture` it does not hold yet the forms `work` and `result`, nor the outcomes that only those
+//! forms can answer. Requests are closed: [`decode_request`], whose check of a line's shape and ranges every
 //! entry point shares, refuses every line the contract does not define, and nothing is clamped; its documentation
 //! names the checks that it leaves to a provider. Answers are open:
 //! [`decode_answer`], the one entry point for an answer line's own bytes, ignores unknown fields and capabilities

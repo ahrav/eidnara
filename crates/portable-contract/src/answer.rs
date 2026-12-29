@@ -1229,7 +1229,8 @@ pub enum CaptureOutcome {
     /// The binding does not allow the `capture`, or capture is turned off. This one takes no effect.
     Denied,
     /// An `offer` may have handed in all of its parts, some or none. The host sends the same one again under a new request
-    /// id, and no part takes effect twice. Decoded also from an outcome word this crate does not know.
+    /// id, on a binding of the same store, workspace, principal and host session, where no part takes effect twice for as
+    /// long as the provider knows it again. Decoded also from an outcome word this crate does not know.
     #[serde(other)]
     Unavailable,
 }
