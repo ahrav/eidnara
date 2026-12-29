@@ -5,17 +5,17 @@ import { MOCK_MODEL_ID } from "../src/opencode-runner/spawn";
 import { RustTestHarness } from "../src/rust-harness";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
-import { captureConfig, itTellsWhoSaidIt, type Told, takeRoads } from "../src/statement-roads";
+import { captureConfig, itTellsWhoSaidIt, type RoadsRun, takeRoads } from "../src/statement-roads";
 
 const CONFIG = captureConfig(`mock-anthropic/${MOCK_MODEL_ID}`);
 
 describe.skipIf(!rustPrereqs.ok)("a later OpenCode session", () => {
     let h: RustTestHarness | undefined;
-    let told: Told;
+    let run: RoadsRun;
 
     // What fails here was not read, and says nothing of who said what.
     beforeAll(async () => {
-        const { host, mock, env } = (h = await RustTestHarness.createWithHost(
+        const server = await RustTestHarness.createWithHost(
             { eidnaraConfig: CONFIG.plugin },
             async ({ dataDir }) =>
                 HermeticHostStack.start({
@@ -24,20 +24,21 @@ describe.skipIf(!rustPrereqs.ok)("a later OpenCode session", () => {
                     startTimeoutMs: 120_000,
                     daemonConfig: CONFIG.daemon,
                 }),
-        ));
-        const server = h;
+        );
+        h = server;
+        const { host, mock, env } = server;
         const open = async () => {
             const id = await server.createSession();
             return { id, mock, prompt: (text: string) => server.sendPrompt(id, text) };
         };
-        told = await takeRoads({ name: "opencode", host, workdir: env.workdir, open });
+        run = await takeRoads({ name: "opencode", host, workdir: env.workdir, open });
     }, 1_500_000);
 
     afterAll(async () => {
         await h?.dispose();
     });
 
-    itTellsWhoSaidIt(() => told);
+    itTellsWhoSaidIt(() => run);
 });
 
 describe.skipIf(rustPrereqs.ok || process.env.EIDNARA_E2E_REQUIRE_PI !== "1")(

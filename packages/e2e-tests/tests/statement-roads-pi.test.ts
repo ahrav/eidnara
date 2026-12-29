@@ -8,7 +8,7 @@ import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs, type PiIsolatedEnv } from "../src/pi-runner/spawn";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
-import { captureConfig, itTellsWhoSaidIt, type Told, takeRoads } from "../src/statement-roads";
+import { captureConfig, itTellsWhoSaidIt, type RoadsRun, takeRoads } from "../src/statement-roads";
 
 const piPrereqs = detectPiPrereqs();
 const prereqs = piPrereqs.ok ? rustPrereqs : piPrereqs;
@@ -18,30 +18,32 @@ describe.skipIf(!prereqs.ok)("a later Pi session", () => {
     let env: PiIsolatedEnv | undefined;
     let host: HermeticHostStack | undefined;
     let pi: PiTestHarness | undefined;
-    let told: Told;
+    let run: RoadsRun;
 
     // What fails here was not read, and says nothing of who said what.
     beforeAll(async () => {
-        const own = (env = createPiIsolatedEnv());
+        const own = createPiIsolatedEnv();
+        env = own;
         const dataDir = join(own.baseDir, "host");
         mkdirSync(dataDir);
-        const stack = (host = await HermeticHostStack.start({
+        host = await HermeticHostStack.start({
             dataDir,
             fixtureBin: await buildDirectHostFixture(),
             startTimeoutMs: 120_000,
             daemonConfig: CONFIG.daemon,
-        }));
-        await awaitStore(stack, own.workdir);
-        const eidnaraConfig = { ...CONFIG.plugin, host: { connection_file: stack.connectionFile } };
+        });
+        await awaitStore(host, own.workdir);
+        const eidnaraConfig = { ...CONFIG.plugin, host: { connection_file: host.connectionFile } };
         const open = async () => {
             await pi?.dispose();
-            const next = (pi = await PiTestHarness.create({ env: own, eidnaraConfig }));
+            const next = await PiTestHarness.create({ env: own, eidnaraConfig });
+            pi = next;
             const { sessionId } = await next.getState();
             if (typeof sessionId !== "string") throw new Error("Pi began no session");
             const prompt = (text: string) => next.sendPrompt(text);
             return { id: sessionId, mock: next.mock, prompt };
         };
-        told = await takeRoads({ name: "pi", host: stack, workdir: own.workdir, open });
+        run = await takeRoads({ name: "pi", host, workdir: own.workdir, open });
     }, 1_500_000);
 
     afterAll(async () => {
@@ -50,7 +52,7 @@ describe.skipIf(!prereqs.ok)("a later Pi session", () => {
         if (env) rmSync(env.baseDir, { recursive: true, force: true });
     });
 
-    itTellsWhoSaidIt(() => told);
+    itTellsWhoSaidIt(() => run);
 });
 
 describe.skipIf(prereqs.ok || process.env.EIDNARA_E2E_REQUIRE_PI !== "1")(

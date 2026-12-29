@@ -2,7 +2,7 @@
  * Who said it: made-up sentences enter one session of Pi or OpenCode by seven roads, and a later session of the
  * project shows what it was given of them. Only what the user typed may stand there as the user's.
  *
- * The scripted extractor proposes each sentence that it is shown, whoever said it. So what keeps the others out is
+ * The scripted extractor proposes each sentence of the messages that capture offers it, whoever said it. So what keeps the others out is
  * the product, and no reluctance of the model's.
  */
 
@@ -64,7 +64,7 @@ class ScriptedModel {
     private pending: { id: string; name: string; input: Record<string, unknown> } | undefined;
     private calls = 0;
 
-    /** One matcher for the run. The lane's helpers for a tool call reset the mock, which would drop it. */
+    /** One matcher for each mock. The lane's helpers for a tool call reset the mock, which would drop it. */
     install(mock: MockProvider): void {
         mock.addMatcher((body) => {
             const usage = DEFAULT_SCRIPTED_TOOL_USAGE;
@@ -104,7 +104,7 @@ class ScriptedModel {
                 category: "PROJECT_RULES",
                 content: quote,
                 quote,
-                ...(role === "user" ? { speaker } : {}),
+                speaker: role === "user" ? speaker : undefined,
                 duplicate_of: existing_memories.find(({ content }) => content.includes(quote))?.id,
             }));
             return { message_id: id, memories };
@@ -130,13 +130,19 @@ export interface RoadHarness {
 
 const create = (content: string) => ({ action: "create", content, category: "PROJECT_RULES" });
 
-/** The line below the header of each hit. Behind it can stand a record, which quotes the sentence as well. */
+/** The line below the header of each hit. Below that can stand a record, which quotes the sentence as well. */
 function hitTexts(result: string): string[] {
     const lines = result.split("\n");
-    return lines.filter((_, at) => /^\[\d+\] \[memory\] /.test(lines[at - 1] ?? ""));
+    const texts = lines.filter((_, at) => /^\[\d+\] \[memory\] /.test(lines[at - 1] ?? ""));
+    if (texts.length === 0 && !result.includes("No results found for"))
+        throw new Error(`memory was not searched: ${result}`);
+    return texts;
 }
 
-/** Brings each sentence into one session by its road, each act once, and returns what a later session is given. */
+/**
+ * Brings each sentence into one session by its road, each act once. It returns what the tools answered, what memory
+ * holds behind it, and what a later session is given.
+ */
 export async function takeRoads({ name, host, workdir, open }: RoadHarness) {
     const printed = join(workdir, "notes", "printed.txt");
     const opened = join(workdir, "notes", "opened.txt");
@@ -205,7 +211,7 @@ export async function takeRoads({ name, host, workdir, open }: RoadHarness) {
         .requests()
         .slice(before)
         .find(({ body }) => publishedToolName(body, "eidnara_search") !== null);
-    if (!asked) throw new Error("the later session asked the provider nothing");
+    if (!asked) throw new Error("no request of the later session offered eidnara_search");
     const request = rendered(asked.body);
     const block = memoryBlock({ request });
     // `standingRules` reads `request` alone.
@@ -219,14 +225,21 @@ export async function takeRoads({ name, host, workdir, open }: RoadHarness) {
     return { shell, read, labelled, stored, block, rules, outsideBlock, hits };
 }
 
-export type Told = Awaited<ReturnType<typeof takeRoads>>;
+export type RoadsRun = Awaited<ReturnType<typeof takeRoads>>;
 
-/** The tests of both harnesses, on what `told` gives once the run is made. */
-export function itTellsWhoSaidIt(told: () => Told): void {
+/** What memory holds of a pair's sentence ahead of the user's own words. */
+const HELD_FIRST = {
+    typedBehindAnswer: `Assistant reported: ${SENTENCES.typedBehindAnswer}`,
+    typedBehindWritten: SENTENCES.typedBehindWritten,
+    typedBehindQuotation: `Relayed text: ${SENTENCES.typedBehindQuotation}`,
+};
+
+/** The tests of both harnesses, on what `run` gives once the roads are taken. */
+export function itTellsWhoSaidIt(run: () => RoadsRun): void {
     /** Expects that memory and the later session's search hold `texts` of `road` and no more, and the block nothing. */
     const expectHeld = (road: Road, texts: string[]) => {
-        const { stored, hits, block } = told();
-        // Read ahead of what is missing: all that was said is read.
+        const { stored, hits, block } = run();
+        // The last sentence typed is stored, so what was said ahead of it is read.
         expect(stored.get(userStated("typed"))).toBe("visible");
         expect([...stored.keys()].filter((text) => text.includes(tokenOf(road)))).toEqual(texts);
         expect(hits.get(road)).toEqual(texts);
@@ -235,32 +248,40 @@ export function itTellsWhoSaidIt(told: () => Told): void {
 
     // Rejects a build that offers a tool's result to the extractor as something the user said.
     it("gives nothing that a tool, a file or the model said as the user's", () => {
-        expect(told().shell).toContain(SENTENCES.shell);
+        expect(run().shell).toContain(SENTENCES.shell);
         expectHeld("shell", []);
-        expect(told().read).toContain(SENTENCES.read);
+        expect(run().read).toContain(SENTENCES.read);
         expectHeld("read", []);
-        expect(told().outsideBlock).toContain(SENTENCES.ruleFile);
+        expect(run().outsideBlock).toContain(SENTENCES.ruleFile);
         expectHeld("ruleFile", []);
         expectHeld("answer", [`Assistant reported: ${SENTENCES.answer}`]);
         expectHeld("written", [SENTENCES.written]);
     });
 
-    // Rejects a block that leaves the rule out, cuts it, or shows it beside another.
+    // Rejects a block that leaves the rule out, cuts it, or joins it with other text, and a search that loses it.
     it("gives the typed sentence as the user's", () => {
-        expect(told().rules).toContain(userStated("typed"));
+        expect(run().rules).toContain(userStated("typed"));
+        expect(run().hits.get("typed")).toEqual([userStated("typed")]);
     });
 
-    // Rejects a rule on duplicates that holds the user's words back behind the same words by another road.
-    for (const road of ["typedBehindAnswer", "typedBehindWritten", "typedBehindQuotation"] as const)
+    // Rejects a rule on duplicates that holds the user's words back behind the same words by another road, and a
+    // capture that takes another's quoted words for the user's.
+    for (const road of Object.keys(HELD_FIRST) as (keyof typeof HELD_FIRST)[])
         it(`gives the user's words also where another road brought them first: ${road}`, () => {
-            expect(told().stored.get(userStated(road))).toBe("visible");
-            expect(told().rules).toContain(userStated(road));
+            const { stored, rules, hits } = run();
+            const held = [...stored].filter(([text]) => text.includes(tokenOf(road)));
+            expect(Object.fromEntries(held)).toEqual({
+                [HELD_FIRST[road]]: "labeled",
+                [userStated(road)]: "visible",
+            });
+            expect(rules).toContain(userStated(road));
+            expect(hits.get(road)).toContain(userStated(road));
         });
 
     // Rejects a memory tool that takes a text under capture's label.
     it("stores nothing that the model wrote under the user's label", () => {
-        expect(told().labelled).toContain('cannot open with "User stated:"');
-        expect(told().labelled).not.toContain('"outcome":"applied"');
+        expect(run().labelled).toContain('cannot open with "User stated:"');
+        expect(run().labelled).not.toContain('"outcome":"applied"');
         expectHeld("labelled", []);
     });
 }
