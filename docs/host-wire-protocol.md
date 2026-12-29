@@ -1311,7 +1311,7 @@ a saved memory. Exact replay is idempotent, also for a source that a build of sc
 `queue_full`, `project_mismatch`, and `store_failed` include `accepted`, the
 identities queued before refusal; on `store_failed` an empty `accepted` does not
 prove that nothing was queued. A conversation previously captured under a
-different project, or under another principal or none, cannot be captured here while any of its capture
+different project, where its session has transform lineage on that project or on no project, or captured under another principal or none, cannot be captured here while any of its capture
 identities is retained: pending sources until they finish or expire, completed ones for at least 30 days after their
 first enqueue, abandoned ones for at least 30 days after their abandonment, by the host's clock and until a prune deletes them (below) or their session is deleted. Unacknowledged input
 must remain available for retry, but for a command's line that the OpenCode plugin offers under an id of its own making (above). A Pi fork whose parent's session file cannot be read as the fork starts is another exception: a message that the user typed in the fork before that start, and that is not acknowledged, is not offered again until a start at which the file can be read, while its entry, or another entry of before that start that stands behind it on the current branch, bears no later time than the fork's own header; a time that is no date, of an entry or of the header, counts as not later. Limits are 1,024 pending sources per project, counted apart for each principal and for the routes that name none,
