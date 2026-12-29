@@ -3748,6 +3748,9 @@ impl KernelStore {
             let mut tests = CommitTests {
                 test: &mut *keeps,
                 by_row: tx.prepare_cached(PAYLOAD_SQL).map_err(map_sqlite)?,
+                hidden: tx.prepare_cached(SURELY_HIDDEN_SQL).map_err(map_sqlite)?,
+                may_hide: tx.prepare_cached(MAY_BE_HIDDEN_SQL).map_err(map_sqlite)?,
+                requested,
                 largest_payload: bounds.largest_payload,
                 budget,
                 judged: HashMap::new(),
@@ -3900,10 +3903,35 @@ struct ListedDecision {
     kept: bool,
 }
 
+/// Whether the decision of `:rowid` is one that no surface serves at `:requested`, judged by its newest own admission
+/// row alone: the row the served fold takes as the latest, where its stored visibility is neither `automatic` nor
+/// `explicit_labeled` or its class is `secret`. The fold only restricts what that row allows, so a `1` is certain:
+/// such a decision is rejected, contradicted or quarantined, or secret. A `0` says nothing, and the read by id decides.
+const SURELY_HIDDEN_SQL: &str = "SELECT COALESCE((
+        SELECT a.visibility NOT IN ('automatic','explicit_labeled') OR a.sensitivity_class='secret'
+        FROM admission_decisions a
+        WHERE a.subject_object_id=o.object_id AND a.source_kind=o.source_kind
+          AND a.source_id=o.source_id AND a.source_revision=o.source_revision
+          AND a.commit_seq>=o.created_commit_seq AND a.commit_seq<=:requested
+        ORDER BY a.commit_seq DESC, a.admission_decision_id DESC LIMIT 1),0)
+     FROM decisions dec LEFT JOIN object_registry o ON o.object_id=dec.object_id
+     WHERE dec.rowid=:rowid";
+
+/// Whether any admission row of the object `:object_id` at or before `:requested` could hide it as
+/// [`SURELY_HIDDEN_SQL`] judges: where none does, that statement answers `0`, and the walk spares it.
+const MAY_BE_HIDDEN_SQL: &str = "SELECT EXISTS(SELECT 1 FROM admission_decisions a
+        WHERE a.subject_object_id=:object_id AND a.commit_seq<=:requested
+          AND (a.visibility NOT IN ('automatic','explicit_labeled') OR a.sensitivity_class='secret'))";
+
 /// The test of a matching walk's decisions, with the statement that reads a payload by its row.
 struct CommitTests<'a, 't> {
     test: &'a mut dyn FnMut(&str, &[u8]) -> bool,
     by_row: rusqlite::CachedStatement<'t>,
+    /// The statement of [`SURELY_HIDDEN_SQL`], and the snapshot it judges at.
+    hidden: rusqlite::CachedStatement<'t>,
+    /// The statement of [`MAY_BE_HIDDEN_SQL`].
+    may_hide: rusqlite::CachedStatement<'t>,
+    requested: i64,
     largest_payload: u64,
     budget: &'a crate::applicability::EvalBudget,
     /// What a walk of one scope's rows that gave way found of the decisions it tested, by row, so that the walk
@@ -3928,6 +3956,29 @@ impl CommitTests<'_, '_> {
         }
         self.tested += 1;
         self.tested_bytes += row.payload_bytes;
+        // A decision that no surface serves is no candidate whatever its text holds, and its text is not tested, so the
+        // time of a walk does not tell whether a hidden decision holds a term. It still counts toward the walk's bounds.
+        let may_hide = self
+            .may_hide
+            .query_row(
+                rusqlite::named_params! {":object_id": row.object_id, ":requested": self.requested},
+                |judged| judged.get::<_, bool>(0),
+            )
+            .map_err(map_sqlite)?;
+        let hidden = if may_hide {
+            self.hidden
+                .query_row(
+                    rusqlite::named_params! {":rowid": row.rowid, ":requested": self.requested},
+                    |judged| judged.get::<_, bool>(0),
+                )
+                .optional()
+                .map_err(map_sqlite)?
+        } else {
+            None
+        };
+        if hidden == Some(true) {
+            return Ok(false);
+        }
         if row.payload_bytes > self.largest_payload {
             return Ok(true);
         }
