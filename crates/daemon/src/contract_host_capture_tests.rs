@@ -175,7 +175,7 @@ fn reads_statements() -> StatementReadingConfig {
     }
 }
 
-/// Answers the work of `host` until its queue gives none. The first message states a rule and the second takes it back.
+/// Answers the work of `host` until its queue gives none, which is three requests at the most. The first message states a rule and the second takes it back.
 /// Returns what each work asked with the model that it named, and the answer behind the last one.
 async fn drain(host: &Host<'_>) -> (Vec<(&'static str, Option<String>)>, Value) {
     let mut asked = Vec::new();
@@ -184,6 +184,7 @@ async fn drain(host: &Host<'_>) -> (Vec<(&'static str, Option<String>)>, Value) 
         if work["state"] != "work" {
             return (asked, work);
         }
+        assert!(asked.len() < 3, "asked again: {asked:?}, {work}");
         let (kind, output) = match work["system"].as_str().unwrap() {
             STATEMENT_READING_SYSTEM_PROMPT => {
                 let quote = "squash before merging";
@@ -404,7 +405,8 @@ async fn a_hosts_extraction_carries_no_reading_that_the_user_turned_off() {
 }
 
 /// Alone here: a user's own file with `history_summarizer.disable` leaves a host no extraction, be the key there at the
-/// claim or come while the work is made ready. The checkpoint is taken and its text waits, with no attempt counted. A file
+/// claim or come while the work is made ready. The checkpoint is taken and its text waits, with no attempt counted, and a key
+/// that is there at the claim has it write nothing. A file
 /// that names no chain and has no such key gives the same host the work.
 #[tokio::test]
 async fn a_summarizer_that_the_user_turned_off_leaves_a_host_no_extraction() {
@@ -450,7 +452,14 @@ async fn a_summarizer_that_the_user_turned_off_leaves_a_host_no_extraction() {
             &no_chain
         };
         *files.lock().unwrap() = [first.clone(), off.clone()].into();
+        if is_there_at_the_claim {
+            sql(
+                &store,
+                "CREATE TRIGGER no_dispatch BEFORE UPDATE ON memory_capture_jobs BEGIN SELECT RAISE(ABORT,'written'); END",
+            );
+        }
         let withheld = host.next().await;
+        sql(&store, "DROP TRIGGER IF EXISTS no_dispatch");
         assert_eq!(withheld["state"], "pending", "{withheld}");
         assert_eq!(withheld.get("lease"), None, "{withheld}");
         let key = capture_key(&project);
@@ -465,7 +474,7 @@ async fn a_summarizer_that_the_user_turned_off_leaves_a_host_no_extraction() {
     }
 }
 
-/// Alone here: a submit that names a model for work that named none, be it a string or not, is refused, and the lease
+/// Alone here: a submit of an output that names a model for work that named none, be it a string or not, is refused, and the lease
 /// stands for the submit without one. With source capture on and no principal named, the
 /// memory says that its message has no descriptor, since a host has none to cite.
 #[tokio::test]
@@ -551,6 +560,38 @@ async fn a_sessions_work_is_made_from_its_own_sources_alone() {
     assert_eq!(texts(&first.work().await), [of_first]);
 }
 
+/// Alone here: the window behind one whose sources all go behind the others keeps to the session too. The first session has
+/// 32 of these at its head, which its next claim reads past, and behind them a source of each session waits.
+#[tokio::test]
+async fn a_session_reads_its_own_sources_alone_behind_a_window_that_got_no_answer() {
+    let (handler, store, _dir, project) = handler_on_a_kernel().await;
+    let bind = |route, session| {
+        let binding = binding_of(&project, OBSERVATIONAL_HARNESS, session);
+        Host::bind(&handler, route, binding)
+    };
+    let (first, second) = (bind(7, "first"), bind(8, "second"));
+    for n in 0..32 {
+        let text = format!("Service {n} listens on port 80{n:02}.");
+        first.offer(&format!("m{n}"), "user", &text).await;
+    }
+    sql(
+        &store,
+        "UPDATE memory_capture_jobs SET attempts=9,last_error='provider_unavailable'",
+    );
+    let (of_second, of_first) = ("The second host uses ninja.", "The first host uses make.");
+    second.offer("fresh", "user", of_second).await;
+    first.offer("fresh", "user", of_first).await;
+    for (host, own) in [(&first, of_first), (&second, of_second)] {
+        let work = host.work().await;
+        let prompt = prompt_of(&work);
+        let messages = prompt["messages"].as_array().unwrap().iter();
+        let texts: Vec<_> = messages.map(|message| message["text"].as_str()).collect();
+        assert_eq!(texts, [Some(own)], "{}", host.session);
+        let output = extraction(&work, json!([]));
+        assert_eq!(host.answer(&work, &output).await["state"], "processed");
+    }
+}
+
 /// Alone here: a host's lease that ended. Its answer is stale and stores nothing, and the later lease publishes once,
 /// however often its answer comes.
 #[tokio::test]
@@ -608,7 +649,7 @@ async fn a_message_of_the_assistant_never_becomes_the_users_statement() {
     }
 }
 
-/// Alone here: how a host's calls end a part. The ninth failure of its model gives the part up with its text, and ten
+/// Alone here: how a host's calls end a part. A failure is taken whatever model it names, as a plugin's is. The ninth failure of its model gives the part up with its text, and ten
 /// calls that no model answered leave it for an eleventh. Each wait and each rest that the store holds is ended by the
 /// test's own step.
 #[tokio::test]
@@ -625,7 +666,7 @@ async fn nine_failures_of_a_hosts_model_give_a_part_up_and_ten_silent_calls_do_n
         for call in 1..=calls {
             let work = host.next().await;
             assert_eq!(work["state"], "work", "{error}, call {call}: {work}");
-            let failed = json!({"lease": work["lease"], "error": error});
+            let failed = json!({"lease": work["lease"], "error": error, "model": "hosts/own"});
             let answer = tool_body(host.submit(failed).await);
             assert_eq!(answer["state"], "pending", "{error}, call {call}: {answer}");
             sql(
@@ -639,8 +680,8 @@ async fn nine_failures_of_a_hosts_model_give_a_part_up_and_ten_silent_calls_do_n
     }
 }
 
-/// Alone here: the bound of sixteen leases counts those of hosts. With sixteen out for other projects a part of this one
-/// gets none, and it gets one as soon as one of them is over.
+/// Alone here: the bound of sixteen leases counts those of hosts and of plugins. With sixteen out for other projects, the
+/// first a plugin's, a part of this one gets none, and it gets one as soon as one of them is over.
 #[tokio::test]
 async fn sixteen_leases_of_other_projects_leave_none_for_a_host() {
     let (handler, _store, dir, project) = handler_on_a_kernel().await;
@@ -648,7 +689,8 @@ async fn sixteen_leases_of_other_projects_leave_none_for_a_host() {
     for n in 0..16 {
         let other = dir.path().join(format!("other-{n}"));
         std::fs::create_dir(&other).unwrap();
-        let binding = binding_of(&other, OBSERVATIONAL_HARNESS, &format!("other-{n}"));
+        let harness = if n == 0 { "pi" } else { OBSERVATIONAL_HARNESS };
+        let binding = binding_of(&other, harness, &format!("other-{n}"));
         let host = Host::bind(&handler, 20 + n, binding);
         host.offer("m1", "user", STATED).await;
         let work = host.work().await;
@@ -665,31 +707,6 @@ async fn sixteen_leases_of_other_projects_leave_none_for_a_host() {
     host.work().await;
 }
 
-/// Commits memories that every surface serves: each `(id, principal, text)` in the workspace of `project`, for each
-/// reader of it or for that principal alone.
-fn lay(handler: &Handler, project: &Path, rows: &[(&str, Option<&str>, &str)]) {
-    use kernel_route_fixtures::{
-        MEMORY_DOMAIN, ensure_domain, intent, memory_decision_spec, verify_decision,
-    };
-    let kernel = handler.kernel.kernel_store().unwrap();
-    let laid = kernel.commit(intent(rows[0].0), |envelope| {
-        ensure_domain(envelope, MEMORY_DOMAIN)?;
-        for &(id, principal, text) in rows {
-            let reader = kernel_routes::ProjectBinding::new(project).read_by(principal);
-            let scope = match principal {
-                Some(_) => reader.principal_scope_spec(MEMORY_DOMAIN).unwrap(),
-                None => reader.scope_spec(MEMORY_DOMAIN),
-            };
-            let spec = memory_decision_spec(id, &scope.scope_id, "PROJECT_RULES", text);
-            envelope.insert_scope(scope)?;
-            envelope.insert_decision(spec)?;
-            verify_decision(envelope, id)?;
-        }
-        Ok(String::new())
-    });
-    laid.unwrap();
-}
-
 /// Alone here: a host's work shows the stored memories of its workspace and none that one principal alone reads, on a
 /// route of another principal and on one of none, nor one of another workspace. For a principal's own memories a plugin's route has
 /// `a_drain_on_a_principals_route_lists_the_projects_memories_and_hers`.
@@ -701,12 +718,16 @@ async fn a_hosts_work_shows_no_memory_of_another_principal_or_workspace() {
     let (handler, _store, dir, project) = handler_on_a_kernel().await;
     let other = dir.path().join("other");
     std::fs::create_dir(&other).unwrap();
+    let lay = |project: &Path, rows: &[(&str, Option<&str>, &str)]| {
+        let kernel = handler.kernel.kernel_store().unwrap();
+        let project = kernel_routes::ProjectBinding::new(project);
+        kernel_routes::project::tests::lay(&kernel, &project, rows);
+    };
     lay(
-        &handler,
         &project,
         &[("shared", None, SHARED), ("hers", Some("alice"), HERS)],
     );
-    lay(&handler, &other, &[("elsewhere", None, ELSEWHERE)]);
+    lay(&other, &[("elsewhere", None, ELSEWHERE)]);
     let of_alice = served(&handler, &project, Some("alice"));
     assert!(of_alice.iter().any(|memory| memory.summary == HERS));
     assert_eq!(summaries(&handler, &other), [ELSEWHERE]);
@@ -804,23 +825,32 @@ async fn a_hosts_status_counts_what_waits_for_other_sessions_whenever_it_came() 
     assert_eq!(waiting.get("in_other_sessions"), None, "{waiting}");
 }
 
-/// Alone here: a host's part that waits holds back the judging of a plugin's drain where both routes name nobody, until the
-/// part is answered. Where the host's route names a principal and the plugin's none, the part is of another queue.
+/// Alone here: a host's part that waits holds back the judging of a plugin's drain where both routes name nobody or one
+/// principal, until the part is answered. The host's own drain behind the answer starts no run, over the same memory and
+/// model that the plugin's drain then starts one for. Where the routes name two, or one and nobody, the part is of another
+/// queue.
 #[tokio::test]
 async fn a_hosts_waiting_part_holds_back_the_judging_of_its_own_queue_alone() {
-    for (principal, held_back) in [(None, 1), (Some("alice"), 0)] {
+    let (alice, bob) = (Some("alice"), Some("bob"));
+    for (of_host, of_plugin, held_back) in [
+        (None, None, 1),
+        (alice, alice, 1),
+        (alice, None, 0),
+        (alice, bob, 0),
+    ] {
+        let case = format!("{of_host:?} and {of_plugin:?}");
         let state = Arc::new(ProducerState::default());
         let (handler, _store, _dir, project) =
             handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
-        let of_host = SessionBinding {
-            principal: principal.map(str::to_owned),
-            ..binding_of(&project, OBSERVATIONAL_HARNESS, "host")
+        let bind = |route, principal: Option<&str>, harness, session| {
+            let mut binding = binding_of(&project, harness, session);
+            binding.principal = principal.map(str::to_owned);
+            // The one memory is judged, since it does not fit the block.
+            binding.config.memory_budget_tokens = 1.0;
+            Host::bind(&handler, route, binding)
         };
-        let mut of_plugin = binding_of(&project, "pi", "plugin");
-        // The one memory is judged, since it does not fit the block.
-        of_plugin.config.memory_budget_tokens = 1.0;
-        let host = Host::bind(&handler, 7, of_host);
-        let plugin = Host::bind(&handler, 8, of_plugin);
+        let host = bind(7, of_host, OBSERVATIONAL_HARNESS, "host");
+        let plugin = bind(8, of_plugin, "pi", "plugin");
         host.offer("m1", "user", "Which branch is tagged?").await;
         plugin.offer("m1", "user", STATED).await;
         let work = plugin.work().await;
@@ -831,9 +861,9 @@ async fn a_hosts_waiting_part_holds_back_the_judging_of_its_own_queue_alone() {
             state.attempts.lock().unwrap().len()
         };
         let drained = plugin.next().await;
-        assert_eq!(drained["state"], "ready", "{principal:?}: {drained}");
-        assert_eq!(drained["pending"], held_back, "{principal:?}: {drained}");
-        assert_eq!(runs().await, 1 - held_back, "{principal:?}");
+        assert_eq!(drained["state"], "ready", "{case}: {drained}");
+        assert_eq!(drained["pending"], held_back, "{case}: {drained}");
+        assert_eq!(runs().await, 1 - held_back, "{case}");
         // The part waits in either case: it is there to lease.
         let work = host.work().await;
         if held_back == 0 {
@@ -841,8 +871,11 @@ async fn a_hosts_waiting_part_holds_back_the_judging_of_its_own_queue_alone() {
         }
         let output = extraction(&work, json!([]));
         assert_eq!(host.answer(&work, &output).await["state"], "processed");
-        let drained = plugin.next().await;
-        assert_eq!(drained["pending"], 0, "{drained}");
-        assert_eq!(runs().await, 1);
+        for (route, started) in [(&host, 0), (&plugin, 1)] {
+            let drained = route.next().await;
+            assert_eq!(drained["state"], "ready", "{case}: {drained}");
+            assert_eq!(drained["pending"], 0, "{case}: {drained}");
+            assert_eq!(runs().await, started, "{case}, {}", route.session);
+        }
     }
 }

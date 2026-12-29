@@ -29125,10 +29125,24 @@ mod tests {
             "stale"
         );
         submit["lease"] = second["lease"].clone();
-        submit["model"] = json!("different/model");
-        assert!(
-            matches!(handler.handle_native_capture_submit(test_route(7), &submit).await, PreparedOutcome::Error { ref code, .. } if code == "invalid_params")
-        );
+        for model in [
+            Some(json!("different/model")),
+            Some(json!(1)),
+            Some(Value::Null),
+            None,
+        ] {
+            submit.as_object_mut().unwrap().remove("model");
+            if let Some(model) = &model {
+                submit["model"] = model.clone();
+            }
+            let refused = handler
+                .handle_native_capture_submit(test_route(7), &submit)
+                .await;
+            assert!(
+                matches!(refused, PreparedOutcome::Error { ref code, .. } if code == "invalid_params"),
+                "{model:?}"
+            );
+        }
         submit["model"] = second["model"].clone();
         let deleted = handler
             .core

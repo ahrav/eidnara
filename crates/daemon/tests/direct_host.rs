@@ -460,8 +460,12 @@ async fn control_shutdown_cleans_state_and_redacts_all_fixture_surfaces() {
 /// released the run ends, with one backend call started. The backend's
 /// answer names no judgement, so the store holds no record of the
 /// `block-order` domain. A contract host's route drains its own queue ahead
-/// of that, over the same memories and the same named model, and no run
-/// starts: one that did would still wait for the held call.
+/// of that through the client, over the same memories and the same named model,
+/// and no run is live behind its reply nor has reached the backend. The host's
+/// model execution refuses that harness, so a run that ended at once would not
+/// show here; the library's
+/// `a_hosts_waiting_part_holds_back_the_judging_of_its_own_queue_alone` counts
+/// each one.
 #[tokio::test]
 async fn a_drained_capture_queue_runs_the_judging_on_the_hosts_model_execution() {
     use daemon::kernel_route_fixtures::{commit_request, read_request};

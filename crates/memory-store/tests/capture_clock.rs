@@ -368,7 +368,7 @@ fn offered_by_a_host(
 }
 
 /// A contract host sends one checkpoint again 29 and 31 days behind the first, an hour behind another message each time.
-/// The message was read, so the first repeat queues no row, and the second one queues it anew.
+/// The message was read, so the first repeat leaves its row read, and the second one queues a new row of the same id.
 #[test]
 fn a_hosts_checkpoint_is_queued_anew_behind_its_30_days_alone() {
     let dir = tempfile::tempdir().unwrap();
@@ -386,6 +386,10 @@ fn a_hosts_checkpoint_is_queued_anew_behind_its_30_days_alone() {
             (id.clone(), replayed),
             "{days} days behind the first"
         );
+        let now = store.capture_row_for_test("/project", &id);
+        assert_eq!(now.rowid == row.rowid, replayed, "{days} days");
+        let awaits = store.memory_capture_awaits_extraction(now).unwrap();
+        assert_eq!(awaits, !replayed, "{days} days");
     }
 }
 
@@ -398,11 +402,13 @@ fn a_hosts_part_that_waits_expires_behind_seven_days_of_its_queue() {
     let (id, _) = offered_by_a_host(&store, "gone", "waits", NOON);
     let row = store.capture_row_for_test("/project", &id);
     let week = NOON + 7 * DAY_MS;
+    let mut at_work = Vec::new();
     for (now_ms, waits) in [
         (week - HOUR_MS, true),
         (week, true),
         (week + HOUR_MS, false),
     ] {
+        at_work.push(format!("at {now_ms}"));
         offered_by_a_host(&store, "at-work", &format!("at {now_ms}"), now_ms);
         assert_eq!(
             store.memory_capture_awaits_extraction(row).unwrap(),
@@ -416,7 +422,9 @@ fn a_hosts_part_that_waits_expires_behind_seven_days_of_its_queue() {
             now_ms,
             Some("at-work"),
         );
-        let asked = asked.unwrap();
-        assert!(asked.iter().all(|job| job.session_id == "at-work"));
+        let asked: Vec<_> = (asked.unwrap().into_iter())
+            .map(|job| job.message_id)
+            .collect();
+        assert_eq!(asked, at_work);
     }
 }
