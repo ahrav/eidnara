@@ -7758,6 +7758,68 @@ describe("Pi daemon transport across runtime teardown", () => {
             await run.type(FIRST);
             expect(texts()).toEqual([[FIRST], [ASIDE]]);
         });
+
+        // While the parent's file is away, the second message counts as inherited by its time, and capture
+        // reads on behind it, past the first.
+        it("offers a message typed under a clock set back, and the one ahead of it, only at a start at which the parent's file can be read", async () => {
+            const [HELD, EARLY] = ["Hooks run before a push.", "Tags are signed."];
+            refused = HELD;
+            const madeAt = Date.now();
+            setSystemTime(new Date(madeAt));
+            const { file, own, sessions } = parentSession();
+            const fork = SessionManager.forkFrom(file, own, sessions);
+            const run = await started(fork, "startup");
+            setSystemTime(new Date(madeAt + 1));
+            const held = { id: await run.type(HELD), role: "user" as const, text: HELD };
+            setSystemTime(new Date(madeAt - 1000));
+            const early = { id: await run.type(EARLY), role: "user" as const, text: EARLY };
+            await run.quit();
+            expect(new Set(requests.map(({ state }) => state))).toEqual(new Set(["store_failed"]));
+            refused = undefined;
+            requests.length = 0;
+            const away = `${file}.away`;
+            renameSync(file, away);
+            const later = await started(reopen(fork), "startup");
+            await later.endRun();
+            await later.quit();
+            expect(requests).toEqual([]);
+            renameSync(away, file);
+            await (await started(reopen(fork), "startup")).endRun();
+            const at = { sessionId: fork.getSessionId(), projectRoot: own };
+            expect(requests).toEqual([{ ...at, messages: [held, early], state: "accepted" }]);
+        });
+
+        // Only what the session held at the start counts as inherited by its time.
+        it("offers a message again with one that is typed under a clock set back after a start at which the parent's file cannot be read", async () => {
+            const [HELD, EARLY] = ["Hooks run before a push.", "Tags are signed."];
+            refused = HELD;
+            const madeAt = Date.now();
+            setSystemTime(new Date(madeAt));
+            const { file, own, sessions } = parentSession();
+            const fork = SessionManager.forkFrom(file, own, sessions);
+            const run = await started(fork, "startup");
+            setSystemTime(new Date(madeAt + 1));
+            const held = { id: await run.type(HELD), role: "user" as const, text: HELD };
+            await run.quit();
+            expect(new Set(requests.map(({ state }) => state))).toEqual(new Set(["store_failed"]));
+            refused = undefined;
+            requests.length = 0;
+            rmSync(file);
+            const failed = spyOn(loggerModule.sessionLog, "info");
+            try {
+                const later = await started(reopen(fork), "startup");
+                // The start warned of the parent's file, so it took for inherited what bears no later
+                // time than the header.
+                const warned = failed.mock.calls.filter(([, line]) => line.includes("WARN"));
+                expect(warned.map(([sessionId]) => sessionId)).toEqual([fork.getSessionId()]);
+                setSystemTime(new Date(madeAt - 1000));
+                const early = { id: await later.type(EARLY), role: "user" as const, text: EARLY };
+                const at = { sessionId: fork.getSessionId(), projectRoot: own };
+                expect(requests).toEqual([{ ...at, messages: [held, early], state: "accepted" }]);
+            } finally {
+                failed.mockRestore();
+            }
+        });
     });
 
     it("takes no value from Pi's package, its parser of session entries among them", () => {
