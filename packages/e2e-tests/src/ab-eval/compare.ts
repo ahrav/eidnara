@@ -267,7 +267,7 @@ function fixedInputs({ workflow, inputs, sandbox }: Comparison, cell?: Cell): Fi
 const SETTLE_MS = 480_000;
 
 /** A call as its gateway recorded it, with the usage that arrived for it. */
-type Heard = CallRecord & { reported?: ReportedUsage };
+export type Heard = CallRecord & { reported?: ReportedUsage };
 
 /** An arm with what its gateways have recorded since the turn began. */
 interface LivingArm {
@@ -534,6 +534,28 @@ export interface ArmReport {
     workTurns: WorkTurn[];
 }
 
+const total = (figures: (number | null)[]) =>
+    figures.reduce<number>((all, figure) => all + (figure ?? 0), 0);
+
+/** What the product's own calls behind the turn `id` were. */
+export function productBehind(
+    calls: readonly Heard[],
+    id: string,
+): Pick<WorkTurn, "productCalls" | "productTokens"> {
+    const own = calls.filter((call) => call.turn === id).map(modelCall);
+    const product = own.filter(({ owner }) => owner === "product");
+    const read = product.flatMap((call) => [call.tokens_in, call.cache_read, call.cache_write]);
+    const written = product.map(({ tokens_out }) => tokens_out);
+    return {
+        productCalls: product.length,
+        productTokens: {
+            tokens_in: total(read),
+            tokens_out: total(written),
+            lower_bound: [...read, ...written].includes(null),
+        },
+    };
+}
+
 /** Lives one turn of history as it is written, and says what it sent. */
 async function workTurn(
     { arm, calls }: LivingArm,
@@ -555,25 +577,14 @@ async function workTurn(
         throw new Error(`history turn ${id} reached no request of the agent`);
     arm.logTurn({ ...at, user, answer });
     const sent = calls.filter(({ caller }) => caller === "main_scripted");
-    const total = (figures: (number | null)[]) =>
-        figures.reduce<number>((all, figure) => all + (figure ?? 0), 0);
     const sum = (of: "requestBytes" | "estimatedInputTokens") =>
         total(sent.map((call) => call[of]));
-    const own = calls.filter((call) => call.turn === id).map(modelCall);
-    const product = own.filter(({ owner }) => owner === "product");
-    const read = product.flatMap((call) => [call.tokens_in, call.cache_read, call.cache_write]);
-    const written = product.map(({ tokens_out }) => tokens_out);
     return {
         turn: id,
         requests: sent.length,
         requestBytes: sum("requestBytes"),
         estimatedInputTokens: sum("estimatedInputTokens"),
-        productCalls: product.length,
-        productTokens: {
-            tokens_in: total(read),
-            tokens_out: total(written),
-            lower_bound: [...read, ...written].includes(null),
-        },
+        ...productBehind(calls, id),
     };
 }
 

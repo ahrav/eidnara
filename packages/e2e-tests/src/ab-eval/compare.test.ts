@@ -8,8 +8,10 @@ import {
     checkModel,
     compare,
     fusedOf,
+    type Heard,
     livedRun,
     type Means,
+    productBehind,
     type RecordHead,
     type RecordRow,
     recordText,
@@ -68,6 +70,28 @@ describe("recordText", () => {
         expect(livedRun(arm("keyed", ""), { storedCount: undefined, told: unread })).toEqual({
             sandbox: "off",
             work_turns: lived.work_turns,
+        });
+    });
+
+    it("sums the tokens of the product's calls behind a turn, a lower bound where a figure never arrived", () => {
+        const call = (turn: string, reported?: object, role = "closure", status = 200) =>
+            ({ turn, role, status, caller: "main", ms: 1, reported }) as unknown as Heard;
+        const whole = [
+            call("0:1", { inputTokens: 100, cacheReadInputTokens: 20, outputTokens: 3 }),
+            call("0:1", { inputTokens: 1_000, cacheWriteInputTokens: 400, outputTokens: 50 }),
+            // The agent's own call, and one behind another turn.
+            call("0:1", { inputTokens: 7_000, outputTokens: 7_000 }, "main"),
+            call("0:2", { inputTokens: 9_000, outputTokens: 9_000 }),
+        ];
+        const tokens = { tokens_in: 1_520, tokens_out: 53 };
+        expect(productBehind(whole, "0:1")).toEqual({
+            productCalls: 2,
+            productTokens: { ...tokens, lower_bound: false },
+        });
+        const cut = call("0:1", undefined, "closure", 500);
+        expect(productBehind([...whole, cut], "0:1")).toEqual({
+            productCalls: 3,
+            productTokens: { ...tokens, lower_bound: true },
         });
     });
 
