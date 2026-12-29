@@ -14,6 +14,11 @@
 //! says, and the task finds again with its query, which is this developer's own choice since the contract names none.
 //! The last line on standard output is `RESULT: <summary>` with a word on what the Read of the saved pair answered.
 //! Every answer of the gateway is written as one JSON line ahead of it, as the reference client writes them.
+//!
+//! Two variables of the environment came with the developer's second try, when a person who had named herself
+//! (`"principal": "alice"` in the user's file) got `complete` with no result: `HOST_TASK_PRINCIPAL` is the Bind's
+//! principal in place of `host-task`, and `HOST_TASK_VERSIONS=1,2` offers both versions in place of version 1 alone,
+//! as the README's tool mode section asks of a launch that is to read rules kept under a name.
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -96,9 +101,12 @@ fn find_and_read(client: &mut Client, handle: &str, query: &str) -> Option<(Stri
 fn task(client: &mut Client, state_file: &str, directory: &str, query: &str) -> bool {
     let bind = BindRequest {
         request_id: String::new(),
-        versions: vec![CONTRACT_VERSION],
+        versions: std::env::var("HOST_TASK_VERSIONS").map_or_else(
+            |_| vec![CONTRACT_VERSION],
+            |list| list.split(',').filter_map(|v| v.trim().parse().ok()).collect(),
+        ),
         workspace: "host-task".to_owned(),
-        principal: NAME.to_owned(),
+        principal: std::env::var("HOST_TASK_PRINCIPAL").unwrap_or_else(|_| NAME.to_owned()),
         host_session: NAME.to_owned(),
         sources: vec!["memory".to_owned()],
         operations: vec!["find".to_owned(), "read".to_owned()],
