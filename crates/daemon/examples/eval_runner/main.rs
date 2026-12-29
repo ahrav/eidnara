@@ -669,6 +669,8 @@ fn main() {
         #[cfg(unix)]
         Some("compare-score") => compare::score(args).map(|line| println!("{line}")),
         #[cfg(unix)]
+        Some("compare-report") => compare::report(args).map(|line| println!("{line}")),
+        #[cfg(unix)]
         Some("suite-d") => run_suite_d(args),
         #[cfg(unix)]
         Some("suite-d-canary") => match suite_d::CanaryArgs::from_env() {
@@ -691,7 +693,7 @@ fn main() {
 #[cfg(unix)]
 fn campaign_usage() -> String {
     format!(
-        "{} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {}",
+        "{} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {} | eval_runner {}",
         campaign::USAGE,
         stale::WORLD_USAGE,
         stale::ARMS_USAGE,
@@ -704,13 +706,14 @@ fn campaign_usage() -> String {
         scale::REPORT_USAGE,
         shrink::USAGE,
         suite_d::USAGE,
-        compare::USAGE
+        compare::USAGE,
+        compare::REPORT_USAGE
     )
 }
 
 #[cfg(not(unix))]
 fn campaign_usage() -> String {
-    "campaign | stale-world | stale-arms | stale-merge | aging | fault | growth | qualification | scale-seed | scale-report | shrink | suite-d | compare-score (unix only)"
+    "campaign | stale-world | stale-arms | stale-merge | aging | fault | growth | qualification | scale-seed | scale-report | shrink | suite-d | compare-score | compare-report (unix only)"
         .to_string()
 }
 
