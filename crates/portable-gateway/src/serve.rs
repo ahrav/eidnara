@@ -175,8 +175,8 @@ pub async fn serve_arrivals<D: Daemon>(
 /// the `end`; one that was in work loses the results of the ended source, whose report becomes `denied`, and a Read of
 /// it answers `denied`. The `end` itself is answered in its turn, and every other line is worked in its turn as before.
 ///
-/// The lines looked at stay counted against the ingress's byte bound until their take-up, and at most
-/// [`INGRESS_LINES`] of them are held beside the ingress's own.
+/// The lines looked at stay counted against the ingress's byte bound until their take-up, and at most 1,024 of them,
+/// the most lines an [`Ingress`] holds, are held beside the ingress's own.
 pub async fn serve_ingress<D: Daemon>(
     gateway: &mut Gateway<D>,
     mut ingress: Ingress,
