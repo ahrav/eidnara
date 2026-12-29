@@ -1,0 +1,60 @@
+// the seat's tenth edit: the README's second road for a correction (mark the rule stale, state the new rule), made in
+// the second harness (probe `stale`); and the quick end with one harness alone, as the control (probe `quicksame`).
+import { readFileSync, writeFileSync } from "node:fs";
+let d = readFileSync("deep.ts", "utf8");
+const mark = "    } else if (probe === \"named\") {";
+if (!d.includes(mark)) throw new Error("deep: mark not found");
+d = d.replace(mark, `    } else if (probe === "stale") {
+        const place = \`\${root}/repo\`;
+        const h1 = await open(order[0], place, \`\${cell}-s1\`);
+        await capture(h1, \`\${cell}-s1\`, "s1 state", DECISION);
+        await h1.quit();
+        steps.push({ step: "stop 1", at: now(), said: daemon("stop").split("\\n")[0] });
+        const h2 = await open(order[1], place, \`\${cell}-s2\`);
+        await type(h2, \`\${cell}-s2\`, "s2 the question", QUESTION);
+        const id = /(mem_[0-9a-f]{32})/.exec(JSON.stringify(steps.at(-1)))?.[1] ?? "mem_none";
+        const first = await say(h2, "s2 mark_stale, first answer", \`/eidnara-memory-mark mark_stale \${id}\`);
+        if (order[1] === "opencode" || /--yes/.test(first)) await say(h2, "s2 mark_stale --yes", \`/eidnara-memory-mark mark_stale \${id} --yes\`);
+        await say(h2, "s2 list behind the mark", "/eidnara-memory-mark list");
+        await capture(h2, \`\${cell}-s2\`, "s2 the new rule", CORRECTION);
+        await say(h2, "s2 list behind the new rule", "/eidnara-memory-mark list");
+        await type(h2, \`\${cell}-s2\`, "s2 the question again, same session", QUESTION);
+        await h2.quit();
+        await tools("tool mode behind the mark and the new rule", place);
+        steps.push({ step: "stop 2", at: now(), said: daemon("stop").split("\\n")[0] });
+        const h3 = await open(order[0], place, \`\${cell}-s3\`);
+        await type(h3, \`\${cell}-s3\`, "s3 the question in the first harness", QUESTION);
+        await say(h3, "s3 list", "/eidnara-memory-mark list");
+        await h3.quit();
+        steps.push({ step: "stop 3", at: now(), said: daemon("stop").split("\\n")[0] });
+    } else if (probe === "quicksame") {
+        // The control of the quick end: one harness alone. Its next session reads what waited before the correction is typed.
+        const place = \`\${root}/repo\`;
+        const delayFile = \`\${S}/peer-\${lane.name}/delay\`;
+        writeFileSync(delayFile, "0");
+        const warm = await open(order[0], place, \`\${cell}-s0\`);
+        await capture(warm, \`\${cell}-s0\`, "s0 an earlier session", "Hello.");
+        await warm.quit();
+        writeFileSync(delayFile, "8000");
+        const h1 = await open(order[0], place, \`\${cell}-s1\`);
+        await type(h1, \`\${cell}-s1\`, "s1 the decision", DECISION);
+        await h1.quit();
+        await sleep(9_000);
+        writeFileSync(delayFile, "0");
+        steps.push({ step: "stop 1", at: now(), said: daemon("stop").split("\\n")[0] });
+        const h2 = await open(order[0], place, \`\${cell}-s2\`);
+        await type(h2, \`\${cell}-s2\`, "s2 the same harness, new session: the question at once", QUESTION);
+        await sleep(3_000);
+        steps.push({ step: "s2 what the extractor was asked", at: now(), extractor: extractor(\`\${cell}-s2\`) });
+        await type(h2, \`\${cell}-s2\`, "s2 the question again", QUESTION);
+        await capture(h2, \`\${cell}-s2\`, "s2 the correction", CORRECTION);
+        await say(h2, "s2 list", "/eidnara-memory-mark list");
+        await h2.quit();
+        steps.push({ step: "stop 2", at: now(), said: daemon("stop").split("\\n")[0] });
+        const h3 = await open(order[1], place, \`\${cell}-s3\`);
+        await type(h3, \`\${cell}-s3\`, "s3 the other harness: the question", QUESTION);
+        await say(h3, "s3 list", "/eidnara-memory-mark list");
+        await h3.quit();
+        steps.push({ step: "stop 3", at: now(), said: daemon("stop").split("\\n")[0] });
+${mark}`);
+writeFileSync("deep.ts", d);

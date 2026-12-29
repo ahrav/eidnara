@@ -1,0 +1,44 @@
+// the seat's twelfth edit: the quick end at the correction (probe `corrquick`): the decision is read in time, the
+// correction is typed in the second harness and that session ended at once.
+import { readFileSync, writeFileSync } from "node:fs";
+let d = readFileSync("deep.ts", "utf8");
+const mark = "    } else if (probe === \"named\") {";
+if (!d.includes(mark)) throw new Error("deep: mark not found");
+d = d.replace(mark, `    } else if (probe === "corrquick") {
+        const place = \`\${root}/repo\`;
+        const delayFile = \`\${S}/peer-\${lane.name}/delay\`;
+        writeFileSync(delayFile, "0");
+        const h1 = await open(order[0], place, \`\${cell}-s1\`);
+        await capture(h1, \`\${cell}-s1\`, "s1 the decision, read in time", DECISION);
+        await h1.quit();
+        steps.push({ step: "stop 1", at: now(), said: daemon("stop").split("\\n")[0] });
+        const h2 = await open(order[1], place, \`\${cell}-s2\`);
+        await type(h2, \`\${cell}-s2\`, "s2 the question", QUESTION);
+        await sleep(2_000);
+        writeFileSync(delayFile, "8000");
+        await type(h2, \`\${cell}-s2\`, "s2 the correction, the session ended right behind the answer", CORRECTION);
+        await h2.quit();
+        await sleep(9_000);
+        writeFileSync(delayFile, "0");
+        steps.push({ step: "9 s later", at: now(), status: daemon("status").split("\\n").filter((l) => /Daemon status|Capture/.test(l)) });
+        steps.push({ step: "stop 2", at: now(), said: daemon("stop").split("\\n")[0] });
+        const h3 = await open(order[0], place, \`\${cell}-s3\`);
+        await type(h3, \`\${cell}-s3\`, "s3 the first harness: the question", QUESTION);
+        await say(h3, "s3 /eidnara-status", "/eidnara-status");
+        await say(h3, "s3 list", "/eidnara-memory-mark list");
+        steps.push({ step: "daemon status during s3", at: now(), status: daemon("status").split("\\n").filter((l) => /Daemon status|Capture/.test(l)) });
+        await sleep(20_000);
+        await type(h3, \`\${cell}-s3\`, "s3 the first harness: the question 20 s later", QUESTION);
+        await h3.quit();
+        const h4 = await open(order[1], place, \`\${cell}-s4\`);
+        await type(h4, \`\${cell}-s4\`, "s4 the second harness opened again: the question", QUESTION);
+        await sleep(3_000);
+        steps.push({ step: "s4 what the extractor was asked", at: now(), extractor: extractor(\`\${cell}-s4\`) });
+        await say(h4, "s4 list", "/eidnara-memory-mark list");
+        await h4.quit();
+        const h5 = await open(order[0], place, \`\${cell}-s5\`);
+        await type(h5, \`\${cell}-s5\`, "s5 the first harness at the end: the question", QUESTION);
+        await h5.quit();
+        steps.push({ step: "stop 3", at: now(), said: daemon("stop").split("\\n")[0] });
+${mark}`);
+writeFileSync("deep.ts", d);

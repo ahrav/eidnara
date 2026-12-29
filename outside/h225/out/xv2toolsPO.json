@@ -1,0 +1,76 @@
+{
+ "cell": "xv2toolsPO",
+ "probe": "v2tools",
+ "direction": "PO",
+ "steps": [
+  {
+   "step": "alice states in Pi",
+   "at": "02:31:47",
+   "typed": "We deploy from the release branch only.",
+   "answer": "Noted.",
+   "extractorAsked": true,
+   "extractor": [
+    "memory_capture: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We deploy from the release branch only.\",\"quote\":\"We deploy from the release branch only.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "told": [
+    "[setStatus] eidnara: 0 (0%)",
+    "[setStatus] eidnara: 0 (0%) · off",
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet.",
+    "[setStatus] eidnara: 20 (0%) · off"
+   ]
+  },
+  {
+   "step": "alice: list",
+   "at": "02:31:51",
+   "typed": "/eidnara-memory-mark list",
+   "answer": "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h225.36SFUh/w/xv2toolsPO/repo, page 1 of 1.\n\n- mem_bd5f6f3d01bb6c6464df23fc61a6e839\n  block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "tool mode, versions [1], principal alice",
+   "at": "02:31:51",
+   "status": 0,
+   "launch": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3228,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
+   "find": "{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"
+  },
+  {
+   "step": "tool mode, versions [1], principal me",
+   "at": "02:31:51",
+   "status": 0,
+   "launch": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3096,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
+   "find": "{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"
+  },
+  {
+   "step": "tool mode, versions [2], principal alice",
+   "at": "02:31:51",
+   "status": 0,
+   "launch": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3153,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"retention\":\"durable\",\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"retention\":\"transient\",\"source\":\"host_records\"}],\"version\":2}",
+   "find": "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_bd5f6f3d01bb6c6464df23fc61a6e839\",\"provenance\":{\"applies_to\":\"alice\",\"author\":\"alice\",\"scope\":\"principal\"},\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"
+  },
+  {
+   "step": "tool mode, versions [2], principal me",
+   "at": "02:31:52",
+   "status": 0,
+   "launch": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3382,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"retention\":\"durable\",\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"retention\":\"transient\",\"source\":\"host_records\"}],\"version\":2}",
+   "find": "{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"
+  },
+  {
+   "step": "tool mode, versions [1,2], principal alice",
+   "at": "02:31:52",
+   "status": 0,
+   "launch": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3532,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"retention\":\"durable\",\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"retention\":\"transient\",\"source\":\"host_records\"}],\"version\":2}",
+   "find": "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_bd5f6f3d01bb6c6464df23fc61a6e839\",\"provenance\":{\"applies_to\":\"alice\",\"author\":\"alice\",\"scope\":\"principal\"},\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"
+  },
+  {
+   "step": "tool mode, versions [1,2], principal me",
+   "at": "02:31:52",
+   "status": 0,
+   "launch": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3386,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"retention\":\"durable\",\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"retention\":\"transient\",\"source\":\"host_records\"}],\"version\":2}",
+   "find": "{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"
+  },
+  {
+   "step": "stop",
+   "at": "02:31:52",
+   "said": "Daemon stop: stopped (stopped)"
+  }
+ ]
+}

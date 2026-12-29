@@ -1,0 +1,59 @@
+{
+ "cell": "xwsonlyPO",
+ "probe": "wsonly",
+ "direction": "PO",
+ "steps": [
+  {
+   "step": "s1 state",
+   "at": "03:04:34",
+   "typed": "We deploy from the release branch only.",
+   "answer": "Noted.",
+   "extractorAsked": true,
+   "extractor": [
+    "memory_capture: {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"We deploy from the release branch only.\",\"quote\":\"We deploy from the release branch only.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "told": [
+    "[setStatus] eidnara: 0 (0%)",
+    "[setStatus] eidnara: 0 (0%) · off",
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet.",
+    "[setStatus] Memory capture: pending",
+    "[setStatus] eidnara: 20 (0%) · off"
+   ]
+  },
+  {
+   "step": "tool mode, a workspace alone, versions [1]",
+   "at": "03:04:34",
+   "status": 0,
+   "launch": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3572,\"wait_us\":0,\"mapped\":false,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
+   "find": "{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"
+  },
+  {
+   "step": "tool mode, a workspace alone, versions [1,2]",
+   "at": "03:04:34",
+   "status": 0,
+   "launch": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3554,\"wait_us\":0,\"mapped\":false,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"retention\":\"durable\",\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"retention\":\"transient\",\"source\":\"host_records\"}],\"version\":2}",
+   "find": "{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"
+  },
+  {
+   "step": "tool mode with the directory",
+   "at": "03:04:34",
+   "directory": "/data/tsw/tmp/h225.36SFUh/w/xwsonlyPO/repo",
+   "principal": "me",
+   "status": 0,
+   "launch": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3421,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
+   "finds": [
+    "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_e34d57d12440725d3bd1f6b5783a8a9d\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}",
+    "{\"request_id\":\"call-2\",\"results\":[{\"key\":\"mem_e34d57d12440725d3bd1f6b5783a8a9d\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}"
+   ],
+   "reads": [
+    "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"We deploy from the release branch only.\",\"summary\":\"User stated: We deploy from the release branch only.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-1\",\"revision\":1}"
+   ],
+   "has": "R-"
+  },
+  {
+   "step": "stop",
+   "at": "03:04:34",
+   "said": "Daemon stop: stopped (stopped)"
+  }
+ ]
+}
