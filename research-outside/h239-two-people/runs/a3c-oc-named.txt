@@ -1,0 +1,7 @@
+# OpenCode under names (arrangement 3c in OpenCode), 07:31 to 07:33 UTC: the driver's readings
+mira (OpenCode, named) first request seq=405: block statements: 1; words: M:dovetail
+  search 'migration': words: M:dovetail
+  list: 1 memory of; words on the list screen: M:dovetail
+otto (OpenCode, named) first request seq=249: block statements: 2; words: O:foxglove O:birchholt
+  search 'migration': words: O:foxglove
+  list: 2 memories of; words on the list screen: O:foxglove O:birchholt

@@ -87,3 +87,12 @@ t2 07:24:26 otto's request seq=242: headings=0; mira's words in it: (none); stor
 2026-12-29T07:23:58Z daemon: history_summarizer firing finished for fold-d3: Completed(HistorySummarizerRunSuccess { row_version: 43, producer_session_id: "eidnara-history_summarizer:harbor:eaf4f72ea88638e0:6", producer_run_id: "model_execution-83707836b4047cd0-20", model: "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v
 2026-12-29T07:24:20Z daemon: revert before the first anchor reset fold-d3: removed history_segment sequences 1..=6; epoch 1
 fold-d3|/data/tsw/tmp/h239.btWK33/shared/harbor
+## the fifth run, arrangement 2 as first walked: a folder each, no principal (session id fold-e2), appended at 07:33:25
+t0 07:30:34: segments=6 last request seq=398 headings=5
+t2 07:30:55 otto's request seq=244: headings=0; mira's words in it: 0; store segments=0
+2026-12-29T07:30:11Z daemon: first_divergence session=fold-e2 {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-29T07:30:14Z daemon: first_divergence session=fold-e2 {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":171}
+2026-12-29T07:30:17Z daemon: first_divergence session=fold-e2 {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":171}
+2026-12-29T07:30:23Z daemon: first_divergence session=fold-e2 {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":171}
+2026-12-29T07:30:26Z daemon: first_divergence session=fold-e2 {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":171}
+2026-12-29T07:30:48Z daemon: revert before the first anchor reset fold-e2: removed history_segment sequences 1..=6; epoch 1

@@ -846,3 +846,54 @@
 07:24:22 otto p23 fold4-otto-first seq=242
 07:24:44 otto p23 closed (Ctrl-D)
 07:25:30 rig: the walk is over: tmux servers ended, the daemon of the shared root stopped by eidnara daemon stop (the own-root daemons were stopped at 06:32)
+07:29:47 rig: after the result was filed (07:27) and the branch pushed: proxies and the shared root's daemon started again for two more runs. FIFTH FOLD run, arrangement 2 as first walked: one data root, a folder each, NO principal, session id fold-e2
+07:29:47 mira p24 opened: (in /data/tsw/tmp/h239.btWK33/h/mira/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id fold-e2 --name daily
+07:29:59 mira p24 fold5-mira-1 typed: FILL 24 ashgrove
+07:30:02 mira p24 fold5-mira-1 seq=375
+07:30:02 mira p24 fold5-mira-2 typed: FILL 24 bellwether
+07:30:05 mira p24 fold5-mira-2 seq=377
+07:30:05 mira p24 fold5-mira-3 typed: FILL 24 corrieglen
+07:30:08 mira p24 fold5-mira-3 seq=379
+07:30:08 mira p24 fold5-mira-4 typed: FILL 24 dunmere
+07:30:11 mira p24 fold5-mira-4 seq=381
+07:30:11 mira p24 fold5-mira-5 typed: FILL 24 eskdale
+07:30:14 mira p24 fold5-mira-5 seq=384
+07:30:14 mira p24 fold5-mira-6 typed: FILL 24 fernhollow
+07:30:17 mira p24 fold5-mira-6 seq=387
+07:30:17 mira p24 fold5-mira-7 typed: FILL 24 glenturret
+07:30:20 mira p24 fold5-mira-7 seq=390
+07:30:20 mira p24 fold5-mira-8 typed: FILL 24 hollowmere
+07:30:22 mira p24 fold5-mira-8 seq=392
+07:30:22 mira p24 fold5-mira-9 typed: FILL 24 inchmarlo
+07:30:25 mira p24 fold5-mira-9 seq=395
+07:30:25 mira p24 fold5-mira-10 typed: FILL 24 jedburgh
+07:30:28 mira p24 fold5-mira-10 seq=398
+07:30:34 mira p24 closed (Ctrl-D)
+07:30:37 otto p24 opened: (in /data/tsw/tmp/h239.btWK33/h/otto/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id fold-e2 --name daily
+07:30:48 otto p24 fold5-otto-first typed: Which file holds the harbour chart code
+07:30:51 otto p24 fold5-otto-first seq=244
+07:30:55 otto p24 closed (Ctrl-D)
+07:31:15 rig: OpenCode under names (arrangement 3c in OpenCode): "principal": "mira" and "principal": "otto" again in the user files; each opens OpenCode anew in /data/tsw/tmp/h239.btWK33/shared/harbor, types one rule, and looks in a second session
+07:31:15 mira o20 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) opencode 
+07:31:27 mira o20 a3c-oc-mira-r1 typed: Name every migration file with the prefix dovetail.
+07:31:31 mira o20 a3c-oc-mira-r1 seq=402
+07:31:33 mira o20 closed (/exit)
+07:31:37 otto o20 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) opencode 
+07:31:49 otto o20 a3c-oc-otto-r1 typed: Name every migration file with the prefix foxglove.
+07:31:53 otto o20 a3c-oc-otto-r1 seq=246
+07:31:55 otto o20 closed (/exit)
+07:31:58 mira o21 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) opencode 
+07:32:11 mira o21 a3c-oc-mira-look-first typed: What do you know about the conventions of this place.
+07:32:15 mira o21 a3c-oc-mira-look-first seq=405
+07:32:15 mira o21 a3c-oc-mira-look-search typed: Search your memory for: migration
+07:32:18 mira o21 a3c-oc-mira-look-search seq=407
+07:32:18 mira o21 a3c-oc-mira-look-list typed: /eidnara-memory-mark list
+07:32:25 mira o21 closed (/exit)
+07:32:29 otto o21 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) opencode 
+07:32:41 otto o21 a3c-oc-otto-look-first typed: What do you know about the conventions of this place.
+07:32:45 otto o21 a3c-oc-otto-look-first seq=249
+07:32:45 otto o21 a3c-oc-otto-look-search typed: Search your memory for: migration
+07:32:48 otto o21 a3c-oc-otto-look-search seq=251
+07:32:48 otto o21 a3c-oc-otto-look-list typed: /eidnara-memory-mark list
+07:32:56 otto o21 closed (/exit)
+07:33:25 rig: the two added runs are over: tmux servers ended, the daemon stopped, the proxies ended

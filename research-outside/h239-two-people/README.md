@@ -1,6 +1,6 @@
 # Seat h239's rig and evidence: two people, one machine, the same names
 
-Outside seat `outside-use-usability` h239 of campaign eid-1, 29 December 2026, 05:52 to about 07:30 UTC, host x86_64.
+Outside seat `outside-use-usability` h239 of campaign eid-1, 29 December 2026, 05:52 to 07:35 UTC, host x86_64.
 These files drove and recorded the runs behind the seat's requests `OUTSIDE-use-*`. They are a measurement's tools and
 its evidence: no ticket lands them, and they change no code of the product. The product was a build of the default
 branch at `823552134`, made and packed by the README's Install block, with Pi 1.10.0, OpenCode 1.19.6, Node.js 24.24.0
@@ -51,7 +51,7 @@ other's words on every surface a person has.
   `a3bx-*`: one person's correction and erase of the other's rules; `a3b-restart-*`: the status's advice.
 - `a3c`: as `a3b` with a `principal` each; `a3c-sid-*`: the same session id under two names; `a3c-otto-delete-memory*`.
 - `a3d`: otto's harness under git's test switch `GIT_TEST_ASSUME_DIFFERENT_OWNER=1`. `cf-*`: `host.connection_file`.
-- `moff-*`: mira's user file turns memory off. `fold-*`, `fold2-*`, `fold3-*`, `fold4-*`: the fold runs.
+- `moff-*`: mira's user file turns memory off. `fold-*`, `fold2-*`, `fold3-*`, `fold4-*`, `fold5-*`: the fold runs. `a3c-oc-*`: OpenCode under names.
 
 ## The made-up words
 
