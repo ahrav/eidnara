@@ -1428,8 +1428,10 @@ impl CaptureJob {
         let oldest = crate::now_ms().saturating_sub(MAX_ANSWER_OR_COMMENT_AGE_MS);
         for record in &self.window {
             let admit = &mut |bytes| copies.admit(bytes);
-            let leaves_out = &mut |tool_name: &str| {
-                let is_transient = self.transient_tools.matches(tool_name);
+            let leaves_out = &mut |tool_name: &str, call: Option<&str>| {
+                // The result of a call that named the saved copy of a transient result is that tool's bytes.
+                let is_transient = self.transient_tools.matches(tool_name)
+                    || call.is_some_and(|id| self.transient_tools.reads_a_saved_copy(id));
                 left_out += usize::from(is_transient);
                 is_transient
             };

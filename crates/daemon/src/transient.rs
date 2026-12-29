@@ -13,6 +13,7 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use serde_json::Value;
 
 use crate::wire::{BlockKind, WireBlock};
+use memory_store::{OutputKind, ResultBlockKind, ToolOutput};
 
 /// Stands in a row where the SHA-256 of a block's canonical bytes stands for any other block. The Kernel takes it there in an origin of a review.
 pub(crate) use kernel::TRANSIENT_DIGEST;
@@ -30,6 +31,17 @@ pub struct TransientTools {
     /// Tool names, and beginnings of them that end in `*`. A file cannot hold the empty beginning, which is every name's.
     names: Arc<[String]>,
     told: Arc<Mutex<BTreeSet<&'static str>>>,
+    /// Where a harness saved the whole of a transient result that it cut, and the calls that name such a file. Held
+    /// for the route's life and in memory alone.
+    saved: Arc<Mutex<SavedCopies>>,
+}
+
+/// The files that hold the whole of a transient result, as the cut result names them, and the ids of the calls whose
+/// arguments name one of them. The result of such a call is the transient tool's bytes under another tool's name.
+#[derive(Debug, Default)]
+struct SavedCopies {
+    paths: BTreeSet<String>,
+    calls: BTreeSet<String>,
 }
 
 /// Two routes of one list are configured the same, whatever each has told the log.
@@ -41,8 +53,8 @@ impl PartialEq for TransientTools {
 
 impl TransientTools {
     fn of(names: impl Into<Arc<[String]>>) -> Self {
-        let (names, told) = (names.into(), Arc::default());
-        Self { names, told }
+        let (names, told, saved) = (names.into(), Arc::default(), Arc::default());
+        Self { names, told, saved }
     }
 
     /// What holds where the list cannot be read.
@@ -71,9 +83,59 @@ impl TransientTools {
             })
     }
 
-    /// Whether `block` is a transient result: the result of a listed tool, by the name that the result itself holds.
+    /// Whether `block` is a transient result: the result of a listed tool, by the name that the result itself holds, or
+    /// the result of a call whose arguments name the file where a harness saved the whole of such a result. A call and
+    /// the cut result that names its copy are taken down as they pass, so the blocks of a window are asked in their order.
     pub(crate) fn marks(&self, block: &WireBlock) -> bool {
-        matches!(block.kind(), BlockKind::ToolResult { tool_name, .. } if self.matches(tool_name))
+        if self.names.is_empty() {
+            return false;
+        }
+        match block.kind() {
+            BlockKind::ToolResult {
+                tool_name, output, ..
+            } if self.matches(tool_name) => {
+                self.note_saved_copies(output);
+                true
+            }
+            BlockKind::ToolResult { id, .. } => self.reads_a_saved_copy(id),
+            BlockKind::ToolCall { id, input, .. } => {
+                self.note_call(id, input);
+                false
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether the call `id` named the saved copy of a transient result in its arguments.
+    pub(crate) fn reads_a_saved_copy(&self, id: &str) -> bool {
+        let saved = self.saved.lock().unwrap_or_else(PoisonError::into_inner);
+        saved.calls.contains(id)
+    }
+
+    /// Takes down the files that `output`, the result of a listed tool, names as its saved copy.
+    fn note_saved_copies(&self, output: &ToolOutput) {
+        let text = text_of(output);
+        let mut paths = saved_copies(&text).peekable();
+        if paths.peek().is_none() {
+            return;
+        }
+        let mut saved = self.saved.lock().unwrap_or_else(PoisonError::into_inner);
+        for path in paths {
+            if !saved.paths.contains(path) {
+                saved.paths.insert(path.to_owned());
+            }
+        }
+    }
+
+    /// Takes down the call `id` where a text of its `input` holds the path of a saved copy.
+    fn note_call(&self, id: &str, input: &Value) {
+        let mut saved = self.saved.lock().unwrap_or_else(PoisonError::into_inner);
+        if saved.paths.is_empty() || saved.calls.contains(id) {
+            return;
+        }
+        if names_one_of(input, &saved.paths) {
+            saved.calls.insert(id.to_owned());
+        }
     }
 
     /// Lists the tools of `other` too.
@@ -139,16 +201,65 @@ impl TransientTools {
         .then(|| without(self, record, false))
     }
 
-    /// Whether `part` is a tool part of OpenCode, or a message of Pi with a result, of one of these tools.
+    /// Whether `part` is a tool part of OpenCode, or a message of Pi with a result, of one of these tools, or of a call
+    /// that named the saved copy of such a result.
     fn holds_a_result(&self, part: &Value) -> bool {
         let says = |key: &str, word: &str| part.get(key).and_then(Value::as_str) == Some(word);
+        let call = || {
+            let id = part.get("callID").or_else(|| part.get("toolCallId"));
+            id.and_then(Value::as_str)
+        };
         (says("type", "tool") || says("role", "toolResult"))
-            && self.matches(&crate::codec::opencode::tool_name(part))
+            && (self.matches(&crate::codec::opencode::tool_name(part))
+                || call().is_some_and(|id| self.reads_a_saved_copy(id)))
     }
 
     pub(crate) fn heap_bytes(&self) -> usize {
         let texts: usize = self.names.iter().map(String::capacity).sum();
         size_of_val(&*self.names) + texts + size_of_val(&*self.told)
+    }
+}
+
+/// The texts of `output`, one behind the other.
+fn text_of(output: &ToolOutput) -> String {
+    match &output.kind {
+        OutputKind::Text { text } | OutputKind::ErrorText { text } => text.clone(),
+        OutputKind::Content { blocks } | OutputKind::ErrorContent { blocks } => blocks
+            .iter()
+            .filter_map(|block| match &block.kind {
+                ResultBlockKind::Text { text } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => String::new(),
+    }
+}
+
+/// The files that `text`, a result that a harness cut, names as holding the whole of it: OpenCode writes
+/// `Full output saved to: <path>` and Pi `Full output: <path>]`. A path is absolute and names a file below a directory.
+fn saved_copies(text: &str) -> impl Iterator<Item = &str> {
+    const LEADS: [&str; 2] = ["Full output saved to: ", "Full output: "];
+    LEADS.into_iter().flat_map(move |lead| {
+        text.match_indices(lead).filter_map(move |(at, _)| {
+            let rest = &text[at + lead.len()..];
+            let end = rest
+                .find(|c: char| c.is_whitespace() || c == ']')
+                .unwrap_or(rest.len());
+            let path = &rest[..end];
+            (path.starts_with('/') && path[1..].contains('/') && !path.ends_with('/'))
+                .then_some(path)
+        })
+    })
+}
+
+/// Whether a text of `input`, at any depth, holds one of `paths`.
+fn names_one_of(input: &Value, paths: &BTreeSet<String>) -> bool {
+    match input {
+        Value::String(text) => paths.iter().any(|path| text.contains(path.as_str())),
+        Value::Array(items) => items.iter().any(|item| names_one_of(item, paths)),
+        Value::Object(fields) => fields.values().any(|value| names_one_of(value, paths)),
+        _ => false,
     }
 }
 
@@ -205,4 +316,140 @@ pub(crate) fn unread_line(path: impl std::fmt::Display, cause: &str) -> String {
     format!(
         "{path}: {cause}, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again"
     )
+}
+
+#[cfg(test)]
+mod saved_copy_tests {
+    use serde_json::json;
+
+    use super::*;
+
+    const COPY: &str = "/home/made/.local/share/opencode/tool-output/tool_made1";
+
+    fn listed(names: &[&str]) -> TransientTools {
+        TransientTools::read(Some(&json!({ "retention": { "transient_tools": names } }))).unwrap()
+    }
+
+    fn call(id: &str, name: &str, input: Value) -> WireBlock {
+        WireBlock::bare(BlockKind::ToolCall {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            input,
+            provider_executed: false,
+        })
+    }
+
+    fn result(id: &str, name: &str, text: &str) -> WireBlock {
+        WireBlock::bare(BlockKind::ToolResult {
+            id: id.to_owned(),
+            tool_name: name.to_owned(),
+            output: ToolOutput::bare(OutputKind::Text {
+                text: text.to_owned(),
+            }),
+            provider_executed: false,
+        })
+    }
+
+    /// A wrong build marks by the tool's name alone, and keeps the read of the copy and the search in it.
+    #[test]
+    fn the_result_of_a_call_that_names_the_saved_copy_of_a_transient_result_is_transient() {
+        let tools = listed(&["vault"]);
+        let cut = format!(
+            "head of it\n\n...5191597 bytes truncated...\n\nThe tool call succeeded but the output was truncated. Full output saved to: {COPY}\nUse the Task tool"
+        );
+        // A window in its order: the listed call and its cut result, a read of the copy, a search in it, and a read of another file.
+        let window = [
+            (call("c1", "vault", json!({})), false),
+            (result("c1", "vault", &cut), true),
+            (
+                call("c2", "read", json!({ "filePath": COPY, "offset": 10 })),
+                false,
+            ),
+            (result("c2", "read", "the middle of it"), true),
+            (
+                call(
+                    "c3",
+                    "bash",
+                    json!({ "command": format!("grep -n coin {COPY} | head") }),
+                ),
+                false,
+            ),
+            (result("c3", "bash", "12: coin"), true),
+            (
+                call(
+                    "c4",
+                    "read",
+                    json!({ "filePath": "/home/made/project/README.md" }),
+                ),
+                false,
+            ),
+            (result("c4", "read", "a file of the project"), false),
+        ];
+        for (block, is_transient) in &window {
+            assert_eq!(tools.marks(block), *is_transient, "{block:?}");
+        }
+        // A later pass whose window begins behind the cut result still knows the call.
+        assert!(tools.marks(&window[3].0));
+
+        // Pi's line at the end of what `bash` kept.
+        let pi = listed(&["bash"]);
+        let kept = "tail of it\n\n[Showing lines 9-12 of 12 (50.0KB limit). Full output: /tmp/pi-bash-made.log]";
+        assert!(pi.marks(&result("p1", "bash", kept)));
+        assert!(!pi.marks(&call(
+            "p2",
+            "read",
+            json!({ "path": "/tmp/pi-bash-made.log", "offset": 3 })
+        )));
+        assert!(pi.marks(&result("p2", "read", "the middle of it")));
+    }
+
+    /// A wrong build takes a copy down for a tool that is not listed, for a route that never saw it, or for a path that names every file.
+    #[test]
+    fn a_saved_copy_is_none_of_an_unlisted_tool_and_none_for_another_route() {
+        let cut = format!("Full output saved to: {COPY}\n");
+        let none = TransientTools::default();
+        assert!(!none.marks(&result("c1", "vault", &cut)));
+        none.marks(&call("c2", "read", json!({ "filePath": COPY })));
+        assert!(!none.marks(&result("c2", "read", "the middle of it")));
+
+        let tools = listed(&["vault"]);
+        assert!(!tools.marks(&result("c1", "probe", &cut)));
+        tools.marks(&call("c2", "read", json!({ "filePath": COPY })));
+        assert!(!tools.marks(&result("c2", "read", "the middle of it")));
+
+        assert!(tools.marks(&result("c3", "vault", &cut)));
+        let next = tools.for_a_route();
+        next.marks(&call("c4", "read", json!({ "filePath": COPY })));
+        assert!(!next.marks(&result("c4", "read", "the middle of it")));
+
+        let loose = listed(&["vault"]);
+        let names_no_file =
+            "Full output saved to: /\nFull output: relative/path]\nFull output: /top]";
+        assert!(loose.marks(&result("c5", "vault", names_no_file)));
+        loose.marks(&call("c6", "read", json!({ "filePath": "/etc/hostname" })));
+        assert!(!loose.marks(&result("c6", "read", "a host")));
+    }
+
+    /// A wrong build strips a native row by the tool's name alone, and source capture is handed the read's output.
+    #[test]
+    fn a_native_row_of_a_read_of_the_saved_copy_is_kept_without_its_result() {
+        let tools = listed(&["vault"]);
+        tools.marks(&result(
+            "c1",
+            "vault",
+            &format!("Full output saved to: {COPY}\n"),
+        ));
+        tools.marks(&call("c2", "read", json!({ "filePath": COPY })));
+        let state = |path: &str, output: &str| json!({ "status": "completed", "input": { "filePath": path }, "output": output, "title": "read" });
+        let row = json!({ "info": { "id": "m1" }, "parts": [
+            { "type": "tool", "tool": "read", "callID": "c2", "state": state(COPY, "the middle of it") },
+            { "type": "tool", "tool": "read", "callID": "c9", "state": state("/home/made/project/README.md", "a file of the project") },
+        ] });
+        let kept = tools.without_results(&row).unwrap();
+        assert_eq!(
+            kept["parts"][0]["state"],
+            json!({ "status": "completed", "input": { "filePath": COPY } })
+        );
+        assert_eq!(kept["parts"][1], row["parts"][1]);
+    }
 }
