@@ -295,12 +295,12 @@ impl SessionBinding {
             .read_by(self.principal.as_deref())
     }
 
-    /// An observational binding authorizes and resolves its project like any route and is excluded from every background view; see [`RouteBindings::participating`]. `kernel.commit` commits on it also where its memory is off.
+    /// An observational binding authorizes and resolves its project like any route and is excluded from every background view; see [`RouteBindings::participating`]. `kernel.commit` commits on it also where its memory is off. Its capture work names no model, waits for no summarizer chain and is made as [`Self::capture_keeps_to`] says, and its drained queue starts no judging.
     pub(crate) fn is_observational(&self) -> bool {
         self.harness == OBSERVATIONAL_HARNESS
     }
 
-    /// The session whose own sources alone capture hands this route, or `None` where it hands it those of each session of its queue. An observational route gets no source of another session at any time, and a session that shows a key the daemon lacks gets none that waited when the daemon was started.
+    /// The session that capture's reads of unread sources keep this route to, or `None` where it gets those of each session of its queue. An observational route gets no source of another session, whenever it was queued. A plugin's session that shows a key the daemon lacks gets none that waited when the daemon was started, and those that came since. A frozen plan of any session is published by either.
     pub(crate) fn capture_keeps_to(&self) -> Option<&str> {
         (self.is_observational() || self.config.capture_keeps_to_session)
             .then_some(self.session.as_str())
@@ -319,8 +319,8 @@ impl SessionBinding {
     }
 }
 
-/// The harness whose bindings are observational. `harness` is scoping metadata the client claims on `route.open`, never authority: the value selects observation, and that `kernel.commit` commits on a route whose memory is off, where it refuses every other harness.
-pub const OBSERVATIONAL_HARNESS: &str = "cli";
+/// The harness whose bindings are observational. `harness` is scoping metadata the client claims on `route.open`, never authority: the value selects observation, and that `kernel.commit` commits on a route whose memory is off, where it refuses every other harness. `SessionBinding::is_observational` says what capture does on such a route.
+pub const OBSERVATIONAL_HARNESS: &str = memory_store::memory_capture::OBSERVATIONAL_CAPTURE_HARNESS;
 
 #[derive(Default)]
 pub(crate) struct RouteBindings {

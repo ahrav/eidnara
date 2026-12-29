@@ -45,9 +45,9 @@ const _: () = assert!(MAX_CAPTURE_ATTEMPTS.is_multiple_of(MAX_CAPTURE_FAILURES))
 const MAX_CAPTURE_BATCH_JOBS: usize = 32;
 /// Mirrors `kernel::source_identity::HARNESSES`; a daemon test pins the two equal.
 pub const CAPTURE_HARNESSES: [&str; 2] = ["opencode", "pi"];
-/// The harness of an observational route, which a contract host opens: `daemon::OBSERVATIONAL_HARNESS`, which a daemon
-/// test holds it to. The Kernel captures no source of it, so it is none of [`CAPTURE_HARNESSES`]. A claim of it that
-/// keeps to its session gets no source of another one ([`MemoryStore::pending_memory_captures_for`]).
+/// The harness of an observational route, which a contract host opens; `daemon::OBSERVATIONAL_HARNESS` is this one. The
+/// Kernel captures no source of it, so it is none of [`CAPTURE_HARNESSES`]. A claim of it that keeps to its session gets
+/// no source of another one ([`MemoryStore::pending_memory_captures_for`]).
 pub const OBSERVATIONAL_CAPTURE_HARNESS: &str = "cli";
 /// A source whose recorded model failures reach a multiple of
 /// [`MAX_CAPTURE_FAILURES`] below [`MAX_CAPTURE_ATTEMPTS`] is paused for this
@@ -858,7 +858,7 @@ impl MemoryStore {
 
     /// Counts what expired as given up. A source that waited when the store was opened is one that waited for its own
     /// session where a session of its harness gets no source of another one, and its own was not seen to ask so. That
-    /// says nothing of whether the user opened it: one that shows no key of its own is not seen here. A source of
+    /// says nothing of whether the user opened it: a plugin's session that shows no key of its own is not seen here. A source of
     /// another queue counts as that alone. The opening is the bound for [`OBSERVATIONAL_CAPTURE_HARNESS`] too, as the wire
     /// states the number, though its sessions get no later source of another one either.
     fn count_expired_captures(&self, expired: &[ExpiredSource]) {
@@ -2017,7 +2017,7 @@ mod tests {
         unknown_harness.harness = "module";
         assert!(
             store.enqueue_memory_capture(unknown_harness, 1).is_err(),
-            "only the harnesses in CAPTURE_HARNESSES may enqueue sources"
+            "a harness that is neither a plugin's nor an observational route's may enqueue no source"
         );
         assert!(
             store
