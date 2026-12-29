@@ -867,9 +867,9 @@ daemon's for a model that the file names as the status looks, which has capture 
 no wish of the user, for one whose capture an address's word withholds (Section
 13.7), for one that the daemon knows as deleted, unless the member says
 `"off"` of it, and where the store does not keep the user's word. A consumer that does
-not hand in what is said, as in a subagent's session, says nothing of `"on"` and
-`"unanswered"`. While the user's file says no, nothing is queued; what waits can still
-expire (`memory.capture`, Section 7.9).
+not hand in what is said says nothing of `"on"` and `"unanswered"` in a subagent's session. In a session
+of the user's own it may say in their place that it takes nothing. While the user's file says no, nothing
+is queued; what waits can still expire (`memory.capture`, Section 7.9).
 
 It reports the models of a session's
 last failed summarizer run as `history_summarizer.model_failures`: an array of
