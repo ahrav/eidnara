@@ -57771,6 +57771,81 @@ mod tests {
         assert!(OPEN_LOAD_BOUND < Duration::from_millis(deadline_ms));
     }
 
+    /// A drop whose truncation a reader holds off writes the one line of the log that a pass writes then, and no line holds
+    /// a word of the message. A child of the test binary runs the drop, since a line goes to the standard error of the
+    /// process. A report of the child's own behind the drop ends what the parent reads, and a minute ends a child that never
+    /// gets there. It fails a drop that leaves the line to the next pass.
+    #[test]
+    fn a_drop_whose_truncation_is_held_off_is_one_line_of_the_log() {
+        const CHILD: &str = "EIDNARA_TEST_HELD_OFF_DROP_CHILD";
+        const END: &str = "end of the child's reports";
+        const MARKER: &str = "zebra-quartz-7731";
+        if std::env::var_os(CHILD).is_some() {
+            std::thread::spawn(|| {
+                std::thread::sleep(Duration::from_secs(60));
+                std::process::exit(1);
+            });
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            runtime.block_on(async {
+                let (handler, _store, dir, project) =
+                    handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+                handler.bind_route(test_route(7), capture_binding(&project, "opencode"));
+                let request = json!({"method":"memory.capture","session_id":"ses","messages":[
+                    {"id":"staging","role":"user","text":format!("{MARKER}: use port 4321 for staging.")}]});
+                let answer = handler.handle_memory_capture(test_route(7), &request).await;
+                assert_eq!(tool_body(answer)["jobs"].as_array().map(Vec::len), Some(1));
+                let data = dir.path().join("data");
+                let database = sqlite_store_path(data.to_str().unwrap(), DEFAULT_MODULE_ID);
+                let reader = rusqlite::Connection::open(&database).unwrap();
+                reader.execute_batch("BEGIN").unwrap();
+                let waiting = "SELECT COUNT(*) FROM memory_capture_jobs WHERE text<>''";
+                let read: i64 = reader.query_row(waiting, [], |row| row.get(0)).unwrap();
+                assert_eq!(read, 1, "the reader's snapshot holds the waiting message");
+                let request = json!({"method":"memory.capture.drop","session_id":"ses","all":false,"preview":false});
+                let answer = handler
+                    .handle_memory_capture_drop(test_route(7), &request)
+                    .await;
+                let dropped = json!({"state":"dropped","count":1,"since":0,"elsewhere":0});
+                assert_eq!(tool_body(answer), dropped);
+                reportln!("{END}");
+            });
+            std::io::stdin().read_line(&mut String::new()).unwrap();
+            return;
+        }
+        // libtest names tests without the crate segment that `module_path!` includes.
+        let module = module_path!().split_once("::").unwrap().1;
+        let name = stringify!(a_drop_whose_truncation_is_held_off_is_one_line_of_the_log);
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &format!("{module}::{name}"), "--nocapture"])
+            .env(CHILD, "1")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let log = std::io::BufReader::new(child.stderr.take().unwrap());
+        let logged: Vec<String> = std::io::BufRead::lines(log)
+            .map(Result::unwrap)
+            .take_while(|line| !line.ends_with(END))
+            .collect();
+        assert!(
+            child.wait_with_output().unwrap().status.success(),
+            "{logged:?}"
+        );
+        assert!(!logged.iter().any(|line| line.contains(MARKER)));
+        let line = "daemon: the store's log could not be written back: store: storage backend: another connection held off the write-ahead log's truncation; the next pass tries again";
+        let of_the_daemon: Vec<_> = (logged.iter())
+            .filter(|line| line.contains(" daemon: "))
+            .collect();
+        assert!(
+            matches!(&of_the_daemon[..], [one] if one.split_once(' ').unwrap().1 == line),
+            "{logged:?}"
+        );
+    }
+
     #[path = "history_open_items_tests.rs"]
     mod history_open_items_tests;
 }

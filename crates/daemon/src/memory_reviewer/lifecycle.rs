@@ -2009,7 +2009,7 @@ mod tests {
         }
     }
 
-    /// A failed step that the pass answers for publishes `unavailable` with the last good sample time, never a `ready` block with zeroed sweep counts.
+    /// A failed step that the pass answers for publishes `unavailable` with the last good sample time, never a `ready` block with zeroed sweep counts. Where the expiry of the reviewer's jobs fails, a cleared text is truncated all the same, and not by a pass that is shut down by then.
     #[test]
     fn a_failed_step_reads_as_unavailable_and_keeps_the_last_sample_time() {
         let store_dir = tempfile::tempdir().unwrap();
@@ -2038,15 +2038,26 @@ mod tests {
             .execute_tag_sql_for_test("ALTER TABLE memory_reviewer_receipts RENAME TO away")
             .unwrap();
         store.expire_memory_reviewer_work(2).unwrap_err();
+        let log_bytes = || {
+            let log = std::fs::metadata(store_dir.path().join("memory.sqlite-wal"));
+            log.unwrap().len()
+        };
+        // A shutdown that comes while the expiry fails ends the pass ahead of the truncation, which can block.
+        let asked = std::cell::Cell::new(0);
+        let shutdown = || {
+            asked.set(asked.get() + 1);
+            asked.get() > 1
+        };
+        let pass = sweep_and_sample(&store, None, 2, Some(41), &shutdown).unwrap();
+        assert!(!pass.healthy);
+        assert!(
+            log_bytes() > 0,
+            "a pass that is shut down truncates nothing"
+        );
         let pass = sweep_and_sample(&store, None, 2, Some(41), &|| false).unwrap();
         assert!(!pass.healthy);
         assert_eq!(pass.block.sampled_at_ms, Some(41));
-        let log = std::fs::metadata(store_dir.path().join("memory.sqlite-wal"));
-        assert_eq!(
-            log.unwrap().len(),
-            0,
-            "a cleared text waits for no reviewer"
-        );
+        assert_eq!(log_bytes(), 0, "a cleared text waits for no reviewer");
     }
 
     /// Cancellation is checked before each blocking step; an in-flight store sweep completes before cancellation prevents the Kernel slice.
