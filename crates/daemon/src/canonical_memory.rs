@@ -3516,7 +3516,8 @@ mod tests {
             .collect();
         for budget in [1_350.0, 4_000.0] {
             let [mut untouched, mut work_gone, mut statements_gone] = [0; 3];
-            for others in (0..=180).step_by(6) {
+            // At 4,000 tokens the first statement gives way where there are some 200 others.
+            for others in (0..=240).step_by(6) {
                 let mut stored: Vec<_> = (0..others)
                     .map(|n| {
                         let text = format!("User stated: Module {n:03} keeps its settings apart.");

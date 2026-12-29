@@ -2729,8 +2729,9 @@ the others in it: work in progress gives way first, and then the last facts of t
 none of them is counted by the line that tells of more. A summary that takes such a message away composes m0 anew for
 that, with the `materialize_reason` `coverage_fold`. Between two compositions the ones that have a line are read again
 by their ids at each pass, so one that is withdrawn or reads otherwise composes the block anew as any other line does,
-and one that has no line waits. A fact also comes back from a message that the user undid. A fact stays out where no
-whole message stands for it: that of an answer to a question, of a line comment, of the line of a command and of a
+and one that has no line waits. Where no summary of Eidnara's stands, as behind a compaction by the harness itself,
+none joins until the next one does. A fact also comes back from a message that the user undid. A fact stays out where
+no whole message stands for it: that of an answer to a question, of a line comment, of the line of a command and of a
 piece of a message over the capture limit. So does work in progress, and, in a window with `suffix_follows`, a fact
 whose message is not in the window, until a window shows it. The question for these facts goes over the newest 8,192
 decisions of the project's scope and 64 MiB of their payloads, for 250 ms at most. Where it fails, the block keeps

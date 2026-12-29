@@ -2704,6 +2704,10 @@ exception and no precedent.
   8 ms at the median over 4,000 decisions, in SQLite alone and on an ARM host. No measurement in the daemon exists.
 - An earlier release that goes on with such a store reads no own statement. Its first pass in a session that Eidnara
   folds sees another revision than the stored one, and composes m0 without them.
+- Behind a compaction by the harness itself (`/compact` in OpenCode, or where Pi compacts by itself) Eidnara's
+  summaries of the session are deleted, and a rule whose message went with it is in neither place until Eidnara's next
+  summary. With `compaction.enabled` set to `false` it stays out of its own session. A session that has no summary yet
+  asks nothing either, so a rule that the user has just undone there does not come into the block.
 - Known limits: a statement stands for a whole message alone. One from an answer to a question, a comment on a line,
   the line of a command or a piece of a long text stays out of its own session. Of rules that find no room in the
   quarter no line says that a search finds more. Their lines carry no day where the block lists a file. A walk that
