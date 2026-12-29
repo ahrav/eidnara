@@ -402,6 +402,8 @@ pub(crate) struct CaptureHandoff {
 struct PendingDocuments {
     capture: Arc<SourceCapture>,
     reads: Vec<(DocumentPath, DocumentRead)>,
+    /// Whether the pass composed its prompt block and so read the list, which can be empty. Such a pass retires the documents that the capture holds for the project beyond the list ([`CaptureJob::retire_unlisted`]).
+    composed: bool,
     /// The project's repository identity, derived before the commit gate so a slow walk holds no other capture or session deletion.
     identity: Option<Derivation>,
 }
@@ -505,12 +507,14 @@ impl SourceCapture {
     pub(crate) fn offer(self: &Arc<Self>, offer: Offer) -> Option<CaptureHandoff> {
         let harness = profile_harness(offer.profile)?;
         // The documents the pass read when it composed its prompt block are the ones captured; a refusal below drops them counted.
+        let reads = crate::project_docs::take_reads(offer.documents.as_deref());
         let documents = PendingDocuments {
             capture: Arc::clone(self),
-            reads: crate::project_docs::take_reads(offer.documents.as_deref()).unwrap_or_default(),
+            composed: reads.is_some(),
+            reads: reads.unwrap_or_default(),
             identity: None,
         };
-        if offer.window.is_empty() && documents.reads.is_empty() {
+        if offer.window.is_empty() && !documents.composed {
             return None;
         }
         // What a transient result holds is neither kept nor counted, so no gauge shows its size.
@@ -937,12 +941,13 @@ impl CaptureJob {
         let mut documents = PendingDocuments {
             capture: Arc::clone(&self.capture),
             reads: std::mem::take(&mut self.documents.reads),
+            composed: self.documents.composed,
             identity: None,
         };
         let Some((units, mut copies)) = self.units() else {
             return self.end(Count::RefusedResidentShort);
         };
-        if units.is_empty() && documents.reads.is_empty() {
+        if units.is_empty() && !documents.composed {
             return self.end(Count::Completed);
         }
         let incarnation = match store.database_incarnation_id_within_budget(&self.budget) {
@@ -1016,7 +1021,7 @@ impl CaptureJob {
         }
         let (candidates, keys): (Vec<SourceUnit>, Vec<Option<(String, String)>>) =
             pending.into_iter().chain(unknown).unzip();
-        if candidates.is_empty() && documents.reads.is_empty() {
+        if candidates.is_empty() && !documents.composed {
             return self.end(Count::Completed);
         }
         #[cfg(test)]
@@ -1156,8 +1161,17 @@ impl CaptureJob {
         incarnation: &str,
         documents: PendingDocuments,
     ) -> Count {
+        let composed = documents.composed;
         let (documents, identity) = documents.take();
         let count = documents.len();
+        if composed {
+            // A path that left `project_docs.files`, or every path of an emptied list, is a permission taken back.
+            let listed: Vec<&str> = documents.iter().map(|(path, _)| path.as_str()).collect();
+            if let Err(error) = self.retire_unlisted(store, incarnation, &listed) {
+                self.capture.counters.add(Count::DocumentsRefused, count);
+                return kernel_end(error);
+            }
+        }
         if count == 0 {
             return Count::Completed;
         }
@@ -1400,10 +1414,44 @@ impl CaptureJob {
                     cause: cause.to_owned(),
                 },
                 |envelope| {
-                    crate::harness_sources::retire_descriptors(envelope, &[object_id.to_owned()])
+                    // The evidence of a document is its row's alone; it retires with the row, as a session's does, where no other live row cites it.
+                    let evidence = envelope
+                        .source_descriptor_evidence(object_id)?
+                        .map(|(_, evidence)| evidence);
+                    crate::harness_sources::retire_descriptors(envelope, &[object_id.to_owned()])?;
+                    retire_uncited_evidence(envelope, evidence.iter())?;
+                    Ok(String::new())
                 },
             )
             .map(|_| ())
+    }
+
+    /// Retires the project's live document rows of this capture whose path `listed` does not hold, once for the list and the store's incarnation: the documents that an edited or emptied `project_docs.files` no longer names.
+    fn retire_unlisted(
+        &self,
+        store: &KernelStore,
+        incarnation: &str,
+        listed: &[&str],
+    ) -> Result<(), KernelError> {
+        let project_id = self.slot.session.project_id.as_str();
+        let key = format!(
+            "{incarnation}\u{1f}{project_id}\u{1e}{}",
+            listed.join("\u{1f}")
+        );
+        if self.capture.swept_paths().contains(&key) {
+            return Ok(());
+        }
+        let (_, unlisted) = store.preview(self.preview_deadline(), |preview| {
+            document_rows_where(preview, &self.budget, project_id, |_, path| {
+                !listed.contains(&path)
+            })
+        })?;
+        for object_id in unlisted {
+            self.retire_document(store, &object_id, "repository document left the list")?;
+            self.capture.counters.add(Count::DocumentsRetired, 1);
+        }
+        self.capture.swept_paths().insert(key);
+        Ok(())
     }
 
     /// A preview's reader wait: the receipt wait, cut to the job's deadline.
@@ -1825,10 +1873,22 @@ fn stale_documents(
     repository_id: &str,
     paths: &[&str],
 ) -> Result<Vec<String>, KernelError> {
-    let mut stale = Vec::new();
     if paths.is_empty() {
-        return Ok(stale);
+        return Ok(Vec::new());
     }
+    document_rows_where(preview, budget, project_id, |repository, path| {
+        repository != Some(repository_id) && paths.contains(&path)
+    })
+}
+
+/// The live capture-domain document rows of `project_id` that `retires` names by their repository identity and their path.
+fn document_rows_where(
+    preview: &kernel::Envelope<'_>,
+    budget: &EvalBudget,
+    project_id: &str,
+    retires: impl Fn(Option<&str>, &str) -> bool,
+) -> Result<Vec<String>, KernelError> {
+    let mut stale = Vec::new();
     let mut after: Option<String> = None;
     loop {
         let page = preview.live_source_descriptors_with(
@@ -1843,10 +1903,14 @@ fn stale_documents(
                 .iter()
                 .filter(|row| {
                     row.domain_id == CAPTURE_DOMAIN_ID
-                        && crate::git_reconcile::identity_field(row, "repository_id")
-                            != Some(repository_id)
-                        && crate::git_reconcile::identity_field(row, "relative_path")
-                            .is_some_and(|path| paths.contains(&path))
+                        && crate::git_reconcile::identity_field(row, "relative_path").is_some_and(
+                            |path| {
+                                retires(
+                                    crate::git_reconcile::identity_field(row, "repository_id"),
+                                    path,
+                                )
+                            },
+                        )
                 })
                 .map(|row| row.object_id.clone()),
         );

@@ -3852,7 +3852,7 @@ fn docs_config(paths: &[&str]) -> DaemonConfig {
     config
 }
 
-/// A configured list of three present files, one changed, publishes one revision and counts two unchanged, each row under its configured path; a path that leaves the list is neither read nor retired.
+/// A configured list of three present files, one changed, publishes one revision and counts two unchanged, each row under its configured path; a path that leaves the list is not read, and its row retires as a permission taken back (outside seat h264's prototype; at the tip it was neither read nor retired).
 #[tokio::test]
 async fn a_configured_document_list_captures_each_entry_under_its_configured_path() {
     let paths = ["docs/ARCHITECTURE.md", "notes/design/plan.md", "README.md"];
@@ -3899,10 +3899,10 @@ async fn a_configured_document_list_captures_each_entry_under_its_configured_pat
         capture_tip(&handler),
     );
     document_pass(&handler, "base-3").await;
-    assert_eq!(count(&handler, "documents_retired"), retired);
+    assert_eq!(count(&handler, "documents_retired"), retired + 1);
     assert_eq!(count(&handler, "documents_missing"), missing);
-    assert_eq!(capture_tip(&handler), tip);
-    assert_eq!(document_identities(&store, "README.md").len(), 1);
+    assert_ne!(capture_tip(&handler), tip);
+    assert_eq!(document_identities(&store, "README.md").len(), 0);
 }
 
 fn nested_path_of(bytes: usize) -> String {
