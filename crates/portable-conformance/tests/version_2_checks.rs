@@ -1271,6 +1271,9 @@ fn a_write_sent_again_is_answered_as_the_first_time_and_moves_nothing() {
         steps.splice(0..0, [g, p]);
         steps
     };
+    let of_a = json!({"workspace": {"name": "of-a", "directory": "a", "existing_project": true}});
+    let bind = on_h("workspace", "of-a".into());
+    let named_a = vec![first(), of_a, bind, again_on("h", written("new"))];
     let mut undecided = on_h("versions", json!([2, 3]));
     undecided["bind"]["sources"] = json!(["memory"]);
     let mut joined = read("memory", "in-a", "content");
@@ -1327,6 +1330,7 @@ fn a_write_sent_again_is_answered_as_the_first_time_and_moves_nothing() {
         // Two names of one existing project are one workspace identity.
         (on_p("p-again"), None),
         (on_p("a"), unmet),
+        (named_a, unmet),
         (
             then_on_h(undecided, "written"),
             Some("turns on the version of its binding"),
