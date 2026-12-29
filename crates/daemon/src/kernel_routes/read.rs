@@ -655,7 +655,7 @@ const MAX_MATCHING_BYTES: usize = portable_contract::MAX_QUERY_BYTES;
 
 /// The stored payload bytes behind which the walk of a matching page goes on to no further commit: at two texts of
 /// 512 KiB each a walk of [`MAX_READ_ROWS`] decisions would test gigabytes.
-const MAX_WALK_BYTES: u64 = 64 * 1024 * 1024;
+pub(crate) const MAX_WALK_BYTES: u64 = 64 * 1024 * 1024;
 
 /// The candidates a matching page with no count reads by id at once where it has fewer rows left to fill, so it reads past
 /// candidates its surface does not serve in few reads; their text can make a read smaller. The least number of

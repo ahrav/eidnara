@@ -42,6 +42,15 @@ sessions, and a long session keeps working inside its context window.
   when we compared the capture readings together, on a build of 4 December 2026 with Pi 0.80.2, the agent followed 66 %
   of the rules typed in long projects with them on and 74 % with them off, and a review of their code left findings open
   (`docs/DECISIONS.md`, D11).
+- **A rule in the session in which you said it.** That session has your message. Where Eidnara folds the conversation,
+  a summary takes the place of old messages, and a rule whose message went can come back into the block with the
+  summary, if there is room for it: such rules take up to a quarter of the block's budget, the newest first, and open
+  work and then the last statements give way to them. What you left open in this session does not come back this way. A
+  rule that you typed as an answer to the agent's question, or as a comment on a line, stays out of its own session,
+  and so does one in a message of more than 16 KiB: type it as a message of its own. Behind a compaction by the harness
+  itself (`/compact` in OpenCode, or where Pi compacts by itself) a rule comes back with Eidnara's next summary, and
+  with `compaction.enabled` set to `false` it stays out of its own session. Undo takes a message out of the
+  conversation and not out of memory, so its rule can come back too. Mark it as stale to end that.
 - **Scope and lifetime.** Statements are kept per project. Under a name that you set, they are kept for that name
   within the project ([Configuration](#configuration)). A Pi session's project is the Git worktree root of its
   working directory, or that directory outside a repository, and an OpenCode session's project is the directory OpenCode
