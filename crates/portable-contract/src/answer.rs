@@ -434,8 +434,8 @@ fn find_result(line: &mut Reader) -> Option<Option<FindResult>> {
 }
 
 /// The `scope`, `author` and `applies_to` of a provenance; `None` where it holds no scope, or another of the three with
-/// no value of its type. Such a name does not read as an absent one, since an absent `applies_to` says that the store
-/// names no principal the record applies to.
+/// no value of its type. Such a name does not read as an absent one: under version 2, an absent `applies_to` says that
+/// the store names no principal the record applies to.
 fn attribution([scope, author, applies_to]: [Option<Option<Text>>; 3]) -> Option<Attribution> {
     let scope = named(scope??)?;
     if matches!((&author, &applies_to), (Some(None), _) | (_, Some(None))) {
