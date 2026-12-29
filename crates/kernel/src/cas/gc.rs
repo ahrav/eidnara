@@ -24,8 +24,10 @@ const HOUR_MS: i64 = 60 * 60 * 1_000;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ObjectPresence {
     Present,
-    /// The shard or the file does not exist, or the path is not a regular file.
+    /// The shard or the file does not exist.
     Absent,
+    /// An entry stands at the path and is no regular file, so no object is read there.
+    Irregular,
     /// The probe failed for a reason other than absence.
     Unreadable,
 }
@@ -246,8 +248,8 @@ impl KernelStore {
         Ok(result)
     }
 
-    /// Reclaims the artifact `digest` by the collector's own step and returns whether the store holds neither an object
-    /// file nor a temporary entry of it. It writes no tombstone, so the same bytes can be published again. Of what the
+    /// Reclaims the artifact `digest` by the collector's own step and returns whether the store holds neither an entry at
+    /// the object's path nor a temporary entry of it. It writes no tombstone, so the same bytes can be published again. Of what the
     /// collector asks it waives the clocks alone: the graces behind the last reference, behind the end of a pin and of an
     /// orphan, and the `retain_until` of a reference that has ended. The artifact stays, as in a collection, under a live
     /// reference, an active pin, a live reservation, a citing source descriptor that a registered consumer has yet to
@@ -294,7 +296,8 @@ impl KernelStore {
         let staged = self
             .digests_with_staging_temps()
             .map_err(|_| KernelError::Io)?;
-        Ok(!staged.contains(digest) && !self.artifact_object_is_present(digest))
+        Ok(!staged.contains(digest)
+            && self.artifact_object_presence(digest) == ObjectPresence::Absent)
     }
 
     fn reclaim_candidate(
@@ -325,7 +328,7 @@ impl KernelStore {
         }
         // Retained bytes cancel reclamation; absent bytes still require metadata cleanup.
         if let Some(withheld) = prepare_reclaim(&tx, candidate, now, self.lease_epoch())?
-            && self.artifact_object_presence(&candidate.digest) != ObjectPresence::Absent
+            && self.artifact_object_is_present(&candidate.digest)
         {
             delete_reclaiming_reservations(&tx, &candidate.digest)?;
             tx.commit().map_err(|_| KernelError::Io)?;
@@ -487,11 +490,14 @@ impl KernelStore {
         Ok(candidates.into_values().collect())
     }
 
-    /// Returns `false` only when the object is positively absent. A read failure
-    /// returns `true` so recovery does not delete a reservation whose shard is
+    /// Returns `false` only when no entry, or one that is no regular file, stands
+    /// at the object's path. A read failure returns `true` so recovery does not delete a reservation whose shard is
     /// merely unreadable.
     fn artifact_object_is_present(&self, digest: &str) -> bool {
-        self.artifact_object_presence(digest) != ObjectPresence::Absent
+        matches!(
+            self.artifact_object_presence(digest),
+            ObjectPresence::Present | ObjectPresence::Unreadable
+        )
     }
 
     /// Whether the object file for `digest` is on disk. `digest` must satisfy
@@ -504,7 +510,8 @@ impl KernelStore {
                     Ok(stat) if rfs::FileType::from_raw_mode(stat.st_mode).is_file() => {
                         ObjectPresence::Present
                     }
-                    Ok(_) | Err(rustix::io::Errno::NOENT) => ObjectPresence::Absent,
+                    Ok(_) => ObjectPresence::Irregular,
+                    Err(rustix::io::Errno::NOENT) => ObjectPresence::Absent,
                     Err(_) => ObjectPresence::Unreadable,
                 }
             }
@@ -601,26 +608,15 @@ fn prepare_reclaim(
     if live_reference {
         return Ok(Some(Withheld::Retained));
     }
-    let active_pin: bool = tx
-        .query_row(
-            "SELECT EXISTS(
-                 SELECT 1 FROM capture_pin_refs r
-                 JOIN capture_pins p USING(capture_pin_id)
-                 JOIN evidence_meta e USING(evidence_id)
-                 WHERE e.artifact_digest=?1
-                   AND COALESCE(r.released_at,p.released_at) IS NULL
-             )",
-            [&candidate.digest],
-            |row| row.get(0),
-        )
-        .map_err(|_| KernelError::Io)?;
-    if active_pin {
+    if is_pinned(tx, "e.artifact_digest", &candidate.digest)? {
         return Ok(Some(Withheld::Retained));
     }
     // Reclaiming carries the grace decision across a crash; recovery has no mtime.
     if reclaiming {
-        return Ok(has_unacknowledged_replay(tx, &candidate.digest)?
-            .then_some(Withheld::UnacknowledgedReplay));
+        return Ok(
+            has_unacknowledged_replay(tx, "e.artifact_digest", &candidate.digest)?
+                .then_some(Withheld::UnacknowledgedReplay),
+        );
     }
 
     let writer_epoch = i64::try_from(lease_epoch).map_err(|_| KernelError::InvalidInput)?;
@@ -670,7 +666,7 @@ fn prepare_reclaim(
             return Ok(Some(Withheld::Retained));
         }
     }
-    if has_unacknowledged_replay(tx, &candidate.digest)? {
+    if has_unacknowledged_replay(tx, "e.artifact_digest", &candidate.digest)? {
         return Ok(Some(Withheld::UnacknowledgedReplay));
     }
 
@@ -705,9 +701,34 @@ fn prepare_reclaim(
     Ok(None)
 }
 
-fn has_unacknowledged_replay(
+/// Whether an active pin holds evidence whose `column` of `evidence_meta e` is `value`.
+pub(super) fn is_pinned(
     tx: &rusqlite::Transaction<'_>,
-    digest: &str,
+    column: &str,
+    value: &str,
+) -> Result<bool, KernelError> {
+    tx.query_row(
+        &format!(
+            "SELECT EXISTS(
+                 SELECT 1 FROM capture_pin_refs r
+                 JOIN capture_pins p USING(capture_pin_id)
+                 JOIN evidence_meta e USING(evidence_id)
+                 WHERE {column}=?1
+                   AND COALESCE(r.released_at,p.released_at) IS NULL
+             )"
+        ),
+        [value],
+        |row| row.get(0),
+    )
+    .map_err(|_| KernelError::Io)
+}
+
+/// Whether a registered consumer has yet to pass a source descriptor that cites evidence whose `column` of
+/// `evidence_meta e` is `value`.
+pub(super) fn has_unacknowledged_replay(
+    tx: &rusqlite::Transaction<'_>,
+    column: &str,
+    value: &str,
 ) -> Result<bool, KernelError> {
     // An absent consumer set gives no replay horizon, so descriptor evidence is kept. Neither does one with a checkpoint above
     // the committed tip, which only a damaged row holds.
@@ -716,7 +737,7 @@ fn has_unacknowledged_replay(
             "SELECT EXISTS(
                  SELECT 1 FROM evidence_meta e
                  JOIN observations b ON b.evidence_id=e.evidence_id
-                 WHERE e.artifact_digest=?1
+                 WHERE {column}=?1
                    AND b.observation_kind='{}'
                    AND b.created_commit_seq>COALESCE(
                        (SELECT MIN(checkpoint_commit_seq) FROM outbox_consumers
@@ -724,7 +745,7 @@ fn has_unacknowledged_replay(
              )",
             crate::source_descriptor::SOURCE_DESCRIPTOR_KIND
         ),
-        [digest],
+        [value],
         |row| row.get(0),
     )
     .map_err(|_| KernelError::Io)

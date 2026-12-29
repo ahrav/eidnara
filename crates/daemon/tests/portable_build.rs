@@ -30,6 +30,8 @@ mod gateway_process;
 mod host_records;
 #[path = "portable_gateway/sequences.rs"]
 mod sequences;
+#[path = "portable_gateway/six_scopes.rs"]
+mod six_scopes;
 #[path = "portable_gateway/version_2.rs"]
 mod version_2;
 
@@ -49,15 +51,16 @@ use gateway_process::{
     GatewayProcess, TEST_SEEDER_BIN, private_dir, seeding_launcher, shell_word, test_seeder,
 };
 use portable_conformance::{
-    BindExpect, BuildProvider, CAUTIONED_SOURCE, Case, CaseResult, Caution, Launch, Memory, Needed,
-    Provider, ProviderError, Routes, ScriptedProvider, Sent, Statement, Step, StoreState, Stored,
-    ThroughClient, comparison, fixtures_dir, load_cases, run, run_dir,
+    BindExpect, BuildProvider, CAUTIONED_SOURCE, CaptureCallForm, Case, CaseResult, Caution,
+    Launch, Memory, Needed, Provider, ProviderError, Routes, ScriptedProvider, Sent, SentCapture,
+    Statement, Step, StoreState, Stored, ThroughClient, comparison, fixtures_dir, load_cases, run,
+    run_dir,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, DEADLINE_MS, EndBody,
-    EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, MemoryContent, Operation,
-    ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, SourceReport,
+    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, CaptureBody, CaptureOutcome, Client,
+    Coverage, DEADLINE_MS, EndBody, EndRequest, FindAnswer, FindBody, FindRequest, FindResult,
+    Freshness, MemoryContent, Operation, ReachBody, ReachOutcome, ReachRequest, ReachSource,
+    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, SourceReport,
 };
 use sequences::sent;
 use serde_json::Value;
@@ -1473,8 +1476,9 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// status 1 behind a second answer; `alien`, status 1 behind an answer to another request id; `linger`, status 1
 /// past 5 s with its input open; `shut`, status 1 past 6.5 s with its input closed at once), or stays, with a second
 /// answer behind it (`hold`) or answering the next line
-/// 1.5 s after it reads it (`slow`), answers one Read `unavailable` for another request id and ends with status 1
-/// (`stray`), answers one Read `unavailable` and ends with status 1 at once (`away`), answers one `end` `ended` and ends
+/// 1.5 s after it reads it (`slow`), answers one Read or `capture` `unavailable` for another request id and ends with status 1
+/// (`stray`), answers one Read or `capture` `unavailable` and ends with status 1 at once (`away`), answers one `capture`
+/// `denied` and ends with status 1 at once (`denies`), answers one `end` `ended` and ends
 /// with status 1 at once (`ends`), binds at version 2, answers a `reach` ahead of its Find `reached` and the Find
 /// `unavailable` and ends with status 1 at once (`reach1`), writes a second line with its
 /// Bind answer (`surplus`), or writes one at the end of its input (`late`).
@@ -1546,6 +1550,7 @@ case "$1" in
           case "$line" in '{"reach":'*) echo '{"request_id":"m","outcome":"reached"}'; read -r line ;; esac
           found '"outcome":"unavailable"'; exit 1 ;;
         away) echo "$bound"; read -r line; echo '{"request_id":"r","outcome":"unavailable"}'; exit 1 ;;
+        denies) echo "$bound"; read -r line; echo '{"request_id":"r","outcome":"denied"}'; exit 1 ;;
         again)
           printf '%s\n' "$line" >> "$XDG_DATA_HOME/binds"
           if [ -e "$XDG_DATA_HOME/refused" ]; then echo "$bound"
@@ -2091,7 +2096,21 @@ fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
         "{:?}",
         began.elapsed()
     );
-    // The failure is the Find's, and no later call's.
+    // A `capture` is given up at its own deadline and the grace as well, on the gateway that this call starts.
+    let form = CaptureCallForm::Offer { parts: Vec::new() };
+    let capture = SentCapture {
+        request_id: "c".to_owned(),
+        handle: "h".to_owned(),
+        deadline_ms: 100,
+        form,
+    };
+    let late = provider.capture("g", &capture).err();
+    assert!(
+        late.as_ref()
+            .is_some_and(|error| error.0.contains("within 350 ms")),
+        "{late:?}"
+    );
+    // Each failure is its own call's, and no later call's.
     provider.open(None).expect("the next case opens");
     provider.stop().expect("the provider stops");
 
@@ -2477,6 +2496,41 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
             (next.is_ok(), refused),
             (leave, !leave),
             "{source:?}: {next:?}"
+        );
+    }
+    // A `capture` gives leave to end where it is answered `unavailable` under its own request id with the store down. One
+    // with the store up gives none, nor does one answered under another id (`stray`) or `denied` (`denies`).
+    let unavailable = CaptureOutcome::Unavailable;
+    for (gateway, is_down, outcome, leave) in [
+        ("away", true, unavailable, true),
+        ("away", false, unavailable, false),
+        ("stray", true, unavailable, false),
+        ("denies", true, CaptureOutcome::Denied, false),
+    ] {
+        let (_recorded, mut provider) = bound(gateway);
+        if is_down {
+            provider
+                .set_store(&StoreState::Unavailable)
+                .expect("the store goes down");
+        }
+        let form = CaptureCallForm::Offer { parts: Vec::new() };
+        let capture = SentCapture {
+            request_id: "r".to_owned(),
+            handle: "h-1".to_owned(),
+            deadline_ms: 1000,
+            form,
+        };
+        let answer = provider
+            .capture("g", &capture)
+            .expect("the gateway answers");
+        assert_eq!(answer.body, CaptureBody::Answered { outcome });
+        let next = provider.find("g", &find());
+        let refused =
+            (next.as_ref()).is_err_and(|error| error.0.contains("ended before it answered"));
+        assert_eq!(
+            (next.is_ok(), refused),
+            (leave, !leave),
+            "{gateway}: {next:?}"
         );
     }
     // A line written behind a loss answer with no request pending fails the next call at once, ahead of the probe.
@@ -3362,6 +3416,19 @@ fn the_provider_of_a_real_build_makes_a_repository_entry_but_where_none_is_state
     let mut provider = build.provider();
     version_2::makes_a_repository_entry_but_where_none_is_stated(&mut provider);
     provider.stop().expect("the daemon stops");
+}
+
+/// One Find answers each of three people what her host granted of the six scopes, on a real build, which leaves no daemon
+/// behind the run.
+#[test]
+fn one_find_over_the_six_scopes_passes_on_a_real_build() {
+    let build = Build::new();
+    let mut provider = build.provider();
+    six_scopes::passes_one_find_over_the_six_scopes(&mut provider, HOST_REVISION);
+    provider
+        .stop()
+        .expect("the last case's gateways close and the daemon stops");
+    assert_eq!(build.state(), "stopped", "the run left its daemon running");
 }
 
 /// The build's own matcher, which counts the terms of a query of forty and more in one pass over a text: it finds a
