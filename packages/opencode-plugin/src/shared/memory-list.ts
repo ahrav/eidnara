@@ -7,6 +7,7 @@
 import { shownFilePath, shownPlainText } from "../config/schema/eidnara";
 import { EIDNARA_MEMORY_SOURCE_ID } from "../tools/eidnara-memory/execute";
 import {
+    contestMemoryId,
     isPlainContestId,
     type KernelMemorySearchResult,
     type MemoryChange,
@@ -182,10 +183,10 @@ function listedText(row: ReadRow): string {
         : summary;
 }
 
-/** An id is found as the list prints it and as it is stored. A search result shows it as stored too, but for one that is not plain, which stands there in quotation marks. */
+/** An id is found as it is stored, as the list prints it, and as a search result shows it. */
 function holdsWords(row: ReadRow, words: readonly string[]): boolean {
     const id = row.object.object_id;
-    const text = `${id} ${markableId(id)} ${listedText(row)}`.toLowerCase();
+    const text = `${id} ${markableId(id)} ${contestMemoryId(id)} ${listedText(row)}`.toLowerCase();
     return words.every((word) => text.includes(word));
 }
 
