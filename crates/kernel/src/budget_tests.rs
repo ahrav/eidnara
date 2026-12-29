@@ -64,6 +64,41 @@ fn sqlite_cancelled_rollback_probe() {
     }
 }
 
+/// A read that takes no budget ends with the one that its thread is held to, ahead of its statement and inside it, and
+/// leaves nothing of that on a reader that the next read is handed.
+#[test]
+fn a_read_without_a_budget_ends_with_the_one_of_its_thread() {
+    fn scan(reader: &Connection) -> Result<i64, Option<rusqlite::ErrorCode>> {
+        let sum = reader.query_row(LONG_SCAN, [], |row| row.get(0));
+        sum.map_err(|error| error.sqlite_error_code())
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(dir.path()).unwrap();
+    let over = EvalBudget::unbounded();
+    over.cancel();
+    assert_eq!(
+        reads_within(&over, || store.tip()),
+        Err(KernelError::Deadline)
+    );
+    for _ in 0..store.readers.len() {
+        let budget = EvalBudget::unbounded();
+        let stopped = reads_within(&budget, || {
+            let reader = store.lock_reader().unwrap();
+            assert!(scan(&reader).is_ok());
+            budget.cancel();
+            scan(&reader)
+        });
+        assert_eq!(
+            stopped,
+            Err(Some(rusqlite::ErrorCode::OperationInterrupted))
+        );
+    }
+    for _ in 0..store.readers.len() {
+        let reader = store.lock_reader().unwrap();
+        assert!(reader.is_autocommit() && scan(&reader).is_ok());
+    }
+}
+
 #[test]
 fn cancellation_does_not_relabel_an_unknown_commit_error() {
     let budget = EvalBudget::unbounded();

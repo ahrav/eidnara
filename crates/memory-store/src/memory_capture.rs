@@ -5535,7 +5535,8 @@ mod tests {
     }
 
     /// An enqueue holds to the seven days its own queue alone, also where another one was asked for an hour. It takes the
-    /// hour's prune from the sweep, and the sweep of the next hour ends what that other queue still holds.
+    /// hour's prune from the sweep, and the sweep of the next hour ends what that other queue still holds. The hour of a queue
+    /// runs from its first request, however late the last one is.
     #[test]
     fn an_enqueue_and_a_sweep_share_the_hours_prune() {
         let dir = tempfile::tempdir().unwrap();
@@ -5574,10 +5575,12 @@ mod tests {
         assert_eq!(sweep(start), 0, "the clock moved by eight days");
         asks(&store, "/project", start);
         asks(&store, OTHER, start);
+        asks(&store, "/project", start + HOUR_MS - 1);
         let later = offer("/project", "an hour on", start + HOUR_MS);
         assert_eq!(expired(), [own]);
         assert_eq!(sweep(start + HOUR_MS), 0, "the enqueue took this hour");
         assert_eq!(expired(), [own]);
+        asks(&store, OTHER, start + 2 * HOUR_MS - 1);
         assert_eq!(sweep(start + 2 * HOUR_MS), 1);
         assert_eq!(expired(), [own, other]);
 

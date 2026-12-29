@@ -15,6 +15,7 @@ import {
     ModelRegistry,
     ModelRuntime,
     SessionManager,
+    type SessionStartEvent,
     SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 
@@ -54,9 +55,11 @@ export async function createTestAgentSession(args: {
     tools?: string[];
     tokenSize?: { min?: number; max?: number };
     tokensPerSecond?: number;
+    /** The start as the extensions hear it, `type` apart; a `startup` when unset. */
+    startEvent?: Omit<SessionStartEvent, "type">;
     /** The interface the extensions see, as in Pi's TUI; the session has none when unset. */
     ui?: Pick<ExtensionUIContext, "notify"> &
-        Partial<Pick<ExtensionUIContext, "setStatus" | "custom" | "select">>;
+        Partial<Pick<ExtensionUIContext, "setStatus" | "setWidget" | "custom" | "select">>;
 }): Promise<TestAgentSession> {
     const faux = fauxProvider({
         provider: "faux",
@@ -141,6 +144,7 @@ export async function createTestAgentSession(args: {
         settingsManager,
         sessionManager,
         resourceLoader,
+        sessionStartEvent: { type: "session_start", reason: "startup", ...args.startEvent },
         ...(args.tools ? { tools: args.tools } : { noTools: "all" as const }),
     });
     await session.bindExtensions(
