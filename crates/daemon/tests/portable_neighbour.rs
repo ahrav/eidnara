@@ -37,6 +37,8 @@
 //! - `NEIGHBOUR_PLUGIN=1`: a life also holds the calls of a plugin's route (a typed message handed to capture, the
 //!   capture work, the session's delete, a pass), for the kinds whose tenants have a root each. `NEIGHBOUR_SESSIONS=apart`
 //!   then gives the two tenants' plugins session ids of their own, and `NEIGHBOUR_RESTARTS=none` leaves each restart out.
+//!   `NEIGHBOUR_PROFILE=opencode` sends the plugin's calls under the OpenCode plugin's harness name and profile, in
+//!   place of the Pi plugin's.
 //! - `NEIGHBOUR_CONTROL=<n>`: every nth seed plays the first life alone a second time.
 //! - `NEIGHBOUR_SHRINK=<checks>`: the most checks, of two plays each, that a difference is cut down in; 120 without it.
 //! - `NEIGHBOUR_HEAVY=<count>`: the second tenant also writes a block of `count` records.

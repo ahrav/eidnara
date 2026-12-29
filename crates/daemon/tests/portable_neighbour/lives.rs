@@ -156,6 +156,16 @@ pub enum Op {
         session: u8,
         message: u8,
     },
+    /// The to-do state of a session, set by a plugin's route: one entry whose content is a text of the pool. No
+    /// generated life holds it; a pair file does.
+    /// The status of a session, as a plugin's route reads it. No generated life holds it; a pair file does.
+    Status {
+        session: u8,
+    },
+    Todo {
+        session: u8,
+        text: u8,
+    },
     /// `count` puts of names of the tenant's own, one behind the other: a neighbour with many records.
     Flood {
         count: u16,

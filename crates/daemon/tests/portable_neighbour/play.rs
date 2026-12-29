@@ -764,7 +764,9 @@ async fn act_further(
         Op::Capture { session, .. }
         | Op::Work { session }
         | Op::Forget { session }
-        | Op::Pass { session, .. } => {
+        | Op::Pass { session, .. }
+        | Op::Todo { session, .. }
+        | Op::Status { session } => {
             if !world.sessions_apart && tenants[other].sessions.contains(&session) {
                 world.collide("a plugin's call under a session id the neighbour's plugin used");
             }
@@ -810,16 +812,36 @@ async fn plugin(site: &Site, tenant: &Tenant, op: &Op, session: &str) -> Value {
         }
         Op::Work { .. } => route_request("memory.capture.next", session, &root),
         Op::Forget { .. } => json!({"method": "session.delete", "session_id": session}),
+        Op::Status { .. } => json!({"method": "session.status", "session_id": session}),
+        Op::Todo { text, .. } => {
+            let entry = json!({"content": TEXTS[usize::from(text)].1, "status": "pending", "priority": "high"});
+            json!({"method": "todo_state.set", "session_id": session, "state_json": json!([entry]).to_string(),
+                "owner_message_id": "p-0"})
+        }
         Op::Pass { message, .. } => {
-            // One typed question as the window of a pass, in the form that the Pi plugin's profile reads.
-            let typed = json!({"role": "user", "content": "Please list the open tasks.", "timestamp": 1_700_000_000_000_u64});
-            let entry = json!({"type": "message", "id": format!("p-{message}"), "parentId": null, "message": typed});
-            json!({"kind": "transform", "boundary": null, "base_revision": "base-1", "serializer_profile": "pi",
+            // One typed question as the window of a pass, in the form that the Pi plugin's profile reads, or with
+            // `NEIGHBOUR_PROFILE=opencode` the OpenCode plugin's.
+            let (asked, sent) = ("Please list the open tasks.", 1_700_000_000_000_u64);
+            let (profile, entry) = if opencode() {
+                let info = json!({"id": format!("p-{message}"), "sessionID": session, "role": "user", "time": {"created": sent}});
+                (
+                    "opencode-aisdk",
+                    json!({"info": info, "parts": [{"type": "text", "text": asked}]}),
+                )
+            } else {
+                let typed = json!({"role": "user", "content": asked, "timestamp": sent});
+                (
+                    "pi",
+                    json!({"type": "message", "id": format!("p-{message}"), "parentId": null, "message": typed}),
+                )
+            };
+            json!({"kind": "transform", "boundary": null, "base_revision": "base-1", "serializer_profile": profile,
                 "session_id": session, "render_config": "config-1", "native_messages": [entry]})
         }
         _ => unreachable!("a plugin's operation"),
     };
-    let route = open_route(client, &root, "pi", session, None).await;
+    let harness = if opencode() { "opencode" } else { "pi" };
+    let route = open_route(client, &root, harness, session, None).await;
     let mut answer = said(try_request_json(client, route, request).await);
     if matches!(op, Op::Work { .. }) && answer["state"] == "work" {
         let prompt = answer["prompt"].as_str().unwrap_or_default();
@@ -844,6 +866,13 @@ async fn plugin(site: &Site, tenant: &Tenant, op: &Op, session: &str) -> Value {
         .close_route(route)
         .await
         .expect("the plugin's route closes");
+    if matches!(op, Op::Status { .. }) && answer.get("error").is_none() {
+        // Of a status: the members that say what the store holds for the session, and none that holds a time or a path.
+        let passes = answer["pass_trace"].get("receive_count").cloned();
+        answer = json!({"ok": answer["ok"], "row_version": answer["row_version"], "passes_received": passes,
+            "history_segment_count": answer["history_segment_count"], "tag_count": answer["tag_count"],
+            "pending_drop_count": answer["pending_drop_count"]});
+    }
     if matches!(op, Op::Pass { .. }) && answer.get("error").is_none() {
         // Of a pass's answer: its status, whether it committed, the kind of the project's memory it was served, and
         // each text of it that holds a word of the pool's memories, which is what the session's model is given.
@@ -871,4 +900,9 @@ fn texts(answer: &Value, found: &mut Vec<String>) {
         Value::Object(members) => members.values().for_each(|value| texts(value, found)),
         _ => {}
     }
+}
+
+/// Whether the plugin's calls go under the OpenCode plugin's harness name and profile, in place of the Pi plugin's.
+fn opencode() -> bool {
+    std::env::var("NEIGHBOUR_PROFILE").is_ok_and(|profile| profile == "opencode")
 }
