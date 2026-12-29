@@ -82,7 +82,9 @@ try {
     for (const step of steps) {
         if (step.wait_ms) await Bun.sleep(step.wait_ms);
         if (step.say !== undefined) {
+            const from = performance.now();
             await harness.session.prompt(step.say);
+            stepTimes.push(`0\tsay\t${(performance.now() - from).toFixed(3)}`);
             out.push({ say: step.say });
         } else if (step.tool !== undefined) {
             calls += 1;

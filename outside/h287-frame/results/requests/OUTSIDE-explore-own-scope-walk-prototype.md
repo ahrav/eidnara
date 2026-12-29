@@ -21,7 +21,7 @@ The measured comparison, B's fifty questions (median of a Find over the fifty, e
 | A holds 9,986 records | 4.23, 4.41 (and 4.40, 4.26) | 0.93, 0.96 | 4.06, 4.29 | 0.81, 0.77 | 0.80 to 0.89 and 0.83 to 0.92 |
 | A deleted | 1.22, 1.25 | 0.96 | 1.12, 1.10 | 0.77 | 0.80 to 0.83 and 0.81 |
 
-So the cost of a neighbour's records leaves the version 2 Find (0.83 to 0.96 ms from B alone to 9,986 records), and what stays is a fixed 0.06 ms that the prototype adds for B alone (0.83 to 0.89 ms against 0.77 to 0.80 ms: two statements and three lookups where a walk of 33 rows was cheaper); the lines cross near 200 decisions of other scopes. The plugins' search is not touched by this and still pays (301 ms in Pi beside A's records).
+So the cost of a neighbour's records leaves the version 2 Find (0.83 to 0.96 ms from B alone to 9,986 records), and what stays is a fixed 0.06 ms that the prototype adds for B alone (0.83 to 0.89 ms against 0.77 to 0.80 ms: two statements and three lookups where a walk of 33 rows was cheaper); the lines cross near 200 decisions of other scopes. What every turn of the plugins pays is not touched by this (a Pi turn with a search still takes 301 ms beside A's records).
 
 That the answers are the same:
 - B's ten answer files are byte-equal to the idle asking in eight askings of the prototype (B alone three times, beside 2,496 records once and beside 9,986 twice, behind A's delete, the baseline `b1`), and at `o1-08-delete` they differ in the same two files as the tip's.

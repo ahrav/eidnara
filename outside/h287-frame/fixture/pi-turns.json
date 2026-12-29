@@ -1,0 +1,4 @@
+[{"say":"First plain turn."},{"say":"Second plain turn."},{"say":"Third plain turn."},{"say":"Fourth plain turn."},{"say":"Fifth plain turn."},{"say":"Sixth plain turn."},{"say":"Seventh plain turn."},{"say":"Eighth plain turn."},
+ {"tool":"eidnara_note","args":{"action":"read"}},{"tool":"eidnara_note","args":{"action":"read"}},{"tool":"eidnara_note","args":{"action":"read"}},{"tool":"eidnara_note","args":{"action":"read"}},
+ {"tool":"eidnara_search","args":{"query":"linter commit"}},{"tool":"eidnara_search","args":{"query":"linter commit"}},{"tool":"eidnara_search","args":{"query":"linter commit"}},{"tool":"eidnara_search","args":{"query":"linter commit"}},
+ {"tool":"eidnara_memory","args":{"action":"list"}},{"tool":"eidnara_memory","args":{"action":"list"}},{"tool":"eidnara_memory","args":{"action":"list"}}]

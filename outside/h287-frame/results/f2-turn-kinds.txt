@@ -1,0 +1,7 @@
+# What one turn of B's Pi session costs by its kind, beside a neighbour: tip 205b64e83, copies of three snapshots of
+# order o4, one daemon each, 10 s behind its start; one Pi session of B (fixture pi-turns.json: 8 plain typed turns,
+# 4 turns that call eidnara_note read, 4 that call eidnara_search, 3 that call eidnara_memory list; a turn with a tool
+# call is two model requests of the scripted model, a plain turn one). Median milliseconds a turn, piday-extract.ts.
+== o4-01-idle (B alone):                    say 48.0 (n=8)   eidnara_note 73.4 (n=4)    eidnara_search 90.7 (n=4)    eidnara_memory 60.7 (n=3)
+== o4-03-bulkbig (A holds 9,986 records):   say 173.8 (n=8)  eidnara_note 278.6 (n=4)   eidnara_search 287.6 (n=4)   eidnara_memory 265.9 (n=3)
+== o4-04-delete (A deleted):                say 167.0 (n=8)  eidnara_note 271.7 (n=4)   eidnara_search 305.4 (n=4)   eidnara_memory 296.2 (n=3)
