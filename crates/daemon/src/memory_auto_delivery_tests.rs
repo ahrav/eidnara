@@ -3446,6 +3446,239 @@ async fn a_rejected_rule_whose_statement_record_is_rejected_too_stays_rejected()
     );
 }
 
+/// Whose words a message holds: its role, and the label that its row is stored under.
+type Teller = (&'static str, &'static str);
+const AGENT: Teller = ("assistant", "Assistant reported");
+const RELAYED: Teller = ("user", "Relayed text");
+const TYPED: Teller = ("user", "User stated");
+const REPORTED_LINE: &str = "The nightly export writes its files to the archive folder.";
+
+/// A new session of `harness` in which `teller` says `text`, which capture stores as one fact. Returns the id that a row
+/// of it has.
+async fn said_by(
+    handler: &Handler,
+    project: &Path,
+    (channel, harness, session): (u16, &str, &str),
+    teller: Teller,
+    text: &str,
+) -> String {
+    let binding = SessionBinding {
+        config: capture_config(),
+        ..binding_with_harness(project.to_str().unwrap(), harness, session)
+    };
+    handler.bind_route(test_route(channel), binding);
+    let message = [(session, teller.0, text)];
+    let job = enqueue(handler, channel, session, &message).await.remove(0);
+    drain(handler, channel, session, &message, |text, _| {
+        vec![if teller == RELAYED {
+            relayed(text)
+        } else {
+            fact(text)
+        }]
+    })
+    .await;
+    let digest = kernel_route_fixtures::sha256_hex(format!("{job}:0").as_bytes());
+    format!("mem_{}", &digest[..32])
+}
+
+/// What an explicit search of a new session serves: each row's text and its visibility, in order.
+async fn found_by(
+    handler: &Handler,
+    project: &Path,
+    channel: u16,
+    session: &str,
+) -> Vec<(String, String)> {
+    bind(handler, channel, project, session, capture_config());
+    let mut rows = explicit_search(handler, (channel, session), project).await;
+    rows.sort();
+    rows
+}
+
+fn row_of(teller: Teller, text: &str, visibility: &str) -> (String, String) {
+    (format!("{}: {text}", teller.1), visibility.to_owned())
+}
+
+/// An agent's report or a relayed text that a person took out stays out when a later session's agent says it again, or a
+/// later message relays it. The repeat is recorded, rejected and with no statement record, and no session is told of it.
+#[tokio::test]
+async fn a_report_that_was_taken_out_stays_out_when_it_is_said_again() {
+    for harness in ["pi", "opencode"] {
+        for (event, marked) in [
+            ("explicit_reject", "rejected"),
+            ("quarantine", "quarantined"),
+        ] {
+            for (first, again) in [(AGENT, AGENT), (RELAYED, RELAYED), (AGENT, RELAYED)] {
+                let case = format!("{harness}, {event}, {first:?}, {again:?}");
+                let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+                let earlier = (31, harness, "reads-1");
+                let taken = said_by(&handler, &project, earlier, first, REPORTED_LINE).await;
+                assert_eq!(
+                    found_by(&handler, &project, 41, "looks-1").await,
+                    [row_of(first, REPORTED_LINE, "labeled")],
+                    "{case}"
+                );
+                let (_, after, denied) = mark(&handler, &project, &taken, event).await;
+                assert_eq!((after.as_str(), denied), (marked, false), "{case}");
+                assert_eq!(found_by(&handler, &project, 42, "looks-2").await, []);
+
+                let later = (32, harness, "reads-2");
+                let repeat = said_by(&handler, &project, later, again, REPORTED_LINE).await;
+                assert_eq!(
+                    found_by(&handler, &project, 43, "looks-3").await,
+                    [],
+                    "{case}: {taken} was taken out, and the later session wrote {repeat}"
+                );
+                assert_eq!(
+                    own_dispositions(&handler, &[&taken, &repeat]),
+                    [marked, "rejected"],
+                    "{case}"
+                );
+                assert!(live_statement_records(&handler, &project).is_empty());
+                for (channel, _, session) in [earlier, later] {
+                    assert_eq!(
+                        drained(&handler, channel, session).await,
+                        ("ready".to_owned(), Value::Null),
+                        "{case}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// What the lookup of a report leaves as it was: a report of other words, one whose twin is stale, one of a line that
+/// stands, and one of a line that the user has stated since, which writes nothing. A labeled twin that stands does not
+/// lift the mark of the one that was taken out, and stays itself.
+#[tokio::test]
+async fn a_report_is_kept_out_by_a_memory_of_its_very_words_that_was_taken_out_and_by_no_other() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let said = async |channel: u16, session: &str, teller: Teller, text: &str| {
+        said_by(&handler, &project, (channel, "pi", session), teller, text).await
+    };
+    let found =
+        async |channel: u16, session: &str| found_by(&handler, &project, channel, session).await;
+    let served = |teller: Teller| row_of(teller, REPORTED_LINE, "labeled");
+
+    // Its twin is stale.
+    let first = said(31, "reads-1", AGENT, REPORTED_LINE).await;
+    let (_, after, denied) = mark(&handler, &project, &first, "mark_stale").await;
+    assert_eq!((after.as_str(), denied), ("stale", false));
+    let second = said(32, "reads-2", AGENT, REPORTED_LINE).await;
+    assert_eq!(own_dispositions(&handler, &[&second]), ["active"]);
+    // It stands.
+    let third = said(33, "reads-3", RELAYED, REPORTED_LINE).await;
+    assert_eq!(own_dispositions(&handler, &[&third]), ["active"]);
+    let all = [served(AGENT), served(AGENT), served(RELAYED)];
+    assert_eq!(found(41, "looks-1").await, all);
+
+    // One of the three is taken out.
+    mark(&handler, &project, &second, "explicit_reject").await;
+    let fourth = said(34, "reads-4", AGENT, REPORTED_LINE).await;
+    assert_eq!(
+        own_dispositions(&handler, &[&first, &second, &third, &fourth]),
+        ["stale", "rejected", "active", "rejected"]
+    );
+    assert_eq!(found(42, "looks-2").await, all[1..]);
+
+    // It differs by a word.
+    let other = REPORTED_LINE.replace("nightly", "weekly");
+    let fifth = said(35, "reads-5", AGENT, &other).await;
+    assert_eq!(own_dispositions(&handler, &[&fifth]), ["active"]);
+
+    // The user states the line, and it is reported once more.
+    said(36, "states", TYPED, REPORTED_LINE).await;
+    let last = said(37, "reads-6", AGENT, REPORTED_LINE).await;
+    let kernel = handler.kernel.kernel_store().unwrap();
+    assert_eq!(kernel.object_states(&[last]).unwrap().1, [None]);
+    assert_eq!(
+        found(43, "looks-3").await,
+        [
+            served(AGENT),
+            row_of(AGENT, &other, "labeled"),
+            served(RELAYED),
+            row_of(TYPED, REPORTED_LINE, "visible"),
+        ]
+    );
+}
+
+/// A report in the words of a rule that a correction replaced is stored, also where the correction was taken out: no
+/// memory of those words was. The replaced rule and its correction stay as they are.
+#[tokio::test]
+async fn a_report_of_a_replaced_rule_is_stored_whatever_became_of_the_correction() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let rule = said_by(&handler, &project, (31, "pi", "states"), TYPED, THURSDAY).await;
+    bind(&handler, 32, &project, "corrects", capture_config());
+    let correction = [("correction", "user", TUESDAY)];
+    capture(&handler, 32, "corrects", &correction, |_, existing| {
+        vec![replacing(TUESDAY, &ids_containing(existing, THURSDAY)[0])]
+    })
+    .await;
+    let later = memory_id(&handler, &project, &stated(TUESDAY));
+    let replaced = || {
+        let kernel = handler.kernel.kernel_store().unwrap();
+        let (_, mut states) = kernel.object_states(std::slice::from_ref(&rule)).unwrap();
+        states.remove(0).unwrap()
+    };
+    let before = replaced();
+    assert_eq!(before.object.superseded_by.as_ref(), Some(&later));
+
+    for (channel, session, mark_first) in [(33, "reads-1", false), (34, "reads-2", true)] {
+        if mark_first {
+            mark(&handler, &project, &later, "explicit_reject").await;
+        }
+        let reader = (channel, "pi", session);
+        let report = said_by(&handler, &project, reader, AGENT, THURSDAY).await;
+        assert_eq!(own_dispositions(&handler, &[&report]), ["active"]);
+    }
+    assert_eq!(replaced(), before);
+    let report = row_of(AGENT, THURSDAY, "labeled");
+    assert_eq!(
+        found_by(&handler, &project, 41, "looks").await,
+        [report.clone(), report]
+    );
+}
+
+/// A rejected report holds back no statement of the user's own. No mark brings the report back, so the user's own
+/// sentence is the way back: it is approved and stands in the next session's block. What the user types for one
+/// occasion is stored for search, as it is with no report there.
+#[tokio::test]
+async fn the_users_own_sentence_in_the_words_of_a_rejected_report_is_stored_as_any_other() {
+    for (lifetime, visibility) in [("lasting", "visible"), ("request", "labeled")] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        let reader = (31, "pi", "reads");
+        let taken = said_by(&handler, &project, reader, AGENT, REPORTED_LINE).await;
+        mark(&handler, &project, &taken, "explicit_reject").await;
+        assert_eq!(
+            mark(&handler, &project, &taken, "mark_stale").await,
+            ("rejected".to_owned(), "rejected".to_owned(), true)
+        );
+
+        bind(&handler, 32, &project, "states", capture_config());
+        let message = [("own", "user", REPORTED_LINE)];
+        capture(&handler, 32, "states", &message, |text, _| {
+            vec![classed(text, lifetime)]
+        })
+        .await;
+        assert_eq!(
+            found_by(&handler, &project, 41, "looks").await,
+            [row_of(TYPED, REPORTED_LINE, visibility)]
+        );
+        let is_approved = visibility == "visible";
+        let approved = Vec::from_iter(is_approved.then(|| stated(REPORTED_LINE)));
+        assert_eq!(live_statement_records(&handler, &project), approved);
+        let block = project_memory_block(&serve(&handler, 41, "looks").await);
+        assert_eq!(
+            block.is_some_and(|block| block.contains(&stated(REPORTED_LINE))),
+            is_approved
+        );
+        assert_eq!(own_dispositions(&handler, &[&taken]), ["rejected"]);
+        assert_eq!(
+            drained(&handler, 32, "states").await,
+            ("ready".to_owned(), Value::Null)
+        );
+    }
+}
+
 #[tokio::test]
 async fn a_long_session_carries_one_bounded_block_that_changes_only_with_other_sessions() {
     const LONG: u16 = 30;

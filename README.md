@@ -81,7 +81,8 @@ sessions, and a long session keeps working inside its context window.
   a replaced rule stays in the store. A rule stays in memory where you undo the message in which you typed it, or go
   back ahead of that message in Pi's tree: mark it stale. After `explicit_reject` or `quarantine` no read shows the
   memory. If it is a rule of yours that capture had approved for the block, the same words stated again are normally
-  kept out as well, and that session says so once; a memory stored for search alone is only hidden. Where the memory has
+  kept out as well, and that session says so once; a memory stored for search alone is only hidden, and the same words
+  are kept out when the agent reports them again; to have them as a rule, state them yourself. Where the memory has
   no valid approval, as such a memory usually has none, the reject cannot be taken back, and the answer says so before
   you confirm. Otherwise, to take it back, run the command that the reply to it or that notice names, then state the
   rule again: it is normally stored as a new memory with its own id. Where the daemon could not check this, the question

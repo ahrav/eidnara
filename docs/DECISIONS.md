@@ -431,10 +431,11 @@ repository.
   restatement stays out of every block and keeps its row. A contest puts the contesting memory's words beside the
   statement it names in every block, so the words the user rejected leave the statements they name as they are.
 - Known limits: "taken out" is said here of a memory with the mark `rejected` or `quarantined`, as the store holds it,
-  whoever had the right to set it. The check covers one that holds a visible statement record. A labeled row that is
-  taken out, and a memory whose statement record was itself rejected, have none. A `review_only` row is hidden on
-  explicit search too. A user who states such a rule again in the same words, in the same delivery class and under the
-  same lead, gets such a row, and is told so once, in the session where the message was said (changed on 2026-12-24).
+  whoever had the right to set it. The check covers a memory that holds a visible statement record; for an agent's
+  report or a relayed text it also covers a labeled row that was taken out, by its text. A memory whose statement record
+  was itself rejected has none. A `review_only` row is hidden on explicit search too. A user who states such a rule
+  again in the same words, in the same delivery class and under the same lead, gets such a row, and is told so once, in
+  the session where the message was said (changed on 2026-12-24).
   The commit names the memory that was taken out; the daemon holds it in memory for that session, 64 at most over all
   sessions, and the answer that ends the session's next drain carries it, whichever session's drain did the work.
   OpenCode tells it by a toast of 30 seconds that waits until a terminal shows the session. It comes by itself, so it
