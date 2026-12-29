@@ -155,7 +155,7 @@ a reclaiming reservation passes the check; batch ingest then refuses the whole
 batch with `KernelError::Conflict` naming no unit
 (`crates/kernel/src/cas/ingest.rs:822-827`; the batch contract at `:693`), the
 pass counts `kernel_error` (`crates/daemon/src/source_capture.rs#kernel_end`), every keyed unit
-stays pending (`source_capture.rs:864-889`), so the reclaiming unit's siblings
+stays pending (`crates/daemon/src/source_capture.rs#publish_locked`), so the reclaiming unit's siblings
 wait with it, and the units publish once reclamation finishes. A purge committed after the screening read and before
 the commit takes the same path for one pass; the next pass's screening read
 refuses the purged unit and its siblings publish. The test seam between the two
