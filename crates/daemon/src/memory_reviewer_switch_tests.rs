@@ -7403,6 +7403,7 @@ async fn three_counted_failures_cover_the_session_and_an_unsent_request_counts_a
             .unwrap()
             .push_back(Err(HistorySummarizerProducerError::TimedOut));
     };
+    let began = std::time::Instant::now();
     let rig = thursday_stated().await;
     rig.publish_later("later-1", 1_700_000_000_000, later).await;
     rig.settle_capture().await;
@@ -7427,11 +7428,13 @@ async fn three_counted_failures_cover_the_session_and_an_unsent_request_counts_a
     );
     assert_eq!(detection_attempts(&rig).len(), 4);
     let waits = rig.state.await_timeouts.lock().unwrap().clone();
-    let limits = Duration::from_secs(85)..=Duration::from_secs(90);
+    let (limit, spent) = (Duration::from_secs(90), began.elapsed());
     assert_eq!(waits.len(), 4);
     assert!(
-        waits.iter().all(|wait| limits.contains(wait)),
-        "each request waits up to 90 seconds, less what its start took: {waits:?}"
+        waits
+            .iter()
+            .all(|&wait| wait <= limit && wait + spent >= limit),
+        "each request waits what its start left of 90 seconds: {waits:?}, {spent:?}"
     );
     rig.worker.end_detection_waits_for_test();
     rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
