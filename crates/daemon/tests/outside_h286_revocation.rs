@@ -1596,3 +1596,162 @@ async fn h286_n_a_find_pending_in_the_client() {
 fn given_marked(client: &Client, results: &[FindResult]) -> usize {
     given(client, results).0
 }
+
+/// One answer of a process that may have ended: the next line of its output, or word that none came within the wait.
+fn answer_or_exit(process: &mut Process, line: &Value) -> String {
+    process.send(line.to_string().as_bytes());
+    let answered = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| process.answer_line()));
+    match answered {
+        Ok(line) => line,
+        Err(_) => "no answer line: the process ended or stayed silent".to_owned(),
+    }
+}
+
+/// The daemon's restart as a column: what a running tool server, a gateway whose alias the host ended and a gateway
+/// whose grant stands are given behind the host command's `restart`, and what new launches are given.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn h286_o_the_daemons_restart() {
+    let world = World::lay().await;
+    let site = &world.site;
+    let how = "the daemon restarted";
+    let granted = Who {
+        host_session: "tools-1".to_owned(),
+        ..Who::new("team-a", "bob")
+    };
+    let mut launch = serde_json::to_value(granted.request("launch")).expect("a Bind");
+    launch["operations"] = json!(V2_WORDS);
+    let memory = ["memory"];
+    let mut tools = Tools::start(site, 1, &launch).await;
+    let (count, detail) = tools.served(&world, &memory, "memory");
+    let tool_road = "gateway, tool mode";
+    row(
+        "a running tool server",
+        tool_road,
+        how,
+        "ahead of the restart",
+        count,
+        &detail,
+    );
+    let mut ended = Lines::granted(site, 2, &world.reader("s-1")).await;
+    let end = ended.end_line(Some(ALIAS));
+    assert_eq!(word_of(&ended.process.exchange(&end)), "ended");
+    let mut standing = Lines::granted(site, 3, &world.reader("s-2")).await;
+    let Some(restarted) = site.restart_daemon() else {
+        row(
+            "a running tool server",
+            tool_road,
+            how,
+            "one restart",
+            0,
+            "not run: the fixture daemon has no `restart`",
+        );
+        return;
+    };
+    let record = format!(
+        "`restart`: ok {}, state {}",
+        restarted["ok"], restarted["state"]
+    );
+    // The server that ran through the restart: one call, then its exit.
+    tools.calls += 1;
+    let arguments = json!({"query": QUERY, "sources": memory, "limit": 32});
+    let params = json!({"name": "memory_find", "arguments": arguments});
+    let call =
+        json!({"jsonrpc": "2.0", "id": tools.calls, "method": "tools/call", "params": params});
+    let reply = answer_or_exit(&mut tools.process, &call);
+    let reply: Value = serde_json::from_str(&reply).unwrap_or(json!({ "raw": reply }));
+    let found = reply["result"]["structuredContent"].clone();
+    let status = tools
+        .process
+        .wait_for_exit("the tool server stayed up behind its lost daemon");
+    let detail = format!(
+        "{record}; the running server's next call: {} marked key(s), reports {}; it then ended with {status}",
+        world.marked_keys(&found),
+        found["sources"]
+    );
+    row(
+        "a running tool server",
+        tool_road,
+        how,
+        "one request",
+        world.marked_keys(&found),
+        &detail,
+    );
+    // The two line gateways that ran through the restart.
+    let v2 = "gateway, version 2";
+    for (place, lines) in [
+        ("an open binding whose alias the host ended", &mut ended),
+        ("an open binding whose grant stands", &mut standing),
+    ] {
+        let find = lines.find_line(&BOTH);
+        let reply = answer_or_exit(&mut lines.process, &find);
+        let found: Value = serde_json::from_str(&reply).unwrap_or(json!({ "raw": reply }));
+        let status = lines
+            .process
+            .wait_for_exit("the gateway stayed up behind its lost daemon");
+        let detail = format!(
+            "the gateway's next Find: {} marked key(s), reports {}; it then ended with {status}",
+            world.marked_keys(&found),
+            found["sources"]
+        );
+        row(
+            place,
+            v2,
+            how,
+            "one request",
+            world.marked_keys(&found),
+            &detail,
+        );
+    }
+    // New launches behind the restart, started with no wait on the site's own client, which the restart ended.
+    let mut process = Process::start(site.data_root(), &["--tools", &launch.to_string()]);
+    let offer = json!({"protocolVersion": "2025-11-25", "capabilities": {},
+        "clientInfo": {"name": "h286", "version": "1"}});
+    let first = json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": offer});
+    process.send(first.to_string().as_bytes());
+    let second = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
+    process.send(second.to_string().as_bytes());
+    let _ = process.answer();
+    let mut tools = Tools { process, calls: 1 };
+    let (count, detail) = tools.served(&world, &memory, "memory");
+    let column = "one restart, the registration still there";
+    row(
+        "a running tool server",
+        tool_road,
+        how,
+        column,
+        count,
+        &detail,
+    );
+    let _ = tools.process.finish();
+    for (column, reaches) in [
+        ("one restart, the grant not stated", false),
+        ("one restart, the grant stated again", true),
+    ] {
+        let mut process = Process::start(site.data_root(), &[]);
+        let mut bind = world.reader("s-1").request("b-1");
+        bind.operations = V2_WORDS.iter().map(|word| (*word).to_owned()).collect();
+        let answer = process.exchange(&json!({ "bind": bind }));
+        let handle = answer["handle"].as_str().unwrap_or("").to_owned();
+        let mut lines = Lines {
+            process,
+            handle,
+            version: 2,
+            sent: 0,
+        };
+        let reached = if reaches {
+            word_of(&lines.reach("team-a"))
+        } else {
+            "not sent".to_owned()
+        };
+        let (count, detail) = served(&world, &mut lines, &BOTH, ALIAS);
+        let bound = if answer.get("refusal").is_some() {
+            word_of(&answer)
+        } else {
+            "bound".to_owned()
+        };
+        let detail = format!("Bind: `{bound}`; `reach`: `{reached}`; {detail}");
+        row("an open binding", v2, how, column, count, &detail);
+        let _ = lines.process.finish();
+    }
+}

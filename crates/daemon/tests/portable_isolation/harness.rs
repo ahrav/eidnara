@@ -310,6 +310,16 @@ impl Site {
         &self.root
     }
 
+    /// The record of the host command's `restart` on the site's daemon where it is a real build's, for a test of the
+    /// outside seat h286; `None` on the fixture daemon. The site's own client does not outlive the restart.
+    #[cfg(target_os = "linux")]
+    pub fn restart_daemon(&self) -> Option<Value> {
+        let scene = (self._daemon).downcast_ref::<super::support::held_calls::Scene>()?;
+        let payload = scene.scratch.path().join("payload");
+        let payload = payload.to_str().expect("a UTF-8 path");
+        Some(scene.lifecycle(&["restart", "--payload-dir", payload]))
+    }
+
     /// A new directory with a `.git` entry under the site's scratch directory, by its real path. It fails where an
     /// entry stands at the name, so that two projects that a probe has at one time are two.
     pub fn project(&self, name: &str) -> PathBuf {
