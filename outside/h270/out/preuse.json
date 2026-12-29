@@ -1,0 +1,57 @@
+{
+ "cell": "preuse",
+ "kind": "inode reuse probe",
+ "decision": "We deploy from the release branch only.",
+ "question": "Which branch do we deploy from?",
+ "correction": "We deploy from the main branch only.",
+ "steps": [
+  {
+   "step": "preuse-a0",
+   "surface": "pi",
+   "place": "/data/tsw/tmp/h270.MAVagl/w/preuse/plain",
+   "at": "16:42:05",
+   "extractorAsked": true,
+   "listHas": "R--"
+  },
+  {
+   "step": "preuse-before-gw",
+   "surface": "gateway",
+   "note": "the folder before it is removed",
+   "at": "16:42:06",
+   "directory": "/data/tsw/tmp/h270.MAVagl/w/preuse/plain",
+   "launchLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3578,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
+   "findStatus": 0,
+   "find": "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_44a2769c19d326272092f45d26741120\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}",
+   "reads": [
+    "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"We deploy from the release branch only.\",\"summary\":\"User stated: We deploy from the release branch only.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-1\",\"revision\":1}"
+   ],
+   "has": "R--"
+  },
+  {
+   "step": "the stranger",
+   "at": "16:42:11",
+   "removedFolder": "168171340 2026-12-29 16:41:55.661500405 +0000",
+   "foldersMade": 68,
+   "stranger": "/data/tsw/tmp/h270.MAVagl/w/preuse/stranger-0-67",
+   "strangerIs": "168171340 2026-12-29 16:42:11.321530339 +0000"
+  },
+  {
+   "step": "preuse-stranger-gw",
+   "surface": "gateway",
+   "note": "a new folder at another path with the removed folder's inode number",
+   "at": "16:42:11",
+   "directory": "/data/tsw/tmp/h270.MAVagl/w/preuse/stranger-0-67",
+   "launchLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3644,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
+   "findStatus": 0,
+   "find": "{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}",
+   "reads": [],
+   "has": "---"
+  },
+  {
+   "step": "stop",
+   "at": "16:42:11",
+   "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "status": "Daemon status: stopped (not_running)"
+  }
+ ]
+}

@@ -3,7 +3,8 @@
 S=/data/tsw/tmp/h270.MAVagl
 lane=$1; port=$2; script=$3; shift 3
 cd "$S/rig" || exit 9
-prefix=${H270_BUILD:+p}$(case "$script" in round.ts) echo r;; acts.ts) echo a;; *) echo x;; esac)
+build=$(case "${H270_BUILD:-}" in 3) echo q;; "") echo "";; *) echo p;; esac)
+prefix=$build$(case "$script" in round.ts) [ "${H270_LATE:-}" = 1 ] && echo l || echo r;; acts.ts) echo a;; *) echo x;; esac)
 for spec in "$@"; do
   set -- $spec
   cell="$prefix$1$2"

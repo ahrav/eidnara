@@ -6,6 +6,8 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 export const S = "/data/tsw/tmp/h270.MAVagl";
 /** Which build the walk runs: none for the tip as installed in <S>/i with the home <S>/h, "2" for the prototype in <S>/i2 with the home <S>/h2. */
 export const BUILD = process.env.H270_BUILD ?? "";
+/** The letter a cell's name begins with, by its build: none for the tip, p for the prototype, q for the third build. */
+export const PRE = BUILD === "3" ? "q" : BUILD ? "p" : "";
 export const MODEL = "us.anthropic.claude-haiku-4-5-20251001-v1:0";
 export const HOST_BIN = `${S}/i${BUILD}/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host`;
 export const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));

@@ -6,18 +6,24 @@
 // harness and of the daemon cuts behind the tool's answer; s4 the session is resumed and the task goes on;
 // s5 a new session of the first harness asks; s6 (K3 alone) the other project's root is asked what it knows now.
 import { rmSync, writeFileSync } from "node:fs";
+import { PRE } from "./lib";
 import { ask, CONTINUE, CORRECTION, daemon, DECISION, doctor, extractor, gateway, has, type Harness, killDaemon, makeCell, makePlaces, now, open, OTHERS_RULE, peerRecords, type Place, projectOf, QUESTION, S, sent, short, sleep, stop, TASK, waitFor } from "./common";
 
 const [laneName, port, placeArg, direction] = process.argv.slice(2) as [string, string, Place, "PO" | "OP"];
-const c = makeCell(`${process.env.H270_BUILD ? "p" : ""}r${placeArg}${direction}`, { name: laneName, port: Number(port) }, { kind: "round", place: placeArg, direction });
+const LATE = process.env.H270_LATE === "1";
+const c = makeCell(`${PRE}${LATE ? "l" : "r"}${placeArg}${direction}`, { name: laneName, port: Number(port) }, { kind: "round", place: placeArg, direction });
 const places = makePlaces(c);
 const place = places[placeArg];
 const order: [Harness, Harness] = direction === "PO" ? ["pi", "opencode"] : ["opencode", "pi"];
 const hold = `${S}/peer-${laneName}/hold`;
+const delay = `${S}/peer-${laneName}/delay`;
 rmSync(hold, { force: true });
+rmSync(delay, { force: true });
 c.out.dir = place;
 
-async function state(harness: Harness, where: string, label: string, text: string, resume?: string): Promise<string> {
+async function state(harness: Harness, where: string, label: string, text: string, resume?: string, late = false): Promise<string> {
+    // Late: capture's answer is held until the harness is quit, so the statement waits to be read.
+    if (late) writeFileSync(delay, "600000");
     const session = await open(c, harness, where, label, resume);
     const before = extractor(c, label).length;
     const answer = await session.prompt(text).catch((e) => `FAILED: ${e}`);
@@ -27,6 +33,10 @@ async function state(harness: Harness, where: string, label: string, text: strin
     const status = await session.command("/eidnara-status").catch((e) => `FAILED: ${e}`);
     c.steps.push({ step: label, surface: harness, place: where, at: now(), typed: text, answer, extractorAsked: read, extractor: extractor(c, label).slice(before), requests: sent(c, label), list: short(list, 900), listHas: has(list), statusProject: projectOf(status), status: short(status, 2600), told: [...session.told], session: session.id });
     await session.quit();
+    if (late) {
+        c.steps.push({ step: `${label} capture held`, at: now(), note: "the scripted model held capture's answer until the harness was quit" });
+        rmSync(delay, { force: true });
+    }
     c.save();
     return session.id;
 }
@@ -38,7 +48,7 @@ try {
         stop(c, "stop 0", place);
     }
     // ---- s1: the first harness states the decision ----
-    const first = await state(order[0], place, `${c.cell}-s1`, DECISION);
+    const first = await state(order[0], place, `${c.cell}-s1`, DECISION, undefined, LATE);
     await gateway(c, `${c.cell}-g1`, place);
     stop(c, "stop 1", place);
 
@@ -87,6 +97,10 @@ try {
 
     // ---- s5: a new session of the first harness ----
     await ask(c, order[0], place, `${c.cell}-s5`, "a new session of the first harness");
+    // What was typed in s5 is read for memory behind its turn; the gateway is asked once more behind that read.
+    await waitFor(() => extractor(c, `${c.cell}-s5`).length > 0, 20_000);
+    await sleep(3_000);
+    await gateway(c, `${c.cell}-g5`, place, "behind the read of what the last session typed");
     if (placeArg === "K3") {
         stop(c, "stop 5", place);
         await ask(c, order[1], `${c.root}/other`, `${c.cell}-s6`, "the other project's root, behind the round");

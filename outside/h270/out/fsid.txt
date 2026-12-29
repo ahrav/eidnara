@@ -18,3 +18,7 @@ deleted, a new folder at the path  W/plain | 66305:486808970 | 1798560595 | none
    inode and birth before: 302272741 1798560595 2026-12-29 16:09:55.137201921 +0000
    inode and birth after:  486808970 1798560595 2026-12-29 16:09:55.357202382 +0000
 inode taken again by the next new directory: 0 of 200; of those with an equal birth time: 0
+inode numbers given again behind a removal, XFS on this host, 2026-12-29T16:40:59Z:
+2000 directories made and removed, sync, 5 s, 2000 new directories made beside them
+inode numbers of the removed directories given again: 1666
+of those with an equal birth time (to the nanosecond): 0

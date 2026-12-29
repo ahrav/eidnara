@@ -6,10 +6,11 @@
 // and the daemon is stopped. A renamed or moved place is put back, and the gateway is asked there once more.
 import { mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname } from "node:path";
+import { PRE } from "./lib";
 import { ask, daemon, DECISION, extractor, gateway, has, type Harness, makeCell, makePlaces, now, open, type Place, projectOf, run, sent, short, sleep, stop, waitFor } from "./common";
 
 const [laneName, port, placeArg, direction] = process.argv.slice(2) as [string, string, Place, "PO" | "OP"];
-const c = makeCell(`${process.env.H270_BUILD ? "p" : ""}a${placeArg}${direction}`, { name: laneName, port: Number(port) }, { kind: "acts", place: placeArg, direction });
+const c = makeCell(`${PRE}a${placeArg}${direction}`, { name: laneName, port: Number(port) }, { kind: "acts", place: placeArg, direction });
 const places = makePlaces(c);
 const place = places[placeArg];
 const order: [Harness, Harness] = direction === "PO" ? ["pi", "opencode"] : ["opencode", "pi"];

@@ -20,16 +20,22 @@ an x86_64 host, and again on the build of this branch's first commit (the protot
 - `rig/round.ts`, `rig/lane.sh`: one round, `bun round.ts <lane> <port> <K1|K2|K3> <PO|OP>`. K1 a checkout's root, K2 a
   plain folder, K3 a plain folder inside another project's checkout. PO Pi first, OP OpenCode first.
 - `rig/acts.ts`: the things done to the place of one stated decision, with both harnesses and the gateway asked behind each.
-- `rig/probe-delete.ts`, `rig/probe-delete0.ts`, `rig/probe-table.ts`: the delete of a project's memory behind a rename,
-  the same delete under the folder's own name, and a Bind's duration as the prototype's table grows.
+- `rig/probe-delete.ts`, `rig/probe-delete0.ts`, `rig/probe-table.ts`, `rig/probe-reuse.ts`: the delete of a project's
+  memory behind a rename, the same delete under the folder's own name, a Bind's duration as the prototype's table grows,
+  and a stranger that is given a removed folder's inode number.
+- `rig/patch-late.ts`, `rig/build3.sh`: the round's late-read variant (`H270_LATE=1`: the scripted model holds capture's
+  answer in s1 until the first harness is quit) and the third build, the head `1123bc8a8` of the open change's branch
+  `eid/eid-1/2262-late-statement-kept-for-search`, built as it stood (`H270_BUILD=3`).
 - `rig/fsid.sh`: what four identities of a plain folder say behind what people do to folders (`stat`, `getfattr`).
 - `rig/rtable.ts`, `rig/atable.ts`, `rig/cmp.ts`: the reading of the records into rows.
 - `rig/build.sh`, `rig/build-proto.sh`, `rig/apply-proto.ts`, `rig/person-env.sh`, `rig/setup-*.json`: the two builds, the
   person's shell, and the keys typed at `eidnara setup` for Pi and for OpenCode.
 - `out/r<place><order>.json`: the rounds on the tip (the second run, 16:09 UTC). `out/a<place><order>.json`: the acts on
   the tip (the third run, 16:20 to 16:36 UTC). `out/pr*.json`, `out/pa*.json`: the same on the prototype's build.
-  `out/del.json`, `out/del0.json`, `out/pdel.json`, `out/tab.json`, `out/ptab.json`: the probes. `out/fsid.txt`: the file
-  system's answers.
+  `out/del.json`, `out/del0.json`, `out/pdel.json`, `out/tab.json`, `out/ptab.json`, `out/preuse.json`: the probes.
+  `out/l<place><order>.json`, `out/ql<place><order>.json`: the late-read variant on the tip and on the open change's
+  head (the second run of each, with the last ask of the gateway; the first runs are in `late1/`). `out/fsid.txt`: the
+  file system's answers.
 - `batch1/`: the first run of every cell (16:00 UTC), among them `rK1PO-late.json`, the round in which the decision was
   read late and replaced the correction. In this batch's acts the gateway was asked behind a put-back with the daemon
   stopped; those steps count for nothing.
