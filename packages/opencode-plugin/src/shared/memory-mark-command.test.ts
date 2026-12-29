@@ -1312,7 +1312,7 @@ describe("runMemoryMarkCommand", () => {
         ["a denial that brings it back", changed(1, { disposition: "stale" })],
         [
             "a verdict from another state than the mark leaves",
-            changed(1, { previous_disposition: "quarantined" }),
+            changed(1, { previous_disposition: "quarantined", disposition: "quarantined" }),
         ],
         [
             "a mark that hides nothing",
@@ -1327,6 +1327,10 @@ describe("runMemoryMarkCommand", () => {
         [
             "verdicts from another state than the mark's own",
             changed(0, { previous_disposition: "stale" }),
+        ],
+        [
+            "the verdicts in another order",
+            ({ previews, ...reply }) => ({ ...reply, previews: previews.toReversed() }),
         ],
         [
             "one verdict alone",
