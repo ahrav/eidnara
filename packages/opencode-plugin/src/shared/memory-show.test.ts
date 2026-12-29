@@ -88,7 +88,9 @@ describe("the source", () => {
     test.each([
         ["words the user passed on", { speaker: "other" }, "  who spoke: not the user"],
         ["a speaker of no known word", { speaker: ["user"] }, "  who spoke: not recorded"],
+        ["no speaker", { speaker: undefined }, "  who spoke: not recorded"],
         ["no session", { session: undefined }, "  session: not recorded"],
+        ["a session that is the empty text", { session: "" }, "  session: not recorded"],
         ["a message that is no text", { message: 7 }, "  message: not recorded"],
         ["a review", { recorded_by: "change_detection" }, "  recorded by a session review"],
         ["a quotation that is no text", { quote: 7 }, "  quoted sentence: not recorded"],
@@ -97,6 +99,11 @@ describe("the source", () => {
             "control characters in the session's id",
             { session: "ses\n\u001b[2J\u202e1" },
             "  session: ses\\u000a\\u001b[2J\\u202e1",
+        ],
+        [
+            "control characters in the message's id",
+            { message: "msg\n\u001b[2J\u202e1" },
+            "  message: msg\\u000a\\u001b[2J\\u202e1",
         ],
         [
             "several lines in the quotation",
@@ -136,6 +143,10 @@ describe("the source", () => {
             "Source, as the stored line names it:",
             "  who spoke: not recorded",
         ]);
+        // The words mark a report at the start of a memory's text alone.
+        const told = "User stated: Check each line that begins Assistant reported: in the log.";
+        h.capture(2, {}, { summary: told });
+        expect((await h.show(id(2))).split("\n")).toContain("  who spoke: the user");
     });
 
     test("holds the whole sentence and the whole ids where the list cuts the text", async () => {
@@ -234,6 +245,13 @@ describe("the block", () => {
         // A quotation that is no text leaves the row's own.
         h.capture(92, { quote: 7 }, { summary: "User stated: It is done." });
         h.capture(19, changed("moot", id(92)), out);
+        // A line of capture's shape on a row of another writer is no record, so the row's text stands for it.
+        const byTool = { source_id: "eidnara_memory", summary: "The import is over." };
+        h.capture(93, { quote: "A line that the tool wrote." }, byTool);
+        h.capture(20, changed("moot", id(93)), out);
+        // An id of digits alone is printed as the command takes it back: `list` would read it as a page.
+        h.capture(21, changed("replaced", "42"), out);
+        h.capture(22, changed("moot", "42"), out);
         h.capture(14, { ...work, ended_by, ...changed("moot") }, pasted);
         h.capture(15, { ...work, ended_by: { ...ended_by, memory: "" } }, pasted);
         const cannot = "It cannot enter the block:";
@@ -266,6 +284,12 @@ describe("the block", () => {
                 19,
                 `${cannot} no longer applies. The later memory is ${id(92)}: "User stated: It is done."`,
             ],
+            [
+                20,
+                `${cannot} no longer applies. The later memory is ${id(93)}: "The import is over."`,
+            ],
+            [21, `${cannot} replaced by --id=42.`],
+            [22, `${cannot} no longer applies. The later memory is --id=42.`],
         ] as const)
             expect(await h.block(n), `row ${n}`).toBe(sentence);
         // Without an answer on the marks nobody is said to have made one.
@@ -567,6 +591,8 @@ test("an id that the list's read does not serve is answered as the list answers 
         expect(shown).toStartWith(`No memory of ${PROJECT} has "${id(n)}".`);
         expect(shown).toBe((await h.list(id(n))) ?? "");
     }
+    // An id that one word cannot hold is named in the form that the command takes back.
+    expect(await h.show("note one")).toStartWith(`No memory of ${PROJECT} has "--id=note%20one". `);
     h.transport.failWith = new Error("the daemon went");
     expect(await h.show(id(1))).toBe((await h.list(id(1))) ?? "");
     expect(await h.show(id(1))).not.toContain("clippy");

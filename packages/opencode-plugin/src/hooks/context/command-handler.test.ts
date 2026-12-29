@@ -2154,7 +2154,10 @@ describe("createEidnaraCommandHandler", () => {
             expect(await answerOf(stale())).toContain("is stale already");
         });
 
-        it("answers nowhere when the session is deleted while the list is read", async () => {
+        it.each([
+            "list",
+            `show ${RULE}`,
+        ])("answers nowhere when the session is deleted while the memories are read: %s", async (line) => {
             const received = connectTui("ses-mark");
             let deleted = false;
             const resolve = kernelResolver(new FakeKernel());
@@ -2166,13 +2169,13 @@ describe("createEidnaraCommandHandler", () => {
                 namedProjectRoot: async () => "/repo/project",
                 isSessionDeleted: () => deleted,
             });
-            await expectSentinel(run(COMMAND, "ses-mark", "list"), COMMAND);
+            await expectSentinel(run(COMMAND, "ses-mark", line), COMMAND);
             expect(received).toEqual([]);
         });
 
         it("answers nowhere when the session's routes go while OpenCode is asked for its project, and names none", async () => {
             // The check for a session that ended stands ahead of the answer that no project is named.
-            for (const args of ["list", `mark_stale ${RULE}`]) {
+            for (const args of ["list", `show ${RULE}`, `mark_stale ${RULE}`]) {
                 const received = connectTui("ses-mark");
                 const lifetimes = createCommandLifetimes();
                 let ends = true;

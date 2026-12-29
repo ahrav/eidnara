@@ -721,6 +721,16 @@ describe("renderMemoryList", () => {
         }
     });
 
+    test("says that no memory has the words with the project's path escaped and the words cut", async () => {
+        const h = harness(true, "/repo/pro\u202eject");
+        h.capture(1, "User stated: Always run clippy.", false);
+        // 61 characters, one more than the answer holds of the words.
+        const words = `${"x".repeat(59)}yz`;
+        expect(await h.list(`list ${words}`)).toBe(
+            `No memory of /repo/pro\\u202eject has "${"x".repeat(59)}y…". A rejected memory is not listed, and one that a correction replaced can be missing as well.`,
+        );
+    });
+
     test("looks for words in what a rejected approach's line shows, and not in its stored field names", async () => {
         const h = harness();
         h.kernel.seedDecision({
