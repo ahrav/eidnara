@@ -1087,6 +1087,7 @@ async fn the_users_list_alone_is_read_where_memory_is_off() {
             let on = records.bytes(OTHER, &plain).await;
             assert!(listed(&on).contains(&"mem-a".to_owned()), "{case}: {on}");
             assert!(!on.contains("mem-foreign"), "{case}: {on}");
+            assert!(!on.contains("block_left_out"), "{case}: {on}");
             let mut asked = plain.clone();
             asked["user_list"] = json!(true);
             assert_eq!(records.bytes(MAIN, &asked).await, on, "{case}: {form}");
@@ -1183,13 +1184,19 @@ async fn the_users_list_and_marks_open_nothing_else_of_a_route_whose_memory_is_o
     }
 }
 
-/// On a route of each harness whose memory is off, each of the user's marks is judged by its preview, applied by its
-/// commit and answered from its receipt when it is sent again. `mark_stale` brings a rejected memory back under the
-/// approval that the memory's own admission holds and is denied without one, and a mark that cites evidence is refused
-/// as it is with memory on. Rejects a daemon that refuses every commit of a plugin there.
+/// On a route of each harness but `cli` whose memory is off, a plugin's or another, each of the user's marks is judged by
+/// its preview, applied by its commit and answered from its receipt when it is sent again. An approval that is `null` is
+/// none. `mark_stale` brings a rejected memory back under the approval that the memory's own admission holds and is denied
+/// without one, and a mark that cites evidence is refused as it is with memory on. Rejects a daemon that refuses every
+/// commit of a plugin there.
 #[tokio::test]
 async fn the_users_marks_apply_where_memory_is_off() {
-    for (harness, by_user) in [("pi", false), ("opencode", false), ("pi", true)] {
+    for (harness, by_user) in [
+        ("pi", false),
+        ("opencode", false),
+        ("another-harness", false),
+        ("pi", true),
+    ] {
         let records = Records::off_beside_on(harness, by_user).await;
         records.approve("mem-b");
         let memories = USERS_MARKS.map(|(event, _)| (event, "Rule."));
@@ -1217,6 +1224,21 @@ async fn the_users_marks_apply_where_memory_is_off() {
             assert_eq!(replayed["dispositions"], applied["dispositions"], "{case}");
             assert_eq!(records.kernel.tip().unwrap(), tip + 1, "{case}");
         }
+        let mut unapproved = mark("mem-note", "mark_stale");
+        unapproved["approval_object_id"] = Value::Null;
+        let previewed = records.preview("null", vec![unapproved.clone()]);
+        let previewed = records.ask(MAIN, previewed).await;
+        assert_eq!(
+            previewed["previews"][0]["disposition"], "stale",
+            "{previewed}"
+        );
+        let applied = records
+            .ask(MAIN, records.commit("null", vec![unapproved]))
+            .await;
+        assert_eq!(
+            applied["dispositions"][0]["disposition"], "stale",
+            "{applied}"
+        );
         let both = vec![
             mark("mem-b", "explicit_reject"),
             mark("mem-b", "mark_stale"),
@@ -1254,7 +1276,8 @@ async fn the_users_marks_apply_where_memory_is_off() {
 
 /// Every commit but one of the user's marks alone, and its preview, is refused on a route of a plugin whose memory is
 /// off, in the same bytes whatever is wrong with it, with nothing written, also where the store holds its receipt and
-/// where no store is open. Another project's root is refused ahead of that. A `cli` route answers as with memory on.
+/// where no store is open. Another project's root is refused ahead of that. A `cli` route answers as with memory on,
+/// where a body that does not parse is `invalid_params`.
 /// Rejects a daemon that reports a body that does not parse as `invalid_params` there, one that judges a commit by one of
 /// its operations, and one that takes a commit of no operation for one of marks alone.
 #[tokio::test]
@@ -1290,9 +1313,20 @@ async fn every_other_commit_is_refused_where_memory_is_off() {
         }
         let mut unknown = records.commit("unknown", vec![mark("mem-a", "mark_stale")]);
         unknown["unknown"] = json!(true);
-        requests.push(unknown);
-        requests.push(records.request("kernel.commit", json!({})));
+        let mut previewed = unknown.clone();
+        previewed["preview"] = json!(true);
         let (tip, registered) = (records.kernel.tip().unwrap(), records.registered());
+        for request in [&unknown, &previewed] {
+            assert_eq!(
+                records.bytes(OTHER, request).await,
+                "invalid_params",
+                "{request}"
+            );
+        }
+        assert_eq!(records.kernel.tip().unwrap(), tip, "{harness}");
+        requests.extend([unknown, previewed]);
+        requests.push(records.commit("unnamed", vec![json!({"op": "unknown_operation"})]));
+        requests.push(records.request("kernel.commit", json!({})));
         for open in [Open::BothStores, Open::Neither] {
             open.set(&records);
             for request in &requests {
