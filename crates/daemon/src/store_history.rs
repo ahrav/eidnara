@@ -20,7 +20,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, Once, PoisonError};
 use std::time::Duration;
 
-/// The record's file in the daemon's state directory, and the publication's in its run directory.
+/// The record's file in the daemon's state directory. The publication in its run directory has the name that the
+/// gateway reads it by.
 const RECORD_NAME: &str = "store-history";
 
 /// The name, the store file's device and inode, and the store's highest commit when it was last opened.
@@ -79,7 +80,10 @@ fn places(kernel_root: &Path) -> Option<(PathBuf, PathBuf)> {
     let run = state.join("run");
     let shaped =
         kernel_root.file_name()? == "kernel" && context.file_name()? == "context" && run.is_dir();
-    shaped.then(|| (state.join(RECORD_NAME), run.join(RECORD_NAME)))
+    shaped.then(|| {
+        let publication = run.join(portable_gateway::STORE_HISTORY_NAME);
+        (state.join(RECORD_NAME), publication)
+    })
 }
 
 /// Withdraws the published name ahead of the store's open, so that no Bind reads the name of an earlier open.
@@ -235,7 +239,15 @@ mod tests {
         std::fs::create_dir_all(&kernel).expect("the kernel directory");
         std::fs::create_dir(state.path().join("run")).expect("the run directory");
         std::fs::write(kernel.join("kernel.sqlite"), b"first").expect("a store file");
-        let published = || std::fs::read_to_string(state.path().join("run").join(RECORD_NAME)).ok();
+        let published = || {
+            std::fs::read_to_string(
+                state
+                    .path()
+                    .join("run")
+                    .join(portable_gateway::STORE_HISTORY_NAME),
+            )
+            .ok()
+        };
         let record_path = state.path().join(RECORD_NAME);
         let recorded =
             || Record::parse(&std::fs::read_to_string(&record_path).expect("the record"));
@@ -259,7 +271,15 @@ mod tests {
         std::fs::create_dir_all(&kernel).expect("the kernel directory");
         std::fs::create_dir(state.path().join("run")).expect("the run directory");
         std::fs::write(kernel.join("kernel.sqlite"), b"first").expect("a store file");
-        let published = || std::fs::read_to_string(state.path().join("run").join(RECORD_NAME)).ok();
+        let published = || {
+            std::fs::read_to_string(
+                state
+                    .path()
+                    .join("run")
+                    .join(portable_gateway::STORE_HISTORY_NAME),
+            )
+            .ok()
+        };
         assert_eq!(publish(&kernel, 12), None);
         let first = published().expect("a published name");
         // The same file at a later commit keeps its name, and a withdrawn name is published again.

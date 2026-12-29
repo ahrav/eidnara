@@ -218,8 +218,8 @@ pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 #[cfg(feature = "test-support")]
 pub use route::HARNESS;
 pub use route::{
-    BUSY_WINDOW, Best, CallFailed, Cause, Daemon, Matching, NextPage, Route, Rows, Unreachable,
-    Wire,
+    BUSY_WINDOW, Best, CallFailed, Cause, Daemon, Matching, NextPage, Route, Rows,
+    STORE_HISTORY_NAME, Unreachable, Wire,
 };
 pub use seed::{
     FOREIGN_PUBLICATION, NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory, SeedStanding,
@@ -230,6 +230,7 @@ pub use tools::{ToolLaunch, serve_tools};
 
 use find::{Clock, Met, Source};
 use identity::Identity;
+use route::NotOpened;
 
 /// How long a Bind waits for the page that tells whether its route reads a store.
 const STORE_PAGE_LIMIT: std::time::Duration = std::time::Duration::from_secs(2);
@@ -247,7 +248,6 @@ async fn reads_a_store<D: Daemon>(daemon: &D, route: &D::Route) -> bool {
     let page = page.and_then(|page| serde_json::from_slice::<serde_json::Value>(&page).ok());
     page.is_some_and(|page| page["known_as_of"].as_u64().is_some_and(|at| at > 0))
 }
-use route::NotOpened;
 
 /// The source of the memory of Bind's own workspace, the one source a build of release 1 serves.
 pub const MEMORY_SOURCE: &str = "memory";
