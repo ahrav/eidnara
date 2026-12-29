@@ -1351,6 +1351,30 @@ fn a_reference_source_and_a_host_that_rechecks() {
             count("effects"),
             members("effects")
         );
+        // What the index holds of the two references that the host retired, of documents 6 and 7, and how the file's
+        // bytes divide between the references and the receipts.
+        let parsed: Value = serde_json::from_slice(&bytes).unwrap_or_default();
+        let weigh = |list: &str| serde_json::to_vec(&parsed[list]).map_or(0, |list| list.len());
+        let naming = |list: &str, key: &str| -> usize {
+            let entries = parsed[list].as_array().cloned().unwrap_or_default();
+            entries.iter().filter(|entry| entry["key"] == key).count()
+        };
+        if parsed.is_object() {
+            let retired = [Desk::key(6), Desk::key(7)];
+            println!(
+                "h291 index file: {} bytes of references, {} bytes of receipts; the retired keys of documents 6 and 7 stand in {:?} references and in {:?} receipts",
+                weigh("references"),
+                weigh("effects"),
+                retired
+                    .iter()
+                    .map(|key| naming("references", key))
+                    .collect::<Vec<_>>(),
+                retired
+                    .iter()
+                    .map(|key| naming("effects", key))
+                    .collect::<Vec<_>>()
+            );
+        }
     }
 
     // Case I: a careless host hands a piece of the body in among the metadata; the provider cannot tell.
