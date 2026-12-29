@@ -105,6 +105,8 @@ describe.skipIf(!work)("outside h281: a process of Pi of its own", () => {
             contextWindow: window,
             settings,
             tools: work?.tools ?? ["eidnara_search"],
+            // A long session passes the 256 requests that the helper answers by itself.
+            answers: 8_192,
             ...(startEvent ? { startEvent } : {}),
             ui: { notify: (text: string) => void notices.push(text.slice(0, 300)) },
         });

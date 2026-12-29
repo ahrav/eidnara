@@ -3,15 +3,18 @@
  *
  * A session of Pi with a scripted model and a small window is run until the history budget has dropped the summary of
  * its first tasks from the request. Five facts are stated in those first tasks and nowhere later. Then the session is
- * opened in a second process of Pi and the two take turns, and beside that arm stand three more: the second process
- * started and ended at once, a fork in its place, and the first process alone. Behind each turn the case writes down
- * where each fact still stands: in the request, in a stored summary, in Pi's row, in the search, in the session file.
+ * opened in a second process of Pi and the two take turns, and beside that arm stand four more: a second process that
+ * takes one turn, the second process started and ended at once, a fork in its place, and the first process alone.
+ * Behind each turn the case writes down where each fact still stands: in the request, in a stored summary, in Pi's
+ * row, in the search, in the session file.
  *
  * Every process of Pi here is a process of the operating system of its own (`outside-h281-pi-worker.test.ts`), with
  * Pi's own session manager on the file and the faux provider as the scripted model, which counts each request at four
  * characters a token. The daemon is the direct-host fixture, whose summarizer repeats the text that it is shown.
  *
- * It runs only where `H281_OUT` names the file for its records (JSON lines); `H281_ARMS` picks arms by name.
+ * It runs only where `H281_OUT` names the file for its records (JSON lines); `H281_ARMS` picks arms by name. It is a
+ * measurement and passes whatever stands where, unless `H281_WANT_REACH=1` asks that every process still finds the
+ * five by its search at the end of its arm.
  */
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -44,6 +47,8 @@ const ROUNDS = Number(process.env.H281_ROUNDS ?? 8);
 /** Characters of filler in each prompt and each answer of a filler turn. */
 const FILLER_CHARS = Number(process.env.H281_FILLER ?? 2_400);
 const EVICTING = { compaction: { enabled: true, keepRecentTokens: 1 } };
+/** Whether each arm has to end with the five facts found by the search, in every process. */
+const WANTS_REACH = process.env.H281_WANT_REACH === "1";
 
 /**
  * The five facts of the first tasks. `said` is the person's sentence, `marker` a word of it that stands nowhere else
@@ -199,10 +204,15 @@ class PiProcess {
         return { ...(JSON.parse(readFileSync(`${at}.done`, "utf8")) as Done), at };
     }
 
-    /** Ends the process: by its shutdown handlers, or by SIGKILL to itself. */
+    /**
+     * Ends the process: by its shutdown handlers, or by SIGKILL to itself. Tells how it ended and, behind its shutdown
+     * handlers, what its plugin asked of the daemon since its last answer.
+     */
     async end(how: "quit" | "kill" = "quit"): Promise<string> {
+        let calls: string[] | undefined;
         if (this.child.exitCode === null) {
-            if (how === "quit") await this.send({ op: "quit" }, 30_000).catch(() => undefined);
+            if (how === "quit")
+                calls = (await this.send({ op: "quit" }, 30_000).catch(() => undefined))?.calls;
             else {
                 const at = `${this.gate}.${this.name}.${this.k}`;
                 this.k += 1;
@@ -213,7 +223,10 @@ class PiProcess {
         const timer = setTimeout(() => this.child.kill("SIGKILL"), 20_000);
         const code = await this.child.exited;
         clearTimeout(timer);
-        return String(this.child.signalCode ?? `exit ${code}`);
+        const ended = String(this.child.signalCode ?? `exit ${code}`);
+        return calls
+            ? `${ended}; its calls to the daemon since its last answer: ${calls.join(", ") || "none"}`
+            : ended;
     }
 }
 
@@ -317,6 +330,9 @@ interface Seen {
     factAt: Record<string, string>;
     /** Older rows of Pi in the file that still hold the fact. */
     olderRows: Record<string, number>;
+    /** The characters of the search's five answers together, and of them those from the session's own file. */
+    answerChars: number;
+    ownFileChars: number;
     standing: Standing;
     calls: string[];
     notices: string[];
@@ -382,8 +398,6 @@ interface Numbering {
     first: Map<string, string>;
     /** The sessions whose numbers begin anew. */
     anew: Set<string>;
-    /** The newest line over the messages without a summary that a request held under the session's own numbers. */
-    gap: string;
 }
 
 /** What stands where behind a step of `proc`, whose newest turn is `turn` where it took one. */
@@ -432,13 +446,10 @@ async function look(
     )
         numbering.anew.add(session);
     const anew = numbering.anew.has(session);
-    if (!anew && gap) numbering.gap = gap;
-    // Behind a reset the one line that still names the first tasks is the old one, where Pi's row has kept it.
-    const named = anew
-        ? numbering.gap !== "" && whole.includes(numbering.gap)
-            ? gapRanges(numbering.gap)
-            : []
-        : gapRanges(gap);
+    // Behind a reset the one line that still names the first tasks is an old one, where Pi's row has kept it: a line
+    // that counts further than the new numbers have come.
+    const newest = Math.max(0, ...stored.map(({ end }) => end));
+    const named = !anew || gapRanges(gap).some(([, to]) => to > newest) ? gapRanges(gap) : [];
     const facts: Record<string, string> = {};
     const factAt: Record<string, string> = {};
     const olderRows: Record<string, number> = {};
@@ -493,6 +504,11 @@ async function look(
         facts,
         factAt,
         olderRows,
+        answerChars: (probe.answers ?? []).reduce((sum, { length }) => sum + length, 0),
+        ownFileChars: (probe.answers ?? []).reduce((sum, answer) => {
+            const at = answer.indexOf("From this session's own file");
+            return sum + (at < 0 ? 0 : answer.length - at);
+        }, 0),
         standing,
         calls: [...(turn?.calls ?? []), ...probe.calls],
         notices: [...(turn?.notices ?? []), ...probe.notices],
@@ -565,7 +581,6 @@ describe.skipIf(!active)("outside h281: two Pis, one long session, and the first
                 origin: session,
                 first: new Map(),
                 anew: new Set(),
-                gap: "",
             };
             const files = new Set([file]);
             /** The facts that the agent of a process could reach at its newest step, by the request or the search. */
@@ -615,10 +630,14 @@ describe.skipIf(!active)("outside h281: two Pis, one long session, and the first
                     op: "search",
                     queries: FACTS.map(({ query }) => query),
                 });
-                return FACTS.map(
+                const found = FACTS.map(
                     ({ key, marker }, index) =>
                         `${key}=${answers[index]?.includes(marker) ? "found" : "not found"}`,
                 ).join(" ");
+                // The bound that the tip does not hold behind a reset and in a fork: what the first process alone
+                // finds at its end, every process finds at its end.
+                if (WANTS_REACH) expect(`${proc.name}: ${found}`).not.toContain("not found");
+                return found;
             };
             try {
                 let last: Seen | undefined;

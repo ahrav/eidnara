@@ -53,6 +53,8 @@ export async function createTestAgentSession(args: {
     settings?: Record<string, unknown>;
     /** Tool names to enable; none when unset. */
     tools?: string[];
+    /** How many requests the faux model answers and records; 256 when unset. */
+    answers?: number;
     tokenSize?: { min?: number; max?: number };
     tokensPerSecond?: number;
     /** The start as the extensions hear it, `type` apart; a `startup` when unset. */
@@ -92,7 +94,7 @@ export async function createTestAgentSession(args: {
             return next(context, undefined, faux.state, faux.getModel());
         return next ?? fauxAssistantMessage("ok");
     };
-    faux.setResponses(Array.from({ length: 256 }, () => answer));
+    faux.setResponses(Array.from({ length: args.answers ?? 256 }, () => answer));
     const settingsManager = SettingsManager.inMemory({
         compaction: { enabled: false },
         ...args.settings,
