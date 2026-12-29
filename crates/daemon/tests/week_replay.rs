@@ -1774,9 +1774,13 @@ async fn broken(
 
 /// The relation that is cheap enough to stand as a test: a generated week ends in the same store, in every part that
 /// a person and an agent are given, when its harnesses send every message twice, send the same text again under
-/// another id, lose each tenth answer with the daemon and send again, meet a restart behind every session, get a
-/// model's answer two events late, or run ten times faster. Each of these keeps the order in which the daemon reads
-/// what was said.
+/// another id, lose each tenth answer with the daemon and send again, meet a restart behind every session, or run
+/// ten times faster. Each of these keeps the order in which the daemon reads what was said, one message at a time.
+///
+/// A model's answer that comes two events late keeps that order too, and lets the messages typed meanwhile gather
+/// in one batch. The extraction of a batch stores the latest version of a fact alone, as its prompt asks, so the
+/// store can lack the row of a value that the same batch corrects. That play is held to what the next session is
+/// given: the block, the notes and what waits.
 ///
 /// A daemon that stores a second copy of a rule sent twice, that loses a correction over a restart, or that leaves a
 /// message waiting behind a lost answer ends such a play in another store, and fails here with the lines that differ.
@@ -1801,8 +1805,11 @@ async fn a_generated_week_ends_the_same_under_each_change_that_keeps_the_order_o
     for seed in 1..=2 {
         let week = generated_week(seed, 4, 8);
         for change in changes {
-            let equal = |_: &str, relation: &str| relation == "equal";
-            failures.extend(broken(&week, change, equal, project.path()).await);
+            let given = |part: &str, relation: &str| {
+                let is_given = part.starts_with("block") || matches!(part, "notes" | "waits");
+                relation == "equal" || (change.0 == Change::Late && !is_given)
+            };
+            failures.extend(broken(&week, change, given, project.path()).await);
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
