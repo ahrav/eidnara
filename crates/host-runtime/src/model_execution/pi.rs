@@ -1097,7 +1097,7 @@ fn assistant_message_terminal(
                     retry_after_secs: subprocess::retry_after_secs_in_text(provider_text),
                     message: match reason {
                         "error" if subprocess::names_lost_connection(provider_text) => {
-                            subprocess::connection_lost(Harness::Pi)
+                            subprocess::connection_lost(Harness::Pi, provider_text)
                         }
                         // What Pi's Bedrock client writes for an answer without a body, whatever its status.
                         "error" if provider_text == "Unknown: UnknownError" => {
@@ -1568,9 +1568,12 @@ mod tests {
             "Connection error.",
             "fetch failed",
             "terminated",
-            "connect ECONNREFUSED 127.0.0.1:9",
-            "connect ETIMEDOUT 203.0.113.1:443",
             "read ECONNRESET",
+            "write EPIPE",
+            "Connection closed.",
+            "Stream closed with error code NGHTTP2_INTERNAL_ERROR",
+            "The pending stream has been canceled (caused by: )",
+            "http2 request did not get a response",
             "other side closed",
             "Provider finish_reason: network_error",
             // What each provider of Pi 1.10.0 writes where its stream ends early.
@@ -1597,6 +1600,18 @@ mod tests {
                 "{lost}"
             );
             assert!(!backend::is_provider_answer(&error.message), "{lost}");
+        }
+        // Pi puts the deepest cause behind its client's own words.
+        for unreached in [
+            "Connection error.: getaddrinfo ENOTFOUND api.example.com",
+            "Connection error.: getaddrinfo EAI_AGAIN api.example.com",
+            "connect ECONNREFUSED 127.0.0.1:9",
+            "connect ETIMEDOUT 203.0.113.1:443",
+        ] {
+            let error = terminal(unreached);
+            assert_eq!(error.message, "pi could not reach the provider");
+            assert!(backend::is_provider_unreached(&error.message));
+            assert!(!backend::is_provider_answer(&error.message));
         }
         for answered in [
             "Your account was terminated",

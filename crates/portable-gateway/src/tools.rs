@@ -454,9 +454,9 @@ fn label_step(label: &str) -> (u8, &'static str) {
 /// What the caller does at an answer word: for `complete`, the word of a Find alone, the mode's own sentence, which goes
 /// by whether the answer has results and is one for every cause of an empty one; for every other the word's row of "The
 /// caller's action for each word" in `docs/portable-contract.md` as one sentence, for `changed` with the client rule's
-/// bound on follows in the place of the rule's name, and for `denied` and `unavailable` less the acts of a host. A
-/// word without a row reads as `unavailable`, as the table has it. [`refused_step`] has `malformed_request`, whose
-/// answer always has its fault.
+/// bound on follows in the place of the rule's name, for `denied` and `unavailable` less the acts of a host, and for
+/// each less what it says of a `write`, which no tool sends. A word without a row reads as `unavailable`, as the table
+/// has it. [`refused_step`] has `malformed_request`, whose answer always has its fault.
 fn next_step(word: &str, has_results: bool) -> &'static str {
     match word {
         "complete" if has_results => {
@@ -597,7 +597,8 @@ const FIND_DESCRIPTION: &str = "Search only the memory of the workspace bound wh
     standing rule is found only where a search term stands in its text; search once for what you are about to change \
     and once for the act, such as a commit or a push. The \
     portable JSON answer has `request_id` and ranked `results` plus `sources`, or `refusal` with `request_id` when \
-    available. Each result is a pointer (`source`, `key`, `revision`, and optional caution `label`), not record text; \
+    available. Each result is a pointer (`source`, `key`, `revision`, and optional caution `label`; under version 2 also \
+    `provenance` with `scope`, `author` and `applies_to`), not record text; \
     pass its `source`, `key`, and `revision` unchanged to this server's `memory_read`. `label` is `inferred` (no \
     verification or approval stands behind the record: a claim to check), `outdated` (the store holds it as stale, as \
     after the user's `mark_stale`: use it as history and look for the current fact) or `disputed` (rely on it only \
@@ -613,9 +614,11 @@ const FIND_DESCRIPTION: &str = "Search only the memory of the workspace bound wh
 const READ_DESCRIPTION: &str = "Read one memory record, not a file, from the workspace bound when this server started. \
     Pass the `source`, `key`, and `revision` from a `memory_find` result. The portable JSON answer has `request_id` and \
     either `outcome` or `refusal`; a refusal may omit `request_id`. For `content`, use `content` (`category`, \
-    `summary`, `rationale`) with `provenance` (`source_kind`, `lineage`, `scope`, optional caution `label`) at the \
+    `summary`, `rationale`) with `provenance` (`source_kind`, `lineage`, `scope`, optional caution `label`; under \
+    version 2 also `author` and `applies_to`, unverified names) at the \
     returned `revision`. `source_kind` names the kind of writer that recorded the memory, not the speaker, and is no \
-    sign of the user's own word: a summary that opens with `User stated:` can have `assistant` here. `label` is `inferred` (no verification or approval stands behind the record: a claim to \
+    sign of the user's own word: a summary that opens with `User stated:` can have `assistant` here. `label` is \
+    `inferred` (no verification or approval stands behind the record: a claim to \
     check), `outdated` (the store holds it as stale, as after the user's `mark_stale`: use it as history and look for \
     the current fact) or `disputed` (rely on \
     it only where another source confirms it); a result without one is served with no caution. For `changed`, read \

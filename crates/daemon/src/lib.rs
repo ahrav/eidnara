@@ -118,6 +118,7 @@ pub mod window_coverage;
 pub mod wire;
 
 pub mod transform;
+pub(crate) mod transient;
 pub(crate) mod use_outcome_writer;
 
 pub mod production_inputs;
@@ -197,6 +198,7 @@ use crate::metered_decode::RAW_VALUE_TOKEN;
 use crate::metered_decode::{
     DecodeFailure, Refusal, ResidentMeter, decode_metered, footprint_floor_exceeds,
 };
+use crate::transient::TransientTools;
 use host_runtime::{BlockingWorkFailed, CancelSignal};
 
 use crate::transform_unit::{
@@ -273,7 +275,7 @@ pub struct SessionBinding {
     pub(crate) kernel_project: kernel_routes::ProjectBinding,
     pub harness: String,
     pub session: String,
-    /// The principal that the route names, where it names one: a claim that grants nothing and selects which records `reader` names. Background work never takes it.
+    /// The principal that the route names, where it names one: a claim that grants nothing and selects which records `reader` names. Of background work, the judging of the block order alone takes it.
     pub principal: Option<String>,
     pub model_key: Option<String>,
     pub config: DaemonConfig,
@@ -288,7 +290,7 @@ pub struct SessionBinding {
 }
 
 impl SessionBinding {
-    /// The project as the route reads it: `kernel_project` with the route's principal. The kernel routes, the delivery of a pass and the serve it records read by it, and everything else by `kernel_project`, so a reader that is not named here never meets a record that one principal alone reads.
+    /// The project as the route reads it: `kernel_project` with the route's principal. The kernel routes, the delivery of a pass and the serve it records, capture of the messages that the route's queue holds, and the judging of the block order that a drained queue starts read by it, and everything else by `kernel_project`, so a reader that is not named here never meets a record that one principal alone reads.
     pub(crate) fn reader(&self) -> kernel_routes::ProjectBinding {
         self.kernel_project
             .clone()
@@ -780,10 +782,10 @@ fn store_open_error_is_live_lease(error: &MemoryStoreError) -> bool {
 }
 
 /// Whether a later attempt may open the memory store behind `error`: another process holds its lease, the operating
-/// system refused a call on the store or its lease, or the engine failed. The engine's errors arrive as words, so a
-/// store that is damaged behind its header is among them, and so are a file system that takes no log of the engine's
-/// and a file whose mode cannot be narrowed. An I/O error with no number of the operating system's is one the code made
-/// of what it read.
+/// system refused a call on the store or its lease, or the engine failed. The engine's errors arrive as words, but for
+/// its word that the store is damaged, which is final, although SQLite says it behind some failed reads too. So a file
+/// system that takes no log of the engine's is among the causes that may pass, and so is a file whose mode cannot be
+/// narrowed. An I/O error with no number of the operating system's is one the code made of what it read.
 fn store_open_error_may_pass(error: &MemoryStoreError) -> bool {
     let MemoryStoreError::Store(error) = error else {
         return false;
@@ -802,24 +804,31 @@ fn store_open_error_may_pass(error: &MemoryStoreError) -> bool {
     }
 }
 
-/// The words of `error` as a line of the log holds them. They can quote a path, or a name that the engine read in the
-/// store's file, and either can hold a line break.
-fn printed_store_error(error: &MemoryStoreError) -> String {
-    error.to_string().replace(char::is_control, "?")
+/// `words` as a line of the log holds them. They can quote a path, or a name that the engine read in the store's file,
+/// and either can hold a line break.
+fn one_line(words: impl std::fmt::Display) -> String {
+    words.to_string().replace(char::is_control, "?")
 }
 
-/// What the log says of a memory store that did not open. Where the file is another baseline's, which no later start
-/// opens, it also says what the operator can do.
+/// What the log says of a memory store that did not open, on one line. Where the file is another baseline's, which no
+/// later start opens, or is damaged, it also says what the operator can do.
 fn store_open_failure(error: &MemoryStoreError) -> String {
     let remedy = match error {
         MemoryStoreError::Store(StoreError::OtherBaseline { .. }) => {
             "; this build opens no store of another baseline and changed no byte of this one: with the daemon \
              stopped, run the build that wrote the store, or move its files aside to start an empty store \
              (docs/memory-reviewer-operations.md, section 5)"
+                .to_owned()
         }
-        _ => "",
+        MemoryStoreError::Store(StoreError::Damaged { path, .. }) => format!(
+            "; SQLite reads the memory store {path:?} as damaged, and it is not served. A copy taken while a daemon ran \
+             is a likely cause; a failed read of the disk can look the same, so check the disk first. Close every \
+             harness, stop the daemon, move that file, any `-wal`, `-shm` and `-journal` file beside it and the `kernel` \
+             directory away, and put a whole copy of them in their place (docs/memory-reviewer-operations.md, section 5)."
+        ),
+        _ => String::new(),
     };
-    format!("store open failed: {}{remedy}", printed_store_error(error))
+    one_line(format_args!("store open failed: {error}{remedy}"))
 }
 
 /// The channel-0 SDK health callback reads data-plane health without a handler lock or store access.
@@ -2837,6 +2846,7 @@ const UNSUPPORTED_SESSIONS_RETAINED_BYTES_BOUND: usize = {
 /// What gives stored text out keeps the hash of each text that a scan for secrets found nothing in (`served_text::RETAINED_BYTES_BOUND`).
 /// `kernel.read` keeps the masked texts of each decision that a scan found one in (`kernel_routes::read::SCANNED_RETAINED_BYTES_BOUND`).
 /// Each started after-pass job holds its pass's identity strings after the response released its charges (`use_outcome_writer::AFTER_PASS_RETAINED_BYTES_BOUND`).
+/// The memory store counts the plans of each message that waits in the capture queue (`memory_store::memory_capture::PLAN_COUNTS_RETAINED_BYTES_BOUND`).
 /// Each of the host's routes holds one slot of the lists of scopes its kernel reads work by (`SCOPE_LIST_SLOTS` of `kernel::ScopeListSlot::RETAINED_BYTES_BOUND`).
 /// Each in-flight use-outcome serve write holds the served set it records after the pass's response released its charges; `use_outcome_writer::RETAINED_SERVED_SET_BYTES_BOUND` covers every write slot at the id bytes a block the Memory Store commit admits can hold, which a numbered block's trim holds its served ids to as well.
 /// The transform-serving combined budget is the CK previous-output store plus the native previous-output store, which refuses an entry above `NATIVE_OUTPUT_ENTRY_BUDGET_BYTES` and evicts sessions past `NATIVE_OUTPUT_BUDGET_BYTES`.
@@ -2859,6 +2869,7 @@ pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 = TRANSFORM_SERVE_CACHE_COMBINED
     + memory_store::PAGE_CACHE_BUDGET_BYTES as u64
     + memory_store::MMAP_BUDGET_BYTES as u64
     + memory_store::ROW_MEMO_RETAINED_BYTES_BOUND as u64
+    + memory_store::memory_capture::PLAN_COUNTS_RETAINED_BYTES_BOUND as u64
     + search_projection::CACHE_KIB as u64 * 1024 * PEAK_SEARCH_CONNECTIONS
     + kernel_routes::ingest::MAX_STAGED_BYTES
     + kernel_routes::ingest::FINISH_WORKING_BYTES_MAX
@@ -4710,6 +4721,10 @@ impl HandlerCore {
                             let worker = Arc::new(memory_reviewer::worker::Worker {
                                 host,
                                 home,
+                                open_routes: memory_reviewer::worker::open_routes(
+                                    Arc::clone(&store),
+                                    Arc::clone(&bindings),
+                                ),
                                 store,
                                 kernel: Arc::new(move || {
                                     memory_reviewer::worker::ready_kernel(&kernel_source)
@@ -4789,7 +4804,7 @@ impl HandlerCore {
         if !store_open_error_is_live_lease(&last_error) && started.elapsed() < policy.wait_window {
             host_runtime::stderr_line(format!(
                 "daemon: store open attempt failed: {}; trying again for up to {}s",
-                printed_store_error(&last_error),
+                one_line(&last_error),
                 policy.wait_window.as_secs()
             ));
         }
@@ -5197,6 +5212,7 @@ impl HandlerCore {
         config.capture_keeps_to_session = differences
             .map(|found| &found.credentials)
             .is_some_and(|found| config.shows_a_key_the_daemon_lacks(&identity.harness, found));
+        config.transient_tools = config.transient_tools.for_a_route();
         let context_capabilities = self.latch_capabilities(&identity.harness);
         self.bind_route_by(
             route,
@@ -5961,7 +5977,7 @@ impl HandlerCore {
         }
     }
 
-    /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it and takes its answer where its reads began behind the open. Otherwise it waits for one more, so that an edit saved ahead of the open, such as one that turned memory off, is in force; opens share that load while it runs. Where its load missed the file of a document that turns memory off ([`DaemonConfig::opt_out_missing`]), it waits [`config::REMOVAL_WAIT`] and loads once more, inside the same bound, and binds with that load: a save may have moved the file aside. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
+    /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it and takes its answer where its reads began behind the open. Otherwise it waits for one more, so that an edit saved ahead of the open, such as one that turned memory off, is in force; opens share that load while it runs. Where its load missed the file of a document that turns memory off, or of a user's that lists transient tools ([`DaemonConfig::opt_out_missing`]), it waits [`config::REMOVAL_WAIT`] and loads once more, inside the same bound, and binds with that load: a save may have moved the file aside. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
     async fn load_for_open(&self, project_root: &Path) -> Option<OpenLoad> {
         let (arrived, bound) = (Instant::now(), self.open_load_bound);
         let deadline = arrived + bound;
@@ -6467,7 +6483,7 @@ impl HandlerCore {
                 let fingerprint_items: Vec<_> =
                     chunk.snapshot.iter().map(|item| item.as_item()).collect();
                 let observed = history_summarizer::compute_chunk_fingerprint(&fingerprint_items);
-                let memory_reviewer_handoff = self.memory_reviewer_handoff_target(&store, binding);
+                let memory_reviewer_handoff = self.starting_handoff_target(&store, binding);
                 let spawned = self.spawn_module_task(async move {
                     let _guard = if cancel.is_cancelled() { return } else { guard };
                     let result = async {
@@ -7234,7 +7250,7 @@ impl HandlerCore {
                     };
                 }
             };
-        let memory_reviewer_handoff = self.memory_reviewer_handoff_target(&store, binding);
+        let memory_reviewer_handoff = self.starting_handoff_target(&store, binding);
         PreparedHistorySummarizerAction::FireReady(Box::new(PreparedHistorySummarizerFiring {
             diagnostics,
             task: HistorySummarizerFiringTask {
@@ -7294,6 +7310,19 @@ impl HandlerCore {
             kernel_incarnation,
             gate: Arc::clone(&self.memory_reviewer_status),
         })
+    }
+
+    /// [`Self::memory_reviewer_handoff_target`] for a run that starts, or that awaited its answer when a route takes it up
+    /// again. A fact set of a session whose route names its person is handed to no review of the project. A run stores no
+    /// name, so one that is taken up again goes by the route that does so. One that has reserved its review job keeps the
+    /// target whatever the route names: without it the run would store no summary until that job's deadline.
+    fn starting_handoff_target(
+        &self,
+        store: &MemoryStore,
+        binding: &SessionBinding,
+    ) -> Option<memory_reviewer::handoff::HandoffTarget> {
+        let unnamed = binding.principal.is_none();
+        unnamed.then(|| self.memory_reviewer_handoff_target(store, binding))?
     }
 
     /// Why no new summary is made now, as `no_fire` names it: no model is named, or the user's own file says no or cannot
@@ -7421,7 +7450,7 @@ impl HandlerCore {
                 return PreparedWrapupAction::Busy(completion);
             }
         };
-        let memory_reviewer_handoff = self.memory_reviewer_handoff_target(&store, binding);
+        let memory_reviewer_handoff = self.starting_handoff_target(&store, binding);
         PreparedWrapupAction::FireReady(Box::new(HistorySummarizerFiringTask {
             store,
             session_id: parsed.session_id.clone(),
@@ -7791,7 +7820,11 @@ impl HandlerCore {
         result
     }
 
-    fn handle_agent_drops_value(&self, channel: RouteHandle, request: Value) -> PreparedOutcome {
+    async fn handle_agent_drops_value(
+        &self,
+        channel: RouteHandle,
+        request: Value,
+    ) -> PreparedOutcome {
         let Some(session_id) = request.get("session_id").and_then(Value::as_str) else {
             return PreparedOutcome::Error {
                 code: "bad_request".to_string(),
@@ -7828,7 +7861,7 @@ impl HandlerCore {
                 };
             }
         };
-        let _binding = match self.resolve_binding(channel, session_id) {
+        let binding = match self.resolve_binding(channel, session_id) {
             Ok(binding) => binding,
             Err(BindingError::Unbound) => {
                 return PreparedOutcome::Error {
@@ -7844,7 +7877,11 @@ impl HandlerCore {
                 };
             }
         };
-        let store = match self.store() {
+        let store = self.store();
+        if let Err(outcome) = self.ask_lineage(session_id, &binding).await {
+            return outcome;
+        }
+        let store = match store {
             Some(store) => Arc::clone(&store),
             None => return store_unavailable_error(),
         };
@@ -7974,7 +8011,8 @@ impl HandlerCore {
     /// runtime thread. Behind deletes of other sessions the store is asked as often as for a facade call, and further behind
     /// each question that began within [`LINEAGE_WAIT`], so a burst of deletes that settles within it is served whole. `transform.boundary` asks
     /// `management_binding` alone: the plugins discover through it ahead of a root's first transform, and a refusal there
-    /// would keep the root from ever gaining lineage. The answer holds as of the question, and `Ok` does not say that a
+    /// would keep the root from ever gaining lineage. `memory_classifier.run_task` asks it alone too, ahead of the checks
+    /// of authority and of its receipt. The answer holds as of the question, and `Ok` does not say that a
     /// store is open. A handler that needs one takes it ahead of this call and answers for it itself: a store that opens
     /// behind the question was not asked.
     async fn bound_session(
@@ -7988,7 +8026,7 @@ impl HandlerCore {
         Ok((session_id, binding))
     }
 
-    /// The rule of `session_proven_on_root` for a binding whose request it has passed, as `bound_session` describes it.
+    /// The rule of `session_proven_on_root` for a route's binding and its session, as `bound_session` describes it.
     async fn ask_lineage(
         &self,
         session_id: &str,
@@ -8029,13 +8067,14 @@ impl HandlerCore {
         }
     }
 
-    fn handle_todo_state_set_value(
+    async fn handle_todo_state_set_value(
         &self,
         channel: RouteHandle,
         request: &Value,
     ) -> PreparedOutcome {
+        let store = self.store();
         let (session_id, _binding) =
-            match self.management_binding(channel, request, "todo_state.set") {
+            match self.bound_session(channel, request, "todo_state.set").await {
                 Ok(scope) => scope,
                 Err(outcome) => return outcome,
             };
@@ -8055,7 +8094,7 @@ impl HandlerCore {
             return invalid_params_error("state_json must be a JSON todo array");
         };
         let state_hash = sha256_hex(normalized.as_bytes());
-        let store = match self.store() {
+        let store = match store {
             Some(store) => store,
             None => return store_unavailable_error(),
         };
@@ -8070,13 +8109,18 @@ impl HandlerCore {
         }
     }
 
-    fn handle_session_flush_value(&self, channel: RouteHandle, request: &Value) -> PreparedOutcome {
+    async fn handle_session_flush_value(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+    ) -> PreparedOutcome {
+        let store = self.store();
         let (session_id, _binding) =
-            match self.management_binding(channel, request, "session.flush") {
+            match self.bound_session(channel, request, "session.flush").await {
                 Ok(scope) => scope,
                 Err(outcome) => return outcome,
             };
-        let store = match self.store() {
+        let store = match store {
             Some(store) => store,
             None => return store_unavailable_error(),
         };
@@ -8089,13 +8133,14 @@ impl HandlerCore {
         }
     }
 
-    fn handle_session_recomp_value(
+    async fn handle_session_recomp_value(
         &self,
         channel: RouteHandle,
         request: &Value,
     ) -> PreparedOutcome {
+        let store = self.store();
         let (session_id, _binding) =
-            match self.management_binding(channel, request, "session.recomp") {
+            match self.bound_session(channel, request, "session.recomp").await {
                 Ok(scope) => scope,
                 Err(outcome) => return outcome,
             };
@@ -8105,7 +8150,7 @@ impl HandlerCore {
         if command_id.is_empty() || command_id.len() > 128 {
             return invalid_params_error("command_id must contain 1..=128 bytes");
         }
-        let store = match self.store() {
+        let store = match store {
             Some(store) => store,
             None => return store_unavailable_error(),
         };
@@ -8220,11 +8265,12 @@ impl HandlerCore {
         }
     }
 
-    /// Step 1 of `session.delete`, under the capture commit gate the caller holds: retires the bound session's captured sources, then marks its live use-outcome records deleted. A deployment without a kernel holds neither. A Kernel that is starting or unavailable, or a transient inventory or commit failure, is the retryable `kernel_unavailable`, counted `delete_kernel_unavailable`; a conflict, a corrupt row, invalid input, or a page that replays is `source_retirement_failed`, which a retry meets again.
+    /// Step 1 of `session.delete`, under the capture commit gate the caller holds: retires the bound session's captured sources and the evidence that they alone name, then marks its live use-outcome records deleted. The artifacts of each evidence that a page names join `artifacts`. A deployment without a kernel holds neither. A Kernel that is starting or unavailable, or a transient inventory or commit failure, is the retryable `kernel_unavailable`, counted `delete_kernel_unavailable`; a conflict, a corrupt row, invalid input, or a page that replays is `source_retirement_failed`, which a retry meets again.
     fn delete_kernel_step(
         &self,
         binding: &SessionBinding,
         session_id: &str,
+        artifacts: &mut HashSet<String>,
     ) -> Result<(), PreparedOutcome> {
         if !self.kernel.expected() {
             return Ok(());
@@ -8234,7 +8280,7 @@ impl HandlerCore {
             .kernel_store()
             .map_err(|state| DeleteStepError::Unavailable(state.state_key()))
             .and_then(|kernel| {
-                Self::retire_captured_sources(&kernel, binding, session_id)?;
+                Self::retire_captured_sources(&kernel, binding, session_id, artifacts)?;
                 self.mark_use_outcomes_deleted(&kernel, binding, session_id)
             });
         outcome.map_err(|error| {
@@ -8275,11 +8321,12 @@ impl HandlerCore {
             .take()
     }
 
-    /// Retires the bound session's captured sources in receipt-keyed pages.
+    /// Retires the bound session's captured sources, with their uncited evidence, in receipt-keyed pages. The artifacts that the pages name join `artifacts`.
     fn retire_captured_sources(
         kernel: &kernel::KernelStore,
         binding: &SessionBinding,
         session_id: &str,
+        artifacts: &mut HashSet<String>,
     ) -> Result<(), DeleteStepError> {
         let session = source_capture::CapturedSession {
             project_id: binding.kernel_project.digest(),
@@ -8288,8 +8335,9 @@ impl HandlerCore {
         };
         let page_rows = std::num::NonZeroUsize::new(source_capture::SESSION_RETIREMENT_PAGE)
             .expect("a nonzero page");
-        let retired = source_capture::retire_session_pages(kernel, session, page_rows, usize::MAX)
-            .map_err(|error| delete_step_error("captured sources not retired", error))?;
+        let retired =
+            source_capture::retire_session_pages(kernel, session, page_rows, usize::MAX, artifacts)
+                .map_err(|error| delete_step_error("captured sources not retired", error))?;
         // Every page ran, so the session holds no live captured source; the memory delete may follow.
         if retired {
             Ok(())
@@ -8302,7 +8350,7 @@ impl HandlerCore {
 
     /// `session.delete` removes the bound session in two stores, in order, under the capture commit gate:
     ///
-    /// 1. The Kernel retires every live `messages` and `raw_tool_spans` descriptor the bound project, harness, and session own, in receipt-keyed pages. The retired rows stay readable as history. Then it sets `deleted_at` on the session's live use-outcome records; the served set stays readable. For a route bound through a link above the project's directory, behind that directory's removal, it does both again under the directory's own name.
+    /// 1. The Kernel retires every live `messages` and `raw_tool_spans` descriptor the bound project, harness, and session own, in receipt-keyed pages, and with them each capture that a descriptor of the session names, one retired earlier included, and that no live row cites. A read of a retired capture by its evidence id is refused, and its object goes at once where no other live row, pin or reservation holds the same bytes, a consumer is registered, each registered one has passed its descriptors, and its hand-over to the collector succeeds. The hand-overs run behind the release of the gate, ahead of the answer. A hand-over that fails may have removed it all the same, or leaves it to the collector's next run. Any other object stays until the collector's own run takes it, behind the latest, over each capture and each pin of the same bytes, of a capture's retention deadline, 30 days after it, of 14 days after its end, as by this delete, and of 14 days after the end of a pin, as a current search projection's hold is; a later delete or erase that hands the same bytes over can take it earlier. Of the text the Kernel keeps the SHA-256 in the retired row. A capture that a live memory cites stays readable. Then it sets `deleted_at` on the session's live use-outcome records; the served set stays readable. For a route bound through a link above the project's directory, behind that directory's removal, it does both again under the directory's own name.
     /// 2. The memory store deletes the session's rows, and the capture memo and generation ticket drop the session's pending work. The gate keeps the session's id, and a `memory.capture` request of it stores nothing until the daemon restarts or 4,096 later deletions have pushed the id out.
     ///
     /// Outcomes, each safe to retry with the same session. A retry passes the lineage check first: behind a committed delete, live transform routes of the session on two roots refuse it on both until one closes or a transform is accepted.
@@ -8356,6 +8404,8 @@ impl HandlerCore {
         // blocking work: a request future dropped mid-delete must not leave
         // caches serving the deleted conversation.
         let deleted = kernel_routes::blocking(move || {
+            // Declared ahead of the gate, so an early return drops it behind the gate's release, a failed step among them.
+            let mut ended = ArtifactHandOver(&core, HashSet::new());
             // Session notes live under the notes authority project, where `eidnara_note` wrote them.
             let note_project_path = Self::authority_project_path(&store, &project_root, "notes")?;
             let deleted = {
@@ -8376,11 +8426,11 @@ impl HandlerCore {
                 // Named-file records check the deletion count under the gate. Advancing it before either store changes fences earlier observations even if deletion fails.
                 core.named_files.delete_session(&session_id);
                 // Captured sources retire and the session's use-outcome records are marked deleted before the memory rows go, so no deleted session keeps a live descriptor or reads as live.
-                core.delete_kernel_step(&binding, &session_id)?;
+                core.delete_kernel_step(&binding, &session_id, &mut ended.1)?;
                 // For a root that was gone at its bind the session's lineage row holds the directory's own name, and what the session captured while the directory stood is under that.
                 if let Some(named) = binding.kernel_project.named.take() {
                     binding.kernel_project = *named;
-                    core.delete_kernel_step(&binding, &session_id)?;
+                    core.delete_kernel_step(&binding, &session_id, &mut ended.1)?;
                 }
                 #[cfg(test)]
                 if core
@@ -8422,6 +8472,8 @@ impl HandlerCore {
                 core.source_capture.count_deletion();
                 deleted
             };
+            // Here, ahead of the purges below, as the hand-overs stood while the gate held them: a panic in that work loses no hand-over, where a retry would name no artifact of evidence that has ended.
+            drop(ended);
             core.cancel_history_summarizer_work(&session_id);
             core.summarizer_failures.forget_gave_way(&session_id);
             core.wrapup_sessions
@@ -9029,8 +9081,9 @@ impl HandlerCore {
         let deadline = Instant::now()
             .checked_add(self.wrapup_operation_budget())
             .unwrap_or_else(Instant::now);
+        let store = self.store();
         let (session_id, binding) =
-            match self.management_binding(channel, request, "session.wrapup") {
+            match self.bound_session(channel, request, "session.wrapup").await {
                 Ok(scope) => scope,
                 Err(outcome) => return outcome,
             };
@@ -9049,7 +9102,7 @@ impl HandlerCore {
                 },
             },
         };
-        let store = match self.store() {
+        let store = match store {
             Some(store) => Arc::clone(&store),
             None => return store_unavailable_error(),
         };
@@ -9185,7 +9238,15 @@ impl HandlerCore {
         if let Some(refusal) = wrapup_fold_refusal(&store, &parsed) {
             return Self::retryable_wrapup_response(RetryableWrapupReason::SnapshotStale, refusal);
         }
-        let projection = match transform::window_projection(&parsed).project() {
+        let transient_tools = &binding.config.transient_tools;
+        // Another route of the session, of another list, left this window.
+        if parsed.transient_tools != *transient_tools {
+            return Self::retryable_wrapup_response(
+                RetryableWrapupReason::SnapshotStale,
+                "wrapup unavailable until this route has observed a full session transform",
+            );
+        }
+        let projection = match transform::window_projection(&parsed).project(transient_tools) {
             Ok(projection) => projection,
             Err(error) => {
                 return Self::retryable_wrapup_response(
@@ -9973,7 +10034,7 @@ impl HandlerCore {
         })
     }
 
-    fn handle_prompt_surface_manifest_value(
+    async fn handle_prompt_surface_manifest_value(
         &self,
         channel: RouteHandle,
         request: &Value,
@@ -9997,6 +10058,9 @@ impl HandlerCore {
                 };
             }
         };
+        if let Err(outcome) = self.ask_lineage(session_id, &binding).await {
+            return outcome;
+        }
         let mut requested = match self.prompt_surface_selection_from_value(request) {
             Ok(selection) => selection,
             Err(error) => return error,
@@ -10022,7 +10086,11 @@ impl HandlerCore {
         }))
     }
 
-    fn handle_guidance_value(&self, channel: RouteHandle, request: &Value) -> PreparedOutcome {
+    async fn handle_guidance_value(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+    ) -> PreparedOutcome {
         let store = match self.store() {
             Some(store) => Arc::clone(&store),
             None => return store_unavailable_error(),
@@ -10049,6 +10117,9 @@ impl HandlerCore {
                 };
             }
         };
+        if let Err(outcome) = self.ask_lineage(session_id, &binding).await {
+            return outcome;
+        }
 
         let tool_present = match request.get("tool_present") {
             None => false,
@@ -10296,6 +10367,7 @@ impl HandlerCore {
         })
     }
 
+    /// The status of the store, or of the session that a string `session_id` names; an id that is no string is read as absent. It takes no route: a routed request with a string `session_id` has to pass `bound_session` first, as the dispatch arm sees to with the same test of the member.
     fn handle_status_value(&self, request: &Value) -> PreparedOutcome {
         let store = match self.store() {
             Some(store) => Arc::clone(&store),
@@ -10500,6 +10572,9 @@ impl HandlerCore {
                     .to_string(),
             };
         }
+        if let Ok(binding) = self.resolve_binding(channel, &parsed.session_id) {
+            parsed.transient_tools = binding.config.transient_tools;
+        }
         let derive_ck = match derive_native_window(entry.meter, &mut parsed, serializer_profile) {
             Ok(span) => span,
             Err(refusal) => return refusal,
@@ -10658,12 +10733,14 @@ impl HandlerCore {
             self.spawn_tracked_task(checkpoint.run());
         }
         // The pass's own charges cover these references until its response is built; source capture charges them separately from then on.
-        let consents = source_capture::consents(
-            &binding.config,
-            parsed.is_subagent,
-            serializer_profile,
-            &binding.harness,
-        );
+        // A source stands under the project, where a review model reads it on another person's route and can make it a statement of the project, so a route that names its person offers none.
+        let consents = binding.principal.is_none()
+            && source_capture::consents(
+                &binding.config,
+                parsed.is_subagent,
+                serializer_profile,
+                &binding.harness,
+            );
         // The pass leaves the configured documents it reads for its prompt here, and capture takes them once the response is built.
         let document_reads = (consents && binding.config.inject_docs)
             .then(|| Arc::new(project_docs::DocumentReads::default()));
@@ -10675,6 +10752,7 @@ impl HandlerCore {
             epoch: self.source_capture.epoch(),
             documents: document_reads.clone(),
             candidates: binding.config.contradiction_candidates_enabled,
+            transient_tools: binding.config.transient_tools.clone(),
         });
         // Read after the lane wait, so a preceding pass's first-pass settlement is visible. A
         // route unbound or rebound during the waits no longer holds the resolved binding; the
@@ -11173,6 +11251,7 @@ impl HandlerCore {
         env: &PassEnv,
         pass_state: PassState<'_>,
         derived: Option<&DerivedLease>,
+        edited_before: Option<&BTreeSet<String>>,
     ) -> Result<TransformWithProjection, crate::transform::TransformError> {
         let PassEnv {
             store,
@@ -11211,6 +11290,7 @@ impl HandlerCore {
             memory_auto_inject: binding.config.memory_auto_inject,
             inject_docs: binding.config.inject_docs,
             project_doc_files: &binding.config.project_doc_files,
+            transient_tools: &binding.config.transient_tools,
             document_reads: document_reads.as_deref(),
             temporal_awareness: binding.config.temporal_awareness,
             user_profile_budget_tokens: binding.config.user_profile_budget_tokens,
@@ -11246,6 +11326,7 @@ impl HandlerCore {
             ),
             wrapup_active: self.wrapup_active(&parsed.session_id),
             derived: derived.map(|lease| lease.state.as_ref()),
+            edited_before,
             #[cfg(test)]
             injected_reductions: self
                 .reduction_injection
@@ -11454,9 +11535,11 @@ impl HandlerCore {
             .expect("transform snapshots mutex")
             .lease_derived(&env.parsed.session_id);
         let first_run_reads = project_docs::take_reads(env.document_reads.as_deref());
+        let edited = std::mem::take(&mut pass.result.edited_mids);
         pass.result = self
-            .run_transform(env, PassState::Reload, derived.as_ref())
+            .run_transform(env, PassState::Reload, derived.as_ref(), Some(&edited))
             .map_err(|error| self.reject_transform(&env.receipt, &env.parsed, error))?;
+        pass.result.edited_mids.extend(edited);
         project_docs::restore_reads(env.document_reads.as_deref(), first_run_reads);
         pass.native_attached = false;
         drop(derived);
@@ -11526,7 +11609,7 @@ impl HandlerCore {
             lineage_root,
         } = start;
         let result = self
-            .run_transform(env, PassState::from(&pass_load), derived.as_ref())
+            .run_transform(env, PassState::from(&pass_load), derived.as_ref(), None)
             .map_err(|error| self.reject_transform(&env.receipt, &env.parsed, error))?;
         drop(derived);
         // Dropping the load makes `Reload` the only state a rerun can name.
@@ -11936,7 +12019,11 @@ impl HandlerCore {
         Instant::now()
     }
 
-    fn handle_state_sync_value(&self, channel: RouteHandle, request: Value) -> PreparedOutcome {
+    async fn handle_state_sync_value(
+        &self,
+        channel: RouteHandle,
+        request: Value,
+    ) -> PreparedOutcome {
         const ENVELOPE_FIELDS: [&str; 5] = [
             "seed_id",
             "seed_generation",
@@ -11944,6 +12031,13 @@ impl HandlerCore {
             "seed_batch_total",
             "seed_complete",
         ];
+        let store = self.store();
+        // Ahead of the decode, since a seed batch that does not decode discards the session's pending seed.
+        if let Ok(binding) = self.state_sync_binding(channel, None)
+            && let Err(outcome) = self.ask_lineage(&binding.session, &binding).await
+        {
+            return outcome;
+        }
         let envelope_fields_present = ENVELOPE_FIELDS
             .iter()
             .filter(|field| request.get(**field).is_some())
@@ -11963,7 +12057,7 @@ impl HandlerCore {
             Ok(binding) => binding,
             Err(outcome) => return outcome,
         };
-        let store = match self.store() {
+        let store = match store {
             Some(store) => Arc::clone(&store),
             None => return store_unavailable_error(),
         };
@@ -13788,8 +13882,8 @@ impl HandlerCore {
 
         // A transform accepted on this root proves the session, also beside another root. A session
         // with lineage under another root and no accepted transform on this one is refused by
-        // `session_proven_on_root`, the rule that `session.delete` and `session.status` ask through
-        // `Self::ask_lineage`. A session without any transform lineage (one
+        // `session_proven_on_root`, the rule that the callers of `Self::ask_lineage` ask as well.
+        // A session without any transform lineage (one
         // before its first accepted transform, or one running compaction-off, has sent none)
         // has nothing to contradict the route-bound identity, and the plugins bind their
         // harness's own session id, so the bound session is the conversation. Lineage held only
@@ -16275,7 +16369,19 @@ impl HandlerCore {
             .or_else(|| request.get("kind").and_then(Value::as_str));
         if let Some(method) = method {
             return match method {
-                "health" | "status" | "diagnostics" => self.handle_status_value(&request),
+                "health" | "status" | "diagnostics" => {
+                    if request.get("session_id").is_some_and(Value::is_string) {
+                        let unopened = self.store().is_none();
+                        if let Err(outcome) = self.bound_session(channel, &request, method).await {
+                            return outcome;
+                        }
+                        // The handler takes its own store, and one that opened behind the question was not asked.
+                        if unopened {
+                            return store_unavailable_error();
+                        }
+                    }
+                    self.handle_status_value(&request)
+                }
                 "authority.status" => self.handle_authority_status_value(&request),
                 "authority.prepare" => self.handle_authority_prepare_value(channel, &request),
                 "authority.seed" => self.handle_authority_seed_value(&request),
@@ -16290,8 +16396,11 @@ impl HandlerCore {
                 | "authority.drain_verify"
                 | "authority.drain_flip"
                 | "authority.drain_finish" => self.handle_authority_drain_value(&request, method),
-                "guidance.get" => self.handle_guidance_value(channel, &request),
-                "manifest.get" => self.handle_prompt_surface_manifest_value(channel, &request),
+                "guidance.get" => self.handle_guidance_value(channel, &request).await,
+                "manifest.get" => {
+                    self.handle_prompt_surface_manifest_value(channel, &request)
+                        .await
+                }
                 "memory.capture.next" => self.handle_native_capture_next(channel, &request).await,
                 "memory.capture.submit" => {
                     self.handle_native_capture_submit(channel, &request).await
@@ -16317,8 +16426,8 @@ impl HandlerCore {
                         .await
                 }
                 "transform.boundary" => self.handle_transform_boundary_value(channel, &request),
-                "state_sync" => self.handle_state_sync_value(channel, request),
-                "agent_drops.append" => self.handle_agent_drops_value(channel, request),
+                "state_sync" => self.handle_state_sync_value(channel, request).await,
+                "agent_drops.append" => self.handle_agent_drops_value(channel, request).await,
                 "note.evaluate" => note_evaluation_protocol_retired(),
                 "note.evaluation.register" => {
                     self.handle_note_evaluation_register(channel, &request)
@@ -16343,9 +16452,9 @@ impl HandlerCore {
                     self.handle_note_delivery_value(channel, &request, false)
                         .await
                 }
-                "todo_state.set" => self.handle_todo_state_set_value(channel, &request),
-                "session.flush" => self.handle_session_flush_value(channel, &request),
-                "session.recomp" => self.handle_session_recomp_value(channel, &request),
+                "todo_state.set" => self.handle_todo_state_set_value(channel, &request).await,
+                "session.flush" => self.handle_session_flush_value(channel, &request).await,
+                "session.recomp" => self.handle_session_recomp_value(channel, &request).await,
                 "session.status" => {
                     // A user who has just edited their file asks here whether it took, and nothing else looks before the next message. The look can wait for a disk, so it runs off the workers, and it leaves what it finds in the mark, which is a write where that is a no. So it comes for the user's question alone, and not for a harness that polls.
                     let looked = if request.get("looks") == Some(&Value::Bool(true)) {
@@ -16557,7 +16666,8 @@ fn derive_native_window(
     meter
         .charge(codec::derivation_charge(native))
         .map_err(resident_refusal)?;
-    request.messages = derive_ck(profile, native)?.into_iter().collect();
+    let messages = derive_ck(profile, native, &request.transient_tools)?;
+    request.messages = messages.into_iter().collect();
     Ok(Some((started_at, Instant::now())))
 }
 
@@ -16567,11 +16677,12 @@ fn derive_native_window(
 fn derive_ck(
     profile: SerializerProfile,
     native: &[Arc<Value>],
+    tools: &TransientTools,
 ) -> Result<Vec<wire::IngressMessage>, PreparedOutcome> {
     match profile {
         SerializerProfile::Pi => codec::pi::derive_pi_window(native)
             .map_err(|decline| invalid_params_error(decline.to_string())),
-        SerializerProfile::OpencodeAiSdk => codec::opencode::derive_opencode_window(native)
+        SerializerProfile::OpencodeAiSdk => codec::opencode::derive_opencode_window(native, tools)
             .map_err(|error| PreparedOutcome::Error {
                 code: "bad_request".to_string(),
                 message: error.to_string(),
@@ -16648,7 +16759,7 @@ fn attach_native_messages_with_tags(
                 .collect::<Vec<&wire::WireMessage>>();
             let mut native_messages = codec::opencode::encode_opencode_shared(
                 &served_messages,
-                &codec::opencode::decode_opencode_sidecar(native_input),
+                &codec::opencode::decode_opencode_sidecar(native_input, &request.transient_tools),
                 Some(&request.session_id),
                 &mutation_exempt_mids,
             );
@@ -16666,7 +16777,11 @@ fn attach_native_messages_with_tags(
             }
             // Behind the step that pairs the encoded messages with the served ones, and before the
             // answer is stored, measured and turned into a recipe.
-            codec::opencode::restore_host_lines(native_input, &mut native_messages);
+            codec::opencode::restore_host_lines(
+                native_input,
+                &mut native_messages,
+                &request.transient_tools,
+            );
             native_messages
         }
     };
@@ -17115,7 +17230,7 @@ fn classification_object_id(operation_key: &str, memory_object_id: &str) -> Stri
     hasher.update(operation_key.as_bytes());
     hasher.update([0u8]);
     hasher.update(memory_object_id.as_bytes());
-    format!("memory-classification:{:x}", hasher.finalize())
+    format!("{CLASSIFICATION_ID_PREFIX}{:x}", hasher.finalize())
 }
 
 pub(crate) enum MemoriesAuthority {
@@ -18469,6 +18584,19 @@ fn invalid_params_error(message: impl Into<String>) -> PreparedOutcome {
     }
 }
 
+/// The artifacts that the pages of a `session.delete` named. Its drop hands each to the collector ([`source_capture::hand_over`]), but not in a panic.
+struct ArtifactHandOver<'c>(&'c HandlerCore, HashSet<String>);
+
+impl Drop for ArtifactHandOver<'_> {
+    fn drop(&mut self) {
+        if !std::thread::panicking()
+            && let Ok(kernel) = self.0.kernel.kernel_store()
+        {
+            source_capture::hand_over(&kernel, &self.1);
+        }
+    }
+}
+
 /// A failure of `session.delete`'s Kernel step: `Unavailable` is the retryable `kernel_unavailable`; `Failed` is `source_retirement_failed`, which a retry meets again for a conflict or a corrupt row in the source retirement, while the use-outcome mark commits under a fresh attempt key and a retry runs it anew.
 enum DeleteStepError {
     Unavailable(String),
@@ -18502,7 +18630,7 @@ fn delete_step_error(context: &str, error: kernel::KernelError) -> DeleteStepErr
 /// How often a call asks the store for a session's lineage behind deletes at the least, and a facade call in all: once, and again behind each of two deletes.
 const LINEAGE_QUESTIONS: usize = 3;
 
-/// How long from its first question on `ask_lineage` begins questions that are each followed by another where a delete overtakes them, beyond [`LINEAGE_QUESTIONS`]. `session.delete` and `session.status` see no deadline of their call, so this is `storage`'s `BUSY_TIMEOUT`, the time that a statement of theirs waits for another connection.
+/// How long from its first question on `ask_lineage` begins questions that are each followed by another where a delete overtakes them, beyond [`LINEAGE_QUESTIONS`]. The question is given no deadline of its call, so this is `storage`'s `BUSY_TIMEOUT`, the time that a statement of the method waits for another connection. `session.wrapup` takes its deadline ahead of the question, and the wait counts against it.
 const LINEAGE_WAIT: Duration = Duration::from_secs(5);
 
 fn store_unavailable_error() -> PreparedOutcome {
@@ -19465,7 +19593,7 @@ pub fn derive_native_window_for_test(
     let profile = SerializerProfile::parse(profile)
         .filter(|profile| profile.serves_native())
         .ok_or_else(|| format!("{profile} derives no CK"))?;
-    match derive_ck(profile, native) {
+    match derive_ck(profile, native, TransientTools::none()) {
         Ok(messages) => Ok(messages.into_iter().collect()),
         Err(PreparedOutcome::Error { code, message }) => Err(format!("{code}: {message}")),
         Err(other) => Err(format!("{other:?}")),
@@ -19799,7 +19927,7 @@ fn render_notes(
 
 fn parse_tag_range_string(input: &str) -> Result<Vec<u64>, String> {
     const MAX_RANGE_ELEMENTS: u64 = 1000;
-    let trimmed = input.replace('§', "").trim().to_string();
+    let trimmed = input.trim();
     if trimmed.is_empty() {
         return Err("Range string must not be empty".to_string());
     }
@@ -19842,11 +19970,15 @@ fn parse_tag_range_string(input: &str) -> Result<Vec<u64>, String> {
     Ok(numbers.into_iter().collect())
 }
 
+/// One tag number, bare or with the signs that a tag is shown with. One sign goes at each end and no more: two numbers
+/// side by side, `§1§2`, would else be read as a third one, and that would drop another block than the two named.
 fn parse_tag_integer(raw: &str) -> Result<u64, String> {
-    if raw.is_empty() || !raw.chars().all(|ch| ch.is_ascii_digit()) {
+    let digits = raw.strip_prefix('§').unwrap_or(raw);
+    let digits = digits.strip_suffix('§').unwrap_or(digits).trim();
+    if digits.is_empty() || !digits.chars().all(|ch| ch.is_ascii_digit()) {
         return Err(format!("Invalid integer: \"{raw}\""));
     }
-    let value = raw
+    let value = digits
         .parse::<u64>()
         .map_err(|_| format!("Invalid integer: \"{raw}\""))?;
     if value == 0 || value > i64::MAX as u64 {
@@ -20239,6 +20371,13 @@ fn cached_boundary_messages<'a>(
                             _ => None,
                         },
                     );
+                    // The cache holds what a durable result shows, whichever list a route had.
+                    let outcome = match block.wire.kind() {
+                        crate::wire::BlockKind::ToolResult { output, .. } if block.transient => {
+                            Some(Arc::from(crate::tool_outcome::shown_outcome(true, output)))
+                        }
+                        _ => outcome,
+                    };
                     BoundaryBlock {
                         id: std::borrow::Cow::Borrowed(&block.id),
                         ordinal: block.ordinal,
@@ -21072,6 +21211,8 @@ mod tests {
     mod source_recovery_tests;
     #[path = "tool_vocabulary_tests.rs"]
     mod tool_vocabulary_tests;
+    #[path = "transient_tests.rs"]
+    mod transient_tests;
     #[path = "unknown_shape_tests.rs"]
     mod unknown_shape_tests;
     #[path = "use_outcome_lifecycle_tests.rs"]
@@ -23017,20 +23158,29 @@ mod tests {
         assert_eq!(storage_state(&handler).await, "ready");
     }
 
-    /// The engine quotes a name that the store's file holds, which can hold a line break; the log's line stays one line.
+    /// The engine quotes a name that the store's file holds, which can hold a line break, and the path can hold one too;
+    /// the log's line stays one line, and the path in the remedy can still be read back.
     #[test]
     fn the_line_of_a_store_that_did_not_open_is_one_line_whatever_its_error_quotes() {
         let quoted = "malformed database schema (a\nb\u{1b}[2J) - near \"x\": syntax error";
         let error = MemoryStoreError::Store(StoreError::Backend(quoted.to_owned()));
-        assert_eq!(
-            store_open_failure(&error),
-            "store open failed: store: storage backend: malformed database schema (a?b?[2J) - near \"x\": syntax error"
+        let words = "store open failed: store: storage backend: malformed database schema (a?b?[2J) - near \"x\": \
+                     syntax error";
+        assert_eq!(store_open_failure(&error), words);
+        let damaged = MemoryStoreError::Store(StoreError::Damaged {
+            path: PathBuf::from("/data\nroot/store.db"),
+            cause: quoted.to_owned(),
+        });
+        let line = store_open_failure(&damaged);
+        let named = format!(
+            "{words}; SQLite reads the memory store \"/data\\nroot/store.db\" as damaged, "
         );
+        assert!(line.starts_with(&named), "{line}");
     }
 
-    /// The causes that may pass are the held lease, the engine's errors and an I/O error that carries the operating
-    /// system's number, its own or its source's. An I/O error the code made of what it read, and every verdict on the
-    /// store, end the open.
+    /// The causes that may pass are the held lease, the engine's errors but for its word that the store is damaged, and
+    /// an I/O error that carries the operating system's number, its own or its source's. An I/O error the code made of
+    /// what it read, and every verdict on the store, end the open.
     #[test]
     fn a_store_open_tries_again_for_exactly_the_causes_that_may_pass() {
         #[derive(Debug, thiserror::Error)]
@@ -23056,6 +23206,13 @@ mod tests {
             (StoreError::Baseline(text()), false),
             (
                 StoreError::OtherBaseline {
+                    path: PathBuf::from("/store.db"),
+                    cause: text(),
+                },
+                false,
+            ),
+            (
+                StoreError::Damaged {
                     path: PathBuf::from("/store.db"),
                     cause: text(),
                 },
@@ -23372,16 +23529,45 @@ mod tests {
     }
 
     /// Standard error in a file, put back at the drop with what the file took, a panic's words among them.
-    struct StandardErrorIn<'a> {
+    pub(crate) struct StandardErrorIn<'a> {
         log: &'a Path,
         before: std::os::fd::OwnedFd,
+        /// One test of a process at a time.
+        _turn: std::sync::MutexGuard<'static, ()>,
     }
 
     impl<'a> StandardErrorIn<'a> {
-        fn file(log: &'a Path) -> Self {
+        pub(crate) fn file(log: &'a Path) -> Self {
+            static TURN: Mutex<()> = Mutex::new(());
+            let turn = TURN.lock().unwrap_or_else(|held| held.into_inner());
             let before = rustix::io::dup(rustix::stdio::stderr()).unwrap();
             rustix::stdio::dup2_stderr(std::fs::File::create(log).unwrap()).unwrap();
-            Self { log, before }
+            Self {
+                log,
+                before,
+                _turn: turn,
+            }
+        }
+
+        /// The whole lines that hold `words`, without their time, once there are `count` of them. The words are ones that
+        /// no other test's lines hold, since another test of this process may write to the file too. The log's thread takes
+        /// real time, so the wait does too, also where the runtime's clock is paused.
+        pub(crate) async fn lines(&self, count: usize, words: &str) -> Vec<String> {
+            let until = std::time::Instant::now() + Duration::from_secs(30);
+            loop {
+                let text = std::fs::read_to_string(self.log).unwrap();
+                let whole = text.rsplit_once('\n').map_or("", |(whole, _)| whole);
+                let lines = whole.lines().filter(|line| line.contains(words));
+                let untimed = |line: &str| line.split_once("Z ").expect("a time").1.to_owned();
+                let lines: Vec<_> = lines.map(untimed).collect();
+                if lines.len() >= count {
+                    return lines;
+                }
+                let waits = std::time::Instant::now() < until;
+                assert!(waits, "the log holds no {count} lines with {words:?}");
+                let pause = || std::thread::sleep(Duration::from_millis(5));
+                tokio::task::spawn_blocking(pause).await.unwrap();
+            }
         }
     }
 
@@ -23413,35 +23599,18 @@ mod tests {
         open(&handlers[0]);
         wait_for_store_open_phase(&handlers[0], STORE_OPEN_WAITING).await;
 
-        // The daemon's log is its standard error, which goes to a file for the rest of the opens. Another test of this
-        // process may write to it too, and names no store of this path.
+        // The daemon's log is its standard error, which goes to a file for the rest of the opens.
         let log = dir.path().join("log");
         let standard_error = StandardErrorIn::file(&log);
-        let failures = async |count: usize| -> Vec<String> {
-            loop {
-                let text = std::fs::read_to_string(&log).unwrap();
-                let failed = |l: &&str| l.contains("store open failed: ") && l.contains(path);
-                let text_of = |line: &str| line.split_once("Z ").expect("a time").1.to_owned();
-                let found: Vec<_> = text.lines().filter(failed).map(text_of).collect();
-                if found.len() == count && text.ends_with('\n') {
-                    return found;
-                }
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
-        };
-        let lines = tokio::time::timeout(Duration::from_secs(30), async {
-            drop(predecessor);
-            failures(1).await;
-            open(&handlers[1]);
-            failures(2).await;
-            std::fs::create_dir(format!("{path}-journal")).unwrap();
-            open(&handlers[2]);
-            failures(3).await
-        })
-        .await;
+        drop(predecessor);
+        standard_error.lines(1, path).await;
+        open(&handlers[1]);
+        standard_error.lines(2, path).await;
+        std::fs::create_dir(format!("{path}-journal")).unwrap();
+        open(&handlers[2]);
+        let lines = standard_error.lines(3, path).await;
         drop(standard_error);
-
-        let lines = lines.expect("a line for each open");
+        assert_eq!(lines.len(), 3, "a line for each open: {lines:?}");
         let refused = format!(
             "store open failed: store: database does not match the baseline: {path}: in the store alone: 1 (gone); \
              this build opens no store of another baseline and changed no byte of this one: with the daemon \
@@ -23462,6 +23631,117 @@ mod tests {
                  regular file"
             )
         );
+    }
+
+    /// A store that the engine reads as malformed ends the open at its first attempt: the log has one line of it, with
+    /// the engine's words, the file, the likely cause and the remedy. A store whose write lock another connection holds
+    /// is tried again, and opens once the lock is gone. Where the damage comes while such an open tries again, the
+    /// attempt that meets it ends the open with the same words.
+    ///
+    /// Fails an open that tries a malformed store again, at its first attempt or at a later one, and one that takes
+    /// every error of the engine's for final.
+    #[tokio::test]
+    async fn a_malformed_store_ends_the_open_at_once_with_the_remedy() {
+        let dir = tempfile::tempdir().unwrap();
+        let (descriptor, context) = store_directory(dir.path());
+        let store = context.join("store.db");
+        drop(MemoryStore::open(&descriptor).unwrap());
+        let whole = std::fs::read(&store).unwrap();
+        let mut malformed = whole.clone();
+        // The first page's tree, which begins behind the file's header of 100 bytes.
+        malformed[100..200].fill(0xff);
+        std::fs::write(&store, &malformed).unwrap();
+        let log = dir.path().join("log");
+        let standard_error = StandardErrorIn::file(&log);
+        let open = || {
+            let handler = Handler::new();
+            let policy = short_store_open_policy(Duration::from_secs(30));
+            handler.set_store_open_policy_for_test(policy);
+            handler.begin_store_open(descriptor.clone()).unwrap();
+            handler
+        };
+
+        let path = store.to_str().unwrap();
+        let refused = format!(
+            "store open failed: store: storage backend: database disk image is malformed; SQLite reads the memory \
+             store \"{path}\" as damaged, and it is not served. A copy taken while a daemon ran is a likely cause; a \
+             failed read of the disk can look the same, so check the disk first. Close every harness, stop the \
+             daemon, move that file, any `-wal`, `-shm` and `-journal` file beside it and the `kernel` directory \
+             away, and put a whole copy of them in their place (docs/memory-reviewer-operations.md, section 5)."
+        );
+        let handler = open();
+        assert_eq!(
+            standard_error.lines(1, path).await,
+            [format!("daemon: {refused}")]
+        );
+        wait_for_store_open_phase(&handler, STORE_OPEN_IDLE).await;
+        assert_eq!(storage_state(&handler).await, "unavailable");
+        assert_eq!(std::fs::read(&store).unwrap(), malformed);
+
+        // The whole line, which names no store, so that no other line that quotes the engine ends the wait.
+        let attempt = "daemon: store open attempt failed: store: storage backend: database is locked; trying again for \
+                       up to 30s";
+        std::fs::write(&store, &whole).unwrap();
+        let holder = rusqlite::Connection::open(&store).unwrap();
+        holder.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let handler = open();
+        standard_error.lines(1, attempt).await;
+        // The same bytes as above, written in place so that no attempt meets an empty file.
+        let in_place = std::fs::File::options().write(true).open(&store).unwrap();
+        std::os::unix::fs::FileExt::write_all_at(&in_place, &[0xff; 100], 100).unwrap();
+        let lines = standard_error.lines(2, path).await;
+        let (ended, behind_it) = lines[1].split_once("s; ").expect("the open's length");
+        assert!(
+            ended.starts_with("daemon: store open ended after "),
+            "{ended}"
+        );
+        assert_eq!(behind_it, refused);
+        wait_for_store_open_phase(&handler, STORE_OPEN_IDLE).await;
+        assert_eq!(storage_state(&handler).await, "unavailable");
+        drop(holder);
+        assert_eq!(std::fs::read(&store).unwrap(), malformed);
+
+        std::fs::write(&store, &whole).unwrap();
+        let holder = rusqlite::Connection::open(&store).unwrap();
+        holder.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let handler = open();
+        standard_error.lines(2, attempt).await;
+        holder.execute_batch("ROLLBACK").unwrap();
+        wait_for_store_open(&handler).await;
+        assert_eq!(storage_state(&handler).await, "ready");
+        // The log holds its lines in the order they were told in: a further one of the malformed store would stand here.
+        assert_eq!(standard_error.lines(2, path).await.len(), 2);
+    }
+
+    /// The error of a first try that is tried again can quote a path, and a path can hold a line break or an escape.
+    /// The first try's line prints each such character as `?`. Here the data home is a file of such a name, which the
+    /// open names as no directory; the store opens once the file is gone.
+    ///
+    /// Fails a first try's line that prints its error as it stands.
+    #[tokio::test]
+    async fn the_line_of_a_first_try_that_failed_is_one_line_whatever_its_error_quotes() {
+        let dir = tempfile::tempdir().unwrap();
+        let within = dir.path().canonicalize().unwrap();
+        let home = within.join("a\nb\u{1b}[2J");
+        std::fs::write(&home, b"").unwrap();
+        let log = dir.path().join("log");
+        let standard_error = StandardErrorIn::file(&log);
+        let handler = Handler::new();
+        handler.set_store_open_policy_for_test(short_store_open_policy(Duration::from_secs(30)));
+        let descriptor = dev_descriptor_at(home.to_str().unwrap());
+        handler.begin_store_open(descriptor).unwrap();
+        // The lines of this test's directory, since another test of this process may tell of a first try too.
+        assert_eq!(
+            standard_error.lines(1, within.to_str().unwrap()).await,
+            [format!(
+                "daemon: store open attempt failed: store: storage io: open of {}/a?b?[2J, whose sync keeps the \
+                 store's directory: Not a directory (os error 20); trying again for up to 30s",
+                within.display()
+            )]
+        );
+        std::fs::remove_file(&home).unwrap();
+        wait_for_store_open(&handler).await;
+        assert_eq!(storage_state(&handler).await, "ready");
     }
 
     #[test]
@@ -27963,7 +28243,7 @@ mod tests {
     }
 
     /// Under a chain a source can wait for its next try, which is no reason to tell of its age. One in another project
-    /// is older, and is kept for longer than the notice says.
+    /// is older.
     #[tokio::test]
     async fn an_answer_dates_the_oldest_source_only_where_no_model_reads_it() {
         let state = Arc::new(ProducerState::default());
@@ -32249,6 +32529,7 @@ mod tests {
             memory_pasted_text: false,
             source_capture_enabled: false,
             contradiction_candidates_enabled: false,
+            transient_tools: Default::default(),
             verifier_enabled: false,
             memory_reviewer: crate::config::MemoryReviewerConfig::default(),
             statement_reading: crate::config::StatementReadingConfig::default(),
@@ -34425,7 +34706,9 @@ mod tests {
     pub(crate) fn opencode_native_window(messages: &[IngressMessage]) -> Vec<Value> {
         let native = opencode_native_of(messages);
         let shared: Vec<Arc<Value>> = native.iter().cloned().map(Arc::new).collect();
-        let derived = codec::opencode::derive_opencode_window(&shared).unwrap();
+        let derived =
+            codec::opencode::derive_opencode_window(&shared, transient::TransientTools::none())
+                .unwrap();
         assert_derives_the_stated_ck(derived, messages);
         native
     }
@@ -34567,7 +34850,9 @@ mod tests {
     /// The request over `native` and its derived CK, with ordinals as a resolved pass carries.
     fn derived_native_request(native: &[Value]) -> (TransformRequest, Vec<WireMessage>) {
         let shared: Vec<Arc<Value>> = native.iter().cloned().map(Arc::new).collect();
-        let mut messages = codec::opencode::derive_opencode_window(&shared).unwrap();
+        let mut messages =
+            codec::opencode::derive_opencode_window(&shared, transient::TransientTools::none())
+                .unwrap();
         for (index, message) in messages.iter_mut().enumerate() {
             message.ordinal = index as u64 + 1;
         }
@@ -34778,7 +35063,8 @@ mod tests {
             "info": { "role": "user" },
             "parts": [{ "type": "text", "text": "no id" }]
         }))];
-        let _ = codec::opencode::decode_opencode_sidecar(&anonymous);
+        let _ =
+            codec::opencode::decode_opencode_sidecar(&anonymous, transient::TransientTools::none());
         assert_eq!(
             codec::sidecar::codec_digests(),
             before + 1,
@@ -36273,6 +36559,15 @@ mod tests {
             declaration.contains("+ UNSUPPORTED_SESSIONS_RETAINED_BYTES_BOUND"),
             "{declaration}"
         );
+    }
+
+    #[test]
+    fn the_daemon_declares_the_bytes_of_the_plan_counts() {
+        let (_, declared) = include_str!("lib.rs")
+            .split_once("pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 =")
+            .unwrap();
+        let (declared, _) = declared.split_once(';').unwrap();
+        assert!(declared.contains("+ memory_store::memory_capture::PLAN_COUNTS_RETAINED"));
     }
 
     /// The durable history_summarizer phase decides `history_summarizer_active` when no live run is
@@ -39080,16 +39375,26 @@ mod tests {
         assert!(store.has_cache_state("ses").unwrap());
     }
 
-    /// A store that opens behind the lineage question was not asked, so the call that asked goes on without it: a route at the second root is given no segment and deletes no row. The blocking pool is held whole until the store has opened, so the call's look at the cache row, which it makes with the store as it stood, answers behind the opening.
+    /// A store that opens behind the lineage question was not asked, so the call that asked goes on without it: a route at the second root is given nothing of the session and changes no row. `manifest.get` reads no store, and `guidance.get` asks nothing without one. The blocking pool is held whole until the store has opened, so the call's look at the cache row, which it makes with the store as it stood, answers behind the opening.
     #[test]
     fn a_store_that_opens_behind_the_lineage_question_is_not_read_by_the_call() {
         runtime_with_a_small_pool().block_on(async {
             let (_, store, _dir, roots) = session_routed_at_a_second_root().await;
-            for request in [status_with_segments(), delete_ses()] {
+            mint_drop_tag(&store, "m1#0");
+            let rows = rows_of_each_table(&store);
+            let reads_a_store = |request: &Value| {
+                let method = request["method"].as_str().unwrap();
+                !matches!(method, "guidance.get" | "manifest.get")
+            };
+            let requests = requests_of_the_session().into_iter().filter(reads_a_store);
+            for request in [status_with_segments(), delete_ses()]
+                .into_iter()
+                .chain(requests)
+            {
                 let handler = restarted(&store, &roots);
                 *handler.store.lock().unwrap() = None;
                 let release = hold_the_pool();
-                let mut call = Box::pin(answer_on(&handler, 8, request));
+                let mut call = Box::pin(answer_on(&handler, 8, request.clone()));
                 let mut context = std::task::Context::from_waker(std::task::Waker::noop());
                 assert!(call.as_mut().poll(&mut context).is_pending());
                 // A delete asks in its task, which runs here as far as its look.
@@ -39097,8 +39402,14 @@ mod tests {
                 handler.install_store_for_test(Arc::clone(&store));
                 drop(release);
                 let answer = call.await;
-                assert!(answer.starts_with("store_unavailable: "), "{answer}");
+                assert!(
+                    answer.starts_with("store_unavailable: "),
+                    "{request}: {answer}"
+                );
                 assert_eq!(store.load_history_segments("ses").unwrap().len(), 2);
+                assert_eq!(rows_of_each_table(&store), rows, "{request}");
+                // The next call asks the store that has opened.
+                assert_eq!(answer_on(&handler, 8, request).await, ANOTHER_ROOTS_SESSION);
             }
         });
     }
@@ -39117,7 +39428,8 @@ mod tests {
             };
             rename(unreadable, "set_aside");
             let note = json!({ "name": "eidnara_note", "arguments": note_write() });
-            for request in [note, status_with_segments(), delete_ses()] {
+            let requests = [note, status_with_segments(), delete_ses()].into_iter();
+            for request in requests.chain(requests_of_the_session()) {
                 let answer = answer_on(&handler, 8, request.clone()).await;
                 assert!(
                     answer.starts_with("store_unavailable: "),
@@ -39836,8 +40148,14 @@ mod tests {
     /// A session `ses` with one accepted transform and two history segments at a first root, where route 7 is bound, and a route 8 under the same session id at a second root.
     async fn session_routed_at_a_second_root()
     -> (Handler, Arc<MemoryStore>, tempfile::TempDir, [PathBuf; 2]) {
-        let (handler, store, dir, first) =
-            handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+        session_routed_at_a_second_root_over(Arc::new(ProducerState::default())).await
+    }
+
+    /// [`session_routed_at_a_second_root`] with the test's own producer of history summaries.
+    async fn session_routed_at_a_second_root_over(
+        producer: Arc<ProducerState>,
+    ) -> (Handler, Arc<MemoryStore>, tempfile::TempDir, [PathBuf; 2]) {
+        let (handler, store, dir, first) = handler_with_store(producer, default_test_config());
         let second = dir.path().join("other-project");
         std::fs::create_dir_all(&second).unwrap();
         bind_ses(&handler, 7, &first);
@@ -40210,10 +40528,421 @@ mod tests {
     async fn a_second_root_is_refused_while_this_process_holds_the_pruned_first() {
         let (handler, store, _dir, _roots) = session_routed_at_a_second_root().await;
         drop_lineage_rows(&store, None);
-        for request in [status_with_segments(), delete_ses()] {
+        let requests = [status_with_segments(), delete_ses()].into_iter();
+        for request in requests.chain(requests_of_the_session()) {
             assert_eq!(answer_on(&handler, 8, request).await, ANOTHER_ROOTS_SESSION);
         }
         assert_served_both_segments(&handler, 7).await;
+    }
+
+    /// Each row of each table of the store, by the table's name.
+    fn rows_of_each_table(store: &MemoryStore) -> Vec<(String, Vec<String>)> {
+        let rows = store.with_conn_for_test(|conn| {
+            let tables = conn
+                .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name")?
+                .query_map([], |row| row.get::<_, String>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            let rows_of = |table: String| {
+                let mut statement = conn.prepare(&format!("SELECT * FROM \"{table}\""))?;
+                let columns = statement.column_count();
+                let rows = statement
+                    .query_map([], |row| {
+                        let cells = (0..columns).map(|at| row.get::<_, rusqlite::types::Value>(at));
+                        let cells = cells.collect::<rusqlite::Result<Vec<_>>>()?;
+                        Ok(format!("{cells:?}"))
+                    })?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                Ok((table, rows))
+            };
+            tables.into_iter().map(rows_of).collect()
+        });
+        rows.unwrap()
+    }
+
+    /// What a refused call has to leave: the rows of each table of the store, and beside them what this process holds: the preset that is frozen for `ses`, the last generation of the transform snapshots, and each root's note evaluation capability.
+    fn held(handler: &Handler, store: &MemoryStore) -> Vec<(String, Vec<String>)> {
+        let presets = handler.prompt_surface_epochs.lock().unwrap();
+        let snapshots = handler.transform_snapshots.lock().unwrap().next_generation;
+        let capabilities = handler.note_evaluation_capabilities.lock().unwrap();
+        let mut held = rows_of_each_table(store);
+        held.extend([
+            ("preset".into(), vec![format!("{:?}", presets.get("ses"))]),
+            ("snapshots".into(), vec![snapshots.to_string()]),
+            ("capabilities".into(), vec![format!("{capabilities:?}")]),
+        ]);
+        held
+    }
+
+    /// The answer to a request on a route, and the names under which `held` differs behind it.
+    async fn answer_and_changes(
+        handler: &Handler,
+        store: &MemoryStore,
+        channel: u16,
+        request: &Value,
+    ) -> (String, Vec<String>) {
+        let before = held(handler, store);
+        let answer = answer_on(handler, channel, request.clone()).await;
+        let mut after = held(handler, store);
+        after.retain(|member| !before.contains(member));
+        (answer, after.into_iter().map(|(name, _)| name).collect())
+    }
+
+    /// Binds two more routes at the root of route 8 under the session's id: route 14 under a harness that no plugin has, and route 15 under Pi's. The harness is a client's claim, and the rule reads none.
+    fn bind_other_harnesses_at_the_second_root(handler: &Handler) {
+        for (route, harness) in [(14, "another-harness"), (15, PI_HARNESS)] {
+            let mut binding = handler.facade_binding(test_route(8)).unwrap();
+            binding.harness = harness.into();
+            handler.bind_route(test_route(route), binding);
+        }
+    }
+
+    /// The request is refused at the second root, under each harness, and changes nothing. The control: at the session's own root it is served and changes each of `members`, so the look would have found what a call served at the second root leaves. Behind it the request is still refused at the second root, so no answer stored for a command is replayed there.
+    async fn assert_refused_with_nothing_changed(
+        handler: &Handler,
+        store: &MemoryStore,
+        request: Value,
+        members: &[&str],
+    ) {
+        bind_other_harnesses_at_the_second_root(handler);
+        for route in [8, 14, 15] {
+            let refused = answer_and_changes(handler, store, route, &request).await;
+            assert_eq!(refused, (ANOTHER_ROOTS_SESSION.to_string(), Vec::new()));
+        }
+        let (answer, changes) = answer_and_changes(handler, store, 7, &request).await;
+        assert!(answer.contains("\"ok\":true"), "{answer}");
+        for member in members {
+            assert!(changes.iter().any(|name| name == member), "{changes:?}");
+        }
+        assert_eq!(answer_on(handler, 8, request).await, ANOTHER_ROOTS_SESSION);
+    }
+
+    fn flush_ses() -> Value {
+        json!({ "method": "session.flush", "session_id": "ses" })
+    }
+
+    fn recomp_ses() -> Value {
+        json!({ "method": "session.recomp", "session_id": "ses", "command_id": "recomp" })
+    }
+
+    fn wrapup_ses() -> Value {
+        json!({ "method": "session.wrapup", "session_id": "ses", "command_id": "wrapup" })
+    }
+
+    fn todo_of_ses() -> Value {
+        json!({
+            "method": "todo_state.set",
+            "session_id": "ses",
+            "state_json": r#"[{"content":"a","status":"in_progress","priority":"high"}]"#,
+            "owner_message_id": "m1",
+        })
+    }
+
+    fn drop_of_ses() -> Value {
+        json!({
+            "method": "agent_drops.append",
+            "session_id": "ses",
+            "drop": "1",
+            "command_id": "drop",
+        })
+    }
+
+    /// `guidance.get` or `manifest.get` with the preset that the session's first pass did not freeze.
+    fn light_surface_of_ses(method: &str) -> Value {
+        json!({ "method": method, "session_id": "ses", "preset": "light" })
+    }
+
+    /// A delta that writes the row of its route's session, which it does not name, and beside it what is of no session: the user's profile, the workspace, and the note evaluation capability of the route's root.
+    fn state_sync_of_ses() -> Value {
+        json!({
+            "method": "state_sync",
+            "shadow_generation": 0,
+            "expected_shadow_seq": 0,
+            "acked_watermarks": {},
+            "user_profile": ["prefers short answers"],
+            "workspace": { "fingerprint": "shared", "members": [{ "project_path": "git:a" }] },
+            "note_evaluation_available": true,
+        })
+    }
+
+    const STATUS_NAMES: [&str; 3] = ["status", "health", "diagnostics"];
+
+    fn status_of(name: &str, session: Value) -> Value {
+        json!({ "method": name, "session_id": session })
+    }
+
+    /// One request of each method that asks the lineage rule beside `session.delete` and `session.status`, and the three names with the session's id. `guidance.get` stands ahead of `manifest.get`, which then finds its preset frozen, and the recomp stands last: its reset takes the snapshot that the wrapup reads.
+    fn requests_of_the_session() -> Vec<Value> {
+        let named = STATUS_NAMES.map(|name| status_of(name, json!("ses")));
+        let methods = [
+            todo_of_ses(),
+            flush_ses(),
+            drop_of_ses(),
+            light_surface_of_ses("guidance.get"),
+            light_surface_of_ses("manifest.get"),
+            state_sync_of_ses(),
+            wrapup_ses(),
+            recomp_ses(),
+        ];
+        named.into_iter().chain(methods).collect()
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn session_flush_on_a_root_without_the_sessions_lineage_arms_nothing() {
+        let (handler, store, _dir, _roots) = session_routed_at_a_second_root().await;
+        assert_refused_with_nothing_changed(&handler, &store, flush_ses(), &["cache_state"]).await;
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn session_recomp_on_a_root_without_the_sessions_lineage_resets_nothing() {
+        let (handler, store, _dir, _roots) = session_routed_at_a_second_root().await;
+        let members = ["history_segments", "recomp_commands", "snapshots"];
+        assert_refused_with_nothing_changed(&handler, &store, recomp_ses(), &members).await;
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn session_wrapup_on_a_root_without_the_sessions_lineage_starts_nothing() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, _roots) =
+            session_routed_at_a_second_root_over(Arc::clone(&producer)).await;
+        cache_wrapup_messages(&handler, wrapup_messages(80, 800));
+        let starts = || producer.starts.load(Ordering::SeqCst);
+        let refused = answer_on(&handler, 8, wrapup_ses()).await;
+        assert_eq!(refused, ANOTHER_ROOTS_SESSION);
+        tokio::task::yield_now().await;
+        assert_eq!(starts(), 0, "a refused wrapup asks no model");
+        let members = ["history_segments", "wrapup_commands"];
+        assert_refused_with_nothing_changed(&handler, &store, wrapup_ses(), &members).await;
+        assert!(starts() > 0, "the control: a served wrapup asks one");
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn todo_state_set_on_a_root_without_the_sessions_lineage_sets_nothing() {
+        let (handler, store, _dir, _roots) = session_routed_at_a_second_root().await;
+        assert_refused_with_nothing_changed(&handler, &store, todo_of_ses(), &["cache_state"])
+            .await;
+    }
+
+    /// A tag that the session does not hold is refused as one that it holds, so the answer says nothing of its tags.
+    #[tokio::test(flavor = "current_thread")]
+    async fn agent_drops_append_on_a_root_without_the_sessions_lineage_queues_nothing() {
+        let (handler, store, _dir, _roots) = session_routed_at_a_second_root().await;
+        mint_drop_tag(&store, "m1#0");
+        let mut unknown = drop_of_ses();
+        unknown["drop"] = json!("99");
+        let refused = answer_on(&handler, 8, unknown.clone()).await;
+        assert_eq!(refused, ANOTHER_ROOTS_SESSION);
+        let own = answer_on(&handler, 7, unknown).await;
+        assert!(own.starts_with("bad_request: "), "{own}");
+        let members = ["pending_agent_drops"];
+        assert_refused_with_nothing_changed(&handler, &store, drop_of_ses(), &members).await;
+    }
+
+    /// The session's row holds no guidance date here, so a served call pins one there beside the preset that it freezes.
+    #[tokio::test(flavor = "current_thread")]
+    async fn guidance_get_on_a_root_without_the_sessions_lineage_freezes_nothing() {
+        let (handler, store, _dir, _roots) = session_routed_at_a_second_root().await;
+        let mut loaded = store.load("ses").unwrap();
+        loaded.meta.guidance_date.clear();
+        store
+            .commit("ses", loaded.row_version, &loaded.core, &loaded.meta)
+            .unwrap();
+        let light = light_surface_of_ses("guidance.get");
+        assert_refused_with_nothing_changed(&handler, &store, light, &["preset", "cache_state"])
+            .await;
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn manifest_get_on_a_root_without_the_sessions_lineage_freezes_nothing() {
+        let (handler, store, _dir, _roots) = session_routed_at_a_second_root().await;
+        let light = light_surface_of_ses("manifest.get");
+        assert_refused_with_nothing_changed(&handler, &store, light, &["preset"]).await;
+    }
+
+    /// The whole request is refused, also a first seed batch, which arms no seed for the session, and a body that names another session, which its own root answers with the mismatch.
+    #[tokio::test(flavor = "current_thread")]
+    async fn state_sync_on_a_root_without_the_sessions_lineage_writes_nothing() {
+        let (handler, store, _dir, _roots) = session_routed_at_a_second_root().await;
+        let mut mismatched = state_sync_of_ses();
+        mismatched["session_id"] = json!("other-ses");
+        for request in [seed_batch(0, 2, 0, 0), mismatched.clone()] {
+            assert_eq!(answer_on(&handler, 8, request).await, ANOTHER_ROOTS_SESSION);
+        }
+        for (request, code) in [
+            (seed_batch(1, 2, 0, 0), "state_sync_seed_not_armed: "),
+            (mismatched, "session_mismatch: "),
+        ] {
+            let own = answer_on(&handler, 7, request).await;
+            assert!(own.starts_with(code), "{own}");
+        }
+        let members = [
+            "cache_state",
+            "user_memories",
+            "workspace_members",
+            "capabilities",
+        ];
+        assert_refused_with_nothing_changed(&handler, &store, state_sync_of_ses(), &members).await;
+    }
+
+    /// The session's own root has begun a seed. Each request that would discard it, answer of it or replay its end is refused at a root without the session's lineage, and the seed ends as it would have, with what its first batch held. A seed batch that does not decode discards the pending seed of its route's session, whatever session it names: at the session's own root it does, and an unbound route is answered for the body.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_refused_state_sync_discards_no_pending_seed() {
+        let mut broken = seed_batch(1, 2, 0, 0);
+        broken["shadow_generation"] = json!("no number");
+        broken["session_id"] = json!("other-ses");
+        let mut partial = seed_batch(1, 2, 0, 0);
+        partial.as_object_mut().unwrap().remove("seed_id");
+        for (sender, request, answered, applies) in [
+            (8, broken.clone(), ANOTHER_ROOTS_SESSION, true),
+            (8, partial, ANOTHER_ROOTS_SESSION, true),
+            (8, state_sync_of_ses(), ANOTHER_ROOTS_SESSION, true),
+            (10, broken.clone(), "invalid_params: ", true),
+            (7, broken, "invalid_params: ", false),
+        ] {
+            let (handler, store, _dir, _roots) = session_routed_at_a_second_root().await;
+            let mut first = seed_batch(0, 2, 0, 0);
+            first["user_profile"] = json!(["from the first batch"]);
+            let staged = answer_on(&handler, 7, first).await;
+            assert!(staged.contains("\"staged\":true"), "{staged}");
+            let answer = answer_on(&handler, sender, request.clone()).await;
+            assert!(
+                answer.starts_with(answered),
+                "{sender}, {request}: {answer}"
+            );
+            let last = answer_on(&handler, 7, seed_batch(1, 2, 0, 0)).await;
+            let profile = store.load_active_user_memories().unwrap();
+            if applies {
+                let applied: Value = serde_json::from_str(&last).expect(&last);
+                assert_eq!(applied["shadow_seq"], json!(1), "{request}: {last}");
+                assert_eq!(profile, ["from the first batch"]);
+                let again = answer_on(&handler, 8, seed_batch(1, 2, 0, 0)).await;
+                assert_eq!(again, ANOTHER_ROOTS_SESSION, "the end's answer again");
+            } else {
+                assert!(last.starts_with("state_sync_seed_not_armed: "), "{last}");
+                assert!(profile.is_empty(), "{profile:?}");
+            }
+        }
+    }
+
+    /// Each of `requests_of_the_session` is served on route 8 with its own answer, and has changed what it writes; `manifest.get` finds what `guidance.get` froze.
+    async fn assert_each_method_is_served_at_the_second_root(
+        handler: &Handler,
+        store: &MemoryStore,
+    ) {
+        mint_drop_tag(store, "m1#0");
+        cache_wrapup_messages(handler, wrapup_messages(20, 40));
+        for request in requests_of_the_session() {
+            let light = || json!({ "preset": "light" });
+            let (holds, writes) = match request["method"].as_str().unwrap() {
+                "todo_state.set" => (json!({}), "cache_state"),
+                "session.flush" => (json!({ "armed": true }), "cache_state"),
+                "agent_drops.append" => (json!({ "queued": 1 }), "pending_agent_drops"),
+                "guidance.get" => (light(), "preset"),
+                "manifest.get" => (light(), ""),
+                "state_sync" => (json!({ "shadow_seq": 1 }), "user_memories"),
+                "session.wrapup" => (
+                    json!({ "disposition": "nothing_to_compact" }),
+                    "wrapup_commands",
+                ),
+                "session.recomp" => (json!({ "disposition": "started" }), "history_segments"),
+                _ => (json!({ "session_id": "ses" }), ""),
+            };
+            let (answer, changes) = answer_and_changes(handler, store, 8, &request).await;
+            let served: Value = serde_json::from_str(&answer).expect(&answer);
+            assert_eq!(served["ok"], json!(true), "{request}: {answer}");
+            for (member, value) in holds.as_object().unwrap() {
+                assert_eq!(&served[member], value, "{request}: {answer}");
+            }
+            if writes.is_empty() {
+                assert_eq!(changes, [""; 0], "{request}");
+            } else {
+                assert!(
+                    changes.iter().any(|name| name == writes),
+                    "{request}: {changes:?}"
+                );
+            }
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn session_methods_are_served_and_status_is_served_behind_the_roots_own_transform() {
+        let (handler, store, _dir, _roots) = session_routed_at_a_second_root().await;
+        pass_at_the_second_root(&handler).await;
+        assert_each_method_is_served_at_the_second_root(&handler, &store).await;
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn session_methods_are_served_and_status_is_served_where_no_row_says_whose_it_is() {
+        let (_, store, _dir, roots) = session_routed_at_a_second_root().await;
+        drop_lineage_rows(&store, None);
+        let handler = restarted(&store, &roots);
+        assert_each_method_is_served_at_the_second_root(&handler, &store).await;
+    }
+
+    /// A status answer without the members that sample the process at each call.
+    async fn steady_status(handler: &Handler, channel: u16, request: Value) -> Value {
+        let mut answer = call_dispatch_request_on_channel(handler, channel, request).await;
+        for sampled in ["process_memory", "memory_holders"] {
+            let member = answer.as_object_mut().unwrap().remove(sampled);
+            assert!(member.is_some(), "{sampled}");
+        }
+        answer
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn status_with_a_session_id_answers_the_routes_own_session_alone() {
+        let (handler, _store, _dir, roots) = session_routed_at_a_second_root().await;
+        for (channel, root) in [(9, &roots[0]), (11, &roots[1])] {
+            let root = root.to_str().unwrap();
+            let other = binding_with_harness(root, OPENCODE_HARNESS, "other-ses");
+            handler.bind_route(test_route(channel), other);
+        }
+        bind_other_harnesses_at_the_second_root(&handler);
+        for name in STATUS_NAMES {
+            let unbound = format!("route_unbound: {name} on a channel with no session binding");
+            let mismatch =
+                "session_mismatch: request session_id does not match the channel's bound session";
+            for (route, refusal) in [
+                (9, mismatch),
+                (11, mismatch),
+                (10, unbound.as_str()),
+                (8, ANOTHER_ROOTS_SESSION),
+                (14, ANOTHER_ROOTS_SESSION),
+                (15, ANOTHER_ROOTS_SESSION),
+            ] {
+                // The dispatch reads a request's method from `method` or, without one, from `kind`.
+                for member in ["method", "kind"] {
+                    let request = json!({ member: name, "session_id": "ses" });
+                    let answer = answer_on(&handler, route, request).await;
+                    assert_eq!(answer, refusal, "{member}: {name} on route {route}");
+                }
+            }
+            let own = status_of(name, json!("ses"));
+            let own = call_dispatch_request_on_channel(&handler, 7, own).await;
+            assert_eq!(own["session_id"], json!("ses"), "{own}");
+            assert!(own["row_version"].is_u64(), "{own}");
+            let blank = answer_on(&handler, 7, status_of(name, json!(" "))).await;
+            let expected = format!("bad_request: {name} requires a nonempty session_id");
+            assert_eq!(blank, expected);
+            assert_eq!(
+                steady_status(&handler, 10, status_of(name, json!(7))).await,
+                steady_status(&handler, 10, json!({ "method": name })).await,
+                "an id that is no string is read as absent"
+            );
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn status_without_a_session_id_answers_every_route_as_before() {
+        let (handler, _store, _dir, _roots) = session_routed_at_a_second_root().await;
+        for name in STATUS_NAMES {
+            let plain = || json!({ "method": name });
+            let own = steady_status(&handler, 7, plain()).await;
+            assert_eq!(own["store_open"], json!(true), "{own}");
+            for route in [8, 10] {
+                let answer = steady_status(&handler, route, plain()).await;
+                assert_eq!(answer, own, "{name} on route {route}");
+            }
+        }
     }
 
     /// With no store open the rule goes by what this process holds. With no lineage held it refuses nothing and does not answer for the store, since a method that reads none is to be served; a live transform route on another root refuses, ahead of the handler's own answer for the store.
@@ -40237,6 +40966,32 @@ mod tests {
             let answer = answer_on(&handler, 7, request).await;
             assert!(answer.starts_with("store_unavailable: "), "{answer}");
         }
+        let manifest = answer_on(&handler, 7, light_surface_of_ses("manifest.get")).await;
+        assert!(manifest.contains("\"preset\":\"light\""), "{manifest}");
+        // Each method answers for its request ahead of the store, as it did before it took the store ahead of the question.
+        let bare = |method: &str| json!({ "method": method, "session_id": "ses" });
+        let mut blank = wrapup_ses();
+        blank["command_id"] = json!("");
+        let mut undecoded = state_sync_of_ses();
+        undecoded["shadow_generation"] = json!("no number");
+        let mut mismatched = state_sync_of_ses();
+        mismatched["session_id"] = json!("other-ses");
+        for (request, code) in [
+            (bare("todo_state.set"), "invalid_params: "),
+            (bare("session.recomp"), "invalid_params: "),
+            (blank, "bad_request: "),
+            (undecoded, "invalid_params: "),
+            (mismatched, "session_mismatch: "),
+        ] {
+            let answer = answer_on(&handler, 7, request.clone()).await;
+            assert!(answer.starts_with(code), "{request}: {answer}");
+        }
+        // A route's own session is answered for the store, and a route of no session for its binding.
+        let status = json!({ "method": "status", "session_id": "ses" });
+        for (route, code) in [(7, "store_unavailable: "), (9, "route_unbound: ")] {
+            let answer = answer_on(&handler, route, status.clone()).await;
+            assert!(answer.starts_with(code), "{answer}");
+        }
 
         let other = canonical_root(dir.path()).join("other-project");
         handler
@@ -40244,7 +40999,15 @@ mod tests {
             .lock()
             .unwrap()
             .insert(test_route(8), ("ses".to_string(), other));
-        for request in [status_with_segments(), delete_ses()] {
+        // `guidance.get` takes its store ahead of the question and answers for it.
+        let guidance = answer_on(&handler, 7, light_surface_of_ses("guidance.get")).await;
+        assert!(guidance.starts_with("store_unavailable: "), "{guidance}");
+        let mut requests = requests_of_the_session();
+        requests.retain(|request| request["method"] != "guidance.get");
+        for request in [status_with_segments(), delete_ses()]
+            .into_iter()
+            .chain(requests)
+        {
             assert_eq!(answer_on(&handler, 7, request).await, ANOTHER_ROOTS_SESSION);
         }
     }
@@ -41611,6 +42374,70 @@ mod tests {
         assert!(parse_tag_range_string("1-1001").is_err());
     }
 
+    /// The agent copies a number as it is shown, with a sign on both sides or on one. What stands between two numbers is
+    /// never left out to make one of them.
+    #[test]
+    fn a_tag_number_is_read_with_its_signs_and_two_of_them_are_never_read_as_one() {
+        for (drop, numbers) in [
+            ("§12§", vec![12]),
+            ("§12", vec![12]),
+            (" § 12 § ", vec![12]),
+            ("§3§-§5§, §8§", vec![3, 4, 5, 8]),
+            ("§3-5§", vec![3, 4, 5]),
+        ] {
+            assert_eq!(parse_tag_range_string(drop).unwrap(), numbers, "{drop:?}");
+        }
+        for drop in [
+            "§1§2",
+            "§1§2§",
+            "1§2",
+            "§1§§2§",
+            "§1§ §2§",
+            "1-§2§3",
+            "§§12§§",
+            "§",
+            "§§",
+        ] {
+            assert!(parse_tag_range_string(drop).is_err(), "{drop:?}");
+        }
+    }
+
+    /// Tag 12 stands there to be dropped, and an answer cited `§1§2`. By neither way does the agent's request take it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_drop_of_two_numbers_side_by_side_queues_nothing() {
+        let producer = Arc::new(ProducerState::default());
+        let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
+        for block in 1..=12 {
+            mint_drop_tag(&store, &format!("block-{block}#0"));
+        }
+        let append = |drop: &str| {
+            handler.handle_agent_drops_value(
+                test_route(7),
+                json!({
+                    "method": "agent_drops.append",
+                    "session_id": "ses",
+                    "drop": drop,
+                    "command_id": format!("append {drop}"),
+                }),
+            )
+        };
+        assert_eq!(error_code(append("§1§2").await), "bad_request");
+        let refused =
+            tool_body(call_facade(&handler, "eidnara_reduce", json!({ "drop": "§1§2" })).await);
+        assert_eq!(refused["isError"], json!(true));
+        let text = refused["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains("Invalid integer: \"§1§2\""), "{text}");
+        assert!(store.load_pending_agent_drops("ses").unwrap().is_empty());
+
+        assert_eq!(
+            tool_body(append("§1§, §2§").await)["accepted"],
+            json!([1, 2])
+        );
+        let queued = store.load_pending_agent_drops("ses").unwrap();
+        let targets: Vec<_> = queued.iter().map(|drop| drop.target_id.as_str()).collect();
+        assert_eq!(targets, ["block-1#0", "block-2#0"]);
+    }
+
     #[test]
     fn facade_arguments_preserve_decorated_reduced_fields() {
         let request = json!({
@@ -41686,29 +42513,33 @@ mod tests {
         assert!(store.load_pending_agent_drops("ses").unwrap().is_empty());
 
         // The response observer queues only known tags from repeated mixed requests, leaving acknowledgement validation side-effect free.
-        let delivered = handler.handle_agent_drops_value(
-            test_route(7),
-            json!({
-                "method": "agent_drops.append",
-                "session_id": "ses",
-                "drop": "1, 21, 99, 100",
-                "command_id": "mixed-delivery",
-            }),
-        );
+        let delivered = handler
+            .handle_agent_drops_value(
+                test_route(7),
+                json!({
+                    "method": "agent_drops.append",
+                    "session_id": "ses",
+                    "drop": "1, 21, 99, 100",
+                    "command_id": "mixed-delivery",
+                }),
+            )
+            .await;
         assert_eq!(
             tool_body(delivered),
             json!({ "ok": true, "queued": 2, "accepted": [1, 21], "unknown": [99, 100] })
         );
         let pending_after_delivery = store.load_pending_agent_drops("ses").unwrap();
-        let retry = handler.handle_agent_drops_value(
-            test_route(7),
-            json!({
-                "method": "agent_drops.append",
-                "session_id": "ses",
-                "drop": "1, 21, 99, 100",
-                "command_id": "mixed-delivery",
-            }),
-        );
+        let retry = handler
+            .handle_agent_drops_value(
+                test_route(7),
+                json!({
+                    "method": "agent_drops.append",
+                    "session_id": "ses",
+                    "drop": "1, 21, 99, 100",
+                    "command_id": "mixed-delivery",
+                }),
+            )
+            .await;
         assert_eq!(
             tool_body(retry),
             json!({ "ok": true, "queued": 0, "duplicate": true })
@@ -44626,6 +45457,258 @@ mod tests {
             !projects[0].recorded,
             "with every root closed the record runs nothing for the project"
         );
+    }
+
+    /// The calls under the owner's record go by what each open route of Pi or OpenCode in the project states: each route of a root and not its newest alone, one that is held from the models, one that spells the root another way, and one of another root of the project. A route of another harness, a closed one and one of another project say nothing for it. A root goes by its own row in the store, and by its directory only where it has none.
+    #[tokio::test(flavor = "current_thread")]
+    async fn each_open_route_of_a_project_has_a_say_in_its_recorded_review() {
+        const PROJECT: &str = "git:identity";
+        let producer = Arc::new(ProducerState::default());
+        let harness = MemoryClassifierHarness::start(&producer).await;
+        harness.handler.unbind_route(test_route(7));
+        let store = &harness.store;
+        let root = harness.route_root.as_str();
+        let path = |name: &str| harness._dir.path().join(name);
+        let spelled = |name: &str| path(name).to_str().unwrap().to_owned();
+        let directory = |name: &str| {
+            std::fs::create_dir_all(path(name)).unwrap();
+            spelled(name)
+        };
+        let link = |to: &str, name: &str| {
+            let _ = std::fs::remove_file(path(name));
+            std::os::unix::fs::symlink(to, path(name)).unwrap();
+            spelled(name)
+        };
+        let names = |root: &str, project: &str| {
+            store
+                .bind_authority_route("context", project, root)
+                .unwrap();
+        };
+        let (worktree, elsewhere) = (directory("worktree"), directory("elsewhere"));
+        names(&worktree, PROJECT);
+        activate_module_authority(store, "context", "git:other", &elsewhere, "memories");
+        let stating =
+            |channel: u16| StatedAddresses([("anthropic".to_owned(), channel.to_string())].into());
+        let bind = |channel: u16, root: &str, harness_name: &str| {
+            let mut route = binding_with_harness(root, harness_name, &format!("ses-{channel}"));
+            route.provider_addresses = stating(channel);
+            harness.handler.bind_route(test_route(channel), route);
+        };
+        let close = |channel: u16| harness.handler.unbind_route(test_route(channel));
+        // The channel of each route that has a say for `project`.
+        let said = |project: &str| {
+            let bindings = &harness.handler.bindings;
+            let routes =
+                memory_reviewer::worker::open_routes(Arc::clone(store), Arc::clone(bindings));
+            let stated = routes(project)?;
+            let mut routes: Vec<u16> = (stated.iter())
+                .map(|stated| stated.0["anthropic"].parse().unwrap())
+                .collect();
+            routes.sort_unstable();
+            Some(routes)
+        };
+
+        bind(10, root, "claude-code");
+        bind(11, root, OBSERVATIONAL_HARNESS);
+        bind(12, &elsewhere, "pi");
+        assert_eq!(said(PROJECT), Some(vec![]));
+        assert_eq!(said("git:other"), Some(vec![12]));
+        bind(13, root, "pi");
+        bind(14, root, "opencode");
+        let respelled = link(root, "another-spelling");
+        bind(15, &respelled, "pi");
+        bind(16, &worktree, "opencode");
+        // Held from the models at its bind, by an address that is not the kept one.
+        let mut held = kernel_route_fixtures::route_identity(Path::new(&worktree), "pi", "ses-17");
+        held.provider_addresses = stating(17).0;
+        let differs = host_runtime::RouteDifferences {
+            addresses: [("anthropic", host_runtime::AddressDifference::Differs)].into(),
+            ..Default::default()
+        };
+        let mut config = default_test_config();
+        config.model_chain = vec!["anthropic/claude-sonnet-5".to_string()];
+        let loaded = (
+            Arc::new(config),
+            kernel_routes::ProjectBinding::new(Path::new(&worktree)),
+        );
+        harness
+            .handler
+            .bind_session(test_route(17), held, Some(&differs), loaded);
+        assert_eq!(said(PROJECT), Some(vec![13, 14, 15, 16, 17]));
+        [14, 17].into_iter().for_each(close);
+        assert_eq!(said(PROJECT), Some(vec![13, 15, 16]));
+        // The last sessions on the root's own spelling close, and the one on the other spelling still has its say.
+        [10, 11, 13].into_iter().for_each(close);
+        assert_eq!(said(PROJECT), Some(vec![15, 16]));
+
+        // The store has two spellings of one directory under two projects, so each goes by its own.
+        let shared = link(&worktree, "of-the-other-project");
+        names(&shared, "git:other");
+        bind(18, &shared, "pi");
+        assert_eq!(said(PROJECT), Some(vec![15, 16]));
+        assert_eq!(said("git:other"), Some(vec![12, 18]));
+
+        // A link that is moved under an open session. A route in its older directory is beside that session still.
+        let (first, second) = (directory("v1"), directory("v2"));
+        let moving = link(&first, "moving");
+        names(&moving, PROJECT);
+        bind(19, &moving, "pi");
+        bind(20, &first, "pi");
+        link(&second, "moving");
+        bind(21, &moving, "pi");
+        assert_eq!(said(PROJECT), Some(vec![15, 16, 19, 20, 21]));
+
+        // A spelling with a slash behind it is a root of its own in the store, and the newest route hides no other.
+        let slashed = format!("{}/", directory("slashed"));
+        names(&slashed, PROJECT);
+        bind(22, &slashed, "pi");
+        bind(23, slashed.trim_end_matches('/'), "pi");
+        assert_eq!(said(PROJECT), Some(vec![15, 16, 19, 20, 21, 22, 23]));
+
+        // The review switch gives a root without an owner's authority one of its own, and it stays of its directory.
+        let switched = link(root, "under-the-switch");
+        memory_reviewer::review_cycle::grant_authority(store, &switched).unwrap();
+        bind(24, &switched, "pi");
+        assert_eq!(said(PROJECT), Some(vec![15, 16, 19, 20, 21, 22, 23, 24]));
+
+        // A store that does not answer once is asked again.
+        store.fail_next_authority_route_read_for_test();
+        assert_eq!(said(PROJECT), Some(vec![15, 16, 19, 20, 21, 22, 23, 24]));
+
+        // A route that opens or closes while the store is asked: the reading is done again. The store is held for as long
+        // as the reading needs to come to it.
+        let said_across = |change: &dyn Fn()| {
+            let (held, holds) = std::sync::mpsc::channel();
+            let (release, released) = std::sync::mpsc::channel::<()>();
+            std::thread::scope(|scope| {
+                scope.spawn(move || {
+                    let held = store.with_conn_for_test(|_| {
+                        held.send(()).unwrap();
+                        let _ = released.recv();
+                        Ok(())
+                    });
+                    held.unwrap();
+                });
+                holds.recv().unwrap();
+                let reading = scope.spawn(|| said(PROJECT));
+                std::thread::sleep(Duration::from_millis(200));
+                change();
+                release.send(()).unwrap();
+                reading.join().unwrap().unwrap()
+            })
+        };
+        assert!(said_across(&|| bind(25, root, "pi")).contains(&25));
+        assert!(!said_across(&|| close(25)).contains(&25));
+        // The third reading is the last: one that the store does not answer and one that a route opens under leave it.
+        store.fail_next_authority_route_read_for_test();
+        assert!(said_across(&|| bind(26, root, "pi")).contains(&26));
+
+        // One that never answers leaves nobody who can tell.
+        let db = rusqlite::Connection::open(sqlite_store_path(&spelled("data"), DEFAULT_MODULE_ID))
+            .unwrap();
+        db.execute_batch("ALTER TABLE authority_route_bindings RENAME TO out_of_reach")
+            .unwrap();
+        assert_eq!(said(PROJECT), None);
+    }
+
+    /// A route whose root the store does not name is of the project that has its directory in the store under another spelling, also where no session is open on that spelling: with a slash behind it, through a link above it, and of a directory that is gone since. So the last session on the store's spelling closes, and each one on another spelling still has its say: one at a gateway holds the reviewer's call.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_root_that_the_store_spells_another_way_hides_no_open_route_of_its_directory() {
+        use host_runtime::model_execution::provider_address::NOT_MOVED;
+        use host_runtime::model_execution::supervisor::Supervisor;
+        use memory_reviewer::worker::{MemoryReviewerHost, Worker, open_routes};
+        const PROJECT: &str = "git:identity";
+        const GATEWAY: &str = "https://gateway.test/key";
+        let producer = Arc::new(ProducerState::default());
+        let harness = MemoryClassifierHarness::start(&producer).await;
+        harness.handler.unbind_route(test_route(7));
+        let store = &harness.store;
+        let top = harness._dir.path().canonicalize().unwrap();
+        let spelled = |path: PathBuf| path.to_str().unwrap().to_owned();
+        let routes = open_routes(Arc::clone(store), Arc::clone(&harness.handler.bindings));
+        let worker = Worker {
+            host: Arc::new(MemoryReviewerHost {
+                supervisor: Arc::new(Supervisor::new(Arc::new(
+                    memory_reviewer_switch_tests::IdleBackend,
+                ))),
+                credentials: Default::default(),
+                credential_identities: Default::default(),
+                worker_instance: "worker".to_owned(),
+                names_bedrock_endpoint: false,
+            }),
+            home: top.clone(),
+            store: Arc::clone(store),
+            kernel: Arc::new(|| None),
+            projects: Arc::new(Vec::new),
+            open_routes: Arc::clone(&routes),
+            status: Default::default(),
+            permits: Default::default(),
+            providers: memory_reviewer::model_request::Providers::production(None),
+            rejection: Default::default(),
+            switched: Default::default(),
+        };
+        let states =
+            |entry: &str| StatedAddresses([("anthropic".to_owned(), entry.to_owned())].into());
+        let bind = |channel: u16, root: &str, entry: &str| {
+            let mut route = binding_with_harness(root, "pi", &format!("ses-{channel}"));
+            route.provider_addresses = states(entry);
+            harness.handler.bind_route(test_route(channel), route);
+        };
+        let close = |channel: u16| harness.handler.unbind_route(test_route(channel));
+        std::fs::create_dir(top.join("above")).unwrap();
+        std::os::unix::fs::symlink(top.join("above"), top.join("link")).unwrap();
+        // The directory of a session at a gateway, and how the store spells it.
+        for (channel, name, directory, stored) in [
+            (30, "a slash behind it", "app", "app/"),
+            (40, "a link above it", "above/app", "link/app"),
+            (50, "gone since", "gone", "gone/"),
+        ] {
+            let (directory, stored) = (top.join(directory), spelled(top.join(stored)));
+            let worktree = spelled(top.join(format!("worktree-{channel}")));
+            for created in [directory.as_path(), Path::new(&worktree)] {
+                std::fs::create_dir(created).unwrap();
+            }
+            for root in [&stored, &worktree] {
+                store
+                    .bind_authority_route("context", PROJECT, root)
+                    .unwrap();
+            }
+            bind(channel, &stored, NOT_MOVED);
+            bind(channel + 1, &spelled(directory.clone()), GATEWAY);
+            bind(channel + 2, &worktree, NOT_MOVED);
+            // A third spelling of the directory, which the store does not have either.
+            let respelled = top.join(format!("respelled-{channel}"));
+            std::os::unix::fs::symlink(&directory, &respelled).unwrap();
+            bind(channel + 3, &spelled(respelled), NOT_MOVED);
+            if name == "gone since" {
+                std::fs::remove_dir(&directory).unwrap();
+            }
+            // The session on the store's spelling closes. The one at the gateway is of the project still.
+            close(channel);
+            let stated = routes(PROJECT).expect("the store answers");
+            assert!(stated.contains(&states(GATEWAY)), "{name}");
+            assert_eq!(stated.len(), 3, "{name}");
+            assert!(!worker.may_call_for(PROJECT, "anthropic"), "{name}");
+            // The control: behind its close the project's other sessions let the reviewer call.
+            close(channel + 1);
+            assert!(worker.may_call_for(PROJECT, "anthropic"), "{name}");
+            [channel + 2, channel + 3].into_iter().for_each(close);
+        }
+
+        // A root that the store has under the project's name with no authority of its own is none of the project's, and
+        // neither is another spelling of its directory.
+        let (unowned, worktree) = (top.join("unowned"), spelled(top.join("worktree-60")));
+        for created in [unowned.as_path(), Path::new(&worktree)] {
+            std::fs::create_dir(created).unwrap();
+        }
+        let stored = format!("{}/", spelled(unowned.clone()));
+        for (identity, root) in [("another-store", &stored), ("context", &worktree)] {
+            store.bind_authority_route(identity, PROJECT, root).unwrap();
+        }
+        bind(61, &spelled(unowned), GATEWAY);
+        bind(62, &worktree, NOT_MOVED);
+        assert_eq!(routes(PROJECT), Some(vec![states(NOT_MOVED)]));
+        assert!(worker.may_call_for(PROJECT, "anthropic"));
     }
 
     /// Several route roots can bind to one authority project; the scheduler
@@ -48075,9 +49158,13 @@ mod tests {
             capture_binding(elsewhere[0].path(), "pi"),
             capture_binding(&project, "opencode"),
             capture_binding(elsewhere[1].path(), "pi"),
+            SessionBinding {
+                principal: Some("alice".into()),
+                ..capture_binding(&project, "pi")
+            },
         ];
         for (index, binding) in routes.iter().enumerate() {
-            let project = binding.kernel_project.digest().to_owned();
+            let project = binding.reader().reader_key();
             let source = memory_store::memory_capture::CaptureSource {
                 project: &project,
                 harness: &binding.harness,
@@ -48112,6 +49199,7 @@ mod tests {
             ("project", 2, false, &here),
             ("harness", 3, false, &here),
             ("harness", 3, true, &everywhere),
+            ("principal", 5, true, &everywhere),
             ("row", 0, false, &higher),
         ] {
             let answer = ask(route, yes(all, through)).await;
@@ -48650,19 +49738,20 @@ mod tests {
         }
     }
 
-    fn queue_drop_command_with_id(handler: &Handler, command_id: &str) -> Value {
-        match handler.handle_agent_drops_value(
-            test_route(7),
-            json!({
-                "method": "agent_drops.append",
-                "session_id": "ses",
-                "drop": "1",
-                "command_id": command_id,
-            }),
-        ) {
-            PreparedOutcome::Response(bytes) => serde_json::from_slice(&bytes).unwrap(),
-            other => panic!("unexpected handler outcome: {other:?}"),
-        }
+    async fn queue_drop_command_with_id(handler: &Handler, command_id: &str) -> Value {
+        tool_body(
+            handler
+                .handle_agent_drops_value(
+                    test_route(7),
+                    json!({
+                        "method": "agent_drops.append",
+                        "session_id": "ses",
+                        "drop": "1",
+                        "command_id": command_id,
+                    }),
+                )
+                .await,
+        )
     }
 
     fn history_summarizer_output_for_prompt(prompt: &str) -> String {
@@ -48720,6 +49809,16 @@ mod tests {
     const TEST_WAIT_POLL: Duration = Duration::from_millis(2);
     const EMERGENCY_REPLY_MARGIN_MS: f64 =
         history_summarizer::EMERGENCY_REPLY_MARGIN.as_millis() as f64;
+
+    /// A transform claims its firing before returning. Its guard signals after the firing stops
+    /// writing the row. An idle row alone can mean the task has not started or is between models.
+    async fn join_transform_firing(handler: &Handler) {
+        if let Some(completion) = handler.live_history_summarizer_completion_wait("ses") {
+            tokio::time::timeout(TEST_WAIT_BUDGET, completion)
+                .await
+                .expect("the transform's summary firing ends");
+        }
+    }
 
     async fn wait_for_idle(store: &MemoryStore) {
         let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
@@ -50005,8 +51104,8 @@ mod tests {
         assert_eq!(session_rows(&store), []);
     }
 
-    #[test]
-    fn agent_drops_append_rejects_malformed_command_ids_and_raw_drops() {
+    #[tokio::test(flavor = "current_thread")]
+    async fn agent_drops_append_rejects_malformed_command_ids_and_raw_drops() {
         let producer = Arc::new(ProducerState::default());
         let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
         // A minted tag makes the field under test the only reason to refuse.
@@ -50034,29 +51133,31 @@ mod tests {
             }));
         }
         for body in bodies {
-            let outcome = handler.handle_agent_drops_value(test_route(7), body.clone());
+            let outcome = handler
+                .handle_agent_drops_value(test_route(7), body.clone())
+                .await;
             assert_eq!(error_code(outcome), "bad_request", "{body}");
         }
         assert!(store.load_pending_agent_drops("ses").unwrap().is_empty());
     }
 
-    #[test]
-    fn eidnara_reduce_command_id_is_idempotent_while_drops_are_pending() {
+    #[tokio::test(flavor = "current_thread")]
+    async fn eidnara_reduce_command_id_is_idempotent_while_drops_are_pending() {
         let producer = Arc::new(ProducerState::default());
         let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
 
         mint_drop_tag(&store, "a#0");
-        let first = queue_drop_command_with_id(&handler, "tool-use-1");
+        let first = queue_drop_command_with_id(&handler, "tool-use-1").await;
         assert_eq!(first, json!({ "ok": true, "queued": 1, "accepted": [1] }));
         let pending = store.load_pending_agent_drops("ses").unwrap();
 
-        let retry = queue_drop_command_with_id(&handler, "tool-use-1");
+        let retry = queue_drop_command_with_id(&handler, "tool-use-1").await;
         assert_eq!(retry, json!({ "ok": true, "queued": 0, "duplicate": true }));
         assert_eq!(store.load_pending_agent_drops("ses").unwrap(), pending);
     }
 
-    #[test]
-    fn agent_drops_append_reports_already_queued_tags_separately_from_newly_queued_ones() {
+    #[tokio::test(flavor = "current_thread")]
+    async fn agent_drops_append_reports_already_queued_tags_separately_from_newly_queued_ones() {
         let producer = Arc::new(ProducerState::default());
         let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
         store
@@ -50080,22 +51181,23 @@ mod tests {
             )
             .unwrap();
         assert_eq!(
-            queue_drop_command_with_id(&handler, "first"),
+            queue_drop_command_with_id(&handler, "first").await,
             json!({ "ok": true, "queued": 1, "accepted": [1] })
         );
 
-        let mixed = match handler.handle_agent_drops_value(
-            test_route(7),
-            json!({
-                "method": "agent_drops.append",
-                "session_id": "ses",
-                "drop": "1, 2, 99",
-                "command_id": "second",
-            }),
-        ) {
-            PreparedOutcome::Response(bytes) => serde_json::from_slice::<Value>(&bytes).unwrap(),
-            other => panic!("unexpected handler outcome: {other:?}"),
-        };
+        let mixed = tool_body(
+            handler
+                .handle_agent_drops_value(
+                    test_route(7),
+                    json!({
+                        "method": "agent_drops.append",
+                        "session_id": "ses",
+                        "drop": "1, 2, 99",
+                        "command_id": "second",
+                    }),
+                )
+                .await,
+        );
         assert_eq!(
             mixed,
             json!({
@@ -50135,15 +51237,17 @@ mod tests {
         );
         assert!(store.load_pending_agent_drops("ses").unwrap().is_empty());
 
-        let outcome = handler.handle_agent_drops_value(
-            test_route(7),
-            json!({
-                "method": "agent_drops.append",
-                "session_id": "ses",
-                "drop": "1",
-                "command_id": "no-target-cmd",
-            }),
-        );
+        let outcome = handler
+            .handle_agent_drops_value(
+                test_route(7),
+                json!({
+                    "method": "agent_drops.append",
+                    "session_id": "ses",
+                    "drop": "1",
+                    "command_id": "no-target-cmd",
+                }),
+            )
+            .await;
         let (code, message) = error_frame(outcome);
         assert_eq!(code, "bad_request");
         assert!(message.contains("no valid tags: 1 not found"));
@@ -50151,7 +51255,7 @@ mod tests {
 
         mint_drop_tag(&store, "a#0");
         assert_eq!(
-            queue_drop_command_with_id(&handler, "no-target-cmd"),
+            queue_drop_command_with_id(&handler, "no-target-cmd").await,
             json!({ "ok": true, "queued": 1, "accepted": [1] })
         );
     }
@@ -50183,18 +51287,19 @@ mod tests {
         assert!(tagged_bytes.contains("§3§ output 3"));
         assert_eq!(store.load_tags_for_session("ses").unwrap().len(), 25);
 
-        let queued = match handler.handle_agent_drops_value(
-            test_route(7),
-            json!({
-                "method": "agent_drops.append",
-                "session_id": "ses",
-                "drop": "1-3",
-                "command_id": "opencode-drop-range",
-            }),
-        ) {
-            PreparedOutcome::Response(bytes) => serde_json::from_slice::<Value>(&bytes).unwrap(),
-            other => panic!("unexpected handler outcome: {other:?}"),
-        };
+        let queued = tool_body(
+            handler
+                .handle_agent_drops_value(
+                    test_route(7),
+                    json!({
+                        "method": "agent_drops.append",
+                        "session_id": "ses",
+                        "drop": "1-3",
+                        "command_id": "opencode-drop-range",
+                    }),
+                )
+                .await,
+        );
         assert_eq!(
             queued,
             json!({ "ok": true, "queued": 3, "accepted": [1, 2, 3] })
@@ -50214,7 +51319,7 @@ mod tests {
         let producer = Arc::new(ProducerState::default());
         let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
         mint_drop_tag(&store, "a#0");
-        let queued = queue_drop_command_with_id(&handler, "tool-use-1");
+        let queued = queue_drop_command_with_id(&handler, "tool-use-1").await;
         assert_eq!(queued, json!({ "ok": true, "queued": 1, "accepted": [1] }));
         assert_eq!(store.load_pending_agent_drops("ses").unwrap().len(), 1);
 
@@ -50229,11 +51334,11 @@ mod tests {
         );
         assert!(store.load_pending_agent_drops("ses").unwrap().is_empty());
 
-        let retry = queue_drop_command_with_id(&handler, "tool-use-1");
+        let retry = queue_drop_command_with_id(&handler, "tool-use-1").await;
         assert_eq!(retry, json!({ "ok": true, "queued": 0, "duplicate": true }));
         assert!(store.load_pending_agent_drops("ses").unwrap().is_empty());
 
-        let new_request = queue_drop_command_with_id(&handler, "tool-use-2");
+        let new_request = queue_drop_command_with_id(&handler, "tool-use-2").await;
         assert_eq!(
             new_request,
             json!({ "ok": true, "queued": 1, "accepted": [1] })
@@ -50266,18 +51371,19 @@ mod tests {
             )
             .unwrap();
 
-        let response = match handler.handle_agent_drops_value(
-            test_route(7),
-            json!({
-                "method": "agent_drops.append",
-                "session_id": "ses",
-                "drop": "§1§-2, 99",
-                "command_id": "raw-1",
-            }),
-        ) {
-            PreparedOutcome::Response(bytes) => serde_json::from_slice::<Value>(&bytes).unwrap(),
-            other => panic!("unexpected handler outcome: {other:?}"),
-        };
+        let response = tool_body(
+            handler
+                .handle_agent_drops_value(
+                    test_route(7),
+                    json!({
+                        "method": "agent_drops.append",
+                        "session_id": "ses",
+                        "drop": "§1§-2, 99",
+                        "command_id": "raw-1",
+                    }),
+                )
+                .await,
+        );
         assert_eq!(
             response,
             json!({ "ok": true, "queued": 2, "accepted": [1, 2], "unknown": [99] })
@@ -50285,40 +51391,44 @@ mod tests {
         let pending = store.load_pending_agent_drops("ses").unwrap();
         assert_eq!(pending.len(), 2);
 
-        let repeat = match handler.handle_agent_drops_value(
-            test_route(7),
-            json!({
-                "method": "agent_drops.append",
-                "session_id": "ses",
-                "drop": "1-2",
-                "command_id": "raw-2",
-            }),
-        ) {
-            PreparedOutcome::Response(bytes) => serde_json::from_slice::<Value>(&bytes).unwrap(),
-            other => panic!("unexpected handler outcome: {other:?}"),
-        };
+        let repeat = tool_body(
+            handler
+                .handle_agent_drops_value(
+                    test_route(7),
+                    json!({
+                        "method": "agent_drops.append",
+                        "session_id": "ses",
+                        "drop": "1-2",
+                        "command_id": "raw-2",
+                    }),
+                )
+                .await,
+        );
         assert_eq!(
             repeat,
             json!({ "ok": true, "queued": 0, "accepted": [1, 2], "already_queued": [1, 2] })
         );
 
-        match handler.handle_agent_drops_value(
-            test_route(7),
-            json!({
-                "method": "agent_drops.append",
-                "session_id": "ses",
-                "drop": "3-1",
-                "command_id": "raw-bad",
-            }),
-        ) {
+        match handler
+            .handle_agent_drops_value(
+                test_route(7),
+                json!({
+                    "method": "agent_drops.append",
+                    "session_id": "ses",
+                    "drop": "3-1",
+                    "command_id": "raw-bad",
+                }),
+            )
+            .await
+        {
             PreparedOutcome::Error { code, .. } => assert_eq!(code, "bad_request"),
             other => panic!("expected bad_request, got: {other:?}"),
         }
         assert_eq!(store.load_pending_agent_drops("ses").unwrap().len(), 2);
     }
 
-    #[test]
-    fn eidnara_reduce_command_id_works_with_raw_drop_string() {
+    #[tokio::test(flavor = "current_thread")]
+    async fn eidnara_reduce_command_id_works_with_raw_drop_string() {
         let producer = Arc::new(ProducerState::default());
         let (handler, store, _dir, _project) = handler_with_store(producer, default_test_config());
         store
@@ -50334,35 +51444,37 @@ mod tests {
             )
             .unwrap();
 
-        let first = match handler.handle_agent_drops_value(
-            test_route(7),
-            json!({
-                "method": "agent_drops.append",
-                "session_id": "ses",
-                "drop": "1-3",
-                "command_id": " tool-use-raw ",
-            }),
-        ) {
-            PreparedOutcome::Response(bytes) => serde_json::from_slice::<Value>(&bytes).unwrap(),
-            other => panic!("unexpected handler outcome: {other:?}"),
-        };
+        let first = tool_body(
+            handler
+                .handle_agent_drops_value(
+                    test_route(7),
+                    json!({
+                        "method": "agent_drops.append",
+                        "session_id": "ses",
+                        "drop": "1-3",
+                        "command_id": " tool-use-raw ",
+                    }),
+                )
+                .await,
+        );
         assert_eq!(
             first,
             json!({ "ok": true, "queued": 1, "accepted": [1], "unknown": [2, 3] })
         );
 
-        let retry = match handler.handle_agent_drops_value(
-            test_route(7),
-            json!({
-                "method": "agent_drops.append",
-                "session_id": "ses",
-                "drop": "1-3",
-                "command_id": "tool-use-raw",
-            }),
-        ) {
-            PreparedOutcome::Response(bytes) => serde_json::from_slice::<Value>(&bytes).unwrap(),
-            other => panic!("unexpected handler outcome: {other:?}"),
-        };
+        let retry = tool_body(
+            handler
+                .handle_agent_drops_value(
+                    test_route(7),
+                    json!({
+                        "method": "agent_drops.append",
+                        "session_id": "ses",
+                        "drop": "1-3",
+                        "command_id": "tool-use-raw",
+                    }),
+                )
+                .await,
+        );
         assert_eq!(retry, json!({ "ok": true, "queued": 0, "duplicate": true }));
         assert_eq!(store.load_pending_agent_drops("ses").unwrap().len(), 1);
     }
@@ -53431,6 +54543,78 @@ mod tests {
         }
     }
 
+    /// The first run of an emergency pass sees the edit and stores the new content. A firing lands and the pass runs again,
+    /// for the same request: its answer is the first that carries the edit, so nothing is cut of the message in it. Where a
+    /// firing of an earlier request is still under way, the pass runs behind that one and once more behind its own.
+    #[tokio::test(flavor = "current_thread")]
+    async fn handler_emergency_rerun_serves_an_edited_message_as_it_is() {
+        const REMINDER: &str = "<system-reminder>x</system-reminder>";
+        const CHANNEL: u16 = 8;
+        let served = |response: &Value, said: &str| -> String {
+            let messages = response["messages"].as_array().expect("messages");
+            let texts = messages.iter().flat_map(|message| {
+                let blocks = message["content"].as_array().into_iter().flatten();
+                blocks.filter_map(|block| block["kind"]["text"].as_str())
+            });
+            let mut found = texts.filter(|text| text.contains(said));
+            let text = found.next().expect("the message is in the request");
+            assert_eq!(found.next(), None);
+            text.to_string()
+        };
+        // The hook stands under the session's name for the whole process.
+        for (session, runs) in [("ses-edit-two-runs", 2), ("ses-edit-three-runs", 3)] {
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, _dir, project) =
+                handler_with_store(Arc::clone(&producer), default_test_config());
+            handler.bind_route(
+                test_route(CHANNEL),
+                binding_with_harness(project.to_str().unwrap(), "daemon-test", session),
+            );
+            let transform_at = |said: &str, used: u64, limit: u64| {
+                let mut messages = big_messages();
+                messages[78] = ck("m79", 79, &format!("{said}\n\n{REMINDER}"));
+                let mut request = request_with_usage(messages, used, limit);
+                request["session_id"] = json!(session);
+                request["protected_tags"] = json!(0);
+                call_transform_request_on_channel(&handler, CHANNEL, request)
+            };
+
+            let first = transform_at("Use tabs.", 1_000, 2_000_000).await;
+            assert!(!served(&first, "Use tabs.").contains(REMINDER), "{first}");
+            assert!(store.load_history_segments(session).unwrap().is_empty());
+            if runs == 3 {
+                producer.block_output.store(true, Ordering::SeqCst);
+                let before = transform_at("Use tabs.", 45_000, 50_000).await;
+                assert_eq!(before["history_summarizer"]["fired"], true, "{before}");
+                wait_for_count(&producer.starts, 1).await;
+                let producer = Arc::clone(&producer);
+                transform::install_transform_attempt_hook(
+                    &format!("emergency_wait:{session}"),
+                    move || {
+                        producer.block_output.store(false, Ordering::SeqCst);
+                        producer.notify.notify_waiters();
+                    },
+                );
+            }
+
+            let edited = transform_at("Use spaces.", 48_000, 50_000).await;
+            assert_eq!(edited["history_summarizer"]["fired"], true, "{edited}");
+            assert!(m0_text(&edited).contains("autonomous summary"));
+            // Each firing has stored its fold, and the pass ran behind each.
+            let folds = store.load_history_segments(session).unwrap();
+            assert_eq!(folds.len(), runs - 1, "{folds:?}");
+            assert!(folds.last().is_some_and(|fold| fold.end_message < 79));
+            assert!(
+                served(&edited, "Use spaces.").contains(REMINDER),
+                "{runs} runs: {edited}"
+            );
+
+            store.arm_soft_refresh(session).unwrap();
+            let later = transform_at("Use spaces.", 1_000, 2_000_000).await;
+            assert!(!served(&later, "Use spaces.").contains(REMINDER), "{later}");
+        }
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn handler_emergency_busy_waits_for_the_active_run_and_then_refolds() {
         let producer = Arc::new(ProducerState::default());
@@ -53625,6 +54809,7 @@ mod tests {
                 memory_auto_inject: true,
                 inject_docs: true,
                 project_doc_files: crate::project_docs::default_document_paths_for_test(),
+                transient_tools: transient::TransientTools::none(),
                 document_reads: None,
                 temporal_awareness: true,
                 now_ms: now_ms(),
@@ -53643,6 +54828,7 @@ mod tests {
                 history_summarizer_active: false,
                 wrapup_active: false,
                 derived: None,
+                edited_before: None,
                 injected_reductions: Vec::new(),
             },
         )
@@ -55492,39 +56678,26 @@ mod tests {
     }
 
     async fn fire_request_and_settle(handler: &Handler, store: &MemoryStore, request: &Value) {
-        let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
-        loop {
-            let firing_seq = match store.load("ses") {
-                Ok(loaded) => {
-                    expire_history_summarizer_backoff(store);
-                    loaded.meta.history_summarizer.firing_seq
-                }
-                Err(_) => 0,
-            };
-            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
-            let response =
-                tokio::time::timeout(remaining, call_transform_request(handler, request.clone()))
-                    .await
-                    .expect("the transform answered within the wait budget");
-            if response["history_summarizer"]["fired"] == true {
-                // The spawned firing persists its fired state after the response, so the
-                // settled row is the one whose sequence advanced and returned to idle.
-                wait_for_history_summarizer_state(store, |state| {
-                    state.firing_seq > firing_seq && state.state == HistorySummarizerPhase::Idle
-                })
-                .await;
-                return;
+        // Do not reset the backoff while an earlier firing can still change it.
+        join_transform_firing(handler).await;
+        let firing_seq = match store.load("ses") {
+            Ok(loaded) => {
+                expire_history_summarizer_backoff(store);
+                loaded.meta.history_summarizer.firing_seq
             }
-            assert_eq!(
-                response["history_summarizer"]["no_fire"], "busy",
-                "{response}"
-            );
-            assert!(
-                std::time::Instant::now() < deadline,
-                "history_summarizer stayed busy for the whole wait budget"
-            );
-            tokio::time::sleep(TEST_WAIT_POLL).await;
-        }
+            Err(_) => 0,
+        };
+        let response = tokio::time::timeout(
+            TEST_WAIT_BUDGET,
+            call_transform_request(handler, request.clone()),
+        )
+        .await
+        .expect("the transform answered within the wait budget");
+        assert_eq!(response["history_summarizer"]["fired"], true, "{response}");
+        join_transform_firing(handler).await;
+        let state = store.load("ses").unwrap().meta.history_summarizer;
+        assert!(state.firing_seq > firing_seq, "{state:?}");
+        assert_eq!(state.state, HistorySummarizerPhase::Idle, "{state:?}");
     }
 
     /// A chunk every model refuses varies its prompt, shrinks, and finally publishes a placeholder, so folding continues past it within a bounded number of firings.
@@ -56700,3 +57873,7 @@ mod release_contract_tests {
 // Brings `reportln!` into scope in every module of the crate.
 #[macro_use(reportln)]
 extern crate host_runtime;
+
+// Placed at the end so the cited lines above keep their numbers.
+/// What precedes the digest in the id of a classification's row.
+pub(crate) const CLASSIFICATION_ID_PREFIX: &str = "memory-classification:";

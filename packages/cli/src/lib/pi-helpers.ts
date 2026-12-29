@@ -20,7 +20,6 @@ import {
 import { findOnPath, isExecutableFile, packageManagerBinCandidates } from "./find-on-path";
 import { installedPackageDir } from "./installed-package";
 import { absoluteHomeDir, envFirstHomeDir } from "./paths";
-import { standaloneVersion } from "./semver";
 
 export interface PiBinaryInfo {
     path: string;
@@ -225,11 +224,6 @@ function managedPi(piPath: string): { script: string; brought: string | undefine
     }
 }
 
-/** Whether Pi's own installer brought the Node.js that runs the Pi at `piPath`. No PATH of the user puts another ahead of it. */
-export function piBroughtItsNode(piPath: string): boolean {
-    return managedPi(piPath)?.brought !== undefined;
-}
-
 /** The file that the launcher at `piPath` hands to Node.js, or `undefined` where nobody can look. */
 export function piEntrypoint(piPath: string): string | undefined {
     try {
@@ -240,12 +234,12 @@ export function piEntrypoint(piPath: string): string | undefined {
 }
 
 /**
- * The version of the Node.js that runs the Pi at `piPath` for a user who starts it, or `null` where its first line runs
- * no `node` or that one tells no version. `node` counts as the interpreter itself or as the program that `env` runs, and
+ * The program of the Node.js that runs the Pi at `piPath` for a user who starts it, or `null` where its first line runs
+ * no `node` or that one does not say where it lies. `node` counts as the interpreter itself or as the program that `env` runs, and
  * is asked without the words behind it. It gets the user's environment as it is, unlike the Pi of `getPiVersion`, and
  * a Node.js that Pi's own installer brought comes first.
  */
-export function getPiNodeVersion(piPath: string, timeout = 10_000): string | null {
+export function getPiNodeProgram(piPath: string, timeout = 10_000): string | null {
     try {
         const managed = managedPi(piPath);
         const words = scriptInterpreter(managed?.script ?? piPath);
@@ -262,13 +256,14 @@ export function getPiNodeVersion(piPath: string, timeout = 10_000): string | nul
                 ? words.findIndex((word, index) => index > 0 && !/^-|=/.test(word))
                 : 0;
         if (basename(words[at] ?? "") !== "node") return null;
-        const result = spawnSync(words[0], [...words.slice(1, at + 1), "--version"], {
+        const result = spawnSync(words[0], [...words.slice(1, at + 1), "-p", "process.execPath"], {
             encoding: "utf-8",
             timeout,
             killSignal: "SIGKILL",
             env,
         });
-        return result.error || result.status !== 0 ? null : standaloneVersion(result.stdout);
+        const told = result.error || result.status !== 0 ? "" : result.stdout.trim();
+        return told.startsWith("/") ? told : null;
     } catch {
         return null;
     }

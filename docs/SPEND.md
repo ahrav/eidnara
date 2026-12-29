@@ -69,15 +69,15 @@ The review-panel rounds of the two earlier runs stay unpriced in this file.
 **Recorded total of the recorded runs: about 24,900 USD** (4,040 + 12,000 + 2,838 of evaluator runs and feeds + 5,980
 of review rounds).
 
-## Campaign rsw-mem1 (running)
+## Campaign rsw-mem1 (closed)
 
 A research campaign of one lead agent and ten helper agents on one workstation, from 2026-12-06T12:52Z to
-2026-12-13T21:58Z, with its own evaluators and held-out sets. Its driver books every model call by its relay's
-ledgers at list prices.
+2026-12-28T23:14Z, when the owner closed it, with its own evaluators and held-out sets. Its driver booked every model
+call by its relay's ledgers at list prices.
 
 - Recorded at 2026-12-11T19:01Z: 108,264 USD.
-- The campaign's full figures and their sources stay in the campaign's own records; this file takes its total at
-  the close.
+- The campaign's full figures and their sources stay in the campaign's own records, its total at the close among
+  them.
 
 ## The portable memory interface campaign
 

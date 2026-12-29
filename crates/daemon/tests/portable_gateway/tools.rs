@@ -1038,9 +1038,9 @@ fn refused_for(broken: &str) -> String {
 }
 
 /// The sentence of `word`: of `complete`, for a Find with a result, [`WITH_RESULTS`], and of every other word its row
-/// whole, but of `changed` the row with the client rule's bound in the place of the rule's name, and of `denied` and
-/// `unavailable` the row less what a host does, held to the row's words. [`NOTHING_MATCHED`] is of `complete` too, and
-/// [`refused_for`] has `malformed_request`.
+/// whole, but of `changed` the row with the client rule's bound in the place of the rule's name, of `denied` and
+/// `unavailable` the row less what a host does, and of `changed` and `missing` the row less what it says of a `write`,
+/// held to the row's words. [`NOTHING_MATCHED`] is of `complete` too, and [`refused_for`] has `malformed_request`.
 fn sentence(word: &str) -> String {
     let row = action(word);
     match word {
@@ -1049,6 +1049,8 @@ fn sentence(word: &str) -> String {
             let opening = "Read again with the key and revision it names,";
             let bound = "at most three times for one Read";
             assert!(row.starts_with(opening), "{row}");
+            let (_, of_write) = row.split_once(" For a `write`: ").expect("a `write`'s act");
+            assert!(of_write.starts_with("this send changed nothing"), "{row}");
             let rule = format!("\n- It follows `changed` {bound} ");
             assert!(CONTRACT.contains(&rule), "the client rule");
             format!("{opening} {bound}.")
@@ -1072,6 +1074,11 @@ fn sentence(word: &str) -> String {
             let without = kept.replace(" or on a new gateway,", ",");
             assert_ne!(kept, without);
             without
+        }
+        "missing" => {
+            let (kept, of_write) = row.split_once(" For a `write`: ").expect("a `write`'s act");
+            assert!(of_write.starts_with("this send changed nothing"), "{row}");
+            kept.to_owned()
         }
         _ => row.to_owned(),
     }

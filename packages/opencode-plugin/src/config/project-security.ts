@@ -365,6 +365,7 @@ function stripLeafBlock(parent: Record<string, unknown>, key: string, leaf: stri
  * `allow_home_project` may establish a durable project identity only from user config.
  * Only user config may change `output_reserve` or `models.window_overlay_path`.
  *  - `language`: a repo must not inject prompt text through a user preference.
+ * Only user config may set `principal`: a repository's file would name one person for everyone who clones it.
  * Only user config may set `history_summarizer.model` or `history_summarizer.fallback_models` to prevent repositories from forcing compaction cost.
  * Only user config may set `system_prompt_injection`: a project `enabled: true` or a replaced `skip_signatures` array would undo the user's injection opt-outs.
  * Only user config may set hidden-agent `maxSteps`, `maxTokens`, and `timeout_ms`: the project tier replaces the leaf, so a project value could raise a cost bound the user set.
@@ -495,6 +496,13 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
         );
     }
 
+    if ("principal" in projectRaw) {
+        delete projectRaw.principal;
+        warnings.push(
+            "Ignoring principal from project config (security: a repository must not say whose sessions these are; only user-level config may name a person).",
+        );
+    }
+
     if ("sqlite" in projectRaw) {
         delete projectRaw.sqlite;
         warnings.push(ignoredWithoutEffect("sqlite.*"));
@@ -550,6 +558,11 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
     if (stripLeafBlock(projectRaw, "contradiction_candidates", "enabled")) {
         warnings.push(
             "Ignoring contradiction_candidates from project config (security: scoring conversation sources against memory decisions requires user-level consent).",
+        );
+    }
+    if (stripLeafBlock(projectRaw, "retention", "transient_tools")) {
+        warnings.push(
+            "Ignoring retention from project config (security: which tools' results Eidnara keeps is a user-level choice).",
         );
     }
     if (stripLeafBlock(projectRaw, "verifier", "enabled")) {
@@ -718,8 +731,8 @@ export interface MemoryOptOutTier {
 }
 
 /**
- * A file that turns memory off. `shownPath` is for a text alone: `shownFilePath` has escaped and clipped it. An `unread`
- * one gave no object, so it is no `false` that anybody wrote.
+ * A file that turns memory, or capture alone, off. `shownPath` is for a text alone: `shownFilePath` has escaped and
+ * clipped it. An `unread` one gave no object, so it is no `false` that anybody wrote.
  */
 export type MemoryOffSource = Readonly<{
     tier: MemoryOptOutTier["tier"];
@@ -727,13 +740,35 @@ export type MemoryOffSource = Readonly<{
     unread?: true;
 }>;
 
+/** What a plugin's load adds to its configuration: the files with a no to memory, and those with one to capture. No file sets it. */
+export interface LoadedOffSources {
+    memoryOffSources?: readonly MemoryOffSource[];
+    captureOffSources?: readonly MemoryOffSource[];
+    /** Whether the user's own file says no to capture, in any form and at any switch that the daemon takes for one. */
+    isOffByUser?: true;
+}
+
+export function loadedOffSources(tiers: readonly MemoryOptOutTier[]): LoadedOffSources {
+    const isOffByUser = tiers.some(({ tier, raw, unread }) => {
+        const keys = PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES;
+        const says = [raw.enabled, ...keys.map((key) => memorySwitchIn(raw, key))];
+        return tier === "user" && (unread || says.some((it) => it !== undefined && it !== true));
+    });
+    return {
+        memoryOffSources: memoryOffSources(tiers),
+        captureOffSources: memoryOffSources(tiers, "auto_capture"),
+        ...(isOffByUser && { isOffByUser }),
+    };
+}
+
 /**
- * The files among `tiers` that hold a `false` at `memory.enabled`, as the load read them, and those that gave no object;
- * `undefined` where it can name no file, which says nothing of whether memory is on. It reads the raw tiers, since the
+ * The files among `tiers` that hold a `false` at `memory.<key>`, as the load read them, and those that gave no object;
+ * `undefined` where it can name no file, which says nothing of whether the switch is on. It reads the raw tiers, since the
  * merged value names no file.
  */
 export function memoryOffSources(
     tiers: readonly MemoryOptOutTier[],
+    key: (typeof PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES)[number] = "enabled",
 ): MemoryOffSource[] | undefined {
     const sources = tiers.flatMap(({ tier, raw, path, unread, unreadPath }): MemoryOffSource[] => {
         // An `eidnara.json` beside an unread file counts for nothing once that one can be read.
@@ -741,7 +776,7 @@ export function memoryOffSources(
         if (named === undefined) return [];
         const shownPath = shownFilePath(named);
         if (unread) return [{ tier, shownPath, unread }];
-        return memorySwitchIn(raw, "enabled") === false ? [{ tier, shownPath }] : [];
+        return memorySwitchIn(raw, key) === false ? [{ tier, shownPath }] : [];
     });
     return sources.length > 0 ? sources : undefined;
 }

@@ -12,7 +12,8 @@ use std::time::{Duration, Instant};
 
 use portable_contract::{
     BindBody, CLIENT_GRACE_MS, Coverage, EndBody, Fault, FindBody, MAX_LINE_BYTES, Malformed,
-    ReachBody, ReadBody, ReadOutcome, Refusal, Request, SourceReport, decode_request_or_fault,
+    ReachBody, ReadBody, ReadOutcome, Refusal, Request, SourceReport, WriteBody,
+    decode_request_or_fault,
 };
 use serde::Serialize;
 
@@ -56,9 +57,9 @@ pub const ANOTHER_BUILD: &str =
 /// the line yielded one, `outcome`, `duration_us`, which measures microseconds from receipt through completion of
 /// `output.flush()`, and `wait_us`, the microseconds the line waited from its arrival to its receipt, which is 0
 /// here, since `serve` reads a line as it takes it up. The outcome is `bound` or the refusal word for a Bind; `reached`,
-/// `denied` or the refusal word for a `reach`; `ended`, `denied` or the refusal word for an `end`; the
-/// refusal word, or the least coverage word among the reports of the sources it searched (`unavailable`, `partial`,
-/// `complete`), for a Find, `denied` where it searched none; the refusal word, `content` or the outcome word for a Read;
+/// `denied` or the refusal word for a `reach`; `ended`, `denied` or the refusal word for an `end`; `denied` or the
+/// refusal word for a `write`; the refusal word, or the least coverage word among the reports of the sources it searched
+/// (`unavailable`, `partial`, `complete`), for a Find, `denied` where it searched none; the refusal word, `content` or the outcome word for a Read;
 /// and `malformed_request` for a line that decodes as no request. Where `serve` returns `Ok`,
 /// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
 /// `duration_us`, `wait_us`, `request_id` when available, and the cause of two refusals, which holds no value of the
@@ -66,7 +67,8 @@ pub const ANOTHER_BUILD: &str =
 /// - `fault` for `malformed_request`: an object with `what`, the word of the [`Rule`](portable_contract::Rule) the line
 ///   broke, and `member`, the member at fault, where [`request_fault`] names one; for a Find whose `candidates`
 ///   this build does not take, `not_served` and that member; for a well-formed `reach` that names one memory twice,
-///   `out_of_range` and `sources`.
+///   `out_of_range` and `sources`; for a well-formed Bind of version 2 whose principal holds a NUL, `out_of_range` and
+///   `principal`.
 /// - `cause` for the `daemon_unreachable` of a Bind or a `reach`: the word of the [`Cause`]: `discovery_failed`,
 ///   `discovery_replaced`, `discovery_insecure`, `dial_failed`, `handshake_timeout`, `authentication_failed`,
 ///   `connection_retired`, `connect_failed`, `another_build` or `route_not_opened`; a `reach` names the last, or
@@ -119,7 +121,7 @@ pub async fn serve<D: Daemon>(
 /// is no later than the arrival, so it has given that line up. A shed line is decoded and checked as every line is,
 /// so a malformed or denied one answers as it would; it then reads no record, calls no daemon and answers
 /// `unavailable`, as a request whose budget is spent. A wait of exactly the deadline and the grace is not shed, a
-/// Bind, a `reach` and an `end` never are, and every other line is answered as [`serve`] answers it.
+/// Bind, a `reach`, an `end` and a `write`, which is denied, never are, and every other line is answered as [`serve`] answers it.
 ///
 /// The log is [`serve`]'s, and an `answered` line's `wait_us` holds the line's wait from its arrival to its take-up.
 /// A wait for the next arrival blocks as a read of [`serve`]'s input does.
@@ -506,15 +508,28 @@ pub(crate) async fn answer<D: Daemon>(
             };
             Answered::of(&answer, answer.request_id.clone(), outcome)
         }
+        Ok(Request::Write(request)) => {
+            let answer = gateway.write(&request);
+            let outcome = match &answer.body {
+                WriteBody::Refused { refusal } => word(refusal),
+                WriteBody::Answered(outcome) => word(outcome),
+            };
+            Answered::of(&answer, answer.request_id.clone(), outcome)
+        }
         Ok(Request::Bind(request)) => {
             let mut cause = None;
             let answer = gateway.bind_with_cause(&request, &mut cause).await;
-            let outcome = match &answer.body {
-                BindBody::Bound { .. } => "bound".to_owned(),
-                BindBody::Refused { refusal, .. } => word(refusal),
+            let (outcome, fault) = match &answer.body {
+                BindBody::Bound { .. } => ("bound".to_owned(), None),
+                // A decoded Bind is malformed for its principal's NUL alone.
+                BindBody::Refused { refusal, .. } => (
+                    word(refusal),
+                    (*refusal == Refusal::MalformedRequest).then_some(Fault::PRINCIPAL_HOLDS_NUL),
+                ),
             };
             let answered = Answered::of(&answer, answer.request_id.clone(), outcome)?;
             Ok(Answered {
+                fault,
                 cause,
                 mapped: Some(maps(&request)),
                 ..answered
@@ -1374,8 +1389,9 @@ mod tests {
             (format!(r#"{{"read":["r","h","memory","k",4,500]}}{}"#, " ".repeat(70_000)), None, "wrong_type", None),
             // The same list with an empty key: the range is weighed ahead of the form.
             (format!(r#"{{"read":["r","h","memory","",4,500]}}{}"#, " ".repeat(70_000)), None, "out_of_range", Some("key")),
+            (format!(r#"{{"write":["r","h","memory","w",500]}}{}"#, " ".repeat(70_000)), None, "out_of_range", None),
             (format!(r#""bind"{}"#, " ".repeat(70_000)), None, "wrong_type", None),
-            (format!(r#"{{"write":{{"request_id":"n11","query":"{long}"}}}}"#), Some("n11"), "no_operation", None),
+            (format!(r#"{{"erase":{{"request_id":"n11","query":"{long}"}}}}"#), Some("n11"), "no_operation", None),
             (format!(r#"["{long}"]"#), None, "no_operation", None),
             (format!(r#"["{long}"}}"#), None, "not_json", None),
             (missing_at(65_536), Some("n"), "missing_member", Some("deadline_ms")),

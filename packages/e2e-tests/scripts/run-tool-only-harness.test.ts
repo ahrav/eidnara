@@ -491,7 +491,7 @@ esac`,
 
     it("sends the seeding again while the store starts, and no more", () => {
         const starting =
-            "eidnara-host gateway: seeding outcome unknown (unavailable: store_starting); sending the statement again replays it";
+            "eidnara-host gateway: seeding outcome unknown (unavailable: store_starting); sending the statement again replays it, unless its memory was erased";
         const third = `[ "$(grep -c '^seed' starts)" -gt 2 ] || { echo '${starting}' >&2; exit 1; }`;
         const { exit, starts } = run({ seed: `${third}; cat receipt` });
         const sent = ["seed <run>/data", "seed <run>/data", "seed <run>/data"];
