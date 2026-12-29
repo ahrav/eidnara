@@ -954,7 +954,9 @@ A seeding statement is one JSON object:
   was given, the same line as the `put` or `correct` that supplied them, and exits 0. Find then omits the record and
   Read of its key answers `missing`; its text stays in the store. A statement sent again to the
   same project in the same store prints what its first send printed and names no newer head: any other `retire` or
-  `correct` that names such an older print is refused, with `not_found` or `operation_key_reused`. With
+  `correct` that names such an older print is refused, with `not_found` or `operation_key_reused`. That holds where one
+  build makes both sends: a `put` that another build sent first can write a second memory, under another `object_id`,
+  and the first then stays as it is. With
   `existing_project` set to `true` the `directory` is resolved at each send: where it has come to resolve to another
   project, a `put` sent again writes a second memory there, under another `object_id`, a `correct` or a `retire` is refused
   with `not_found`, and no answer there tells whether the first send took effect.
@@ -1322,7 +1324,8 @@ the statements and the waiting messages that are kept under a name, whatever the
 that section says, and for the memory of a project that a harness works in add `--directory` with the project's root:
 the folder that holds `.git`, or outside a repository the folder itself. The directory alone then says whose memory is
 deleted, and the id is not read, so check the directory before you run it. A folder below such a root is refused, with
-nothing deleted, and the line names both folders. No command deletes what OpenCode keeps for a session that you started
+nothing deleted, and the line names both folders. So is a path that has a link with `..` behind it and leads to another
+folder than its spelling says. No command deletes what OpenCode keeps for a session that you started
 in a folder below the root, other than deleting all, as [Removing what Eidnara stored](#removing-what-eidnara-stored)
 says. A second worktree and a folder that was moved are projects of their own, and one for which nothing is stored
 prints `done` as well. The delete also removes the messages that it finds waiting to be read for new memories. Close the
