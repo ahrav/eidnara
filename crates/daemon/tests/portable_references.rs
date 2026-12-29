@@ -1560,3 +1560,66 @@ fn a_find_and_a_hand_in_as_the_prototypes_index_grows() {
     assert_eq!(gateway.finish().0, 0);
     build.provider.stop().expect("the daemon stops");
 }
+
+/// What a tool caller is told of a reference through the gateway's tool mode. A gateway of the prototype hands one
+/// reference in; a second one, started in the tool mode with the same switch, is asked by a tool caller to find it and
+/// to read it. The test prints the sentence that the tool mode puts beside each answer, which is what a model reads as
+/// its next step.
+#[test]
+fn what_the_tool_mode_tells_a_caller_of_a_reference() {
+    let mut build = Build::started();
+    let root = build.root();
+    let sources = ["memory", "host_references"];
+    let (mut gateway, handle, _) = keeping(&root, "ws-tool", "p-1", &[2], &sources);
+    let handed = gateway.exchange(&refer(&handle, "w-1", 100, 141));
+    assert_eq!(handed["outcome"], "written", "{handed}");
+    assert_eq!(gateway.finish().0, 0);
+
+    let bind = json!({"request_id": "b-1", "versions": [2], "workspace": "ws-tool", "principal": "p-1",
+        "host_session": "s-2", "sources": sources, "operations": ["find", "read"]});
+    let mut command = gateway_process::gateway_command(&root, &["--tools", &bind.to_string()]);
+    command.env("EIDNARA_PROTOTYPE_HOST_REFERENCES", "1");
+    let mut tools = GatewayProcess::spawn(command);
+    let offer = json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+        "protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "h224", "version": "0"}}});
+    let served = tools.exchange(&offer);
+    assert_eq!(
+        served["result"]["protocolVersion"], "2025-11-25",
+        "{served}"
+    );
+    tools.send(
+        json!({"jsonrpc": "2.0", "method": "notifications/initialized"})
+            .to_string()
+            .as_bytes(),
+    );
+    let calls = [
+        (
+            "memory_find",
+            json!({"query": "zq0100x", "sources": ["host_references"], "limit": 3}),
+        ),
+        (
+            "memory_find",
+            json!({"query": "zq0100x", "sources": sources, "limit": 3}),
+        ),
+        (
+            "memory_read",
+            json!({"source": "host_references", "key": "doc/0100", "revision": 141}),
+        ),
+    ];
+    for (id, (tool, arguments)) in calls.into_iter().enumerate() {
+        let call = json!({"jsonrpc": "2.0", "id": id + 2, "method": "tools/call",
+            "params": {"name": tool, "arguments": arguments}});
+        let answer = tools.exchange(&call);
+        let blocks = &answer["result"]["content"];
+        println!(
+            "h224 tool mode {tool} {arguments}: the answer {}",
+            blocks[0]["text"]
+        );
+        println!(
+            "h224 tool mode {tool}: the caller is told {}",
+            blocks[1]["text"]
+        );
+    }
+    assert_eq!(tools.finish().0, 0);
+    build.provider.stop().expect("the daemon stops");
+}
