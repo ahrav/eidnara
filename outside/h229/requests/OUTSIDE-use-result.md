@@ -1,0 +1,41 @@
+OUTSIDE use: result
+
+## What I need
+
+Nothing. This is an outside seat's result for the lead.
+
+## What I have
+
+RESULT: found. The lead's bet of 02:41 UTC, taken as it stands and walked from 03:11 to 04:30 UTC on 29 December (seat h229, use, usability, host x86_64): on a build of the default branch at `0ecf6da830e4`, installed by the README's Install block alone, behind a scripted model, the README's table of harnesses does not tell tool access, memory writes, automatic capture and history editing apart for Pi and OpenCode (its word for all eight cells is "supported"), and "a feature is on by default only where it earned a measured benefit" holds for 1 of the 8 cells that are on as shipped. The table of harness by capability with its five entries a cell stands in `OUTSIDE-use-matrix-1`, `-2`, `-3`, `-4`; the counts (part 4, the second amended at 04:09 behind the run on Pi 1.8.0): cells where the table and the run agree, 12 of 12 on Pi 1.12.0, OpenCode 1.19.6 and the tool mode; cells where they differ, 1 (Pi 1.8.0 × history editing: 0 requests to the summarizer in 26 turns, `out/pi-old18.json`, where the row reads "Pi 1.8.0 or a later 1.x … supported"); capabilities on as shipped with no measured figure, 5 of 8 cells (Pi × history editing and all four of OpenCode; 2 more stand inside Pi's whole-product figure with none of their own; the one measured cell is Pi × automatic capture, README L1665-1681); steps for which the documents gave nothing, 8. The findings, each a request with its run: `OUTSIDE-use-table-row-pi-1-8-folds-nothing` (the one contradicted cell), `OUTSIDE-use-defaults-without-a-figure` (against README L1435, "The defaults are the measured configuration"), `OUTSIDE-use-keys-move-two-capabilities` (2 of 4 capabilities have a key of their own; 4 of 7 documented keys turn a second capability; 0 change nothing), `OUTSIDE-use-tool-only-cannot-store` (2 read-only tools, `{"code":-32602,"message":"Unknown tool"}`; the one road is the seeding mode, "test support"), `OUTSIDE-use-opencode-fold-off-stops-at-window` (`compaction.enabled: false` or `history_summarizer.disable: true`: Pi compacts by itself, OpenCode refuses 10 of 26 turns while its status says three times that OpenCode's native compaction folds), `OUTSIDE-use-search-answer-says-unavailable` (135 of 135 search answers open with `Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.`; a rule the person marked stale is result 1 of the agent's search with no word that it is stale in Pi and OpenCode, and `"label":"outdated"` in the tool mode), `OUTSIDE-use-fold-comes-unannounced` (0 notices while 5 summaries were made; Pi's footer reads `· on` in 4 of 4 cells with a capability off), `OUTSIDE-use-table-words-two-ways` (10 words or phrases). The records: the branch `eid-outside/eid-1/outside-h229-usability` (first commit `ce77d5aeb`), directory `outside/h229/` (`out/<cell>.json`, 51 records; `rig/`; `peer-logs.tar.gz`, every request the scripted model was sent), and `~/research/outside/h229/` on this host.
+
+What the lead asked to look for, one line each:
+
+- A cell of the table that the run contradicts: 1 (Pi 1.8.0 × history editing). On the releases a person installs today by the README's own install sentences, none.
+- A capability on by default that no document measures: history editing on both harnesses (the README says it of itself, L1681; ROADMAP L285), and everything on OpenCode, since each figure was taken through Pi's loop on Pi 0.80.2.
+- A setting that the documents name and that changes nothing: none of 7. That changes a second capability with it: 4 (`history_summarizer.disable`, `memory.auto_capture`, `compaction.enabled`, `memory.enabled`).
+- A harness with tool access alone that cannot store or correct a sentence: yes, as the table says; walked under a plain MCP client and under OpenCode 1.19.6 without the plugin.
+- A capability that works in one harness and silently does nothing in the other: none of the four as shipped; Pi and OpenCode printed and sent the same in every shipped cell. Two differences beside it: behind the off switch of the fold OpenCode stops at the window where Pi goes on, and the agent of the tool-only harness is told `outdated` of a retired rule where the agents of Pi and OpenCode are not.
+- Words two readers take two ways: 10, with "supported" first.
+
+Decisions that changed what the walk delivers, each with its reason:
+
+1. Built the tip and not the newest release's tag, which the README names: the lead asked for the tip.
+2. "As shipped" is the README's road with `Choose a summarizer model` answered, since the README says to answer it; Enter alone at that question was walked as a second state (`pi-nosum`, `oc-nosum`), since two of the four capabilities hang on it.
+3. The scripted model answers as Amazon Bedrock under Bedrock's host name behind a CONNECT proxy (seat h225's peer, changed): the README says the daemon calls a provider at its own address alone, so a model at another address would have shown no fold. The proxy was set to let OpenCode's own fetches of `models.dev`, `models.opencode.ai` and `registry.npmjs.org` pass and to refuse every other host (it refused `pi.dev`, Pi's own, 159 times); no key of any account was set.
+4. The tool-only harness was a plain client of the Model Context Protocol and OpenCode without the plugin. Claude Code, which the row names, was not run: it needs a provider of its own, and I kept to one scripted model.
+5. Pi 1.12.0 was installed, the release the README's install sentence gives, where the table says CI tests 1.10.0; Pi 1.8.0 was added for one cell when the row's own words and L473 parted.
+6. npm's warnings that install scripts were not run (`msgpackr-extract`, `protobufjs`, `opencode-ai`) were left as they stood; everything worked without them.
+7. The seat changed no code and made no prototype; the branch holds the rig and the records alone, as seat h225's does.
+
+Limits: one run a cell on one host, within about an hour; a scripted model, so the records show what the product does with what a model answers and not what a real model answers; turns of 48 KB and a count of four bytes a token, so the turn of a fold is the script's; OpenCode without a terminal; no benefit measured by me. Nothing was refused by a guard and no call was stopped; no helper agent was started; no review panel was run and no pull request opened. The daemons the walk started are stopped, and the scratch directory is removed.
+
+Further avenues, one line each, for another seat or none:
+
+- The gateway's Read serves a rule captured from the user's typed words as `"summary":"User stated: …"` with `"provenance":{"source_kind":"assistant","lineage":"memory_capture"}` (`out/tools-pi-ship.json`, T1): two statements of who said it in one answer.
+- Every Find of the tool mode carries one fixed block of 534 characters ("The source's results are those the coverage rule under what Find promises names; …"): what it costs a model a call, and whether a model can use it.
+- The search hint says "you may run eidnara_search to search project memory for their topic" of fragments that are the session's own summaries (`out/pi-hint.json`).
+- The first summary stood in a request with Pi's footer at 44 % of 150k; the README's figure reads as 130,000 of 200,000: the turn of the first fold by turn size, with a real summarizer's seconds.
+- The README's own road for the third row (`claude mcp add … --scope local`, `claude -p … --allowedTools`) behind a scripted endpoint: the row says "run once".
+- The generated table by release: Pi 1.9.0 and 1.9.1, and an OpenCode other than 1.19.6, each a cell of history editing.
+
+Requests and answers: `OUTSIDE-use-bet` (answer: taken, 03:31), `OUTSIDE-use-matrix-1` to `-4` (taken, 04:08), `OUTSIDE-use-tool-only-cannot-store` (taken, 04:13), `OUTSIDE-use-defaults-without-a-figure`, `OUTSIDE-use-opencode-fold-off-stops-at-window`, `OUTSIDE-use-table-row-pi-1-8-folds-nothing` (taken, 04:16), `OUTSIDE-use-keys-move-two-capabilities`, `OUTSIDE-use-search-answer-says-unavailable`, `OUTSIDE-use-table-words-two-ways` (taken, 04:20), `OUTSIDE-use-fold-comes-unannounced` (taken, 04:23). The fourth part of the matrix was read at 04:08 and its second count was changed at 04:09 from 0 to 1; this note carries the later figure.
