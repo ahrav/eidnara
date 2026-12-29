@@ -2,8 +2,9 @@
 
 An evidence directory of an outside seat of the campaign eid-1, 29 December 2026, 15:18 to 19:18 UTC, host x86_64.
 Nothing under it is for landing. The findings and the table are requests to the campaign's lead; their texts are
-copied into `requests/` (start with `OUTSIDE-explore-result.md`). The branch's two commits on the product's tree are
-a set of tests that fail at the tip and a prototype that turns three of them green; neither is a pull request.
+copied into `requests/` (start with `OUTSIDE-explore-result.md`). The branch's three commits on the product's tree are
+a set of tests that fail at the tip, a prototype that turns three of them green, and a second prototype (a check of
+the Memory Store at its open); none is a pull request.
 
 One data root was laid by a scripted week in Pi and OpenCode over a scripted model, on a release build of the default
 branch's tip `bdfe76a8f` with the search index admitted, the store of sources and the session review on: 30 rules, 10
@@ -11,7 +12,7 @@ corrections, 5 stale marks with a newer rule, 5 erased memories, one deleted ses
 handbook file taken away after it was read. Every surface was read once (the block, the search tool, the list, Find
 and Read through the gateway, the fold's summaries). Then each derived thing that could be named from the code was
 removed or damaged, one at a time, on an equal copy of the stopped root, the daemon started again and the same
-surfaces read: 117 labs on the tree's fixture host and 28 roots on the product's own daemon.
+surfaces read: 123 labs on the tree's fixture host and 28 roots on the product's own daemon.
 
 - `requests/`: the bet, the three parts of the table, the findings with their addendum and the prototype's
   comparison, the result, and the lead's answers that had come when the seat ended.
@@ -43,7 +44,8 @@ surfaces read: 117 labs on the tree's fixture host and 28 roots on the product's
   `model-requests/` (every request the scripted model was sent, whole, for the week, a control and the labs `m02`, `ret1` to `ret3` and
   `m03`), `real-daemon/` (the product's own daemon: `real-h*.txt` for the search files, `real2-j*.txt` for the
   stores), `staged-payload/` (`stage-g*.txt`, the launcher's files), `retained/` (the labs `ret*`: the step's answer
-  and each plugin's own lines), `poll-emb2.txt`, `poll-emb3.txt` (the vectors'
+  and each plugin's own lines), `store-check-prototype/` (the daemon's line and the start time of each `z` lab),
+  `poll-emb2.txt`, `poll-emb3.txt` (the vectors'
   timelines), `quick-check.txt`, `tests/` (the runs of the branch's tests at the tip and with the prototype). On the
   seat's host alone, under `~/research/outside/h268/evidence/states/` and not on the branch: the week's stopped
   state and the two project directories as archives; unpacked under the scratch path that the scripts name, they
@@ -54,7 +56,8 @@ Lab names: `wk` the week; `c0` to `c4` controls (a copy started, nothing removed
 `is19` a copy started, stopped, changed where it lay and started again; `xip`, `xs*`, `ys*` the same on the
 prototype's two forms; `opctl`, `ops*` the operator's commands behind a removal; `rfc`, `rf01`, `rf02`, `rf05` the
 folded sessions gone on with; `emb1` to `emb3` the vectors; `ret1` to `ret3` the plugin's retained block; `fresh` a
-root that was never restarted; `hctl`, `hs*`, `jctl`, `j*`, `fctl`, `f*`, `gctl`, `g01` to `g07` the
+root that was never restarted; `zc1`, `zm05`, `zm06`, `zm12` to `zm14` the store-check prototype; `hctl`, `hs*`,
+`jctl`, `j*`, `fctl`, `f*`, `gctl`, `g01` to `g07` the
 product's own daemon.
 
 The paths inside the files are those of the seat's host. Every text in the week is invented.

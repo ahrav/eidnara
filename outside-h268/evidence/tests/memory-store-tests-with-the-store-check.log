@@ -1,0 +1,530 @@
+   Compiling serde_core v1.0.229
+   Compiling typenum v1.20.1
+   Compiling serde v1.0.229
+   Compiling rustix v1.1.4
+   Compiling hashbrown v0.17.1
+   Compiling linux-raw-sys v0.12.1
+   Compiling serde_json v1.0.151
+   Compiling once_cell v1.21.4
+   Compiling crc32fast v1.5.1
+   Compiling smallvec v1.16.0
+   Compiling cc v1.4.4
+   Compiling hashbrown v0.16.1
+   Compiling regex-automata v0.4.18
+   Compiling syn v3.0.4
+   Compiling flate2 v1.1.10
+   Compiling indexmap v2.14.2
+   Compiling hashlink v0.11.1
+   Compiling generic-array v0.14.7
+   Compiling libsqlite3-sys v0.37.0
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling digest v0.10.7
+   Compiling sha2 v0.10.9
+   Compiling serde_derive v1.0.229
+   Compiling thiserror-impl v2.0.20
+   Compiling tempfile v3.27.0
+   Compiling thiserror v2.0.20
+   Compiling lease v0.3.0 (/data/tsw/checkout/crates/lease)
+   Compiling regex v1.13.1
+   Compiling serde_norway v0.9.42
+   Compiling storage-types v0.1.1 (/data/tsw/checkout/crates/storage-types)
+   Compiling cache-stability v0.2.0 (/data/tsw/checkout/crates/cache-stability)
+   Compiling secret-scanner v0.1.0 (/data/tsw/checkout/crates/secret-scanner)
+   Compiling context-core v0.1.0 (/data/tsw/checkout/crates/context-core)
+   Compiling rusqlite v0.39.0
+   Compiling storage v0.3.2 (/data/tsw/checkout/crates/storage)
+   Compiling memory-store v0.1.0 (/data/tsw/checkout/crates/memory-store)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 05s
+     Running unittests src/lib.rs (target/debug/deps/memory_store-c1891e0a4b9d2ead)
+
+running 379 tests
+test lineage_descent_tests::record_identity_transaction_timings ... ignored, records timings for the PR description; run with --ignored --nocapture
+test memory_capture::tests::a_prune_logs_what_it_did_and_ignores_a_standard_error_that_is_gone ... ok
+test memory_capture::tests::the_earlier_id_is_the_one_the_build_before_gave ... ok
+test lineage_descent_tests::descent_accepts_a_zero_based_fresh_anchor ... ok
+test lineage_descent_tests::a_delta_that_writes_and_deletes_one_mid_is_refused ... ok
+test lineage_descent_tests::descent_cas_rejects_an_expected_version_outside_i64_for_an_absent_target ... ok
+test lineage_descent_tests::covered_system_content_is_stored_as_the_meta_scan_redacts_it ... ok
+test memory_capture::tests::the_text_beside_a_fragment_is_cut_between_two_characters ... ok
+test lineage_descent_tests::descent_copies_identity_rows_without_their_scan_owner ... ok
+test lineage_descent_tests::descent_keeps_the_producer_sequence_and_nonadmission_facts ... ok
+test lineage_descent_tests::a_rejected_commit_writes_no_identity_row ... ok
+memory-store: the clock moved 11460 minutes since the last prune of captured turns; this one expires none
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+test lineage_descent_tests::a_refused_commit_writes_no_identity_row ... ok
+test lineage_descent_tests::descent_leaves_the_target_without_covered_system_rows ... ok
+test report::tests::a_refused_line_does_not_fail_the_store_call_that_reports_it ... ok
+memory-store: the clock moved 524159 minutes since the last prune of captured turns; this one expires none
+memory-store: the clock moved -60 minutes since the last prune of captured turns; this one expires none
+memory-store: the clock moved -524099 minutes since the last prune of captured turns; this one expires none
+memory-store: the clock moved 14279 minutes since the last prune of captured turns; this one expires none
+test lineage_descent_tests::block_identity_deltas_keep_omitted_rows_and_scan_only_the_rows_they_write ... ok
+test memory_capture::tests::status_query_uses_the_project_index_instead_of_scanning_the_table ... ok
+test lineage_descent_tests::descent_refuses_a_mid_space_anchor ... ok
+test row_ends::tests::families_that_share_a_table_agree ... ok
+test lineage_descent_tests::covered_system_rows_round_trip_in_ordinal_order_and_retire_their_receipts ... ok
+test memory_capture::tests::capture_redacts_sources_and_refuses_secret_outputs_and_identities ... ok
+test memory_capture::tests::job_identity_derives_from_redacted_text_so_a_stored_digest_cannot_confirm_a_secret ... ok
+test memory_capture::tests::a_prune_expires_sources_only_after_a_step_the_clock_can_have_run ... ok
+test memory_capture::tests::a_clock_that_was_ahead_at_one_enqueue_drops_no_source ... ok
+test lineage_descent_tests::covered_system_rows_past_one_scan_document_split_and_retire_every_receipt ... ok
+test memory_capture::tests::a_message_and_its_edit_are_each_a_replay_of_their_own_job ... ok
+memory-store: the clock moved 14340 minutes since the last prune of captured turns; this one expires none
+test memory_capture::tests::capture_never_recaptures_a_conversation_under_another_project ... ok
+test lineage_descent_tests::descent_cas_loser_leaves_the_concurrent_target_and_prior_fence_untouched ... ok
+test lineage_descent_tests::invalid_source_ranges_abort_without_partial_target_or_prior_fence ... ok
+test memory_capture::tests::capture_failure_and_session_deletion_do_not_report_success ... ok
+test memory_capture::tests::an_edit_is_no_replay_of_a_row_this_build_wrote ... ok
+memory-store: the clock moved 11519 minutes since the last prune of captured turns; this one expires none
+test memory_capture::tests::a_plan_and_a_refusal_are_committed_with_the_counts_in_hand ... ok
+test lineage_descent_tests::reset_and_delete_remove_covered_system_rows_and_their_receipts ... ok
+test memory_capture::tests::a_drop_takes_what_waits_in_one_project_or_in_all_and_nothing_else ... ok
+test lineage_descent_tests::descent_copies_block_identities_and_recomp_reset_clears_them ... ok
+test memory_capture::tests::requests_from_before_the_user_left_count_for_nothing_when_they_come_back ... ok
+test shadow_tests::reassigning_a_scan_range_leaves_later_scans_under_the_default_owner ... ok
+test memory_capture::tests::a_queue_is_dated_by_its_own_oldest_source_without_a_plan ... ok
+test memory_capture::tests::a_contract_hosts_session_gets_its_own_sources_alone ... ok
+memory-store: the clock moved 43200 minutes since the last prune of captured turns; this one expires none
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+test memory_capture::tests::a_pause_that_ends_at_no_number_costs_no_other_source_its_claim ... ok
+test memory_capture::tests::a_plan_that_lost_to_another_counts_for_nothing ... ok
+test memory_capture::tests::capture_replays_and_freezes_output_across_restart ... ok
+memory-store: the clock moved 9900 minutes since the last prune of captured turns; this one expires none
+test memory_capture::tests::a_model_failure_behind_a_frozen_plan_is_not_counted ... ok
+test lineage_descent_tests::recomp_reset_keeps_the_producer_sequence_and_nonadmission_facts ... ok
+memory-store: the clock moved 11459 minutes since the last prune of captured turns; this one expires none
+test memory_capture::tests::confirmed_failures_pause_work_for_a_bounded_window_without_a_new_owner ... ok
+memory-store: the clock moved 10080 minutes since the last prune of captured turns; this one expires none
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+memory-store: the clock moved 43200 minutes since the last prune of captured turns; this one expires none
+test memory_capture::tests::terminal_sources_are_pruned_after_the_replay_retention_window ... ok
+test summarizer_timeline::tests::a_detail_is_cut_by_its_serialized_length ... ok
+test summarizer_timeline::tests::a_failures_marks_stand_beside_its_cause_and_only_where_they_are_true ... ok
+test summarizer_timeline::tests::a_fire_consumes_the_pending_eligibility_and_classifies_the_prior_no_fire ... ok
+test summarizer_timeline::tests::a_full_worst_case_timeline_serializes_under_the_durable_text_bound ... ok
+test summarizer_timeline::tests::a_no_fire_detail_is_cut_at_a_character_boundary ... ok
+test summarizer_timeline::tests::a_terminal_outcome_is_never_overwritten_and_only_accepted_outcomes_count ... ok
+test summarizer_timeline::tests::an_activation_keeps_whether_its_commit_was_the_first_fold ... ok
+memory-store: the clock moved 10080 minutes since the last prune of captured turns; this one expires none
+test summarizer_timeline::tests::each_abandon_class_lands_in_its_counter ... ok
+test summarizer_timeline::tests::meta_written_before_the_timeline_loads_with_defaults ... ok
+test memory_capture::tests::a_list_of_ripe_sources_says_how_their_dispatches_ended ... ok
+test summarizer_timeline::tests::the_ninth_firing_evicts_only_the_oldest_entry ... ok
+test tests::a_block_edit_leaves_its_sibling_unchanged_and_envelope_unknowns_are_discarded ... ok
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+test memory_capture::tests::what_a_session_can_get_is_told_from_what_waits_for_others ... ok
+memory-store: the clock moved 20099 minutes since the last prune of captured turns; this one expires none
+test memory_capture::tests::an_enqueue_and_a_sweep_share_the_hours_prune ... ok
+memory-store: the clock moved 30180 minutes since the last prune of captured turns; this one expires none
+test shadow_tests::a_prepared_content_field_that_grows_past_the_durable_bound_on_redaction_is_refused ... ok
+test memory_capture::tests::an_unprepared_source_expires_once_it_waits_past_its_bound ... ok
+test memory_capture::tests::non_model_failures_never_abandon_a_source ... ok
+test memory_capture::tests::a_refused_plan_backs_off_by_its_dispatch_count_and_is_abandoned_at_the_cap ... ok
+memory-store: the clock moved 44639 minutes since the last prune of captured turns; this one expires none
+test lineage_descent_tests::terminal_branches_are_durable_before_ack ... ok
+test lineage_descent_tests::the_mark_of_the_capture_switch_changes_no_row_of_a_session ... ok
+test memory_capture::tests::a_window_returns_no_row_that_a_damaged_index_lists_for_the_pair ... ok
+test tests::a_cut_that_exposes_a_finding_backs_off_in_a_bounded_number_of_scans ... ok
+memory-store: 3 captured turns waited more than seven days for extraction; their text is dropped
+test memory_capture::tests::refusals_of_a_plan_count_towards_the_bound_of_a_later_conflict ... ok
+test lineage_descent_tests::descent_copies_verbatim_ranges_and_session_notes_without_replay_duplicates ... ok
+memory-store: 2 captured turns waited more than seven days for extraction; their text is dropped
+test memory_capture::tests::a_deleted_sessions_captures_leave_no_scan_audit ... ok
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+memory-store: the clock moved 11460 minutes since the last prune of captured turns; this one expires none
+test memory_capture::tests::confirmed_failures_pause_work_until_a_new_owner_can_retry ... ok
+test tests::a_full_ring_drops_its_oldest_entry_as_the_trimming_subquery_does ... ok
+test tests::a_key_directed_substitution_records_its_own_detection ... ok
+memory-store: the clock moved 11459 minutes since the last prune of captured turns; this one expires none
+test memory_capture::tests::a_sweep_expires_no_row_that_a_damaged_index_lists ... ok
+test row_ends::tests::a_session_table_names_the_session_delete ... ok
+test memory_capture::tests::a_sweep_forgets_a_queue_whose_last_ask_lies_a_day_back ... ok
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+test memory_capture::tests::exhausted_attempts_abandon_a_source_beyond_queue_quota_and_owner_resets ... ok
+test tests::a_no_op_mutable_access_preserves_identity ... ok
+test memory_capture::tests::a_sweep_that_cannot_read_the_queue_costs_no_source_its_count ... ok
+test memory_capture::tests::a_fragment_the_release_before_queued_is_a_replay_of_its_job ... ok
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+test memory_capture::tests::a_sweep_takes_a_given_up_source_out_of_the_count ... ok
+test row_ends::tests::every_table_names_what_ends_its_rows ... ok
+memory-store: the clock moved 30180 minutes since the last prune of captured turns; this one expires none
+test tests::a_protected_key_holding_a_container_is_refused ... ok
+test memory_capture::tests::an_answer_about_an_earlier_freeze_leaves_the_job_as_it_is ... ok
+test memory_capture::tests::a_claim_sets_the_far_pauses_of_its_own_pair_alone_and_once ... ok
+test lineage_descent_tests::newest_completed_constituent_wins_and_unmarked_rows_are_skipped ... ok
+test tests::a_redacted_detail_cut_keeps_its_length_through_another_redaction ... ok
+test tests::a_refusal_after_a_substitution_leaves_its_detection_in_the_callers_vector ... ok
+test tests::a_refused_owner_insert_fails_the_lookup_and_an_existing_row_draws_no_id ... ok
+test shadow_tests::appended_history_segments_must_carry_an_ordered_non_negative_range ... ok
+memory-store: 2 captured turns waited more than seven days for extraction; their text is dropped
+memory-store: the clock moved 57539 minutes since the last prune of captured turns; this one expires none
+test memory_capture::tests::a_fragment_behind_a_value_over_the_match_limit_is_a_replay_of_its_job ... ok
+test tests::a_retained_publication_can_be_read_by_an_earlier_release_and_be_one_of_its_own ... ok
+test shadow_tests::note_seed_frames_reject_a_non_string_content_field ... ok
+test shadow_tests::appended_history_segments_must_start_after_the_current_ordinal_tail ... ok
+test shadow_tests::commit_rejects_an_expected_row_version_whose_successor_cannot_be_stored ... ok
+test memory_capture::tests::a_source_that_version_14_queued_with_a_value_mid_line_is_a_second_row ... ok
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+test memory_capture::tests::a_list_behind_a_row_goes_on_where_the_window_ahead_ended ... ok
+test shadow_tests::authority_drain_resume_rejects_a_different_live_lease ... ok
+memory-store: the clock moved 120 minutes since the last prune of captured turns; this one expires none
+test shadow_tests::load_reports_an_undecodable_cache_state_row_instead_of_bootstrapping ... ok
+test shadow_tests::authority_seq_fence_rejects_an_interleaved_stale_sender ... ok
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+test shadow_tests::binding_a_module_route_rekeys_pending_deliveries_with_their_notes ... ok
+test task_lease::tests::ledger_collection_seeks_terminal_claims_by_age ... ok
+test memory_capture::tests::enqueue_prunes_expired_terminal_sources_without_a_scheduler ... ok
+test shadow_tests::seeding_the_same_workspace_member_twice_is_a_no_op ... ok
+test memory_capture::tests::a_conflict_backs_off_and_is_abandoned_at_the_cap_of_the_plan_count ... ok
+test shadow_tests::state_sync_refuses_a_row_version_successor_past_i64 ... ok
+test shadow_tests::replacing_history_segments_rejects_ranges_that_overlap_in_sequence_order ... ok
+test shadow_tests::scan_owners_match_copied_owner_lists_under_every_short_operation_sequence ... ok
+test shadow_tests::replacing_one_projects_workspace_keeps_its_former_peers ... ok
+test shadow_tests::authority_drain_stale_coordinator_token_rejected_after_takeover ... ok
+test shadow_tests::module_authority_for_route_reads_the_route_row_and_its_receipt_together ... ok
+test shadow_tests::authority_state_machine_persists_generations_and_drain_journal ... ok
+test tests::a_root_that_is_gone_is_compared_by_the_name_its_directory_had ... ok
+test shadow_tests::authority_note_seed_frame_uses_one_fenced_transaction_and_is_idempotent ... ok
+test tests::a_stored_failure_detail_over_the_bound_loads_cut_to_the_bound ... ok
+test tests::a_stored_task_list_over_the_bound_loads_as_the_empty_list ... ok
+test memory_capture::tests::a_fragment_whose_neighbour_completes_a_token_is_a_new_job ... ok
+test tests::a_busy_summarizer_refuses_the_authority_reset ... ok
+test shadow_tests::the_roots_of_a_project_are_listed_as_they_were_spelled ... ok
+test memory_capture::tests::each_drain_window_spends_its_own_byte_budget ... ok
+test lineage_descent_tests::a_failure_after_each_identity_mutation_rolls_the_whole_commit_back ... ok
+test memory_capture::tests::what_a_log_was_told_waits_on_for_a_user ... ok
+test memory_capture::tests::no_refusal_is_seen_that_is_not_counted ... ok
+test tests::a_committed_last_recut_is_stored_within_its_bound ... ok
+test memory_capture::tests::a_given_up_source_is_counted_behind_a_start ... ok
+test tests::a_legacy_row_stores_no_claims ... ok
+test tests::a_clean_pass_trace_receive_records_no_scan_audit_rows ... ok
+test tests::a_flagged_block_id_is_refused_when_new_and_replayed_when_a_row_exists ... ok
+test shadow_tests::state_sync_metadata_scan_failure_rolls_back_earlier_writes ... ok
+test tests::a_history_segment_generation_conflict_keeps_the_live_pass_scan_audit_rows ... ok
+test memory_capture::tests::a_plan_that_each_life_of_the_daemon_refuses_is_abandoned_at_its_eighth_refusal ... ok
+test memory_capture::tests::interrupted_dispatches_do_not_exhaust_confirmed_failure_allowance ... ok
+test tests::a_legacy_meta_row_with_the_retired_divergence_counter_loads ... ok
+test tests::a_cache_row_with_a_null_session_id_leaves_stale_roots_to_the_prune ... ok
+test tests::a_panicking_note_operation_restores_the_caller_scope ... ok
+test tests::a_legacy_row_with_only_stored_identities_carries_no_fold_authority ... ok
+memory-store: the clock moved 10080 minutes since the last prune of captured turns; this one expires none
+test tests::an_unrecognized_nonadmission_code_loads_without_failing_the_state ... ok
+test tests::a_non_boolean_fold_authority_is_a_serde_error_on_every_read ... ok
+test tests::a_pending_publication_refuses_the_authority_reset_of_an_idle_session ... ok
+memory-store: the clock moved 11459 minutes since the last prune of captured turns; this one expires none
+test tests::a_receipt_and_a_completion_written_apart_count_one_receive ... ok
+test memory_capture::tests::a_conflict_behind_an_opening_counts_no_dispatch_of_its_source ... ok
+test shadow_tests::authority_drain_resume_after_late_append_resets_completed_steps ... ok
+test tests::both_decode_lanes_discard_envelope_unknowns_and_keep_payload_keys ... ok
+test tests::a_refused_transform_commit_persists_neither_its_activation_nor_its_ring_entry ... ok
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+test tests::a_crash_between_delivery_and_retirement_redelivers_once_under_concurrent_drainers ... ok
+memory-store: 3 captured turns waited more than seven days for extraction; their text is dropped
+memory-store: the clock moved 30180 minutes since the last prune of captured turns; this one expires none
+test tests::a_hook_of_a_list_that_a_pass_has_placed_changes_nothing ... ok
+test tests::a_recreated_row_at_the_memoized_version_is_read_again ... ok
+test tests::a_reservation_identity_over_its_serialized_bound_is_refused_before_any_write ... ok
+test memory_capture::tests::a_retry_deadline_holds_no_further_ahead_than_its_writer_stores_and_a_pause_to_its_end ... ok
+test tests::a_publication_stamps_its_firing_counts_it_once_and_keeps_the_earliest_pending_start ... ok
+test memory_capture::tests::a_source_that_grows_past_the_bound_is_still_a_replay ... ok
+test tests::a_ring_entry_outside_its_vocabulary_is_refused_and_an_old_entry_loads_with_defaults ... ok
+memory-store: 2 captured turns waited more than seven days for extraction; their text is dropped
+memory-store: 256 captured turns waited more than seven days for extraction; their text is dropped
+test tests::a_revert_counts_segments_an_additive_only_pass_acknowledged_without_serving ... ok
+test memory_capture::tests::a_plan_that_no_statement_abandoned_is_not_said_to_be ... ok
+test tests::duplicate_json_object_names_are_refused ... ok
+test tests::every_durable_write_family_is_declared_once_with_a_distinct_owner_kind ... ok
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+memory-store: the clock moved 1380 minutes since the last prune of captured turns; this one expires none
+test memory_capture::tests::the_second_prune_behind_a_start_expires_what_nobody_asked_for_since ... ok
+test tests::a_revert_keeps_last_recut_within_its_bound_when_a_surviving_id_is_long ... ok
+test memory_capture::tests::a_write_for_a_deleted_row_leaves_the_row_that_took_its_job_id ... ok
+test shadow_tests::authority_abort_prepare_keeps_the_recorded_checksum_verdict ... ok
+test tests::a_row_this_build_writes_loads_under_the_definition_that_requires_baseline_parts ... ok
+test tests::a_symlinked_project_root_is_scanned_as_the_canonical_path_it_stores ... ok
+memory-store: the clock moved 11459 minutes since the last prune of captured turns; this one expires none
+memory-store: the clock moved 1380 minutes since the last prune of captured turns; this one expires none
+test tests::a_sessions_stored_roots_are_compared_with_the_connection_released ... ok
+test tests::a_state_sync_overwrite_replaces_the_row_and_its_claims_whole ... ok
+test row_ends::tests::a_waiting_message_names_the_expiry_and_the_drop_where_they_reach_it ... ok
+test tests::history_segment_set_generation_keeps_a_count_for_older_readers ... ok
+test tests::a_settled_pass_of_a_deleted_session_writes_nothing ... ok
+test tests::a_stable_pass_records_its_divergence_as_a_commit_would ... ok
+test tests::a_tagged_text_that_is_no_utf_8_fails_its_commit_with_its_own_error ... ok
+test tests::a_revert_that_drops_the_archive_retires_its_fold_marker ... ok
+test tests::a_planned_fold_reads_text_only_for_the_rows_its_plan_keeps ... ok
+test tests::a_state_sync_of_an_emergency_sample_clears_the_ceiling_of_the_one_before ... ok
+test tests::a_revert_counts_only_published_segments_no_pass_rendered_and_commits_the_count_with_the_revert ... ok
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+test tests::a_settled_pass_writes_its_receipt_and_completion_and_keeps_the_divergence ... ok
+test tests::a_stable_pass_whose_row_moved_records_no_divergence ... ok
+test tests::a_stale_delivery_does_not_retire_a_re_created_outbox_row ... ok
+test tests::a_transcript_delete_reads_no_column_stored_at_or_after_the_blob ... ok
+test shadow_tests::prepared_fields_move_their_text_out_and_keep_only_scan_metadata ... ok
+test memory_capture::tests::a_deleted_projects_sources_lose_text_and_plan_and_count_as_neither ... ok
+test memory_capture::tests::work_in_one_harness_leaves_what_waits_for_the_other_for_thirty_days ... ok
+memory-store: the clock moved 30180 minutes since the last prune of captured turns; this one expires none
+test tests::module_meta_basis_stamp_defaults_split_stored_rows_from_built_metas ... ok
+test tests::nonadmission_code_tags_match_what_serde_stores ... ok
+test tests::a_session_reset_closes_the_reserved_job ... ok
+test tests::a_session_reset_drops_the_retained_publication ... ok
+test tests::active_user_memories_ordered_promoted_then_id ... ok
+test tests::an_abandon_keeps_a_secret_bearing_detail_within_its_bound_after_redaction ... ok
+test tests::an_abandon_with_a_detail_over_the_durable_text_bound_still_releases_the_firing ... ok
+test tests::an_abandon_keeps_a_failure_detail_within_its_serialized_bound ... ok
+test tests::an_empty_store_prunes_nothing_at_open ... ok
+memory-store: 2 captured turns waited more than seven days for extraction; their text is dropped
+test tests::a_facade_command_waiting_for_the_connection_leaves_a_note_writer_in_flight_alone ... ok
+test tests::audit_ids_are_lowercase_hex_with_a_time_prefix_from_their_write ... ok
+test tests::an_abandoned_firing_records_its_failure_detail_cut_to_the_detail_bound ... ok
+test tests::an_unreadable_clock_keeps_every_transform_session_root ... ok
+memory-store: the clock moved 1380 minutes since the last prune of captured turns; this one expires none
+test tests::an_unreadable_stored_root_fails_only_a_lookup_with_no_match_ahead_of_it ... ok
+test tests::a_superseded_registration_generation_cannot_renew_or_rebind_a_claim ... ok
+test tests::append_history_segments_rejects_overlapping_ranges_without_partial_rows ... ok
+test shadow_tests::state_sync_sections_distinguish_absent_empty_and_legacy_always_present ... ok
+test tests::no_production_statement_updates_a_history_segment_row ... ok
+test tests::assembly_snapshot_reads_history_segments_and_revert_epoch_together ... ok
+test tests::bootstrap_load_returns_empty_state ... ok
+test tests::backend_tables_carry_no_session_id_column ... ok
+test memory_capture::tests::a_write_that_does_not_commit_changes_no_plan_count ... ok
+memory-store: the clock moved 1380 minutes since the last prune of captured turns; this one expires none
+test tests::an_unchanged_row_answers_fold_authority_from_the_memo_but_rechecks_pending_publications ... ok
+test tests::append_refuses_a_row_below_the_greatest_stored_end ... ok
+test tests::a_native_authority_state_sync_keeps_the_session_free_of_fold_coordinates ... ok
+test tests::a_tagged_text_past_the_bound_gets_its_number_and_its_row_no_text ... ok
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+test tests::cache_state_full_load_counters_key_on_the_prepared_statement ... ok
+memory-store: history_segment claims unreadable, read as none: expected ident at line 1 column 2
+memory-store: history_segment claims unreadable, read as none: invalid type: map, expected a sequence at line 1 column 0
+test memory_capture::tests::work_in_one_project_leaves_what_waits_in_another_for_thirty_days ... ok
+test tests::an_unchanged_row_is_read_from_the_memo_until_a_commit_advances_its_version ... ok
+test tests::cache_state_identity_decision_comes_from_the_write_transaction ... ok
+memory-store: history_segment claims unreadable, read as none: invalid type: integer `1`, expected a string at line 1 column 9
+test tests::double_open_same_path_is_rejected_by_lease ... ok
+test tests::an_audit_write_inserts_its_keys_in_key_order_and_reuses_registered_owner_rows ... ok
+memory-store: history_segment claims unreadable, read as none: not a text cell
+memory-store: history_segment claims unreadable, read as none: not a text cell
+test tests::detection_receipts_record_preserve_for_existing_identities ... ok
+test tests::claims_round_trip_and_a_malformed_cell_reads_as_no_claims ... ok
+test tests::persisted_detection_rows_collapse_repeats_and_stay_bounded ... ok
+test shadow_tests::the_pages_of_the_history_segments_hold_each_row_once ... ok
+test tests::a_retained_publication_whose_encoding_exceeds_the_inflated_bound_is_not_retainable ... ok
+test tests::derived_output_state_is_absent_from_serialized_meta_and_legacy_rows_still_load ... ok
+memory-store: the clock moved 10080 minutes since the last prune of captured turns; this one expires none
+test tests::preserved_json_identities_do_not_exempt_integrity_fields_credential_names_or_nested_values ... ok
+test tests::commit_then_load_roundtrips_and_bumps_row_version ... ok
+test tests::command_id_dedup_is_keyed_by_command_id_across_consumption ... ok
+test tests::each_lookup_resolves_every_root_with_the_connection_released ... ok
+test tests::facade_update_note_cas_refuses_a_foreign_project_without_exposing_the_row ... ok
+test tests::failed_command_append_rolls_back_ledger_entry ... ok
+test tests::frozen_page_receipt_charges_are_receipts_not_allowances_in_the_sample ... ok
+test tests::fold_capture_refuses_stored_ranges_out_of_order ... ok
+test tests::an_agreeing_clock_prunes_roots_idle_past_the_window_and_keeps_its_boundary ... ok
+memory-store: 3 captured turns waited more than seven days for extraction; their text is dropped
+test tests::history_summarizer_publish_rejects_malformed_side_channel_candidates_without_publishing ... ok
+test tests::max_history_segment_end_ordinal_matches_full_history_segment_load ... ok
+test tests::load_accepts_minimal_schema_v3_core_state ... ok
+memory-store: skipped 2 state-sync history_segment overwrite(s) while retaining folded sequence 2 for session ses
+test tests::history_segments_roundtrip_chronological_with_tiers_and_legacy ... ok
+test memory_capture::tests::the_plan_counts_hold_no_more_sources_than_can_wait ... ok
+test memory_capture::tests::a_store_opened_again_begins_the_plan_count_again ... ok
+test tests::initialized_state_sync_skips_retained_rows_and_refuses_an_overlapping_new_row ... ok
+test tests::history_segment_order_check_names_the_violating_range ... ok
+test tests::memory_classifier_task_lease_is_gated_by_memories_authority_only ... ok
+test tests::note_content_edit_advances_source_revision_and_resets_evaluation_state ... ok
+test tests::first_application_marker_is_atomic_and_survives_reopen ... ok
+test tests::a_fold_read_through_a_sequence_leaves_out_every_row_above_it ... ok
+test tests::note_condition_edit_resets_evaluation_state_and_replaces_compile_metadata ... ok
+test tests::note_create_initializes_revisions_equal_and_content_edits_keep_them_equal ... ok
+test tests::matching_history_summarizer_abandon_fences_predicate_and_update_for_both_backoffs ... ok
+test tests::history_summarizer_publish_failure_counter_accumulates_and_success_state_resets ... ok
+test tests::a_retained_publication_past_the_inflated_bound_is_not_retainable ... ok
+test tests::note_delivery_nack_is_terminal_and_late_ack_is_ignored ... ok
+test tests::note_eval_acquire_replays_lost_claim_response ... ok
+test tests::single_pass_preparation_reports_change_and_validates_unwalked_keys ... ok
+test tests::memory_classifier_task_slot_recovery_names_the_task_it_returns ... ok
+test tests::note_eval_claim_ids_fit_the_wire_id_limit_for_long_project_identities ... ok
+test tests::history_summarizer_side_channel_outbox_recovers_after_restart ... ok
+test tests::note_eval_abandon_is_replayable_and_never_touches_the_note ... ok
+test tests::note_delivery_ack_is_scoped_by_project_session_and_pass ... ok
+test tests::notes_ownership_triggers_abort_writes_outside_the_caller_project ... ok
+test tests::note_eval_active_claims_are_unique_per_note_and_slot ... ok
+test tests::note_eval_drain_fences_claims_with_authority_changed ... ok
+test tests::note_search_is_scoped_to_the_requested_composite_session_and_conditional_notes ... ok
+test tests::late_nack_from_another_session_does_not_resurrect_an_acknowledged_note ... ok
+test tests::pending_agent_drops_delete_only_inside_successful_commit_tx ... ok
+test tests::note_eval_cap_counts_live_claims_not_retained_terminal_ones ... ok
+test tests::memory_classifier_task_lease_is_exclusive_until_completion_or_expiry ... ok
+test tests::notes_crud_pagination_dismiss_resolution_and_search ... ok
+test tests::phase_check_constrains_note_evaluation_rows_only ... ok
+test tests::note_eval_slot_with_active_claim_recovers_it_for_a_new_acquisition ... ok
+test tests::publish_history_summarizer_chunk_fails_loud_from_non_publish_state ... ok
+test tests::note_evaluation_callback_errors_are_redacted ... ok
+test tests::publish_history_summarizer_chunk_rejects_recut_epoch_mismatch_as_conflict ... ok
+test tests::publish_history_summarizer_chunk_cas_conflict_leaves_nothing_behind ... ok
+test tests::fold_read_names_the_stored_rows_that_it_leaves_out_and_no_number ... ok
+test tests::todo_state_bounds_hold_for_the_raw_and_the_redacted_form ... ok
+test tests::the_row_memo_keeps_a_core_only_within_its_retention_bound ... ok
+test tests::note_eval_renewal_extends_and_expiry_frees_the_note ... ok
+test tests::overlay_decisions_share_an_atomic_ordinal_watermark ... ok
+test tests::note_lifecycle_transitions_advance_state_but_not_source_and_keep_artifacts ... ok
+test tests::meta_scalar_reads_agree_with_the_full_deserialization ... ok
+test tests::note_eval_completion_applies_replays_and_detects_conflicts ... ok
+test tests::publish_history_summarizer_chunk_rejects_overlapping_history_segment_as_typed_error ... ok
+test tests::note_eval_edit_and_dismissal_fence_active_claims ... ok
+test tests::note_eval_ledger_rows_are_reclaimed_after_retention ... ok
+test tests::note_eval_ledger_caps_return_busy_and_tombstones_replay_expired ... ok
+test tests::pass_trace_refuses_a_new_secret_session_and_keeps_tracing_a_stored_one ... ok
+test tests::point_lookups_name_one_row_each ... ok
+memory-store: the clock moved 10080 minutes since the last prune of captured turns; this one expires none
+test memory_capture::tests::what_is_given_up_is_counted_on_each_road_and_told_once_a_day_at_most ... ok
+test tests::note_eval_terminal_response_is_redacted_before_row_deletion ... ok
+test tests::publish_rejects_a_firing_whose_selected_message_left_the_window ... ok
+test memory_capture::tests::the_overview_counts_each_pending_source_once_and_what_left_the_queue ... ok
+test tests::publish_rejects_a_selected_message_whose_identity_row_is_gone ... ok
+test tests::publish_rejects_a_firing_whose_set_was_truncated_and_regrown_to_the_same_maximum ... ok
+test tests::delete_session_sweeps_every_session_table_once_and_scopes_notes ... ok
+test memory_capture::tests::a_drop_takes_nothing_that_was_queued_behind_its_question ... ok
+memory-store: 1 captured turns waited more than seven days for extraction; their text is dropped
+memory-store: the clock moved 10080 minutes since the last prune of captured turns; this one expires none
+test shadow_tests::authority_drain_begin_resumes_each_crash_journal_position ... ok
+test tests::project_notes_use_cas_and_at_least_once_delivery ... ok
+test memory_capture::tests::no_source_leaves_the_queue_unread_while_a_claim_holds_it ... ok
+test tests::a_synced_list_has_no_owner_and_the_same_one_keeps_its_own ... ok
+test tests::scheduler_interest_includes_reductions_and_output_divergence_on_defer ... ok
+test tests::scheduler_interesting_history_preserves_attributes_and_variable_decisions ... ok
+test tests::publish_records_a_nonadmission_only_with_committed_progress ... ok
+test memory_capture::tests::each_cause_of_giving_up_adds_one_to_the_count ... ok
+test tests::side_channel_payloads_are_parsed_before_the_fenced_delivery ... ok
+memory-store: 3 captured turns waited more than seven days for extraction; their text is dropped
+test tests::rows_above_the_folded_sequence_are_capped_newest_first ... ok
+test tests::authority_transitions_fence_leases_per_domain ... ok
+test memory_capture::tests::what_expired_for_a_session_that_did_not_ask_is_counted_apart ... ok
+test tests::retained_pass_fields_keep_their_scan_receipts_across_the_next_pass ... ok
+test tests::set_todo_state_refuses_a_state_whose_redacted_form_passes_its_bound ... ok
+test tests::stale_cas_expectation_conflicts ... ok
+test tests::state_sync_refuses_duplicate_sequences_in_one_batch ... ok
+test tests::scheduler_interesting_history_queries_time_and_request_time ... ok
+test tests::seeded_compiled_check_without_a_recorded_digest_is_adopted ... ok
+test tests::fold_read_returns_the_horizon_and_every_legacy_row_oldest_first ... ok
+test tests::seeded_compiled_check_is_adopted_on_digest_match_and_cleared_on_mismatch ... ok
+test tests::state_sync_refuses_values_whose_redacted_form_passes_their_bound ... ok
+test tests::the_connection_profile_is_derived_from_the_page_size_and_compile_options ... ok
+test memory_capture::tests::refused_plans_and_new_sources_drain_in_separate_windows ... ok
+test memory_capture::tests::a_window_tests_no_wait_of_a_row_that_it_can_leave_out_without ... ok
+test tests::re_observed_roots_and_replaced_divergences_keep_one_retained_receipt_each ... ok
+test tests::the_transform_root_prune_reads_only_its_two_indexes ... ok
+test tests::the_first_receive_for_a_new_session_records_its_identity_receipt ... ok
+test tests::the_archive_publication_is_fenced_and_ends_the_in_flight_firing ... ok
+test tests::the_authority_reset_writes_its_replacement_and_ordinary_resets_keep_the_authority ... ok
+memory-store: skipped 2 state-sync history_segment overwrite(s) while retaining folded sequence 2 for session ses
+test tests::second_task_kind_has_independent_slots_and_acquisition_ids ... ok
+test tests::second_task_kind_lifecycle_and_gc_leave_note_evaluation_rows_alone ... ok
+test tests::uncovered_ordinals_match_a_scan_over_sparse_ranges ... ok
+test tests::wrapup_command_ledger_keeps_the_first_terminal_result ... ok
+test tests::the_newest_segment_ending_on_a_live_id_stops_the_walk ... ok
+test tests::the_worst_case_ring_entry_passes_the_integrity_scan_through_both_writers_as_numbers ... ok
+test tests::state_sync_refuses_rows_that_overlap_stored_neighbours ... ok
+test tests::transform_cas_conflict_leaves_every_overlay_table_empty ... ok
+test tests::tags_mint_monotonically_and_channel1_appends_are_idempotent ... ok
+test tests::window_tag_read_returns_each_row_from_one_statement ... ok
+test tests::a_clock_that_disagrees_with_the_newest_recorded_write_keeps_every_root ... ok
+test tests::window_tag_read_takes_exact_block_ids_and_their_hash_prefix_on_the_index ... ok
+test tests::transform_snapshot_keeps_row_version_and_overlays_from_one_commit ... ok
+test tests::note_update_with_unchanged_condition_is_not_a_compiler_edit_on_either_transport ... ok
+test tests::transform_snapshot_resists_commit_between_state_and_overlay_reads ... ok
+test tests::the_texts_that_an_earlier_release_stored_go_eight_at_a_time_and_with_no_publication ... ok
+test tests::wrapup_command_recording_is_fenced_by_row_version_and_revert_epoch ... ok
+test tests::zero_target_append_records_ledger_row_with_no_targets_disposition ... ok
+test tests::note_eval_no_work_decisions_replay_with_their_exhaustion_cause_after_work_appears ... ok
+test memory_capture::tests::a_fragment_stores_no_part_of_a_token_its_cut_runs_through ... ok
+test tests::wrapup_command_recording_replaces_legacy_failure_with_capped_diagnostic ... ok
+test tests::transform_session_roots_canonicalize_writes_and_match_legacy_symlink_rows ... ok
+test tests::state_sync_that_writes_no_legacy_row_keeps_the_legacy_list ... ok
+test tests::truncate_history_segments_for_revert_deletes_suffix_and_bumps_epoch ... ok
+test tests::todo_state_set_and_soft_refresh_are_replay_safe ... ok
+test tests::truncate_history_segments_for_revert_removes_anchored_events_and_crossing_ranges ... ok
+test tests::state_sync_refuses_anchors_and_watermarks_over_their_bounds ... ok
+test tests::state_sync_refuses_values_whose_stored_form_passes_their_bound ... ok
+test tests::settled_pass_scan_audit_rows_are_retired_while_overlay_scans_remain ... ok
+test lineage_descent_tests::receipt_retirement_reads_at_most_one_row_beyond_the_released_ones ... ok
+memory-store: pruned 2 idle transform session roots at open
+memory-store: 256 captured turns waited more than seven days for extraction; their text is dropped
+test tests::transform_session_root_lineage_is_cache_committed_and_pruned_on_reopen ... ok
+test tests::history_summarizer_side_channel_faults_are_isolated_and_retryable_per_kind ... ok
+test tests::a_retained_publication_past_the_compressed_bound_alone_is_not_retainable ... ok
+test tests::a_session_at_the_identity_run_cap_commits_and_forgets_only_its_oldest_proof ... ok
+test memory_capture::tests::a_full_window_holds_the_first_ripe_turns_in_the_order_of_arrival ... ok
+test tests::writers_that_add_a_legacy_row_clear_the_persisted_legacy_list ... ok
+memory-store: 256 captured turns waited more than seven days for extraction; their text is dropped
+test memory_capture::tests::a_prune_expires_the_256_oldest_sources_and_the_enqueue_takes_a_freed_place ... ok
+test memory_capture::tests::no_plan_is_seen_that_is_not_counted ... ok
+test tests::summarizer_publication_refuses_a_result_over_the_legacy_segment_cap ... ok
+test tests::note_lookup_and_visibility_paging_are_not_bounded_by_first_page ... ok
+test tests::transform_snapshot_reads_only_the_named_blocks_overlays ... ok
+test tests::state_sync_refuses_a_result_over_the_legacy_segment_cap ... ok
+test memory_capture::tests::the_ninth_recorded_failure_abandons_a_source_and_other_dispatches_spend_none ... ok
+test memory_capture::tests::dispatches_with_no_answer_bring_no_source_nearer_the_bound_of_its_plan ... ok
+test memory_capture::tests::the_first_refusal_behind_an_opening_counts_every_dispatch_of_its_source ... ok
+test tests::root_retention_tracks_cache_activity_through_every_write ... ok
+test memory_capture::tests::a_source_the_build_before_queued_is_a_replay_of_its_job ... ok
+test tests::observation_receipts_follow_the_ring_across_both_writers ... ok
+test tests::pass_trace_upserts_counts_and_caps_errors ... ok
+test tests::a_stable_pass_on_a_full_ring_edits_it_without_walking_the_ring ... ok
+test tests::per_pass_history_reads_do_constant_work_as_history_grows ... ok
+test tests::command_id_ledger_retains_rows_past_512_commands ... ok
+test tests::a_bulk_tag_delete_costs_work_linear_in_its_tags ... ok
+test tests::requested_identity_reads_do_not_grow_with_the_identity_table ... ok
+test lineage_descent_tests::commit_work_does_not_grow_with_the_retained_identity_owners ... ok
+test tests::a_legacy_fingerprint_receipt_is_evicted_with_its_interesting_entry ... ok
+test tests::scheduler_interesting_history_is_oldest_first_bounded_and_byte_bounded ... ok
+test tests::scheduler_interesting_pass_survives_latched_execute_flood ... ok
+test tests::scheduler_interesting_history_selects_only_reductions_and_divergence ... ok
+test tests::retained_history_receipts_are_evicted_with_their_ring_entries ... ok
+test lineage_descent_tests::identity_histories_match_a_per_session_reference_map ... ok
+
+test result: ok. 378 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 19.60s
+
+     Running tests/baseline.rs (target/debug/deps/baseline-1c215dd227caccff)
+
+running 16 tests
+test this_build_opens_the_stores_that_earlier_builds_laid_down ... ok
+test a_relative_path_is_refused_ahead_of_the_look_at_its_file ... ok
+test a_fifo_at_the_stores_path_is_refused_without_waiting_on_it ... ok
+test a_file_beside_a_journal_is_left_to_the_engine ... ok
+test a_file_with_a_different_baseline_is_refused_as_a_baseline_mismatch ... ok
+test a_store_created_under_the_prior_baseline_refuses_to_open_untouched ... ok
+test the_published_baseline_digest_is_the_one_every_open_checks ... ok
+test fresh_open_creates_memory_sqlite_with_the_eidnara_identity_and_the_whole_baseline ... ok
+test a_store_whose_header_cannot_be_read_is_not_refused_as_no_database ... ok
+test a_file_that_is_no_database_is_refused_ahead_of_the_engine ... ok
+test a_held_lease_is_answered_ahead_of_a_file_that_is_no_database ... ok
+test a_store_whose_capture_queue_is_damaged_is_refused_by_name ... FAILED
+test a_raw_connection_cannot_mutate_notes_because_the_trigger_functions_are_unregistered ... ok
+test notes_changefeed_triggers_snapshot_and_watch_every_column ... ok
+test reopening_the_same_file_keeps_the_schema_and_the_rows ... ok
+test a_store_whose_log_holds_its_first_page_opens_behind_a_lost_header ... ok
+
+failures:
+
+---- a_store_whose_capture_queue_is_damaged_is_refused_by_name stdout ----
+
+thread 'a_store_whose_capture_queue_is_damaged_is_refused_by_name' (340405) panicked at crates/memory-store/tests/baseline.rs:722:5:
+Err(Store(Damaged { path: "/data/tsw/tmp/.tmpT5lx5T/memory.sqlite", cause: "*** in database main ***\nTree 11 page 11: btreeInitPage() returns error code 11" }))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    a_store_whose_capture_queue_is_damaged_is_refused_by_name
+
+test result: FAILED. 15 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+error: test failed, to rerun pass `-p memory-store --test baseline`
+STORE-TEST-EXIT 101
