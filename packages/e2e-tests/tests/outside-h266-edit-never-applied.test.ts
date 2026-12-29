@@ -3102,4 +3102,122 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
             await h.dispose();
         }
     });
+
+    // A prototype of the read-back: Pi hands each extension the provider's payload behind every `context` handler, and
+    // the plugin looks there for the first message that it published. With the `pi` command, since the scripted
+    // provider of the in-process session fires no such event: Eidnara alone, and with a `context` handler behind it
+    // that puts Pi's own messages back.
+    for (const losing of [true, false]) {
+        cell(`pi command read-back ${losing ? "with a hook that wins" : "alone"}`, async () => {
+            const session = `pi-readback-${losing ? 1 : 0}`;
+            const { root, stack } = await start(session);
+            const env = createPiIsolatedEnv();
+            // One extension that loads Eidnara's built one and, where asked, registers a `context` handler behind it.
+            mkdirSync(env.pluginDir, { recursive: true });
+            writeFileSync(
+                join(env.pluginDir, "package.json"),
+                JSON.stringify({
+                    name: "h266-wrapper",
+                    version: "0.0.0",
+                    type: "module",
+                    pi: { extensions: ["./index.js"] },
+                }),
+            );
+            writeFileSync(
+                join(env.pluginDir, "index.js"),
+                `import eidnara from ${JSON.stringify(`file://${join(E2E, "../pi-plugin/dist/index.js")}`)};
+export default async function (pi) {
+    await eidnara(pi);
+    if (process.env.H266_LOSING === "1")
+        pi.on("context", (_event, ctx) => ({
+            messages: structuredClone(ctx.sessionManager.buildSessionProjection().messages),
+        }));
+}
+`,
+            );
+            const file = join(root, `${session}.jsonl`);
+            writeTextSession(file, session, env.workdir, 50);
+            const mock = new MockProvider();
+            const { baseURL } = await mock.start();
+            mock.setDefault({
+                text: "answered.",
+                usage: { input_tokens: 2_000, output_tokens: 20, cache_creation_input_tokens: 0 },
+            });
+            const rpc = new PiRpcClient({
+                env,
+                mockProviderURL: baseURL,
+                modelContextLimit: 200_000,
+                piSettingsExtra: EVICTING,
+                sessionFile: file,
+                eidnaraConfig: {
+                    history_summarizer: { model: "fixture/deterministic" },
+                    host: { connection_file: stack.connectionFile },
+                    memory: { auto_search: { enabled: false } },
+                },
+                extraEnv: losing ? { H266_LOSING: "1" } : {},
+            });
+            const notices: string[] = [];
+            const trace: string[] = [];
+            try {
+                rpc.onEvent((event: PiRpcEvent) => {
+                    if (event.type === "extension_ui_request" && event.method === "notify")
+                        notices.push(String(event.message));
+                });
+                await rpc.start();
+                await rpc.sendCommand("get_state");
+                for (let n = 1; n <= 4; n += 1) {
+                    const marker = `read-back turn ${n}.`;
+                    const ended = new Promise<void>((resolve, reject) => {
+                        const timer = setTimeout(
+                            () => reject(new Error(`${marker} did not end`)),
+                            120_000,
+                        );
+                        const off = rpc.onEvent((event: PiRpcEvent) => {
+                            if (event.type !== "agent_end") return;
+                            clearTimeout(timer);
+                            off();
+                            resolve();
+                        });
+                    });
+                    await rpc.sendCommand("prompt", { message: marker });
+                    await ended;
+                    await Bun.sleep(400);
+                    const sent = mock
+                        .requests()
+                        .filter(({ body }) =>
+                            JSON.stringify(body.messages?.at(-1)?.content ?? "").includes(marker),
+                        )
+                        .at(-1);
+                    const texts = (sent?.body.messages ?? []).map(({ content }) =>
+                        typeof content === "string"
+                            ? content
+                            : (content as { text?: string }[])
+                                  .map(({ text }) => text ?? "")
+                                  .join(""),
+                    );
+                    trace.push(
+                        `turn ${n}: ${texts.length} messages, ${texts.join("").length} chars, begins "${(texts[0] ?? "").slice(0, 40).replace(/\n/g, " ")}"`,
+                    );
+                }
+                console.log(
+                    `[h266] pi command read-back, ${losing ? "with a hook that wins" : "alone"}\n    ${trace.join("\n    ")}\n    notices: ${JSON.stringify(notices.map((text) => text.slice(0, 110)))}`,
+                );
+                writeFileSync(
+                    OUT,
+                    `${JSON.stringify({ harness: "pi", way: `the pi command with the read-back, ${losing ? "and a context handler behind Eidnara's that puts Pi's own messages back" : "Eidnara alone"}`, run: 1, trace, notices })}\n`,
+                    { flag: "a" },
+                );
+                // The prototype's rule: the user is told once where the request left Pi without what Eidnara published.
+                const told = notices.filter((text) =>
+                    text.startsWith("This request did not go out as Eidnara prepared it"),
+                );
+                expect(told).toHaveLength(losing ? 1 : 0);
+            } finally {
+                await rpc.shutdown().catch(() => undefined);
+                await mock.stop();
+                await stack.stop();
+                rmSync(env.baseDir, { recursive: true, force: true });
+            }
+        });
+    }
 });

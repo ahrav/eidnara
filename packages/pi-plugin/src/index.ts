@@ -184,6 +184,29 @@ import {
 } from "./transform/pi-transform";
 
 const PREFIX = "[eidnara][pi]";
+
+/** Shown once in a session whose request left Pi without the first message that this plugin had put there. */
+const READ_BACK_NOTICE =
+    "This request did not go out as Eidnara prepared it: another extension of Pi changed it behind Eidnara. " +
+    "For as long as that is so, the agent has neither Eidnara's history of this session nor the project's memory.";
+
+/** How much of a published first message is looked for in the provider's payload. */
+const READ_BACK_CHARS = 256;
+
+/** The start of the text of `message`, as a provider's payload would hold it inside a JSON string. */
+function readBackHead(message: unknown): string | undefined {
+    const content = (message as { content?: unknown } | undefined)?.content;
+    const text =
+        typeof content === "string"
+            ? content
+            : Array.isArray(content)
+              ? ((content as { type?: unknown; text?: unknown }[]).find(
+                    ({ type }) => type === "text",
+                )?.text ?? "")
+              : "";
+    if (typeof text !== "string" || text.length === 0) return undefined;
+    return JSON.stringify(text.slice(0, READ_BACK_CHARS)).slice(1, -1);
+}
 /**
  * The Pi `context` handler folds history through the daemon's window protocol and serves
  * `§N§` tags, so the compaction setting decides whether Eidnara owns compaction on Pi.
@@ -1229,6 +1252,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const notUpNoticed = new Set<string>();
     const upAgainNoticed = new Set<string>();
     const siblingNoticed = new Set<string>();
+    const readBackNoticed = new Set<string>();
+    /** By session, the start of the first message of the request that the last pass published, until a request has gone out. */
+    const publishedHeads = new Map<string, string>();
     const stateNoticed = new Set<string>();
     // The names of missing models each session has been told of.
     const refusedModelsNoticed = new Map<string, Set<string>>();
@@ -1242,6 +1268,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const sessionId = sessionIdFromContext(ctx);
         if (!sessionId) return;
         taggedSessions.delete(sessionId);
+        publishedHeads.delete(sessionId);
         // Ahead of the transform, which can wait for the daemon's store. A Pi that is killed during that wait takes with
         // it what it has not sent.
         offerTyped(sessionId, ctx);
@@ -1400,6 +1427,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 startRefusals.kernelRefused(result.outcome.kernelStoreRefused);
             if (sent.tool_present === true && piTransform.nativeAuthority(sessionId) !== true)
                 taggedSessions.add(sessionId);
+            const head =
+                result.outcome?.kind === "applied" ? readBackHead(result.messages[0]) : undefined;
+            if (head) publishedHeads.set(sessionId, head);
             return { messages: result.messages as unknown as typeof event.messages };
         } catch (error) {
             warnFailed(sessionId, "context transform declined:", error);
@@ -1408,6 +1438,34 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         }
     });
     info("registered context transform handler");
+
+    // Pi hands the provider's payload to each extension behind every `context` handler. A request that no longer holds
+    // the first message that this plugin published was changed behind it, and nothing else tells the plugin so.
+    pi.on("before_provider_request", (event, ctx) => {
+        const sessionId = sessionIdFromContext(ctx);
+        const head = sessionId ? publishedHeads.get(sessionId) : undefined;
+        if (!sessionId || !head) return undefined;
+        // One look a pass: Pi's own calls, as for a summary, come behind no `context` event.
+        publishedHeads.delete(sessionId);
+        let holds = true;
+        try {
+            holds = JSON.stringify(event.payload).includes(head);
+        } catch {
+            return undefined;
+        }
+        if (holds) return undefined;
+        showPass(ctx, sessionId, false);
+        if (readBackNoticed.has(sessionId)) return undefined;
+        try {
+            if (ctx.hasUI) {
+                ctx.ui.notify(READ_BACK_NOTICE, "warning");
+                readBackNoticed.add(sessionId);
+            }
+        } catch (error) {
+            warnFailed(sessionId, "notice not shown:", error);
+        }
+        return undefined;
+    });
 
     pi.on("before_agent_start", (event, ctx) => {
         dropOpeningDrains();
@@ -2677,6 +2735,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         overLimitNoticed.delete(sessionId);
         bareNoticed.delete(sessionId);
         siblingNoticed.delete(sessionId);
+        readBackNoticed.delete(sessionId);
+        publishedHeads.delete(sessionId);
         refusedNoticed.delete(sessionId);
         refusedNotices.delete(sessionId);
         refusedSessions.delete(sessionId);
