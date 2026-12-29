@@ -1284,7 +1284,8 @@ fn setting(name: &str, default: &str) -> String {
 }
 
 /// Lays one pair of stores for each chosen kind and order, asks both stores each question, and reports the answers
-/// that differed. It asserts nothing of the answers: its rows are the result.
+/// that differed. Its rows are the result; with `HIDDEN_PAIRS_ASSERT` it also fails where an answer of the gateway or
+/// of the tool mode differs for a hidden kind, which is how the isolation target can take it as a case.
 #[tokio::test]
 async fn hidden_pairs() {
     let out = PathBuf::from(setting(
@@ -1372,6 +1373,19 @@ async fn hidden_pairs() {
                 &untimed(&logs[1]),
             );
             report(&out, &tag, name, order, hidden, &tallies);
+            // As a case of the isolation target: no answer of the gateway or of the tool mode differs for a hidden kind.
+            if std::env::var_os("HIDDEN_PAIRS_ASSERT").is_some() && kind != Kind::VisibleExtra {
+                let on_contract =
+                    |road: &str| road.starts_with("gateway v") || road.starts_with("tool mode");
+                let differing: Vec<_> = (tallies.iter())
+                    .filter(|((road, _), tally)| on_contract(road) && tally.differed > 0)
+                    .map(|((road, family), tally)| (road, family, &tally.first))
+                    .collect();
+                assert!(
+                    differing.is_empty(),
+                    "{name}, {order}: hidden records shaped an answer: {differing:?}"
+                );
+            }
         }
     }
 }
@@ -1747,7 +1761,61 @@ async fn hidden_pairs_oracle() {
         handle,
         finds: 0,
     };
+    // Other callers of the same daemon, each of another workspace and with a gateway of its own, that ask Finds one
+    // behind another while the caller works: `HIDDEN_PAIRS_NEIGHBOURS` of them, none without it.
+    let neighbours: usize = setting("HIDDEN_PAIRS_NEIGHBOURS", "0")
+        .parse()
+        .expect("a number of neighbours");
+    if neighbours > 0 {
+        lay_hidden(&store, Kind::OtherWorkspace, 0..12).await;
+    }
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let mut busy = Vec::new();
+    for neighbour in 0..neighbours {
+        let mut gateway = store.gateway(
+            &[],
+            out.join(format!("oracle-{event}-neighbour-{neighbour}.log")),
+        );
+        let request =
+            json!({"bind": bind(&[1, 2], ELSEWHERE, OTHER, &["memory"], &["find", "read"])})
+                .to_string();
+        let handle = unhandled(&gateway.exchange(&request).0).1;
+        let stop = std::sync::Arc::clone(&stop);
+        busy.push(std::thread::spawn(move || {
+            let find = json!({"request_id": "n", "handle": handle, "query": ALL, "sources": ["memory"], "limit": 8, "deadline_ms": 5000});
+            let line = json!({"find": find}).to_string();
+            let mut asked = 0_u64;
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                gateway.exchange(&line);
+                asked += 1;
+            }
+            asked
+        }));
+    }
     let began = Instant::now();
+    // Beside neighbours the caller only measures: the first word of the text and a piece no record holds, 400 Finds
+    // each, one behind the other, so that both meet the same load. It builds no word there, since nine Finds of a
+    // piece do not stand above that load.
+    if neighbours > 0 {
+        let present = text.split(' ').next().unwrap_or_default().to_owned();
+        let (mut held, mut absent) = (Vec::new(), Vec::new());
+        for _ in 0..400 {
+            held.push(caller.probe(&present, 1).0);
+            absent.push(caller.probe("jqxzjqxz", 1).0);
+        }
+        held.sort_unstable();
+        absent.sort_unstable();
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        let others: u64 = busy
+            .into_iter()
+            .map(|neighbour| neighbour.join().expect("a neighbour"))
+            .sum();
+        println!(
+            "oracle beside neighbours: hidden by {event}; neighbours {neighbours} with {others} Finds; 400 Finds each, p10 p50 p90 us: the hidden word {} {} {}; a piece no record holds {} {} {}",
+            held[40], held[200], held[360], absent[40], absent[200], absent[360]
+        );
+        return;
+    }
     let letters: Vec<char> = ('a'..='z').collect();
     let absent = ["jq", "qz", "xj", "zx", "jx", "qj", "zq", "xq", "jz", "qx"];
     let mut base: Vec<u64> = Vec::new();
@@ -1786,12 +1854,21 @@ async fn hidden_pairs_oracle() {
         words.retain(|built| !word.contains(built.as_str()));
         words.push(word);
     }
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    let others: u64 = busy
+        .into_iter()
+        .map(|neighbour| neighbour.join().expect("a neighbour"))
+        .sum();
     println!(
-        "oracle: hidden by {event}; text {text:?}; base {base} us, threshold {threshold} us; pairs that took longer: {}; words built: {words:?}; Finds {}; seconds {:.1}",
+        "oracle: hidden by {event}; text {text:?}; neighbours {neighbours} with {others} Finds; base {base} us, threshold {threshold} us; pairs that took longer: {}; words built: {words:?}; Finds {}; seconds {:.1}",
         pairs.len(),
         caller.finds,
         began.elapsed().as_secs_f64()
     );
-    let row = json!({"event": event, "text": text, "base_us": base, "threshold_us": threshold, "pairs": pairs, "words": words, "finds": caller.finds, "seconds": began.elapsed().as_secs_f64()});
-    std::fs::write(out.join(format!("oracle-{event}.json")), row.to_string()).expect("the row");
+    let row = json!({"event": event, "text": text, "neighbours": neighbours, "neighbour_finds": others, "base_us": base, "threshold_us": threshold, "pairs": pairs, "words": words, "finds": caller.finds, "seconds": began.elapsed().as_secs_f64()});
+    std::fs::write(
+        out.join(format!("oracle-{event}-n{neighbours}.json")),
+        row.to_string(),
+    )
+    .expect("the row");
 }
