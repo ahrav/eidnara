@@ -391,10 +391,12 @@ repository.
 ### D25. A capture commit checks each new statement against the project's stored statements by text
 
 - State: in force from 2026-12-21 on the branch `fix/capture-commit-checks-content-and-time`; it lands with that pull
-  request. A replacement from a capture job held back past a newer statement of the same fact is out of this decision:
-  the queue's job rows are pruned, swept, and re-created, a target's rationale names no harness, and enqueue times are
-  wall-clock milliseconds, so those rows cannot date a target. It waits for a design that records the statement's
-  capture time with the memory at commit. Points (b) and (c) read as they were changed on 2026-12-22.
+  request. A replacement from a capture job held back past a newer statement of the same fact is out of this decision.
+  Where the target is stored as the user's statement and the capture queue still holds the row of its message, the
+  acceptance compares that row with the row of the message under extraction, by their order of arrival, and takes no
+  replacement of a statement that arrived later: the earlier statement is kept for explicit search alone, and the list
+  says that it was typed before the rule that stands. Where the queue holds no such row (its rows are pruned and swept),
+  the replacement is taken as before. Points (b) and (c) read as they were changed on 2026-12-22.
 - Choice: (a) The key is `statement_text`, the key the freeze-time copy link already uses: the stored text
   without its `User stated: `, `Relayed text: ` or `Assistant reported: ` label, edge whitespace, and closing marks
   (those of D31 (d)), with case and inner whitespace kept. The lead rule (`is_same_statement`) and the delivery-class rule
