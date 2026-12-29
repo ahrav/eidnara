@@ -1,35 +1,37 @@
 /**
- * Seat outside-h266-system. One process of Pi that ends by SIGKILL at a named moment of its first turn, for the cases of
- * `outside-h266-edit-never-applied.test.ts` that need a harness to die between the daemon's offer and Pi's own write.
- * It runs only where `H266_CHILD` names its work, as JSON:
- * `{file, project, configHome, settings, prompt, answer, killAt}` with `killAt` one of
+ * Seat outside-h266-system. One process of Pi of its own, for the cases of `outside-h266-edit-never-applied.test.ts`
+ * that need a harness to die between the daemon's offer and Pi's own write, or a second process on one session file.
+ * It runs only where `H266_CHILD` names its work, as JSON. Without `gate` it runs one turn and ends by SIGKILL at
+ * `killAt`:
  * `request` (the model was sent the request, nothing is written behind it),
  * `before_compact` (Eidnara has answered `session_before_compact`, Pi has not written the row),
  * `compact` (Pi has written the row, and the handlers of `session_compact` run), or
- * `never` (the turn ends, and the process leaves by itself two seconds later, without its shutdown handlers).
+ * `never` (the turn ends, and the process leaves two seconds later, without its shutdown handlers).
+ * With `gate` it opens the session, writes `<gate>.open`, and runs turn `k` of `turns` once `<gate>.<k>` stands; it
+ * writes what the model was sent to `<gate>.<k>.done` and ends by SIGKILL behind the last turn.
  */
 import { describe, expect, it } from "bun:test";
-import { assistantTurn, pluginModules } from "../src/pi-runner/rust-fixture";
+import { existsSync, writeFileSync } from "node:fs";
+import { assistantTurn, pluginModules, segmentRanges, textOf } from "../src/pi-runner/rust-fixture";
 
 interface Work {
     file: string;
     project: string;
     configHome: string;
     settings: Record<string, unknown>;
-    prompt: string;
-    answer: string;
+    prompt?: string;
+    answer?: string;
     killAt: "request" | "before_compact" | "compact" | "never";
-    /** With `second`, a later extension that puts Pi's own messages back into each request. */
-    losingHook?: boolean;
-    /** More turns behind the first, each a prompt and its answer. */
-    more?: [string, string][];
+    gate?: string;
+    turns?: [string, string][];
 }
 
 const work = process.env.H266_CHILD ? (JSON.parse(process.env.H266_CHILD) as Work) : undefined;
 
-describe.skipIf(!work)("outside h266: a process of Pi that is killed", () => {
-    it("runs one turn and dies where it is told to", async () => {
-        const { file, project, configHome, settings, prompt, answer, killAt, more = [] } = work as Work;
+describe.skipIf(!work)("outside h266: a process of Pi of its own", () => {
+    it("runs its turns and dies where it is told to", async () => {
+        const { file, project, configHome, settings, prompt, answer, killAt, gate, turns } =
+            work as Work;
         const { agent, extension } = await pluginModules();
         process.env.XDG_CONFIG_HOME = configHome;
         extension.__test.clearPiEidnaraActive();
@@ -48,22 +50,40 @@ describe.skipIf(!work)("outside h266: a process of Pi that is killed", () => {
             settings,
         });
         const text = (value: string) => assistantTurn([{ type: "text", text: value }], "stop");
+        if (gate) {
+            writeFileSync(`${gate}.open`, "");
+            for (const [k, [next, said]] of (turns ?? []).entries()) {
+                while (!existsSync(`${gate}.${k}`)) await Bun.sleep(20);
+                const before = harness.requests.length;
+                harness.respond([text(said)]);
+                await harness.session.prompt(next);
+                // The eviction runs behind the turn, once Pi is idle.
+                await Bun.sleep(300);
+                const sent = harness.requests.slice(before).map(({ messages }) => {
+                    const texts = (messages as unknown[]).map(textOf);
+                    return {
+                        messages: texts.length,
+                        chars: texts.join("").length,
+                        headings: segmentRanges(texts.slice(0, 3).join("\n")).length,
+                        begins: (texts[0] ?? "").slice(0, 60),
+                    };
+                });
+                writeFileSync(`${gate}.${k}.done`, JSON.stringify(sent));
+            }
+            die();
+        }
         harness.respond([
             killAt === "request"
                 ? () => {
                       die();
                       return new Promise(() => {});
                   }
-                : text(answer),
+                : text(answer ?? ""),
         ]);
-        await harness.session.prompt(prompt);
-        for (const [next, said] of more) {
-            harness.respond([text(said)]);
-            await harness.session.prompt(next);
-        }
+        await harness.session.prompt(prompt ?? "");
         // The eviction runs behind the turn, once Pi is idle.
         await Bun.sleep(2_000);
         expect(killAt).toBe("never");
         die();
-    }, 120_000);
+    }, 300_000);
 });

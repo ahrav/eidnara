@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import {
+    existsSync,
     mkdirSync,
     mkdtempSync,
     readdirSync,
@@ -153,6 +154,8 @@ class Findings {
     observeRequest?: ((tokens: number, applied: boolean) => void) | undefined;
     /** What the user was told of each wait, by its key in the plugin. */
     readonly waits: string[] = [];
+    /** Every notice that the harness showed the user, where the case gave it an interface. */
+    readonly notices: string[] = [];
     /** The headings of the summaries in the newest request. */
     #shown: readonly string[] = [];
     #last = "";
@@ -821,6 +824,7 @@ async function piTalk(
         at,
         startEvent,
         toldBy = [],
+        hears = false,
         settings,
         isFull = false,
         hasSmaller = false,
@@ -845,6 +849,8 @@ async function piTalk(
         startEvent?: Json;
         /** Summaries of another session whose headings a row of Pi can hold, as behind a fork: what such a row tells. */
         toldBy?: readonly Segment[];
+        /** Pi has an interface, and each notice to the user is written down. */
+        hears?: boolean;
     } = {},
 ) {
     /** The prompts of some 10,000 tokens. */
@@ -1029,10 +1035,11 @@ async function piTalk(
                         : {}),
                     settings,
                     ...(shape === "tools" ? { tools: ["read"] } : {}),
-                    ...(window.isCounted
+                    ...(window.isCounted || hears
                         ? {
                               ui: {
                                   notify(text: string): void {
+                                      seen.notices.push(text);
                                       const wait = waits.find(([, notice]) => notice === text);
                                       if (wait) seen.waits.push(wait[0]);
                                   },
@@ -1282,7 +1289,7 @@ function record(
     seen: Findings,
     extra: Json = {},
 ): void {
-    const { losses, lossesAtMoves, strangers, unnamed, buried, plain, twice, beside, waits } = seen;
+    const { losses, lossesAtMoves, strangers, unnamed, buried, plain, twice, beside, waits, notices } = seen;
     const line = {
         harness,
         way,
@@ -1297,6 +1304,7 @@ function record(
         twice,
         beside,
         waits,
+        notices,
         rows: seen.rows,
         ...extra,
     };
@@ -2019,4 +2027,114 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
             await stack.stop();
         }
     });
+
+    const storedBrief = async (identity: { project_root: string; harness: string; session: string }, stack: HermeticHostStack): Promise<string> => {
+        const stored = await storedSegments(stack, identity);
+        return stored.length === 0 ? "none" : `${stored[0]?.range}..${stored.at(-1)?.range} (${stored.length})`;
+    };
+
+    // W4 with a second process of the operating system: Pi in a process of its own holds the file from before the first turn.
+    cell("pi w4 real second process", async () => {
+        const session = "pi-real-two";
+        const { root, stack } = await start(session);
+        const first = await piTalk(stack, session, root, "plain", {
+            met: 50,
+            settings: EVICTING,
+            isFull: true,
+            hears: true,
+        });
+        const gate = join(root, "gate");
+        const rounds = 6;
+        const child = Bun.spawn(["bun", "test", "tests/outside-h266-pi-child.test.ts"], {
+            cwd: E2E,
+            env: {
+                ...process.env,
+                H266_CHILD: JSON.stringify({
+                    file: first.file,
+                    project: first.project,
+                    configHome: join(root, `${session}-config`),
+                    settings: EVICTING,
+                    killAt: "never",
+                    gate,
+                    turns: Array.from({ length: rounds }, (_, k) => [body(1051 + 2 * k), body(1052 + 2 * k)]),
+                }),
+            },
+            stdout: "ignore",
+            stderr: "pipe",
+        });
+        const until = async (path: string, withinMs: number): Promise<void> => {
+            for (const end = Date.now() + withinMs; !existsSync(path); await Bun.sleep(20))
+                if (Date.now() > end) throw new Error(`${path} was not written`);
+        };
+        const trace: string[] = [];
+        try {
+            await until(`${gate}.open`, 60_000);
+            await first.foldsHere();
+            await Bun.sleep(300);
+            trace.push(`first folded: ${briefOf(first.seen.rows.at(-1))} stored=${await storedBrief(first.identity, stack)}`);
+            for (let k = 0; k < rounds; k += 1) {
+                const before = (await stack.backendCounters()).started;
+                writeFileSync(`${gate}.${k}`, "");
+                await until(`${gate}.${k}.done`, 60_000);
+                await settled(stack);
+                trace.push(
+                    `second, a process of its own: ${readFileSync(`${gate}.${k}.done`, "utf8")} runs+${(await stack.backendCounters()).started - before} stored=${await storedBrief(first.identity, stack)} rendered=${await renderedEnd(stack, first.identity)}`,
+                );
+                const then = (await stack.backendCounters()).started;
+                await first.turn();
+                trace.push(
+                    `first: ${briefOf(first.seen.rows.at(-1))} runs+${(await stack.backendCounters()).started - then} rendered=${await renderedEnd(stack, first.identity)}`,
+                );
+            }
+            await child.exited;
+            console.log(`[h266] pi w4 real second process (ended by ${child.signalCode ?? child.exitCode})\n    ${trace.join("\n    ")}`);
+            await piEnd("w4 live, the first beside a second process of its own", 5, first, stack, {
+                trace,
+                secondEndedBy: child.signalCode ?? child.exitCode,
+            });
+        } finally {
+            child.kill("SIGKILL");
+            await first.close();
+            await stack.stop();
+        }
+    });
+
+    // What two processes on one session cost, beside one process that takes the same turns alone.
+    for (const two of [false, true]) {
+        cell(`pi w4 cost ${two ? "two processes" : "one process"}`, async () => {
+            const session = `pi-cost-${two ? 2 : 1}`;
+            const { root, stack } = await start(session);
+            const options = { met: 50, settings: EVICTING, isFull: true, hears: true };
+            const first = await piTalk(stack, session, root, "plain", options);
+            const second = two
+                ? await piTalk(stack, session, root, "plain", { ...options, existing: true, from: 1050 })
+                : undefined;
+            try {
+                await first.foldsHere();
+                await Bun.sleep(300);
+                const before = await stack.backendCounters();
+                const tokens: number[] = [];
+                const kept: string[] = [];
+                for (let round = 0; round < 20; round += 1) {
+                    await second?.turn();
+                    await first.turn();
+                    tokens.push(Number(first.seen.rows.at(-1)?.tokens));
+                    kept.push(String((await storedSegments(stack, first.identity)).length));
+                }
+                const after = await stack.backendCounters();
+                await piEnd(`w4 cost of twenty turns, ${two ? "with a second process that takes a turn before each" : "alone"}`, two ? 2 : 1, first, stack, {
+                    summarizerRuns: after.started - before.started,
+                    summarizerRunsCompleted: after.completed - before.completed,
+                    tokensOfEachRequest: tokens,
+                    summariesStoredBehindEachTurn: kept,
+                    secondTokens: second?.seen.rows.map(({ tokens }) => tokens),
+                    secondNotices: second?.seen.notices,
+                });
+            } finally {
+                await second?.close();
+                await first.close();
+                await stack.stop();
+            }
+        });
+    }
 });
