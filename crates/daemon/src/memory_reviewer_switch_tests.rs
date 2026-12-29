@@ -6236,8 +6236,9 @@ async fn a_session_review_brings_no_rejected_report_back() {
     let reported = format!("Assistant reported: {sentence}");
     for (rejects, speaker) in [
         (false, "other"),
+        (false, "absent"),
         (true, "other"),
-        (true, "unknown"),
+        (true, "absent"),
         (true, "user"),
     ] {
         let case = format!("rejects {rejects}, {speaker}");
@@ -6254,7 +6255,9 @@ async fn a_session_review_brings_no_rejected_report_back() {
         rig.publish_later("later-1", 1_700_000_000_000, sentence)
             .await;
         rig.settle_capture().await;
-        rig.answers(&[&change("s1", "replaced", "m1", sentence, speaker, "high")]);
+        let answer = change("s1", "replaced", "m1", sentence, speaker, "high");
+        // A speaker that the closed form does not know drops the change; one that the answer leaves out is unsettled.
+        rig.answers(&[&answer.replace(r#""speaker":"absent","#, "")]);
         rig.drain().await;
         assert_eq!(detection_attempts(&rig).len(), 2, "{case}");
 

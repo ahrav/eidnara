@@ -6842,15 +6842,16 @@ impl ReviewedTexts {
         Ok(Self { texts, records })
     }
 
-    /// Whether the user rejected a memory of the words of `sentence` in the delivery class that `current_work` names,
-    /// as the predecessor of `envelope`'s commit holds it. A lookup that did not reach its end proves no absence, so
+    /// Whether the user rejected a memory of the words of `text`, one of the texts read, as the predecessor of
+    /// `envelope`'s commit holds it. The user's own words match in the delivery class that `current_work` names, and
+    /// words of others in either class among the memories. A lookup that did not reach its end proves no absence, so
     /// it counts as a rejection.
     pub(crate) fn may_be_rejected(
         &self,
         envelope: &kernel::Envelope<'_>,
         kernel: &kernel::KernelStore,
         project: &ProjectBinding,
-        sentence: &str,
+        text: &str,
         current_work: bool,
     ) -> Result<bool, kernel::KernelError> {
         let time = PublicationTime {
@@ -6862,7 +6863,7 @@ impl ReviewedTexts {
             .records
             .behind(envelope, kernel, project, &keys, time)?;
         let records = reread.as_ref().unwrap_or(&self.records);
-        let said = (sentence, None);
+        let said = (text, None);
         let found = repeated(envelope, project, records, said, Some(current_work))?;
         Ok(is_rejection(found.as_ref()))
     }
@@ -7250,6 +7251,7 @@ impl PublicationTime {
 /// a report ([`is_report`]) is among the statements of that text.
 type CheckedTexts<'a> = HashMap<&'a str, bool>;
 
+/// The lookup's keys of `contents`, the texts of new rows.
 fn looked_up<'a>(contents: impl Iterator<Item = &'a str>) -> CheckedTexts<'a> {
     let mut texts = CheckedTexts::new();
     for content in contents {
@@ -7438,8 +7440,9 @@ impl StatementRecords {
     /// Adds the memories in the words of the reports of `keys` that the commits
     /// of `span` wrote, within the `time` and the matches that the statement
     /// records leave. A wait of their scan for a reader comes off that time as
-    /// well, so a report can be stored for search on a small project too. The
-    /// commit reads what became of each memory.
+    /// well, so the lookup can be cut on a small project too: capture then stores
+    /// the report for search, and a session review leaves its change unwritten.
+    /// The commit reads what became of each memory.
     fn read_reported(
         &mut self,
         span: (i64, i64),
@@ -7608,7 +7611,7 @@ fn repeated(
         return Ok(found);
     };
     let held = restated(envelope, project, reported, said, None)?;
-    // A lookup that was cut short lets a report contest nothing, so one that met an unreadable row does not stand for it.
+    // `Unread` goes ahead of `Unknown`: a report whose lookup was cut contests nothing, and one beside an unreadable row does.
     Ok(match (found, held) {
         (_, held @ Some(Restated::Rejected(_) | Restated::Unread)) => held,
         (None, held @ Some(Restated::Unknown)) => held,
@@ -18102,8 +18105,8 @@ mod tests {
         }
     }
 
-    /// The memories' own scan can be the one that its time ends, behind records
-    /// that were read in full. The lookup of the report is cut then, and that of a
+    /// The memories' own scan can be the one that its time ends, where that of the
+    /// records ended in full. The lookup of the report is cut then, and that of a
     /// statement of the user's own is not.
     #[test]
     fn a_scan_of_the_memories_that_is_cut_cuts_the_lookup_of_a_report_alone() {
@@ -18225,30 +18228,36 @@ mod tests {
         assert_eq!(delivered_rows(&kernel, &project).len(), 1);
     }
 
-    /// The user states [`REPORTED`], and in the stored statement record the text
-    /// `from` becomes `to`. Returns the user's memory.
+    /// The user states [`REPORTED`], and `change` is made in the stored statement
+    /// record. Returns the user's memory.
     fn state_with_record(
         dir: &tempfile::TempDir,
         kernel: &kernel::KernelStore,
         project: &ProjectBinding,
-        (from, to): (&str, &str),
+        change: (&str, &str),
     ) -> String {
         let (own, plan) = stated_job("job-own", &[REPORTED.to_string()]);
         publish_plan(kernel, project, &own, &plan);
         let memory = published_id(&own, 0);
+        rewrite_stored(dir, &format!("stm_{}", &memory[4..]), change);
+        memory
+    }
+
+    /// Changes the text `from` to `to` in the stored payload of `id`.
+    fn rewrite_stored(dir: &tempfile::TempDir, id: &str, (from, to): (&str, &str)) {
         let store = dir.path().join("kernel").join("kernel.sqlite");
         let changed = rusqlite::Connection::open(store).unwrap().execute(
             "UPDATE decisions SET decision_payload =
                  CAST(replace(CAST(decision_payload AS TEXT), ?1, ?2) AS BLOB)
              WHERE object_id = ?3 AND instr(CAST(decision_payload AS TEXT), ?1) > 0",
-            [from, to, &format!("stm_{}", &memory[4..])],
+            [from, to, id],
         );
         assert_eq!(changed, Ok(1));
-        memory
     }
 
     /// A record that does not decode leaves open whether the user took its memory
-    /// out. A rejected report of the same words answers for the next report.
+    /// out. A rejected report of the same words answers for the next report. Where
+    /// the memories' own scan is cut, the report is stored as one whose lookup was.
     #[test]
     fn a_rejected_report_is_found_beside_a_record_that_does_not_decode() {
         let dir = tempfile::tempdir().unwrap();
@@ -18268,6 +18277,57 @@ mod tests {
             LOGGED_NOTES.with(|logged| logged.take()),
             [unchecked_note(&unchecked), repeat_note(&repeat, &taken)]
         );
+        fill_statement_records(&kernel, &project, MATCHED_RECORDS - 1, |_| REPORTED.into());
+        let (cut, _) = publish_report(&kernel, &project, "job-cut", STATEMENT_SCAN);
+        assert_eq!(LOGGED_NOTES.with(|logged| logged.take()), [cut_note(&cut)]);
+    }
+
+    /// A memory of a report's words whose own record does not decode leaves open
+    /// what it is, so the next report is stored and the log says that it is
+    /// unchecked.
+    #[test]
+    fn a_report_beside_a_memory_that_does_not_decode_is_stored_unchecked() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let (damaged, _) = publish_report(&kernel, &project, "job-first", STATEMENT_SCAN);
+        let mistyped = (r#"\"model\":"#, r#"\"lead\":5,\"model\":"#);
+        rewrite_stored(&dir, &damaged, mistyped);
+        LOGGED_NOTES.with(|logged| logged.borrow_mut().clear());
+        let (report, _) = publish_report(&kernel, &project, "job-again", STATEMENT_SCAN);
+        assert_eq!(
+            LOGGED_NOTES.with(|logged| logged.take()),
+            [unchecked_note(&report)]
+        );
+        assert_eq!(
+            dispositions(&kernel, &[&report]),
+            [Some(kernel::Disposition::Active)]
+        );
+    }
+
+    /// A session review leaves words that the user passes on unwritten where a
+    /// labeled memory of them was rejected, and where the lookup of them was cut.
+    #[test]
+    fn a_review_takes_words_passed_on_for_rejected_ones_where_their_lookup_is_cut() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let (taken, _) = publish_report(&kernel, &project, "job-first", STATEMENT_SCAN);
+        let is_rejected = |statement_scan| {
+            let text = reviewed_text(Some(Speaker::Other), REPORTED);
+            let texts = std::iter::once(text.as_str());
+            let texts = ReviewedTexts::read_within(&kernel, &project, texts, statement_scan);
+            let texts = texts.unwrap();
+            let deadline = Instant::now() + COMMIT_WAIT;
+            let answer = kernel.preview(deadline, |preview| {
+                texts.may_be_rejected(preview, &kernel, &project, &text, false)
+            });
+            answer.unwrap().1
+        };
+        assert!(!is_rejected(STATEMENT_SCAN));
+        assert!(is_rejected(Duration::ZERO));
+        reject_report(&kernel, &project, &taken);
+        assert!(is_rejected(STATEMENT_SCAN));
     }
 
     /// A session review asks whether the user rejected a sentence. A scan its
