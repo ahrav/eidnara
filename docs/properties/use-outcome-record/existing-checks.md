@@ -18,8 +18,8 @@ current tree.
 
 | Check | Location | Records | Status |
 | --- | --- | --- | --- |
-| `visibility_matrix_and_sensitivity_ceiling_are_total` | `crates/kernel/src/admission.rs:6068` | `uo-disputed-decision-is-hidden-on-auto-inject-and-labeled-on-explicit-search` | unaudited |
-| `an_event_that_names_a_disposition_keeps_its_own_outcome` | `crates/kernel/src/admission.rs:6398` | `uo-disposition-events-append-rows-and-newest-by-commit-seq-wins` | unaudited |
+| `visibility_matrix_and_sensitivity_ceiling_are_total` | `crates/kernel/src/admission.rs:6071` | `uo-disputed-decision-is-hidden-on-auto-inject-and-labeled-on-explicit-search` | unaudited |
+| `an_event_that_names_a_disposition_keeps_its_own_outcome` | `crates/kernel/src/admission.rs:6401` | `uo-disposition-events-append-rows-and-newest-by-commit-seq-wins` | unaudited |
 | `unrecognized_stored_classes_read_back_restrictive` | `crates/kernel/src/cas/mod.rs:814` | `uo-sensitive-class-denies-remote-and-unknown-egress-is-local-only` | unaudited |
 | `a_replayed_expiry_receipt_is_not_counted_as_a_retirement` | `crates/kernel/src/local_file.rs:737` | `uo-capture-expiry-retires-at-most-a-page-per-call-under-reserved-receipts` | unaudited |
 | `a_capture_pinned_after_it_was_selected_for_expiry_is_kept` | `crates/kernel/src/local_file.rs:760` | `uo-expiry-keeps-pinned-and-cited-evidence` | unaudited |
@@ -114,7 +114,7 @@ current tree.
 | `a_recorded_served_set_replays_while_another_writer_holds_the_writer` | `crates/daemon/src/use_outcome_writer_tests.rs#a_recorded_served_set_replays_while_another_writer_holds_the_writer` | `uo-p-served-set-once-per-session-revision` | unaudited |
 | `every_kernel_error_maps_to_a_closed_outcome` | `crates/daemon/src/use_outcome_writer_tests.rs#every_kernel_error_maps_to_a_closed_outcome` | `uo-p-served-set-once-per-session-revision` | unaudited |
 | `an_emergency_pass_that_reruns_records_one_serve` | `crates/daemon/src/use_outcome_writer_tests.rs#an_emergency_pass_that_reruns_records_one_serve` | `uo-p-served-set-once-per-session-revision` | unaudited |
-| `only_an_unready_kernel_leaves_the_pass_to_retry_its_serve` | `crates/daemon/src/use_outcome_writer_tests.rs#only_an_unready_kernel_leaves_the_pass_to_retry_its_serve` | `uo-p-served-set-once-per-session-revision` | unaudited |
+| `a_pass_that_reruns_hands_its_serve_to_the_kernel_once` | `crates/daemon/src/use_outcome_writer_tests.rs#a_pass_that_reruns_hands_its_serve_to_the_kernel_once` | `uo-p-served-set-once-per-session-revision` | unaudited |
 | `a_hard_fold_answers_while_another_writer_holds_the_kernel_writer` | `crates/daemon/src/use_outcome_writer_tests.rs#a_hard_fold_answers_while_another_writer_holds_the_kernel_writer` | `uo-p-served-set-once-per-session-revision` | unaudited |
 | `a_fold_past_the_writes_in_flight_counts_a_deadline_and_a_later_fold_repairs_it` | `crates/daemon/src/use_outcome_writer_tests.rs#a_fold_past_the_writes_in_flight_counts_a_deadline_and_a_later_fold_repairs_it` | `uo-p-served-set-once-per-session-revision` | unaudited |
 | `a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve` | `crates/daemon/src/use_outcome_writer_tests.rs#a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve` | `uo-p-served-ids-equal-frozen-composition` | unaudited |
