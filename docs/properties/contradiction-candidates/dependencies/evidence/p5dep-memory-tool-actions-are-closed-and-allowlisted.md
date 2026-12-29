@@ -49,7 +49,7 @@ schemas, and the pi `allowedActions` since `3a3b916b7`.
   `toolCallId ?? "read"`.
 - `packages/opencode-plugin/src/agents/context-researcher.ts:1`
   `CONTEXT_RESEARCHER_AGENT = "context-researcher"`.
-- `packages/opencode-plugin/src/plugin/tool-registry.ts:59`: `allowedActions:
+- `packages/opencode-plugin/src/plugin/tool-registry.ts#createToolRegistry`: `allowedActions:
   eidnaraMemoryActions(pluginConfig)` at registration, so `dispute` is off and
   `candidates` is on only where the loaded configuration turns it on.
 - `packages/pi-plugin/src/tools/eidnara-memory.ts#paramsSchema`: the
@@ -59,9 +59,11 @@ schemas, and the pi `allowedActions` since `3a3b916b7`.
   `EIDNARA_MEMORY_DEFAULT_ACTIONS`; `:176-190` approve/enforce and allowlist
   checks; `:202-206` mutation identity check. No agent check: pi excludes the
   context_researcher by registration.
-- `packages/pi-plugin/src/tools/index.ts:32-33` `memoryToolEnabled` doc: "The
-  context_researcher needs read-only `eidnara_search`; the main agent keeps
-  `eidnara_memory`"; `:94-104` `if (opts.memoryToolEnabled !== false)`
+- `packages/pi-plugin/src/tools/index.ts#RegisterToolsOptions`
+  `memoryToolEnabled` doc: "The context_researcher needs read-only
+  `eidnara_search`; the main agent keeps `eidnara_memory` unless the user's own
+  file turned memory off"; `packages/pi-plugin/src/tools/index.ts#registerEidnaraTools`
+  `if (opts.memoryToolEnabled !== false)`
   registers it with `allowedActions: opts.memoryActions`, and the default
   applies where that option is left out;
   `packages/pi-plugin/src/subagent-entry.ts:63` `memoryToolEnabled: false`;
@@ -78,7 +80,7 @@ schemas, and the pi `allowedActions` since `3a3b916b7`.
 - Tests (pi): `packages/pi-plugin/src/tools/eidnara-memory.test.ts:304-327`
   `list`, `approve`, `enforce`, and a malformed create refused with zero
   transport calls; `:423-436` the default schema omits `dispute` and
-  `candidates` and the default allowlist refuses both; `packages/pi-plugin/src/tools/index.test.ts:45-75`
+  `candidates` and the default allowlist refuses both; `packages/pi-plugin/src/tools/index.test.ts:28-91`
   registration matrix (the context_researcher case registers
   `eidnara_search` and `todowrite` only).
 
@@ -114,7 +116,8 @@ None; synchronous guards before any network call.
 
 - Sources examined:
   `packages/pi-plugin/src/tools/eidnara-memory.ts#createEidnaraMemoryTool`,
-  `packages/pi-plugin/src/tools/index.ts:32-34`, `:98-108`,
+  `packages/pi-plugin/src/tools/index.ts#RegisterToolsOptions`,
+  `packages/pi-plugin/src/tools/index.ts#registerEidnaraTools`,
   `types.ts:18-20`.
 - Findings: at `3a3b916b7` pi gated by registration only. #1161 added
   `allowedActions` to the pi tool with the opencode default
