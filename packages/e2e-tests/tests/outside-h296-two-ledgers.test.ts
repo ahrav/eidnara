@@ -68,6 +68,10 @@ const LATENCY_MS = Number(process.env.H296_LATENCY_MS ?? 0);
 const UNDO_BACK = Number(process.env.H296_UNDO_BACK ?? 3);
 /** Whether the record takes the daemon's status line behind each disturbed turn. */
 const SAYS_STATUS = process.env.H296_STATUS === "1";
+/** The disturbances that the case `mixed` draws from, one for about each seventh turn, by the seed. */
+const MIX = ["restart", "away", "stall", "two-stalls", "refuse", "undo", "compact", "kill", "fork"];
+const MIX_RATE = Number(process.env.H296_MIX_RATE ?? 0.15);
+const SEED = Number(process.env.H296_SEED ?? 1);
 const MODEL_ID = "mock-sonnet";
 
 const EIDNARA = {
@@ -172,7 +176,7 @@ export const ${name}Restore = async () => ({
 async function openCodeRig(scratch: string): Promise<Rig> {
     const flag = join(scratch, "refuse.flag");
     const plugins: string[] = [];
-    if (CASE === "refuse") {
+    if (CASE === "refuse" || CASE === "mixed") {
         writeFileSync(join(scratch, "stash.js"), stashPlugin("H296"));
         writeFileSync(join(scratch, "restore.js"), restorePlugin("H296", flag));
         plugins.push(join(scratch, "stash.js"), pluginEntryPath(), join(scratch, "restore.js"));
@@ -352,7 +356,7 @@ async function piRig(
     const dataDir = join(hostRoot, "data");
     mkdirSync(dataDir, { recursive: true });
     const env: PiIsolatedEnv = createPiIsolatedEnv();
-    if (CASE === "refuse") {
+    if (CASE === "refuse" || CASE === "mixed") {
         mkdirSync(env.pluginDir, { recursive: true });
         symlinkSync(PI_PLUGIN_ROOT, join(env.pluginDir, "eidnara"), "dir");
         writeFileSync(join(env.pluginDir, "before.js"), PI_STASH);
@@ -683,6 +687,17 @@ describe.skipIf(OUT === "")(`h296 two ledgers: ${HARNESS}, ${CASE}`, () => {
                             message: `prompt is too long: ${tokens} tokens > ${WINDOW} maximum`,
                         },
                     };
+                // The harness's own call for a summary of its messages, as OpenCode's `/compact` makes it: a model answers it with a summary.
+                if (
+                    JSON.stringify(body.messages ?? "").includes("Here is the conversation so far:")
+                ) {
+                    note("own-summary-asked", `request ${row.n}, ${tokens} tokens`);
+                    return {
+                        text: `## Objective\n- OWN-SUMMARY-${turn} of the harness: the files out-1 to out-${turn} were shown.\n\n## Next Move\n1. (none)`,
+                        usage,
+                        delayMs: LATENCY_MS,
+                    };
+                }
                 let next = steps[step] ?? { text: `ANSWER-${turn} once more.` };
                 step += 1;
                 if ("reduce" in next) {
@@ -744,13 +759,20 @@ describe.skipIf(OUT === "")(`h296 two ledgers: ${HARNESS}, ${CASE}`, () => {
             });
 
             /** Set while a kill waits for the first request that shows a boundary the daemon has just moved. */
+            /** The disturbance of the turn in hand: the case itself, or what the case `mixed` drew. */
+            let now = CASE;
+            let state = (SEED * 2654435761 + 97) >>> 0;
+            const random = (): number => {
+                state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+                return state / 4294967296;
+            };
             let killArmed = false;
             let killed: (() => void) | undefined;
             const lastBoundary = new Map<string, string>();
             /** How many more requests reach the provider before the stopped daemon goes on. */
             let stalled = 0;
             const before = async (): Promise<void> => {
-                switch (CASE) {
+                switch (now) {
                     case "restart":
                         await rig.crashDaemon();
                         await rig.startDaemon();
@@ -772,7 +794,7 @@ describe.skipIf(OUT === "")(`h296 two ledgers: ${HARNESS}, ${CASE}`, () => {
                         break;
                     case "stall":
                     case "two-stalls":
-                        stalled = CASE === "stall" ? 1 : steps.length;
+                        stalled = now === "stall" ? 1 : steps.length;
                         await rig.pauseDaemon();
                         note(
                             "daemon-stopped",
@@ -816,15 +838,15 @@ describe.skipIf(OUT === "")(`h296 two ledgers: ${HARNESS}, ${CASE}`, () => {
                             .status()
                             .catch((error) => `unread: ${String(error).slice(0, 200)}`),
                     );
-                if (CASE === "away") {
+                if (now === "away") {
                     await rig.startDaemon();
                     note("daemon-started", "on the same data root");
                 }
-                if (CASE === "refuse") {
+                if (now === "refuse") {
                     rig.refuse(false);
                     note("refusing-ended");
                 }
-                if (CASE === "stall" || CASE === "two-stalls") {
+                if (now === "stall" || now === "two-stalls") {
                     stalled = 0;
                     await rig.resumeDaemon();
                 }
@@ -859,9 +881,15 @@ describe.skipIf(OUT === "")(`h296 two ledgers: ${HARNESS}, ${CASE}`, () => {
             for (turn = 1; turn <= TURNS; turn += 1) {
                 steps = stepsOf(turn);
                 step = 0;
-                const disturbed = AT.includes(turn);
+                const disturbed =
+                    CASE === "mixed" ? turn > 12 && random() < MIX_RATE : AT.includes(turn);
+                if (CASE === "mixed" && disturbed)
+                    now = MIX[Math.floor(random() * MIX.length)] ?? "restart";
                 try {
-                    if (disturbed) await before();
+                    if (disturbed)
+                        await before().catch((error) =>
+                            note("disturbance-failed", `${now}: ${String(error).slice(0, 300)}`),
+                        );
                     const kill = new Promise<"killed">((resolve) => {
                         killed = () => resolve("killed");
                     });
@@ -874,7 +902,7 @@ describe.skipIf(OUT === "")(`h296 two ledgers: ${HARNESS}, ${CASE}`, () => {
                     }
                 } catch (error) {
                     note("turn-failed", String(error).slice(0, 600));
-                    if (CASE === "kill") {
+                    if (CASE === "kill" || CASE === "mixed") {
                         await rig.killHarness().catch(() => undefined);
                         await rig.startHarness();
                         note("harness-started-anew", "behind a failed turn");
