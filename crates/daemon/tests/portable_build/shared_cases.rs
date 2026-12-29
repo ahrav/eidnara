@@ -11,7 +11,7 @@ use portable_conformance::{
 use portable_contract::{DEADLINE_MS, Operation};
 
 use super::data_files::scan;
-use super::{Build, HOST_REVISION, derived_find, sequences};
+use super::{Build, HOST_REVISION, cautioned_find, derived_find, sequences};
 
 fn shared_cases_dir() -> PathBuf {
     fixtures_dir().join("../fixtures-shared-cases")
@@ -22,11 +22,11 @@ fn head(name: &str) -> &str {
     name.split(':').next().unwrap_or_default()
 }
 
-/// The build serves and passes each shared case but the delayed search, which needs a source served from derived
-/// state, and the second harness's own correction, which needs `write` on `memory`. Named here by the heads of their
-/// names, they are the report's whole not-served list.
+/// The build serves and passes each shared case but three. The delayed search needs a source served from derived
+/// state, the second harness's own correction needs `write` on `memory`, and the hidden record needs Find on the
+/// cautioned source. Named here by the heads of their names, they are the report's whole not-served list.
 #[test]
-fn every_shared_case_passes_on_a_real_build_but_the_two_it_does_not_serve() {
+fn every_shared_case_passes_on_a_real_build_but_the_three_it_does_not_serve() {
     let build = Build::new();
     let mut provider = build.provider();
     let report =
@@ -47,6 +47,10 @@ fn every_shared_case_passes_on_a_real_build_but_the_two_it_does_not_serve() {
         [
             ("shared case 2, a delayed search", &derived_find()),
             ("shared case 2, the second harness's own correction", &write),
+            (
+                "shared case 3, a fresh run behind a restriction of the record's class",
+                &cautioned_find()
+            ),
         ]
     );
     let served =
@@ -60,10 +64,10 @@ fn every_shared_case_passes_on_a_real_build_but_the_two_it_does_not_serve() {
     assert!(report.listed_but_not_served.is_empty() && report.passed);
 }
 
-/// The shared cases that hold no `reach`, `end` or `write` and no derived state, each as one sequence of the generated
-/// lane's runner: the scripted provider and a real build answer every step alike in the case's own names, a label and
-/// a provenance among them, where a case file holds each provider to its own expectations alone. Each deadline is the
-/// contract's longest, since the scripted provider holds no request to one.
+/// The shared cases that hold no caution, hide, `reach`, `end` or `write` and no derived state, each as one sequence
+/// of the generated lane's runner: the scripted provider and a real build answer every step alike in the case's own
+/// names, a label and a provenance among them, where a case file holds each provider to its own expectations alone.
+/// Each deadline is the contract's longest, since the scripted provider holds no request to one.
 #[test]
 fn the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build() {
     let cases = load_cases(&shared_cases_dir()).expect("the case files load");
@@ -71,7 +75,9 @@ fn the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build() {
         (case.steps.iter()).all(|step| {
             !matches!(
                 step,
-                Step::Reach(_)
+                Step::Caution(_)
+                    | Step::Hide(_)
+                    | Step::Reach(_)
                     | Step::End(_)
                     | Step::Write(_)
                     | Step::Store(StoreState::Behind { .. })

@@ -1,0 +1,27 @@
+{
+  "name": "shared case 3, a fresh run behind a restriction of the record's class: once the store hides the record, the binding that read it and a fresh run behind a restart find nothing of it, each pair that an earlier run held reads as an unwritten key does, and the memory beside it is found as before",
+  "capability": {"source": "memory", "operation": "read"},
+  "steps": [
+    {"workspace": {"name": "authorized"}},
+    {"put": {"memory": "beside", "workspace": "authorized", "category": "DECISION", "summary": "The project keeps a template", "rationale": "a memory beside the restricted one", "writer": "assistant", "lineage": "beside"}},
+    {"put": {"memory": "template", "workspace": "authorized", "category": "DECISION", "summary": "Use template A", "rationale": "the authorized user recorded the first choice", "writer": "user", "lineage": "template"}},
+    {"bind": {"gateway": "run", "workspace": "authorized", "principal": "alice", "host_session": "permitted-run", "versions": [1], "sources": ["memory", "cautioned"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"read": {"gateway": "run", "source": "memory", "key": {"first": "template"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "template"}}},
+    {"read": {"gateway": "run", "name": "unwritten", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"correct": {"memory": "template", "summary": "Use template B", "rationale": "a second harness recorded the correction"}},
+    {"hide": {"memory": "template"}},
+    {"find": {"gateway": "run", "name": "without", "query": "template", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["beside"],
+      "excludes": ["template"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"read": {"gateway": "run", "source": "memory", "key": {"latest": "template"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}},
+    {"close": {"gateway": "run"}},
+    {"store": "restarted"},
+    {"bind": {"gateway": "fresh", "workspace": "authorized", "principal": "alice", "host_session": "fresh-run", "versions": [1], "sources": ["memory", "cautioned"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "fresh", "query": "template", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "without"}}},
+    {"read": {"gateway": "fresh", "source": "memory", "key": {"first": "template"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}},
+    {"read": {"gateway": "fresh", "source": "memory", "key": {"latest": "template"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}}
+  ]
+}
