@@ -4023,7 +4023,7 @@ fn full_pipe() -> (std::io::PipeReader, std::io::PipeWriter) {
 /// would keep every other one out, and one that gave the line the 2 s of a gateway's exit would hold the lock as long.
 /// A `start` writes the cause of a refused payload under the same lock, and is held to the same on the target that
 /// it stages a payload for. So are a `start` and a `restart` whose envelope cannot be read, which write its cause ahead
-/// of any lock.
+/// of any lock and answer the state that a look at the daemon finds, as `wedged` beside the held fence.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
@@ -4094,19 +4094,21 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
         within_a_second(&fenced, &[command], read);
     }
     let empty = root.path().join("empty");
-    for command in ["start", "restart"] {
-        let output = host_command(&empty, &[command])
-            .stdin(input_of(&[command]))
-            .output()
-            .expect("eidnara-host runs");
-        let read = CliOutput {
-            code: output.status.code().expect("an exit code"),
-            stdout: String::from_utf8(output.stdout).expect("stdout is UTF-8"),
-            stderr: String::from_utf8(output.stderr).expect("stderr is UTF-8"),
-        };
-        assert_result(&read.json(), command, false, "stopped", "internal_error");
-        assert_cause_or_nothing(&read.stderr, "launcher envelope is malformed");
-        within_a_second(&empty, &[command], &read);
+    for (data, state) in [(&empty, "stopped"), (&fenced, "wedged")] {
+        for command in ["start", "restart"] {
+            let output = host_command(data, &[command])
+                .stdin(input_of(&[command]))
+                .output()
+                .expect("eidnara-host runs");
+            let read = CliOutput {
+                code: output.status.code().expect("an exit code"),
+                stdout: String::from_utf8(output.stdout).expect("stdout is UTF-8"),
+                stderr: String::from_utf8(output.stderr).expect("stderr is UTF-8"),
+            };
+            assert_result(&read.json(), command, false, state, "internal_error");
+            assert_cause_or_nothing(&read.stderr, "launcher envelope is malformed");
+            within_a_second(data, &[command], &read);
+        }
     }
     // On another target a `start` is refused for the platform, ahead of its payload and with no line.
     if cfg!(all(target_arch = "x86_64", target_env = "gnu")) {
@@ -5038,13 +5040,17 @@ fn an_invalid_launcher_envelope_reports_harness_unavailable_not_internal_error()
     );
 }
 
-/// The wait of a start that got no envelope ends by itself, as a start that ran out of its time, which a harness asks
-/// for again.
+/// The wait of a start that got no envelope ends by itself behind its five seconds, no sooner and not ten seconds
+/// later, as a start that ran out of its time, which a harness asks for again.
 #[cfg(target_os = "linux")]
 #[test]
 fn an_open_envelope_pipe_with_no_writer_cannot_hold_start_indefinitely() {
     let root = tempfile::tempdir().expect("root");
-    let (cut, _) = run_with_held_input("start", &root.path().join("data"));
+    let (cut, took) = run_with_held_input("start", &root.path().join("data"));
+    assert!(
+        (Duration::from_secs(5)..Duration::from_secs(15)).contains(&took),
+        "the wait ended after {took:?}"
+    );
     assert_eq!(cut.code, 1);
     let answer = cut.json();
     assert_result(&answer, "start", false, "stopped", "startup_timeout");
@@ -5079,6 +5085,38 @@ fn a_start_whose_envelope_read_fails_is_an_internal_error() {
     assert_eq!(output.status.code(), Some(1));
     let value: Value = serde_json::from_slice(&output.stdout).expect("one JSON result");
     assert_result(&value, "start", false, "stopped", "internal_error");
+}
+
+/// An envelope that is over the bound of 64 KiB, and one of a schema that the command does not know, came in time:
+/// neither is a start that was cut. The first one is a whole envelope but for its length, so its length alone refuses
+/// it.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_start_whose_envelope_is_too_long_or_of_an_unknown_schema_is_an_internal_error() {
+    let root = tempfile::tempdir().expect("root");
+    let envelope = root.path().join("envelope");
+    for (bytes, cause) in [
+        (
+            format!("{}{}", r#"{"schema":2}"#, " ".repeat(64 * 1024)),
+            "launcher envelope exceeds size bound",
+        ),
+        (
+            r#"{"schema":0}"#.to_owned(),
+            "unsupported launcher envelope schema",
+        ),
+    ] {
+        std::fs::write(&envelope, bytes).expect("an envelope");
+        let output = host_command(&root.path().join("data"), &["start"])
+            .stdin(std::fs::File::open(&envelope).expect("standard input"))
+            .output()
+            .expect("eidnara-host runs");
+        assert_eq!(output.status.code(), Some(1), "{cause}");
+        let value: Value = serde_json::from_slice(&output.stdout).expect("one JSON result");
+        assert_eq!(value["remediation"], "report_bug", "{cause}");
+        assert_result(&value, "start", false, "stopped", "internal_error");
+        let stderr = String::from_utf8(output.stderr).expect("stderr is UTF-8");
+        assert_cause_or_nothing(&stderr, cause);
+    }
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]

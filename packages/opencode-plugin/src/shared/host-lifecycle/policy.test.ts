@@ -3437,22 +3437,27 @@ describe("native result labeling and indeterminate effects", () => {
         const root = tempDir("eidnara-policy-cut-by-a-signal-");
         try {
             const binary = path.join(root, "cut-host.sh");
-            writeFileSync(binary, "#!/bin/sh\nkill -KILL $$\n");
-            chmodSync(binary, 0o700);
-            const policy = policyFor({
-                env: { XDG_DATA_HOME: root },
-                launchTarget: { kind: "test-binary", path: binary },
-            });
-            for (const op of ["start", "restart", "stop", "status", "doctor"] as const) {
-                const result = await policy[op]();
-                expect(result).toMatchObject({
-                    command: op,
-                    ok: false,
-                    state: "stopped",
-                    reason: op === "start" ? "startup_timeout" : "internal_error",
-                    effects: null,
+            for (const signal of ["KILL", "TERM"]) {
+                writeFileSync(binary, `#!/bin/sh\nkill -${signal} $$\n`);
+                chmodSync(binary, 0o700);
+                const policy = policyFor({
+                    env: { XDG_DATA_HOME: root },
+                    launchTarget: { kind: "test-binary", path: binary },
                 });
-                expect(() => parseDaemonResult(JSON.stringify(result))).not.toThrow();
+                for (const op of ["start", "restart", "stop", "status", "doctor"] as const) {
+                    const result = await policy[op]();
+                    expect([signal, result]).toMatchObject([
+                        signal,
+                        {
+                            command: op,
+                            ok: false,
+                            state: "stopped",
+                            reason: op === "start" ? "startup_timeout" : "internal_error",
+                            effects: null,
+                        },
+                    ]);
+                    expect(() => parseDaemonResult(JSON.stringify(result))).not.toThrow();
+                }
             }
         } finally {
             rmSync(root, { recursive: true, force: true });
