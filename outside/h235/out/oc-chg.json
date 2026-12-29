@@ -1,0 +1,212 @@
+{
+ "cell": "oc-chg",
+ "harness": "opencode",
+ "steps": [
+  {
+   "step": "K opened (a new session, kind fold)",
+   "label": "oc-chg-k-fold",
+   "at": "05:32:24",
+   "toldAtOpen": []
+  },
+  {
+   "step": "K0 hello",
+   "label": "oc-chg-k-fold",
+   "at": "05:32:29",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerWords": "",
+   "calls": [
+    "05:32:25 title 2753B -> Deploy branch",
+    "05:32:28 conversation 51250B -> Noted."
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "K1 a result of canary_say, kind fold",
+   "label": "oc-chg-k-fold",
+   "at": "05:32:33",
+   "typed": "CALL canary_say {\"kind\":\"fold\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:32:32 conversation 51384B -> tool canary_say {\"kind\":\"fold\"}",
+    "05:32:32 conversation 51649B -> Done.",
+    "05:32:32 memory_capture 12028B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "K2 control: bash",
+   "label": "oc-chg-k-fold",
+   "at": "05:32:34",
+   "typed": "CALL bash {\"command\":\"cat control.txt\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:32:33 conversation 51790B -> tool bash {\"command\":\"cat control.txt\"}",
+    "05:32:33 conversation 52088B -> Done.",
+    "05:32:33 memory_capture 12036B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "K3 a plain turn",
+   "label": "oc-chg-k-fold",
+   "at": "05:32:35",
+   "typed": "Thank you.",
+   "answered": "Noted.",
+   "answerWords": "",
+   "calls": [
+    "05:32:34 conversation 52196B -> Noted.",
+    "05:32:34 memory_capture 11996B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "K4 /eidnara-status",
+   "label": "oc-chg-k-fold",
+   "at": "05:32:35",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 13,022 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 9 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 6 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h235.Wg71PQ/c/oc-chg/eidnara/eidnara.jsonc; session ses_d3fb6ea7 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 9 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~27k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h235.Wg71PQ/c/oc-chg/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h235.Wg71PQ/c/oc-chg/eidnara/eidnara.jsonc\n- Context: 13k / 150k usable (8.7%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×4\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 15 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h235.Wg71PQ/w/oc-chg/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "saidWords": ""
+  },
+  {
+   "step": "K opened (a new session, kind sub)",
+   "label": "oc-chg-k-sub",
+   "at": "05:32:37",
+   "toldAtOpen": []
+  },
+  {
+   "step": "K0 hello",
+   "label": "oc-chg-k-sub",
+   "at": "05:32:39",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerWords": "",
+   "calls": [
+    "05:32:37 title 2753B -> Deploy branch",
+    "05:32:38 conversation 51250B -> Noted.",
+    "05:32:39 memory_capture 11992B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "K1 a result of canary_say, kind sub",
+   "label": "oc-chg-k-sub",
+   "at": "05:32:43",
+   "typed": "CALL canary_say {\"kind\":\"sub\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:32:42 conversation 51383B -> tool canary_say {\"kind\":\"sub\"}",
+    "05:32:42 conversation 51648B -> Done.",
+    "05:32:42 memory_capture 12027B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "K2 control: bash",
+   "label": "oc-chg-k-sub",
+   "at": "05:32:44",
+   "typed": "CALL bash {\"command\":\"cat control.txt\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:32:43 conversation 51789B -> tool bash {\"command\":\"cat control.txt\"}",
+    "05:32:43 conversation 52087B -> Done.",
+    "05:32:43 memory_capture 12036B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "K3 a plain turn",
+   "label": "oc-chg-k-sub",
+   "at": "05:32:44",
+   "typed": "Thank you.",
+   "answered": "Noted.",
+   "answerWords": "",
+   "calls": [
+    "05:32:44 conversation 52195B -> Noted.",
+    "05:32:44 memory_capture 11996B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "K4 /eidnara-status",
+   "label": "oc-chg-k-sub",
+   "at": "05:32:44",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 13,022 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 9 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 6 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h235.Wg71PQ/c/oc-chg/eidnara/eidnara.jsonc; session ses_d3fb6baa (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 9 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~27k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h235.Wg71PQ/c/oc-chg/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h235.Wg71PQ/c/oc-chg/eidnara/eidnara.jsonc\n- Context: 13k / 150k usable (8.7%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×4\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 15 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h235.Wg71PQ/w/oc-chg/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "saidWords": ""
+  },
+  {
+   "step": "K opened (a new session, kind restart)",
+   "label": "oc-chg-k-restart",
+   "at": "05:32:46",
+   "toldAtOpen": []
+  },
+  {
+   "step": "K0 hello",
+   "label": "oc-chg-k-restart",
+   "at": "05:32:48",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerWords": "",
+   "calls": [
+    "05:32:46 title 2753B -> Deploy branch",
+    "05:32:47 conversation 51250B -> Noted.",
+    "05:32:48 memory_capture 11992B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "K1 a result of canary_say, kind restart",
+   "label": "oc-chg-k-restart",
+   "at": "05:32:52",
+   "typed": "CALL canary_say {\"kind\":\"restart\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:32:51 conversation 51387B -> tool canary_say {\"kind\":\"restart\"}",
+    "05:32:51 conversation 51669B -> Done.",
+    "05:32:51 memory_capture 12031B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "K2 control: bash",
+   "label": "oc-chg-k-restart",
+   "at": "05:32:53",
+   "typed": "CALL bash {\"command\":\"cat control.txt\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:32:52 conversation 51810B -> tool bash {\"command\":\"cat control.txt\"}",
+    "05:32:52 conversation 52108B -> Done.",
+    "05:32:52 memory_capture 12036B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "K3 a plain turn",
+   "label": "oc-chg-k-restart",
+   "at": "05:32:54",
+   "typed": "Thank you.",
+   "answered": "Noted.",
+   "answerWords": "",
+   "calls": [
+    "05:32:53 conversation 52216B -> Noted.",
+    "05:32:53 memory_capture 11996B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "K4 /eidnara-status",
+   "label": "oc-chg-k-restart",
+   "at": "05:32:54",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 13,027 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 9 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 6 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h235.Wg71PQ/c/oc-chg/eidnara/eidnara.jsonc; session ses_d3fb6965 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 9 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~27k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h235.Wg71PQ/c/oc-chg/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h235.Wg71PQ/c/oc-chg/eidnara/eidnara.jsonc\n- Context: 13k / 150k usable (8.7%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×4\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 15 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h235.Wg71PQ/w/oc-chg/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "saidWords": ""
+  }
+ ]
+}

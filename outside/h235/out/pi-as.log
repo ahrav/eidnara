@@ -1,0 +1,4 @@
+WALK-DONE pi-as TE 05:55:00
+exit=0 05:55:00 pi-as list TE
+WALK-DONE pi-as S 05:55:08
+exit=0 05:55:08 pi-as list S

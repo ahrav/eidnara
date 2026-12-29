@@ -1,0 +1,16 @@
+# scan pi-bad: 49 files, 99 tables, 15 places with a word, a digest or a length
+d/pi-bad/eidnara/context/kernel/artifacts/objects/85/0e0d8ad51c8c4b9545b97547f112a1213359773f74b6c7f900875c0ab46def	vexorquintperson=1
+d/pi-bad/eidnara/context/kernel/artifacts/objects/89/73c41b43492b471c1932aaa2aea8865376c537b8dcbb435ec85684d23a083c	vexorquintperson=1
+d/pi-bad/eidnara/context/kernel/artifacts/objects/9f/6d2db41f2dd26912a3780632f7634b18b26870403846716c5f16ae9c5dfaad	vexorquintmodel=1
+d/pi-bad/eidnara/context/kernel/artifacts/objects/d2/75c4f0c03d50e0b77ca5261055e61f1e6c22f42e6c4125da27ca7a58c108b3	vexorquintmemo=1
+d/pi-bad/eidnara/context/kernel/artifacts/objects/e6/9b697f6a8876683825eb547fb7005d1c1b69b4be727e05a4af3c92f6c442d7	vexorquintperson=1
+d/pi-bad/eidnara/context/kernel/kernel.sqlite [raw bytes of the file]	vexorquintperson=3
+d/pi-bad/eidnara/context/kernel/kernel.sqlite [table decisions.decision_payload]	vexorquintmemo=1 vexorquintperson=3
+d/pi-bad/eidnara/context/kernel/kernel.sqlite-wal [raw bytes of the file]	vexorquintmemo=3 vexorquintperson=12
+d/pi-bad/eidnara/context/store.db [raw bytes of the file]	vexorquintmodel=1 vexorquintnote=2 vexorquintperson=1
+d/pi-bad/eidnara/context/store.db [table cache_state.core_state]	vexorquintperson=1
+d/pi-bad/eidnara/context/store.db [table changefeed.full_row_snapshot]	vexorquintnote=1
+d/pi-bad/eidnara/context/store.db [table notes.content]	vexorquintnote=1
+d/pi-bad/eidnara/context/store.db [table tags.source_bytes]	vexorquintmodel=1 vexorquintperson=1
+d/pi-bad/eidnara/context/store.db-wal [raw bytes of the file]	vexorquintmodel=7 vexorquintperson=9
+d/pi-bad/eidnara/lifecycle/generations/3c0b269715ebfed97009f256b7bc09aada7c96e9d7c82daa58940289471cf7e5/payload/model/gte-modernbert-base-f32/model.onnx	SKIPPED 596392315 bytes=1

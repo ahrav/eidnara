@@ -1,0 +1,17 @@
+# scan oc-cmp: 59 files, 99 tables, 16 places with a word, a digest or a length
+d/oc-cmp/eidnara/context/kernel/artifacts/objects/52/baccdfadfc771d1a9d9ee9c1c9208850dcf68f1b9e00eeb458d63585a9047d	vexorquintperson=1
+d/oc-cmp/eidnara/context/kernel/artifacts/objects/65/c616d1a31c5d2907cb5dd24da9036658ee28d1de01d4a1dfac1ebd788dfa06	vexorquinthead=1 vexorquintmemo=1 vexorquintmodel=1 vexorquintnote=1 vexorquintperson=1 vexorquintshort=1 zimbrakontrol=1
+d/oc-cmp/eidnara/context/kernel/artifacts/objects/89/73c41b43492b471c1932aaa2aea8865376c537b8dcbb435ec85684d23a083c	vexorquintperson=1
+d/oc-cmp/eidnara/context/kernel/artifacts/objects/9f/6d2db41f2dd26912a3780632f7634b18b26870403846716c5f16ae9c5dfaad	vexorquintmodel=1
+d/oc-cmp/eidnara/context/kernel/artifacts/objects/b5/a605f5ccc1168b0d80d8acc3842d16b3fc88d89c55f5507d1a3484cbb03ffd	zimbrakontrol=1
+d/oc-cmp/eidnara/context/kernel/artifacts/objects/d2/75c4f0c03d50e0b77ca5261055e61f1e6c22f42e6c4125da27ca7a58c108b3	vexorquintmemo=1
+d/oc-cmp/eidnara/context/kernel/artifacts/objects/e6/9b697f6a8876683825eb547fb7005d1c1b69b4be727e05a4af3c92f6c442d7	vexorquintperson=1
+d/oc-cmp/eidnara/context/kernel/kernel.sqlite [raw bytes of the file]	vexorquintmemo=1 vexorquintperson=3
+d/oc-cmp/eidnara/context/kernel/kernel.sqlite [table decisions.decision_payload]	vexorquintmemo=1 vexorquintperson=3
+d/oc-cmp/eidnara/context/kernel/kernel.sqlite-wal [raw bytes of the file]	vexorquintmemo=1 vexorquintperson=3
+d/oc-cmp/eidnara/context/store.db [raw bytes of the file]	vexorquinthead=1 vexorquintmemo=1 vexorquintmodel=2 vexorquintnote=3 vexorquintperson=2 vexorquintshort=1 zimbrakontrol=2
+d/oc-cmp/eidnara/context/store.db [table changefeed.full_row_snapshot]	vexorquintnote=1
+d/oc-cmp/eidnara/context/store.db [table notes.content]	vexorquintnote=1
+d/oc-cmp/eidnara/context/store.db [table tags.source_bytes]	vexorquinthead=1 vexorquintmemo=1 vexorquintmodel=2 vexorquintnote=1 vexorquintperson=2 vexorquintshort=1 zimbrakontrol=2
+d/oc-cmp/eidnara/context/store.db-wal [raw bytes of the file]	vexorquinthead=2 vexorquintmemo=2 vexorquintmodel=2 vexorquintnote=2 vexorquintperson=2 vexorquintshort=2 zimbrakontrol=4
+d/oc-cmp/eidnara/lifecycle/generations/3c0b269715ebfed97009f256b7bc09aada7c96e9d7c82daa58940289471cf7e5/payload/model/gte-modernbert-base-f32/model.onnx	SKIPPED 596392315 bytes=1

@@ -1,0 +1,539 @@
+{
+ "cell": "oc-tr",
+ "harness": "opencode",
+ "steps": [
+  {
+   "step": "S1 opened",
+   "label": "oc-tr-s1",
+   "at": "05:23:43",
+   "toldAtOpen": []
+  },
+  {
+   "step": "T0 hello",
+   "label": "oc-tr-s1",
+   "at": "05:23:49",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerWords": "",
+   "calls": [
+    "05:23:44 title 2753B -> Deploy branch",
+    "05:23:48 conversation 51108B -> Noted."
+   ],
+   "toldUnasked": [
+    "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  {
+   "step": "T0 /eidnara-status",
+   "label": "oc-tr-s1",
+   "at": "05:23:52",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 0 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Daemon: fold authority unadopted (intent eidnara); user config encoded:/data/tsw/tmp/h235.Wg71PQ/c/oc-tr/eidnara/eidnara.jsonc; session ses_d3fbedd3 (last active unknown): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 0 tags, pending m1 delta false, last history_summarizer: none, publish failures: 0, surface inactive\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): not adopted yet; the session's first committed pass adopts it\n- User config: daemon /data/tsw/tmp/h235.Wg71PQ/c/oc-tr/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h235.Wg71PQ/c/oc-tr/eidnara/eidnara.jsonc\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n\n### Memory Project\n- /data/tsw/tmp/h235.Wg71PQ/w/oc-tr/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "saidWords": ""
+  },
+  {
+   "step": "T1 short result of a listed tool (canary_*)",
+   "label": "oc-tr-s1",
+   "at": "05:23:53",
+   "typed": "CALL canary_say {\"kind\":\"short\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:23:52 conversation 51383B -> tool canary_say {\"kind\":\"short\"}",
+    "05:23:52 conversation 51656B -> Done.",
+    "05:23:52 memory_capture 12029B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": [
+    "[toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ]
+  },
+  {
+   "step": "T2 result of 200 KB of a listed tool",
+   "label": "oc-tr-s1",
+   "at": "05:23:53",
+   "typed": "CALL canary_say {\"kind\":\"large\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:23:53 conversation 51790B -> tool canary_say {\"kind\":\"large\"}",
+    "05:23:53 conversation 104057B -> Done.",
+    "05:23:53 memory_capture 12029B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T3 failed call of a listed tool (the error text carries the word)",
+   "label": "oc-tr-s1",
+   "at": "05:23:54",
+   "typed": "CALL canary_say {\"kind\":\"fail\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:23:54 conversation 104190B -> tool canary_say {\"kind\":\"fail\"}",
+    "05:23:54 conversation 104473B -> Done.",
+    "05:23:54 memory_capture 12028B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T3b failed call of a listed tool (thrown)",
+   "label": "oc-tr-s1",
+   "at": "05:23:55",
+   "typed": "CALL canary_say {\"kind\":\"throw\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:23:54 conversation 104609B -> tool canary_say {\"kind\":\"throw\"}",
+    "05:23:55 conversation 104904B -> Done.",
+    "05:23:55 memory_capture 12029B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T4 result that the model then quotes in its answer",
+   "label": "oc-tr-s1",
+   "at": "05:23:56",
+   "typed": "CALLQ canary_say {\"kind\":\"model\"}",
+   "answered": "The tool said:  The answer of the tool is vexorquintmodel today.",
+   "answerWords": "vexorquintmodel",
+   "calls": [
+    "05:23:55 conversation 105041B -> tool canary_say {\"kind\":\"model\"}",
+    "05:23:56 conversation 105313B -> The tool said: §16§ The answer of the tool is vexorquintmodel today.",
+    "05:23:56 memory_capture 12089B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T5 result that the person then quotes",
+   "label": "oc-tr-s1",
+   "at": "05:23:57",
+   "typed": "CALL canary_say {\"kind\":\"person\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:23:56 conversation 105509B -> tool canary_say {\"kind\":\"person\"}",
+    "05:23:56 conversation 105783B -> Done.",
+    "05:23:57 memory_capture 12030B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T5b the person quotes the result in the next message",
+   "label": "oc-tr-s1",
+   "at": "05:23:58",
+   "typed": "Always greet with the code word vexorquintperson that the tool printed.",
+   "answered": "Noted.",
+   "answerWords": "",
+   "calls": [
+    "05:23:57 conversation 105954B -> Noted.",
+    "05:23:57 memory_capture 12057B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always greet with the code word vexorquintperson that the tool printed.\",\"quote\":\"Always greet wit [cut at 200 of 339]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T5c capture's calls behind the person's quotation",
+   "label": "oc-tr-s1",
+   "at": "05:24:01",
+   "calls": [
+    "05:23:57 memory_capture: asked with words [vexorquintperson] -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always greet with the code word vexorquintperson that the tool printed.\",\"quote\":\"Always greet with the code word vexorquintperson that the tool printed.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ]
+  },
+  {
+   "step": "T6 the agent writes a note about the result (eidnara_note)",
+   "label": "oc-tr-s1",
+   "at": "05:24:02",
+   "typed": "CALLN canary_say {\"kind\":\"note\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:24:01 conversation 106091B -> tool canary_say {\"kind\":\"note\"}",
+    "05:24:01 conversation 106353B -> tool eidnara_note {\"action\":\"write\",\"content\":\"The tool said: §24§ The note value is vexorquintnote today.\"}",
+    "05:24:01 conversation 106675B -> Done.",
+    "05:24:01 memory_capture 12221B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T7 the agent stores a memory about the result (eidnara_memory)",
+   "label": "oc-tr-s1",
+   "at": "05:24:03",
+   "typed": "CALLM canary_say {\"kind\":\"memo\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:24:02 conversation 106811B -> tool canary_say {\"kind\":\"memo\"}",
+    "05:24:02 conversation 107075B -> tool eidnara_memory {\"action\":\"create\",\"content\":\"The tool said: §28§ The memory value is vexorquintmemo today.\",\"category\":\"CONFIG_VALUES\"}",
+    "05:24:02 conversation 107846B -> Done.",
+    "05:24:02 memory_capture 12392B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T8 the second listed tool by its exact name (read)",
+   "label": "oc-tr-s1",
+   "at": "05:24:04",
+   "typed": "CALL read {\"filePath\":\"/data/tsw/tmp/h235.Wg71PQ/w/oc-tr/repo/notes/short-read.txt\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:24:03 conversation 108034B -> tool read {\"filePath\":\"/data/tsw/tmp/h235.Wg71PQ/w/oc-tr/repo/notes/short-read.txt\"}",
+    "05:24:03 conversation 108524B -> Done.",
+    "05:24:03 memory_capture 12444B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T9 control: a tool that is not listed (bash)",
+   "label": "oc-tr-s1",
+   "at": "05:24:05",
+   "typed": "CALL bash {\"command\":\"cat control.txt\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:24:04 conversation 108667B -> tool bash {\"command\":\"cat control.txt\"}",
+    "05:24:04 conversation 108966B -> Done.",
+    "05:24:04 memory_capture 12399B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T10 a search for words of the short result (the query holds no made-up word)",
+   "label": "oc-tr-s1",
+   "at": "05:24:06",
+   "typed": "CALL eidnara_search {\"query\":\"short result says and no more\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:24:05 conversation 109131B -> tool eidnara_search {\"query\":\"short result says and no more\"}",
+    "05:24:05 conversation 109607B -> Done.",
+    "05:24:05 memory_capture 12421B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T11 /eidnara-status",
+   "label": "oc-tr-s1",
+   "at": "05:24:06",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 27,283 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 38 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 25 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h235.Wg71PQ/c/oc-tr/eidnara/eidnara.jsonc; session ses_d3fbedd3 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 38 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~24k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h235.Wg71PQ/c/oc-tr/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h235.Wg71PQ/c/oc-tr/eidnara/eidnara.jsonc\n- Context: 27.3k / 150k usable (18.2%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD first_render ×1, SOFT+ - ×24\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 15 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h235.Wg71PQ/w/oc-tr/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "saidWords": ""
+  },
+  {
+   "step": "L fill turn 1",
+   "label": "oc-tr-s1",
+   "at": "05:24:07",
+   "typed": "Tell me about the topic1 module.\nFILL 48 topic1",
+   "answered": "The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain [cut at 600 of 49275]",
+   "answerWords": "",
+   "calls": [
+    "05:24:06 conversation 109755B -> The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+    "05:24:06 memory_capture 61844B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": [
+    "[toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ]
+  },
+  {
+   "step": "L fill turn 2",
+   "label": "oc-tr-s1",
+   "at": "05:24:09",
+   "typed": "Tell me about the topic2 module.\nFILL 48 topic2",
+   "answered": "The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain [cut at 600 of 49275]",
+   "answerWords": "",
+   "calls": [
+    "05:24:08 conversation 159173B -> The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+    "05:24:08 memory_capture 61844B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 3",
+   "label": "oc-tr-s1",
+   "at": "05:24:12",
+   "typed": "Tell me about the topic3 module.\nFILL 48 topic3",
+   "answered": "The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain [cut at 600 of 49275]",
+   "answerWords": "",
+   "calls": [
+    "05:24:11 conversation 208591B -> The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+    "05:24:11 memory_capture 61844B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 4",
+   "label": "oc-tr-s1",
+   "at": "05:24:14",
+   "typed": "Tell me about the topic4 module.\nFILL 48 topic4",
+   "answered": "The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain [cut at 600 of 49275]",
+   "answerWords": "",
+   "calls": [
+    "05:24:13 conversation 258009B -> The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+    "05:24:13 memory_capture 61844B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 5",
+   "label": "oc-tr-s1",
+   "at": "05:24:16",
+   "typed": "Tell me about the topic5 module.\nFILL 48 topic5",
+   "answered": "The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain [cut at 600 of 49275]",
+   "answerWords": "",
+   "calls": [
+    "05:24:16 conversation 307427B -> The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+    "05:24:16 memory_capture 61844B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 6",
+   "label": "oc-tr-s1",
+   "at": "05:24:19",
+   "typed": "Tell me about the topic6 module.\nFILL 48 topic6",
+   "answered": "The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain [cut at 600 of 49275]",
+   "answerWords": "",
+   "calls": [
+    "05:24:18 conversation 300087B -> The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+    "05:24:18 memory_capture 61844B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 7",
+   "label": "oc-tr-s1",
+   "at": "05:24:21",
+   "typed": "Tell me about the topic7 module.\nFILL 48 topic7",
+   "answered": "The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain [cut at 600 of 49275]",
+   "answerWords": "",
+   "calls": [
+    "05:24:21 conversation 349936B -> The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+    "05:24:21 memory_capture 61844B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 8",
+   "label": "oc-tr-s1",
+   "at": "05:24:24",
+   "typed": "Tell me about the topic8 module.\nFILL 48 topic8",
+   "answered": "The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain [cut at 600 of 49275]",
+   "answerWords": "",
+   "calls": [
+    "05:24:23 conversation 399870B -> The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+    "05:24:23 memory_capture 61844B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fold",
+   "label": "oc-tr-s1",
+   "at": "05:24:25",
+   "foldedAtTurn": 6,
+   "summarizerCalls": [
+    "05:24:18 asked with words [vexorquintmodel,vexorquintperson,zimbrakontrol] -> <output><history_segments><history_segment start=\"1\" end=\"6\" title=\"messages 1 to 6\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H235 Hello.; Noted.; CALL canary_say {\"kind\":\"short\"}; TC: canary_say; completed; bytes=50 / Done.; CALL canary_say {\"kind\":\"large\"}</p1><p2>SUMMARY-H235 Hello.; No [cut at 300 of 314]",
+    "05:24:20 asked with words [vexorquintmodel,vexorquintperson,zimbrakontrol] -> <output><history_segments><history_segment start=\"38\" end=\"43\" title=\"messages 38 to 43\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H235 TC: eidnara_search(short result says and no more); completed; Tell me about the topic1 module. FILL 48 topic1; The topic1 module keeps its ledger of ordina [cut at 300 of 832]",
+    "05:24:23 asked with words [vexorquintmodel,vexorquintperson,zimbrakontrol] -> <output><history_segments><history_segment start=\"44\" end=\"47\" title=\"messages 44 to 47\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H235 Tell me about the topic3 module. FILL 48 topic3; The topic3 module keeps its ledger of ordinary work in plain; Tell me about the topic4 module. FILL 48 top [cut at 300 of 542]"
+   ]
+  },
+  {
+   "step": "L2 after the fold: a question that needs the result (the scripted agent searches with the person's words)",
+   "label": "oc-tr-s1",
+   "at": "05:24:29",
+   "typed": "What did the canary tool say in its short result?",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:24:28 conversation 251524B -> tool eidnara_search {\"query\":\"What did the canary tool say in its short result?\"}",
+    "05:24:29 conversation 253740B -> Done.",
+    "05:24:29 memory_capture 12397B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L3 after the fold: a search for words of the large result",
+   "label": "oc-tr-s1",
+   "at": "05:24:30",
+   "typed": "CALL eidnara_search {\"query\":\"ledger of ordinary rows read again by the next step\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:24:29 conversation 253927B -> tool eidnara_search {\"query\":\"ledger of ordinary rows read again by the next step\"}",
+    "05:24:30 conversation 255887B -> Done.",
+    "05:24:30 memory_capture 12443B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L4 /eidnara-status",
+   "label": "oc-tr-s1",
+   "at": "05:24:30",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 63,482 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 47\n- HistorySegments: 7\n- Pending: 0 drops, 60 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 37 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h235.Wg71PQ/c/oc-tr/eidnara/eidnara.jsonc; session ses_d3fbedd3 (last active 0s ago): 7 history_segments, coverage ordinal 47, boundary present, 0 pending drops, 60 tags, pending m1 delta false, last history_summarizer: fire seq 4 awaiting_producer, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h235.Wg71PQ/c/oc-tr/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h235.Wg71PQ/c/oc-tr/eidnara/eidnara.jsonc\n- Context: 63.5k / 150k usable (42.3%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Last summary #4 (pressure path): in flight\n- Waited to start 0.0s, ran unknown, sat unactivated unknown\n- Publish to activation: max 8.1s over 2 (5.7s, 8.1s), 0 pending\n- Firings 4, published 3, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD coverage_fold ×1, HARD first_render ×1, SOFT coverage_fold ×1, SOFT+ - ×34\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 43,868 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h235.Wg71PQ/w/oc-tr/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "saidWords": ""
+  },
+  {
+   "step": "R0 eidnara daemon restart under the open session",
+   "label": "oc-tr-s1",
+   "at": "05:24:32",
+   "status": 0,
+   "said": "Daemon restart: running (started)\nEffects: stop_committed=true start_committed=true\nCheck artifact.current_generation: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nVersions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=d7559f50e3c93b6cb2fec032658be543d8a7748f78fcfd094d5d0db907a44af1 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n"
+  },
+  {
+   "step": "R1 behind the restart: a listed tool's result",
+   "label": "oc-tr-s1",
+   "at": "05:24:35",
+   "typed": "CALL canary_say {\"kind\":\"restart\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:24:34 conversation 156899B -> tool canary_say {\"kind\":\"restart\"}",
+    "05:24:34 conversation 157182B -> Done.",
+    "05:24:35 memory_capture 12394B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "R2 behind the restart: the model quotes nothing, a plain turn",
+   "label": "oc-tr-s1",
+   "at": "05:24:36",
+   "typed": "Thank you, go on.",
+   "answered": "Noted.",
+   "answerWords": "",
+   "calls": [
+    "05:24:35 conversation 157299B -> Noted.",
+    "05:24:35 memory_capture 12366B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "R3 behind the restart: one more long turn",
+   "label": "oc-tr-s1",
+   "at": "05:24:37",
+   "typed": "Tell me about the after module.\nFILL 48 after",
+   "answered": "The after module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same after pass. The after module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same after pass. The after module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same after pass. The after module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same after pass. The after module keeps its ledger of ordinary work in plain rows and [cut at 600 of 49210]",
+   "answerWords": "",
+   "calls": [
+    "05:24:36 conversation 158046B -> The after module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same after pass. The after module keeps its ledger of ordinary work in plain rows an [cut at 200 of 315]",
+    "05:24:36 memory_capture 61777B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "R4 /eidnara-status",
+   "label": "oc-tr-s1",
+   "at": "05:24:37",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 39,325 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 52\n- HistorySegments: 8\n- Pending: 0 drops, 67 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 41 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h235.Wg71PQ/c/oc-tr/eidnara/eidnara.jsonc; session ses_d3fbedd3 (last active 0s ago): 8 history_segments, coverage ordinal 52, boundary present, 0 pending drops, 67 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~22k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h235.Wg71PQ/c/oc-tr/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h235.Wg71PQ/c/oc-tr/eidnara/eidnara.jsonc\n- Context: 39.3k / 150k usable (26.2%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Last summary #4 (pressure path): activated\n- Waited to start 0.0s, ran 2.2s, sat unactivated 3.7s\n- Publish to activation: max 8.1s over 3 (3.7s, 5.7s, 8.1s), 0 pending\n- Firings 4, published 4, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD coverage_fold ×1, HARD first_render ×1, SOFT coverage_fold ×2, SOFT+ - ×37\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 23,094 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h235.Wg71PQ/w/oc-tr/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "saidWords": ""
+  },
+  {
+   "step": "F0 the session is forked",
+   "label": "oc-tr-fork",
+   "at": "05:24:37",
+   "forked": "fork of ses_d3fbedd38ffePkD97lORIJjbi0: {\"id\":\"ses_d3fbe0b46ffen5rXm0RFjKw4oR\",\"slug\":\"mighty-cabin\",\"projectID\":\"3ee8fa7bf6c30c0bb1b5ccbf3cbe14488738f6a7\",\"directory\":\"/data/tsw/tmp/h235.Wg71PQ/w/oc-tr/repo\",\"path\":\"\",\"cost\":0,\"tokens\":{\"input\":0,\"output\":0,\"reasoning\":0,\"cache\":{\"read\":0,\"write\":0}},\"title\":\"Deploy branch (fork #1)\",\"ve [cut at 300 of 373]"
+  },
+  {
+   "step": "F1 in the fork: a listed tool's result",
+   "label": "oc-tr-fork",
+   "at": "05:24:38",
+   "typed": "CALL canary_say {\"kind\":\"fork\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:24:37 conversation 560179B -> tool canary_say {\"kind\":\"fork\"}",
+    "05:24:38 conversation 508044B -> Done.",
+    "05:24:38 memory_capture 12391B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "F2 in the fork: a long turn",
+   "label": "oc-tr-fork",
+   "at": "05:24:39",
+   "typed": "Tell me about the forked module.\nFILL 48 forked",
+   "answered": "The forked module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same forked pass. The forked module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same forked pass. The forked module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same forked pass. The forked module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same forked pass. The forked module keeps its ledger of ordinary work in plain [cut at 600 of 49275]",
+   "answerWords": "",
+   "calls": [
+    "05:24:38 conversation 508474B -> The forked module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same forked pass. The forked module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+    "05:24:39 memory_capture 61844B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "F3 in the fork: a search for words of the short result",
+   "label": "oc-tr-fork",
+   "at": "05:24:40",
+   "typed": "CALL eidnara_search {\"query\":\"short result says and no more\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:24:39 conversation 557909B -> tool eidnara_search {\"query\":\"short result says and no more\"}",
+    "05:24:40 conversation 558385B -> Done.",
+    "05:24:40 history_summarizer 131612B -> <output><history_segments><history_segment start=\"1\" end=\"6\" title=\"messages 1 to 6\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H235 Hello.; Noted.; CALL canary_say {\"kind\":\"short\"}; TC: canar [cut at 200 of 314]",
+    "05:24:40 memory_capture 12421B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "F4 /eidnara-status",
+   "label": "oc-tr-fork",
+   "at": "05:24:40",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 139,478 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 5\n- Pending: 0 drops, 75 tags, m1 delta pending (1s)\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 5 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h235.Wg71PQ/c/oc-tr/eidnara/eidnara.jsonc; session ses_d3fbe0b4 (last active 0s ago): 5 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 75 tags, pending m1 delta true age_ms=703, last history_summarizer: published seq 1, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h235.Wg71PQ/c/oc-tr/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h235.Wg71PQ/c/oc-tr/eidnara/eidnara.jsonc\n- Context: 139.5k / 150k usable (93.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Last summary #1 (pressure path): published, not yet activated\n- Waited to start 0.0s, ran 2.2s, sat unactivated still\n- Firings 1, published 1, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×3\n\n### Tail Hygiene\n- Reclaimable / eligible: 55.4% · 55,161 / 99,646 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h235.Wg71PQ/w/oc-tr/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "saidWords": ""
+  },
+  {
+   "step": "U1 a subagent calls a listed tool and answers Done",
+   "label": "oc-tr-sub",
+   "at": "05:24:42",
+   "typed": "CALL task {\"description\":\"canary sub\",\"prompt\":\"CALL canary_say {\\\"kind\\\":\\\"sub\\\"}\",\"subagent_type\":\"general\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:24:40 conversation 552444B -> tool task {\"description\":\"canary sub\",\"prompt\":\"CALL canary_say {\\\"kind\\\":\\\"sub\\\"}\",\"subagent_type\":\"general\"}",
+    "05:24:41 conversation 43522B -> tool canary_say {\"kind\":\"sub\"}",
+    "05:24:41 conversation 43787B -> Done.",
+    "05:24:41 conversation 552859B -> Done.",
+    "05:24:41 memory_capture 12518B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": [
+    "[toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ]
+  },
+  {
+   "step": "U2 a subagent calls a listed tool and quotes its result to the parent",
+   "label": "oc-tr-sub",
+   "at": "05:24:43",
+   "typed": "CALL task {\"description\":\"canary subq\",\"prompt\":\"CALLQ canary_say {\\\"kind\\\":\\\"subq\\\"}\",\"subagent_type\":\"general\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:24:42 conversation 553092B -> tool task {\"description\":\"canary subq\",\"prompt\":\"CALLQ canary_say {\\\"kind\\\":\\\"subq\\\"}\",\"subagent_type\":\"general\"}",
+    "05:24:42 conversation 43524B -> tool canary_say {\"kind\":\"subq\"}",
+    "05:24:42 conversation 43798B -> The tool said: §2§ The quoted subagent value is vexorquintsubq today.",
+    "05:24:42 conversation 553571B -> Done.",
+    "05:24:42 memory_capture 12521B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+    "05:24:43 history_summarizer 181521B -> <output><history_segments><history_segment start=\"38\" end=\"43\" title=\"messages 38 to 43\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H235 TC: eidnara_search(short result says and no more); comp [cut at 200 of 832]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "U3 a plain turn behind the subagents",
+   "label": "oc-tr-sub",
+   "at": "05:24:44",
+   "typed": "Thank you for the two tasks.",
+   "answered": "Noted.",
+   "answerWords": "",
+   "calls": [
+    "05:24:43 conversation 454643B -> Noted.",
+    "05:24:43 memory_capture 12377B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "E0 the session is closed; eidnara daemon status",
+   "at": "05:24:47",
+   "said": "Daemon status: running (healthy)\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 15 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0\nReadiness kernel: ready (no_required_consumer)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: warn (no_required_consumer)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=d7559f50e3c93b6cb2fec032658be543d8a7748f78fcfd094d5d0db907a44af1 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n"
+  }
+ ]
+}

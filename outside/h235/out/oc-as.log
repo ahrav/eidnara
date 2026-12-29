@@ -1,0 +1,4 @@
+WALK-DONE oc-as TE 05:55:35
+exit=0 05:55:35 oc-as list TE
+WALK-DONE oc-as S 05:55:40
+exit=0 05:55:40 oc-as list S

@@ -1,0 +1,2 @@
+# scan tmp-b: 529 files, 0 tables, 0 places with a word, a digest or a length
+

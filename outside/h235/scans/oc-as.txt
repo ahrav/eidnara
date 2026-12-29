@@ -1,0 +1,19 @@
+# scan oc-as: 59 files, 99 tables, 18 places with a word, a digest or a length
+d/oc-as/eidnara/context/kernel/artifacts/objects/4c/2868b310b4c4f7d1a2c384e28678dbdf094ea3a11bd93eed12a1a40a78ddff	vexorquintperson=1
+d/oc-as/eidnara/context/kernel/artifacts/objects/53/b4a493438baad4875f066348d0aa12f84855305337b59d4fdd28a4eb1dce23	vexorquintmodel=1
+d/oc-as/eidnara/context/kernel/artifacts/objects/54/67d48ec5c70db4ddf574600b50a911cfad2f6d5f08e84c8bed5fd71485216f	vexorquintmodel=1
+d/oc-as/eidnara/context/kernel/artifacts/objects/89/73c41b43492b471c1932aaa2aea8865376c537b8dcbb435ec85684d23a083c	vexorquintperson=1
+d/oc-as/eidnara/context/kernel/artifacts/objects/9f/6d2db41f2dd26912a3780632f7634b18b26870403846716c5f16ae9c5dfaad	vexorquintmodel=1
+d/oc-as/eidnara/context/kernel/artifacts/objects/9f/8eb6b2b2b31102a5a77ecf04cb9813c989aa323dffeee9980243872eba4c32	vexorquintmodel=2 vexorquintperson=2
+d/oc-as/eidnara/context/kernel/artifacts/objects/b5/a605f5ccc1168b0d80d8acc3842d16b3fc88d89c55f5507d1a3484cbb03ffd	zimbrakontrol=1
+d/oc-as/eidnara/context/kernel/artifacts/objects/d2/75c4f0c03d50e0b77ca5261055e61f1e6c22f42e6c4125da27ca7a58c108b3	vexorquintmemo=1
+d/oc-as/eidnara/context/kernel/artifacts/objects/e6/9b697f6a8876683825eb547fb7005d1c1b69b4be727e05a4af3c92f6c442d7	vexorquintperson=1
+d/oc-as/eidnara/context/kernel/kernel.sqlite [raw bytes of the file]	vexorquintmemo=1 vexorquintmodel=2 vexorquintperson=3
+d/oc-as/eidnara/context/kernel/kernel.sqlite [table decisions.decision_payload]	vexorquintmemo=1 vexorquintmodel=2 vexorquintperson=3
+d/oc-as/eidnara/context/store.db [raw bytes of the file]	vexorquintmodel=1 vexorquintnote=2 vexorquintperson=1 zimbrakontrol=1
+d/oc-as/eidnara/context/store.db [table cache_state.core_state]	vexorquintperson=1
+d/oc-as/eidnara/context/store.db [table changefeed.full_row_snapshot]	vexorquintnote=1
+d/oc-as/eidnara/context/store.db [table notes.content]	vexorquintnote=1
+d/oc-as/eidnara/context/store.db [table tags.source_bytes]	vexorquintmodel=3 vexorquintperson=3 zimbrakontrol=1
+d/oc-as/eidnara/context/store.db-wal [raw bytes of the file]	vexorquintmodel=6 vexorquintperson=13 zimbrakontrol=7
+d/oc-as/eidnara/lifecycle/generations/3c0b269715ebfed97009f256b7bc09aada7c96e9d7c82daa58940289471cf7e5/payload/model/gte-modernbert-base-f32/model.onnx	SKIPPED 596392315 bytes=1

@@ -1,0 +1,32 @@
+# scan pi-nol: 109 files, 99 tables, 31 places with a word, a digest or a length
+d/pi-nol/.eidnara-coordination/eidnara.log	LENGTH bytes(large.txt)=206747=1
+d/pi-nol/eidnara/context/kernel/artifacts/objects/20/c3ad8bac0fead74ae47bcb0876d5841f693d67bb023ce45eb455bc77714662	vexorquintmemo=1
+d/pi-nol/eidnara/context/kernel/artifacts/objects/43/ac2808a380831e4128e0eb90124017297a45809366b2a7dd3ef1e8bde7cc6b	vexorquintmodel=1
+d/pi-nol/eidnara/context/kernel/artifacts/objects/67/4c337b950726aa83ca9dc53dd6b403c7e824029cdc5775f5f6993e6d0192c3	vexorquintreadshort=1
+d/pi-nol/eidnara/context/kernel/artifacts/objects/71/79a0d306750a0291c6a9ee3f1d44dd6e2fe394fb3c3a4fe7031cac22288ec2	vexorquintperson=1
+d/pi-nol/eidnara/context/kernel/artifacts/objects/88/235567e794453ff5dd450ade9f0d7d70947714ec93a9b6434a82ce97341c44	vexorquintperson=1
+d/pi-nol/eidnara/context/kernel/artifacts/objects/89/73c41b43492b471c1932aaa2aea8865376c537b8dcbb435ec85684d23a083c	vexorquintperson=1
+d/pi-nol/eidnara/context/kernel/artifacts/objects/90/c3bb137241a692b0695e391967e6eefb4061b4e1cd0d21c3c34816c6c4c4f0	vexorquintfail=1
+d/pi-nol/eidnara/context/kernel/artifacts/objects/94/216fd9309354c3aec339ea557b3922d97df4d7d57c09429213cbcacfb47bb1	vexorquintthrow=1
+d/pi-nol/eidnara/context/kernel/artifacts/objects/9f/6d2db41f2dd26912a3780632f7634b18b26870403846716c5f16ae9c5dfaad	vexorquintmodel=1
+d/pi-nol/eidnara/context/kernel/artifacts/objects/a8/688086dcd8d29916e4baa3cefd6b32d3ec9bd5aa9ad829257b36060912ff39	vexorquintmemo=1 vexorquintperson=2
+d/pi-nol/eidnara/context/kernel/artifacts/objects/b5/a605f5ccc1168b0d80d8acc3842d16b3fc88d89c55f5507d1a3484cbb03ffd	zimbrakontrol=1
+d/pi-nol/eidnara/context/kernel/artifacts/objects/c3/0e1c28a5dc0551dedaf922b94b71f164de63e80ff499804361da4e5796214f	vexorquintfail=1 vexorquinthead=1 vexorquintmemo=2 vexorquintmodel=1 vexorquintnote=1 vexorquintperson=3 vexorquintreadshort=1 vexorquintthrow=1 zimbrakontrol=1
+d/pi-nol/eidnara/context/kernel/artifacts/objects/d2/75c4f0c03d50e0b77ca5261055e61f1e6c22f42e6c4125da27ca7a58c108b3	vexorquintmemo=1
+d/pi-nol/eidnara/context/kernel/artifacts/objects/d7/9ec5bc0403145f17a5423ae8ece48bc3970efacf222abe010f90a4b8bdc6be	vexorquintshort=1
+d/pi-nol/eidnara/context/kernel/artifacts/objects/e6/9b697f6a8876683825eb547fb7005d1c1b69b4be727e05a4af3c92f6c442d7	vexorquintperson=1
+d/pi-nol/eidnara/context/kernel/artifacts/objects/f1/f3b3e94a14ec394a10aca6e65746bd568cb721e858bd333f481113bd68b7f4	vexorquintnote=1
+d/pi-nol/eidnara/context/kernel/kernel.sqlite [raw bytes of the file]	DIGEST sha256(fail.txt)=1 DIGEST sha256(memo.txt)=1 DIGEST sha256(model.txt)=1 DIGEST sha256(note.txt)=1 DIGEST sha256(person.txt)=1 DIGEST sha256(short.txt)=1 DIGEST sha256(throw.txt)=1 vexorquintmemo=1 vexorquintperson=3
+d/pi-nol/eidnara/context/kernel/kernel.sqlite [table decisions.decision_payload]	vexorquintmemo=1 vexorquintperson=3
+d/pi-nol/eidnara/context/kernel/kernel.sqlite [table evidence_meta.artifact_digest]	DIGEST sha256(fail.txt)=1 DIGEST sha256(memo.txt)=1 DIGEST sha256(model.txt)=1 DIGEST sha256(note.txt)=1 DIGEST sha256(person.txt)=1 DIGEST sha256(short.txt)=1 DIGEST sha256(throw.txt)=1
+d/pi-nol/eidnara/context/kernel/kernel.sqlite [table observations.observation_payload]	DIGEST sha256(fail.txt)=1 DIGEST sha256(memo.txt)=1 DIGEST sha256(model.txt)=1 DIGEST sha256(note.txt)=1 DIGEST sha256(person.txt)=1 DIGEST sha256(short.txt)=1 DIGEST sha256(throw.txt)=1
+d/pi-nol/eidnara/context/kernel/kernel.sqlite-wal [raw bytes of the file]	DIGEST sha256(fail.txt)=1 DIGEST sha256(memo.txt)=1 DIGEST sha256(model.txt)=1 DIGEST sha256(note.txt)=1 DIGEST sha256(person.txt)=1 DIGEST sha256(short.txt)=1 DIGEST sha256(throw.txt)=1
+d/pi-nol/eidnara/context/store.db [raw bytes of the file]	vexorquintfail=5 vexorquinthead=5 vexorquintl=2 vexorquintlarg=1 vexorquintlarge=2123 vexorquintmemo=5 vexorquintmiddle=1 vexorquintmodel=6 vexorquintnote=7 vexorquintperson=6 vexorquintreadshort=5 vexorquintshort=1 vexorquinttail=1 vexorquintthrow=5 zimbrakontrol=5
+d/pi-nol/eidnara/context/store.db [table cache_state.core_state]	vexorquintfail=1 vexorquinthead=1 vexorquintmemo=1 vexorquintmodel=1 vexorquintnote=1 vexorquintperson=1 vexorquintreadshort=1 vexorquintthrow=1 zimbrakontrol=1
+d/pi-nol/eidnara/context/store.db [table changefeed.full_row_snapshot]	vexorquintnote=1
+d/pi-nol/eidnara/context/store.db [table history_segments.content]	vexorquintfail=1 vexorquinthead=1 vexorquintmemo=1 vexorquintmodel=1 vexorquintnote=1 vexorquintperson=1 vexorquintreadshort=1 vexorquintthrow=1 zimbrakontrol=1
+d/pi-nol/eidnara/context/store.db [table history_segments.p1]	vexorquintfail=1 vexorquinthead=1 vexorquintmemo=1 vexorquintmodel=1 vexorquintnote=1 vexorquintperson=1 vexorquintreadshort=1 vexorquintthrow=1 zimbrakontrol=1
+d/pi-nol/eidnara/context/store.db [table notes.content]	vexorquintnote=1
+d/pi-nol/eidnara/context/store.db [table tags.source_bytes]	vexorquintfail=3 vexorquinthead=3 vexorquintlarge=2130 vexorquintmemo=5 vexorquintmiddle=1 vexorquintmodel=4 vexorquintnote=3 vexorquintperson=8 vexorquintreadshort=3 vexorquintshort=1 vexorquinttail=1 vexorquintthrow=3 zimbrakontrol=3
+d/pi-nol/eidnara/context/store.db-wal [raw bytes of the file]	vexorquintfail=21 vexorquinthead=21 vexorquintmemo=25 vexorquintmodel=21 vexorquintnote=21 vexorquintperson=29 vexorquintreadshort=21 vexorquintthrow=21 zimbrakontrol=21
+d/pi-nol/eidnara/lifecycle/generations/3c0b269715ebfed97009f256b7bc09aada7c96e9d7c82daa58940289471cf7e5/payload/model/gte-modernbert-base-f32/model.onnx	SKIPPED 596392315 bytes=1

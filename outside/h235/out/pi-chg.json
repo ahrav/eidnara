@@ -1,0 +1,227 @@
+{
+ "cell": "pi-chg",
+ "harness": "pi",
+ "steps": [
+  {
+   "step": "K opened (a new session, kind fold)",
+   "label": "pi-chg-k-fold",
+   "at": "05:32:29",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ]
+  },
+  {
+   "step": "K0 hello",
+   "label": "pi-chg-k-fold",
+   "at": "05:32:34",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerWords": "",
+   "calls": [
+    "05:32:29 refused-host 0B -> ",
+    "05:32:30 refused-host 0B -> ",
+    "05:32:30 refused-host 0B -> ",
+    "05:32:33 conversation 17773B -> Noted.",
+    "05:32:33 memory_capture 11407B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  {
+   "step": "K1 a result of canary_say, kind fold",
+   "label": "pi-chg-k-fold",
+   "at": "05:32:37",
+   "typed": "CALL canary_say {\"kind\":\"fold\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:32:37 conversation 18069B -> tool canary_say {\"kind\":\"fold\"}",
+    "05:32:37 conversation 18353B -> Done.",
+    "05:32:37 memory_capture 11443B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "K2 control: bash",
+   "label": "pi-chg-k-fold",
+   "at": "05:32:38",
+   "typed": "CALL bash {\"command\":\"cat control.txt\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:32:37 conversation 18494B -> tool bash {\"command\":\"cat control.txt\"}",
+    "05:32:38 conversation 18811B -> Done.",
+    "05:32:38 memory_capture 11451B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "K3 a plain turn",
+   "label": "pi-chg-k-fold",
+   "at": "05:32:39",
+   "typed": "Thank you.",
+   "answered": "Noted.",
+   "answerWords": "",
+   "calls": [
+    "05:32:38 conversation 18919B -> Noted.",
+    "05:32:38 memory_capture 11411B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "K4 /eidnara-status",
+   "label": "pi-chg-k-fold",
+   "at": "05:32:43",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 4,703 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 4.7k / 150k usable (3.1%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 15 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h235.Wg71PQ/w/pi-chg/repo\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "saidWords": ""
+  },
+  {
+   "step": "K opened (a new session, kind sub)",
+   "label": "pi-chg-k-sub",
+   "at": "05:32:44",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ]
+  },
+  {
+   "step": "K0 hello",
+   "label": "pi-chg-k-sub",
+   "at": "05:32:45",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerWords": "",
+   "calls": [
+    "05:32:44 refused-host 0B -> ",
+    "05:32:44 refused-host 0B -> ",
+    "05:32:44 refused-host 0B -> ",
+    "05:32:44 conversation 19049B -> Noted.",
+    "05:32:44 memory_capture 11407B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "K1 a result of canary_say, kind sub",
+   "label": "pi-chg-k-sub",
+   "at": "05:32:49",
+   "typed": "CALL canary_say {\"kind\":\"sub\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:32:48 conversation 19182B -> tool canary_say {\"kind\":\"sub\"}",
+    "05:32:48 conversation 19466B -> Done.",
+    "05:32:48 memory_capture 11442B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "K2 control: bash",
+   "label": "pi-chg-k-sub",
+   "at": "05:32:50",
+   "typed": "CALL bash {\"command\":\"cat control.txt\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:32:49 conversation 19607B -> tool bash {\"command\":\"cat control.txt\"}",
+    "05:32:49 conversation 19924B -> Done.",
+    "05:32:49 memory_capture 11451B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "K3 a plain turn",
+   "label": "pi-chg-k-sub",
+   "at": "05:32:51",
+   "typed": "Thank you.",
+   "answered": "Noted.",
+   "answerWords": "",
+   "calls": [
+    "05:32:50 conversation 20032B -> Noted.",
+    "05:32:50 memory_capture 11411B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "K4 /eidnara-status",
+   "label": "pi-chg-k-sub",
+   "at": "05:32:55",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 4,981 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 5k / 150k usable (3.3%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 2 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h235.Wg71PQ/w/pi-chg/repo\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "saidWords": ""
+  },
+  {
+   "step": "K opened (a new session, kind restart)",
+   "label": "pi-chg-k-restart",
+   "at": "05:32:55",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ]
+  },
+  {
+   "step": "K0 hello",
+   "label": "pi-chg-k-restart",
+   "at": "05:32:57",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerWords": "",
+   "calls": [
+    "05:32:55 refused-host 0B -> ",
+    "05:32:55 refused-host 0B -> ",
+    "05:32:55 refused-host 0B -> ",
+    "05:32:56 conversation 19050B -> Noted.",
+    "05:32:56 memory_capture 11407B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "K1 a result of canary_say, kind restart",
+   "label": "pi-chg-k-restart",
+   "at": "05:33:00",
+   "typed": "CALL canary_say {\"kind\":\"restart\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:33:00 conversation 19187B -> tool canary_say {\"kind\":\"restart\"}",
+    "05:33:00 conversation 19488B -> Done.",
+    "05:33:00 memory_capture 11446B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "K2 control: bash",
+   "label": "pi-chg-k-restart",
+   "at": "05:33:01",
+   "typed": "CALL bash {\"command\":\"cat control.txt\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:33:00 conversation 19629B -> tool bash {\"command\":\"cat control.txt\"}",
+    "05:33:01 conversation 19946B -> Done.",
+    "05:33:01 memory_capture 11451B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "K3 a plain turn",
+   "label": "pi-chg-k-restart",
+   "at": "05:33:02",
+   "typed": "Thank you.",
+   "answered": "Noted.",
+   "answerWords": "",
+   "calls": [
+    "05:33:01 conversation 20054B -> Noted.",
+    "05:33:01 memory_capture 11411B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "K4 /eidnara-status",
+   "label": "pi-chg-k-restart",
+   "at": "05:33:06",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 4,987 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 5k / 150k usable (3.3%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 2 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h235.Wg71PQ/w/pi-chg/repo\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "saidWords": ""
+  }
+ ]
+}

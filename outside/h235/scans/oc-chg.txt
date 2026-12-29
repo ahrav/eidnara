@@ -1,0 +1,12 @@
+# scan oc-chg: 42 files, 99 tables, 11 places with a word, a digest or a length
+d/oc-chg/eidnara/context/kernel/artifacts/objects/44/7bc9adf64dadd23a8439f8fe46f9c248f8e2c08ec1cdd65c30441c7231790a	vexorquintfold=1
+d/oc-chg/eidnara/context/kernel/artifacts/objects/4c/119b87e58d6aff2acb07fd0e70f2c7f90b33916043888ce30b1c441c86bfa6	vexorquintrestart=1
+d/oc-chg/eidnara/context/kernel/artifacts/objects/b5/a605f5ccc1168b0d80d8acc3842d16b3fc88d89c55f5507d1a3484cbb03ffd	zimbrakontrol=1
+d/oc-chg/eidnara/context/kernel/kernel.sqlite [raw bytes of the file]	DIGEST sha256(fold.txt)=1
+d/oc-chg/eidnara/context/kernel/kernel.sqlite [table evidence_meta.artifact_digest]	DIGEST sha256(fold.txt)=1 DIGEST sha256(restart.txt)=1
+d/oc-chg/eidnara/context/kernel/kernel.sqlite [table observations.observation_payload]	DIGEST sha256(fold.txt)=1 DIGEST sha256(restart.txt)=1
+d/oc-chg/eidnara/context/kernel/kernel.sqlite-wal [raw bytes of the file]	DIGEST sha256(fold.txt)=1 DIGEST sha256(restart.txt)=1
+d/oc-chg/eidnara/context/store.db [raw bytes of the file]	vexorquintfold=1 zimbrakontrol=2
+d/oc-chg/eidnara/context/store.db [table tags.source_bytes]	vexorquintfold=1 vexorquintrestart=1 zimbrakontrol=3
+d/oc-chg/eidnara/context/store.db-wal [raw bytes of the file]	vexorquintfold=6 vexorquintrestart=4 zimbrakontrol=14
+d/oc-chg/eidnara/lifecycle/generations/3c0b269715ebfed97009f256b7bc09aada7c96e9d7c82daa58940289471cf7e5/payload/model/gte-modernbert-base-f32/model.onnx	SKIPPED 596392315 bytes=1

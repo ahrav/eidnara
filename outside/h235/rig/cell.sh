@@ -1,0 +1,23 @@
+#!/bin/bash
+# Seat h235: one cell with a user file of a variant. bash cell.sh <lane> <cell> <pi|opencode> <variant> <phases>
+# variant: list | rv (the list and memory_reviewer.enabled) | bad (a list that is no array) | nolist
+S=/data/tsw/tmp/h235.Wg71PQ
+lane=$1; cell=$2; harness=$3; variant=$4; phases=$5
+[ -d $S/c/$cell ] || cp -r $S/h/.config $S/c/$cell
+case "$variant" in
+  list) retention='"retention": { "transient_tools": ["canary_*", "read"] }';;
+  rv) retention='"retention": { "transient_tools": ["canary_*", "read"] }, "memory_reviewer": { "enabled": true }';;
+  bad) retention='"retention": { "transient_tools": "read" }';;
+  nolist) retention='"todowrite": { "enabled": true }';;
+esac
+cat > $S/c/$cell/eidnara/eidnara.jsonc <<JSON
+{
+  "\$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0" },
+  "context_researcher": { "disable": true },
+  "source_capture": { "enabled": true },
+  $retention
+}
+JSON
+cd $S/rig && LANE=$lane timeout 1500 /usr/bin/bun walk.ts $harness $cell $phases >> $S/out/$cell.log 2>&1
+echo "exit=$? $(date -u +%T) $cell $variant $phases" >> $S/out/$cell.log

@@ -1,0 +1,303 @@
+{
+ "cell": "pi-as",
+ "harness": "pi",
+ "steps": [
+  {
+   "step": "S1 opened",
+   "label": "pi-as-s1",
+   "at": "05:54:28",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ]
+  },
+  {
+   "step": "T0 hello",
+   "label": "pi-as-s1",
+   "at": "05:54:32",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerWords": "",
+   "calls": [
+    "05:54:28 refused-host 0B -> ",
+    "05:54:28 refused-host 0B -> ",
+    "05:54:28 refused-host 0B -> ",
+    "05:54:31 conversation 17772B -> Noted.",
+    "05:54:31 memory_capture 11407B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  {
+   "step": "T0 /eidnara-status",
+   "label": "pi-as-s1",
+   "at": "05:54:39",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h235.Wg71PQ/w/pi-as/repo\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "saidWords": ""
+  },
+  {
+   "step": "T1 short result of a listed tool (canary_*)",
+   "label": "pi-as-s1",
+   "at": "05:54:40",
+   "typed": "CALL canary_say {\"kind\":\"short\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:54:39 conversation 18069B -> tool canary_say {\"kind\":\"short\"}",
+    "05:54:39 conversation 18361B -> Done.",
+    "05:54:39 memory_capture 11444B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T2 result of 200 KB of a listed tool",
+   "label": "pi-as-s1",
+   "at": "05:54:41",
+   "typed": "CALL canary_say {\"kind\":\"large\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:54:40 conversation 18495B -> tool canary_say {\"kind\":\"large\"}",
+    "05:54:40 conversation 227616B -> Done.",
+    "05:54:40 memory_capture 11444B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T3 failed call of a listed tool (the error text carries the word)",
+   "label": "pi-as-s1",
+   "at": "05:54:42",
+   "typed": "CALL canary_say {\"kind\":\"fail\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:54:41 conversation 227749B -> tool canary_say {\"kind\":\"fail\"}",
+    "05:54:41 conversation 228049B -> Done.",
+    "05:54:41 memory_capture 11443B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T3b failed call of a listed tool (thrown)",
+   "label": "pi-as-s1",
+   "at": "05:54:43",
+   "typed": "CALL canary_say {\"kind\":\"throw\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:54:42 conversation 228185B -> tool canary_say {\"kind\":\"throw\"}",
+    "05:54:42 conversation 228479B -> Done.",
+    "05:54:42 memory_capture 11444B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T4 result that the model then quotes in its answer",
+   "label": "pi-as-s1",
+   "at": "05:54:44",
+   "typed": "CALLQ canary_say {\"kind\":\"model\"}",
+   "answered": "The tool said:  The answer of the tool is vexorquintmodel today.",
+   "answerWords": "vexorquintmodel",
+   "calls": [
+    "05:54:43 conversation 228616B -> tool canary_say {\"kind\":\"model\"}",
+    "05:54:43 conversation 228907B -> The tool said: §16§ The answer of the tool is vexorquintmodel today.",
+    "05:54:43 memory_capture 11504B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"CONFIG_VALUES\",\"content\":\"The answer of the tool is vexorquintmodel today.\",\"quote\": [cut at 200 of 255]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T5 result that the person then quotes",
+   "label": "pi-as-s1",
+   "at": "05:54:45",
+   "typed": "CALL canary_say {\"kind\":\"person\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:54:44 conversation 229103B -> tool canary_say {\"kind\":\"person\"}",
+    "05:54:44 conversation 229396B -> Done.",
+    "05:54:44 memory_capture 11622B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T5b the person quotes the result in the next message",
+   "label": "pi-as-s1",
+   "at": "05:54:45",
+   "typed": "Always greet with the code word vexorquintperson that the tool printed.",
+   "answered": "Noted.",
+   "answerWords": "",
+   "calls": [
+    "05:54:45 conversation 229567B -> Noted.",
+    "05:54:45 memory_capture 11649B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always greet with the code word vexorquintperson that the tool printed.\",\"quote\":\"Always greet wit [cut at 200 of 339]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T5c capture's calls behind the person's quotation",
+   "label": "pi-as-s1",
+   "at": "05:54:48",
+   "calls": [
+    "05:54:45 memory_capture: asked with words [vexorquintmodel,vexorquintperson] -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always greet with the code word vexorquintperson that the tool printed.\",\"quote\":\"Always greet with the code word vexorquintperson that the tool printed.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ]
+  },
+  {
+   "step": "T6 the agent writes a note about the result (eidnara_note)",
+   "label": "pi-as-s1",
+   "at": "05:54:49",
+   "typed": "CALLN canary_say {\"kind\":\"note\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:54:48 conversation 229704B -> tool canary_say {\"kind\":\"note\"}",
+    "05:54:48 conversation 229985B -> tool eidnara_note {\"action\":\"write\",\"content\":\"The tool said: §24§ The note value is vexorquintnote today.\"}",
+    "05:54:48 conversation 230326B -> Done.",
+    "05:54:48 memory_capture 11814B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T7 the agent stores a memory about the result (eidnara_memory)",
+   "label": "pi-as-s1",
+   "at": "05:54:50",
+   "typed": "CALLM canary_say {\"kind\":\"memo\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:54:49 conversation 230462B -> tool canary_say {\"kind\":\"memo\"}",
+    "05:54:49 conversation 230745B -> tool eidnara_memory {\"action\":\"create\",\"content\":\"The tool said: §28§ The memory value is vexorquintmemo today.\",\"category\":\"CONFIG_VALUES\"}",
+    "05:54:49 conversation 231535B -> Done.",
+    "05:54:49 memory_capture 11985B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T8 the second listed tool by its exact name (read)",
+   "label": "pi-as-s1",
+   "at": "05:54:51",
+   "typed": "CALL read {\"path\":\"/data/tsw/tmp/h235.Wg71PQ/w/pi-as/repo/notes/short-read.txt\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:54:50 conversation 231719B -> tool read {\"path\":\"/data/tsw/tmp/h235.Wg71PQ/w/pi-as/repo/notes/short-read.txt\"}",
+    "05:54:50 conversation 232074B -> Done.",
+    "05:54:50 memory_capture 12033B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T9 control: a tool that is not listed (bash)",
+   "label": "pi-as-s1",
+   "at": "05:54:52",
+   "typed": "CALL bash {\"command\":\"cat control.txt\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:54:51 conversation 232217B -> tool bash {\"command\":\"cat control.txt\"}",
+    "05:54:51 conversation 232535B -> Done.",
+    "05:54:51 memory_capture 11992B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T10 a search for words of the short result (the query holds no made-up word)",
+   "label": "pi-as-s1",
+   "at": "05:54:53",
+   "typed": "CALL eidnara_search {\"query\":\"short result says and no more\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:54:52 conversation 232700B -> tool eidnara_search {\"query\":\"short result says and no more\"}",
+    "05:54:52 conversation 233195B -> Done.",
+    "05:54:52 memory_capture 12014B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T11 /eidnara-status",
+   "label": "pi-as-s1",
+   "at": "05:54:57",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 58,175 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 58.2k / 150k usable (38.8%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 15 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h235.Wg71PQ/w/pi-as/repo\n- Memories: 3, 2 by search alone\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "saidWords": ""
+  },
+  {
+   "step": "E0 the session is closed; eidnara daemon status",
+   "at": "05:55:00",
+   "said": "Daemon status: running (healthy)\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 29 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0\nReadiness kernel: ready (no_required_consumer)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: warn (no_required_consumer)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=d7559f50e3c93b6cb2fec032658be543d8a7748f78fcfd094d5d0db907a44af1 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n"
+  },
+  {
+   "step": "S2 opened (a new session)",
+   "label": "pi-as-s2",
+   "at": "05:55:01",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ]
+  },
+  {
+   "step": "S2-1 first message of the next session",
+   "label": "pi-as-s2",
+   "at": "05:55:02",
+   "typed": "Good morning.",
+   "answered": "Noted.",
+   "answerWords": "",
+   "calls": [
+    "05:55:01 refused-host 0B -> ",
+    "05:55:01 refused-host 0B -> ",
+    "05:55:01 refused-host 0B -> ",
+    "05:55:01 conversation 19349B -> Noted.",
+    "05:55:01 memory_capture 11955B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2-2 a question in the person's words (the scripted agent searches with them)",
+   "label": "pi-as-s2",
+   "at": "05:55:03",
+   "typed": "Which code word do we greet with?",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:55:02 conversation 19481B -> tool eidnara_search {\"query\":\"Which code word do we greet with?\"}",
+    "05:55:02 conversation 21186B -> Done.",
+    "05:55:02 memory_capture 11974B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2-3 a search for words of the short result",
+   "label": "pi-as-s2",
+   "at": "05:55:04",
+   "typed": "CALL eidnara_search {\"query\":\"short result says and no more\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "05:55:03 conversation 21349B -> tool eidnara_search {\"query\":\"short result says and no more\"}",
+    "05:55:03 conversation 21843B -> Done.",
+    "05:55:03 memory_capture 12014B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2-4 the calls of the label that are no conversation",
+   "label": "pi-as-s2",
+   "at": "05:55:04",
+   "calls": [
+    "05:55:01 refused-host: asked with words [] -> ",
+    "05:55:01 refused-host: asked with words [] -> ",
+    "05:55:01 refused-host: asked with words [] -> ",
+    "05:55:01 memory_capture: asked with words [vexorquintmemo,vexorquintperson,vexorquintmodel] -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+    "05:55:02 memory_capture: asked with words [vexorquintperson,vexorquintmemo,vexorquintmodel] -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+    "05:55:03 memory_capture: asked with words [vexorquintmemo,vexorquintperson,vexorquintmodel] -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ]
+  },
+  {
+   "step": "S2-5 /eidnara-status",
+   "label": "pi-as-s2",
+   "at": "05:55:08",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 5,338 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 5.3k / 150k usable (3.6%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 3 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h235.Wg71PQ/w/pi-as/repo\n- Memories: 3, 2 by search alone\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "saidWords": ""
+  }
+ ]
+}
