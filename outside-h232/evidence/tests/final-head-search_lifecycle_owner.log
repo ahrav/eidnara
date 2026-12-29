@@ -1,0 +1,36 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running tests/search_lifecycle_owner.rs (target/debug/deps/search_lifecycle_owner-5e9bf98799b3e072)
+
+running 2 tests
+2026-12-29T06:51:31Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T06:51:31Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T06:51:31Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T06:51:31Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T06:51:31Z daemon: search lifecycle rebuild completed: attempt=registration-ff1bfc14c5eeee4cf7ed90bb32b206ae consumer=search-projection cause=Registration target=3 elapsed_ms=224
+2026-12-29T06:51:31Z daemon: search lifecycle rebuild completed: attempt=registration-e7491839700099bbf7518960669bbfbe consumer=search-projection cause=Registration target=3 elapsed_ms=227
+2026-12-29T06:51:31Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T06:51:31Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T06:51:31Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T06:51:31Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T06:51:31Z daemon: search lifecycle did not advance: replacement contract mismatch: old selection differs from intent; reconcile: No such file or directory (os error 2)
+2026-12-29T06:51:31Z daemon: search lifecycle rebuild completed: attempt=registration-ff1bfc14c5eeee4cf7ed90bb32b206ae consumer=search-projection cause=Registration target=5 elapsed_ms=126
+test a_home_without_any_file_of_its_projection_registers_it_again ... ok
+test a_home_without_its_search_files_registers_the_projection_again has been running for over 60 seconds
+test a_home_without_its_search_files_registers_the_projection_again ... FAILED
+
+failures:
+
+---- a_home_without_its_search_files_registers_the_projection_again stdout ----
+
+thread 'a_home_without_its_search_files_registers_the_projection_again' (148554) panicked at crates/daemon/tests/search_lifecycle_owner.rs:6682:5:
+Intent(LifecycleIntent { schema: 2, transition: Rebuilding, selected_generation: "unregistered", kernel_incarnation_id: "e7491839700099bbf7518960669bbfbe", consumer: ConsumerBinding { consumer_id: "search-projection", generation_id: "gen-1" }, cause: Registration, attempt_id: "registration-e7491839700099bbf7518960669bbfbe", recovery_target: Some(RecoveryTarget { commit_seq: 5 }), episodes: EpisodeAccounting { allowance: 3, consumed: 3, deadline: 1798528091779 }, authorization_ref: None, staged_seed_digest: None, replacement_capture: None, recorded_at: 1798527091779, prior_disabled: None })
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    a_home_without_its_search_files_registers_the_projection_again
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 141 filtered out; finished in 60.45s
+
+error: test failed, to rerun pass `-p daemon --test search_lifecycle_owner`
+exit 101

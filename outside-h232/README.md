@@ -15,7 +15,8 @@ on equal copies of that state, 43 labs in all, each read back place by place and
 cells were then run once more on the product's own daemon (`eidnara-host start` of the built payload), on four roots.
 
 - `requests/`: the bet, the five parts of the table, the two findings and the idea with their three addenda, the
-  report of one breach of a bound, the result and its addendum, and the lead's answers.
+  report of one breach of a bound, the result and its addendum, and the lead's answers that had come when the seat
+  ended.
 - `lab/`: `src/lab.ts` (one long-lived process a data root, which runs step modules against one shared context; after
   seat h200's lab), `src/lib.ts` (the e2e package's harness code of the tree under test, with the scripted extractor
   and session review), `src/peer.ts` (the scripted model: the e2e package's `BedrockPeer` with a log of each whole
@@ -45,7 +46,10 @@ cells were then run once more on the product's own daemon (`eidnara-host start` 
   daemon's log), `model-requests/<lab>.jsonl.gz` (every request the scripted model was sent, whole), `runs/`,
   `tables/` (with `open-<lab>.txt` for the open sessions), `tests/` (the runs of the failing tests),
   `real-daemon/` (the product's own daemon on the roots h1 to h4: its log, the counts, the `search status`
-  answers), `needles.json`, `rows-day.json`.
+  answers), `needles.json`, `rows-day.json`. On the seat's host alone, under `~/research/outside/evidence/states/` and
+  not on the branch: the day's two stopped states and the project's directory as archives (`state0`, `state0n`,
+  `proj`); unpacked under the scratch path that the scripts name, they are what every lab started from. The
+  scratch directory itself, with each lab's own root, was removed at the seat's end.
 - `failed/`: a test that was tried and not kept, and what came of it.
 
 Labs and data roots: `a` the day (root r1); `z` the control (a copy restarted, the readers alone); `b` correct; `c` a
