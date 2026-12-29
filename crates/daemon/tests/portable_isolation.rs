@@ -41,6 +41,10 @@
 //! `cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --test portable_isolation
 //! --success-output final`
 //!
+//! With `PORTABLE_ISOLATION_RECORD` in the environment, a directory that stands, each case test writes one file there
+//! behind the check of its names: what each probe reported, by case and daemon, for the evaluator's report of a run. A
+//! file of the same case and daemon that stands there fails the test.
+//!
 //! Each directory on the real path of the temporary directory (`TMPDIR`) has to belong to this user or to root, and
 //! to be closed to other writers or sticky: the daemon refuses a data root under any other. The data roots made below
 //! it have to stay short on Linux, at most 82 bytes for the fixture daemon and 84 for a real build's.
