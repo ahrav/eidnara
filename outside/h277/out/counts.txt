@@ -33,13 +33,13 @@
    2  eidnara_memory revise => Error: The object was retracted; read again and choose a live object. Re-read <id> with eidnara_memory get, then retry.
         cells: note-revise-archive 1, note-erase-revise 1
    5  eidnara_memory revise => Error: The object was superseded; read again and target its replacement. Re-read <id> with eidnara_memory get, then retry.
-        cells: note-revise-revise 1, note-same-words 1, finding-revise-revise 1, seed-correct-revise 1, rule-typed-vs-tool 1
+        cells: note-same-words 1, finding-revise-revise 1, seed-correct-revise 1, rule-typed-vs-tool 1, note-revise-revise 1
    8  eidnara_memory revise => Error: This memory rests on the user's own statement or on an approval [...]
         cells: rule-typed-vs-tool 8
   86  eidnara_memory revise => Error: memory not found or not visible from this project: <id>
-        cells: note-revise-revise 14, note-revise-archive 4, note-erase-revise 11, note-same-words 14, finding-revise-revise 14, seed-correct-revise 11, seed-retire-revise 12, rule-typed-vs-tool 6
+        cells: note-revise-archive 4, note-erase-revise 11, note-same-words 14, finding-revise-revise 14, seed-correct-revise 11, seed-retire-revise 12, rule-typed-vs-tool 6, note-revise-revise 14
  109  eidnara_memory revise => applied
-        cells: note-revise-revise 15, note-revise-archive 10, note-mark-revise 15, note-erase-revise 3, note-same-words 15, finding-revise-revise 15, finding-dispute-revise 15, seed-correct-revise 3, seed-retire-revise 3, note-typed-vs-tool 15
+        cells: note-revise-archive 10, note-mark-revise 15, note-erase-revise 3, note-same-words 15, finding-revise-revise 15, finding-dispute-revise 15, seed-correct-revise 3, seed-retire-revise 3, note-typed-vs-tool 15, note-revise-revise 15
   60  erase-record => exit 1, {"cause":"claim_artifacts","state":"pending"}
         cells: note-erase-revise 15, seed-erase-correct 15, rule-erase-correct 15, own-erase-correct 15
   49  seed correct => exit 0, object_id and revision

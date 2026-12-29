@@ -96,6 +96,16 @@ if (found) {
         save();
         await look("after the looks at status, list, doctor (the OpenCode window ran three commands, typed nothing)");
     }
+    if (mode === "drop") {
+        const said: Record<string, string> = {};
+        out.dropWaiting = said;
+        said["OpenCode window /eidnara-memory-mark drop-waiting"] = strip(await oc.command("eidnara-memory-mark", "drop-waiting"));
+        if (/--yes/.test(said["OpenCode window /eidnara-memory-mark drop-waiting"] as string)) said["OpenCode window /eidnara-memory-mark drop-waiting --yes"] = strip(await oc.command("eidnara-memory-mark", "drop-waiting --yes"));
+        said["OpenCode window /eidnara-status, its Memory line"] = (strip(await oc.command("eidnara-status", "")).split("\n").find((l) => l.startsWith("**Memory:**")) ?? "");
+        said["eidnara daemon status, its capture queue"] = (/Capture queue:[^;]*;[^;]*;/.exec(await eidnaraCli(["daemon", "status"])) ?? [""])[0];
+        save();
+        await look("after drop-waiting in the OpenCode window");
+    }
     if (mode === "newer") {
         await pi.prompt(`For ${found} we use dusk.`);
         await look("the Pi window typed a newer correction, dusk");

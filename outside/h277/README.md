@@ -31,10 +31,11 @@ OpenCode 1.19.6, Node.js 24.24.0 and Bun 1.3.14 on an x86_64 host, behind a scri
   of each harness), and the order they ran in. `rig/edit-race*.ts`, `rig/edit-cells2.ts`, `rig/edit-own.ts`,
   `rig/edit-lane.ts`: the changes to the rig in order, each with its reason. `rig/fix-block.ts`: the new sessions'
   block read again from the model's log for the cells that ran before `edit-race3.ts` and `edit-race4.ts`.
-- `rig/probe-late.ts` (with `edit-late*.ts`: the modes `idle`, `newer`, `status`, a delayed extraction, two Pi
+- `rig/probe-late.ts` (with `edit-late*.ts`: the modes `idle`, `newer`, `status`, `drop`, a delayed extraction, two Pi
   windows), `rig/probe-window.ts`, `rig/probe-base.ts`, `rig/probe-merge.ts`, `rig/probe-confirm.ts`,
   `rig/probe-notes.ts`: the probes beside the cells, on a second data root with a scripted model of its own.
-- `rig/table.ts`, `rig/counts.ts`, `rig/tally.ts`, `rig/check-restart.ts`: the reading of the records.
+- `out/prototype-earlier-version-refusal.patch`, `rig/proto-edit.ts`, `rig/proto-edit2.ts`: the seat's prototype of one answer (the memory tool's refusal under an id that a correction replaced names the newest version), as a patch against the tip and the two edits that made it; `out/cells/note-revise-revise-proto.json` and `note-merge-archive-proto.json` are the same two cells run on a build with the patch. The patch stands in this directory alone.
+- `rig/table.ts`, `rig/counts.ts`, `rig/tally.ts`, `rig/check-restart.ts`: the reading of the records (`counts.txt` leaves the two prototype cells out).
 - `rig/explore1.ts`, `rig/trial0.ts`: the first, sequential look at each act.
 - `out/summary.md`: every cell, its runs by outcome with their offsets, and each answer word for word (ids, counters
   and topic words masked). `out/counts.txt`: how often each answer was given, by surface. `out/cells/<cell>.json`: the
@@ -48,7 +49,7 @@ stand under `~/research/outside/h277/` on the seat's host (`sessions.tar.gz`, `p
 
 ## What it is not
 
-No benchmark, no prototype and no change to the product. The paths in the rig are those of the seat's scratch directory
+No benchmark and no change to the product: the prototype is a patch file. The paths in the rig are those of the seat's scratch directory
 and have to be changed to run it elsewhere. The rig starts two daemons under data roots of its own and uses no login,
 no provider and no key. The model is a script that answers in a millisecond: the records show what the product does
 with what a model answers and what it tells a person, and not what a real model answers; the offsets at which two acts

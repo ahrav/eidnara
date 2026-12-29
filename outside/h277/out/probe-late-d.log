@@ -1,0 +1,8 @@
+18:08:09.796 dlate01 d=-15: ["cedar"] captures=2
+18:08:15.633 dlate02 d=-20: ["birch"] captures=2
+18:08:29.004 nothing typed: ["birch"] mem_e7a93057afb9a3eef5609e82e0f172f9 block: User stated: For dlate02 we use birch.
+18:08:32.051 after drop-waiting in the OpenCode window: ["birch"] mem_e7a93057afb9a3eef5609e82e0f172f9 block: User stated: For dlate02 we use birch.
+18:08:34.954 the Pi window typed an unrelated line: ["birch"] mem_e7a93057afb9a3eef5609e82e0f172f9 block: User stated: For dlate02 we use birch.
+18:08:39.898 a new OpenCode window typed an unrelated line: ["birch"] mem_e7a93057afb9a3eef5609e82e0f172f9 block: User stated: For dlate02 we use birch.
+18:08:43.329 the OpenCode window that typed the correction typed an unrelated line (answered: The weather is fine.): ["birch"] mem_e7a93057afb9a3eef5609e82e0f172f9 block: User stated: For dlate02 we use birch.
+18:08:44.459 done; found=dlate02

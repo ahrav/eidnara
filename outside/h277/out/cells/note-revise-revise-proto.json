@@ -1,0 +1,2193 @@
+{
+ "cell": "note-revise-revise-proto",
+ "kind": "tool note",
+ "pair": "correct + correct (other words)",
+ "what": "Pi's agent revises to birch, OpenCode's to cedar (the same cell on the seat's prototype build: the tip with out/prototype-earlier-version-refusal.patch)",
+ "began": "2026-12-29T18:15:24.860Z",
+ "runs": [
+  {
+   "i": 1,
+   "topic": "pna01",
+   "first": "mem_eb8355d0647eb495dd9fa3701ab8d358",
+   "delta": 0,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_eb8355d0647eb495dd9fa3701ab8d358\",\"content\":\"For pna01 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:29.730",
+    "end": "18:15:30.145",
+    "startMs": 1798568129730,
+    "endMs": 1798568130145,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":7820,\"knownAsOf\":7820,\"objectId\":\"mem_5d679a45a60fbdef2565597093754ce4\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_5d679a45a60fbdef2565597093754ce4\",\"mem_eb8355d0647eb495dd9fa3701ab8d358\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_eb8355d0647eb495dd9fa3701ab8d358\",\"content\":\"For pna01 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:29.730",
+    "end": "18:15:30.852",
+    "startMs": 1798568129730,
+    "endMs": 1798568130852,
+    "answer": "TOOL SAID:  Error: mem_eb8355d0647eb495dd9fa3701ab8d358 is an earlier version of mem_5d679a45a60fbdef2565597093754ce4: a correction replaced it since you read it, and nothing was written. Read mem_5d679a45a60fbdef2565597093754ce4 with eidnara_memory get, then act on the newest version."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:15:29.730",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:15:29.959",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_eb8355d0647eb495dd9fa3701ab8d358\",\"content\":\"For pna01 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:30.094",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §2§ {\"action\":\"revise\",\"outcome\":\"applied\",\"commi"
+    },
+    {
+     "at": "18:15:30.164",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:15:30.450",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "18:15:30.631",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_eb8355d0647eb495dd9fa3701ab8d358\",\"content\":\"For pna01 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:30.813",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §2§ Error: mem_eb8355d0647eb495dd9fa3701ab8d358 i"
+    }
+   ],
+   "after": {
+    "list": "1 of 569 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"pna01\". 163 of the 569 find no room in the block.\n- mem_5d679a45a60fbdef2565597093754ce4\n  not in block (written with the memory tool; a search finds it): For pna01 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7823,\"memories\":[{\"objectId\":\"mem_5d679a45a60fbdef2565597093754ce4\",\"category\":\"ARCHITECTURE\",\"content\":\"For pna01 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":7823}],\"notes\":[\"mem_eb8355d0647eb495dd9fa3701ab8d358 is an earlier version of mem_5d679a45a60fbdef2565597093754ce4; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_eb8355d0647eb495dd9fa3701ab8d358 is an earlier version of mem_5d679a45a60fbdef2565597093754ce4; this answer is for the newest.\n- mem_5d679a45a60fbdef2565597093754ce4\n  not in block (written with the memory tool; a search finds it): For pna01 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_eb8355d0647eb495dd9fa3701ab8d358",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_eb8355d0647eb495dd9fa3701ab8d358",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For pna01 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For pna01 we use birch.",
+     "steps": [
+      {
+       "key": "mem_eb8355d0647eb495dd9fa3701ab8d358",
+       "outcome": "changed",
+       "request_id": "call-3",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For pna01 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-4",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 2,
+   "topic": "pna02",
+   "first": "mem_4a3075a1df2cecc7162e1d2fb6e963e4",
+   "delta": 15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_4a3075a1df2cecc7162e1d2fb6e963e4\",\"content\":\"For pna02 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:32.319",
+    "end": "18:15:32.728",
+    "startMs": 1798568132319,
+    "endMs": 1798568132728,
+    "answer": "TOOL SAID:  Error: The object was superseded; read again and target its replacement. Re-read mem_4a3075a1df2cecc7162e1d2fb6e963e4 with eidnara_memory get, then retry."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_4a3075a1df2cecc7162e1d2fb6e963e4\",\"content\":\"For pna02 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:32.334",
+    "end": "18:15:32.721",
+    "startMs": 1798568132334,
+    "endMs": 1798568132721,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":7828,\"knownAsOf\":7828,\"objectId\":\"mem_2db21ab3324ba8a2ddeaecf84bb3f93f\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_2db21ab3324ba8a2ddeaecf84bb3f93f\",\"mem_4a3075a1df2cecc7162e1d2fb6e963e4\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:15:32.498",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_4a3075a1df2cecc7162e1d2fb6e963e4\",\"content\":\"For pna02 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:32.499",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_4a3075a1df2cecc7162e1d2fb6e963e4\",\"content\":\"For pna02 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:32.679",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §5§ Error: The object was superseded; read again "
+    },
+    {
+     "at": "18:15:32.679",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §5§ {\"action\":\"revise\",\"outcome\":\"applied\",\"commi"
+    },
+    {
+     "at": "18:15:32.739",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:15:32.804",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 569 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"pna02\". 163 of the 569 find no room in the block.\n- mem_2db21ab3324ba8a2ddeaecf84bb3f93f\n  not in block (written with the memory tool; a search finds it): For pna02 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7832,\"memories\":[{\"objectId\":\"mem_2db21ab3324ba8a2ddeaecf84bb3f93f\",\"category\":\"ARCHITECTURE\",\"content\":\"For pna02 we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":7832}],\"notes\":[\"mem_4a3075a1df2cecc7162e1d2fb6e963e4 is an earlier version of mem_2db21ab3324ba8a2ddeaecf84bb3f93f; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_4a3075a1df2cecc7162e1d2fb6e963e4 is an earlier version of mem_2db21ab3324ba8a2ddeaecf84bb3f93f; this answer is for the newest.\n- mem_2db21ab3324ba8a2ddeaecf84bb3f93f\n  not in block (written with the memory tool; a search finds it): For pna02 we use cedar.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_4a3075a1df2cecc7162e1d2fb6e963e4",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_4a3075a1df2cecc7162e1d2fb6e963e4",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For pna02 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For pna02 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_4a3075a1df2cecc7162e1d2fb6e963e4",
+       "outcome": "changed",
+       "request_id": "call-7",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For pna02 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-8",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 3,
+   "topic": "pna03",
+   "first": "mem_fe29ff5412f33e8accd9f56b24e03851",
+   "delta": -15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_fe29ff5412f33e8accd9f56b24e03851\",\"content\":\"For pna03 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:34.160",
+    "end": "18:15:34.467",
+    "startMs": 1798568134160,
+    "endMs": 1798568134467,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":7835,\"knownAsOf\":7835,\"objectId\":\"mem_a8a81004746c5d7c38552fe7c057cf42\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_a8a81004746c5d7c38552fe7c057cf42\",\"mem_fe29ff5412f33e8accd9f56b24e03851\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_fe29ff5412f33e8accd9f56b24e03851\",\"content\":\"For pna03 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:34.144",
+    "end": "18:15:34.546",
+    "startMs": 1798568134144,
+    "endMs": 1798568134546,
+    "answer": "TOOL SAID:  Error: mem_fe29ff5412f33e8accd9f56b24e03851 is an earlier version of mem_a8a81004746c5d7c38552fe7c057cf42: a correction replaced it since you read it, and nothing was written. Read mem_a8a81004746c5d7c38552fe7c057cf42 with eidnara_memory get, then act on the newest version."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:15:34.291",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_fe29ff5412f33e8accd9f56b24e03851\",\"content\":\"For pna03 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:34.297",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_fe29ff5412f33e8accd9f56b24e03851\",\"content\":\"For pna03 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:34.439",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §8§ {\"action\":\"revise\",\"outcome\":\"applied\",\"commi"
+    },
+    {
+     "at": "18:15:34.509",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:15:34.517",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §8§ Error: mem_fe29ff5412f33e8accd9f56b24e03851 i"
+    },
+    {
+     "at": "18:15:34.637",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 569 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"pna03\". 163 of the 569 find no room in the block.\n- mem_a8a81004746c5d7c38552fe7c057cf42\n  not in block (written with the memory tool; a search finds it): For pna03 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7840,\"memories\":[{\"objectId\":\"mem_a8a81004746c5d7c38552fe7c057cf42\",\"category\":\"ARCHITECTURE\",\"content\":\"For pna03 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":7840}],\"notes\":[\"mem_fe29ff5412f33e8accd9f56b24e03851 is an earlier version of mem_a8a81004746c5d7c38552fe7c057cf42; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_fe29ff5412f33e8accd9f56b24e03851 is an earlier version of mem_a8a81004746c5d7c38552fe7c057cf42; this answer is for the newest.\n- mem_a8a81004746c5d7c38552fe7c057cf42\n  not in block (written with the memory tool; a search finds it): For pna03 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_fe29ff5412f33e8accd9f56b24e03851",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_fe29ff5412f33e8accd9f56b24e03851",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For pna03 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For pna03 we use birch.",
+     "steps": [
+      {
+       "key": "mem_fe29ff5412f33e8accd9f56b24e03851",
+       "outcome": "changed",
+       "request_id": "call-11",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For pna03 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-12",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 4,
+   "topic": "pna04",
+   "first": "mem_c53d45730d179f7e45e4ca441a47f8e4",
+   "delta": 40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_c53d45730d179f7e45e4ca441a47f8e4\",\"content\":\"For pna04 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:35.967",
+    "end": "18:15:36.275",
+    "startMs": 1798568135967,
+    "endMs": 1798568136275,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":7843,\"knownAsOf\":7843,\"objectId\":\"mem_4f22c73d3859142b5a1cf7b9254fef42\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_4f22c73d3859142b5a1cf7b9254fef42\",\"mem_c53d45730d179f7e45e4ca441a47f8e4\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_c53d45730d179f7e45e4ca441a47f8e4\",\"content\":\"For pna04 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:36.008",
+    "end": "18:15:36.352",
+    "startMs": 1798568136008,
+    "endMs": 1798568136352,
+    "answer": "TOOL SAID:  Error: mem_c53d45730d179f7e45e4ca441a47f8e4 is an earlier version of mem_4f22c73d3859142b5a1cf7b9254fef42: a correction replaced it since you read it, and nothing was written. Read mem_4f22c73d3859142b5a1cf7b9254fef42 with eidnara_memory get, then act on the newest version."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:15:36.115",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_c53d45730d179f7e45e4ca441a47f8e4\",\"content\":\"For pna04 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:36.154",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_c53d45730d179f7e45e4ca441a47f8e4\",\"content\":\"For pna04 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:36.256",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §11§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "18:15:36.316",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:15:36.325",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §11§ Error: mem_c53d45730d179f7e45e4ca441a47f8e4 "
+    },
+    {
+     "at": "18:15:36.434",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 569 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"pna04\". 163 of the 569 find no room in the block.\n- mem_4f22c73d3859142b5a1cf7b9254fef42\n  not in block (written with the memory tool; a search finds it): For pna04 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7847,\"memories\":[{\"objectId\":\"mem_4f22c73d3859142b5a1cf7b9254fef42\",\"category\":\"ARCHITECTURE\",\"content\":\"For pna04 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":7847}],\"notes\":[\"mem_c53d45730d179f7e45e4ca441a47f8e4 is an earlier version of mem_4f22c73d3859142b5a1cf7b9254fef42; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_c53d45730d179f7e45e4ca441a47f8e4 is an earlier version of mem_4f22c73d3859142b5a1cf7b9254fef42; this answer is for the newest.\n- mem_4f22c73d3859142b5a1cf7b9254fef42\n  not in block (written with the memory tool; a search finds it): For pna04 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_c53d45730d179f7e45e4ca441a47f8e4",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_c53d45730d179f7e45e4ca441a47f8e4",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For pna04 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For pna04 we use birch.",
+     "steps": [
+      {
+       "key": "mem_c53d45730d179f7e45e4ca441a47f8e4",
+       "outcome": "changed",
+       "request_id": "call-15",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For pna04 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-16",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 5,
+   "topic": "pna05",
+   "first": "mem_b5c28545b422396535180856d393aa27",
+   "delta": -40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_b5c28545b422396535180856d393aa27\",\"content\":\"For pna05 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:37.820",
+    "end": "18:15:38.228",
+    "startMs": 1798568137820,
+    "endMs": 1798568138228,
+    "answer": "TOOL SAID:  Error: The object was superseded; read again and target its replacement. Re-read mem_b5c28545b422396535180856d393aa27 with eidnara_memory get, then retry."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_b5c28545b422396535180856d393aa27\",\"content\":\"For pna05 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:37.780",
+    "end": "18:15:38.160",
+    "startMs": 1798568137780,
+    "endMs": 1798568138160,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":7850,\"knownAsOf\":7850,\"objectId\":\"mem_5d863fc5b1a7e3f8d2fe238683a0300e\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_5d863fc5b1a7e3f8d2fe238683a0300e\",\"mem_b5c28545b422396535180856d393aa27\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:15:37.968",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_b5c28545b422396535180856d393aa27\",\"content\":\"For pna05 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:37.971",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_b5c28545b422396535180856d393aa27\",\"content\":\"For pna05 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:38.120",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §14§ Error: The object was superseded; read again"
+    },
+    {
+     "at": "18:15:38.122",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §14§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "18:15:38.179",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:15:38.238",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 569 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"pna05\". 163 of the 569 find no room in the block.\n- mem_5d863fc5b1a7e3f8d2fe238683a0300e\n  not in block (written with the memory tool; a search finds it): For pna05 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7854,\"memories\":[{\"objectId\":\"mem_5d863fc5b1a7e3f8d2fe238683a0300e\",\"category\":\"ARCHITECTURE\",\"content\":\"For pna05 we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":7854}],\"notes\":[\"mem_b5c28545b422396535180856d393aa27 is an earlier version of mem_5d863fc5b1a7e3f8d2fe238683a0300e; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_b5c28545b422396535180856d393aa27 is an earlier version of mem_5d863fc5b1a7e3f8d2fe238683a0300e; this answer is for the newest.\n- mem_5d863fc5b1a7e3f8d2fe238683a0300e\n  not in block (written with the memory tool; a search finds it): For pna05 we use cedar.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_b5c28545b422396535180856d393aa27",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_b5c28545b422396535180856d393aa27",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For pna05 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For pna05 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_b5c28545b422396535180856d393aa27",
+       "outcome": "changed",
+       "request_id": "call-19",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For pna05 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-20",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 6,
+   "topic": "pna06",
+   "first": "mem_33d2dcff2f3c4b4f86486459cf474196",
+   "delta": 100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_33d2dcff2f3c4b4f86486459cf474196\",\"content\":\"For pna06 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:39.651",
+    "end": "18:15:39.958",
+    "startMs": 1798568139651,
+    "endMs": 1798568139958,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":7858,\"knownAsOf\":7858,\"objectId\":\"mem_4c046280c9f47756c24ff4d61176f9dd\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_33d2dcff2f3c4b4f86486459cf474196\",\"mem_4c046280c9f47756c24ff4d61176f9dd\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_33d2dcff2f3c4b4f86486459cf474196\",\"content\":\"For pna06 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:39.752",
+    "end": "18:15:40.094",
+    "startMs": 1798568139752,
+    "endMs": 1798568140094,
+    "answer": "TOOL SAID:  Error: mem_33d2dcff2f3c4b4f86486459cf474196 is an earlier version of mem_4c046280c9f47756c24ff4d61176f9dd: a correction replaced it since you read it, and nothing was written. Read mem_4c046280c9f47756c24ff4d61176f9dd with eidnara_memory get, then act on the newest version."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:15:39.768",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_33d2dcff2f3c4b4f86486459cf474196\",\"content\":\"For pna06 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:39.903",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §17§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "18:15:39.919",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_33d2dcff2f3c4b4f86486459cf474196\",\"content\":\"For pna06 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:39.961",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:15:40.066",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §17§ Error: mem_33d2dcff2f3c4b4f86486459cf474196 "
+    },
+    {
+     "at": "18:15:40.174",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 569 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"pna06\". 163 of the 569 find no room in the block.\n- mem_4c046280c9f47756c24ff4d61176f9dd\n  not in block (written with the memory tool; a search finds it): For pna06 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7862,\"memories\":[{\"objectId\":\"mem_4c046280c9f47756c24ff4d61176f9dd\",\"category\":\"ARCHITECTURE\",\"content\":\"For pna06 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":7862}],\"notes\":[\"mem_33d2dcff2f3c4b4f86486459cf474196 is an earlier version of mem_4c046280c9f47756c24ff4d61176f9dd; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_33d2dcff2f3c4b4f86486459cf474196 is an earlier version of mem_4c046280c9f47756c24ff4d61176f9dd; this answer is for the newest.\n- mem_4c046280c9f47756c24ff4d61176f9dd\n  not in block (written with the memory tool; a search finds it): For pna06 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_33d2dcff2f3c4b4f86486459cf474196",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_33d2dcff2f3c4b4f86486459cf474196",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For pna06 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For pna06 we use birch.",
+     "steps": [
+      {
+       "key": "mem_33d2dcff2f3c4b4f86486459cf474196",
+       "outcome": "changed",
+       "request_id": "call-23",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For pna06 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-24",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 7,
+   "topic": "pna07",
+   "first": "mem_818d1b1a88a3c2df61d884e36542b247",
+   "delta": -100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_818d1b1a88a3c2df61d884e36542b247\",\"content\":\"For pna07 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:41.614",
+    "end": "18:15:42.021",
+    "startMs": 1798568141614,
+    "endMs": 1798568142021,
+    "answer": "TOOL SAID:  Error: mem_818d1b1a88a3c2df61d884e36542b247 is an earlier version of mem_ac83e5240d45df27f19eb597ed0aa732: a correction replaced it since you read it, and nothing was written. Read mem_ac83e5240d45df27f19eb597ed0aa732 with eidnara_memory get, then act on the newest version."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_818d1b1a88a3c2df61d884e36542b247\",\"content\":\"For pna07 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:41.513",
+    "end": "18:15:41.830",
+    "startMs": 1798568141513,
+    "endMs": 1798568141830,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":7865,\"knownAsOf\":7865,\"objectId\":\"mem_ac83e5240d45df27f19eb597ed0aa732\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_818d1b1a88a3c2df61d884e36542b247\",\"mem_ac83e5240d45df27f19eb597ed0aa732\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:15:41.627",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_818d1b1a88a3c2df61d884e36542b247\",\"content\":\"For pna07 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:41.754",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_818d1b1a88a3c2df61d884e36542b247\",\"content\":\"For pna07 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:41.802",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §20§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "18:15:41.910",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §20§ Error: mem_818d1b1a88a3c2df61d884e36542b247 "
+    },
+    {
+     "at": "18:15:41.926",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:15:41.970",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 569 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"pna07\". 163 of the 569 find no room in the block.\n- mem_ac83e5240d45df27f19eb597ed0aa732\n  not in block (written with the memory tool; a search finds it): For pna07 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7869,\"memories\":[{\"objectId\":\"mem_ac83e5240d45df27f19eb597ed0aa732\",\"category\":\"ARCHITECTURE\",\"content\":\"For pna07 we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":7869}],\"notes\":[\"mem_818d1b1a88a3c2df61d884e36542b247 is an earlier version of mem_ac83e5240d45df27f19eb597ed0aa732; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_818d1b1a88a3c2df61d884e36542b247 is an earlier version of mem_ac83e5240d45df27f19eb597ed0aa732; this answer is for the newest.\n- mem_ac83e5240d45df27f19eb597ed0aa732\n  not in block (written with the memory tool; a search finds it): For pna07 we use cedar.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_818d1b1a88a3c2df61d884e36542b247",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_818d1b1a88a3c2df61d884e36542b247",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For pna07 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For pna07 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_818d1b1a88a3c2df61d884e36542b247",
+       "outcome": "changed",
+       "request_id": "call-27",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For pna07 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-28",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 8,
+   "topic": "pna08",
+   "first": "mem_a95d183335591e756587265b6c1cb774",
+   "delta": 250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_a95d183335591e756587265b6c1cb774\",\"content\":\"For pna08 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:43.442",
+    "end": "18:15:43.750",
+    "startMs": 1798568143442,
+    "endMs": 1798568143750,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":7872,\"knownAsOf\":7872,\"objectId\":\"mem_035280c24889efe62f7a762313a525f1\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_035280c24889efe62f7a762313a525f1\",\"mem_a95d183335591e756587265b6c1cb774\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_a95d183335591e756587265b6c1cb774\",\"content\":\"For pna08 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:43.693",
+    "end": "18:15:43.992",
+    "startMs": 1798568143693,
+    "endMs": 1798568143992,
+    "answer": "TOOL SAID:  Error: mem_a95d183335591e756587265b6c1cb774 is an earlier version of mem_035280c24889efe62f7a762313a525f1: a correction replaced it since you read it, and nothing was written. Read mem_035280c24889efe62f7a762313a525f1 with eidnara_memory get, then act on the newest version."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:15:43.565",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_a95d183335591e756587265b6c1cb774\",\"content\":\"For pna08 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:43.683",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §23§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "18:15:43.780",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:15:43.827",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_a95d183335591e756587265b6c1cb774\",\"content\":\"For pna08 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:43.965",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §23§ Error: mem_a95d183335591e756587265b6c1cb774 "
+    },
+    {
+     "at": "18:15:44.075",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 569 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"pna08\". 163 of the 569 find no room in the block.\n- mem_035280c24889efe62f7a762313a525f1\n  not in block (written with the memory tool; a search finds it): For pna08 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7877,\"memories\":[{\"objectId\":\"mem_035280c24889efe62f7a762313a525f1\",\"category\":\"ARCHITECTURE\",\"content\":\"For pna08 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":7877}],\"notes\":[\"mem_a95d183335591e756587265b6c1cb774 is an earlier version of mem_035280c24889efe62f7a762313a525f1; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_a95d183335591e756587265b6c1cb774 is an earlier version of mem_035280c24889efe62f7a762313a525f1; this answer is for the newest.\n- mem_035280c24889efe62f7a762313a525f1\n  not in block (written with the memory tool; a search finds it): For pna08 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_a95d183335591e756587265b6c1cb774",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_a95d183335591e756587265b6c1cb774",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For pna08 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For pna08 we use birch.",
+     "steps": [
+      {
+       "key": "mem_a95d183335591e756587265b6c1cb774",
+       "outcome": "changed",
+       "request_id": "call-31",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For pna08 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-32",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 9,
+   "topic": "pna09",
+   "first": "mem_97fec1082f641ff27cd60f18447a9ecf",
+   "delta": -250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_97fec1082f641ff27cd60f18447a9ecf\",\"content\":\"For pna09 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:45.683",
+    "end": "18:15:45.991",
+    "startMs": 1798568145683,
+    "endMs": 1798568145991,
+    "answer": "TOOL SAID:  Error: mem_97fec1082f641ff27cd60f18447a9ecf is an earlier version of mem_8d10c435561d3bfe94b2933bb72227ad: a correction replaced it since you read it, and nothing was written. Read mem_8d10c435561d3bfe94b2933bb72227ad with eidnara_memory get, then act on the newest version."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_97fec1082f641ff27cd60f18447a9ecf\",\"content\":\"For pna09 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:45.433",
+    "end": "18:15:45.739",
+    "startMs": 1798568145433,
+    "endMs": 1798568145739,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":7880,\"knownAsOf\":7880,\"objectId\":\"mem_8d10c435561d3bfe94b2933bb72227ad\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_8d10c435561d3bfe94b2933bb72227ad\",\"mem_97fec1082f641ff27cd60f18447a9ecf\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:15:45.551",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_97fec1082f641ff27cd60f18447a9ecf\",\"content\":\"For pna09 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:45.700",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §26§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "18:15:45.828",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_97fec1082f641ff27cd60f18447a9ecf\",\"content\":\"For pna09 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:45.840",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:15:45.940",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §26§ Error: mem_97fec1082f641ff27cd60f18447a9ecf "
+    },
+    {
+     "at": "18:15:46.003",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 569 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"pna09\". 163 of the 569 find no room in the block.\n- mem_8d10c435561d3bfe94b2933bb72227ad\n  not in block (written with the memory tool; a search finds it): For pna09 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7884,\"memories\":[{\"objectId\":\"mem_8d10c435561d3bfe94b2933bb72227ad\",\"category\":\"ARCHITECTURE\",\"content\":\"For pna09 we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":7884}],\"notes\":[\"mem_97fec1082f641ff27cd60f18447a9ecf is an earlier version of mem_8d10c435561d3bfe94b2933bb72227ad; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_97fec1082f641ff27cd60f18447a9ecf is an earlier version of mem_8d10c435561d3bfe94b2933bb72227ad; this answer is for the newest.\n- mem_8d10c435561d3bfe94b2933bb72227ad\n  not in block (written with the memory tool; a search finds it): For pna09 we use cedar.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_97fec1082f641ff27cd60f18447a9ecf",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_97fec1082f641ff27cd60f18447a9ecf",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For pna09 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For pna09 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_97fec1082f641ff27cd60f18447a9ecf",
+       "outcome": "changed",
+       "request_id": "call-35",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For pna09 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-36",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 10,
+   "topic": "pna10",
+   "first": "mem_71464881d2c15b799023670c94301590",
+   "delta": 600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_71464881d2c15b799023670c94301590\",\"content\":\"For pna10 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:47.417",
+    "end": "18:15:47.724",
+    "startMs": 1798568147417,
+    "endMs": 1798568147724,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":7887,\"knownAsOf\":7887,\"objectId\":\"mem_7fee455b7c63379a63b1289e01d14c6f\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_71464881d2c15b799023670c94301590\",\"mem_7fee455b7c63379a63b1289e01d14c6f\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_71464881d2c15b799023670c94301590\",\"content\":\"For pna10 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:48.018",
+    "end": "18:15:48.316",
+    "startMs": 1798568148018,
+    "endMs": 1798568148316,
+    "answer": "TOOL SAID:  Error: mem_71464881d2c15b799023670c94301590 is an earlier version of mem_7fee455b7c63379a63b1289e01d14c6f: a correction replaced it since you read it, and nothing was written. Read mem_7fee455b7c63379a63b1289e01d14c6f with eidnara_memory get, then act on the newest version."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:15:47.550",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_71464881d2c15b799023670c94301590\",\"content\":\"For pna10 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:47.665",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §29§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "18:15:47.726",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:15:48.150",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_71464881d2c15b799023670c94301590\",\"content\":\"For pna10 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:48.288",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §29§ Error: mem_71464881d2c15b799023670c94301590 "
+    },
+    {
+     "at": "18:15:48.400",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 569 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"pna10\". 163 of the 569 find no room in the block.\n- mem_7fee455b7c63379a63b1289e01d14c6f\n  not in block (written with the memory tool; a search finds it): For pna10 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7891,\"memories\":[{\"objectId\":\"mem_7fee455b7c63379a63b1289e01d14c6f\",\"category\":\"ARCHITECTURE\",\"content\":\"For pna10 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":7891}],\"notes\":[\"mem_71464881d2c15b799023670c94301590 is an earlier version of mem_7fee455b7c63379a63b1289e01d14c6f; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_71464881d2c15b799023670c94301590 is an earlier version of mem_7fee455b7c63379a63b1289e01d14c6f; this answer is for the newest.\n- mem_7fee455b7c63379a63b1289e01d14c6f\n  not in block (written with the memory tool; a search finds it): For pna10 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_71464881d2c15b799023670c94301590",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_71464881d2c15b799023670c94301590",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For pna10 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For pna10 we use birch.",
+     "steps": [
+      {
+       "key": "mem_71464881d2c15b799023670c94301590",
+       "outcome": "changed",
+       "request_id": "call-39",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For pna10 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-40",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 11,
+   "topic": "pna11",
+   "first": "mem_3d3e06bd57a5aa733709302f3cd547de",
+   "delta": -600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_3d3e06bd57a5aa733709302f3cd547de\",\"content\":\"For pna11 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:50.362",
+    "end": "18:15:50.669",
+    "startMs": 1798568150362,
+    "endMs": 1798568150669,
+    "answer": "TOOL SAID:  Error: mem_3d3e06bd57a5aa733709302f3cd547de is an earlier version of mem_6a177bcffedc6d7caeb6135dc46088ab: a correction replaced it since you read it, and nothing was written. Read mem_6a177bcffedc6d7caeb6135dc46088ab with eidnara_memory get, then act on the newest version."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_3d3e06bd57a5aa733709302f3cd547de\",\"content\":\"For pna11 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:49.762",
+    "end": "18:15:50.065",
+    "startMs": 1798568149762,
+    "endMs": 1798568150065,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":7895,\"knownAsOf\":7895,\"objectId\":\"mem_6a177bcffedc6d7caeb6135dc46088ab\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_3d3e06bd57a5aa733709302f3cd547de\",\"mem_6a177bcffedc6d7caeb6135dc46088ab\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:15:49.887",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_3d3e06bd57a5aa733709302f3cd547de\",\"content\":\"For pna11 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:50.038",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §32§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "18:15:50.148",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:15:50.488",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_3d3e06bd57a5aa733709302f3cd547de\",\"content\":\"For pna11 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:50.601",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §32§ Error: mem_3d3e06bd57a5aa733709302f3cd547de "
+    },
+    {
+     "at": "18:15:50.663",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 569 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"pna11\". 163 of the 569 find no room in the block.\n- mem_6a177bcffedc6d7caeb6135dc46088ab\n  not in block (written with the memory tool; a search finds it): For pna11 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7899,\"memories\":[{\"objectId\":\"mem_6a177bcffedc6d7caeb6135dc46088ab\",\"category\":\"ARCHITECTURE\",\"content\":\"For pna11 we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":7899}],\"notes\":[\"mem_3d3e06bd57a5aa733709302f3cd547de is an earlier version of mem_6a177bcffedc6d7caeb6135dc46088ab; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_3d3e06bd57a5aa733709302f3cd547de is an earlier version of mem_6a177bcffedc6d7caeb6135dc46088ab; this answer is for the newest.\n- mem_6a177bcffedc6d7caeb6135dc46088ab\n  not in block (written with the memory tool; a search finds it): For pna11 we use cedar.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_3d3e06bd57a5aa733709302f3cd547de",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_3d3e06bd57a5aa733709302f3cd547de",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For pna11 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For pna11 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_3d3e06bd57a5aa733709302f3cd547de",
+       "outcome": "changed",
+       "request_id": "call-43",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For pna11 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-44",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 12,
+   "topic": "pna12",
+   "first": "mem_0b5bbdf98c1f051ddadd2478cb87394f",
+   "delta": 5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_0b5bbdf98c1f051ddadd2478cb87394f\",\"content\":\"For pna12 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:52.118",
+    "end": "18:15:52.525",
+    "startMs": 1798568152118,
+    "endMs": 1798568152525,
+    "answer": "TOOL SAID:  Error: The object was superseded; read again and target its replacement. Re-read mem_0b5bbdf98c1f051ddadd2478cb87394f with eidnara_memory get, then retry."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_0b5bbdf98c1f051ddadd2478cb87394f\",\"content\":\"For pna12 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:52.123",
+    "end": "18:15:52.511",
+    "startMs": 1798568152123,
+    "endMs": 1798568152511,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":7902,\"knownAsOf\":7902,\"objectId\":\"mem_ea3adc94f5a855814af564efe9d114fe\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_0b5bbdf98c1f051ddadd2478cb87394f\",\"mem_ea3adc94f5a855814af564efe9d114fe\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:15:52.316",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_0b5bbdf98c1f051ddadd2478cb87394f\",\"content\":\"For pna12 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:52.318",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_0b5bbdf98c1f051ddadd2478cb87394f\",\"content\":\"For pna12 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:52.472",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §35§ Error: The object was superseded; read again"
+    },
+    {
+     "at": "18:15:52.474",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §35§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "18:15:52.571",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:15:52.591",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 569 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"pna12\". 163 of the 569 find no room in the block.\n- mem_ea3adc94f5a855814af564efe9d114fe\n  not in block (written with the memory tool; a search finds it): For pna12 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7906,\"memories\":[{\"objectId\":\"mem_ea3adc94f5a855814af564efe9d114fe\",\"category\":\"ARCHITECTURE\",\"content\":\"For pna12 we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":7906}],\"notes\":[\"mem_0b5bbdf98c1f051ddadd2478cb87394f is an earlier version of mem_ea3adc94f5a855814af564efe9d114fe; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_0b5bbdf98c1f051ddadd2478cb87394f is an earlier version of mem_ea3adc94f5a855814af564efe9d114fe; this answer is for the newest.\n- mem_ea3adc94f5a855814af564efe9d114fe\n  not in block (written with the memory tool; a search finds it): For pna12 we use cedar.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_0b5bbdf98c1f051ddadd2478cb87394f",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_0b5bbdf98c1f051ddadd2478cb87394f",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For pna12 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For pna12 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_0b5bbdf98c1f051ddadd2478cb87394f",
+       "outcome": "changed",
+       "request_id": "call-47",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For pna12 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-48",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 13,
+   "topic": "pna13",
+   "first": "mem_203ce1447bc9fba7707dd9c7724021d3",
+   "delta": -5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_203ce1447bc9fba7707dd9c7724021d3\",\"content\":\"For pna13 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:53.966",
+    "end": "18:15:54.374",
+    "startMs": 1798568153966,
+    "endMs": 1798568154374,
+    "answer": "TOOL SAID:  Error: The object was superseded; read again and target its replacement. Re-read mem_203ce1447bc9fba7707dd9c7724021d3 with eidnara_memory get, then retry."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_203ce1447bc9fba7707dd9c7724021d3\",\"content\":\"For pna13 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:53.960",
+    "end": "18:15:54.339",
+    "startMs": 1798568153960,
+    "endMs": 1798568154339,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":7909,\"knownAsOf\":7909,\"objectId\":\"mem_1f45f57f73860d0d27f8f6a40065c27b\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_1f45f57f73860d0d27f8f6a40065c27b\",\"mem_203ce1447bc9fba7707dd9c7724021d3\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:15:54.113",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_203ce1447bc9fba7707dd9c7724021d3\",\"content\":\"For pna13 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:54.116",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_203ce1447bc9fba7707dd9c7724021d3\",\"content\":\"For pna13 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:54.302",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §38§ Error: The object was superseded; read again"
+    },
+    {
+     "at": "18:15:54.312",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §38§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "18:15:54.403",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:15:54.423",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 569 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"pna13\". 163 of the 569 find no room in the block.\n- mem_1f45f57f73860d0d27f8f6a40065c27b\n  not in block (written with the memory tool; a search finds it): For pna13 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7914,\"memories\":[{\"objectId\":\"mem_1f45f57f73860d0d27f8f6a40065c27b\",\"category\":\"ARCHITECTURE\",\"content\":\"For pna13 we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":7914}],\"notes\":[\"mem_203ce1447bc9fba7707dd9c7724021d3 is an earlier version of mem_1f45f57f73860d0d27f8f6a40065c27b; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_203ce1447bc9fba7707dd9c7724021d3 is an earlier version of mem_1f45f57f73860d0d27f8f6a40065c27b; this answer is for the newest.\n- mem_1f45f57f73860d0d27f8f6a40065c27b\n  not in block (written with the memory tool; a search finds it): For pna13 we use cedar.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_203ce1447bc9fba7707dd9c7724021d3",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_203ce1447bc9fba7707dd9c7724021d3",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For pna13 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For pna13 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_203ce1447bc9fba7707dd9c7724021d3",
+       "outcome": "changed",
+       "request_id": "call-51",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For pna13 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-52",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 14,
+   "topic": "pna14",
+   "first": "mem_bc59eb58180c8dcbe3377850e7940138",
+   "delta": 1500,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_bc59eb58180c8dcbe3377850e7940138\",\"content\":\"For pna14 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:55.821",
+    "end": "18:15:56.128",
+    "startMs": 1798568155821,
+    "endMs": 1798568156128,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":7917,\"knownAsOf\":7917,\"objectId\":\"mem_b6ea2729e45751d015b98a3b5002991b\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_b6ea2729e45751d015b98a3b5002991b\",\"mem_bc59eb58180c8dcbe3377850e7940138\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_bc59eb58180c8dcbe3377850e7940138\",\"content\":\"For pna14 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:57.322",
+    "end": "18:15:57.619",
+    "startMs": 1798568157322,
+    "endMs": 1798568157619,
+    "answer": "TOOL SAID:  Error: mem_bc59eb58180c8dcbe3377850e7940138 is an earlier version of mem_b6ea2729e45751d015b98a3b5002991b: a correction replaced it since you read it, and nothing was written. Read mem_b6ea2729e45751d015b98a3b5002991b with eidnara_memory get, then act on the newest version."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:15:55.944",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_bc59eb58180c8dcbe3377850e7940138\",\"content\":\"For pna14 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:56.060",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §41§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "18:15:56.126",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:15:57.444",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_bc59eb58180c8dcbe3377850e7940138\",\"content\":\"For pna14 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:57.591",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §41§ Error: mem_bc59eb58180c8dcbe3377850e7940138 "
+    },
+    {
+     "at": "18:15:57.694",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 569 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"pna14\". 163 of the 569 find no room in the block.\n- mem_b6ea2729e45751d015b98a3b5002991b\n  not in block (written with the memory tool; a search finds it): For pna14 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7921,\"memories\":[{\"objectId\":\"mem_b6ea2729e45751d015b98a3b5002991b\",\"category\":\"ARCHITECTURE\",\"content\":\"For pna14 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":7921}],\"notes\":[\"mem_bc59eb58180c8dcbe3377850e7940138 is an earlier version of mem_b6ea2729e45751d015b98a3b5002991b; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_bc59eb58180c8dcbe3377850e7940138 is an earlier version of mem_b6ea2729e45751d015b98a3b5002991b; this answer is for the newest.\n- mem_b6ea2729e45751d015b98a3b5002991b\n  not in block (written with the memory tool; a search finds it): For pna14 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_bc59eb58180c8dcbe3377850e7940138",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_bc59eb58180c8dcbe3377850e7940138",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For pna14 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For pna14 we use birch.",
+     "steps": [
+      {
+       "key": "mem_bc59eb58180c8dcbe3377850e7940138",
+       "outcome": "changed",
+       "request_id": "call-55",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For pna14 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-56",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 15,
+   "topic": "pnars",
+   "first": "mem_cf62680cb6386cd3f95263b782f84a21",
+   "delta": 0,
+   "restart": true,
+   "restartSaid": "exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=6facbf14cfd35c70a1d71200bc9f3500b9866dcbc3b3a0ff3293cb1b03c8c2bb context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_cf62680cb6386cd3f95263b782f84a21\",\"content\":\"For pnars we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:15:59.067",
+    "end": "18:15:59.375",
+    "startMs": 1798568159067,
+    "endMs": 1798568159375,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":7924,\"knownAsOf\":7924,\"objectId\":\"mem_1605b8087e6cee6286e7c65351cffe1b\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_1605b8087e6cee6286e7c65351cffe1b\",\"mem_cf62680cb6386cd3f95263b782f84a21\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_cf62680cb6386cd3f95263b782f84a21\",\"content\":\"For pnars we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "18:16:01.542",
+    "end": "18:16:01.936",
+    "startMs": 1798568161542,
+    "endMs": 1798568161936,
+    "answer": "TOOL SAID:  Error: mem_cf62680cb6386cd3f95263b782f84a21 is an earlier version of mem_1605b8087e6cee6286e7c65351cffe1b: a correction replaced it since you read it, and nothing was written. Read mem_1605b8087e6cee6286e7c65351cffe1b with eidnara_memory get, then act on the newest version."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "18:15:59.196",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_cf62680cb6386cd3f95263b782f84a21\",\"content\":\"For pnars we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:15:59.312",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §44§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "18:15:59.374",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "18:16:01.773",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_cf62680cb6386cd3f95263b782f84a21\",\"content\":\"For pnars we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "18:16:01.908",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §44§ Error: mem_cf62680cb6386cd3f95263b782f84a21 "
+    },
+    {
+     "at": "18:16:02.012",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 569 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"pnars\". 163 of the 569 find no room in the block.\n- mem_1605b8087e6cee6286e7c65351cffe1b\n  not in block (written with the memory tool; a search finds it): For pnars we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7931,\"memories\":[{\"objectId\":\"mem_1605b8087e6cee6286e7c65351cffe1b\",\"category\":\"ARCHITECTURE\",\"content\":\"For pnars we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":7931}],\"notes\":[\"mem_cf62680cb6386cd3f95263b782f84a21 is an earlier version of mem_1605b8087e6cee6286e7c65351cffe1b; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_cf62680cb6386cd3f95263b782f84a21 is an earlier version of mem_1605b8087e6cee6286e7c65351cffe1b; this answer is for the newest.\n- mem_1605b8087e6cee6286e7c65351cffe1b\n  not in block (written with the memory tool; a search finds it): For pnars we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_cf62680cb6386cd3f95263b782f84a21",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_cf62680cb6386cd3f95263b782f84a21",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For pnars we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For pnars we use birch.",
+     "steps": [
+      {
+       "key": "mem_cf62680cb6386cd3f95263b782f84a21",
+       "outcome": "changed",
+       "request_id": "call-3",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For pnars we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-4",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "setupSeconds": 9.4,
+ "openWindowsNextTurn": {
+  "pi": {
+   "answer": "ok",
+   "told": []
+  },
+  "oc": {
+   "answer": "ok",
+   "told": []
+  },
+  "peerLines": 5
+ },
+ "listAtCellEnd": {
+  "pna01": [
+   "mem_5d679a45a60fbdef2565597093754ce4 not in block (written with the memory tool; a search finds it): For pna01 we use birch."
+  ],
+  "pna02": [
+   "mem_2db21ab3324ba8a2ddeaecf84bb3f93f not in block (written with the memory tool; a search finds it): For pna02 we use cedar."
+  ],
+  "pna03": [
+   "mem_a8a81004746c5d7c38552fe7c057cf42 not in block (written with the memory tool; a search finds it): For pna03 we use birch."
+  ],
+  "pna04": [
+   "mem_4f22c73d3859142b5a1cf7b9254fef42 not in block (written with the memory tool; a search finds it): For pna04 we use birch."
+  ],
+  "pna05": [
+   "mem_5d863fc5b1a7e3f8d2fe238683a0300e not in block (written with the memory tool; a search finds it): For pna05 we use cedar."
+  ],
+  "pna06": [
+   "mem_4c046280c9f47756c24ff4d61176f9dd not in block (written with the memory tool; a search finds it): For pna06 we use birch."
+  ],
+  "pna07": [
+   "mem_ac83e5240d45df27f19eb597ed0aa732 not in block (written with the memory tool; a search finds it): For pna07 we use cedar."
+  ],
+  "pna08": [
+   "mem_035280c24889efe62f7a762313a525f1 not in block (written with the memory tool; a search finds it): For pna08 we use birch."
+  ],
+  "pna09": [
+   "mem_8d10c435561d3bfe94b2933bb72227ad not in block (written with the memory tool; a search finds it): For pna09 we use cedar."
+  ],
+  "pna10": [
+   "mem_7fee455b7c63379a63b1289e01d14c6f not in block (written with the memory tool; a search finds it): For pna10 we use birch."
+  ],
+  "pna11": [
+   "mem_6a177bcffedc6d7caeb6135dc46088ab not in block (written with the memory tool; a search finds it): For pna11 we use cedar."
+  ],
+  "pna12": [
+   "mem_ea3adc94f5a855814af564efe9d114fe not in block (written with the memory tool; a search finds it): For pna12 we use cedar."
+  ],
+  "pna13": [
+   "mem_1f45f57f73860d0d27f8f6a40065c27b not in block (written with the memory tool; a search finds it): For pna13 we use cedar."
+  ],
+  "pna14": [
+   "mem_b6ea2729e45751d015b98a3b5002991b not in block (written with the memory tool; a search finds it): For pna14 we use birch."
+  ],
+  "pnars": [
+   "mem_1605b8087e6cee6286e7c65351cffe1b not in block (written with the memory tool; a search finds it): For pnars we use birch."
+  ]
+ },
+ "hostRelaunches": [
+  "18:16:03.433 {\"request_id\":\"call-57\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"
+ ],
+ "newSession": {
+  "pi": {
+   "blockBytes": 8815,
+   "told": [],
+   "per": {
+    "pna01": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna01?\":\n\n[1] [memory] score=0.33 id=mem_5d679a45a60fbdef2565597093754ce4 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna01 we use birch."
+    },
+    "pna02": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna02?\":\n\n[1] [memory] score=0.33 id=mem_2db21ab3324ba8a2ddeaecf84bb3f93f category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna02 we use cedar."
+    },
+    "pna03": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna03?\":\n\n[1] [memory] score=0.33 id=mem_a8a81004746c5d7c38552fe7c057cf42 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna03 we use birch."
+    },
+    "pna04": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna04?\":\n\n[1] [memory] score=0.33 id=mem_4f22c73d3859142b5a1cf7b9254fef42 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna04 we use birch."
+    },
+    "pna05": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna05?\":\n\n[1] [memory] score=0.33 id=mem_5d863fc5b1a7e3f8d2fe238683a0300e category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna05 we use cedar."
+    },
+    "pna06": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna06?\":\n\n[1] [memory] score=0.33 id=mem_4c046280c9f47756c24ff4d61176f9dd category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna06 we use birch."
+    },
+    "pna07": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna07?\":\n\n[1] [memory] score=0.33 id=mem_ac83e5240d45df27f19eb597ed0aa732 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna07 we use cedar."
+    },
+    "pna08": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna08?\":\n\n[1] [memory] score=0.33 id=mem_035280c24889efe62f7a762313a525f1 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna08 we use birch."
+    },
+    "pna09": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna09?\":\n\n[1] [memory] score=0.33 id=mem_8d10c435561d3bfe94b2933bb72227ad category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna09 we use cedar."
+    },
+    "pna10": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna10?\":\n\n[1] [memory] score=0.33 id=mem_7fee455b7c63379a63b1289e01d14c6f category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna10 we use birch."
+    },
+    "pna11": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna11?\":\n\n[1] [memory] score=0.33 id=mem_6a177bcffedc6d7caeb6135dc46088ab category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna11 we use cedar."
+    },
+    "pna12": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna12?\":\n\n[1] [memory] score=0.33 id=mem_ea3adc94f5a855814af564efe9d114fe category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna12 we use cedar."
+    },
+    "pna13": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna13?\":\n\n[1] [memory] score=0.33 id=mem_1f45f57f73860d0d27f8f6a40065c27b category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna13 we use cedar."
+    },
+    "pna14": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna14?\":\n\n[1] [memory] score=0.33 id=mem_b6ea2729e45751d015b98a3b5002991b category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna14 we use birch."
+    },
+    "pnars": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pnars?\":\n\n[1] [memory] score=0.33 id=mem_1605b8087e6cee6286e7c65351cffe1b category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pnars we use birch."
+    }
+   }
+  },
+  "oc": {
+   "blockBytes": 14996,
+   "told": [],
+   "per": {
+    "pna01": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna01?\":\n\n[1] [memory] score=0.33 id=mem_5d679a45a60fbdef2565597093754ce4 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna01 we use birch."
+    },
+    "pna02": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna02?\":\n\n[1] [memory] score=0.33 id=mem_2db21ab3324ba8a2ddeaecf84bb3f93f category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna02 we use cedar."
+    },
+    "pna03": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna03?\":\n\n[1] [memory] score=0.33 id=mem_a8a81004746c5d7c38552fe7c057cf42 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna03 we use birch."
+    },
+    "pna04": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna04?\":\n\n[1] [memory] score=0.33 id=mem_4f22c73d3859142b5a1cf7b9254fef42 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna04 we use birch."
+    },
+    "pna05": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna05?\":\n\n[1] [memory] score=0.33 id=mem_5d863fc5b1a7e3f8d2fe238683a0300e category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna05 we use cedar."
+    },
+    "pna06": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna06?\":\n\n[1] [memory] score=0.33 id=mem_4c046280c9f47756c24ff4d61176f9dd category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna06 we use birch."
+    },
+    "pna07": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna07?\":\n\n[1] [memory] score=0.33 id=mem_ac83e5240d45df27f19eb597ed0aa732 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna07 we use cedar."
+    },
+    "pna08": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna08?\":\n\n[1] [memory] score=0.33 id=mem_035280c24889efe62f7a762313a525f1 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna08 we use birch."
+    },
+    "pna09": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna09?\":\n\n[1] [memory] score=0.33 id=mem_8d10c435561d3bfe94b2933bb72227ad category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna09 we use cedar."
+    },
+    "pna10": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna10?\":\n\n[1] [memory] score=0.33 id=mem_7fee455b7c63379a63b1289e01d14c6f category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna10 we use birch."
+    },
+    "pna11": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna11?\":\n\n[1] [memory] score=0.33 id=mem_6a177bcffedc6d7caeb6135dc46088ab category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna11 we use cedar."
+    },
+    "pna12": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna12?\":\n\n[1] [memory] score=0.33 id=mem_ea3adc94f5a855814af564efe9d114fe category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna12 we use cedar."
+    },
+    "pna13": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna13?\":\n\n[1] [memory] score=0.33 id=mem_1f45f57f73860d0d27f8f6a40065c27b category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna13 we use cedar."
+    },
+    "pna14": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pna14?\":\n\n[1] [memory] score=0.33 id=mem_b6ea2729e45751d015b98a3b5002991b category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pna14 we use birch."
+    },
+    "pnars": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about pnars?\":\n\n[1] [memory] score=0.33 id=mem_1605b8087e6cee6286e7c65351cffe1b category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor pnars we use birch."
+    }
+   }
+  }
+ },
+ "seconds": 67.2
+}

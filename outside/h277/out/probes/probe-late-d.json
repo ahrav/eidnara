@@ -1,0 +1,63 @@
+{
+ "label": "probe-late-d",
+ "began": "2026-12-29T18:08:00.415Z",
+ "tries": [
+  {
+   "topic": "dlate01",
+   "delta": -15,
+   "at": "18:08:06.863",
+   "before": [
+    "mem_d9e5d2449a09910a6db2ce48000bba24 block: User stated: For dlate01 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_c73fa0e397bda2c102b6d1f69c87d0f2 block: User stated: For dlate01 we use cedar."
+   ],
+   "captures": [
+    "18:08:06.985 pi {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For dlate01 we use birch.\",\"quote\":\"For dlate01 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "18:08:07.053 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For dlate01 we use cedar.\",\"quote\":\"For dlate01 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": true
+  },
+  {
+   "topic": "dlate02",
+   "delta": -20,
+   "at": "18:08:12.691",
+   "before": [
+    "mem_0bbf4b7894347af8189712f09a0fe655 block: User stated: For dlate02 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_e7a93057afb9a3eef5609e82e0f172f9 block: User stated: For dlate02 we use birch."
+   ],
+   "captures": [
+    "18:08:12.820 pi {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For dlate02 we use birch.\",\"quote\":\"For dlate02 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "18:08:12.861 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For dlate02 we use cedar.\",\"quote\":\"For dlate02 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": true
+  }
+ ],
+ "found": "dlate02",
+ "idleWatch": [
+  "5 s idle: [\"birch\"] mem_e7a93057afb9a3eef5609e82e0f172f9 block: User stated: For dlate02 we use birch.",
+  "11 s idle: [\"birch\"] mem_e7a93057afb9a3eef5609e82e0f172f9 block: User stated: For dlate02 we use birch."
+ ],
+ "afterIdle": [
+  "18:08:29.004 nothing typed: [\"birch\"] mem_e7a93057afb9a3eef5609e82e0f172f9 block: User stated: For dlate02 we use birch.",
+  "18:08:32.051 after drop-waiting in the OpenCode window: [\"birch\"] mem_e7a93057afb9a3eef5609e82e0f172f9 block: User stated: For dlate02 we use birch.",
+  "18:08:34.954 the Pi window typed an unrelated line: [\"birch\"] mem_e7a93057afb9a3eef5609e82e0f172f9 block: User stated: For dlate02 we use birch.",
+  "18:08:39.898 a new OpenCode window typed an unrelated line: [\"birch\"] mem_e7a93057afb9a3eef5609e82e0f172f9 block: User stated: For dlate02 we use birch.",
+  "18:08:43.329 the OpenCode window that typed the correction typed an unrelated line (answered: The weather is fine.): [\"birch\"] mem_e7a93057afb9a3eef5609e82e0f172f9 block: User stated: For dlate02 we use birch."
+ ],
+ "dropWaiting": {
+  "OpenCode window /eidnara-memory-mark drop-waiting": "Eidnara Memory: Confirmation Needed\n\nDrop 1 message of this project in OpenCode (\"/data/tsw/tmp/h277.Cm7obu/w/repo2\") that waits to be read for memory? It can be a part of a longer one. One that a model gives back before you answer is dropped as well. Capture makes no memory of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again, and so can the session itself where you delete it and bring it back.\n\nNothing was dropped. To drop it, run:\n/eidnara-memory-mark drop-waiting up-to-1052-cd3fbdd1acd06cf3 --yes",
+  "OpenCode window /eidnara-memory-mark drop-waiting --yes": "Eidnara Memory: Dropped\n\n1 message of this project in OpenCode (\"/data/tsw/tmp/h277.Cm7obu/w/repo2\") dropped. It can be a part of a longer one. Capture makes no memory of it, also when its session is opened again within 30 days. A fork that you made of that session can offer it again, and so can the session itself where you delete it and bring it back.\n\nA message that was already on its way to a model is not stopped. The drop changes no setting: what Eidnara takes in from now on, also a message that you typed a moment ago, goes the way it went before.\n\nOpenCode still has its sessions: one that you open again sends its history to the model that you then use.",
+  "OpenCode window /eidnara-status, its Memory line": "**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+  "eidnara daemon status, its capture queue": "Capture queue: waiting 0, leased 0, retrying 1, paused 0, prepared 0; oldest 6 s;"
+ },
+ "toldPi": [],
+ "toldOc": [
+  "[toast info] Eidnara Memory: Confirmation Needed: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+  "[toast info] Eidnara Memory: Dropped: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+  "[toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+ ],
+ "show": "[notify] ## Eidnara Memory\n\n- mem_e7a93057afb9a3eef5609e82e0f172f9\n  block: User stated: For dlate02 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2fc-d39d-769d-bfd3-57a465265c1a\n  message: 09ea600d\n  quoted sentence: \"For dlate02 we use birch.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+}
