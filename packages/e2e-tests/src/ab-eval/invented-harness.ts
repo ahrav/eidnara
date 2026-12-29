@@ -276,8 +276,11 @@ const STAND_INS = {
     // `sudo` can set both variables for the user that it runs as, and adds names of its own.
     sudo: `while [ "$1" != /bin/sh ]; do shift; done
 HOME=/root PATH=/nonexistent SUDO_USER=invented SUDO_COMMAND=invented exec "$@"`,
-    // The script first binds each kept path into a staging directory of its own.
-    mount: `case "$3" in /dev/shm/*) echo "$3" >> "$(dirname "$0")/binds";; esac`,
+    // The script first binds the arm's own root and each kept path into a staging directory, and then each back.
+    mount: `case "$2 $3" in
+*" /dev/shm/abst."*) echo "$3 $2" >> "$(dirname "$0")/binds";;
+/dev/shm/abst.*) echo "$3" >> "$(dirname "$0")/targets";;
+esac`,
     umount: "exit 0",
     setpriv: `while [ "$1" != "--" ]; do shift; done
 shift
@@ -307,7 +310,7 @@ export async function withoutNamespaces(
     }
     const launches = new Map<string, string[]>();
     for (const line of readFileSync(join(dir, "binds"), "utf8").trim().split("\n")) {
-        const [, stage = "", kept = ""] = /^(\/dev\/shm\/[^/]+)(.*)$/.exec(line) ?? [];
+        const [, stage = "", kept = ""] = /^(\/dev\/shm\/[^/]+)\/\d+ (.*)$/.exec(line) ?? [];
         launches.set(stage, [...(launches.get(stage) ?? []), kept]);
     }
     return [...launches.values()];

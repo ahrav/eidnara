@@ -9,11 +9,15 @@
 import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import {
     chmodSync,
+    copyFileSync,
+    existsSync,
+    mkdirSync,
     mkdtempSync,
     readdirSync,
     readFileSync,
     realpathSync,
     rmSync,
+    symlinkSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -257,6 +261,92 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
 });
 
 describe.skipIf(!rustPrereqs.ok || !sources.ok)("a run of OpenCode through the command", () => {
+    it(
+        "says that nothing was started ahead of each build and of the install of Pi",
+        () => {
+            const root = realpathSync(mkdtempSync("/tmp/refused-"));
+            const cache = realpathSync(mkdtempSync(join(tmpdir(), "no-pi-")));
+            try {
+                const { repo, files, fixture, git } = inventedArguments(root);
+                const harness = join(repo, "pi.json");
+                copyFileSync(join(import.meta.dir, "../harnesses/pi.json"), harness);
+                git("add", ".");
+                git("commit", "--quiet", "-m", "Pi's file");
+                const inputs = inventedInputs(WINDOW_MS);
+                inputs.permissions.tools = { pi: { none: ["bash"], eidnara: ["bash"] } };
+                writeFileSync(files.inputs, JSON.stringify(inputs));
+                // Each build and npm leave a mark, and no Pi is installed in this cache.
+                const marks = join(root, "marks");
+                const bin = join(root, "own");
+                mkdirSync(bin);
+                writeFileSync(join(bin, "npm"), `#!/bin/sh\necho npm >> ${marks}\nexit 1\n`);
+                chmodSync(join(bin, "npm"), 0o755);
+                symlinkSync(Bun.which("git") as string, join(bin, "git"));
+                const command = join(root, "command.ts");
+                writeFileSync(
+                    command,
+                    `import { appendFileSync } from "node:fs";
+import { main } from ${JSON.stringify(join(import.meta.dir, "../scripts/eval-compare.ts"))};
+const mark = (what) => appendFileSync(${JSON.stringify(marks)}, what + "\\n");
+process.exitCode = await main(process.argv.slice(2), {
+    repo: ${JSON.stringify(repo)},
+    isSandboxed: () => true,
+    platform: () => ({ ok: true, target: "linux-x64-gnu" }),
+    build: () => mark("bundles"),
+    runner: async () => { mark("runner"); return "/bin/true"; },
+    live: () => { throw new Error("an arm was asked for"); },
+});`,
+                );
+                const asked = (path: string, given: Record<string, string>) => {
+                    const all = {
+                        ...{ harnesses: harness, workflow: files.workflow, inputs: files.inputs },
+                        ...{ labels: files.labels, "fixture-bin": fixture, means: "none" },
+                        out: join(root, "run"),
+                        ...given,
+                    };
+                    const words = Object.entries(all).flatMap(([name, value]) => [
+                        `--${name}`,
+                        value,
+                    ]);
+                    const { exitCode, stderr } = Bun.spawnSync(
+                        [process.execPath, command, ...words],
+                        {
+                            env: {
+                                ...process.env,
+                                PATH: path,
+                                XDG_CACHE_HOME: cache,
+                            },
+                        },
+                    );
+                    expect(exitCode).toBe(1);
+                    return stderr.toString().trim();
+                };
+                const path = `${bin}:${process.env.PATH}`;
+                const record = { kind: "held_out", "payload-manifest": files.payload };
+                // The labels stand in the checkout, which every arm can read.
+                const labels = join(import.meta.dir, "../package.json");
+                expect(asked(path, { ...record, labels })).toBe(
+                    `eval:compare: a run of record needs ${labels} in a place that the sandbox hides (\`/tmp\` or the home directory, and outside the checkout). Nothing was started.`,
+                );
+                expect(asked(bin, record)).toBe(
+                    "eval:compare: pi arms need the pinned toolchain: node is not on PATH",
+                );
+                const out = join(root, "a-directory-with-a-name-that-is-too-long");
+                expect(asked(path, { means: "eidnara", out })).toBe(
+                    `eval:compare: --out is ${out.length} bytes long, and an arm with Eidnara has room for 47. Nothing was started.`,
+                );
+                expect(existsSync(marks)).toBe(false);
+                expect(existsSync(join(cache, "eidnara"))).toBe(false);
+                // The marks do tell of a run that is not refused.
+                expect(asked(path, {})).toContain("npm install");
+                expect(readFileSync(marks, "utf8")).toBe("runner\nbundles\nnpm\n");
+            } finally {
+                for (const dir of [root, cache]) rmSync(dir, { recursive: true, force: true });
+            }
+        },
+        WINDOW_MS,
+    );
+
     it(
         "builds the plugin's bundle for the means without Eidnara too, since OpenCode's settings name it",
         async () => {

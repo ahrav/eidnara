@@ -247,17 +247,19 @@ async function run(asked: Asked, given: Given): Promise<number> {
     const checkout = checkoutOf(repo);
     if (existsSync(out) && readdirSync(out).length > 0)
         fail(`${out} already holds entries from an earlier run; pass a fresh --out`);
+    // The manifest states the fixture as the run's build, also where no arm starts it.
+    if (!isExecutableFile(fixtureBin))
+        fail(`${fixtureBin} is not an executable file; \`${usage.FIXTURE_BUILD}\``);
+    const specs = driver.specsOf({ harnesses, means });
+    // What refuses a run stands ahead of the first build and of the install of Pi.
+    checkHost(specs, fixtureBin);
     if (kind) checkRecord(asked, harnesses, checkout.clean, given);
+    driver.checkDir({ harnesses, means, sandbox: kind !== undefined, dir: out });
     if (payloadManifest) {
         const { schema } = readAs(payloadManifest, JSON.parse);
         if (schema !== PAYLOAD_MANIFEST_SCHEMA || missingPayloadFiles(dirname(payloadManifest))[0])
             fail(`${payloadManifest} is no payload manifest`);
     }
-    // The manifest states the fixture as the run's build, also where no arm starts it.
-    if (!isExecutableFile(fixtureBin))
-        fail(`${fixtureBin} is not an executable file; \`${usage.FIXTURE_BUILD}\``);
-    const specs = driver.specsOf({ harnesses, means });
-    checkHost(specs, fixtureBin);
     // Its override can be a path of the caller's directory, and each step starts in the checkout.
     const runner = resolve(await (given.runner ?? (() => buildDaemonExample(EVAL_RUNNER)))());
     // OpenCode's configuration names the bundle with each means, and the older-store test loads the Pi extension.

@@ -845,13 +845,18 @@ function taken(given: Comparison): Comparison {
     for (const harness of harnesses) checkHarness(comparison, harness);
     if (given.stated?.kind && !(given.sandbox && given.productionSearchManifest))
         throw new Error("a run of record has the sandbox and the production search route");
-    if (given.sandbox) checkRunRoot(given.dir, keepOf(comparison));
-    const bytes = Buffer.byteLength(realDirectory(given.dir));
-    if (bytes > MAX_DIR_BYTES && specsOf(comparison).some(runsEidnara))
+    checkDir(comparison);
+    return comparison;
+}
+
+/** Throws where a sandboxed arm could read the run's directory, or a daemon has no room below it. Nothing is installed. */
+export function checkDir(of: Pick<Comparison, "harnesses" | "means" | "sandbox" | "dir">): void {
+    if (of.sandbox) checkRunRoot(of.dir, keepOf(of));
+    const bytes = Buffer.byteLength(realDirectory(of.dir));
+    if (bytes > MAX_DIR_BYTES && specsOf(of).some(runsEidnara))
         throw new Error(
             `--out is ${bytes} bytes long, and an arm with Eidnara has room for ${MAX_DIR_BYTES}. Nothing was started.`,
         );
-    return comparison;
 }
 
 /** Throws where the driver cannot run `harness` with a means of the run, or the inputs state no tools for one. */

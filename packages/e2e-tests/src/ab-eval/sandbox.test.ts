@@ -15,6 +15,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { ensurePiInstall, pinnedOpencodeOnPath } from "../bedrock-peer/harness-runtime";
 import { armSpec } from "./arms";
+import { withoutNamespaces } from "./invented-harness";
 import { stopOwnedTree } from "./procs";
 import {
     assertRunRootMaskable,
@@ -210,6 +211,57 @@ describe("the paths that an arm keeps", () => {
     });
 });
 
+describe("a kept path behind a link", () => {
+    let root = "";
+    beforeAll(() => {
+        root = realpathSync(mkdtempSync("/dev/shm/ab-linked-"));
+        mkdirSync(join(root, "arms/a"), { recursive: true });
+        mkdirSync(join(root, "tools"));
+        writeFileSync(join(root, "tools/tool"), "a tool");
+        symlinkSync(join(root, "tools"), join(root, "link"));
+    });
+    afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+    /** Runs `script` in the sandbox, with the link's path as its first argument. */
+    const linked = (script: string) => {
+        const [arm, link] = [join(root, "arms/a"), join(root, "link")];
+        const line = [arm, link, "--", "/bin/sh", "-c", script, "sh", link];
+        return spawnSync(ensureSandboxScript(root), line, {
+            ...{ cwd: arm, encoding: "utf8", timeout: 30_000 },
+        });
+    };
+
+    it("is bound back by the path that the mount table names", async () => {
+        await withoutNamespaces(root, async () => {
+            expect(linked('cat "$1/tool"').stdout).toBe("a tool");
+        });
+        const targets = readFileSync(join(root, "stand-ins/targets"), "utf8").trim().split("\n");
+        expect(targets).toEqual([join(root, "tools"), join(root, "arms/a")]);
+        // The script clears away its staging directories.
+        const staged = readFileSync(join(root, "stand-ins/binds"), "utf8").split("/1 ")[0] ?? "";
+        expect(staged).toStartWith("/dev/shm/abst.");
+        expect(existsSync(staged)).toBe(false);
+    });
+
+    it("is refused by its name where it leads nowhere", () => {
+        symlinkSync(join(root, "gone"), join(root, "broken"));
+        const spec = { ...armSpec("oc-off"), harness: "command" as const };
+        expect(() => sharedKeep([spec], [join(root, "broken")])).toThrow(join(root, "broken"));
+    });
+
+    it.skipIf(!sandboxAvailable())("takes no write of the arm, whose own root does", () => {
+        mkdirSync(join(root, "tools/empty"));
+        const { stdout } = linked(
+            'cat "$1/tool"; echo x > "$1/tool"; echo x > "$1/new"; echo x > mine',
+        );
+        expect(stdout).toBe("a tool");
+        expect(readFileSync(join(root, "tools/tool"), "utf8")).toBe("a tool");
+        expect(readFileSync(join(root, "arms/a/mine"), "utf8")).toBe("x\n");
+        // The script clears away its own staging directories and nothing of a kept one.
+        expect(readdirSync(join(root, "tools")).sort()).toEqual(["empty", "tool"]);
+    });
+});
+
 describe.skipIf(!sandboxAvailable())("sandbox isolation", () => {
     const sentinel = `ab-sandbox-sentinel-${process.pid}`;
     let runRoot = "";
@@ -276,35 +328,6 @@ echo tmp=$(ls -A /tmp | wc -l)
             expect(seen).toEqual({ own: "own arm", beside: "0" });
         } finally {
             rmSync(others, { recursive: true });
-        }
-    });
-
-    it("leaves a shared directory readable alone, and the arm's own root writable", () => {
-        const shared = mkdtempSync("/dev/shm/ab-shared-");
-        try {
-            mkdirSync(join(shared, "empty"));
-            writeFileSync(join(shared, "tool"), "a tool");
-            const run = spawnSync(
-                ensureSandboxScript(runRoot),
-                [
-                    armRoot,
-                    shared,
-                    "--",
-                    "/bin/sh",
-                    "-c",
-                    'cat "$1/tool"; echo x > "$1/tool"; echo x > mine',
-                    "sh",
-                    shared,
-                ],
-                { cwd: armRoot, encoding: "utf8", timeout: 30_000 },
-            );
-            expect(run.stdout).toBe("a tool");
-            expect(readFileSync(join(shared, "tool"), "utf8")).toBe("a tool");
-            expect(readFileSync(join(armRoot, "mine"), "utf8")).toBe("x\n");
-            // The script clears away its own staging directories and nothing of a kept one.
-            expect(existsSync(join(shared, "empty"))).toBe(true);
-        } finally {
-            rmSync(shared, { recursive: true, force: true });
         }
     });
 
