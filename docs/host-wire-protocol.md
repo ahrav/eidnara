@@ -751,7 +751,7 @@ text, an identity, a path, a digest, or a project.
 | `refused_queue_full`, `refused_resident_short`, `refused_window_too_large`, `refused_shutting_down` | unsigned integer | windows refused before or at handoff, by reason; `refused_resident_short` also counts jobs whose unit copies the capture budget refused |
 | `completed`, `discarded`, `session_invalidated`, `kernel_unavailable`, `deadline`, `kernel_error`, `worker_panicked` | unsigned integer | job ends by reason |
 | `adapter_refused` | unsigned integer | native records the adapters refused |
-| `transient_source_capture` | unsigned integer | source captures skipped because the result was transient, or because the message holds what is withheld with a transient answer |
+| `transient_source_capture` | unsigned integer | source captures skipped because the result was transient, or because the message holds a transient answer or what is withheld with one (below) |
 | `transient_failed_command` | unsigned integer | failed-command records skipped because the result was transient, or its call stood in a transient answer |
 | `units_published`, `units_replayed`, `units_memo_skipped`, `units_deferred`, `units_unit_too_large`, `units_identity_conflict`, `units_refused_terminal`, `units_refused_retryable`, `units_superseded` | unsigned integer | unit dispositions |
 | `active`, `draining` | unsigned integer | jobs holding the publication slot, reported as `draining` once shutdown began |
@@ -1191,6 +1191,12 @@ an answer whose `state.time.end` lies more than 48 hours back or before the
 session's own `time.created` (below), and every answer given
 in a subagent's session.
 
+Where the route treats OpenCode's `question` tool as transient, what the person typed into the call is part of its
+result; `memory.capture` skips an entry under its typed-answer id. On such a route a `user` fragment with a hashed
+fragment id can enter the queue only after a committed pass classifies its message as durable; a split typed answer has
+no such message. A part of a long line comment, or of the long line of a command that runs in a subagent, is of no
+message that a pass holds, so it is not queued.
+
 A line comment is a text part of a `user` message whose `ignored` is absent or
 `false` and which holds a string under `metadata.opencodeComment.comment`, whatever
 its `synthetic` says. It is read ahead of the exclusion of synthetic parts, and it is
@@ -1297,7 +1303,7 @@ refused at its submit. The line of a subtask command, above, asks for no name, s
 an agent submits no command; it waits only for what was typed ahead of it.
 
 `accepted` with `jobs` acknowledges source text that is queued, redacted and durable, or was before, not
-a saved memory. Exact replay is idempotent, also for a source that a build of scanner version 11 queued and redacted less of, and for one that a later build queued whose rules redact the same of it as this build's: the answer then names that build's job, whose text stays as it was queued. Any other source of an earlier build, such as one that names a passphrase which that build left in it, can be queued for extraction once more behind the update. `disabled` writes nothing. An `accepted` whose `jobs` is empty answers a request of a deleted session, also when the request reached the daemon before the deletion ended: nothing is stored, and nothing is to be offered again. An assistant fragment held pending classification or skipped as transient adds no entry to `jobs`; `accepted` with no jobs in this case does not mean that the session was deleted. The daemon keeps the ids of the last 4,096 deleted sessions and forgets them when it stops, so a session that comes back under its old id, as by an import, is captured again after the daemon restarts or behind 4,096 later deletions. The id is added once the memory store's delete of the session has committed, and `ok` waits for one step more, the truncation of the memory store's write-ahead log. A deletion that fails ahead of that delete, or in it, adds no id and takes none out, and the session is captured, or is not, as it was before the call; one that fails in that delete has already retired the session's sources in the Kernel. A deletion that fails behind that delete has retired those sources and has added the id: a `memory.capture` request of the session stores nothing, as behind a deletion that answered `ok`. `store_write_failed` answers a delete that failed and also a truncation that failed, as behind another connection's open read of the store's file, and `store_unavailable` answers a store that is not open, a lineage check that could not settle, or a deletion whose work did not report back, so neither answer says whether the id was added; of the handler's errors these two alone can stand behind the delete, and a call that was cancelled or that ends with no answer says nothing of the id either. A caller that holds one of the two takes the session as one that may be captured no longer; a later `session.delete` of the session that passes the delete runs the truncation again, and one that answers `ok` has added the id. `memory.capture` asks for these ids, and so does what a transform stores of a session for capture; what else a transform stores of it does not.
+a saved memory. Exact replay is idempotent, also for a source that a build of scanner version 11 queued and redacted less of, and for one that a later build queued whose rules redact the same of it as this build's: the answer then names that build's job, whose text stays as it was queued. Any other source of an earlier build, such as one that names a passphrase which that build left in it, can be queued for extraction once more behind the update. `disabled` writes nothing. An `accepted` whose `jobs` is empty answers a request of a deleted session, also when the request reached the daemon before the deletion ended: nothing is stored, and nothing is to be offered again. A fragment held pending classification or skipped as transient adds no entry to `jobs`; `accepted` with no jobs in this case does not mean that the session was deleted. The daemon keeps the ids of the last 4,096 deleted sessions and forgets them when it stops, so a session that comes back under its old id, as by an import, is captured again after the daemon restarts or behind 4,096 later deletions. The id is added once the memory store's delete of the session has committed, and `ok` waits for one step more, the truncation of the memory store's write-ahead log. A deletion that fails ahead of that delete, or in it, adds no id and takes none out, and the session is captured, or is not, as it was before the call; one that fails in that delete has already retired the session's sources in the Kernel. A deletion that fails behind that delete has retired those sources and has added the id: a `memory.capture` request of the session stores nothing, as behind a deletion that answered `ok`. `store_write_failed` answers a delete that failed and also a truncation that failed, as behind another connection's open read of the store's file, and `store_unavailable` answers a store that is not open, a lineage check that could not settle, or a deletion whose work did not report back, so neither answer says whether the id was added; of the handler's errors these two alone can stand behind the delete, and a call that was cancelled or that ends with no answer says nothing of the id either. A caller that holds one of the two takes the session as one that may be captured no longer; a later `session.delete` of the session that passes the delete runs the truncation again, and one that answers `ok` has added the id. `memory.capture` asks for these ids, and so does what a transform stores of a session for capture; what else a transform stores of it does not.
 `queue_full`, `project_mismatch`, and `store_failed` include `accepted`, the
 identities queued before refusal; on `store_failed` an empty `accepted` does not
 prove that nothing was queued. A conversation previously captured under a
@@ -3116,18 +3122,22 @@ per route. The call is kept with its arguments as any call is, unless the call i
 
 The first assistant answer to a request that carries a transient tool result is transient as a whole, including its
 text, reasoning and tool-call arguments. Several results carried in that request make one transient answer; where a
-harness records several model steps in one message, the rule follows the step that answers the result. The daemon
-neither writes nor summarizes that content, and writes no digest of it. The History Summarizer is shown
-`A: [answer withheld; bytes=N]` in its place and `TC: <tool>` for each of its calls, and source capture publishes no
-unit of it. A later message is kept as any message is, also where it repeats the content. The result of a to-do call that stands in the answer repeats its list, so it is treated as a transient result. When the tool list is
-nonempty, invalid or unreadable, an assistant fragment sent to `memory.capture` can enter the queue only after a
-committed pass classifies its message as durable. Until then the daemon holds it in memory alone, under a bound in
-count and in bytes, and it drops it when its route or its session ends, at a restart, past that bound, and where it follows a transient result; so a
-session's last assistant message is queued only when a later request of the session follows it. A transient fragment is
-skipped, and `accepted` does not acknowledge durable queueing of a held or skipped fragment. What a person types into a
-listed `question` call of OpenCode is part of its result: a fragment of it is skipped, and on such a route a `user`
-fragment with the id of a part of a longer text enters the queue only once a committed pass has shown the message that
-it is of, so a part of a long line comment, or of the long line of a command that runs in a subagent, which no pass shows, is not queued. Neither plugin's search returns a hit from content withheld under this rule.
+harness records several model steps in one message, the rule follows the step that answers the result. A step that broke
+off ahead of the answer, because the provider refused it, the person aborted it or its process ended, is withheld as the
+answer is, and the next step is the answer. Where the provider ran the transient tool within a step, what the step says
+behind the result is the answer. The daemon neither writes nor summarizes that content, and writes no digest of it. The
+History Summarizer is shown `A: [answer withheld; bytes=N]` in its place and `TC: <tool>` for each of its calls, and
+source capture publishes no unit of it. A later message that is not itself withheld is kept as any message is, also
+where it repeats the content. The result of a to-do call in the transient answer is withheld as a transient result, even
+where the harness records it as a later message, but it does not itself cause another answer to be withheld unless its
+tool is transient on the route. When the tool list is nonempty, invalid or unreadable, an assistant fragment sent to
+`memory.capture` can enter the queue only after a committed pass classifies its message as durable. Until then the
+daemon holds it in memory alone, under a bound in count and in bytes, and it drops it when its route ends or is bound
+again or its session is deleted, at a restart, past that bound, and where a pass shows that its message holds a
+transient answer; so a session's last assistant message is queued only when a later request of the session follows it. A
+pass that answers `PASSTHROUGH` classifies no message. A transient fragment is skipped, and `accepted` does not
+acknowledge durable queueing of a held or skipped fragment. Neither plugin's search returns a hit from content withheld
+under this rule.
 
 Of the selected reference memories, up to
 32 are ranked by BM25 (k1 1.2, b 0.75, over the project's memory summaries)
@@ -3510,8 +3520,9 @@ window's tool calls and results, so the daemon reads failed commands there,
 with no model call. A failed-command fact is a durable copy of part of a tool
 result, so it is written under the consent that already retains tool
 results: `source_capture.enabled`, which is user-only and defaults to false.
-A transient tool result produces no failed-command fact; the daemon counts
-the skip and logs the path alone once per route.
+A transient tool result, or the result of a call that stands in a transient
+answer, produces no failed-command fact; the daemon counts the skip and logs the
+path alone once per route.
 A session writes these facts when `source_capture.enabled`,
 `memory.enabled`, `memory.auto_promote`, and `memory.auto_capture` all
 permit, the session is primary, the pass's route names no principal (Section
@@ -4635,16 +4646,22 @@ The operation retires no observation but the source descriptors that the daemon 
 
 ### 7.19 Writes beside a transient result
 
-While the newest committed window of the session holds a transient tool result that no assistant message answers, a write
-by `eidnara_memory` or `eidnara_note` takes no effect and is refused with `unsupported_retention`: the reason of an
-`invalid` state on a kernel route or a tool error on the facade. Either refusal names its path, `memory_write` for
-`eidnara_memory` or `note_write` for `eidnara_note`. For a given path and answer form, the refusal bytes are the same
-regardless of the content and on a repeat under the same condition; they include no byte, length or digest of that
-content. The refusal comes ahead of the look-up of a receipt, so a write sent again is refused in the same bytes, also
-one that was applied earlier, and the answer does not tell that it was applied. A result that no committed pass has
-shown the daemon refuses nothing. Neither does one in a window that later messages followed (`suffix_follows`), since
-the step under way comes behind those. A client tells the agent to make the write in a later turn and without what the result
-said.
+While the newest committed window of the session holds a transient tool result that no assistant message answers, a
+write by `eidnara_memory` or `eidnara_note` takes no effect and is refused with `unsupported_retention`: the reason of
+an `invalid` state on a kernel route or a tool error on the facade. On a route with a transient tool a session state
+that cannot be read refuses such a write as well, and a `kernel.commit` that is the user's own mark or an erase is not
+refused. Either refusal names its path, `memory_write` for `eidnara_memory` or `note_write` for `eidnara_note`. For a
+given path and answer form, the refusal bytes are the same regardless of the content and on a repeat under the same
+condition; they include no byte, length or digest of that content. The refusal comes ahead of the look-up of a receipt,
+so a write sent again is refused in the same bytes, also one that was applied earlier, and the answer does not tell that
+it was applied. A result that no committed pass has shown the daemon refuses nothing. A transient result in a committed
+window that later messages followed (`suffix_follows`) does not by itself refuse a memory or note write, whether or not
+those messages include its answer. The daemon does not see whether one of those messages answers the result, so it takes
+a write there also where none does and the step under way is the transient answer. A client tells the agent to make the
+write in a later turn and without what the result said. While such a result waits, also in a window that later messages
+followed, and for a call that stands in a transient answer, `todo_state.set` answers `ok` and stores nothing; a later
+pass whose window goes to the end of the array reads the list from its call, unless the call stands in the transient
+answer.
 
 ## 8. Host and handler lifecycle
 

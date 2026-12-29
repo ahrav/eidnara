@@ -8100,20 +8100,21 @@ impl HandlerCore {
     /// ([`memory_store::ModuleMeta::transient_behind`]). A state that cannot be read counts as such a step.
     /// Without a listed tool there is none, whatever an earlier list left.
     pub(crate) fn transient_result_waits(&self, channel: RouteHandle) -> bool {
-        self.transient_place(channel)
-            .is_some_and(|behind| !behind.ends_with(transient::SUFFIX_FOLLOWS))
-    }
-
-    /// The place behind which the answer to a transient result comes, as the session's state has it, on a route with a listed tool. It is empty where that state cannot be read.
-    fn transient_place(&self, channel: RouteHandle) -> Option<String> {
         let session = {
             let bindings = self.bindings.lock().expect("bindings mutex");
-            let binding = bindings.get(&channel)?;
-            (!binding.config.transient_tools.is_empty()).then(|| binding.session.clone())?
+            let listed = bindings.get(&channel);
+            let listed = listed.filter(|binding| !binding.config.transient_tools.is_empty());
+            let Some(binding) = listed else {
+                return false;
+            };
+            binding.session.clone()
         };
         let store = self.store();
         let meta = store.and_then(|store| store.load_meta(&session).ok());
-        meta.map_or_else(|| Some(String::new()), |meta| meta.transient_behind)
+        meta.is_none_or(|meta| {
+            let behind = meta.transient_behind.as_deref();
+            behind.is_some_and(|behind| !behind.ends_with(transient::SUFFIX_FOLLOWS))
+        })
     }
 
     async fn handle_todo_state_set_value(
@@ -8122,7 +8123,7 @@ impl HandlerCore {
         request: &Value,
     ) -> PreparedOutcome {
         let store = self.store();
-        let (session_id, _binding) =
+        let (session_id, binding) =
             match self.bound_session(channel, request, "todo_state.set").await {
                 Ok(scope) => scope,
                 Err(outcome) => return outcome,
@@ -8147,13 +8148,8 @@ impl HandlerCore {
             Some(store) => store,
             None => return store_unavailable_error(),
         };
-        // The list is an argument of a call that stands in a transient answer, or can stand in one. A later pass reads it in its window.
-        let hold = self.route_hold(channel);
-        if self.transient_place(channel).is_some()
-            || hold.is_some_and(|hold| {
-                memory_capture::lock_hold(&hold).is_of_an_answer(owner_message_id)
-            })
-        {
+        // The list can be an argument of a transient answer, and no pass has shown its call when it comes. A later pass reads it in its window.
+        if !binding.config.transient_tools.is_empty() {
             return respond(json!({ "ok": true }));
         }
         match store.set_todo_state(&session_id, &normalized, owner_message_id, &state_hash) {

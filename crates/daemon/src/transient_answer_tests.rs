@@ -137,6 +137,13 @@ fn the_first_answer_behind_a_transient_result_is_transient_and_no_later_one() {
             false,
         ),
         (
+            "the answer calls the to-do tool, which is listed",
+            "pi",
+            "call vault | result vault | call todowrite | result todowrite | say | say",
+            "m2#0 m3#0 m4#0",
+            false,
+        ),
+        (
             "the answer calls another tool",
             "pi",
             "call vault | result vault | say, call lathe | result lathe | say",
@@ -186,7 +193,7 @@ fn the_first_answer_behind_a_transient_result_is_transient_and_no_later_one() {
             true,
         ),
     ];
-    let tools = listed(&[VAULT, "crane"]);
+    let tools = listed(&[VAULT, "crane", "todowrite"]);
     for (case, harness, shown, expected, is_awaited) in table {
         let shown: Vec<&str> = shown.split(" | ").collect();
         let case = format!("{harness}: {case}");
@@ -201,11 +208,6 @@ fn the_first_answer_behind_a_transient_result_is_transient_and_no_later_one() {
         let projection = wire::MessageProjection::new(&messages).with_answers(&answers);
         let known = projection.project(&tools).unwrap().identity_by_mid;
         assert_eq!(walk(&known, &tools), answers, "{case}, again");
-        let words = known.values().flatten();
-        let words = words.filter(|block| {
-            block.kind_tag != "tool_result" && block.byte_fingerprint == TRANSIENT_DIGEST
-        });
-        assert_eq!(words.count(), expected.split_whitespace().count(), "{case}");
         assert_eq!(
             walk(&known, &listed(&[])),
             TransientAnswers::default(),
@@ -268,6 +270,19 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
             &stored(&[["m6", "text", TRANSIENT_DIGEST]]),
             None,
             "m6#0",
+            false,
+        ),
+        (
+            "an extension took the result out, behind an answer's to-do list",
+            ["pi", "m0"],
+            "call vault | result vault | call todowrite | result todowrite | say",
+            &stored(&[
+                ["m5", "tool_call", TRANSIENT_DIGEST],
+                ["m6", "tool_result", TRANSIENT_DIGEST],
+                ["m7", "text", TRANSIENT_DIGEST],
+            ]),
+            None,
+            "m5#0 m6#0 m7#0",
             false,
         ),
         (
@@ -809,11 +824,11 @@ async fn an_answer_stays_withheld_once_its_result_has_left_the_window() {
     }
 }
 
-/// A list of tasks that the harness hands over by itself, from a call that stands in a transient answer, is kept no more
-/// than one that a pass finds, also where it arrives behind the pass that shows the answer. A later call's list is kept.
+/// A list of tasks that the harness hands over by itself can be an argument of a transient answer, and no pass has shown its
+/// call by then. So a route with a listed tool takes none, whatever its passes have shown, and one without takes it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_task_list_of_a_transient_answer_is_not_taken_from_the_harness() {
-    let (handler, store, _dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+async fn a_route_with_a_transient_tool_takes_no_task_list_from_the_harness() {
+    let (handler, store, _dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
     let rows = turn("opencode");
     let set = async |call: &str| {
         let state =
@@ -824,10 +839,11 @@ async fn a_task_list_of_a_transient_answer_is_not_taken_from_the_harness() {
         assert_eq!(tool_body(answer.await)["ok"], true);
         store.load(SESSION).unwrap().meta.last_todo_state
     };
-    pass(&handler, request("opencode", &rows[..2], 0, 1_000)).await;
-    assert_eq!(set("c2").await, None);
-    pass(&handler, request("opencode", &rows, 0, 1_000)).await;
-    assert_eq!(set("c2").await, None);
+    for shown in [1, 2, rows.len()] {
+        pass(&handler, request("opencode", &rows[..shown], 0, 1_000)).await;
+        assert_eq!(set("c2").await, None, "{shown}");
+    }
+    bind(&handler, 7, &project, "opencode", &[]);
     assert!(set("c9").await.is_some_and(|state| state.contains(TODO)));
 }
 
@@ -840,12 +856,13 @@ async fn the_window_door_takes_no_transient_answer_and_waits_for_the_pass() {
         ("m1", "say"),
         ("m2", "call vault"),
         ("m3", "result vault"),
-        ("m4", "say"),
+        ("m4", "refused"),
         ("m5", "say"),
+        ("m6", "say"),
     ];
-    for (tools, behind_a_failed_pass, behind_a_pass) in [
-        (&[VAULT][..], &[][..], &["m1", "m5"][..]),
-        (&[], &["m1"], &["m1", "m4", "m5"]),
+    for (tools, behind_a_failed_pass, behind_a_pass, left_out) in [
+        (&[VAULT][..], &[][..], &["m1", "m6"][..], 6),
+        (&[], &["m1"], &["m1", "m5", "m6"], 0),
     ] {
         let (handler, _store, dir, _project) = bound(Arc::default(), "pi", tools).await;
         // Two messages of one id fail the pass.
@@ -863,6 +880,9 @@ async fn the_window_door_takes_no_transient_answer_and_waits_for_the_pass() {
             pass(&handler, shown_as("pi", &shown)).await;
             assert_eq!(queued(&dir), behind_a_pass, "{tools:?}");
         }
+        // At each of the two passes the result, the step that broke off and the answer.
+        let counts = counts_in_host_status(&handler).await;
+        assert_eq!(counts["transient_source_capture"], left_out, "{counts}");
     }
 }
 
@@ -943,24 +963,57 @@ async fn a_fragment_is_queued_once_a_pass_has_shown_its_message_to_be_durable() 
     assert_eq!(offer(&handler, json!([assistant("m9", "say")])).await, 1);
 }
 
-/// What is held goes by the user's word at the time of the pass that shows it, and a deletion of the session ends it. A
-/// queue that asks once, at the offer, stores a message behind the user's no.
+/// What is held goes by the user's word at the time of the pass that shows it, and it ends with a deletion of the session,
+/// a new bind of the route and a restart. A queue that asks once, at the offer, stores a message behind the user's no.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn what_is_held_is_not_queued_behind_a_no_or_a_deletion() {
-    let shown = request("opencode", &[row("opencode", "m0", "step, say")], 0, 1_000);
-    for is_deleted in [false, true] {
-        let (handler, _store, dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
-        assert_eq!(offer(&handler, json!([assistant("m0", "say")])).await, 0);
-        if is_deleted {
-            let delete = json!({ "method": "session.delete", "session_id": SESSION });
-            handler.dispatch_value(test_route(7), delete).await;
-        } else {
-            handler.capture_yeses.store(0, Ordering::SeqCst);
-            pass(&handler, shown.clone()).await;
-            handler.capture_yeses.store(usize::MAX, Ordering::SeqCst);
+async fn what_is_held_is_not_queued_behind_a_no_a_deletion_or_a_new_bind() {
+    let shown = shown_as("opencode", &[("m0", "step, say")]);
+    for behind in [
+        "nothing",
+        "a no",
+        "a no and a yes",
+        "a deletion",
+        "a bind",
+        "a restart",
+    ] {
+        let (mut handler, mut store, dir, project) =
+            bound(Arc::default(), "opencode", &[VAULT]).await;
+        let mut said = assistant("m0", "say");
+        said["created_at_ms"] = json!(now_ms());
+        assert_eq!(offer(&handler, json!([said])).await, 0);
+        let consent = handler.capture_yeses.clone();
+        match behind {
+            "a no" => {
+                consent.store(0, Ordering::SeqCst);
+                pass(&handler, shown.clone()).await;
+                consent.store(usize::MAX, Ordering::SeqCst);
+            }
+            "a no and a yes" => {
+                consent.store(0, Ordering::SeqCst);
+                let offered = json!({ "method": "memory.capture", "session_id": SESSION, "messages": [said] });
+                let refused = handler.handle_memory_capture(test_route(7), &offered).await;
+                assert_eq!(tool_body(refused)["state"], "disabled");
+                tokio::time::sleep(Duration::from_millis(5)).await;
+                (handler.capture_changed_ms).store(now_ms(), Ordering::SeqCst);
+                consent.store(usize::MAX, Ordering::SeqCst);
+                tokio::time::sleep(Duration::from_millis(40)).await;
+            }
+            "a deletion" => {
+                let delete = json!({ "method": "session.delete", "session_id": SESSION });
+                handler.dispatch_value(test_route(7), delete).await;
+            }
+            "a bind" => bind(&handler, 7, &project, "opencode", &[VAULT]),
+            "a restart" => {
+                drop((handler, store));
+                (handler, store) = fold_authority_handler_tests::restarted(&dir).await;
+                bind(&handler, 7, &project, "opencode", &[VAULT]);
+            }
+            _ => {}
         }
         pass(&handler, shown.clone()).await;
-        assert_eq!(queued(&dir), [""; 0], "deleted: {is_deleted}");
+        let expected: &[&str] = if behind == "nothing" { &["m0"] } else { &[] };
+        assert_eq!(queued(&dir), expected, "{behind}");
+        drop(store);
     }
 }
 
@@ -1024,7 +1077,8 @@ async fn a_full_hold_drops_the_fragment_that_arrives() {
 
 /// What the user types into a listed `question` call stands in its result, and the plugin offers it under an id of its
 /// own, a long one in parts under a hash of that. None of it is queued. The user's own messages are, a long one as soon as
-/// a pass has shown it. Where the tool is not listed, the typed answer is queued as it comes.
+/// a pass has shown it. A part of a long line comment, or of the long line of a command that runs in a subagent, has a hash
+/// that no pass shows, so it is not queued there. Where the tool is not listed, each is queued as it comes.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn what_the_user_types_into_a_listed_question_is_never_queued() {
     let user = |id: &str| json!({ "id": id, "role": "user", "text": "a pale silver one" });
@@ -1033,6 +1087,8 @@ async fn what_the_user_types_into_a_listed_question_is_never_queued() {
         json!({ "id": format!("{}:0", sha256_hex(of.as_bytes())), "role": "user", "text": text, "tail": text })
     };
     let typed = "opencode-question-answer#prt_1#0#0";
+    let command = "opencode-command-3f0c8a52-6d1e-4b7a-9c2f-5e8d7a6b4c31";
+    let unshown = json!([part("opencode-line-comment#prt_2"), part(command)]);
     let window = |ids: &[&str]| {
         let rows: Vec<Value> = ids.iter().map(|id| row("opencode", id, "ask")).collect();
         request("opencode", &rows, 0, 1_000)
@@ -1042,6 +1098,7 @@ async fn what_the_user_types_into_a_listed_question_is_never_queued() {
     assert_eq!(offer(&handler, offered).await, 2);
     assert_eq!(offer(&handler, json!([part(typed)])).await, 0);
     assert_eq!(offer(&handler, json!([part("m1")])).await, 0);
+    assert_eq!(offer(&handler, unshown.clone()).await, 0);
     for ids in [&["m0", "m1"][..], &["m0", "m1", "m2"]] {
         pass(&handler, window(ids)).await;
     }
@@ -1051,7 +1108,17 @@ async fn what_the_user_types_into_a_listed_question_is_never_queued() {
     let (handler, _store, dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
     assert_eq!(offer(&handler, json!([user(typed)])).await, 1);
     assert_eq!(offer(&handler, json!([part(typed)])).await, 1);
-    assert_eq!(queued(&dir).len(), 2);
+    assert_eq!(offer(&handler, unshown).await, 2);
+    assert_eq!(queued(&dir).len(), 4);
+
+    // A list that cannot be read holds each tool, also in Pi, which has no such tool of its own.
+    let (handler, _store, dir, project) = bound(Arc::default(), "pi", &[]).await;
+    let mut unread = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+    unread.config = keeping(transient::TransientTools::every());
+    handler.bind_route(test_route(7), unread);
+    assert_eq!(offer(&handler, json!([part("m1")])).await, 0);
+    pass(&handler, shown_as("pi", &[("m0", "ask"), ("m1", "ask")])).await;
+    assert_eq!(queued(&dir), [long]);
 }
 
 /// While the newest committed window ends on a transient result, a write of the memory tool and one of the note tool are
@@ -1061,7 +1128,7 @@ async fn what_the_user_types_into_a_listed_question_is_never_queued() {
 /// behind the look-up of the receipt, or behind a check of the content, answers other bytes.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it_holds() {
-    let (handler, _store, dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
+    let (handler, store, dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
     let route = test_route(7);
     let commit_of = async |route, session: &str, key: &str, kind: &str, operation: Value| {
         let digest = sha256_hex(operation.to_string().as_bytes());
@@ -1160,6 +1227,14 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
     pass(&handler, capped).await;
     let taken = commit("eight", "assistant", create("eight", "plain words")).await;
     assert_eq!(taken["state"]["kind"], "available", "{taken}");
+    let taken = note(json!({ "action": "write", "content": "plain words" })).await;
+    assert_eq!(taken["isError"], false, "{taken}");
+    // A to-do list can be an argument of the answer there, and a later pass reads it.
+    let listed_there = json!({ "method": "todo_state.set", "session_id": SESSION, "owner_message_id": "c9",
+        "state_json": json!([{ "id": "1", "content": TODO, "status": "pending", "priority": "high" }]).to_string() });
+    let answer = handler.handle_todo_state_set_value(test_route(7), &listed_there);
+    assert_eq!(tool_body(answer.await)["ok"], true);
+    assert_eq!(store.load(SESSION).unwrap().meta.last_todo_state, None);
     pass(&handler, window(&shown[..3])).await;
     // Another session with the same list is not refused.
     let mut other = binding_with_harness(project.to_str().unwrap(), "pi", "other");

@@ -287,7 +287,11 @@ impl TransientAnswers {
             let mut content = content.iter().enumerate();
             let shows_a_result = content.any(|(index, block)| {
                 let kind = block.kind();
-                matches!(kind, BlockKind::ToolResult { .. }) && has_the_word(index, kind)
+                matches!(kind, BlockKind::ToolResult { .. })
+                    && has_the_word(index, kind)
+                    && !blocks
+                        .get(&message.mid)
+                        .is_some_and(|own| own.contains(&index))
             });
             shows_its_results =
                 (shows_its_results && !is_step) || ((is_step || has_step) && shows_a_result);

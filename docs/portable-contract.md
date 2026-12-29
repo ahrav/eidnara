@@ -1783,12 +1783,16 @@ says so.
 - On builds that support it, the user's own configuration file can name tools of a harness whose results the daemon
   does not keep, as the README's section [Configuration](../README.md#configuration) describes. This is no part of
   the contract, and no request or answer of it names such a tool. The daemon writes neither the text of such a result
-  nor a digest of it under the data root, into a log or into a temporary file; it can keep a token count or byte
-  count of the result, and it keeps the call with its arguments as it keeps any call, unless the call is part of a
-  transient answer, the model's first answer to a request that carried such a result. What it stored before the tool
-  was named stays, and the harness's own transcript is outside the store. The same holds of the model's first answer to
-  a request that carried the result. A later message, a later tool call or a summary of the harness's own that repeats
-  the content is kept as any text is.
+  nor a digest of it under the data root, into a log or into a temporary file; it can keep a token count or byte count
+  of the result, and it keeps the call with its arguments as it keeps any call, unless the call is part of a transient
+  answer. A transient answer is what the model says or calls in the first step that answers such a result, not every
+  step of the message that holds it; where the provider runs the tool within that step, the answer starts behind the
+  result. A step that breaks off while the result waits is withheld too, but does not answer it. What it stored before
+  the tool was named stays, and the harness's own transcript is outside the store. The daemon writes neither the content
+  of a transient answer, including reasoning and call arguments, nor a digest of that content under the data root, into
+  a log or into a temporary file; it can keep the answer's size and which tools it called. A later message, a later tool
+  call or a summary of the harness's own that repeats the content is kept as any text is, but for the result of a to-do
+  call of that answer, which repeats the list that the call was given.
 - On builds that support it, an operator deletes the memory of one workspace with
   `eidnara-host workspace delete-memory`, as [Deleting one project's
   memory](../README.md#deleting-one-projects-memory) describes. It is not an operation of this contract and works even

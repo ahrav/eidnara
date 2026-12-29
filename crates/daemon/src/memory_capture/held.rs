@@ -82,7 +82,7 @@ pub(crate) struct Hold {
 #[derive(Default)]
 pub(crate) struct Shown {
     session: String,
-    /// Whether an assistant's or a person's message is a transient answer, by [`key`] of its id. A call of an answer stands here by its own id.
+    /// Whether an assistant's or a person's message is a transient answer, by [`key`] of its id.
     is_transient: HashMap<u128, bool>,
     /// When the newest of them was made.
     through_ms: Option<i64>,
@@ -119,12 +119,6 @@ impl Shown {
                 continue;
             }
             shown.is_transient.insert(key(&message.mid), is_transient);
-            let calls = message.ck.content().iter().filter(|_| is_transient);
-            let calls = calls.filter_map(|block| match block.kind() {
-                memory_store::BlockKind::ToolCall { id, .. } => Some((key(id), true)),
-                _ => None,
-            });
-            shown.is_transient.extend(calls);
         }
         shown
     }
@@ -180,11 +174,6 @@ impl Hold {
             .filter(|held| is_transient(held) == Some(false))
             .cloned()
             .collect()
-    }
-
-    /// Whether `id` names a transient answer, or a call that stands in one.
-    pub(crate) fn is_of_an_answer(&self, id: &str) -> bool {
-        self.shown.is_transient(id) == Some(true)
     }
 
     /// Holds `fragment`, in the place of an earlier offer of it. A full hold first gives up what stands behind the session's window, which no pass shows any more, and then `fragment` itself.
