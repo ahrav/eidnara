@@ -667,6 +667,10 @@ export const CASES: Record<string, Case> = {
     /** The store's open prunes session roots that were idle for thirty days: two starts of the daemon under a moved clock. */
     "roots-control": (world) => rootsWalk(world, 0),
     "roots-fwd40d": (world) => rootsWalk(world, 40 * DAY),
+    /** The summarizer's cooldown behind a failed fold: 60 s by the wall clock, honoured up to an hour ahead. */
+    "cooldown-control": (world) => cooldownWalk(world, 0),
+    "cooldown-back30min": (world) => cooldownWalk(world, -30 * MIN),
+    "cooldown-back1d": (world) => cooldownWalk(world, -DAY),
     "offer-control": (world) => offerWalk(world, {}),
     /** Three days pass between the typing and the session's next start: a sleep. */
     "offer-sleep3d": (world) => offerWalk(world, { between: 3 * DAY }),
@@ -996,6 +1000,59 @@ async function rootsWalk(world: World, move: number): Promise<void> {
     await observe(world, "R4 the clock put right, the first session opened again, d3 typed");
     await block(world, "R5", "pi");
     await observe(world, "R6 end");
+}
+
+/**
+ * A session under pressure whose first fold fails: the summarizer's answer is no summary, so the firing is abandoned
+ * and a cooldown of 60 s is stored as a time of the wall clock. Then the clock moves, 61 s pass, a turn; 30 minutes
+ * pass, a turn. Each observation counts the requests that the summarizer has sent.
+ */
+async function cooldownWalk(world: World, move: number): Promise<void> {
+    note({ act: "plan", plan: { move } });
+    const { live, closure } = world.product.peers;
+    let fails = true;
+    closure.says = (caller: Caller) =>
+        caller === "history_summarizer" && fails ? "no summary" : undefined;
+    const ballast = "ballast words ".repeat(400);
+    const folds = () =>
+        closure.requests.filter(({ caller }) => caller === "history_summarizer").length;
+    const sessionStatus = async (label: string): Promise<void> => {
+        const session = world.piSession?.id ?? "none";
+        const identity = { project_root: world.piEnv.workdir, harness: "pi", session };
+        const status = await world.host
+            .contextRequest(identity, { method: "session.status", session_id: session })
+            .catch((error) => ({ error: String(error) }));
+        note({ act: "session-status", label, summarizer_requests: folds(), status });
+        say(
+            `${label}: summarizer requests ${folds()}, segments ${JSON.stringify((status as Record<string, unknown>).history_segment_count)}`,
+        );
+    };
+    await openPi(world);
+    live.conversationInputTokens = 3_000;
+    await sayPi(world, "What is left to do here?");
+    for (let turn = 1; turn <= 10; turn += 1) await sayPi(world, `filler turn ${turn}: ${ballast}`);
+    live.conversationInputTokens = 27_000;
+    await sayPi(world, `the turn that fills the window: ${ballast}`);
+    // The pass of the next turn is what starts the fold.
+    await sayPi(world, "behind the full window: go on.");
+    for (let waited = 0; waited < 60 && folds() === 0; waited += 1) await Bun.sleep(1_000);
+    await Bun.sleep(5_000);
+    fails = false;
+    await sessionStatus("K1 the window is full and the first fold failed");
+    stepAll(move);
+    stepAll(61_000);
+    await sayPi(world, "behind the failure, turn 1: go on.");
+    await Bun.sleep(15_000);
+    await sessionStatus("K2 the move, 61 s on, and a turn");
+    stepAll(30 * MIN);
+    await sayPi(world, "behind the failure, turn 2: go on.");
+    await Bun.sleep(15_000);
+    await sessionStatus("K3 30 minutes on, and a turn");
+    stepAll(31 * MIN);
+    await sayPi(world, "behind the failure, turn 3: go on.");
+    await Bun.sleep(15_000);
+    await sessionStatus("K4 31 minutes on, and a turn");
+    await observe(world, "K5 end");
 }
 
 if (import.meta.main) {
