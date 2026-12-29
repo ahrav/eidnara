@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "build": "ea120dc84cf7de0d11513af8a4879ca99bd55037ff34495a17ab1b6326fb286c",
+  "host_revision": "h269 probe",
+  "cases": [
+    {
+      "name": "h269 probe: the first seven steps of find-stale-scan-bound.json, with memory in the place of derived",
+      "result": "fail",
+      "step": 6,
+      "reason": "the answer holds 1 results, not 0"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": false
+}

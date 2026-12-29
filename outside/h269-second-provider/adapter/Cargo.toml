@@ -1,0 +1,13 @@
+[package]
+name = "second-provider"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+portable-contract = { path = "../../tip/crates/portable-contract" }
+portable-conformance = { path = "../../tip/crates/portable-conformance" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

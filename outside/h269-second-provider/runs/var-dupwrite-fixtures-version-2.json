@@ -1,0 +1,178 @@
+{
+  "contract_version": 1,
+  "build": "second-provider-h269 provider.ts sha256:ec324d55571198ad6130ee5996ca9c7a8c96605a0b545d22da6eaca82aa3edf1 [SECOND_WORDS=1 SECOND_MUT=dupwrite]",
+  "host_revision": "second-provider-h269 variant dupwrite",
+  "cases": [
+    {
+      "name": "a note to the workspace answers the principal that wrote it, and a host's own record answers no provenance",
+      "result": "pass"
+    },
+    {
+      "name": "the same sources take candidates on a binding of version 1 and on one of version 2 of one build: host_records does and memory does not",
+      "result": "pass"
+    },
+    {
+      "name": "a binding that lists capture alone of the four lacks nothing, and it, one that lists the three others and one that lists none find and read alike",
+      "result": "pass"
+    },
+    {
+      "name": "a binding that lists capture and no infer lacks it for want of inference, whatever sources it lists, and finds and reads as one that lists none of the words",
+      "result": "pass"
+    },
+    {
+      "name": "Bind's answer names the retention class of each source ahead of any Find, alike at every Bind, and a request that names one is refused",
+      "result": "pass"
+    },
+    {
+      "name": "each source of a Find over several reached workspaces reports its own coverage",
+      "result": "pass"
+    },
+    {
+      "name": "a binding that lists edit alone of the four lacks nothing, and it, one that lists the three others and one that lists none find and read alike",
+      "result": "pass"
+    },
+    {
+      "name": "an alias that an end named ahead of the reach is never mapped, one named behind it leaves the others served, and a binding whose every mapped alias was ended takes no second reach",
+      "result": "pass"
+    },
+    {
+      "name": "an end is denied before Bind, on a binding of version 1 and where Bind listed no end, one of memory or of host_records is malformed, a member named end is, and none of these ends anything",
+      "result": "pass"
+    },
+    {
+      "name": "behind an end of the binding every request answers as under a handle that no gateway issued, the gateway takes no other Bind, and another gateway serves on",
+      "result": "pass"
+    },
+    {
+      "name": "behind an end of an alias its records are neither returned nor displace a result, its keys answer denied alike and missing under memory, and another gateway serves the workspace on",
+      "result": "pass"
+    },
+    {
+      "name": "an entry reaches the existing project that its directory and its statement name, and a directory alone names none",
+      "result": "pass"
+    },
+    {
+      "name": "one Find over four reached workspaces answers one ranked list cut once, and at limit 1 the best record stands in the last source",
+      "result": "pass"
+    },
+    {
+      "name": "one Find over memory, a mapped alias and the host's own records answers one ranked list and a report for each source, and a later Find answers from its own candidates alone: the new revision, and nothing of the first",
+      "result": "pass"
+    },
+    {
+      "name": "a result of the host's own records is the key and the revision as sent and nothing else of the candidate, and a Read of the source answers denied",
+      "result": "pass"
+    },
+    {
+      "name": "on a binding that reached two aliases, a Find or a Read with a member that names a workspace is refused, and each alias answers from its own memory",
+      "result": "pass"
+    },
+    {
+      "name": "a note that a principal wrote for itself is found and read by that principal alone, under version 2, on Bind's source and on an alias",
+      "result": "pass"
+    },
+    {
+      "name": "a reach is denied and maps nothing before Bind, under another gateway's handle, where Bind listed no reach and for an alias Bind did not list",
+      "result": "pass"
+    },
+    {
+      "name": "a second reach behind reached is denied and changes nothing: the first map stands, and an alias it left out stays denied until the binding ends",
+      "result": "pass"
+    },
+    {
+      "name": "a refused reach maps none of its entries and leaves the binding open to a later one",
+      "result": "pass"
+    },
+    {
+      "name": "an alias serves its records as memory does: a corrected one reads changed at its first pair, and neither a retired nor an expired one is found",
+      "result": "pass"
+    },
+    {
+      "name": "a binding that lists select alone of the four lacks nothing, and it, one that lists the three others and one that lists none find and read alike",
+      "result": "pass"
+    },
+    {
+      "name": "a binding that lists select and edit and no infer lacks neither, and finds and reads as one that lists none of the words",
+      "result": "pass"
+    },
+    {
+      "name": "a source Bind did not list and one no reach mapped answer denied alike for a written, a retired and an unwritten key, and a key of one source is missing under another",
+      "result": "pass"
+    },
+    {
+      "name": "a binding that lists summarize alone of the four lacks nothing, and it, one that lists the three others and one that lists none find and read alike",
+      "result": "pass"
+    },
+    {
+      "name": "a binding that lists summarize and no infer lacks it for want of inference, and finds and reads as one that lists none of the words",
+      "result": "pass"
+    },
+    {
+      "name": "a build that serves version 2 answers each alias and a reach denied on a binding of version 1",
+      "result": "pass"
+    },
+    {
+      "name": "a binding of version 1 tells of nothing it lacks, whichever of the five words its Bind lists, and finds and reads as one that lists none",
+      "result": "pass"
+    },
+    {
+      "name": "a correct and a retire at a revision that the record never held answer changed with the head's pair and write nothing, on a binding that lists no read",
+      "result": "pass"
+    },
+    {
+      "name": "a correct and a retire at an older revision answer changed with the head's pair and write nothing, behind a statement's correction and behind a write's",
+      "result": "pass"
+    },
+    {
+      "name": "a write before Bind is denied, for a written, a retired and an unwritten key alike, and changes nothing that the Bind behind it reaches",
+      "result": "pass"
+    },
+    {
+      "name": "behind an end of the binding a write under its handle is denied, for a written, a retired and an unwritten key alike, and changes nothing that another gateway serves",
+      "result": "pass"
+    },
+    {
+      "name": "a correct at the head gives the record a new revision under its key, with the content sent and in the name of the binding's principal, and keeps its source kind, its lineage and whose own it is",
+      "result": "pass"
+    },
+    {
+      "name": "a write is denied where Bind listed no write, for a written, a retired and an unwritten key alike, and changes nothing",
+      "result": "pass"
+    },
+    {
+      "name": "a correct and a retire answer missing, equal but for the request id, for an unwritten key, a key of another workspace, one of another principal's own note and a retired one, and write nothing",
+      "result": "pass"
+    },
+    {
+      "name": "a write of an alias is denied ahead of the reach that maps it, and behind it for a written, a retired and an unwritten key of its workspace alike, and changes nothing there",
+      "result": "pass"
+    },
+    {
+      "name": "a write of host_records is denied, for a written, a retired and an unwritten key of memory alike, and changes nothing",
+      "result": "pass"
+    },
+    {
+      "name": "a write of memory is denied where Bind listed write and an alias and not memory, for a written, a retired and an unwritten key alike, and changes nothing that another gateway serves",
+      "result": "pass"
+    },
+    {
+      "name": "a write is denied on a binding of version 1 whose Bind listed it, for a written, a retired and an unwritten key alike, and changes nothing",
+      "result": "pass"
+    },
+    {
+      "name": "a put starts a record of the binding's workspace, which a Find and a Read answer to each principal there and to none elsewhere, and which a later correct moves under its key",
+      "result": "pass"
+    },
+    {
+      "name": "a retire at the head takes the record out of every answer, and its key then answers missing to a Read and to a write, for a record of a statement and for one of a put",
+      "result": "pass"
+    },
+    {
+      "name": "a write under the handle of another gateway's binding is denied, for a written, a retired and an unwritten key alike, and changes nothing",
+      "result": "pass"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": true
+}

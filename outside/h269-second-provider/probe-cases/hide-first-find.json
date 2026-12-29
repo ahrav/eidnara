@@ -1,0 +1,101 @@
+{
+  "name": "h269 probe: the first six steps of hide.json, on a binding of memory alone",
+  "capability": {
+    "source": "memory",
+    "operation": "read"
+  },
+  "scan_bound": 2,
+  "steps": [
+    {
+      "workspace": {
+        "name": "a"
+      }
+    },
+    {
+      "put": {
+        "memory": "kept",
+        "workspace": "a",
+        "category": "DECISION",
+        "summary": "yankee",
+        "rationale": "one text that two memories hold",
+        "writer": "assistant",
+        "lineage": "kept"
+      }
+    },
+    {
+      "put": {
+        "memory": "hidden",
+        "workspace": "a",
+        "category": "DECISION",
+        "summary": "yankee",
+        "rationale": "a first text, which a correction replaces",
+        "writer": "assistant",
+        "lineage": "hidden"
+      }
+    },
+    {
+      "correct": {
+        "memory": "hidden",
+        "summary": "yankee",
+        "rationale": "one text that two memories hold"
+      }
+    },
+    {
+      "put": {
+        "memory": "other",
+        "workspace": "a",
+        "category": "DECISION",
+        "summary": "zulu",
+        "rationale": "the workspace's latest memory, with another text",
+        "writer": "assistant",
+        "lineage": "other"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g",
+        "workspace": "a",
+        "principal": "p",
+        "host_session": "s",
+        "versions": [
+          1
+        ],
+        "sources": [
+          "memory"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "g",
+        "query": "yankee",
+        "sources": [
+          "memory"
+        ],
+        "limit": 5,
+        "deadline_ms": 1000,
+        "expect": {
+          "count": 1,
+          "includes": [
+            "hidden"
+          ],
+          "sources": [
+            {
+              "source": "memory",
+              "outcome": "partial",
+              "gap": "scan_bound",
+              "freshness": "current"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

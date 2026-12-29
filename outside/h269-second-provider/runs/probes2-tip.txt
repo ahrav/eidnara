@@ -1,0 +1,10 @@
+{"request_id":"q01","refusal":"malformed_request"}
+{"request_id":"q02","refusal":"malformed_request"}
+{"request_id":"q03","refusal":"malformed_request"}
+{"request_id":"q04","outcome":"denied"}
+{"request_id":"q05","refusal":"malformed_request"}
+{"request_id":"q06","refusal":"malformed_request"}
+{"request_id":"q07","refusal":"malformed_request"}
+{"request_id":"q08","refusal":"malformed_request"}
+{"request_id":"q09","refusal":"unsupported_version","versions":[1,2]}
+{"request_id":"q10","refusal":"malformed_request"}

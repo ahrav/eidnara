@@ -1,0 +1,10 @@
+{"end":{"request_id":"q01","handle":"h","source":"memory"}}
+{"reach":{"request_id":"q02","handle":"h","sources":[{"source":"memory","workspace":"w"}]}}
+{"reach":{"request_id":"q03","handle":"h","sources":[{"source":"a","workspace":"w"},{"source":"a","workspace":"x"}]}}
+{"write":{"request_id":"q04","handle":"h","source":"host_records","write_id":"w","deadline_ms":100,"retire":{"key":"k","revision":1}}}
+{"write":{"request_id":"q05","handle":"h","source":"memory","write_id":"w","deadline_ms":100,"put":{"content":{"category":"C","summary":"","rationale":""}}}}
+{"find":{"request_id":"q06","handle":"h","query":"a","sources":["memory"],"limit":5,"deadline_ms":100,"candidates":[]}}
+{"find":{"request_id":"q07","handle":"h","query":"a","sources":["host_records"],"limit":5,"deadline_ms":100,"candidates":[{"source":"host_records","key":"k","revision":1,"fields":["a"]},{"source":"host_records","key":"k","revision":2,"fields":["a"]}]}}
+{"bind":{"request_id":"q08","versions":[1],"workspace":"w","principal":"p","host_session":"s","sources":["memory"],"operations":["find"],"existing_project":true}}
+{"bind":{"request_id":"q09","versions":[7],"workspace":"w","principal":"p","host_session":"s","sources":["memory"],"operations":["find"]}}
+{"bind":{"request_id":"q10","versions":[2],"workspace":"w","principal":"p","host_session":"s","sources":["Memory"],"operations":["find"]}}

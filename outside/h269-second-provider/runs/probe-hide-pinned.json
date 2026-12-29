@@ -1,0 +1,16 @@
+{
+  "contract_version": 1,
+  "build": "560a3d1ae62ec984050837f0bcc4422e988bb2a185566ef3dd3b7c5b40e15b13",
+  "host_revision": "h269 probe",
+  "cases": [
+    {
+      "name": "h269 probe: the first six steps of hide.json, on a binding of memory alone",
+      "result": "fail",
+      "step": 6,
+      "reason": "the answer holds 2 results, not 1"
+    }
+  ],
+  "not_served": [],
+  "listed_but_not_served": [],
+  "passed": false
+}
