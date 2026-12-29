@@ -400,9 +400,22 @@ async fn a_block_marks_the_lines_that_are_kept_for_its_own_reader_and_no_others(
 /// holds the one that was stated last, whosever it is.
 #[tokio::test]
 async fn a_block_with_room_for_one_statement_holds_the_newer_one_of_hers_and_of_the_project() {
-    // Each is longer than the element that tells of further statements, which takes its room beside the one that stays.
-    const SHARED: &str = "Run the migration check before every schema change, because the staging database is rebuilt from the migration files every night and a change without one is gone by the next morning.";
-    const HERS: &str = "Write each summary of a change for me as three short sentences in plain words, because I read them on a small screen between two meetings and lose the thread of a longer text.";
+    // The element that tells of further statements takes its room beside the one that stays. Each text alone, with no
+    // id, costs more than the room the trim sets aside for that element, so the older line frees that room whatever
+    // its id costs.
+    const SHARED: &str = "Run the migration check before every schema change, because the staging database is rebuilt from the migration files every night and a change without one is gone by the next morning, and whoever finds a table missing then loses half a day asking in the channel who dropped it before anybody looks at the nightly job.";
+    const HERS: &str = "Write each summary of a change for me as three short sentences in plain words, because I read them on a small screen between two meetings and lose the thread of a longer text, and put the one thing that I have to decide into the first sentence, where I see it even on a day when I read nothing else.";
+    let estimate = crate::token_cache::cached_estimate_tokens;
+    let also = memory_render::also_in_memory_rows(true, true);
+    let element =
+        crate::m0_compose::section_cost(&also, memory_render::ALSO_IN_MEMORY_SECTION, estimate);
+    for text in [SHARED, HERS] {
+        let cost = estimate(text) as u64;
+        assert!(
+            cost > element,
+            "the text left out makes room for the element: {cost} against {element}: {text}"
+        );
+    }
     for hers_last in [false, true] {
         let rig = Rig::new().await;
         let mut stated = [(NOBODY, SHARED), (ALICE, HERS)];
@@ -420,7 +433,6 @@ async fn a_block_with_room_for_one_statement_holds_the_newer_one_of_hers_and_of_
             f64::MAX,
         );
         assert_eq!(whole.rows().len(), 2);
-        let estimate = crate::token_cache::cached_estimate_tokens;
         let block = memory_render::render_delivered_memory_block(whole.rows());
         let config = DaemonConfig {
             memory_budget_tokens: estimate(&block) as f64 - 1.0,
