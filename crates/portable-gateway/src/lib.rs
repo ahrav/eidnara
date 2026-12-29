@@ -23,8 +23,9 @@
 //! of a `reach`, with the close of those where the `reach` is refused behind one, and behind an `end` the close of each
 //! route it ended; for Find, on the route of each source
 //! it searches, the
-//! pages of `kernel.read`, the chain lookups of `kernel.chain`, a first for every result it keeps and then one for
-//! the ids the lookup before left `unresolved` behind its first id, so at most one lookup for each kept result, and
+//! pages of `kernel.read`, the chain lookups of `kernel.chain`, a first for every result it keeps, on version 2
+//! with the memories equal to the last of them, and then one for
+//! the results the lookup before left `unresolved` behind its first id, so at most one lookup for each kept result, and
 //! the reads of the results' heads; for Read a
 //! `kernel.chain` of the key and the read of its head by id, and where a head's read returns a complete page with
 //! no row a further `kernel.chain` and the read of a head that moved, then a last `kernel.chain`: at most three
@@ -910,7 +911,8 @@ impl<D: Daemon> Gateway<D> {
     /// their source reports `complete`, or `unavailable` where the budget ends before they are ranked. Their results
     /// and those of every source of memory are one list, cut once at the limit: more distinct terms first, then a memory
     /// ahead of a candidate, the newer memory first, and of two memories of one commit the one whose source stands earlier
-    /// in the request's `sources`. A memory within the cut that the search leaves out leaves its place empty; a source
+    /// in the request's `sources`, or on version 2, of two of one source, the one of the lesser key. A memory within the cut
+    /// that the search leaves out leaves its place empty; a source
     /// whose scan the deadline ends ranks no memory, and the memories of a source are results only where their rows were
     /// confirmed by then, so where the deadline ends a scan the candidates within the cut stand alone. Where a first page
     /// fails or the daemon refuses the source's root with time left, the other sources' results stand beside its
@@ -926,13 +928,18 @@ impl<D: Daemon> Gateway<D> {
     /// snapshot, of which it reads at least each page's best `limit`, leaving out of the count those whose revision, source
     /// kind, lineage or served text is past its bound, keeps those that have not expired at
     /// `received` and whose summary or answered rationale (the section "What Read serves") holds one of them, ranks them by
-    /// those terms in the reference function's order, cuts at the limit, ahead of any test of a key, with equal ranks of
-    /// two sources in the order of the request's `sources`, reads no further page of a source
+    /// those terms in the reference function's order, cuts at the limit, with equal ranks of
+    /// two sources in the order of the request's `sources`, on version 1 ahead of any test of a key and on version 2 with
+    /// those of one source in the order of their keys, reads no further page of a source
     /// once it holds `limit` rows that each hold every one of the terms, in those two texts together, and the
     /// position to read on from is of an
     /// older commit than each of them, takes each result's
-    /// key and label from a chain lookup, asking again for the ids a lookup leaves `unresolved` behind its first id,
-    /// and leaves out a result whose chain names another object as its head, or whose row no read by id serves, or
+    /// key and label from a chain lookup, which on version 2 also names the equal memories of the last one's source just
+    /// behind the limit, so that their keys tell which are within it, asking again for the ids of the results alone that a
+    /// lookup leaves `unresolved` behind its first id,
+    /// leaves out on version 2 every one of those equal memories where their keys do not tell which are within the limit,
+    /// and leaves out a result whose stored author or applicability is out of an answer's bounds on version 2, whose chain
+    /// names another object as its head, or whose row no read by id serves, or
     /// whose row that read serves with the labeled mark where the lookup gave no caution, so no record hidden before
     /// the first read by id is returned and none is answered with no label for want of a word. The whole Find has
     /// one budget, `deadline_ms` from `received`, and each call to the daemon gets what is left of it as its time
@@ -964,13 +971,14 @@ impl<D: Daemon> Gateway<D> {
             .collect();
         let has_candidates = request.sources.iter().any(|it| it == HOST_RECORDS_SOURCE)
             && binding.is_some_and(|it| it.allows(HOST_RECORDS_SOURCE, Operation::Find));
+        let orders_by_key = binding.is_some_and(|it| it.version == CONTRACT_VERSION_2);
         let searched = find::search(
             &self.daemon,
             &memories,
             has_candidates,
             &self.clock,
             &self.met,
-            &find::Query::new(request, received),
+            &find::Query::new(request, received, orders_by_key),
             self.scan_bound,
         )
         .await;
