@@ -2741,6 +2741,38 @@ impl KernelStore {
             read(&mut Preview::at_tip(self, tx, tip, self.incarnation()))
         })
     }
+
+    /// The owner and the artifact that a route's egress decision names, as [`Self::egress_candidates`] reads a
+    /// candidate, and whether an event of that owner, a live decision, cites live evidence of the artifact, as
+    /// [`Envelope::evidence_cited_in`] counts one. Both are of one snapshot.
+    pub fn egress_owner(
+        &self,
+        object_id: &str,
+        digest: &str,
+        destination: crate::ArtifactDestination,
+    ) -> Result<(crate::EgressCandidate, bool), KernelError> {
+        use crate::admission::{ArtifactFacts, egress_candidates_tx};
+        let named = [(object_id, Some(digest))];
+        let read = |tx: &Transaction<'_>, tip| {
+            let candidate =
+                egress_candidates_tx(tx, tip, &named, destination, ArtifactFacts::Always)?
+                    .pop()
+                    .ok_or(KernelError::Io)?;
+            let cites_by_event = tx
+                .query_row_cached(
+                    "SELECT EXISTS(SELECT 1 FROM decisions d
+                       JOIN decision_events e ON e.decision_id=d.decision_id
+                       JOIN evidence_meta m ON m.evidence_id=e.evidence_id
+                      WHERE d.object_id=?1 AND d.invalidated_commit_seq IS NULL
+                        AND m.artifact_digest=?2 AND m.invalidated_commit_seq IS NULL)",
+                    [object_id, digest],
+                    |row| row.get(0),
+                )
+                .map_err(map_sqlite)?;
+            Ok((candidate, cites_by_event))
+        };
+        self.egress_read(read).map(|(_, owner)| owner)
+    }
 }
 
 impl<'tx> Preview<'tx> {

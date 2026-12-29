@@ -10997,14 +10997,54 @@ async fn an_egress_decision_answers_by_the_routes_own_scope() {
             Ok(String::new())
         })
         .unwrap();
-    let own = |index: i64| sha256_hex(format!("bytes {index}").as_bytes());
+    let digest_of = |index: i64| sha256_hex(format!("bytes {index}").as_bytes());
+
+    // The owners of 51 to 56 cite the bytes by an event among others and by no row of their own, as a captured memory
+    // does; that of 56 is project B's.
+    let captured = (51..=55).map(insert_decision).collect();
+    let captured = daemon.commit("captured", captured, vec![]).await;
+    assert_state(&captured, "available", None);
+    let theirs = commit_b(&daemon, b.0, &b.1, "captured-b", vec![insert_decision(56)]).await;
+    assert_state(&theirs, "available", None);
+    for (index, (_, sensitivity, egress)) in [
+        (51, sensitive),
+        (52, secret),
+        (53, local_only),
+        (54, normal),
+        (55, sensitive),
+        (56, sensitive),
+    ] {
+        let payload = format!("bytes {index}");
+        let mut request = ingest_request(&index.to_string(), payload.as_bytes(), sensitivity);
+        request.provider_egress = egress;
+        let evidence = store.ingest_artifact(request).unwrap().evidence_id;
+        store
+            .commit(intent(&format!("event-{index}")), |envelope| {
+                for evidence_id in ["evidence-normal", &evidence, "evidence-normal"] {
+                    let event = kernel::DecisionEventSpec {
+                        event_kind: "cited".to_string(),
+                        payload: kernel::DecisionEventPayload {
+                            summary: "cited".to_string(),
+                        },
+                        evidence_id: Some(evidence_id.to_string()),
+                        recorded_at: 1,
+                    };
+                    envelope.append_decision_event(&format!("decision-{index}"), event)?;
+                }
+                Ok(String::new())
+            })
+            .unwrap();
+    }
+    purge(&daemon, &digest_of(55));
 
     // Digests with an owner that the route's project does not have.
     let mut elsewhere = vec![
         ("nobody's", "a".repeat(64), 2),
-        ("the route's own, local only", own(32), 21),
-        ("the route's own, sensitive", own(33), 21),
-        ("the route's own, secret", own(35), 21),
+        ("the route's own, local only", digest_of(32), 21),
+        ("the route's own, sensitive", digest_of(33), 21),
+        ("the route's own, secret", digest_of(35), 21),
+        ("the route's own, by an event", digest_of(51), 21),
+        ("sensitive, by an event", digest_of(56), 56),
     ];
     for (index, class) in [
         (21, normal),
@@ -11025,23 +11065,26 @@ async fn an_egress_decision_answers_by_the_routes_own_scope() {
         (30, "the route's own, purged"),
         (39, "the route's own, of a retired owner"),
         (42, "the route's own, of a superseded owner"),
+        (55, "the route's own, by an event and purged"),
     ] {
         not_the_routes_own.push(EgressRow {
             held,
-            digest: own(index),
+            digest: digest_of(index),
             asserted: "normal",
             owner: format!("decision-object-{index}"),
             local: "wrong_scope",
             remote: "unknown_sensitive",
         });
     }
-    for (held, digest, holder) in elsewhere {
+    for (held, digest, their_owner) in elsewhere {
         for asserted in ["normal", "sensitive", "secret"] {
-            // The route's own that cites other bytes, its own that cites none, the other project's, and none.
+            // The route's own that cites other bytes, and by an event, its own that cites none, the other project's,
+            // and none.
             for owner in [
                 "decision-object-1".to_string(),
+                "decision-object-54".to_string(),
                 "decision-object-10".to_string(),
-                format!("decision-object-{holder}"),
+                format!("decision-object-{their_owner}"),
                 "never-written".to_string(),
             ] {
                 not_the_routes_own.push(EgressRow {
@@ -11068,10 +11111,15 @@ async fn an_egress_decision_answers_by_the_routes_own_scope() {
         (37, "normal", "wrong_scope", "provider_restricted"),
         (38, "normal", "under_declared", "under_declared"),
         (38, "sensitive", "wrong_scope", "sensitive_remote"),
+        (51, "normal", "under_declared", "under_declared"),
+        (51, "sensitive", "wrong_scope", "sensitive_remote"),
+        (52, "normal", "secret", "secret"),
+        (53, "normal", "wrong_scope", "provider_restricted"),
+        (54, "normal", "wrong_scope", "wrong_scope"),
     ] {
         the_routes_own.push(EgressRow {
             held: "the route's own",
-            digest: own(index),
+            digest: digest_of(index),
             asserted,
             owner: format!("decision-object-{index}"),
             local,
@@ -11099,7 +11147,7 @@ async fn an_egress_decision_answers_by_the_routes_own_scope() {
             not_the_routes_own,
         ),
         (
-            "the scope check, or an owner that is not served, hides the class of a project's own bytes",
+            "an own owner's class is hidden, or one that is not served or cites by an event alone is allowed",
             the_routes_own,
         ),
         (
@@ -11137,14 +11185,8 @@ async fn an_egress_decision_answers_by_the_routes_own_scope() {
         4,
         "one request for each allowed answer, and none for a refusal"
     );
-    // The holder's own route is allowed what this one is refused, before and behind it.
+    // The holder's own route is allowed what the table refuses this one, which is then refused it again.
     for (route, root, session, decision) in [
-        (
-            daemon.route,
-            &daemon.project,
-            SESSION,
-            refused("unknown_sensitive"),
-        ),
         (b.0, &b.1, "session-b", json!("allowed")),
         (
             daemon.route,
@@ -11156,7 +11198,7 @@ async fn an_egress_decision_answers_by_the_routes_own_scope() {
         let question = egress_request(
             root,
             session,
-            &own(21),
+            &digest_of(21),
             "remote",
             "normal",
             "decision-object-21",
