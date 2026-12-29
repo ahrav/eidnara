@@ -66,15 +66,14 @@ fn six_scopes() -> Case {
         "shared_pool",
         "organization",
     ];
-    let mut steps = workspaces
-        .map(|name| json!({"workspace": {"name": name}}))
-        .to_vec();
+    let mut steps = Vec::from(workspaces.map(|name| json!({"workspace": {"name": name}})));
     steps.extend(RECORDS.map(|(record, workspace, author, own)| {
         json!({"put": {"memory": record, "workspace": workspace, "category": "DECISION", "summary": WORD,
             "rationale": "", "writer": "assistant", "lineage": record, "author": author, "own": own}})
     }));
     for (person, granted, found) in PEOPLE {
         steps.extend(one_find(person, person, granted, found));
+        // P is aun's own, so another person's Read of its key has the outcome of a key never written.
         if person != "aun" {
             let unwritten = format!("unwritten-{person}");
             steps.push(
