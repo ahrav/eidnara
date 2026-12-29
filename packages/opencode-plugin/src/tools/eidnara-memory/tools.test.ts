@@ -4,7 +4,9 @@ import { resolveSessionDirectory } from "../../hooks/context/session-directory";
 import { HostCallError } from "../../shared/host-client/errors";
 import { KernelClient, LaneFullError, TokenCache } from "../../shared/kernel-client";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
+import { renderMemoryList } from "../../shared/memory-list";
 import { parseMemoryMarkArgs } from "../../shared/memory-mark-command";
+import { createEidnaraSearchTools } from "../eidnara-search/tools";
 import { createEidnaraMemoryTools } from "./tools";
 import {
     EIDNARA_MEMORY_ACTIONS,
@@ -16,6 +18,8 @@ import {
 const PROJECT = "git:kernel-opencode";
 const ROOT = "/tmp/kernel-opencode";
 const SESSION = "ses-kernel-opencode";
+const ARCHIVE_NOTE =
+    "The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.";
 
 interface CommitJson {
     action: string;
@@ -43,15 +47,16 @@ interface ReadJson {
 function harness(kernel = new FakeKernel(), enabled = true, root?: string) {
     const transport = new FakeKernelTransport(kernel);
     const tokens = new TokenCache();
+    const kernelClient = (scope: { sessionId: string; projectRoot: string }) =>
+        new KernelClient({
+            transport,
+            enabled,
+            sessionId: scope.sessionId,
+            projectRoot: root ?? scope.projectRoot,
+            tokens,
+        });
     const definition = createEidnaraMemoryTools({
-        kernelClient: ({ sessionId, projectRoot }) =>
-            new KernelClient({
-                transport,
-                enabled,
-                sessionId,
-                projectRoot: root ?? projectRoot,
-                tokens,
-            }),
+        kernelClient,
         resolveProjectPath: () => PROJECT,
         allowedActions: ["create", "get", "revise", "archive", "merge"],
     }).eidnara_memory;
@@ -64,7 +69,7 @@ function harness(kernel = new FakeKernel(), enabled = true, root?: string) {
             args as never,
             { sessionID: SESSION, directory: ROOT, callID, agent } as never,
         ) as Promise<string>;
-    return { definition, execute, transport, kernel, tokens };
+    return { definition, execute, transport, kernel, tokens, kernelClient };
 }
 
 function parseJson<T>(text: string): T {
@@ -2292,13 +2297,76 @@ describe("eidnara_memory on what serves a write", () => {
                 "applied",
                 "already applied",
             ]);
-            for (const said of others) {
-                expect(said).not.toHaveProperty("served");
-                expect(said).not.toHaveProperty("note");
-            }
+            for (const said of others) expect(said).not.toHaveProperty("served");
+            expect(others[0]).not.toHaveProperty("note");
+            expect(others.slice(1).map((said) => said.note)).toEqual([ARCHIVE_NOTE, ARCHIVE_NOTE]);
         } finally {
             setSystemTime();
         }
+    });
+});
+
+describe("eidnara_memory on what an archive did", () => {
+    test("an_applied_archive_says_what_it_did", async () => {
+        const tool = harness();
+        const { kernelClient } = tool;
+        const deps = { kernelClient, resolveProjectPath: () => PROJECT };
+        const search = createEidnaraSearchTools(deps).eidnara_search;
+        const create = async (content: string, callID: string) =>
+            parseJson<CommitJson>(await tool.execute(createArgs(content), callID))
+                .objectId as string;
+        const archived = await create("Indent Go with tabs.", "call-1");
+        const kept = await create("Indent YAML with spaces.", "call-2");
+        /** Which of the two memories each reader serves, by its text. */
+        const servedBy = async () => {
+            const context = { sessionID: SESSION, directory: ROOT, callID: "call-search" };
+            const list = await renderMemoryList({
+                client: kernelClient({ sessionId: SESSION, projectRoot: ROOT }),
+                projectRoot: ROOT,
+                request: { page: 1, words: [] },
+            });
+            const texts = {
+                get: await tool.execute({ action: "get", objectIds: [archived, kept] }, "call-get"),
+                list: list?.text ?? "",
+                search: String(await search?.execute({ query: "indent" }, context as never)),
+            };
+            const holds = (text: string) => [text.includes("Go with"), text.includes("YAML with")];
+            return {
+                get: holds(texts.get),
+                list: holds(texts.list),
+                search: holds(texts.search),
+                missing: parseJson<ReadJson>(texts.get).missingObjectIds,
+            };
+        };
+        const both = [true, true];
+        expect(await servedBy()).toEqual({ get: both, list: both, search: both, missing: [] });
+
+        for (const outcome of ["applied", "already applied"]) {
+            const answer = await tool.execute({ action: "archive", objectId: archived }, "call-3");
+            expect(parseJson<Record<string, unknown>>(answer)).toEqual({
+                action: "archive",
+                outcome,
+                commitSeq: 3,
+                knownAsOf: 3,
+                objects: [archived],
+                note: ARCHIVE_NOTE,
+            });
+        }
+
+        // The other two actions that take an id refuse it.
+        const rewrite = { category: "ARCHITECTURE", content: "Indent all with tabs." };
+        for (const args of [
+            { action: "revise", objectId: archived },
+            { action: "merge", objectIds: [archived, kept] },
+        ])
+            expect(await tool.execute({ ...args, ...rewrite }, `call-${args.action}`)).toBe(
+                `Error: memory not found or not visible from this project: ${archived}`,
+            );
+        const one = [false, true];
+        expect(await servedBy()).toEqual({ get: one, list: one, search: one, missing: [archived] });
+        expect(tool.kernel.objects.get(archived)?.decision?.payload.summary).toBe(
+            "Indent Go with tabs.",
+        );
     });
 });
 
@@ -2414,6 +2482,25 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
         expect(await refused({ action: "archive", objectId: "mem_labeled" })).toBe(
             "Error: Admission policy rejected the request and this delivery wrote nothing: either the policy refuses this content, or the daemon reads memory as off for this session (memory.enabled is false, or it could not read a configuration file whole; its log names the file), and then no retry can succeed. If memory is on for this session, the likely cause is that mem_labeled rests on the user's own statement or approval, which this tool cannot lower, or is a memory kept for the whole project that this tool did not write, which this tool can change in no session that names a principal. Tell the user the two ways, in a session opened at the root of this project: /eidnara-memory-mark mark_stale mem_labeled takes it out of the <project-memory> block, and /eidnara-memory-mark explicit_reject mem_labeled hides it from every list and search. Its text stays in the store either way.",
         );
+    });
+
+    test("a_refused_archive_answers_as_before_with_no_note", async () => {
+        const kernel = new FakeKernel();
+        const rule = { decision_kind: "PROJECT_RULES", summary: "A rule.", ...CAPTURED_RULE };
+        kernel.seedDecision({ ...rule, object_id: "mem_rule" });
+        const tool = harness(kernel);
+        const archive = (objectId: string) =>
+            tool.execute({ action: "archive", objectId }, "call-archive");
+        kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+        expect(await archive("mem_rule")).toBe(ARCHIVED_RULE("mem_rule"));
+        kernel.beforeCommit = () => kernel.touch("mem_rule");
+        expect(await archive("mem_rule")).toBe(
+            "Error: The object changed since it was read; read it again before writing. Re-read mem_rule with eidnara_memory get, then retry.",
+        );
+        expect(await archive("mem_never")).toBe(
+            "Error: memory not found or not visible from this project: mem_never",
+        );
+        expect(kernel.receipts.size).toBe(0);
     });
 
     test("a row under the id that the call writes under is no target and is not named", async () => {

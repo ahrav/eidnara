@@ -8,6 +8,7 @@ import {
     MEMORY_STATE_TABLE,
     stubKernelClient,
 } from "@eidnara/opencode/shared/kernel-client-testing/state-table";
+import { renderMemoryList } from "@eidnara/opencode/shared/memory-list";
 import { WRITABLE_MEMORY_CATEGORIES } from "@eidnara/opencode/tools/eidnara-memory/constants";
 import { createEidnaraMemoryTools } from "@eidnara/opencode/tools/eidnara-memory/tools";
 import {
@@ -17,10 +18,13 @@ import {
 } from "@eidnara/opencode/tools/eidnara-memory/types";
 import { fakeKernelResolver } from "../__tests__/test-utils";
 import { createEidnaraMemoryTool, PI_EIDNARA_MEMORY_ACTOR } from "./eidnara-memory";
+import { createEidnaraSearchTool } from "./eidnara-search";
 
 const PROJECT = "git:kernel-pi";
 const CWD = "/tmp/kernel-pi";
 const SESSION = "ses-kernel-pi";
+const ARCHIVE_NOTE =
+    "The memory is hidden from every list, search and read. No action of this tool brings it back. Its text stays stored until the user erases it.";
 
 interface CommitJson {
     action: string;
@@ -731,10 +735,65 @@ describe("Pi eidnara_memory on what serves a write", () => {
             "applied",
             "already applied",
         ]);
-        for (const said of others) {
-            expect(said).not.toHaveProperty("served");
-            expect(said).not.toHaveProperty("note");
+        for (const said of others) expect(said).not.toHaveProperty("served");
+        expect(others[0]).not.toHaveProperty("note");
+        expect(others.slice(1).map((said) => said.note)).toEqual([ARCHIVE_NOTE, ARCHIVE_NOTE]);
+    });
+});
+
+describe("Pi eidnara_memory on what an archive did", () => {
+    it("an_applied_archive_says_what_it_did", async () => {
+        const tool = harness();
+        const { kernelClient } = tool;
+        const search = createEidnaraSearchTool({ kernelClient, resolveProjectPath: () => PROJECT });
+        const create = async (content: string, callId: string) =>
+            parseResult<CommitJson & { objectId: string }>(
+                await tool.execute(createArgs(content), callId),
+            ).objectId;
+        const archived = await create("Indent Go with tabs.", "call-1");
+        const kept = await create("Indent YAML with spaces.", "call-2");
+        /** Which of the two memories each reader serves, by its text. */
+        const servedBy = async () => {
+            const list = await renderMemoryList({
+                client: kernelClient({ sessionId: SESSION, projectRoot: CWD }),
+                projectRoot: CWD,
+                request: { page: 1, words: [] },
+            });
+            const got = await tool.execute(
+                { action: "get", objectIds: [archived, kept] },
+                "call-get",
+            );
+            const found = await search.execute(
+                "call-search",
+                { query: "indent" } as never,
+                undefined,
+                undefined,
+                { cwd: CWD, sessionManager: { getSessionId: () => SESSION } } as never,
+            );
+            const holds = (text: string) => [text.includes("Go with"), text.includes("YAML with")];
+            return {
+                get: holds(textOf(got)),
+                list: holds(list?.text ?? ""),
+                search: holds(textOf(found as ExecuteResult)),
+                missing: parseResult<ReadJson>(got).missingObjectIds,
+            };
+        };
+        const both = [true, true];
+        expect(await servedBy()).toEqual({ get: both, list: both, search: both, missing: [] });
+
+        for (const outcome of ["applied", "already applied"]) {
+            const answer = await tool.execute({ action: "archive", objectId: archived }, "call-3");
+            expect(parseResult<Record<string, unknown>>(answer)).toEqual({
+                action: "archive",
+                outcome,
+                commitSeq: 3,
+                knownAsOf: 3,
+                objects: [archived],
+                note: ARCHIVE_NOTE,
+            });
         }
+        const one = [false, true];
+        expect(await servedBy()).toEqual({ get: one, list: one, search: one, missing: [archived] });
     });
 });
 
@@ -771,6 +830,33 @@ describe("Pi eidnara_memory on a refused rewrite of the user's own rule", () => 
         expect([kernel.tip, kernel.receipts.size]).toEqual([tip, 0]);
         parseResult<CommitJson>(await tool.execute({ action, ...args }, "call-admitted"));
         expect([kernel.tip, kernel.receipts.size]).toEqual([tip + 1, 1]);
+    });
+
+    it("a_refused_archive_answers_as_before_with_no_note", async () => {
+        const kernel = new FakeKernel();
+        kernel.seedDecision({
+            object_id: "mem_a",
+            decision_kind: "PROJECT_RULES",
+            summary: "A rule.",
+            source_id: "memory_capture",
+            labeled: false,
+        });
+        const tool = harness(kernel);
+        const refused = async (objectId: string) => {
+            const result = await tool.execute({ action: "archive", objectId }, "call-archive");
+            expect(result.isError).toBe(true);
+            return textOf(result);
+        };
+        kernel.nextCommitState = { kind: "invalid", reason: "admission_policy" };
+        expect(await refused("mem_a")).toBe(ARCHIVED_RULE);
+        kernel.beforeCommit = () => kernel.touch("mem_a");
+        expect(await refused("mem_a")).toBe(
+            "Error: The object changed since it was read; read it again before writing. Re-read mem_a with eidnara_memory get, then retry.",
+        );
+        expect(await refused("mem_never")).toBe(
+            "Error: memory not found or not visible from this project: mem_never",
+        );
+        expect(kernel.receipts.size).toBe(0);
     });
 
     it("the description says that such a memory takes no revise, archive or merge", () => {
