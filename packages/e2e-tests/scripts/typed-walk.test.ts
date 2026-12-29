@@ -30,6 +30,12 @@ interface Fault {
     body?: (block: string, session: number) => { system: string; messages: string };
 }
 
+/** What a closed world leaves: the record of its held answer, and the harness of each session that was opened. */
+interface Left {
+    readonly record: readonly string[];
+    readonly sessions: readonly string[];
+}
+
 const blockOf = (rules: readonly string[]): string =>
     `<project-memory>\n<PROJECT_RULES>\n${rules.map((rule, at) => `m${at}: ${rule}`).join("\n")}\n</PROJECT_RULES>\n</project-memory>`;
 
@@ -39,15 +45,14 @@ const blockOf = (rules: readonly string[]): string =>
  * Below a root OpenCode has a list of its own, and the tool mode reads the checkout's. One session is open at a time, and
  * no restart falls into one.
  */
-function scripted({ place }: Cell, fault: Fault, closed: (readonly string[])[]): World {
+function scripted({ place }: Cell, fault: Fault, closed: Left[]): World {
     const lists = { checkout: [] as string[], folder: [] as string[] };
-    const other = { Pi: "OpenCode", OpenCode: "Pi" } as const;
     const waiting = { Pi: [] as string[], OpenCode: [] as string[] };
     const record: string[] = [];
     const asked = Promise.withResolvers<void>();
     let restarts = 0;
     let daemon = 1;
-    let session = 0;
+    const sessions: (keyof typeof waiting)[] = [];
     let harness: keyof typeof waiting = "Pi";
     let isOpen = false;
     let isHeld = false;
@@ -71,7 +76,7 @@ function scripted({ place }: Cell, fault: Fault, closed: (readonly string[])[]):
         }
     };
     const messagesLeft = () =>
-        waiting[harness].length + (place === "below" ? 0 : waiting[other[harness]].length);
+        place === "below" ? waiting[harness].length : waiting.Pi.length + waiting.OpenCode.length;
     const refuseOpenSession = () => {
         if (isOpen) throw new Error("a session is open");
     };
@@ -87,12 +92,12 @@ function scripted({ place }: Cell, fault: Fault, closed: (readonly string[])[]):
             refuseOpenSession();
             isOpen = true;
             harness = name;
-            session += 1;
+            sessions.push(name);
         },
         async say(text) {
             const rules = [...list()];
-            const block = blockOf(fault.block?.(rules, session) ?? rules);
-            const body = fault.body?.(block, session) ?? { system: "", messages: block };
+            const block = blockOf(fault.block?.(rules, sessions.length) ?? rules);
+            const body = fault.body?.(block, sessions.length) ?? { system: "", messages: block };
             waiting[harness].push(text, "the answer");
             // The request for an extraction comes behind the turn.
             if (isHeld)
@@ -131,7 +136,7 @@ function scripted({ place }: Cell, fault: Fault, closed: (readonly string[])[]):
             return fault.tools?.([...lists.checkout]) ?? lists.checkout;
         },
         async close() {
-            closed.push(record);
+            closed.push({ record, sessions });
         },
     };
 }
@@ -139,8 +144,7 @@ function scripted({ place }: Cell, fault: Fault, closed: (readonly string[])[]):
 /** Runs `cells` in scripted worlds, of which the first has the fault, and gives what the script printed. */
 async function run(cells: readonly Cell[], fault: Fault = {}) {
     const lines: string[] = [];
-    /** The record of each world that was closed. */
-    const closed: (readonly string[])[] = [];
+    const closed: Left[] = [];
     const errors = spyOn(console, "error").mockImplementation(() => undefined);
     try {
         const open = async (cell: Cell) => scripted(cell, cell === cells[0] ? fault : {}, closed);
@@ -245,7 +249,10 @@ describe("the typed walk", () => {
     it("ends the first session early by an order of events, and fails where the answer comes first", async () => {
         const { status, closed } = await run(EARLY);
         const order = ["extraction asked", "session ended", "answer released"];
-        expect(closed).toEqual([order, order]);
+        expect(closed).toEqual([
+            { record: order, sessions: ["Pi", "OpenCode", "Pi", "Pi"] },
+            { record: order, sessions: ["OpenCode", "Pi", "OpenCode", "OpenCode"] },
+        ]);
         expect(status).toBe(0);
         const early = await run(EARLY, { releasesFirst: true });
         expect(early.lines[0]).toEndWith(
@@ -283,6 +290,14 @@ describe("the typed walk", () => {
         const bodies: [string, NonNullable<Fault["body"]>, number][] = [
             ["the guidance", (block) => ({ system, messages: block }), 0],
             ["the guidance alone", () => ({ system, messages: "" }), 1],
+            [
+                "an old value in a system text's block",
+                (block) => ({
+                    system: `${block.replace("</PROJECT_RULES>", "it was zq17\n</PROJECT_RULES>")}`,
+                    messages: "",
+                }),
+                1,
+            ],
             ["the block twice", (block) => ({ system: "", messages: `${block}\n${block}` }), 0],
             ["an old block ahead", (block) => ({ system: "", messages: `${stale}\n${block}` }), 1],
             ["an old block behind", (block) => ({ system: "", messages: `${block}\n${stale}` }), 1],

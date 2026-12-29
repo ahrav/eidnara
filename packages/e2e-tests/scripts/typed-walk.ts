@@ -44,11 +44,13 @@ import { AWS_ENV, CREDENTIALS, MODEL, MODEL_REF } from "../src/bedrock-peer/scen
 import type { CapturedBedrockRequest } from "../src/bedrock-peer/server";
 import { type Disposable, disposeAll, waitFor } from "../src/harness-primitives";
 import { createIsolatedEnv, spawnOpencode, stopChild } from "../src/opencode-runner/spawn";
+import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs } from "../src/pi-runner/spawn";
 import { isExecutableFile } from "../src/rust-runner/daemon-examples";
 import { buildDirectHostFixture, detectRustModePrereqs } from "../src/rust-runner/hermetic-host";
 import {
     RULE as DECISION,
+    memoryBlock,
     type Rule,
     requestsFor,
     scriptedCaptures,
@@ -148,7 +150,7 @@ export interface World {
     say(text: string): Promise<CapturedBedrockRequest>;
     /** Waits until the memory of the open session's project holds the statement of `rule`. */
     stored(rule: Rule): Promise<void>;
-    /** How many messages of that project, from either harness, wait to be read for memory. It throws where one was given up. */
+    /** How many messages of that project, from either harness, wait to be read for memory. */
     waiting(): Promise<number>;
     /** Waits until no more than `left` of them do. */
     unread(left: number): Promise<void>;
@@ -174,9 +176,9 @@ function shown(text: string, rules: readonly string[]): Shown {
     return all.join(" and ") || "nothing";
 }
 
-/** What the block of a session's first request shows. An old value counts wherever the messages hold it. */
+/** What the block of a session's first request shows. An old value counts in the messages around it as well. */
 const shownInBlock = (request: CapturedBedrockRequest): Shown =>
-    shown(request.request?.messages ?? "", standingRules(request));
+    shown(`${memoryBlock(request)}\n${request.request?.messages ?? ""}`, standingRules(request));
 
 async function restart(world: World): Promise<void> {
     const before = world.daemon();
@@ -388,6 +390,7 @@ async function openWorld(cell: Cell, fixtureBin: string): Promise<World> {
             caller === "memory_capture" ? extraction(lastUser) : undefined;
         const host = await product.startHost(env.dataDir, fixtureBin);
         opened.unshift({ dispose: () => host.stop() });
+        await awaitStore(host, env.workdir);
 
         const start = async (harness: Harness): Promise<Started> => {
             if (harness === "Pi") {
@@ -429,6 +432,7 @@ async function openWorld(cell: Cell, fixtureBin: string): Promise<World> {
         const waiting = async (): Promise<number> => {
             const request = { method: "memory.capture.status", session_id: id };
             const status = await host.contextRequest(identity(), request);
+            // `failed` counts a waiting message with an earlier error too, so only more of them than wait show one given up.
             if (Number(status.failed) > Number(status.pending))
                 throw new Error(`a message was given up: ${JSON.stringify(status)}`);
             return Number(status.pending);
@@ -437,11 +441,18 @@ async function openWorld(cell: Cell, fixtureBin: string): Promise<World> {
             ...running().talk.identity(id),
             project_root: running().project,
         });
+        const until = async (what: string, holds: () => boolean | Promise<boolean>) => {
+            const probe = async () => (await holds()) || undefined;
+            await waitFor(what, probe, WAIT_MS, running().talk.diagnostics);
+        };
         opened.unshift({ dispose: end });
         return {
             record,
             daemon: () => JSON.parse(readFileSync(host.connectionFile, "utf8")).pid,
-            restart: () => host.restartHost(),
+            async restart() {
+                await host.restartHost();
+                await awaitStore(host, env.workdir);
+            },
             async open(harness) {
                 session = await start(harness);
                 id = await session.talk.open();
@@ -454,18 +465,13 @@ async function openWorld(cell: Cell, fixtureBin: string): Promise<World> {
                 if (!request) throw new Error(`no request for "${text}"\n${talk.diagnostics()}`);
                 return request;
             },
-            async stored(rule) {
-                const isStored = async () =>
-                    (await storedStatements(host, identity())).has(shownAs(rule)) || undefined;
-                const { diagnostics } = running().talk;
-                await waitFor(`"${rule.quote}" stored`, isStored, WAIT_MS, diagnostics);
-            },
+            stored: (rule) =>
+                until(`"${rule.quote}" stored`, async () =>
+                    (await storedStatements(host, identity())).has(shownAs(rule)),
+                ),
             waiting,
-            async unread(left) {
-                const isRead = async () => (await waiting()) <= left || undefined;
-                const { diagnostics } = running().talk;
-                await waitFor(`all but ${left} messages read`, isRead, WAIT_MS, diagnostics);
-            },
+            unread: (left) =>
+                until(`all but ${left} messages read`, async () => (await waiting()) <= left),
             hold() {
                 const released = Promise.withResolvers<void>();
                 live.holds = ({ caller }) => {
@@ -474,11 +480,7 @@ async function openWorld(cell: Cell, fixtureBin: string): Promise<World> {
                     return released.promise;
                 };
                 return {
-                    async asked() {
-                        const isAsked = () => record.length > 0 || undefined;
-                        const { diagnostics } = running().talk;
-                        await waitFor("the extraction asked", isAsked, WAIT_MS, diagnostics);
-                    },
+                    asked: () => until("the extraction asked", () => record.length > 0),
                     release() {
                         live.holds = undefined;
                         record.push("answer released");
