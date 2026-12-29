@@ -47,7 +47,8 @@ on the product's own daemon.
   stores), `staged-payload/` (`stage-g*.txt`, the launcher's files), `retained/` (the labs `ret*`: the step's answer
   and each plugin's own lines), `store-check-prototype/` (the daemon's line and the start time of each `z` lab),
   `poll-emb2.txt`, `poll-emb3.txt`, `poll-embbig-foreign-workspace.txt`, `poll-embbig2-project-a.txt`, `poll-embbig3-the-next-start.txt` (the vectors'
-  timelines), `quick-check.txt`, `tests/` (the runs of the branch's tests at the tip and with the prototype). On the
+  timelines), `quick-check.txt`, `tests/` (the runs of the branch's tests at the tip and with the search prototype, and the Memory Store crate's
+  tests and clippy with the store check). On the
   seat's host alone, under `~/research/outside/h268/evidence/states/` and not on the branch: the week's stopped
   state and the two project directories as archives; unpacked under the scratch path that the scripts name, they
   are what every lab started from.
