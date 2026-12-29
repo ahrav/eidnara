@@ -795,7 +795,7 @@ async fn a_switched_project_is_reviewed_on_later_evidence_and_propose_changes_no
     assert_eq!(outcomes.outcomes.len(), 1);
     assert!(outcomes.outcomes.iter().all(|outcome| outcome.selected));
     let page = rig.review_list().await;
-    assert_eq!(page["items"].as_array().unwrap().len(), 1, "{page}");
+    assert_eq!(page["items"].as_array().map(Vec::len), Some(1), "{page}");
 
     let block = rig.block().await;
     assert!(block.contains(&stated(THURSDAY)), "{block}");

@@ -170,7 +170,7 @@ function holdsWords(row: ReadRow, words: readonly string[]): boolean {
     return words.every((word) => text.includes(word));
 }
 
-/** The stored record names the replacing memory, and a caller can have written that record, so an id that is not plain is left out. */
+/** What a `moot` record names replaced nothing, so that id is not printed. A caller can have written the record, so a replacing memory's id that is not plain is left out. */
 function changedState({ effect, memory }: MemoryChange): string {
     if (effect === "moot") return "no longer applies";
     return memory !== undefined && isPlainContestId(memory)

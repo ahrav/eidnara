@@ -276,6 +276,22 @@ describe("review list", () => {
                 "End of walk. Outcomes completing behind the cursor appear on a fresh walk.",
             ].join("\n"),
         ]);
+        expect(recorded.requests).toHaveLength(1);
+    });
+
+    test("the last page says nothing of that where it holds an outcome", async () => {
+        const item = { causal_identity: HEX, generation: 1, outcome: "complete", selected: true };
+        const { deps, recorded } = harness({
+            respond: () => ({ kind: "page", items: [item], next: null }),
+        });
+        expect(await runReviewCommand(["list"], deps)).toBe(0);
+        expect(recorded.stdout).toEqual([
+            [
+                "Project: /work/project/real",
+                `${HEX} gen 1 complete selected`,
+                "End of walk. Outcomes completing behind the cursor appear on a fresh walk.",
+            ].join("\n"),
+        ]);
     });
 
     test("the next-page command carries the bound root and a non-default limit so it reruns from any directory", async () => {

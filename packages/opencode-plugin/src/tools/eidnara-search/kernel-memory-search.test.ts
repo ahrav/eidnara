@@ -657,7 +657,7 @@ describe("a contested statement in explicit search", () => {
     });
 
     test("a contesting id renders as written only when it is plain, and as one bounded, quoted literal otherwise", async () => {
-        for (const plain of [OBJECT_B, "mem-agent", "Note.v2:7", "a".repeat(CONTEST_ID_CHARS)]) {
+        for (const plain of [OBJECT_B, "mem-agent", "Note.v2:7", "a".repeat(128)]) {
             expect(contestMemoryId(plain)).toBe(plain);
         }
         for (const [id, shown] of [

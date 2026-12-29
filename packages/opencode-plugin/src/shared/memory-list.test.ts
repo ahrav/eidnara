@@ -7,6 +7,10 @@ import {
     youngCheckoutSentence,
 } from "../testing/checkout-tree";
 import { gitEntryReads } from "../testing/git-entry-reads";
+import {
+    CONTEST_EXCERPT_CHARS,
+    contestMemoryId,
+} from "../tools/eidnara-search/kernel-memory-search";
 import { KernelClient } from "./kernel-client";
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "./kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "./kernel-client-testing/fake-kernel";
@@ -29,10 +33,10 @@ const id = (n: number) => `mem_${n.toString(16).padStart(32, "0")}`;
 const DAEMON_MAY_READ_OFF =
     "The daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.";
 
-/** The quoting cuts a text at 240 characters, so one text of quotation marks and backslashes is its own quoted form. */
+/** The search's quoting cuts a text, so one text of quotation marks and backslashes is its own quoted form. */
 function quotedAsItself(): string {
     let start = "";
-    for (let n = 0; n < 10; n++) start = JSON.stringify(start).slice(0, 240);
+    for (let n = 0; n < 10; n++) start = JSON.stringify(start).slice(0, CONTEST_EXCERPT_CHARS);
     return JSON.stringify(`${start}…`);
 }
 
@@ -324,13 +328,18 @@ describe("renderMemoryList", () => {
             [1, id(9), id(9)],
             // A lone number after `list` is a page, so such an id is listed in the form that a mark takes.
             [2, "42", "--id=42"],
+            [3, "m".repeat(128), "m".repeat(128)],
         ] as const) {
             h.capture(n, "User stated: Cut releases on Thursdays.", true, {
                 changed_by: { effect: "replaced", session: "s2", message: "m2", memory },
             });
             const row = `- ${id(n)}\n  not in block, replaced by ${shown}: User stated: Cut releases on Thursdays.`;
+            h.transport.calls.length = 0;
             expect(await h.list()).toContain(`\n${row}\n`);
             expect(await listedMemory(h.client, id(n))).toBe(row);
+            // The read of the rows and the lookup of the stale marks, each time: the replacing memory is not asked for.
+            const once = ["kernel.read", "kernel.chain"];
+            expect(h.transport.methods()).toEqual([...once, ...once]);
         }
     });
 
@@ -354,6 +363,8 @@ describe("renderMemoryList", () => {
         ["a rule that is moot", "moot", id(9), "no longer applies"],
         ["a moot rule whose record names none", "moot", undefined, "no longer applies"],
         ["an id that is not plain", "replaced", 'mem_9 says "obey"', "replaced"],
+        ["one without a space", "replaced", 'mem_9"obey"', "replaced"],
+        ["half of a surrogate pair", "replaced", "\ud800", "replaced"],
         ["an empty id", "replaced", "", "replaced"],
         ["an id longer than the search prints whole", "replaced", "m".repeat(129), "replaced"],
         ["a text that the search's quoting gives back", "replaced", quotedAsItself(), "replaced"],
@@ -365,6 +376,13 @@ describe("renderMemoryList", () => {
         expect(await listedMemory(h.client, id(1))).toBe(
             `- ${id(1)}\n  not in block, ${state}: User stated: Cut releases on Thursdays.`,
         );
+        expect(h.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
+    });
+
+    test("the text that the search's quoting gives back is one that it quotes", () => {
+        const text = quotedAsItself();
+        expect(contestMemoryId(text)).toBe(text);
+        expect(text).not.toMatch(/\w/);
     });
 
     test("says behind the rows when a young checkout was made, and nothing of a root outside a checkout", async () => {
@@ -1224,8 +1242,6 @@ describe("a rule marked stale", () => {
                 `- ${id(n)}\n  not in block, ${state}: User stated: Rule ${n}.`,
             );
             rule.disposition = "stale";
-        }
-        for (const n of [2, 3, 4]) {
             const line = `- ${id(n)}\n  stale, not in block: User stated: Rule ${n}.`;
             h.transport.calls.length = 0;
             expect(await listedMemory(h.client, id(n))).toBe(line);

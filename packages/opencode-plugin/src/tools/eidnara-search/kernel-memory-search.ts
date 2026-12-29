@@ -237,11 +237,12 @@ export function contestExcerpt(text: string): string {
     }
 }
 
-/** Host wire protocol section 7.9 limits verbatim contesting IDs to 128 characters. */
+/** The longest ID of a memory named by a row's record that is shown verbatim (host wire protocol, section 7.9). */
 export const CONTEST_ID_CHARS = 128;
 
 const PLAIN_CONTEST_ID = new RegExp(`^[A-Za-z0-9_.:-]{1,${CONTEST_ID_CHARS}}$`);
 
+/** Whether the id of a memory that a row's record names, as what contests, ends or changes it, is shown as written. It judges the characters and the length alone. The search quotes any other id, and the memory list leaves it out. */
 export function isPlainContestId(id: string): boolean {
     return PLAIN_CONTEST_ID.test(id);
 }
