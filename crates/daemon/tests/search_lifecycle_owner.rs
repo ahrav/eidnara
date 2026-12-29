@@ -6579,6 +6579,109 @@ async fn a_large_source_backlog_shares_the_maintenance_loop_with_lifecycle_slice
     daemon.shutdown().await;
 }
 
+/// A home that held a current projection, with `remove` applied below it while no daemon ran, under a daemon started again on it: whether that daemon serves a reader of the projection within a minute.
+async fn serves_again_behind(remove: fn(&Path)) -> bool {
+    let data = tempfile::tempdir().unwrap();
+    let home = data.path().to_owned();
+    let kernel_root = home.join("eidnara").join("context");
+    {
+        let seed = KernelStore::open(kernel_root.join("kernel")).unwrap();
+        seed_memories(&seed, "project:registered", &["registered-1"]);
+        drop(seed);
+    }
+    let identity = identity(&kernel_incarnation_id(&kernel_root));
+    write_records(
+        &home,
+        &manifest_json(&identity, &ProjectionHook::ALL),
+        &campaign_json(&identity),
+    );
+    let options = |data| support::kernel_daemon::StartOptions {
+        data: Some(data),
+        claim_sources: true,
+        ..support::kernel_daemon::StartOptions::default()
+    };
+    let lifecycle = support::flock::open_lifecycle(&home);
+    let daemon = KernelDaemon::start_with(options(data)).await;
+    let started = Instant::now();
+    while !matches!(lifecycle.read(), ControlState::Current(_)) {
+        assert!(
+            started.elapsed() < Duration::from_secs(60),
+            "installed records did not register a current projection"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let data = daemon.shutdown_keeping_data().await;
+    remove(&home);
+    let restarted = KernelDaemon::start_with(options(data)).await;
+    let started = Instant::now();
+    let served = loop {
+        if let Some(owner) = restarted.handler().search_lifecycle() {
+            let pinned = tokio::task::spawn_blocking(move || owner.pin(&slice_budget()).is_ok())
+                .await
+                .unwrap();
+            if pinned {
+                break true;
+            }
+        }
+        if started.elapsed() > Duration::from_secs(60) {
+            break false;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    restarted.shutdown().await;
+    served
+}
+
+/// The directory of the family that the selection file inside `eidnara` names.
+fn selected_family(home: &Path) -> std::path::PathBuf {
+    let profile = home.join("eidnara/lifecycle/search-profile.json");
+    let selection: Value = serde_json::from_slice(&std::fs::read(profile).unwrap()).unwrap();
+    home.join("search-families")
+        .join(selection["current"].as_str().unwrap())
+}
+
+/// The control of the four tests below: a home restarted with nothing removed serves its projection again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_restarted_home_serves_its_projection_again() {
+    assert!(serves_again_behind(|_| {}).await);
+}
+
+/// The projection is derived from the Kernel alone and a start replaces the family in any case, so a home whose selected family lost its database serves again behind a start. It rejects a start that leaves a Current record blocked on `selected database missing`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_home_without_its_family_database_serves_its_projection_again() {
+    let remove = |home: &Path| {
+        std::fs::remove_file(selected_family(home).join("search/search.sqlite")).unwrap();
+    };
+    assert!(serves_again_behind(remove).await);
+}
+
+/// As above for the selection file inside `eidnara`: it rejects a start that leaves a Current record blocked on `completed selection missing`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_home_without_its_selection_file_serves_its_projection_again() {
+    let remove = |home: &Path| {
+        std::fs::remove_file(home.join("eidnara/lifecycle/search-profile.json")).unwrap();
+    };
+    assert!(serves_again_behind(remove).await);
+}
+
+/// As above for the seed that the family's certificate pins: it rejects a start that leaves a Current record blocked on `generation directory is missing or insecure`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_home_without_its_seed_serves_its_projection_again() {
+    let remove = |home: &Path| {
+        std::fs::remove_dir_all(home.join("eidnara/lifecycle/generations")).unwrap();
+    };
+    assert!(serves_again_behind(remove).await);
+}
+
+/// As above for the family's certificate. The rebuild's own selection step reads the certificate of the family it replaces, so a rebuild that is merely started for this refusal does not finish: it rejects a start that leaves the record blocked on `No such file or directory`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_home_without_its_family_certificate_serves_its_projection_again() {
+    let remove = |home: &Path| {
+        std::fs::remove_file(selected_family(home).join("bootstrap.json")).unwrap();
+    };
+    assert!(serves_again_behind(remove).await);
+}
+
 /// Installed records alone register the projection: the running daemon records the first build, reaches Current over the memories the claim-source runner published, and a restart resumes Current without a request. A memory committed after the restart reaches the projection through the rebuild the restarted daemon's slice loop records for its dead catch-up hold.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn installed_records_register_the_projection_and_a_restart_resumes_it() {
