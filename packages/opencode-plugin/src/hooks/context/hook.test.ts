@@ -8697,11 +8697,12 @@ describe("eidnara hook", () => {
         });
         const NO_ANSWER =
             "The model refused this request as too long, and the last try to summarize gave no answer from its provider. " +
-            'Type /compact to have OpenCode make room now; or send a short message, such as "go on", once the provider answers again.';
+            'Send a short message, such as "go on", once the provider answers again. Or type /compact to make room now: ' +
+            "OpenCode's own summary then takes the place of those that Eidnara made of this session.";
         const NO_ANSWER_ELSEWHERE =
             "The model refused a request as too long, and the last try to summarize gave no answer from its provider. " +
-            "Type /compact in that session to have OpenCode make room now; or send a short message there, such as " +
-            '"go on", once the provider answers again.';
+            'Send a short message there, such as "go on", once the provider answers again. Or type /compact there to make ' +
+            "room now: OpenCode's own summary then takes the place of those that Eidnara made of that session.";
         const TODAY = [
             "The model refused this request as too long. Your message is still in the session, so send a short one, " +
                 'such as "go on": Eidnara tries to make room ahead of it, and a long session can need a second try. If ' +
@@ -8712,10 +8713,11 @@ describe("eidnara hook", () => {
         ] as const;
         const COMPACT = [
             "The model refused this request as too long, and Eidnara can make no summary in this session. Type /compact, " +
-                'and OpenCode makes one. Your message is still in the session: send a short one behind that, such as "go on".',
+                "and OpenCode makes one, in place of any that Eidnara made. Your message is still in the session: send a short " +
+                'one behind that, such as "go on".',
             "The model refused a request as too long, and Eidnara can make no summary in that session. Type /compact " +
-                "there, and OpenCode makes one. Your message is still in that session: send a short one behind that, such " +
-                'as "go on".',
+                "there, and OpenCode makes one, in place of any that Eidnara made. Your message is still in that session: send a " +
+                'short one behind that, such as "go on".',
         ] as const;
         const NEW = [NO_ANSWER, NO_ANSWER_ELSEWHERE] as const;
 
