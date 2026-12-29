@@ -1,51 +1,37 @@
-import { readdirSync, rmSync } from "node:fs";
-import { dirname } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import type { HostModuleClient } from "@eidnara/opencode/hooks/context/module-transport";
-import { isHostCallError } from "@eidnara/opencode/shared/host-client/errors";
 import { sessionLog } from "@eidnara/opencode/shared/logger";
-import {
-    fileOf,
-    goneSessions,
-    isStillGone,
-    noteFile,
-    type OpenedSession,
-} from "../opened-sessions";
+import { dropNotes, type GoneSession, goneSessions } from "../opened-sessions";
 import type { RegisterEidnaraMemoryMarkDeps } from "./eidnara-memory-mark";
 import { answerCommand, resolveSessionId } from "./pi-command-utils";
 
 export const FORGET_COMMAND = "eidnara-forget";
 const NONE = `Eidnara knows no session of this project whose file is gone. It cannot show one that you deleted before the release that brought this command, nor one that ran with --no-session. It leaves out one whose folder is missing too, as on a disk that is not mounted.`;
-const OPEN = `"Not confirmed" means that Eidnara's daemon did not say that it is deleted. "Left alone" means that the daemon was not asked: a file is back, the session was noted at another place, or there was no answer for another one. Nothing is sent again by itself. Run /${FORGET_COMMAND} again to see which sessions it can still show. One that it does not show can still be stored.`;
+const NO_ANSWER = `Eidnara's daemon did not say that it is deleted. Nothing is sent again by itself. Run /${FORGET_COMMAND} again to see whether it can still be shown. One that is not shown can still be stored.`;
+const NOT_ASKED = `A file of it is back, or it was noted at another place since you were asked. Eidnara's daemon was not asked to delete it.`;
 
 type Deps = Pick<RegisterEidnaraMemoryMarkDeps, "drawsEntries" | "lifetimes" | "projectRoot"> & {
     client: Pick<HostModuleClient, "deleteSession" | "closeSession">;
 };
 
-/** What a yes takes, each by its name, and what it leaves. A file that was moved looks the same as one that was deleted. */
-function question(chosen: readonly OpenedSession[], projectRoot: string): string {
-    const places = chosen.flatMap((session) => session.places);
-    const isElsewhere = (root: string) => root !== projectRoot;
-    const named = places.map(({ projectRoot: root, sessionFile }) => {
-        const where = isElsewhere(root) ? `, in the project ${shownFilePath(root)}` : "";
-        return `${shownFilePath(sessionFile)}${where}`;
-    });
-    const scope = places.some((place) => isElsewhere(place.projectRoot))
-        ? "in this project and in each one that is named beside a file"
-        : "in this project";
-    const folders = new Set(places.map(({ sessionFile }) => dirname(sessionFile)));
-    const empty = [...folders].filter((folder) => readdirSync(folder).length === 0);
-    return [
+/** The session that `line` stands for, what a yes takes of it and what it leaves. */
+const question = (line: string): string =>
+    [
         "Pi has no file any more at:",
-        ...named,
-        ...empty.map(
-            (folder) =>
-                `The folder ${shownFilePath(folder)} is empty. If it is on a disk that is not mounted now, answer no.`,
-        ),
-        `The daemon that Pi is connected to now deletes what it stored of ${chosen.length === 1 ? "this session" : `these ${chosen.length} sessions`} ${scope}: the summaries, the messages and the text that the model was shown. It does not come back. What stays: the memories made of what you typed there, the text of the agent's notes, what the capture of sources or a memory review keeps of messages and of the output of tools as history, and your backups. If you moved a file and still use its session, answer no.`,
+        line,
+        "A file that you moved looks the same, and so does one on a disk that is not mounted now. If it can be either, answer no.",
+        "If this session is still open in another Pi, close that one first: it would store the session anew.",
+        "The daemon that Pi is connected to now deletes what it stored of this session: the summaries, the messages and the text that the model was shown. A message that still waits to be read for memory goes with them. It does not come back. What stays: the memories made of what you typed there, the text of the agent's notes, a message or an output of a tool that a memory cites, and your backups.",
         "Type yes to delete:",
     ].join("\n");
+
+/** One line for each session: its files, and its id as well where two would read alike. */
+function linesOf(gone: readonly GoneSession[]): string[] {
+    const paths = gone.map(({ files }) => files.map((file) => shownFilePath(file)).join(" and "));
+    if (new Set(paths).size === paths.length) return paths;
+    return gone.map(({ sessionId }, at) => `${paths[at]} (session ${shownFilePath(sessionId)})`);
 }
 
 async function forget(
@@ -55,45 +41,40 @@ async function forget(
     current: string,
     signal: AbortSignal,
 ): Promise<string> {
-    const gone = goneSessions(projectRoot, current);
-    if (gone.length === 0) return NONE;
+    const { gone, elsewhere } = goneSessions(projectRoot, current);
+    const leftOut =
+        elsewhere === 0
+            ? ""
+            : `\n\nLeft out, since they were used in another project too: ${elsewhere}. What is stored of them stays.`;
+    if (gone.length === 0) return NONE + leftOut;
     if (!hasUI)
         return `Nothing was deleted: run /${FORGET_COMMAND} in Pi's terminal, which asks for your yes.`;
-    const lines = gone.map((session) => shownFilePath(fileOf(session)));
+    const lines = linesOf(gone);
     const title =
-        "Pi has no file of these sessions any more. Which are to be deleted in Eidnara too?";
-    const all = `All ${gone.length} of them`;
-    const line = gone.length === 1 ? lines[0] : await ui.select(title, [...lines, all], { signal });
-    const chosen = line === all ? gone : gone.filter((_, at) => lines[at] === line);
-    const typed =
-        chosen.length > 0 && (await ui.input(question(chosen, projectRoot), "yes", { signal }));
-    if (!typed || !/^\s*yes\s*$/i.test(typed)) return "Nothing was deleted.";
-    const told: string[] = [];
-    let answers = true;
-    for (const session of chosen) {
-        const { sessionId, places } = session;
-        let outcome = "left alone";
-        if (answers && !signal.aborted && isStillGone(session)) {
-            outcome = "not confirmed";
-            try {
-                // The daemon refuses a project that it does not know the session by, until the others are gone.
-                const roots = [...new Set(places.map(({ projectRoot: root }) => root))];
-                const asked = roots.map((root) => client.deleteSession(sessionId, root));
-                const failed = (await Promise.allSettled(asked)).find((one) => "reason" in one);
-                if (failed) throw failed.reason;
-                outcome = "deleted";
-                rmSync(noteFile(sessionId), { force: true });
-            } catch (error) {
-                sessionLog.warn(sessionId, "its deletion is not confirmed:", error);
-                answers = isHostCallError(error) && error.kind === "terminal";
-            } finally {
-                client.closeSession(sessionId);
-            }
-        }
-        told.push(`- ${outcome}: ${shownFilePath(fileOf(session))}`);
+        "Pi has no file of these sessions any more. Which one is to be deleted in Eidnara too?";
+    const at =
+        lines.length === 1 ? 0 : lines.indexOf((await ui.select(title, lines, { signal })) ?? "");
+    const [line, session] = [lines[at], gone[at]];
+    const typed = line && (await ui.input(question(line), "yes", { signal }));
+    if (!session || !typed || !/^\s*yes\s*$/i.test(typed)) return `Nothing was deleted.${leftOut}`;
+    const isAsShown = () =>
+        !signal.aborted &&
+        goneSessions(projectRoot, current).gone.some((one) => isDeepStrictEqual(one, session));
+    let outcome = `Not confirmed: ${line}\n\n${NO_ANSWER}`;
+    try {
+        await client.deleteSession(session.sessionId, projectRoot, () => {
+            if (isAsShown()) return true;
+            outcome = `Left alone: ${line}\n\n${NOT_ASKED}`;
+            return false;
+        });
+        outcome = `Deleted: ${line}`;
+        if (isAsShown()) dropNotes(session, projectRoot);
+    } catch (error) {
+        sessionLog.warn(session.sessionId, "its deletion is not confirmed:", error);
+    } finally {
+        client.closeSession(session.sessionId);
     }
-    if (!told.every((line) => line.startsWith("- deleted"))) told.push("", OPEN);
-    return told.join("\n");
+    return outcome + leftOut;
 }
 
 export function registerEidnaraForgetCommand(
@@ -101,19 +82,19 @@ export function registerEidnaraForgetCommand(
     { client, lifetimes, projectRoot, drawsEntries }: Deps,
 ): void {
     pi.registerCommand(FORGET_COMMAND, {
-        description: "Delete what Eidnara stored of sessions that you deleted in Pi",
+        description: "Delete what Eidnara stored of a session that you deleted in Pi",
         handler: async (_args, ctx) => {
             const current = resolveSessionId(ctx) ?? "";
             const root = projectRoot(ctx);
             const told = await lifetimes.run(current, async (signal) => {
                 if (!current || root === undefined)
-                    return "Eidnara has no project for this session. Run the command in the folder of the sessions that you deleted.";
+                    return "Eidnara has no project for this session. Run the command in the folder of the session that you deleted.";
                 const answer = await forget(client, ctx, root, current, signal);
                 // The session that asked is gone, so there is no transcript to answer into.
                 return signal.aborted ? undefined : answer;
             });
             if (told === undefined) return;
-            const text = `## Eidnara: Deleted Sessions\n\n${told}`;
+            const text = `## Eidnara: Deleted Session\n\n${told}`;
             const answer = { title: `/${FORGET_COMMAND}`, text, level: "info" } as const;
             answerCommand({ pi, drawsEntries }, ctx, answer, "answered");
         },

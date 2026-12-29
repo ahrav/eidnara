@@ -2277,14 +2277,18 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // A compaction offered during the previous run has committed or failed by now.
         const ended = sessionIdFromContext(ctx) ?? "";
         offered.delete(ended);
-        await untilOverdue(checkpointTurn(ended, ctx), ctx.signal);
         try {
             // For `/eidnara-forget`, which finds a session that the user deleted by its file.
-            const [root, file] = [rootOfProject(ctx), ctx.sessionManager.getSessionFile?.()];
-            if (ended && root && file) noteOpened(ended, root, file);
+            const [projectRoot, sessionFile] = [
+                rootOfProject(ctx),
+                ctx.sessionManager.getSessionFile?.(),
+            ];
+            if (ended && projectRoot && sessionFile)
+                noteOpened({ sessionId: ended, projectRoot, sessionFile });
         } catch (error) {
             warnFailed(ended, "session file not noted:", error);
         }
+        await untilOverdue(checkpointTurn(ended, ctx), ctx.signal);
         // A run that ended in an error or an abort is Pi's to retry or recover; the eviction
         // waits for an `agent_end` that closes a completed run.
         const last = (event as { messages?: unknown[] }).messages?.at(-1);
