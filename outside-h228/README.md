@@ -29,8 +29,8 @@ plugins' own reading of a name, `workspace erase-record` and `workspace delete-m
   `h228-undecodable-directory-opencode.test.ts`: the end-to-end drivers on the tree's own stack
   (`packages/e2e-tests`), with Pi's CLI started inside a directory whose name only `printf` can write.
 - `runs/`: the rows. `rows-workspace.tsv` (120), `rows-principal.tsv` (80), `rows-directory.tsv` (126),
-  `rows-route-root.tsv` (101), `rows-route-ps.tsv`, `rows-session-alias.tsv`, `rows-plugin-root.tsv` (15) of the
-  tip; `rows-principal-proto.tsv` (63), `rows-principal-loader-proto.txt` and `rows-route-after.tsv` (12) of the
+  `rows-route-root.tsv` (101), `rows-route-ps.tsv` (86), `rows-session-alias.tsv` (45), `rows-plugin-root.tsv` (15)
+  and `rows-route-reserved.tsv` (6, a route at an unmapped workspace's reserved spelling) of the tip; `rows-principal-proto.tsv` (63), `rows-principal-loader-proto.txt` and `rows-route-after.tsv` (12) of the
   prototypes; `e2e-lines.txt`, the end-to-end drivers' lines with the plugins of the tip and of the branch head;
   `data-root-spellings.txt`, one data root under eight spellings at `eidnara-host status` (the tip's build and the
   third prototype's) and at the plugins' lifecycle.
