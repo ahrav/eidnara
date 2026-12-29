@@ -332,14 +332,15 @@ fn take_batch(
     };
     let mut none_left = false;
     let stopped = || budget.is_exhausted();
-    let taken = store.commit_with_cancellable_wait(budget.eval(), stopped, intent, |envelope| {
-        let at = crate::now_ms();
-        none_left = envelope.remediate_project(project.scope(), operator_id, at)? == 0;
-        if none_left {
-            return Err(KernelError::NotFound);
-        }
-        Ok(String::new())
-    });
+    let taken =
+        store.commit_with_cancellable_wait(budget.eval(), stopped, intent, false, |envelope| {
+            let at = crate::now_ms();
+            none_left = envelope.remediate_project(project.scope(), operator_id, at)? == 0;
+            if none_left {
+                return Err(KernelError::NotFound);
+            }
+            Ok(String::new())
+        });
     if none_left {
         return Ok(false);
     }
@@ -496,7 +497,7 @@ fn retire_claims(
             cause: "erased record retirement".to_owned(),
         };
         let budget = EvalBudget::new(Some(deadline), Arc::default());
-        store.commit_with_cancellable_wait(&budget, stopped, intent, |envelope| {
+        store.commit_with_cancellable_wait(&budget, stopped, intent, false, |envelope| {
             retire_descriptors(envelope, &descriptors)?;
             for id in &evidence {
                 // Evidence that another live row cites stays, and its artifact with it.

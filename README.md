@@ -975,10 +975,10 @@ A seeding statement is one JSON object:
   them, is refused here with `not_found`. A successful seeding `retire` prints only the `object_id` and `revision` it
   was given, the same line as the `put` or `correct` that supplied them, and exits 0. Find then omits the record and
   Read of its key answers `missing`; its text stays in the store. A statement sent again to the
-  same project in the same store prints what its first send printed and names no newer head: any other `retire` or
-  `correct` that names such an older print is refused, with `not_found` or `operation_key_reused`. That holds where one
-  build makes both sends: a `put` that another build sent first can write a second memory, under another `object_id`,
-  and the first then stays as it is. With
+  same project in the same store prints what its first send printed, unless the memory it wrote was erased since, and
+  names no newer head: any other `retire` or `correct` that names such an older print is refused, with `not_found` or
+  `operation_key_reused`. That holds where one build makes both sends: a `put` that another build sent first can write a
+  second memory, under another `object_id`, and the first then stays as it is. With
   `existing_project` set to `true` the `directory` is resolved at each send: where it has come to resolve to another
   project, a `put` sent again writes a second memory there, under another `object_id`, a `correct` or a `retire` is refused
   with `not_found`, and no answer there tells whether the first send took effect.
@@ -1341,7 +1341,10 @@ removes that history; on Pi what Eidnara stored of a session stays until you del
 and your backups are outside the store. So is a copy that a host made through the gateway's Find and Read, and any other store it wrote that copy into. The same words stated again are stored as a new memory, also where you had
 rejected the erased one. In Pi that can happen without a word of yours: a fork of the session in which you typed them,
 closed and opened again within 48 hours of the message, offers the message once more. Look at the list behind it, or go
-on in a new session.
+on in a new session. A write of the memory tool, a seeding statement or any other `kernel.commit` that stored the
+memory or a correction of it, sent again behind the erase, is refused with `operation_key_reused`, whatever it holds, so
+a writer that lost the answer to its first send learns that the key is used and not that its write was applied. The
+memory tool's own second send of a write whose answer was lost says that the request may have been applied.
 
 A memory of one principal is erased under that principal's route: a route that names nobody answers it as an id
 never written, and its text stays.
