@@ -188,7 +188,8 @@ sessions, and a long session keeps working inside its context window.
   the new session has everything that stood ahead of that prompt. This helps behind an `/undo` as well.
 - **One local store.** The daemon, `eidnara-host`, keeps everything under the user's data directory on the machine.
   Text is redacted for secrets before it is stored. The model that summarizes gets what you and the agent wrote, and the
-  pieces of a tool's output that it is shown, as they stand, with the secrets in them. In the command, the path or the
+  pieces of a tool's output that it is shown, as they stand, with the secrets in them; of a tool that you name in
+  `retention.transient_tools` it gets no output. In the command, the path or the
   description of a call it gets a mark in the place of each secret that the scan knows. It also gets the memories that are
   stored for the project, of all your sessions there, so that it does not state them again.
   Your harness reads the memories out of your messages, at the address
@@ -1389,14 +1390,14 @@ Your user file is `eidnara/eidnara.jsonc`, or `eidnara/eidnara.json` where no `.
 `$XDG_CONFIG_HOME` where that is an absolute path and under `$HOME/.config` otherwise. Where neither variable is an
 absolute path there is none, and the defaults hold.
 
-Each process finds it by its own environment: OpenCode, Pi, `eidnara setup` and `eidnara doctor` by the one in which you
-start them, the daemon by the one in which it was started or restarted. A harness that joins a running daemon under
+Each process finds it by its own environment: OpenCode, Pi, `eidnara setup` and `eidnara doctor` by the one in which
+you start them, the daemon by the one in which it was started or restarted. A harness that joins a running daemon under
 another configuration directory changes nothing there: its own file says what the plugin does, and the daemon's file
 what the daemon takes in, keeps and sends to a model. So with two files, set a switch on memory, capture, summaries or
-reviews in both. OpenCode's `/eidnara-status` names the daemon's file beside its own where it knows of two directories,
-and `eidnara doctor` looks at its own file. To keep two configurations apart, give each an `XDG_DATA_HOME` of its own as
-well, and so a daemon of its own. A file with `host.connection_file` goes by the daemon that is named there, whatever
-the data home: name another daemon in it.
+reviews, and the list of transient tools, in both. OpenCode's `/eidnara-status` names the daemon's file beside its own
+where it knows of two directories, and `eidnara doctor` looks at its own file. To keep two configurations apart, give
+each an `XDG_DATA_HOME` of its own as well, and so a daemon of its own. A file with `host.connection_file` goes by the
+daemon that is named there, whatever the data home: name another daemon in it.
 
 The schema of the file is [`assets/eidnara.schema.json`](assets/eidnara.schema.json). The file can be a symbolic link,
 as a tool that keeps your
@@ -1450,9 +1451,22 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 | `compaction.enabled` | `true` | Eidnara's management of the context window; with `false` an open session gets no new summary from then on, and the window goes back when the harness starts anew |
 | `history_summarizer.model` | unset | the model `eidnara setup` asks for; the effective chain is used for history folding, extraction and sorting, with `history_summarizer.module_model` taking precedence when set |
 | `history_summarizer.disable` | unset | `true` turns the summarizer off, whatever models are named: no history is folded and no memory is taken from new messages, and the harness's own compaction may be off as well. The statement reading and the memory reviewer, both off by default, stop as well, also with a model of their own. To have the review without summaries, take the summarizer's models out in place of setting this key |
+| `retention.transient_tools` | `[]` | tools whose results Eidnara does not keep or summarize; user file only |
 
 Keys marked user-only in the schema are read from the user file alone. Dotted names in this table are paths through
 nested objects: `memory.enabled` means `enabled` inside `memory`, not a key named `memory.enabled`.
+
+A transient tool is one whose results Eidnara keeps nowhere. List it in `retention.transient_tools` in your own file,
+by the name your harness reports or by a prefix that ends in `*` (`github_*` in OpenCode, `mcp__github__*` in Pi; a
+tool that a Pi script calls runs as `codemode`). Of such a tool's result Eidnara writes no text and no digest: not
+into the session's stored history, a summary, a captured source, a memory, a log or a temporary file. It keeps the
+call with its arguments as it keeps any call, whether the call failed, and how long the result was, and a summary can
+say that much. Eidnara does not keep out what it does not write: your harness's own transcript holds each result and
+the whole conversation, and the provider of your model received both. A change of the list holds from the next start
+of your harness, and listing a tool removes nothing that Eidnara stored before. Where Eidnara cannot read the list, or
+cannot read your file whole, it treats every tool's result as transient until you repair the file: no tool result of
+the session is kept, summarized or captured, and the session and `eidnara doctor` say so once, with the file and the
+cause.
 
 The daemon also turns memory off for a switch in another spelling or place, where its value is `false` or no boolean:
 `enabled` at the top level, `memory.enabled` written as one key there, and `enabled` inside `memory`, each name in any
