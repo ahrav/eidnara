@@ -328,24 +328,34 @@ const linesOf = (log: Buffer) => log.toString("utf8").split("\n").filter(Boolean
 const NO_REQUEST = { unseen: "the agent's last request was not seen with the prompt in it" };
 
 /**
- * What the block of a session could be chosen from: the block that a task's request holds and, behind it, each stored
- * text that the daemon named as without room in a new session's block. `block` is `undefined` where the request was not
- * seen. It throws for an id that `texts` lacks.
+ * What the block of a session could be chosen from: a line that says what this is, the block that a task's request holds
+ * and, behind it, each stored text that the daemon named as without room in a new session's block. It is `unseen` where
+ * the request was not seen, which is a `block` of `undefined`, and where no answer named what has no room; an empty list
+ * is an answer. It throws for an id that `texts` lacks.
  */
 export function blockCandidates(
     { texts, leftOut, asks }: AskedMemory,
     block: string | undefined,
 ): StageText {
+    const unknown = leftOut?.find((id) => !texts.has(id));
+    if (unknown !== undefined) throw new Error(`the daemon's read holds no row ${unknown}`);
     if (block === undefined) return NO_REQUEST;
     if (!leftOut) {
         const reason = "the daemon gave no answer on the room of a new session's block";
         return { unseen: `${reason} in ${asks} asks` };
     }
-    const unknown = leftOut.find((id) => !texts.has(id));
-    if (unknown !== undefined) throw new Error(`the daemon's read holds no row ${unknown}`);
     const line =
         "A fit for a new session's block, asked behind the task; no record of the task's own pass:";
     return { text: [line, block, ...leftOut.map((id) => texts.get(id))].join("\n") };
+}
+
+/** The stages of an Eidnara arm ahead of the model, by one answer of the daemon's and the block of the task's request. */
+export function eidnaraStages(memory: AskedMemory, block: string | undefined) {
+    return {
+        capture: { text: [...memory.statements.keys()].join("\n") },
+        retrieval: blockCandidates(memory, block),
+        selection: block === undefined ? NO_REQUEST : { text: block },
+    };
 }
 
 /**
@@ -365,12 +375,7 @@ async function memoryStages(
         // The product puts its block ahead of the first message; one that a later message quotes is none of it.
         const first = body && { ...body, messages: body.messages?.slice(0, 1) };
         const block = first && memoryBlock({ request: converseRequest(first) });
-        return {
-            stored: stored.statements.size,
-            capture: { text: [...stored.statements.keys()].join("\n") },
-            retrieval: blockCandidates(stored, block),
-            selection: block === undefined ? NO_REQUEST : { text: block },
-        };
+        return { stored: stored.statements.size, ...eidnaraStages(stored, block) };
     }
     if (spec.memory !== "keyed") {
         return { capture: { text: "" }, retrieval: { text: "" }, selection: { text: "" } };

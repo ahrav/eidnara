@@ -123,12 +123,14 @@ export async function storedStatements(
     return (await readMemory(host, identity)).statements;
 }
 
+/** As often as the daemon's own test of this answer asks. */
 const MAX_ASKS = 20;
 
 /**
  * What memory holds of the project, as `storedStatements` reads it, with the ids of the rows that a new session's block
  * has no room for. An answer can lack these ids with nothing wrong, as where the daemon commits between its two reads,
- * so it is asked again. All that is returned is of the last answer. A read that was refused or cut throws.
+ * so it is asked again, up to `MAX_ASKS` times in all, and the last answer can lack them too. All that is returned is of
+ * that answer. A read that was refused or cut throws, and so does a `block_left_out` that is no list of ids.
  */
 export async function storedAndLeftOut(
     host: HermeticHostStack,
@@ -157,6 +159,12 @@ async function readMemory(
         throw new Error(`memory was not read: ${JSON.stringify(read.state ?? read)}`);
     }
     if (read.truncated === true) throw new Error("memory was not read whole: the page was cut");
+    const leftOut = read.block_left_out as string[] | undefined;
+    if (
+        leftOut !== undefined &&
+        !(Array.isArray(leftOut) && leftOut.every((id) => typeof id === "string"))
+    )
+        throw new Error("memory was not read: block_left_out is no list of ids");
     const rows = read.rows as {
         object?: { domain_id?: unknown; object_id: string };
         visibility?: unknown;
@@ -170,7 +178,7 @@ async function readMemory(
         statements.set(summary, visibility);
         texts.set(object.object_id, summary);
     }
-    return { statements, texts, leftOut: read.block_left_out as string[] | undefined };
+    return { statements, texts, leftOut };
 }
 
 /** Types each rule in a session of its own turn, and waits until each has been read for memory. */

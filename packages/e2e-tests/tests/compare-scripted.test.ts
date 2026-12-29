@@ -42,9 +42,9 @@ import { join } from "node:path";
 import {
     type Age,
     type ArmReport,
-    blockCandidates,
     type Comparison,
     compare,
+    eidnaraStages,
     type GivenInputs,
     type Means,
     type RecordHead,
@@ -666,8 +666,12 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             for (const said of [SAID.limitBefore, SAID.limit])
                 expect(textOf(keyed?.stages.retrieval)).toContain(said);
             // Every memory finds room in the block, so nothing stands behind it.
-            for (const { stages } of main.record("eidnara", age).rows)
-                expect(textOf(stages.retrieval)).toBe(`${FIT}\n${textOf(stages.selection)}`);
+            for (const { stages } of main.record("eidnara", age).rows) {
+                const block = textOf(stages.selection);
+                expect(textOf(stages.retrieval)).toBe(`${FIT}\n${block}`);
+                expect(block).toContain(SAID.port);
+                expect(textOf(stages.model_input)).toContain(`${block}</project-memory>`);
+            }
             const { prompt } = WORKFLOW.tasks[1] as Task;
             expect(textOf(keyed?.stages.capture)).toContain(SAID.port);
             expect(textOf(keyed?.stages.capture)).not.toContain(prompt);
@@ -889,9 +893,7 @@ describe.skipIf(!rustPrereqs.ok)("the misses of an Eidnara arm", () => {
             task: id,
             answer: "unknown",
             stages: {
-                capture: { text: [...stored.statements.keys()].join("\n") },
-                retrieval: blockCandidates(stored, block),
-                selection: { text: block },
+                ...eidnaraStages(stored, block),
                 model_input: { text: block },
                 final_action: { text: "unknown" },
             },
