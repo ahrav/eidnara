@@ -3691,7 +3691,7 @@ fn only_answers_and_comments_are_bound_by_their_age() {
                 &opencode_session(),
                 message,
                 not_before,
-                &mut |_| false,
+                &mut |_, _| false,
                 &mut |_| true,
             )
             .unwrap()
