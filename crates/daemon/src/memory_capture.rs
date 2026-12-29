@@ -7963,9 +7963,27 @@ fn write_captured_memories(
         let mut captured = Vec::new();
         let mut ended = Vec::new();
         let mut source_revision = 1;
+        // A whole statement that is itself work in progress and names live work
+        // changes that work's plan and goes on with it. It takes the plan's
+        // place as a correction takes a rule's: one memory with a newer
+        // revision, so the earlier plan is no row of its own on any read. A
+        // statement of any other class that names the work ends it, and the
+        // ended row stays on explicit search with the record of its end.
+        let changes_plan = attributed && !labeled && memory.lifetime == Some(Lifetime::CurrentWork);
         for (target, primary, work, live) in named {
             let revision = checked_capture_target(envelope, project, output, target, true)?;
             match (work, revision) {
+                (Some(_), Some(revision)) if changes_plan && primary => {
+                    source_revision = revision
+                        .checked_add(1)
+                        .ok_or(kernel::KernelError::InvalidInput)?;
+                    superseded = Some(target);
+                    captured.push(target);
+                }
+                (Some(_), Some(_)) if changes_plan => {
+                    captured.push(target);
+                    retired.push(target);
+                }
                 (Some(statement), Some(revision)) => {
                     ended.push((target, statement, revision));
                     captured.push(target);
@@ -18632,6 +18650,99 @@ mod tests {
                 .any(|row| row.0 == stated(rule) && row.1 == kernel::SurfaceVisibility::Visible)
         );
         assert_eq!(after.len(), 3);
+    }
+
+    /// A whole statement that is itself work in progress and names live work
+    /// in progress changes the plan and goes on with the work. The work keeps
+    /// one served row, the new plan at a second revision, as a rule keeps one
+    /// row through its correction; the earlier plan is no row of its own. An
+    /// implementation that ends the earlier plan instead leaves it on explicit
+    /// search beside the new one, labeled, and fails here.
+    #[test]
+    fn a_changed_plan_replaces_the_work_in_progress_it_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let publish = |source: &CaptureJob, output: &PreparedCapture| {
+            publish_now(
+                &kernel,
+                &project,
+                source,
+                output,
+                &serde_json::to_string(output).unwrap(),
+                SettlementOutcome::Settled,
+                &mut Vec::new(),
+            )
+        };
+        // Each memory explicit search serves: its text, how it is served, its
+        // revision, and the candidate a later source names it by.
+        let served = || {
+            let read = kernel_routes::read::read_visible(
+                &kernel,
+                &project,
+                kernel::Surface::ExplicitSearch,
+                None,
+                kernel_routes::read::RowSelection::DomainDecisions("memory"),
+            )
+            .unwrap();
+            let mut rows: Vec<(
+                String,
+                kernel::SurfaceVisibility,
+                i64,
+                ExistingCaptureMemory,
+            )> = read
+                .rows
+                .iter()
+                .map(|row| {
+                    let summary = read.decisions[&row.object.object_id]
+                        .payload
+                        .summary
+                        .clone();
+                    let candidate = serde_json::from_value(json!({
+                        "id": row.object.object_id,
+                        "category": "CONFIG_VALUES",
+                        "content": summary,
+                        "can_replace": true,
+                        "source_revision": row.object.source_revision,
+                        "created_commit_seq": row.object.created_commit_seq,
+                        "user_statement": true,
+                    }))
+                    .unwrap();
+                    (
+                        summary,
+                        row.visibility,
+                        row.object.source_revision,
+                        candidate,
+                    )
+                })
+                .collect();
+            rows.sort_by(|left, right| left.0.cmp(&right.0));
+            rows
+        };
+        let stated = |statement: &str| format!("{USER_STATED}: {statement}");
+        let first = "Next, move the retry budget into the client config.";
+        let second = "Next, move the retry budget into the server config instead.";
+        let (source, mut output) = stated_job("job-plan", &[first.to_string()]);
+        output.memories[0].lifetime = Some(Lifetime::CurrentWork);
+        publish(&source, &output).unwrap();
+        let (source, mut output) = stated_job("job-change", &[second.to_string()]);
+        output.memories[0].lifetime = Some(Lifetime::CurrentWork);
+        let named = served().remove(0).3;
+        output.memories[0].replaces = Some(named.id.clone());
+        output.existing = vec![named];
+        publish(&source, &output).unwrap();
+        assert_eq!(
+            served()
+                .iter()
+                .map(|row| (row.0.as_str(), row.1, row.2))
+                .collect::<Vec<_>>(),
+            [(
+                stated(second).as_str(),
+                kernel::SurfaceVisibility::Visible,
+                2
+            )],
+            "the changed plan is the one served row of the work, at its second revision"
+        );
     }
 
     /// Four stored statements of the user (a rule, a restatement of it, work
