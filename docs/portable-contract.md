@@ -1054,7 +1054,8 @@ gateway or the provider, for as long as the provider knows the part again, which
 states. Behind that time, and where any of the three members differs, also under an equal `id`, it is a part of its own.
 
 Where capture is turned off, a form that is refused on that account answers `denied`. That answer tells nothing of what
-a store or a queue holds.
+a store or a queue holds. A host hands in no part that was said while capture was turned off, also not once it is on
+again: the provider dates a part by its `offer`.
 
 `work` holds no member. It answers `idle`, which says that the provider hands this binding no work now and nothing of
 whether every part was read, or `work`: `work_id`, a string of 1 to 128 bytes that names this lease and is new with
@@ -1757,7 +1758,7 @@ serves each item that this document holds at that commit, and an item that repla
 says so.
 
 - A second source, `host_records`, in place of the first two items above: the capabilities are
-  `[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}]`,
+  `[{"source":"memory","operations":["find","read","capture"]},{"source":"host_records","operations":["find"],"candidates":true}]`,
   and a Find of `host_records` may carry `candidates`.
 - A ranking of candidates by the reference function of release 1, over the terms that the section above says the build
   takes from a query. A candidate that holds none of them is no result. In the one list of a Find, a record that holds
@@ -1816,10 +1817,19 @@ says so.
   nor what the records hold.
 - No `write` yet: the capability of `memory` lists no `write`, and a `write` that passes shape and ranges answers
   `denied`.
-- No capture yet: the capability of `memory` lists none of `capture`, `select`, `summarize` and `edit`, and no bound
-  answer holds `unsupported`. A `capture` that passes shape and ranges answers `denied`. This build does not define the
-  member `outcome` of a `result`, and refuses with `malformed_request` a `capture` that holds it. It knows no part again,
-  since it takes none.
+- A `capture` of `memory`: the capability of `memory` lists `capture`, and none of `select`, `summarize` and `edit`,
+  which this build does not serve. A binding of version 2 whose Bind listed `capture` and `infer` among its
+  `operations` and `memory` among its `sources` is served it; one whose Bind listed `capture` and not `infer` is
+  answered with `capture` under `unsupported` and `needs_inference`. Behind Bind the build reads the user's file at a
+  `capture`, and the project's own file no more. A binding made while capture was turned off stays without it. It
+  keeps nothing of a part of `tool`, and as a rule makes one piece of work of the parts that wait, unless the user's
+  file asks for more. A lease lasts 180 seconds. The build holds one lease at a time for the bindings of one
+  workspace and principal, and at most sixteen for all workspaces of one daemon, those of the product's integrations
+  among them. It gives a part up at the ninth `refused` or unusable output; `cancelled` and `failed` do not count
+  towards the nine, and a part that waits for seven days or longer can expire unread. This build does not define the
+  member `outcome` of a `result`, and refuses with `malformed_request` a `capture` that holds it. It knows a part
+  that is handed in again for at least 30 days. The tool mode's Bind lists none of the five words, and it has no tool
+  for a `capture`. The pinned build refuses the line with `malformed_request` and the request id the line yields.
 - The host command's `start` and `restart` name on standard error the cause of each refusal with the reason
   `native_payload_invalid`. Where they name no payload and, for `start`, no daemon runs, under a data root whose
   current payload is whole and was staged by a build whose `release/host-release.json` or locked inputs are not the
