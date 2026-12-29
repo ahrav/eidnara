@@ -171,6 +171,36 @@ describe("a create asked again under another call id", () => {
         expect(new Set([stale, second.objectId, third.objectId]).size).toBe(3);
         expect(kernel.liveRows()).toHaveLength(2);
     });
+
+    test("a write whose answer was lost names the id to read back, and a get of that id tells whether it stands", async () => {
+        const { kernel, transport, client } = harness();
+        const send = transport.call.bind(transport);
+        // Each commit is applied and its answer lost, the client's own second send among them.
+        transport.call = async (call) => {
+            if (call.method !== "kernel.commit") return send(call);
+            await send(call);
+            throw new HostCallError("outcome_unknown", "dropped", "connection_dropped");
+        };
+        const lost = await run(client, "create", args, "call-lost");
+        const [row] = kernel.liveRows();
+        if (!row) throw new Error("the create was not applied");
+        // The id comes from the store, and the sentence around it from the tool's text for the state.
+        expect(lost).toBe(
+            `Error: The memory request was interrupted after it was sent and may have been applied; read the memory back to see whether it took effect. It would stand under ${row.object_id}: eidnara_memory get of that id answers whether it does.`,
+        );
+        transport.call = send;
+        const got = await run(client, "get", { objectIds: [row.object_id] }, "call-get");
+        expect(JSON.parse(got)).toMatchObject({ memories: [{ content: CONTENT }] });
+        // An archive writes no object, so its lost answer names none.
+        transport.call = async (call) => {
+            if (call.method !== "kernel.commit") return send(call);
+            throw new HostCallError("outcome_unknown", "dropped", "connection_dropped");
+        };
+        const archive = await run(client, "archive", { objectId: row.object_id }, "call-archive");
+        expect(archive).toBe(
+            "Error: The memory request was interrupted after it was sent and may have been applied; read the memory back to see whether it took effect.",
+        );
+    });
 });
 
 describe("the ids of a write", () => {

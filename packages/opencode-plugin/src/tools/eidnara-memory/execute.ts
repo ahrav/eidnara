@@ -401,6 +401,9 @@ function refusedRewriteText(
     return `Error: ${rests} on the user's own statement or on an approval, and this tool does not change or archive ${them}; nothing was written. Tell the user the two ways, in a session opened at the root of this project: ${ways} If memory was switched off for this session since this call read the memory, that is the cause instead.`;
 }
 
+/** The state of a write that was sent and whose answer did not come. */
+const OUTCOME_UNKNOWN = "unavailable:outcome_unknown";
+
 /** `objectId` names the written object (the survivor for revise/merge) apart from the retired predecessors that `objects` also lists; `archive` writes none. `targetRows` are the targets as the read ahead of the commit served them, in the caller's order; a refusal alone reads them. */
 function renderCommit(
     action: EidnaraMemoryAction,
@@ -409,13 +412,16 @@ function renderCommit(
     writtenObjectId?: string,
 ): string {
     if (!isAvailable(result)) {
-        return (
+        const text =
             refusedRewriteText(action, result.state, targetRows) ??
             renderEidnaraMemoryStateText(
                 result.state,
                 targetRows.map((row) => row.object.object_id),
-            )
-        );
+            );
+        // A write whose answer was lost stands, if it was applied, under the id that this call derives, so the answer names what to read back.
+        return writtenObjectId !== undefined && stateKey(result.state) === OUTCOME_UNKNOWN
+            ? `${text} It would stand under ${writtenObjectId}: eidnara_memory get of that id answers whether it does.`
+            : text;
     }
     return JSON.stringify({
         action,
