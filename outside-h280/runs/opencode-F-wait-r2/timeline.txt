@@ -1,0 +1,7 @@
+18:45:51.772 cell opencode-F-wait-r2 up; data root /data/tsw/tmp/opencode-e2e-my923t4lu88r/data
+18:46:06.210 the fold's request stands at the supplier
+18:46:11.267 harness pids: 111030 ; sessions: ["ses_d3ce07c44ffeDqXihWOfy6WpwT"]
+18:46:11.269 ACT wait
+18:47:29.419 settled, 75 s behind the act
+18:48:44.898 later read; cell ends
+down opencode-F-wait-r2

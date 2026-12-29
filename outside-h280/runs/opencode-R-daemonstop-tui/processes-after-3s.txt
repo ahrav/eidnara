@@ -1,0 +1,1 @@
+ 177949  177908 Sl+        00:30 opencode --port 23768 -m amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0

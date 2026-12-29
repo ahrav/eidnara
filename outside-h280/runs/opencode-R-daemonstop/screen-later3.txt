@@ -1,0 +1,29 @@
+  ┃                                                                                                           Seat h244 scripted session
+  ┃  Standing rule 2: Run the linter before every commit.
+  ┃                                                                                                           Context
+                                                                                                              507 tokens
+     Scripted answer 8: noted.                                                                                2% used
+                                                                                                              $0.01 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 88ms
+                                                                                                              LSP
+  ┃                                                                                                           LSPs are disabled
+  ┃  while the review judges: go on.
+  ┃
+     Scripted answer 11: noted.
+     ▣  Build · Claude Haiku 4.5 (US) · 20.1s
+  ┃
+  ┃  after that: go on.
+  ┃
+     Scripted answer 12: noted.
+     ▣  Build · Claude Haiku 4.5 (US) · 35ms
+  ┃
+  ┃  after the restart: go on.
+  ┃
+     Scripted answer 14: noted.
+     ▣  Build · Claude Haiku 4.5 (US) · 44ms
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my91rendhchn/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/opencode-e2e-my91rendhchn/work                          507 (2%) · $0.01  ctrl+p commands    • OpenCode 1.19.6

@@ -1,0 +1,7 @@
+18:53:24.683 cell pi-R-ctrlc-r2 up; data root /data/tsw/tmp/h280-d-NsJ6DB
+18:53:33.875 the review's request stands at the supplier
+18:53:39.595 harness pids: 136502 ; sessions: ["01a2c326-61ad-70fd-a306-eb07d30e5325","01a2c326-79f5-70fd-a306-eb09b6c54efd"]
+18:53:39.597 ACT ctrlc
+18:55:08.781 settled, 75 s behind the act
+18:55:39.239 later read; cell ends
+down pi-R-ctrlc-r2

@@ -1,0 +1,8 @@
+19:04:14.507 cell opencode-F-kill9 up; data root /data/tsw/tmp/opencode-e2e-my92rgegelid/data
+19:04:28.974 the fold's request stands at the supplier
+19:04:34.044 harness pids: 221423 ; sessions: ["ses_d3ccfa8b2ffegb1lQIhy03zonf"]
+19:04:34.045 ACT kill9
+19:05:52.192 settled, 75 s behind the act
+19:05:52.207 the harness opened again with -c (continue the last session)
+19:07:22.688 later read; cell ends
+down opencode-F-kill9

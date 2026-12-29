@@ -1,0 +1,32 @@
+{
+  "label": "later",
+  "at": "2026-12-29T18:56:21.028Z",
+  "harness": "pi",
+  "summarizerLive": false,
+  "sessions": {
+    "01a2c326-5e94-771b-95f0-d2b7347078d2": {
+      "history_segment_count": 0,
+      "model_usage": null,
+      "statusLines": [],
+      "captureStatus": {
+        "completed": 4,
+        "failed": 0,
+        "pending": 0,
+        "prepared": 0,
+        "state": "available"
+      }
+    },
+    "01a2c326-89af-771b-95f0-d2b984430321": {
+      "history_segment_count": 0,
+      "model_usage": null,
+      "statusLines": [],
+      "captureStatus": {
+        "completed": 4,
+        "failed": 0,
+        "pending": 0,
+        "prepared": 0,
+        "state": "available"
+      }
+    }
+  }
+}

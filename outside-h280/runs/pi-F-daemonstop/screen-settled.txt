@@ -1,0 +1,12 @@
+
+ Scripted answer 15: noted.
+ behind the full window: go on.
+ Scripted answer 18: noted.
+ Warning: Eidnara is off in this process: the file that host.connection_file names is not there, so messages go out without Eidnara. Start its
+ daemon, wait half a minute, and send the next one. Or take that setting out and open the harness again. The file:
+ /data/tsw/tmp/h280-d-fJZNEv/eidnara/run/connection.json
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work
+↑49k ↓63 $0.054 1.7%/30k                                                                                   us.anthropic.claude-haiku-4-5-20251001-v1:0
+eidnara: 507 (2%) · on Memory capture: daemon still starting

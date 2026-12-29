@@ -1,0 +1,9 @@
+18:45:52.279 cell opencode-F-sleep-r2 up; data root /data/tsw/tmp/opencode-e2e-my923sqvaey8/data
+18:46:06.776 the fold's request stands at the supplier
+18:46:11.832 harness pids: 110708 ; sessions: ["ses_d3ce07a49ffemc9Vg9bAuxhhhE"]
+18:46:11.833 ACT sleep
+18:46:11.876 stopped (SIGSTOP): 110081 121960 110708
+18:56:11.880 continued (SIGCONT) after 600 s
+18:57:29.993 settled, 75 s behind the act
+18:58:45.472 later read; cell ends
+down opencode-F-sleep-r2

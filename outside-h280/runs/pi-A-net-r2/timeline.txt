@@ -1,0 +1,8 @@
+18:45:42.694 cell pi-A-net-r2 up; data root /data/tsw/tmp/h280-d-LIVKlU
+18:45:45.802 the researcher's request stands at the supplier
+18:45:50.856 harness pids: 109227 ; sessions: ["01a2c31f-5512-7227-a6c7-12a14d0013f7"]
+18:45:50.858 ACT net
+18:47:50.876 the supplier is reachable again after 120 s
+18:50:08.987 settled, 135 s behind the act
+18:50:39.439 later read; cell ends
+down pi-A-net-r2

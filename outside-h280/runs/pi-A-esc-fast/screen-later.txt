@@ -1,0 +1,16 @@
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+ Standing rule 1: Keep every temporary file out of the repository.
+ Scripted answer 1: noted.
+ 🔍 Preparing augmentation… 2-10s depending on your context_researcher provider.
+ Which prefix do temporary files take here?
+ <context_researcher-augmentation>
+ Project memory: nothing further.
+ </context_researcher-augmentation>
+ Scripted answer 4: noted.
+ after that: go on.
+ Scripted answer 6: noted.
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work
+↑6.5k ↓21 $0.007 1.7%/30k                                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0
+eidnara: 507 (2%) · on

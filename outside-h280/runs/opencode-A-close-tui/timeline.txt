@@ -1,0 +1,8 @@
+19:02:19.573 cell opencode-A-close-tui up; data root /data/tsw/tmp/opencode-e2e-my92ozb17pp3/data
+19:02:23.959 the researcher's request stands at the supplier
+19:02:29.027 harness pids: 173864 ; sessions: ["ses_d3cd15a8dfferq0hA2UfL735cH","ses_d3cd169a8ffeGSeScXGQyhEq6c"]
+19:02:29.028 ACT close
+19:04:47.199 settled, 135 s behind the act
+19:04:47.215 the harness opened again with -c (continue the last session)
+19:05:32.673 later read; cell ends
+down opencode-A-close-tui

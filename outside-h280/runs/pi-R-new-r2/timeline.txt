@@ -1,0 +1,7 @@
+18:53:25.887 cell pi-R-new-r2 up; data root /data/tsw/tmp/h280-d-egtnoH
+18:53:35.079 the review's request stands at the supplier
+18:53:40.801 harness pids: 137126 ; sessions: ["01a2c326-6668-75d0-8166-35f603ca36fd","01a2c326-7eaa-75d0-8166-35f8d14a2e98"]
+18:53:40.802 ACT new
+18:55:09.388 settled, 75 s behind the act
+18:55:39.848 later read; cell ends
+down pi-R-new-r2

@@ -1,0 +1,45 @@
+  ┃
+  ┃  ballast        Seat h244 scripted session
+  ┃
+  ┃  ballast        Context
+  ┃  ballast        507 tokens
+  ┃  ballast        2% used
+  ┃  ballast        $0.05 spent
+  ┃
+  ┃
+  ┃  ballast          ▼ Eidnara                   v0.1.0
+  ┃
+  ┃  ballas                                                                  ⚠ configuration root mismatch: run
+  ┃  ballas  ⚡ Eidnara Status v0.1.0                                        `eidnara daemon restart`
+  ┃  ballas
+  ┃  ballas  ⚠ configuration root mismatch: the daemon reads /data/ ▀        2.2% / 25%                500 / 23K
+  ┃  ballas  tsw/tmp/opencode-e2e-my92m7j1mc2c/data/fixture-config/
+  ┃                                            eidnara/eidnara.jsonc and this plugin reads /data/tsw/          HistorySegments              9 (2%)
+                                               tmp/opencode-e2e-my92m7j1mc2c/config/eidnara/eidnara.           Everything else*          491 (98%)
+     Scripted answer 17: noted.                jsonc; run `eidnara daemon restart`.                            * System prompt, tools, memory and
+                                               Capture is on: Eidnara takes in what you say in this            conversation, not measured apart.
+     ▣  Build · Claude Haiku 4.5 (US) · 48ms   session for memory.                                             Hygiene excludes reasoning.
+                                                                                                               Hygiene       1.7% · 21 / 1,227 tok
+  ┃                                            2.2% / 25%                            500 / 23K tokens
+  ┃  behind the full window: go on.            Context: 500 / 22.5k usable (2.2%) — window 30k − 7.5k          HistorySummarizer      comparting ⟳
+  ┃                                            output reserve [shared_upfront]                                 HistorySegments                   0
+
+     Scripted answer 20: noted.                HistorySegments (0)                           9 (1.8%)          Memory
+                                               Everything else*                           491 (98.2%)          Memories      1 (unavailable:
+     ▣  Build · Claude Haiku 4.5 (US) · 23.1s  * System prompt, tools, memory and conversation, not                          no_required_consumer)
+                                               measured apart. Hygiene excludes reasoning.                     Count of  …de-e2e-my92m7j1mc2c/work
+  ┃                                            Hygiene                          1.7% · 21 / 1,227 tok
+  ┃  one more turn while it summarizes: go on  HistorySummarizer                         comparting ⟳          Stats
+  ┃                                                                                                            Total tokens                    28K
+                                               Tags                         Reductions
+     Scripted answer 22: noted.                Total                  19    Execute threshold     25%
+                                                                                                              LSP
+     ▣  Build · Claude Haiku 4.5 (US) · 44ms   Pending Queue                Context Details                   LSPs are disabled
+                                               Drops                   0    Protected tags          1
+  ┃                                                                         Subagent               no
+  ┃                                            Cache TTL
+  ┃                                            Configured             5m    History Compression               /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed                                                                 my92m7j1mc2c/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  ↑/↓ scroll · enter or esc close                           ▀
+   /data/tsw/tmp/opencode-e2e-my92m7j1mc2c/wo                                                            s    • OpenCode 1.19.6
+

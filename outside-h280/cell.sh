@@ -58,6 +58,7 @@ shot start
 note "cell $name up; data root $(jq -r .dataRoot "$out/where.json")"
 RULE="Standing rule 1: Keep every temporary file out of the repository."
 case "$act" in late-*) PH=20000 TH=40000 AH=10000 ;; *) PH=60000 TH=20000 AH=120000 ;; esac
+AH=${AH_OVERRIDE:-$AH}
 product=history_summarizer_fold
 case "$moment" in
 F)
@@ -119,7 +120,12 @@ late-*)
     sleep 0.2
     settle=30
     ;;
-*) sleep 5 ;;
+*)
+    shot arrived
+    sleep 2.5
+    shot mid
+    sleep 2.5
+    ;;
 esac
 shot before
 door "$C" /sessions > "$out/sessions-before.json"
@@ -141,12 +147,14 @@ esc)
     fi
     ;;
 close) $T kill-session -t "$C" ;;
+daemonstop) note "the daemon is asked to end (SIGTERM), as eidnara daemon stop asks it: $(door "$C" /terminate)" ;;
 ctrlc)
     key "$C" C-c
     sleep 1
     shot ctrlc1
     ;;
 kill) for p in $hp; do kill -TERM "$p"; done ;;
+kill9) for p in $hp; do kill -KILL "$p"; done ;;
 new) say "$C" "/new" ;;
 model)
     if [ "$harness" = pi ]; then
@@ -184,7 +192,17 @@ sleep 3
 shot after-3s
 procs > "$out/processes-after-3s.txt"
 door "$C" "/read?label=act&$sids" > /dev/null
-sleep "$settle"
+if [ "$moment" = A ] && [ "$settle" -gt 40 ]; then
+    sleep 20
+    shot at-23s
+    sleep 3
+    shot at-26s
+    sleep 3
+    shot at-29s
+    sleep $((settle - 26))
+else
+    sleep "$settle"
+fi
 shot settled
 door "$C" "/read?label=settled&$sids" > /dev/null
 procs > "$out/processes-settled.txt"
@@ -208,5 +226,13 @@ door "$C" /sessions > "$out/sessions-later.json"
 sids2=$(jq -r 'map("sid=" + .) | join("&")' "$out/sessions-later.json")
 door "$C" "/read?label=later&$sids2" > /dev/null
 [ "$moment" = F ] && { sleep 45; shot later2; door "$C" "/read?label=later2&$sids2" > /dev/null; }
+if [ "$do" = daemonstop ]; then
+    note "the daemon is started again: $(door "$C" /restart)"
+    sleep 5
+    say "$C" "after the restart: go on."
+    sleep 40
+    shot later3
+    door "$C" "/read?label=later3&$sids2" > /dev/null
+fi
 note "later read; cell ends"
 outside-h280/cell-down.sh "$name" >> "$out/timeline.txt" 2>&1

@@ -1,0 +1,32 @@
+  ┃                                                                                                           Seat h244 scripted session
+  ┃  Standing rule 1: Keep every temporary file out of the repository.
+  ┃                                                                                                           Context
+                                                                                                              3,007 tokens
+     Scripted answer 2: noted.                                                                                10% used
+                                                                                                              $0.00 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 1.2s
+                                                                                                              LSP
+                                                                                                              LSPs are disabled
+                                                 Select model                                     esc
+                                                 Search
+                                                 Recent
+                                                 Claude Sonnet 5.6 (US) Amazon Bedrock
+                                               ● Claude Haiku 4.5 (US) Amazon Bedrock
+                                                 OpenCode
+                                                 DeepSeek V4.1 Flash 1214 Free                   Free
+                                                 Muse Ember 1.1 Free                             Free
+                                                 Flint 1.1 Free                                  Free
+                                                 Hy4.1 flash Free                                Free
+                                                 Iceman Free                                     Free
+                                                 Nemotron 3.5 Super VL Free                      Free
+                                                 MiMo-V2.6-Flash Free                            Free
+                                                 Nemotron 3.5 Lightning Free                     Free
+                                                 Big Pickle                                      Free
+                                                 Amazon Bedrock
+                                                 Connect provider ctrl+a  Favorite ctrl+f
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my91m2bf5siq/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/opencode-e2e-my91m2bf5siq/work                        3.0K (10%) · $0.00  ctrl+p commands    • OpenCode 1.19.6

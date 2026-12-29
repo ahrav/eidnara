@@ -1,0 +1,24 @@
+{
+  "label": "later",
+  "at": "2026-12-29T19:04:31.690Z",
+  "harness": "opencode",
+  "summarizerLive": "Error: direct host fixture control is unavailable",
+  "sessions": {
+    "ses_d3cd13407ffeKWxMYFOWyeiulO": {
+      "history_segment_count": null,
+      "model_usage": null,
+      "statusLines": [],
+      "captureStatus": {
+        "h280_error": "ConnectionFileError: connection file /data/tsw/tmp/opencode-e2e-my92p2rirvyo/data/eidnara/run/connection.json does not exist"
+      }
+    },
+    "ses_d3cd1565fffe6jQXRKBD1vRb7a": {
+      "history_segment_count": null,
+      "model_usage": null,
+      "statusLines": [],
+      "captureStatus": {
+        "h280_error": "ConnectionFileError: connection file /data/tsw/tmp/opencode-e2e-my92p2rirvyo/data/eidnara/run/connection.json does not exist"
+      }
+    }
+  }
+}

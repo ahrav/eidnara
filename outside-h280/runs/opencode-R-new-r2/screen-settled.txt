@@ -1,0 +1,13 @@
+                                                                                         ▄
+                                                        █▀▀█ █▀▀█ █▀▀█ █▀▀▄ █▀▀▀ █▀▀█ █▀▀█ █▀▀█
+                                                        █  █ █  █ █▀▀▀ █  █ █    █  █ █  █ █▀▀▀
+                                                        ▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀
+                                                          /update to upgrade to OpenCode 2.0
+                                      ┃
+                                      ┃  Ask anything… "What is the tech stack of this project?"
+                                      ┃
+                                      ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock
+                                      ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+                                                                                      tab agents  ctrl+p commands
+                                              ● Tip Use {env:VAR_NAME} for environment variables in config
+  /data/tsw/tmp/opencode-e2e-my92du0ui3qm/work                                                                                                1.19.6

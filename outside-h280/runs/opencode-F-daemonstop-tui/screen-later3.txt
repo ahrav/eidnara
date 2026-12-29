@@ -1,0 +1,39 @@
+  ┃
+  ┃  ballast        Seat h244 scripted session           █
+  ┃  ballast                                             █
+  ┃  ballast        Context                              █
+  ┃  ballast        507 tokens                           █
+  ┃  ballast        2% used                              █
+  ┃  ballast        $0.05 spent
+  ┃
+  ┃
+                                                                                                                ▼ Eidnara                  v0.1.0
+     Scripted answer 17: noted.
+                                                                                                               ⚠ configuration root mismatch: run
+     ▣  Build · Claude Haiku 4.5 (US) · 51ms                                                                   `eidnara daemon restart`
+  ┃                                                                                                            ⚠ Last summary failed: the call to
+  ┃  behind the full window: go on.                                                                            amazon-bedrock/us.anthropic.claude-
+  ┃                                                                                                            haiku-4-5-20251001-v1:0 failed. /
+                                                                                                               eidnara-status says what to do.
+     Scripted answer 20: noted.
+     ▣  Build · Claude Haiku 4.5 (US) · 23.1s                                                                  2.2% / 25%               500 / 23K
+  ┃                                                                                                            HistorySegments             9 (2%)
+  ┃  after that: go on.                                                                                        Everything else*         491 (98%)
+  ┃                                                                                                            * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+     Scripted answer 21: noted.                                                                                Hygiene excludes reasoning.
+                                                                                                               Hygiene 1.7% · 21 / 1,227 tok ·
+     ▣  Build · Claude Haiku 4.5 (US) · 34ms                                                                           held until baseline refresh
+  ┃
+  ┃  after the restart: go on.                                                                                 HistorySummarizer  last try failed
+  ┃                                                                                                            HistorySegments                  0
+     Scripted answer 23: noted.                                                                                Memory
+                                                                                                               Memories     1 (unavailable:
+     ▣  Build · Claude Haiku 4.5 (US) · 87ms                                                                                no_required_consumer)
+                                                                                                               Count of …de-e2e-my92p2ri1wkw/work
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my92p2ri1wkw/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/opencode-e2e-my92p2ri1wkw/work                          507 (2%) · $0.05  ctrl+p commands    • OpenCode 1.19.6

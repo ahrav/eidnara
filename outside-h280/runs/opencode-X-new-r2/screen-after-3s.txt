@@ -1,0 +1,13 @@
+                                                                                         ▄
+                                                        █▀▀█ █▀▀█ █▀▀█ █▀▀▄ █▀▀▀ █▀▀█ █▀▀█ █▀▀█
+                                                        █  █ █  █ █▀▀▀ █  █ █    █  █ █  █ █▀▀▀
+                                                        ▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀
+                                                          /update to upgrade to OpenCode 2.0
+                                      ┃
+                                      ┃  Ask anything… "What is the tech stack of this project?"
+                                      ┃
+                                      ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock
+                                      ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+                                                                                      tab agents  ctrl+p commands
+                                              ● Tip Press ctrl+f in the session list to pin one at the top
+  /data/tsw/tmp/opencode-e2e-my92dqx50y11/work                                                                                                1.19.6

@@ -1,0 +1,15 @@
+  ┃                                                                                                           Seat h244 scripted session
+  ┃  after that: go on.
+  ┃                                                                                                           Context
+                                                                                                              507 tokens
+     Scripted answer 23: noted.                                                                               2% used
+                                                                                                              $0.00 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 61ms
+                                                                                                              LSP
+                                                                                                              LSPs are disabled
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my92dpd8n3a1/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/opencode-e2e-my92dpd8n3a1/work                          507 (2%) · $0.00  ctrl+p commands    • OpenCode 1.19.6

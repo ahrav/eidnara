@@ -1,0 +1,9 @@
+18:24:09.528 cell opencode-A-sleep up; data root /data/tsw/tmp/opencode-e2e-my91bwaw01fu/data
+18:24:13.914 the researcher's request stands at the supplier
+18:24:18.970 harness pids: 47123 ; sessions: ["ses_d3cf44c97ffdN0Hhrd4JhXeDzg","ses_d3cf45b27ffehPtQ6S3hH3G6n5"]
+18:24:18.971 ACT sleep
+18:24:19.001 stopped (SIGSTOP): 46577 47123
+18:34:19.005 continued (SIGCONT) after 600 s
+18:36:37.101 settled, 135 s behind the act
+18:37:07.553 later read; cell ends
+down opencode-A-sleep

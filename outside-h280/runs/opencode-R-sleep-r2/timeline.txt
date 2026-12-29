@@ -1,0 +1,9 @@
+18:45:55.798 cell opencode-R-sleep-r2 up; data root /data/tsw/tmp/opencode-e2e-my923w8h1vix/data
+18:46:08.561 the review's request stands at the supplier
+18:46:14.290 harness pids: 113346 ; sessions: ["ses_d3ce04a32ffe14Q6bkttWXhA2J","ses_d3ce06c89ffePcy6VeCG227Vwa"]
+18:46:14.291 ACT sleep
+18:46:14.334 stopped (SIGSTOP): 112735 122362 113346
+18:56:14.338 continued (SIGCONT) after 600 s
+18:57:32.455 settled, 75 s behind the act
+18:58:02.916 later read; cell ends
+down opencode-R-sleep-r2

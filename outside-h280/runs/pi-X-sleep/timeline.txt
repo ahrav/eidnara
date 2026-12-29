@@ -1,0 +1,9 @@
+18:23:57.930 cell pi-X-sleep up; data root /data/tsw/tmp/h280-d-NPkR1i
+18:23:58.603 the extraction's request stands at the supplier
+18:24:04.322 harness pids: 44288 ; sessions: ["01a2c30b-6c48-7398-81d4-f90d8f4c1ada"]
+18:24:04.323 ACT sleep
+18:24:04.356 stopped (SIGSTOP): 43876 44288
+18:34:04.359 continued (SIGCONT) after 600 s
+18:35:22.448 settled, 75 s behind the act
+18:35:52.897 later read; cell ends
+down pi-X-sleep

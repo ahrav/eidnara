@@ -1,0 +1,8 @@
+19:02:25.014 cell opencode-R-net-tui up; data root /data/tsw/tmp/opencode-e2e-my92p2r6dlhd/data
+19:02:38.032 the review's request stands at the supplier
+19:02:43.779 harness pids: 177874 ; sessions: ["ses_d3cd13116ffePtCucLWS730hgW","ses_d3cd1546affehpxWLADZAZZfK6"]
+19:02:43.780 ACT net
+19:04:43.798 the supplier is reachable again after 120 s
+19:06:01.938 settled, 75 s behind the act
+19:06:32.398 later read; cell ends
+down opencode-R-net-tui

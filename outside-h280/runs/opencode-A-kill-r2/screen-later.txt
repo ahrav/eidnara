@@ -1,0 +1,19 @@
+  ┃                                                                                                           Seat h244 scripted session
+  ┃  Standing rule 1: Keep every temporary file out of the repository.
+  ┃                                                                                                           Context
+                                                                                                              507 tokens
+     Scripted answer 2: noted.                                                                                2% used
+                                                                                                              $0.00 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 1.2s
+                                                                                                              LSP
+  ┃                                                                                                           LSPs are disabled
+  ┃  after that: go on.
+  ┃
+     Scripted answer 5: noted.
+     ▣  Build · Claude Haiku 4.5 (US) · 1.1s
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my92ds5xs3tz/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/opencode-e2e-my92ds5xs3tz/work                          507 (2%) · $0.00  ctrl+p commands    • OpenCode 1.19.6

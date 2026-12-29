@@ -1,0 +1,8 @@
+18:45:44.202 cell pi-R-net-r2 up; data root /data/tsw/tmp/h280-d-NppBxj
+18:45:53.394 the review's request stands at the supplier
+18:45:59.110 harness pids: 109913 ; sessions: ["01a2c31f-5af1-72a5-ac75-c6b416a81fe4","01a2c31f-7334-72a5-ac75-c6b77259dce2"]
+18:45:59.112 ACT net
+18:47:59.129 the supplier is reachable again after 120 s
+18:49:17.259 settled, 75 s behind the act
+18:49:47.718 later read; cell ends
+down pi-R-net-r2

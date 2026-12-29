@@ -1,0 +1,7 @@
+18:45:40.181 cell pi-F-wait-r2 up; data root /data/tsw/tmp/h280-d-GRa4WI
+18:45:54.724 the fold's request stands at the supplier
+18:45:59.770 harness pids: 108410 ; sessions: ["01a2c31f-4b41-73b0-ba0c-fb5a8080b9ec"]
+18:45:59.772 ACT wait
+18:47:17.915 settled, 75 s behind the act
+18:48:33.392 later read; cell ends
+down pi-F-wait-r2

@@ -1,0 +1,68 @@
+{
+  "label": "settled",
+  "at": "2026-12-29T18:49:17.218Z",
+  "harness": "pi",
+  "summarizerLive": false,
+  "sessions": {
+    "01a2c31f-5af1-72a5-ac75-c6b416a81fe4": {
+      "history_segment_count": 0,
+      "model_usage": {
+        "project": [
+          {
+            "cache_read": 0,
+            "cache_write": 0,
+            "calls": 2,
+            "input": 977,
+            "kind": "review",
+            "output": 4,
+            "refused": 0,
+            "unreported": 1
+          }
+        ],
+        "since_ms": 1798569940774
+      },
+      "statusLines": [
+        "### Model calls of Eidnara's daemon since it started, Dec 29, 2026, 6:45 PM",
+        "- Review of memories, for the whole project: 2 calls, 977 tokens read, 4 output tokens, with the model's reasoning. 1 of them reported no usage.",
+        "- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill."
+      ],
+      "captureStatus": {
+        "completed": 7,
+        "failed": 0,
+        "pending": 0,
+        "prepared": 0,
+        "state": "available"
+      }
+    },
+    "01a2c31f-7334-72a5-ac75-c6b77259dce2": {
+      "history_segment_count": 0,
+      "model_usage": {
+        "project": [
+          {
+            "cache_read": 0,
+            "cache_write": 0,
+            "calls": 2,
+            "input": 977,
+            "kind": "review",
+            "output": 4,
+            "refused": 0,
+            "unreported": 1
+          }
+        ],
+        "since_ms": 1798569940774
+      },
+      "statusLines": [
+        "### Model calls of Eidnara's daemon since it started, Dec 29, 2026, 6:45 PM",
+        "- Review of memories, for the whole project: 2 calls, 977 tokens read, 4 output tokens, with the model's reasoning. 1 of them reported no usage.",
+        "- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill."
+      ],
+      "captureStatus": {
+        "completed": 7,
+        "failed": 0,
+        "pending": 0,
+        "prepared": 0,
+        "state": "available"
+      }
+    }
+  }
+}

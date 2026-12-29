@@ -1,0 +1,8 @@
+18:32:03.864 cell opencode-A-model up; data root /data/tsw/tmp/opencode-e2e-my91m2bf5siq/data
+18:32:08.252 the researcher's request stands at the supplier
+18:32:13.302 harness pids: 90771 ; sessions: ["ses_d3ced0f57ffeLTLyiW9a0vQEca","ses_d3ced1e46ffek4MnlpxRoU1wPP"]
+18:32:13.303 ACT model
+18:32:17.438 the model chosen, then the variant Default in the dialog that follows
+18:34:35.533 settled, 135 s behind the act
+18:35:05.988 later read; cell ends
+down opencode-A-model

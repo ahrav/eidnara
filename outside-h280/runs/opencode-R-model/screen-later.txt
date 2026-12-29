@@ -1,21 +1,24 @@
   ┃                                                                                                           Seat h244 scripted session
   ┃  Standing rule 2: Run the linter before every commit.
   ┃                                                                                                           Context
-                                                                                                              3,007 tokens
-     Scripted answer 7: noted.                                                                                10% used
+                                                                                                              507 tokens
+     Scripted answer 8: noted.                                                                                0% used
                                                                                                               $0.01 spent
      ▣  Build · Claude Haiku 4.5 (US) · 62ms
                                                                                                               LSP
   ┃                                                                                                           LSPs are disabled
   ┃  while the review judges: go on.
   ┃
-                                                 Select variant                                   esc
-     Scripted answer 10: noted.
-                                                 after that: go on.
-     ▣  Build · Claude Haiku 4.5 (US) · 20.0s
+     Scripted answer 11: noted.
+     ▣  Build · Claude Haiku 4.5 (US) · 20.1s
+  ┃
+  ┃  after that: go on.
+  ┃
+     Scripted answer 14: noted.
+     ▣  Build · Claude Sonnet 5.6 (US) · 51ms
   ┃
   ┃
   ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
-  ┃  Build · Claude Sonnet 5.6 (US) Amazon Bedrock                                                            my91htvi5ilr/work
+  ┃  Build · Claude Sonnet 5.6 (US) Amazon Bedrock                                                            my91um7sz5ao/work
   ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
-   /data/tsw/tmp/opencode-e2e-my91htvi5ilr/work                        3.0K (10%) · $0.01  ctrl+p commands    • OpenCode 1.19.6
+   /data/tsw/tmp/opencode-e2e-my91um7sz5ao/work                          507 (0%) · $0.01  ctrl+p commands    • OpenCode 1.19.6

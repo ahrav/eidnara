@@ -2,7 +2,7 @@
   ┃  Standing rule 2: Run the linter before every commit.
   ┃                                                                                                           Context
                                                                                                               3,007 tokens
-     Scripted answer 7: noted.                                                                                10% used
+     Scripted answer 8: noted.                                                                                10% used
                                                                                                               $0.00 spent
      ▣  Build · Claude Haiku 4.5 (US) · 62ms
                                                                                                               LSP
@@ -13,6 +13,6 @@
   ┃
   ┃
   ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
-  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my91htvi5ilr/work
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my91um7sz5ao/work
   ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
    ⬝⬝■■■■■■  esc interrupt                                             3.0K (10%) · $0.00  ctrl+p commands    • OpenCode 1.19.6

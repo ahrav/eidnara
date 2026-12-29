@@ -1,0 +1,42 @@
+  ┃
+  ┃  ballast        Seat h244 scripted session
+  ┃
+  ┃  ballast        Context
+  ┃  ballast        27,007 tokens
+  ┃  ballast        90% used
+  ┃  ballast        $0.05 spent
+  ┃
+  ┃  ballast        LSP
+  ┃  ballast        LSPs are disabled
+  ┃
+  ┃  ballas
+  ┃  ballas    Select model                                     esc
+  ┃  ballas
+  ┃  ballas    Search
+  ┃  ballas
+  ┃  ballas    Recent
+  ┃  ballas    Claude Sonnet 5.6 (US) Amazon Bedrock
+  ┃  ballas  ● Claude Haiku 4.5 (US) Amazon Bedrock
+  ┃  ballas
+  ┃  ballas    OpenCode
+  ┃  ballas    DeepSeek V4.1 Flash 1214 Free                   Free
+  ┃  ballas    Muse Ember 1.1 Free                             Free
+  ┃  ballas    Flint 1.1 Free                                  Free
+  ┃  ballas    Hy4.1 flash Free                                Free
+  ┃  ballas    Iceman Free                                     Free
+  ┃                                              Nemotron 3.5 Super VL Free                      Free
+                                                 MiMo-V2.6-Flash Free                            Free
+     Scripted answer 17: noted.                  Nemotron 3.5 Lightning Free                     Free
+                                                 Big Pickle                                      Free
+     ▣  Build · Claude Haiku 4.5 (US) · 46ms
+                                                 Amazon Bedrock
+  ┃
+  ┃  behind the full window: go on.              Connect provider ctrl+a  Favorite ctrl+f
+  ┃
+     ▣  Build · Claude Haiku 4.5 (US)
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my91m1jigizm/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   ⬝⬝⬝⬝⬝⬝■■  esc interrupt                                            27.0K (90%) · $0.05  ctrl+p commands    • OpenCode 1.19.6

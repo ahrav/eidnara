@@ -1,3 +1,3 @@
-  75749   75561 Sl         00:33 /data/tsw/tmp/h280.r6o1j9/target/release/examples/direct_host_fixture --state-root /data/tsw/tmp/opencode-e2e-my91htvi5ilr/data --harness
-  76365   76363 Sl+        00:32 opencode --port 45328 -m amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
-  82536   75749 Sl         00:13 /proc/self/fd/71 run --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --agent model_execution --format json --title mod
+ 104238  104212 Sl         00:36 /data/tsw/tmp/h280.r6o1j9/target/release/examples/direct_host_fixture --state-root /data/tsw/tmp/opencode-e2e-my91um7sz5ao/data --harness
+ 104284  104282 Sl+        00:35 opencode --port 46108 -m amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+ 105044  104238 Sl         00:15 /proc/self/fd/71 run --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --agent model_execution --format json --title mod

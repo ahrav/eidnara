@@ -1,0 +1,8 @@
+18:45:52.778 cell opencode-X-net-r2 up; data root /data/tsw/tmp/opencode-e2e-my923twqaj9z/data
+18:45:55.488 the extraction's request stands at the supplier
+18:46:02.231 harness pids: 111529 ; sessions: ["ses_d3ce07850ffeou129MEVw7dLNt"]
+18:46:02.232 ACT net
+18:48:02.249 the supplier is reachable again after 120 s
+18:49:20.361 settled, 75 s behind the act
+18:49:50.816 later read; cell ends
+down opencode-X-net-r2

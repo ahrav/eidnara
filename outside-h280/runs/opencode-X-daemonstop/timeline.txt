@@ -1,0 +1,9 @@
+18:36:12.619 cell opencode-X-daemonstop up; data root /data/tsw/tmp/opencode-e2e-my91re9hbqem/data
+18:36:15.329 the extraction's request stands at the supplier
+18:36:22.067 harness pids: 99240 ; sessions: ["ses_d3ce95290ffe18EgyU8r1it7wg"]
+18:36:22.069 ACT daemonstop
+18:36:22.122 the daemon is asked to end (SIGTERM), as eidnara daemon stop asks it: terminated
+18:37:40.188 settled, 75 s behind the act
+18:38:10.887 the daemon is started again: restarted
+18:38:56.326 later read; cell ends
+down opencode-X-daemonstop

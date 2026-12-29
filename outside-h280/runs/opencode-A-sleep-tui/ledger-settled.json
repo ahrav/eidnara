@@ -1,0 +1,32 @@
+{
+  "label": "settled",
+  "at": "2026-12-29T19:14:50.286Z",
+  "harness": "opencode",
+  "summarizerLive": false,
+  "sessions": {
+    "ses_d3cd14e2affe66XSiH8Rbw3bxG": {
+      "history_segment_count": 0,
+      "model_usage": null,
+      "statusLines": [],
+      "captureStatus": {
+        "completed": 4,
+        "failed": 0,
+        "pending": 0,
+        "prepared": 0,
+        "state": "available"
+      }
+    },
+    "ses_d3cd15d6bffe7CK7bZ5rtVa4tq": {
+      "history_segment_count": 0,
+      "model_usage": null,
+      "statusLines": [],
+      "captureStatus": {
+        "completed": 4,
+        "failed": 0,
+        "pending": 0,
+        "prepared": 0,
+        "state": "available"
+      }
+    }
+  }
+}

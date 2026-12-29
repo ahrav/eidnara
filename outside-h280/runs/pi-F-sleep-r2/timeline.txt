@@ -1,0 +1,9 @@
+18:45:39.683 cell pi-F-sleep-r2 up; data root /data/tsw/tmp/h280-d-35wPfp
+18:45:54.225 the fold's request stands at the supplier
+18:45:59.271 harness pids: 108245 ; sessions: ["01a2c31f-4948-71d7-a3b3-e14c37581ea1"]
+18:45:59.272 ACT sleep
+18:45:59.314 stopped (SIGSTOP): 108000 116897 108245
+18:55:59.317 continued (SIGCONT) after 600 s
+18:57:17.436 settled, 75 s behind the act
+18:58:32.914 later read; cell ends
+down pi-F-sleep-r2

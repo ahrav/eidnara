@@ -1,0 +1,43 @@
+  ┃
+  ┃  ballast        Seat h244 scripted session
+  ┃  ballast┃                                                          ┃
+  ┃  ballast┃  In a long session, type /compact.                       ┃    Context
+  ┃  ballast┃  Eidnara is off in this process: the file that host.     ┃    27,007 tokens
+  ┃  ballast┃  connection_file names is not there, so messages go      ┃    90% used
+  ┃  ballast┃  out without Eidnara. Start its daemon, wait half a      ┃    $0.05 spent
+  ┃  ballast┃  minute, and send the next one. Or take that setting     ┃
+  ┃  ballast┃  out and open the harness again. The file: /data/tsw/    ┃
+  ┃  ballast┃  tmp/opencode-e2e-my92p2ri1wkw/data/eidnara/run/         ┃      ▼ Eidnara                   v0.1.0
+  ┃  ballast┃  connection.json                                         ┃
+  ┃  ballast┃                                                          ┃     ⚠ configuration root mismatch: run
+  ┃  ballast         `eidnara daemon restart`
+  ┃
+  ┃  ballast         120.0% / 25%              27K / 23K
+  ┃
+  ┃  ballast         HistorySegments              9 (0%)
+  ┃  ballast         Everything else*         27K (100%)
+  ┃  ballast         * System prompt, tools, memory and
+  ┃  ballast         conversation, not measured apart.
+  ┃  ballast         Hygiene excludes reasoning.
+  ┃  ballast         Hygiene       1.7% · 21 / 1,227 tok
+  ┃
+  ┃  ballast         HistorySummarizer           unknown
+  ┃  ballast         HistorySegments                   0
+  ┃
+  ┃                                                                                                            Memory
+                                                                                                               Memories      1 (unavailable:
+     Scripted answer 17: noted.                                                                                              no_required_consumer)
+                                                                                                               Count of  …de-e2e-my92p2ri1wkw/work
+     ▣  Build · Claude Haiku 4.5 (US) · 51ms
+                                                                                                               Stats
+  ┃                                                                                                            Total tokens                    27K
+  ┃  behind the full window: go on.
+  ┃
+                                                                                                              LSP
+     ▣  Build · Claude Haiku 4.5 (US)                                                                         LSPs are disabled
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my92p2ri1wkw/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   ⬝⬝⬝⬝⬝⬝⬝⬝  esc interrupt                                            27.0K (90%) · $0.05  ctrl+p commands    • OpenCode 1.19.6

@@ -1,0 +1,37 @@
+
+ ballast╭────────────────────────────────────────────────────────────────────────────╮allast words
+ b│ ⚡ Eidnara Status   v0.1.0                                                 │ords
+ ballast│                                                                            │allast words
+ b│ Context  120.0% · 27K / 22.5K tokens                                       │ords
+ ballast│ Window 30k − 7.5k output reserve [shared_upfront]                          │allast words
+ b│ Hygiene 0.0% · 0 / 14 tok                                                  │ords
+ ballast│ ██████████████████████████████████████████████████████████████████████████ │allast words
+ b│ System   1K (3.8%)                                                         │ords
+ ballast│ HistorySegments (0)   9 (0.0%)                                             │allast words
+ b│ Conversation and tool calls*   21.8K (80.8%)                               │ords
+ ballast│ Tool Defs   4.1K (15.4%)                                                   │allast words
+ b│ * With reasoning and memory, not counted apart; hygiene excludes reasoning │ords
+ ballast│                                                                            │allast words
+ b│ Counts: 0 history_segments · memories 1 (unavailable:no_required_consumer) │ords
+ ballast│ Memory of /data/tsw/tmp/pi-e2e-1798570453070-b8hdlp/work                   │allast words
+ b│ HistorySummarizer: running                                                 │ords
+ ballast│ Pending drops: 0                                                           │allast words
+ b│ AWS credentials: unknown                                                   │ords
+ ballast│ Capture is on: Eidnara takes in what you say in this session for memory.   │allast words
+ b│ 1 message waits to be read for memory, the oldest since Dec 29, 2026, 6:54 │ords
+ ballast│ PM. It can be a part of a longer one. One that has waited more than seven  │allast words
+ b│ days can be dropped once you have worked in this project with this harness │ords
+ ballast│ for an hour.                                                               │allast words
+ b│                                                                            │
+                                    │ Context                                                                    │
+                                    │ Execute threshold 25%                                                      │
+ Scripted answer 15: noted.         │ Protected tags 1 · Subagent no · History block ~9 tok                      │
+                                    │ History compression budget ~843 tok (1% used)                              │
+                                    │                                                                            │
+ behind the full window: go on.     │ Press Escape to close                                                      │
+                                    ╰────────────────────────────────────────────────────────────────────────────╯
+── ⠼ Working ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work
+↑48k ↓56 $0.053 90.0%/30k                                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0
+eidnara: 27K (120%) · on

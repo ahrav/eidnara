@@ -1,0 +1,13 @@
+
+ Scripted answer 15: noted.
+ behind the full window: go on.
+ Operation aborted
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+ after that: go on.
+ Scripted answer 21: noted.
+ Error: Compaction failed: Nothing to compact (session too small)
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work
+↑49k ↓63 $0.054 1.7%/30k                                                                                   us.anthropic.claude-haiku-4-5-20251001-v1:0
+eidnara: 507 (2%) · on

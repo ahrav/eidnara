@@ -1,0 +1,38 @@
+  ┃                                                                                                           Seat h244 scripted session
+  ┃  Standing rule 1: Keep every temporary file out of the repository.
+  ┃                                                                                                           Context
+                                                                                                              507 tokens
+     Scripted answer 2: noted.                                                                                2% used
+                                                                                                              $0.01 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 1.2s
+  ┃                                                                                                             ▼ Eidnara                   v0.1.0
+  ┃    Eidnara is running with a configuration warning:
+  ┃                                                                                                            ⚠ configuration root mismatch: run
+  ┃  • configuration root mismatch: the daemon reads /data/tsw/tmp/opencode-e2e-my92p2rf6no5/data/fixture-     `eidnara daemon restart`
+  ┃  config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/opencode-e2e-my92p2rf6no5/config/
+  ┃  eidnara/eidnara.jsonc; run `eidnara daemon restart`.                                                      13.3% / 25%                3K / 23K
+  ┃
+  ┃  Fix: run `eidnara doctor`                                                                                 HistorySegments              9 (0%)
+  ┃                                                                                                            Everything else*          3K (100%)
+                                                                                                               * System prompt, tools, memory and
+  ┃                                                                                                            conversation, not measured apart.
+  ┃  second turn: go on.                                                                                       Hygiene excludes reasoning.
+  ┃                                                                                                            Hygiene         77.8% · 21 / 27 tok
+     Scripted answer 4: noted.                                                                                 HistorySummarizer           unknown
+                                                                                                               HistorySegments                   0
+     ▣  Build · Claude Haiku 4.5 (US) · 20.1s
+                                                                                                               Memory
+  ┃                                                                                                            Memories      0 (unavailable:
+  ┃  after that: go on.                                                                                                      no_required_consumer)
+  ┃                                                                                                            Count of  …de-e2e-my92p2rf6no5/work
+     Scripted answer 5: noted.                                                                                 Stats
+                                                                                                               Total tokens                     3K
+     ▣  Build · Claude Haiku 4.5 (US) · 34ms
+                                                                                                              LSP
+                                                                                                              LSPs are disabled
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my92p2rf6no5/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/opencode-e2e-my92p2rf6no5/work                          507 (2%) · $0.01  ctrl+p commands    • OpenCode 1.19.6

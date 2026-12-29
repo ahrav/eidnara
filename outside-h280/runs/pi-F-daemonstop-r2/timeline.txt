@@ -1,0 +1,9 @@
+19:02:34.137 cell pi-F-daemonstop-r2 up; data root /data/tsw/tmp/h280-d-vCmIR3
+19:02:48.682 the fold's request stands at the supplier
+19:02:53.750 harness pids: 192875 ; sessions: ["01a2c32e-c404-7674-9fdd-87f452591d26"]
+19:02:53.752 ACT daemonstop
+19:02:53.842 the daemon is asked to end (SIGTERM), as eidnara daemon stop asks it: terminated
+19:04:11.970 settled, 75 s behind the act
+19:05:27.688 the daemon is started again: restarted
+19:06:13.127 later read; cell ends
+down pi-F-daemonstop-r2

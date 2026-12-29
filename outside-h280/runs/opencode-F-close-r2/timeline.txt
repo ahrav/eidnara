@@ -1,0 +1,8 @@
+18:53:32.655 cell opencode-F-close-r2 up; data root /data/tsw/tmp/opencode-e2e-my92dor2sf9z/data
+18:53:47.142 the fold's request stands at the supplier
+18:53:52.202 harness pids: 137749 ; sessions: ["ses_d3cd973f0ffePAUKb8QoBUalhv"]
+18:53:52.204 ACT close
+18:55:10.381 settled, 75 s behind the act
+18:55:10.396 the harness opened again with -c (continue the last session)
+18:56:40.874 later read; cell ends
+down opencode-F-close-r2

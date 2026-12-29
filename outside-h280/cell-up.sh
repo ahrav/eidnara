@@ -17,7 +17,7 @@ $CLEAN METER_DUMP_DIR="$out/dump" node outside-h280/meter.mjs "$port" "$out/mete
 echo $! > "$out/meter.pid"
 sleep 1
 $CLEAN bun outside-h280/stage.ts --harness "$harness" --out "$out" --meter-port "$port" --control "$out/control.json" \
-    --fixture "$S/target/release/examples/direct_host_fixture" --control-extra "$control_extra" --config-extra "$config_extra" > "$out/stage.out" 2>&1 &
+    --fixture "$S/target/release/examples/direct_host_fixture" --control-extra "$control_extra" --config-extra "$config_extra" ${STAGE_FLAGS:-} > "$out/stage.out" 2>&1 &
 echo $! > "$out/stage.pid"
 n=0
 while [ $n -lt 600 ]; do

@@ -1,0 +1,42 @@
+  ┃
+  ┃  ballast        Seat h244 scripted session
+  ┃
+  ┃  ballast        Context
+  ┃  ballast        507 tokens
+  ┃  ballast        2% used
+  ┃  ballast        $0.05 spent
+  ┃
+  ┃
+  ┃  ballast          ▼ Eidnara                   v0.1.0
+  ┃
+  ┃  ballast         ⚠ configuration root mismatch: run
+  ┃  ballast         `eidnara daemon restart`
+  ┃
+  ┃  ballast         2.2% / 25%                500 / 23K
+  ┃
+  ┃  ballast         HistorySegments           230 (46%)
+  ┃                                                            Everything else*          270 (54%)
+  ┃                                                                                                            * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+     Scripted answer 17: noted.                                                                                Hygiene excludes reasoning.
+                                                                                                               Hygiene   99.8% · 2,436 / 2,442 tok
+     ▣  Build · Claude Haiku 4.5 (US) · 54ms
+                                                                                                               HistorySummarizer              idle
+  ┃                                                                                                            HistorySegments                   3
+  ┃  behind the full window: go on.
+  ┃                                                                                                            Memory
+                                                                                                               Memories      1 (unavailable:
+     ▣  Build · Claude Haiku 4.5 (US) · interrupted                                                                          no_required_consumer)
+                                                                                                               Count of  …de-e2e-my92ova7igad/work
+  ┃
+  ┃  after that: go on.                                                                                        Stats
+  ┃                                                                                                            Total tokens                    27K
+     Scripted answer 22: noted.
+                                                                                                              LSP
+     ▣  Build · Claude Haiku 4.5 (US) · 3.4s                                                                  LSPs are disabled
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my92ova7igad/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/opencode-e2e-my92ova7igad/work                          507 (2%) · $0.05  ctrl+p commands    • OpenCode 1.19.6

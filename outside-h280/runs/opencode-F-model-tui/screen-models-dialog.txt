@@ -1,0 +1,43 @@
+  ┃
+  ┃  ballast        Seat h244 scripted session
+  ┃
+  ┃  ballast        Context
+  ┃  ballast        27,007 tokens
+  ┃  ballast        90% used
+  ┃  ballast        $0.05 spent
+  ┃
+  ┃
+  ┃  ballast          ▼ Eidnara                   v0.1.0
+  ┃
+  ┃  ballas                                                                  ⚠ configuration root mismatch: run
+  ┃  ballas    Select model                                     esc          `eidnara daemon restart`
+  ┃  ballas
+  ┃  ballas    Search                                                        120.0% / 25%              27K / 23K
+  ┃  ballas
+  ┃  ballas    Recent                                                        HistorySegments              9 (0%)
+  ┃  ballas    Claude Sonnet 5.6 (US) Amazon Bedrock                         Everything else*         27K (100%)
+  ┃  ballas  ● Claude Haiku 4.5 (US) Amazon Bedrock                          * System prompt, tools, memory and
+  ┃  ballas                                                                  conversation, not measured apart.
+  ┃  ballas    OpenCode                                                      Hygiene excludes reasoning.
+  ┃  ballas    DeepSeek V4.1 Flash 1214 Free                   Free          Hygiene       1.7% · 21 / 1,227 tok
+  ┃  ballas    Muse Ember 1.1 Free                             Free
+  ┃  ballas    Flint 1.1 Free                                  Free          HistorySummarizer      comparting ⟳
+  ┃  ballas    Hy4.1 flash Free                                Free          HistorySegments                   0
+  ┃  ballas    Iceman Free                                     Free
+  ┃                                              Nemotron 3.5 Super VL Free                      Free          Memory
+                                                 MiMo-V2.6-Flash Free                            Free          Memories      1 (unavailable:
+     Scripted answer 17: noted.                  Nemotron 3.5 Lightning Free                     Free                        no_required_consumer)
+                                                 Big Pickle                                      Free          Count of  …de-e2e-my92ovwc0xot/work
+     ▣  Build · Claude Haiku 4.5 (US) · 48ms
+                                                 Amazon Bedrock                                                Stats
+  ┃                                                                                                            Total tokens                    27K
+  ┃  behind the full window: go on.              Connect provider ctrl+a  Favorite ctrl+f
+  ┃
+                                                                                                              LSP
+     ▣  Build · Claude Haiku 4.5 (US)                                                                         LSPs are disabled
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my92ovwc0xot/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   ⬝⬝⬝⬝⬝■■■  esc interrupt                                            27.0K (90%) · $0.05  ctrl+p commands    • OpenCode 1.19.6

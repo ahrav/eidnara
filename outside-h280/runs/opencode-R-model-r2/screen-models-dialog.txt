@@ -1,0 +1,35 @@
+  ┃                                                                                                           Seat h244 scripted session
+  ┃  Standing rule 2: Run the linter before every commit.
+  ┃                                                                                                           Context
+                                                                                                              3,007 tokens
+     Scripted answer 8: noted.                                                                                10% used
+                                                                                                              $0.00 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 60ms
+                                                                                                              LSP
+  ┃                                                                                                           LSPs are disabled
+  ┃  while the review judges: go on.
+  ┃
+                                                 Select model                                     esc
+     ▣  Build · Claude Haiku 4.5 (US)
+                                                 Search
+                                                 Recent
+                                                 Claude Sonnet 5.6 (US) Amazon Bedrock
+                                               ● Claude Haiku 4.5 (US) Amazon Bedrock
+                                                 OpenCode
+                                                 DeepSeek V4.1 Flash 1214 Free                   Free
+                                                 Muse Ember 1.1 Free                             Free
+                                                 Flint 1.1 Free                                  Free
+                                                 Hy4.1 flash Free                                Free
+                                                 Iceman Free                                     Free
+                                                 Nemotron 3.5 Super VL Free                      Free
+                                                 MiMo-V2.6-Flash Free                            Free
+                                                 Nemotron 3.5 Lightning Free                     Free
+                                                 Big Pickle                                      Free
+                                                 Amazon Bedrock
+                                                 Connect provider ctrl+a  Favorite ctrl+f
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my92duc2p9i8/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   ⬝⬝⬝⬝⬝⬝⬝⬝  esc interrupt                                             3.0K (10%) · $0.00  ctrl+p commands    • OpenCode 1.19.6

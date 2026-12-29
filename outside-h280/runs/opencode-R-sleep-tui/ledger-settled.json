@@ -1,0 +1,68 @@
+{
+  "label": "settled",
+  "at": "2026-12-29T19:14:00.647Z",
+  "harness": "opencode",
+  "summarizerLive": "Error: fixture control is unavailable",
+  "sessions": {
+    "ses_d3cd1360cffenFeMlk2PQx02iI": {
+      "history_segment_count": 0,
+      "model_usage": {
+        "project": [
+          {
+            "cache_read": 0,
+            "cache_write": 0,
+            "calls": 3,
+            "input": 2183,
+            "kind": "review",
+            "output": 8,
+            "refused": 0,
+            "unreported": 1
+          }
+        ],
+        "since_ms": 1798570935097
+      },
+      "statusLines": [
+        "### Model calls of Eidnara's daemon since it started, Dec 29, 2026, 7:02 PM",
+        "- Review of memories, for the whole project: 3 calls, 2,183 tokens read, 8 output tokens, with the model's reasoning. 1 of them reported no usage.",
+        "- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill."
+      ],
+      "captureStatus": {
+        "completed": 8,
+        "failed": 0,
+        "pending": 0,
+        "prepared": 0,
+        "state": "available"
+      }
+    },
+    "ses_d3cd15860ffebwSd6Dqp1L6gDi": {
+      "history_segment_count": 0,
+      "model_usage": {
+        "project": [
+          {
+            "cache_read": 0,
+            "cache_write": 0,
+            "calls": 3,
+            "input": 2183,
+            "kind": "review",
+            "output": 8,
+            "refused": 0,
+            "unreported": 1
+          }
+        ],
+        "since_ms": 1798570935097
+      },
+      "statusLines": [
+        "### Model calls of Eidnara's daemon since it started, Dec 29, 2026, 7:02 PM",
+        "- Review of memories, for the whole project: 3 calls, 2,183 tokens read, 8 output tokens, with the model's reasoning. 1 of them reported no usage.",
+        "- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill."
+      ],
+      "captureStatus": {
+        "completed": 8,
+        "failed": 0,
+        "pending": 0,
+        "prepared": 0,
+        "state": "available"
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+19:04:08.239 cell pi-F-kill9 up; data root /data/tsw/tmp/h280-d-8akAhF
+19:04:22.794 the fold's request stands at the supplier
+19:04:27.857 harness pids: 220964 ; sessions: ["01a2c330-3396-77ce-910d-f8600b294b5a"]
+19:04:27.858 ACT kill9
+19:05:46.005 settled, 75 s behind the act
+19:05:46.020 the harness opened again with -c (continue the last session)
+19:07:16.495 later read; cell ends
+down pi-F-kill9

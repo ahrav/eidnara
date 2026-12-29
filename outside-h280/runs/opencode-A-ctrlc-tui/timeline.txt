@@ -1,0 +1,8 @@
+19:02:19.674 cell opencode-A-ctrlc-tui up; data root /data/tsw/tmp/opencode-e2e-my92oyzzyqjk/data
+19:02:24.058 the researcher's request stands at the supplier
+19:02:29.128 harness pids: 173599 ; sessions: ["ses_d3cd15a2fffeDKE5a0Yk3VUpW1","ses_d3cd16943ffesNwWMBk5mYdptO"]
+19:02:29.130 ACT ctrlc
+19:04:48.310 settled, 135 s behind the act
+19:04:48.325 the harness opened again with -c (continue the last session)
+19:05:33.783 later read; cell ends
+down opencode-A-ctrlc-tui

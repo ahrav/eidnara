@@ -1,0 +1,24 @@
+  ┃                                                                                                           Seat h244 scripted session
+  ┃  Standing rule 1: Keep every temporary file out of the repository.
+  ┃                                                                                                           Context
+                                                                                                              507 tokens
+     Scripted answer 2: noted.                                                                                0% used
+                                                                                                              $0.01 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 1.2s
+                                                                                                              LSP
+  ┃                                                                                                           LSPs are disabled
+  ┃  Which prefix do temporary files take here?
+  ┃
+     Scripted answer 5: noted.
+     ▣  Build · Claude Haiku 4.5 (US) · 55ms
+  ┃
+  ┃  after that: go on.
+  ┃
+     Scripted answer 7: noted.
+     ▣  Build · Claude Sonnet 5.6 (US) · 64ms
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Sonnet 5.6 (US) Amazon Bedrock                                                            my91m2bf5siq/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/opencode-e2e-my91m2bf5siq/work                          507 (0%) · $0.01  ctrl+p commands    • OpenCode 1.19.6

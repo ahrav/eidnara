@@ -1,0 +1,8 @@
+ Standing rule 1: Keep every temporary file out of the repository.
+ Scripted answer 1: noted.
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work
+↑3.0k ↓7 $0.003 10.0%/30k                                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0
+eidnara: 3K (13%)

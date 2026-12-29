@@ -1,0 +1,2 @@
+ 141027  140772 Sl         00:31 /data/tsw/tmp/h280.r6o1j9/target/release/examples/direct_host_fixture --state-root /data/tsw/tmp/opencode-e2e-my92dtpt12he/data --harness
+ 152838  141027 Sl         00:11 /proc/self/fd/71 run --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --agent model_execution --format json --title mod

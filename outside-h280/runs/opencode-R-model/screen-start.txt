@@ -4,9 +4,9 @@
                                                         ▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀
                                                           /update to upgrade to OpenCode 2.0
                                       ┃
-                                      ┃  Ask anything… "Fix a TODO in the codebase"
+                                      ┃  Ask anything… "What is the tech stack of this project?"
                                       ┃
                                       ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock
                                       ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
                                                                                       tab agents  ctrl+p commands
-  /data/tsw/tmp/opencode-e2e-my91htvi5ilr/work                                                                                                1.19.6
+  /data/tsw/tmp/opencode-e2e-my91um7sz5ao/work                                                                                                1.19.6

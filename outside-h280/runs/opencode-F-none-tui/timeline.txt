@@ -1,0 +1,5 @@
+19:00:10.243 cell opencode-F-none-tui up; data root /data/tsw/tmp/opencode-e2e-my92m7j1mc2c/data
+19:00:24.564 the fold's request stands at the supplier
+19:00:29.609 harness pids: 168972 ; sessions: ["ses_d3cd362dcffebbTGsOFB8XslM6"]
+19:00:29.611 left standing for the hand
+down opencode-F-none-tui

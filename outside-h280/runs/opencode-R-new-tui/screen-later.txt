@@ -1,0 +1,36 @@
+  ┃                                                                                                           Seat h244 scripted session
+  ┃  after that: go on.
+  ┃                                                                                                           Context
+                                                                                                              507 tokens
+     Scripted answer 15: noted.                                                                               2% used
+                                                                                                              $0.00 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 117ms
+  ┃                                                                                                             ▼ Eidnara                   v0.1.0
+  ┃    Eidnara is running with a configuration warning:
+  ┃                                                                                                            ⚠ configuration root mismatch: run
+  ┃  • configuration root mismatch: the daemon reads /data/tsw/tmp/opencode-e2e-my92p24tz0pn/data/fixture-     `eidnara daemon restart`
+  ┃  config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/opencode-e2e-my92p24tz0pn/config/
+  ┃  eidnara/eidnara.jsonc; run `eidnara daemon restart`.                                                      2.2% / 25%                500 / 23K
+  ┃
+  ┃  Fix: run `eidnara doctor`                                                                                 HistorySegments              9 (2%)
+  ┃                                                                                                            Everything else*          491 (98%)
+                                                                                                               * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+                                                                                                               Hygiene excludes reasoning.
+                                                                                                               Hygiene            0.0% · 0 / 6 tok
+                                                                                                               HistorySummarizer              idle
+                                                                                                               HistorySegments                   0
+                                                                                                               Memory
+                                                                                                               Memories      2 (unavailable:
+                                                                                                                             no_required_consumer)
+                                                                                                               Count of  …de-e2e-my92p24tz0pn/work
+                                                                                                               Stats
+                                                                                                               Total tokens                    500
+                                                                                                              LSP
+                                                                                                              LSPs are disabled
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my92p24tz0pn/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/opencode-e2e-my92p24tz0pn/work                          507 (2%) · $0.00  ctrl+p commands    • OpenCode 1.19.6

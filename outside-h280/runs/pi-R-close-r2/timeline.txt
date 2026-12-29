@@ -1,0 +1,8 @@
+18:53:25.084 cell pi-R-close-r2 up; data root /data/tsw/tmp/h280-d-J4pCIq
+18:53:34.276 the review's request stands at the supplier
+18:53:39.998 harness pids: 136712 ; sessions: ["01a2c326-633f-769e-8c2c-12bfae4b4d46","01a2c326-7b86-769e-8c2c-12c081bb48f5"]
+18:53:39.999 ACT close
+18:55:08.183 settled, 75 s behind the act
+18:55:08.199 the harness opened again with -c (continue the last session)
+18:55:53.652 later read; cell ends
+down pi-R-close-r2

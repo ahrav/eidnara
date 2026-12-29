@@ -1,0 +1,7 @@
+18:47:36.608 cell pi-A-new-fast up; data root /data/tsw/tmp/h280-d-Ebv5iC
+18:47:39.719 the researcher's request stands at the supplier
+18:47:44.774 harness pids: 125683 ; sessions: ["01a2c321-1209-7334-a400-dde52ea85fd3"]
+18:47:44.775 ACT new
+18:50:03.296 settled, 135 s behind the act
+18:50:33.752 later read; cell ends
+down pi-A-new-fast

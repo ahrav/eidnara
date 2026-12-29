@@ -1,0 +1,8 @@
+18:45:39.685 cell pi-F-net-r2 up; data root /data/tsw/tmp/h280-d-15pzJc
+18:45:54.228 the fold's request stands at the supplier
+18:45:59.274 harness pids: 108249 ; sessions: ["01a2c31f-494e-73d9-8ca8-75808dc3bb2f"]
+18:45:59.276 ACT net
+18:47:59.293 the supplier is reachable again after 120 s
+18:49:17.415 settled, 75 s behind the act
+18:50:32.896 later read; cell ends
+down pi-F-net-r2

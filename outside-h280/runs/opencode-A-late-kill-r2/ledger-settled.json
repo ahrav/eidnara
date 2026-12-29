@@ -1,0 +1,20 @@
+{
+  "label": "settled",
+  "at": "2026-12-29T19:03:30.879Z",
+  "harness": "opencode",
+  "summarizerLive": false,
+  "sessions": {
+    "ses_d3cd10e76ffeaE0a4HdRt5Bwd3": {
+      "history_segment_count": 0,
+      "model_usage": null,
+      "statusLines": [],
+      "captureStatus": {
+        "completed": 2,
+        "failed": 0,
+        "pending": 1,
+        "prepared": 0,
+        "state": "available"
+      }
+    }
+  }
+}

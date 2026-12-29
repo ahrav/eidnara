@@ -1,0 +1,14 @@
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+ Standing rule 1: Keep every temporary file out of the repository.
+ Scripted answer 1: noted.
+ Switched to Claude Sonnet 4.5 (US)
+ Warning: /eidnara-aug: context_researcher failed (timeout). Sending prompt without augmentation.
+ Which prefix do temporary files take here?
+ Scripted answer 4: noted.
+ after that: go on.
+ Scripted answer 6: noted.
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work
+↑6.5k ↓21 $0.015 1.7%/30k                                                                                 us.anthropic.claude-sonnet-4-5-20250929-v1:0
+eidnara: 507 (2%) · on

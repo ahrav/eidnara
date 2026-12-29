@@ -1,0 +1,39 @@
+  ┃
+  ┃  ballast        Seat h244 scripted session
+  ┃
+  ┃  ballast        Context
+  ┃  ballast        27,007 tokens
+  ┃  ballast        90% used
+  ┃  ballast        $0.05 spent
+  ┃
+  ┃  ballast        LSP
+  ┃  ballast        LSPs are disabled
+  ┃
+  ┃
+  ┃
+  ┃
+  ┃
+  ┃
+  ┃
+  ┃
+  ┃
+  ┃
+  ┃
+  ┃
+  ┃
+  ┃
+  ┃
+  ┃
+  ┃
+     Scripted answer 17: noted.
+     ▣  Build · Claude Haiku 4.5 (US) · 57ms
+  ┃
+  ┃  behind the full window: go on.
+  ┃
+     ▣  Build · Claude Haiku 4.5 (US) · interrupted
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my92pg3jbm2b/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/opencode-e2e-my92pg3jbm2b/work                       27.0K (90%) · $0.05  ctrl+p commands    • OpenCode 1.19.6

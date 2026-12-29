@@ -1,0 +1,8 @@
+18:53:35.072 cell opencode-X-kill-r2 up; data root /data/tsw/tmp/opencode-e2e-my92dqlzom89/data
+18:53:37.784 the extraction's request stands at the supplier
+18:53:44.277 harness pids: 139128 ; sessions: ["ses_d3cd96a77ffe5goSADymIO5awp"]
+18:53:44.278 ACT kill
+18:55:02.417 settled, 75 s behind the act
+18:55:02.433 the harness opened again with -c (continue the last session)
+18:55:47.886 later read; cell ends
+down opencode-X-kill-r2

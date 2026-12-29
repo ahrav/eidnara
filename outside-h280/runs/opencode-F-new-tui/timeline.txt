@@ -1,0 +1,7 @@
+19:02:14.222 cell opencode-F-new-tui up; data root /data/tsw/tmp/opencode-e2e-my92ovla1gl2/data
+19:02:28.308 the fold's request stands at the supplier
+19:02:33.380 harness pids: 170989 ; sessions: ["ses_d3cd17e8fffebAFgnrcasfM14p"]
+19:02:33.382 ACT new
+19:03:51.994 settled, 75 s behind the act
+19:05:07.478 later read; cell ends
+down opencode-F-new-tui

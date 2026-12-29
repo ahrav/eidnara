@@ -1,0 +1,37 @@
+  ┃                                                                                                           Seat h244 scripted session
+  ┃  Standing rule 1: Keep every temporary fil┃                                                          ┃
+  ┃                                           ┃  context_researcher gave no answer, so your prompt       ┃    Context
+                                              ┃  went out without anything from it. Eidnara's log has    ┃    3,007 tokens
+     Scripted answer 2: noted.                ┃  the reason.                                             ┃    10% used
+                                              ┃                                                          ┃    $0.01 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 1.2s
+  ┃                                                                                                             ▼ Eidnara                   v0.1.0
+  ┃    Eidnara is running with a configuration warning:
+  ┃                                                                                                            ⚠ configuration root mismatch: run
+  ┃  • configuration root mismatch: the daemon reads /data/tsw/tmp/opencode-e2e-my92oydsw2ln/data/fixture-     `eidnara daemon restart`
+  ┃  config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/opencode-e2e-my92oydsw2ln/config/
+  ┃  eidnara/eidnara.jsonc; run `eidnara daemon restart`.                                                      13.3% / 25%                3K / 23K
+  ┃
+  ┃  Fix: run `eidnara doctor`                                                                                 HistorySegments              9 (0%)
+  ┃                                                                                                            Everything else*          3K (100%)
+                                                                                                               * System prompt, tools, memory and
+  ┃                                                                                                            conversation, not measured apart.
+  ┃  Which prefix do temporary files take here?                                                                Hygiene excludes reasoning.
+  ┃                                                                                                            Hygiene         72.4% · 21 / 29 tok
+     Scripted answer 5: noted.                                                                                 HistorySummarizer              idle
+                                                                                                               HistorySegments                   0
+     ▣  Build · Claude Haiku 4.5 (US) · 80ms
+                                                                                                               Memory
+                                                                                                               Memories      1 (unavailable:
+                                                                                                                             no_required_consumer)
+                                                                                                               Count of  …de-e2e-my92oydsw2ln/work
+                                                                                                               Stats
+                                                                                                               Total tokens                     3K
+                                                                                                              LSP
+                                                                                                              LSPs are disabled
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my92oydsw2ln/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/opencode-e2e-my92oydsw2ln/work                        3.0K (10%) · $0.01  ctrl+p commands    • OpenCode 1.19.6

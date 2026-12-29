@@ -1,0 +1,24 @@
+{
+  "label": "settled",
+  "at": "2026-12-29T18:37:39.079Z",
+  "harness": "pi",
+  "summarizerLive": "Error: direct host fixture control is unavailable",
+  "sessions": {
+    "01a2c316-888f-7162-b8f2-f2d61d98f231": {
+      "history_segment_count": null,
+      "model_usage": null,
+      "statusLines": [],
+      "captureStatus": {
+        "h280_error": "ConnectionFileError: connection file /data/tsw/tmp/h280-d-qguBNu/eidnara/run/connection.json does not exist"
+      }
+    },
+    "01a2c316-a0cd-7162-b8f2-f2d923046170": {
+      "history_segment_count": null,
+      "model_usage": null,
+      "statusLines": [],
+      "captureStatus": {
+        "h280_error": "ConnectionFileError: connection file /data/tsw/tmp/h280-d-qguBNu/eidnara/run/connection.json does not exist"
+      }
+    }
+  }
+}

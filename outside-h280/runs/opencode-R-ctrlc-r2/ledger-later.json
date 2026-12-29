@@ -1,0 +1,68 @@
+{
+  "label": "later",
+  "at": "2026-12-29T18:56:11.427Z",
+  "harness": "opencode",
+  "summarizerLive": "Error: fixture control is unavailable",
+  "sessions": {
+    "ses_d3cd93b94ffeIAzbqeLkMTo9Ms": {
+      "history_segment_count": 0,
+      "model_usage": {
+        "project": [
+          {
+            "cache_read": 0,
+            "cache_write": 0,
+            "calls": 1,
+            "input": 1094,
+            "kind": "review",
+            "output": 4,
+            "refused": 0,
+            "unreported": 0
+          }
+        ],
+        "since_ms": 1798570409292
+      },
+      "statusLines": [
+        "### Model calls of Eidnara's daemon since it started, Dec 29, 2026, 6:53 PM",
+        "- Review of memories, for the whole project: 1 call, 1,094 tokens read, 4 output tokens, with the model's reasoning.",
+        "- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill."
+      ],
+      "captureStatus": {
+        "completed": 9,
+        "failed": 0,
+        "pending": 0,
+        "prepared": 0,
+        "state": "available"
+      }
+    },
+    "ses_d3cd95deaffeNTFCQG4N234511": {
+      "history_segment_count": 0,
+      "model_usage": {
+        "project": [
+          {
+            "cache_read": 0,
+            "cache_write": 0,
+            "calls": 1,
+            "input": 1094,
+            "kind": "review",
+            "output": 4,
+            "refused": 0,
+            "unreported": 0
+          }
+        ],
+        "since_ms": 1798570409292
+      },
+      "statusLines": [
+        "### Model calls of Eidnara's daemon since it started, Dec 29, 2026, 6:53 PM",
+        "- Review of memories, for the whole project: 1 call, 1,094 tokens read, 4 output tokens, with the model's reasoning.",
+        "- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill."
+      ],
+      "captureStatus": {
+        "completed": 9,
+        "failed": 0,
+        "pending": 0,
+        "prepared": 0,
+        "state": "available"
+      }
+    }
+  }
+}

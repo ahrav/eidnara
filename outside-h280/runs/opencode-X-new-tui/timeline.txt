@@ -1,0 +1,7 @@
+19:02:17.051 cell opencode-X-new-tui up; data root /data/tsw/tmp/opencode-e2e-my92oxra7urm/data
+19:02:20.026 the extraction's request stands at the supplier
+19:02:26.786 harness pids: 172429 ; sessions: ["ses_d3cd1737affev0ulXyy3Px1WPB"]
+19:02:26.788 ACT new
+19:03:45.348 settled, 75 s behind the act
+19:04:15.814 later read; cell ends
+down opencode-X-new-tui

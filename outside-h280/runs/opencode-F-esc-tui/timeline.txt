@@ -1,0 +1,8 @@
+19:02:12.107 cell opencode-F-esc-tui up; data root /data/tsw/tmp/opencode-e2e-my92ouctz9j5/data
+19:02:27.323 the fold's request stands at the supplier
+19:02:32.393 harness pids: 170356 ; sessions: ["ses_d3cd186d3fferi4q0kBQkUuf9p"]
+19:02:32.394 ACT esc
+19:02:33.411 Escape pressed a second time, as the screen asked
+19:03:51.608 settled, 75 s behind the act
+19:05:07.085 later read; cell ends
+down opencode-F-esc-tui

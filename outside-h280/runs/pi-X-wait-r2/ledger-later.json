@@ -1,0 +1,20 @@
+{
+  "label": "later",
+  "at": "2026-12-29T18:47:36.638Z",
+  "harness": "pi",
+  "summarizerLive": false,
+  "sessions": {
+    "01a2c31f-5118-754c-b9f4-6c26986f8b93": {
+      "history_segment_count": 0,
+      "model_usage": null,
+      "statusLines": [],
+      "captureStatus": {
+        "completed": 6,
+        "failed": 0,
+        "pending": 0,
+        "prepared": 0,
+        "state": "available"
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+18:36:12.113 cell opencode-F-daemonstop up; data root /data/tsw/tmp/opencode-e2e-my91rdvkz8tz/data
+18:36:26.590 the fold's request stands at the supplier
+18:36:31.636 harness pids: 99149 ; sessions: ["ses_d3ce9548effe1AZ0koSFR15knt"]
+18:36:31.637 ACT daemonstop
+18:36:31.734 the daemon is asked to end (SIGTERM), as eidnara daemon stop asks it: terminated
+18:37:49.797 settled, 75 s behind the act
+18:39:05.515 the daemon is started again: restarted
+18:39:50.956 later read; cell ends
+down opencode-F-daemonstop

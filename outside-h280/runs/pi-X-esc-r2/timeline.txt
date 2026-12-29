@@ -1,0 +1,7 @@
+18:45:42.192 cell pi-X-esc-r2 up; data root /data/tsw/tmp/h280-d-VRlE6b
+18:45:42.863 the extraction's request stands at the supplier
+18:45:48.577 harness pids: 109063 ; sessions: ["01a2c31f-5317-75ce-b082-c85aba942cd9"]
+18:45:48.579 ACT esc
+18:47:07.713 settled, 75 s behind the act
+18:47:38.166 later read; cell ends
+down pi-X-esc-r2

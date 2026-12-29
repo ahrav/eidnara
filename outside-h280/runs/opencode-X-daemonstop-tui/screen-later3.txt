@@ -1,0 +1,42 @@
+     Scripted answer 2: noted.
+                                                                                                              Seat h244 scripted session
+     ▣  Build · Claude Haiku 4.5 (US) · 1.2s
+                                                                                                              Context
+  ┃                                                                                                           507 tokens
+  ┃    Eidnara is running with a configuration warning:                                                       2% used
+  ┃                                                                                                           $0.01 spent
+  ┃  • configuration root mismatch: the daemon reads /data/tsw/tmp/opencode-e2e-my92p2rf6no5/data/fixture-
+  ┃  config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/opencode-e2e-my92p2rf6no5/config/
+  ┃  eidnara/eidnara.jsonc; run `eidnara daemon restart`.                                                       ▼ Eidnara                   v0.1.0
+  ┃
+  ┃  Fix: run `eidnara doctor`                                                                                 ⚠ configuration root mismatch: run
+  ┃                                                                                                            `eidnara daemon restart`
+  ┃                                                                                                            2.2% / 25%                500 / 23K
+  ┃  second turn: go on.
+  ┃                                                                                                            HistorySegments              9 (2%)
+                                                                                                               Everything else*          491 (98%)
+     Scripted answer 4: noted.                                                                                 * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+     ▣  Build · Claude Haiku 4.5 (US) · 20.1s                                                                  Hygiene excludes reasoning.
+                                                                                                               Hygiene 77.8% · 21 / 27 tok · held
+  ┃                                                                                                                    until baseline refresh
+  ┃  after that: go on.
+  ┃                                                                                                            HistorySummarizer              idle
+                                                                                                               HistorySegments                   0
+     Scripted answer 5: noted.
+                                                                                                               Memory
+     ▣  Build · Claude Haiku 4.5 (US) · 34ms                                                                   Memories      1 (unavailable:
+                                                                                                                             no_required_consumer)
+  ┃                                                                                                            Count of  …de-e2e-my92p2rf6no5/work
+  ┃  after the restart: go on.
+  ┃                                                                                                            Stats
+                                                                                                               Total tokens                     4K
+     Scripted answer 7: noted.
+     ▣  Build · Claude Haiku 4.5 (US) · 44ms                                                                  LSP
+                                                                                                              LSPs are disabled
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my92p2rf6no5/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/opencode-e2e-my92p2rf6no5/work                          507 (2%) · $0.01  ctrl+p commands    • OpenCode 1.19.6

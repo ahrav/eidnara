@@ -1,0 +1,35 @@
+│ ⚡ Eidnara Status   v0.1.0                                                 │or
+│                                                                            │a
+│ Context  120.0% · 27K / 22.5K tokens                                       │o
+│ Window 30k − 7.5k output reserve [shared_upfront]                          │a
+│ Hygiene 0.0% · 0 / 14 tok                                                  │o
+│ ██████████████████████████████████████████████████████████████████████████ │a
+│ System   1K (3.8%)                                                         │o
+│ HistorySegments (2)   9 (0.0%)                                             │a
+│ Conversation and tool calls*   21.8K (80.8%)                               │o
+│ Tool Defs   4.1K (15.4%)                                                   │a
+│ * With reasoning and memory, not counted apart; hygiene excludes reasoning │o
+│                                                                            │a
+│ Counts: 2 history_segments · memories 1 (unavailable:no_required_consumer) │o
+│ Memory of /data/tsw/tmp/pi-e2e-1798570453070-b8hdlp/work                   │a
+│ HistorySummarizer: idle                                                    │o
+│ Pending drops: 0                                                           │a
+│ AWS credentials: unknown                                                   │o
+│ Capture is on: Eidnara takes in what you say in this session for memory.   │a
+│                                                                            │o
+│ Context                                                                    │a
+│ Execute threshold 25%                                                      │o
+│ Protected tags 1 · Subagent no · History block ~9 tok                      │a
+│ History compression budget ~843 tok (1% used)                              │
+│                                                                            │
+│ Model calls of Eidnara's daemon since it started, Dec 29, 2026, 6:54 PM    │
+│ Summaries of this session: 1 call, 27,302 tokens read, 669 output tokens,  │
+│ with the model's reasoning.                                                │
+│ Not counted: what your harness calls itself, to read your messages for     │
+│ memory and for /eidnara-aug. A call or a report can be missing, so this is │
+│ no bill.                                                                   │
+│                                                                            │
+│ Press Escape to close                                                      │
+╰────────────────────────────────────────────────────────────────────────────╯
+───────────────────────────────────────────────────────────────────────────────
+

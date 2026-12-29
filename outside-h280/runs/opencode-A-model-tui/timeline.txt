@@ -1,0 +1,8 @@
+19:02:21.277 cell opencode-A-model-tui up; data root /data/tsw/tmp/opencode-e2e-my92p08zy11g/data
+19:02:25.662 the researcher's request stands at the supplier
+19:02:30.734 harness pids: 174750 ; sessions: ["ses_d3cd153c1ffezXQfXvwnOsMz81","ses_d3cd16301ffeQYI28ROCSRyoKK"]
+19:02:30.736 ACT model
+19:02:34.868 the model chosen, then the variant Default in the dialog that follows
+19:04:53.051 settled, 135 s behind the act
+19:05:23.506 later read; cell ends
+down opencode-A-model-tui

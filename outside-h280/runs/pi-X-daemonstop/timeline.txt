@@ -1,0 +1,9 @@
+18:36:05.547 cell pi-X-daemonstop up; data root /data/tsw/tmp/h280-d-4Q2bMO
+18:36:06.220 the extraction's request stands at the supplier
+18:36:11.930 harness pids: 98943 ; sessions: ["01a2c316-8693-71a8-b1f5-2ad1406ac87b"]
+18:36:11.932 ACT daemonstop
+18:36:11.965 the daemon is asked to end (SIGTERM), as eidnara daemon stop asks it: terminated
+18:37:30.031 settled, 75 s behind the act
+18:38:00.728 the daemon is started again: restarted
+18:38:46.166 later read; cell ends
+down pi-X-daemonstop

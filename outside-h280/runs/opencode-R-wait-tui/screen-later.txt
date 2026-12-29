@@ -1,0 +1,38 @@
+  ┃                                                                                                           Seat h244 scripted session
+  ┃  Standing rule 2: Run the linter before every commit.
+  ┃                                                                                                           Context
+                                                                                                              507 tokens
+     Scripted answer 8: noted.                                                                                2% used
+                                                                                                              $0.01 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 61ms
+  ┃                                                                                                             ▼ Eidnara                   v0.1.0
+  ┃    Eidnara is running with a configuration warning:
+  ┃                                                                                                            ⚠ configuration root mismatch: run
+  ┃  • configuration root mismatch: the daemon reads /data/tsw/tmp/opencode-e2e-my92p0k1ypk3/data/fixture-     `eidnara daemon restart`
+  ┃  config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/opencode-e2e-my92p0k1ypk3/config/
+  ┃  eidnara/eidnara.jsonc; run `eidnara daemon restart`.                                                      2.2% / 25%                500 / 23K
+  ┃
+  ┃  Fix: run `eidnara doctor`                                                                                 HistorySegments              9 (2%)
+  ┃                                                                                                            Everything else*          491 (98%)
+                                                                                                               * System prompt, tools, memory and
+  ┃                                                                                                            conversation, not measured apart.
+  ┃  while the review judges: go on.                                                                           Hygiene excludes reasoning.
+  ┃                                                                                                            Hygiene         71.4% · 20 / 28 tok
+     Scripted answer 11: noted.                                                                                HistorySummarizer              idle
+                                                                                                               HistorySegments                   0
+     ▣  Build · Claude Haiku 4.5 (US) · 20.1s
+                                                                                                               Memory
+  ┃                                                                                                            Memories      2 (unavailable:
+  ┃  after that: go on.                                                                                                      no_required_consumer)
+  ┃                                                                                                            Count of  …de-e2e-my92p0k1ypk3/work
+     Scripted answer 14: noted.                                                                                Stats
+                                                                                                               Total tokens                     4K
+     ▣  Build · Claude Haiku 4.5 (US) · 53ms
+                                                                                                              LSP
+                                                                                                              LSPs are disabled
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my92p0k1ypk3/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/opencode-e2e-my92p0k1ypk3/work                          507 (2%) · $0.01  ctrl+p commands    • OpenCode 1.19.6

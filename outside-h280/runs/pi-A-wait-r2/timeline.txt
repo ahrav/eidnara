@@ -1,0 +1,7 @@
+18:45:43.196 cell pi-A-wait-r2 up; data root /data/tsw/tmp/h280-d-pmvJAR
+18:45:46.304 the researcher's request stands at the supplier
+18:45:51.357 harness pids: 109485 ; sessions: ["01a2c31f-5708-71b1-998b-6f979bad6a3b"]
+18:45:51.358 ACT wait
+18:48:09.479 settled, 135 s behind the act
+18:48:39.931 later read; cell ends
+down pi-A-wait-r2

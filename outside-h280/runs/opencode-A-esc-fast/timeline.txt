@@ -1,0 +1,7 @@
+18:47:41.667 cell opencode-A-esc-fast up; data root /data/tsw/tmp/opencode-e2e-my9266bo7c0h/data
+18:47:46.056 the researcher's request stands at the supplier
+18:47:51.113 harness pids: 125678 ; sessions: ["ses_d3cdec061ffeGi0HEbsIwULsvJ","ses_d3cdecefbffeahTPY1bE90YSFw"]
+18:47:51.115 ACT esc
+18:50:10.244 settled, 135 s behind the act
+18:50:40.700 later read; cell ends
+down opencode-A-esc-fast

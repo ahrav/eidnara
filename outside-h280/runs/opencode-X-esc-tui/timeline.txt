@@ -1,0 +1,8 @@
+19:02:15.943 cell opencode-X-esc-tui up; data root /data/tsw/tmp/opencode-e2e-my92owih68be/data
+19:02:18.922 the extraction's request stands at the supplier
+19:02:25.943 harness pids: 171591 ; sessions: ["ses_d3cd177cfffePQeMNU8i8T1i92"]
+19:02:25.944 ACT esc
+19:02:26.961 Escape pressed a second time, as the screen asked
+19:03:45.115 settled, 75 s behind the act
+19:04:15.576 later read; cell ends
+down opencode-X-esc-tui

@@ -1,0 +1,9 @@
+18:36:06.048 cell pi-R-daemonstop up; data root /data/tsw/tmp/h280-d-qguBNu
+18:36:15.243 the review's request stands at the supplier
+18:36:20.953 harness pids: 99044 ; sessions: ["01a2c316-888f-7162-b8f2-f2d61d98f231","01a2c316-a0cd-7162-b8f2-f2d923046170"]
+18:36:20.955 ACT daemonstop
+18:36:21.031 the daemon is asked to end (SIGTERM), as eidnara daemon stop asks it: terminated
+18:37:39.100 settled, 75 s behind the act
+18:38:09.819 the daemon is started again: restarted
+18:38:55.276 later read; cell ends
+down pi-R-daemonstop

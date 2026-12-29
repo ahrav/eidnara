@@ -1,0 +1,9 @@
+18:36:13.125 cell opencode-R-daemonstop up; data root /data/tsw/tmp/opencode-e2e-my91rendhchn/data
+18:36:25.893 the review's request stands at the supplier
+18:36:31.613 harness pids: 99306 ; sessions: ["ses_d3ce92e41ffenm8ooojzioDKzY","ses_d3ce9509affeT7FwVXUCRK3nIw"]
+18:36:31.615 ACT daemonstop
+18:36:31.704 the daemon is asked to end (SIGTERM), as eidnara daemon stop asks it: terminated
+18:37:49.772 settled, 75 s behind the act
+18:38:20.475 the daemon is started again: restarted
+18:39:05.931 later read; cell ends
+down opencode-R-daemonstop

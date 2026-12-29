@@ -160,6 +160,12 @@ if (harness === "pi") {
     const config = JSON.parse(readFileSync(configFile, "utf8"));
     const bedrockModels = config.provider["amazon-bedrock"].models;
     bedrockModels[MODEL2] = { ...bedrockModels[MODEL] };
+    // As `eidnara setup` registers it: the package directory serves the server plugin and the terminal plugin.
+    if (process.argv.includes("--with-tui")) {
+        const pluginDir = `file://${join(import.meta.dir, "../packages/opencode-plugin")}`;
+        config.plugin = [pluginDir];
+        writeFileSync(join(env.configDir, "tui.json"), JSON.stringify({ $schema: "https://opencode.ai/tui.json", plugin: [pluginDir] }, null, 2), { mode: 0o600 });
+    }
     writeFileSync(configFile, JSON.stringify(config, null, 2), { mode: 0o600 });
     workdir = env.workdir;
     const childEnv = openCodeChildEnv(env, { fixtureKey: false, extraEnv: AWS_ENV });
@@ -238,6 +244,12 @@ const server = Bun.serve({
                 case "/resume":
                     await host.resumeHost();
                     return new Response("resumed\n");
+                case "/terminate":
+                    await host.terminateHost();
+                    return new Response("terminated\n");
+                case "/restart":
+                    await host.restartHost();
+                    return new Response("restarted\n");
                 case "/review":
                     return new Response(`${String(await host.reviewDrain(Number(url.searchParams.get("ms") ?? "120000")).catch((e) => `failed: ${String(e).slice(0, 300)}`))}\n`);
                 case "/hostlog":

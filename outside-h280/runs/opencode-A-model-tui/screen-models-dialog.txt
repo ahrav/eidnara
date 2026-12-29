@@ -1,0 +1,39 @@
+  ┃                                                                                                           Seat h244 scripted session
+  ┃  Standing rule 1: Keep every temporary file out of the repository.
+  ┃                                                                                                           Context
+                                                                                                              3,007 tokens
+     Scripted answer 2: noted.                                                                                10% used
+                                                                                                              $0.00 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 1.3s
+  ┃                                                                                                             ▼ Eidnara                   v0.1.0
+  ┃    Eidnara is running with a configuration warning:
+  ┃                                                                                                            ⚠ configuration root mismatch: run
+  ┃  • configuration root mismatch: the daemo    Select model                                     esc    -     `eidnara daemon restart`
+  ┃  config/eidnara/eidnara.jsonc and this pl
+  ┃  eidnara/eidnara.jsonc; run `eidnara daem    Search                                                        13.3% / 25%                3K / 23K
+  ┃
+  ┃  Fix: run `eidnara doctor`                   Recent                                                        HistorySegments              9 (0%)
+  ┃                                              Claude Sonnet 5.6 (US) Amazon Bedrock                         Everything else*          3K (100%)
+                                               ● Claude Haiku 4.5 (US) Amazon Bedrock                          * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+                                                 OpenCode                                                      Hygiene excludes reasoning.
+                                                 DeepSeek V4.1 Flash 1214 Free                   Free          Hygiene           0.0% · 0 / 14 tok
+                                                 Muse Ember 1.1 Free                             Free
+                                                 Flint 1.1 Free                                  Free          HistorySummarizer              idle
+                                                 Hy4.1 flash Free                                Free          HistorySegments                   0
+                                                 Iceman Free                                     Free
+                                                 Nemotron 3.5 Super VL Free                      Free          Memory
+                                                 MiMo-V2.6-Flash Free                            Free          Memories      0 (unavailable:
+                                                 Nemotron 3.5 Lightning Free                     Free                        no_required_consumer)
+                                                 Big Pickle                                      Free          Count of  …de-e2e-my92p08zy11g/work
+                                                 Amazon Bedrock                                                Stats
+                                                                                                               Total tokens                     3K
+                                                 Connect provider ctrl+a  Favorite ctrl+f
+                                                                                                              LSP
+                                                                                                              LSPs are disabled
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my92p08zy11g/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/opencode-e2e-my92p08zy11g/work                        3.0K (10%) · $0.00  ctrl+p commands    • OpenCode 1.19.6

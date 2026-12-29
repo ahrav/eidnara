@@ -1,0 +1,9 @@
+18:28:36.217 cell pi-A-sleep up; data root /data/tsw/tmp/h280-d-WFPh3a
+18:28:39.324 the researcher's request stands at the supplier
+18:28:44.375 harness pids: 74535 ; sessions: ["01a2c30f-ab60-7108-b013-3a0e618b673d"]
+18:28:44.376 ACT sleep
+18:28:44.412 stopped (SIGSTOP): 74310 74535 76662
+18:38:44.416 continued (SIGCONT) after 600 s
+18:41:02.502 settled, 135 s behind the act
+18:41:32.955 later read; cell ends
+down pi-A-sleep

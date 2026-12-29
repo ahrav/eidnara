@@ -1,0 +1,8 @@
+19:04:51.951 cell opencode-R-late-kill-tui up; data root /data/tsw/tmp/opencode-e2e-my92s9arb4by/data
+19:05:04.722 the review's request stands at the supplier
+19:05:25.061 harness pids: 228280 ; sessions: ["ses_d3ccef413ffeRGvyG2jAPsYsR7","ses_d3ccf1670ffewTz26OEpdN8ArJ"]
+19:05:25.063 ACT kill
+19:05:58.189 settled, 30 s behind the act
+19:05:58.204 the harness opened again with -c (continue the last session)
+19:06:43.663 later read; cell ends
+down opencode-R-late-kill-tui

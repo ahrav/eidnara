@@ -1,0 +1,8 @@
+18:53:23.074 cell pi-A-close-r2 up; data root /data/tsw/tmp/h280-d-PehxQf
+18:53:26.182 the researcher's request stands at the supplier
+18:53:31.245 harness pids: 135741 ; sessions: ["01a2c326-5b6a-73ea-8640-6687a03ee1ed"]
+18:53:31.246 ACT close
+18:55:49.387 settled, 135 s behind the act
+18:55:49.402 the harness opened again with -c (continue the last session)
+18:56:34.852 later read; cell ends
+down pi-A-close-r2

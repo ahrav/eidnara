@@ -1,0 +1,8 @@
+19:04:46.894 cell pi-R-late-kill up; data root /data/tsw/tmp/h280-d-CRXijR
+19:04:56.090 the review's request stands at the supplier
+19:05:16.417 harness pids: 228284 ; sessions: ["01a2c330-caa1-746d-9091-954b8e507b4b","01a2c330-e2dc-746d-9091-954c515b1e11"]
+19:05:16.418 ACT kill
+19:05:49.550 settled, 30 s behind the act
+19:05:49.566 the harness opened again with -c (continue the last session)
+19:06:35.022 later read; cell ends
+down pi-R-late-kill

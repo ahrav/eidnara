@@ -12,14 +12,14 @@ for cell in "$@"; do
       | select((t(.end) - t($act)) > -3)
       | "  \(.seq) \(.door) \(.purpose) \(.outcome) [\(rel(.start)) .. \(rel(.end))] in=\(.statedInput) out=\(.statedOutput)\(if .resendOfSeq then " RESEND-OF-" + (.resendOfSeq|tostring) else "" end)\(if .model and (.model | test("haiku") | not) then " model=" + .model else "" end)"' "$out/meter.jsonl"
     jq -r -s 'group_by(.seq)[] | select(length == 1 and (.[0].outcome == "arrived" or .[0].outcome == "silent_net_down_begin")) | .[0] | "  \(.seq) \(.door) \(.purpose) NEVER ENDED (\(.outcome))"' "$out/meter.jsonl"
-    for s in before after-3s settled reopened later; do
+    for s in before after-3s settled reopened later later3; do
         f=$out/screen-$s.txt
         [ -f "$f" ] || continue
         printf '  [%s] ' "$s"
         grep -v "ballast words\|^[─ ]*$\|▀▀▀\|^  ┃ *$\|tmux extended-keys\|~/work\|LSP\|/data/tsw/tmp/opencode-e2e-[a-z0-9]*$\|Seat h244\|^ *Context$\|^ *┃ *Context$" "$f" | tail -5 | sed 's/  */ /g' | cut -c1-150 | tr '\n' '|'
         echo
     done
-    for l in settled later; do
+    for l in settled later later3; do
         f=$out/ledger-$l.json
         [ -f "$f" ] || continue
         jq -r --arg l "$l" '.sessions | to_entries[] | "  {\($l)} \(.key[0:13]) seg=\(.value.history_segment_count) cap=\(.value.captureStatus | if .h280_error then "ERR" else "c\(.completed)/f\(.failed)/p\(.pending)" end) \(.value.statusLines[1:-1] | join(" / ") | .[0:160])"' "$f" 2>/dev/null

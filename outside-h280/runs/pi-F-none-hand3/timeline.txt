@@ -1,0 +1,5 @@
+18:47:55.561 cell pi-F-none-hand3 up; data root /data/tsw/tmp/h280-d-vcGJPc
+18:48:10.118 the fold's request stands at the supplier
+18:48:15.165 harness pids: 127544 ; sessions: ["01a2c321-5c16-7241-984f-bd5f94a47c13"]
+18:48:15.167 left standing for the hand
+down pi-F-none-hand3
