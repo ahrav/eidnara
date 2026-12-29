@@ -205,7 +205,9 @@ describe("createEidnaraSearchTool", () => {
             [String(inOpenCode), `The weekly export hangs.\nEvidence: ${output}`],
         ] as const) {
             const [block = ""] = text.split("\n\n").filter((part) => part.startsWith("[1]"));
-            expect(block).toContain(" category=FINDING ");
+            expect(block.split("\n")[0]).toContain(
+                " category=FINDING source=eidnara_memory match=",
+            );
             expect(block.slice(block.indexOf("\n") + 1)).toBe(body);
         }
     });

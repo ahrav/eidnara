@@ -33,23 +33,26 @@ function readRow(input: {
     seq?: number;
     labeled?: boolean;
     sourceId?: string;
+    sourceKind?: string;
+    sourceRevision?: number;
 }): ReadRow {
     const seq = input.seq ?? 1;
+    const labeled = input.labeled ?? true;
     return {
         object: {
             object_id: input.objectId,
             object_kind: "decision",
             domain_id: "memory",
-            source_kind: "assistant",
+            source_kind: input.sourceKind ?? "assistant",
             source_id: input.sourceId ?? "eidnara_memory",
-            source_revision: 1,
+            source_revision: input.sourceRevision ?? 1,
             created_commit_seq: seq,
             invalidated_commit_seq: null,
             superseded_by: null,
             sensitivity: "normal",
         },
-        visibility: "labeled",
-        labeled: input.labeled ?? true,
+        visibility: labeled ? "labeled" : "visible",
+        labeled,
         scope_id: null,
         token: { object_id: input.objectId, known_as_of: seq },
         decision: {
@@ -61,33 +64,42 @@ function readRow(input: {
 
 describe("memoryResultFromRow", () => {
     test("a row of the memory tool's lineage names the tool in its header line, whatever its text or rationale opens with, and a row of another lineage names no writer", () => {
-        const record = JSON.stringify({ source: "memory_capture", session: "s1" });
-        const headerOf = (sourceId: string, summary: string, rationale = "", kind = "NAMING") => {
+        const headerOf = (input: Partial<Parameters<typeof readRow>[0]>) => {
             const row = readRow({
                 objectId: OBJECT_A,
-                decisionKind: kind,
-                summary,
-                rationale,
-                sourceId,
+                decisionKind: "NAMING",
+                summary: "Deploys go out.",
+                ...input,
             });
-            const { text } = packSearchResults(
-                "q",
-                [memoryResultFromRow(row, 1, "lexical")],
-                "/repo",
-            );
-            return text.split("\n")[2];
+            const hit = memoryResultFromRow(row, 1, "lexical");
+            return packSearchResults("q", [hit], "/repo").text.split("\n")[2];
         };
         const labeled = "trust=[labeled] (kept for search; no line of its own in <project-memory>)";
         const written = `[1] [memory] score=1.00 id=${OBJECT_A} category=NAMING source=eidnara_memory match=lexical ${labeled}`;
-        expect(headerOf("eidnara_memory", "The user stated: deploys go out.")).toBe(written);
-        expect(headerOf("eidnara_memory", "User stated: Deploys go out.", record)).toBe(written);
+        const rationale = JSON.stringify({
+            source: "memory_capture",
+            session: "s1",
+            message: "m1",
+            model: "made-up",
+            quote: "Deploys go out.",
+        });
+        for (const input of [
+            { summary: "The user stated: deploys go out." },
+            { summary: "User stated: Deploys go out.", rationale },
+            { sourceKind: "model" },
+        ])
+            expect(headerOf({ ...input, sourceId: "eidnara_memory" })).toBe(written);
 
         const unnamed = `[1] [memory] score=1.00 id=${OBJECT_A} category=NAMING match=lexical ${labeled}`;
-        expect(headerOf("wiki_import", "Deploys go out.")).toBe(unnamed);
+        expect(headerOf({ sourceId: "eidnara_memory_import" })).toBe(unnamed);
         // A captured memory that the tool revised to another category keeps capture's lineage.
-        expect(
-            headerOf("memory_capture", "Deploys go out.", "It is a rule.", "PROJECT_RULES"),
-        ).toBe(unnamed.replace("NAMING", "PROJECT_RULES"));
+        const revised = {
+            sourceId: "memory_capture",
+            sourceRevision: 2,
+            decisionKind: "PROJECT_RULES",
+            rationale: "It is a rule.",
+        };
+        expect(headerOf(revised)).toBe(unnamed.replace("NAMING", "PROJECT_RULES"));
     });
 
     test("a rejected-approach row surfaces as an anti-memory warning with the parsed fields", () => {
@@ -723,15 +735,20 @@ describe("a contested statement in explicit search", () => {
 
     test("a captured memory names no writer in its header line, approved or kept for search, contested or not", async () => {
         const plain = JSON.stringify({ source: "memory_capture", session: "s1" });
-        for (const [labeled, tag] of [
-            [false, ""],
-            [true, " trust=[labeled] (kept for search; no line of its own in <project-memory>)"],
+        for (const [visibility, tag] of [
+            ["visible", ""],
+            [
+                "labeled",
+                " trust=[labeled] (kept for search; no line of its own in <project-memory>)",
+            ],
         ] as const) {
             for (const [rationale, contest] of [
                 [plain, []],
                 [contestedBy(record), [`Contested by ${OBJECT_B}: ${JSON.stringify(observation)}`]],
             ] as const) {
-                const hit = memoryResultFromRow({ ...contested(rationale), labeled }, 1, "exact");
+                const labeled = visibility === "labeled";
+                const row = { ...contested(rationale), visibility, labeled };
+                const hit = memoryResultFromRow(row, 1, "exact");
                 await resolveContests({
                     client: fromRows([observed()]).client,
                     results: [hit],

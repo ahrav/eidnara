@@ -51,7 +51,8 @@ export interface MemorySearchResult {
     matchType: KernelMemoryMatchType;
     /** The route lanes that ranked a `fused` result. */
     lanes?: readonly string[];
-    sourceName?: string;
+    /** Present where the row is recorded under the memory tool's lineage. Its absence says nothing of the writer: the row can be capture's, another writer's, or a captured memory that the tool revised. */
+    sourceName?: typeof EIDNARA_MEMORY_SOURCE_ID;
     policyLabel?: "labeled" | "stale";
     /** The causal class the daemon's route validated a `fused` result's claim under: `direct_observation`, `derived_reinjection`, or `unknown`. */
     provenance?: RouteCausality;
@@ -514,7 +515,7 @@ export function memoryResultFromRow(
         objectId: row.object.object_id,
         category: decision?.decision_kind ?? row.object.object_kind,
         matchType,
-        // By the row's lineage and not by its text, which can open with the words of a quotation. A row without the name can be anyone's: a captured memory that the tool revised keeps capture's lineage.
+        // By the row's lineage and not by its text, which can open with the words of a quotation.
         ...(row.object.source_id === EIDNARA_MEMORY_SOURCE_ID
             ? { sourceName: EIDNARA_MEMORY_SOURCE_ID }
             : {}),
