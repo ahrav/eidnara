@@ -38,17 +38,29 @@ export interface CaptureMessage {
      */
     created_at_ms?: number;
     /**
-     * When this process saw the message typed, by the kernel's monotonic clock in milliseconds, with the id of the boot
+     * When this process saw the message typed, by the kernel's boot clock in milliseconds, with the id of the boot
      * whose clock that is. Every process of one boot reads the same line, and no step of the wall clock moves it, so a
      * daemon of the same boot can tell that the message was typed later than it last saw capture on, whatever
      * `created_at_ms` says behind a clock that was set. Absent for a message that this process did not see typed.
      */
-    typed_mono_ms?: number;
+    typed_boot_ms?: number;
     boot_id?: string;
 }
 
-/** The kernel's monotonic clock in whole milliseconds: `process.hrtime` reads `CLOCK_MONOTONIC`. */
-export const monotonicMs = (): number => Number(process.hrtime.bigint() / 1_000_000n);
+/**
+ * The kernel's boot clock (`CLOCK_BOOTTIME`) in milliseconds, by the first number of `/proc/uptime`, which Node and
+ * Bun both read; `process.hrtime` is of that kind in Node alone and counts from the process's start in Bun. The file
+ * gives hundredths of a second, cut off, so a reading is never later than the instant it was taken at. `undefined`
+ * where the file gives no such number.
+ */
+export function bootClockMs(): number | undefined {
+    try {
+        const seconds = /^(\d+)\.(\d\d)\s/.exec(readFileSync("/proc/uptime", "utf8"));
+        return seconds ? Number(seconds[1]) * 1_000 + Number(seconds[2]) * 10 : undefined;
+    } catch {
+        return undefined;
+    }
+}
 
 let knownBootId: string | null | undefined;
 /** The id of this boot, where the kernel gives one. */
@@ -177,8 +189,8 @@ function typedText(value: unknown): string | null {
 export interface PiTyped {
     text: string | null;
     at?: number;
-    /** When this process took the input, by {@link monotonicMs}. Absent where it did not see it typed. */
-    mono?: number;
+    /** When this process took the input, by {@link bootClockMs}. Absent where it did not see it typed. */
+    up?: number;
 }
 
 /** The data of a Pi record: the user entry it belongs to, its typed text, none for nothing, and its `at`. */
@@ -233,7 +245,7 @@ export function piUserOffer(
     const latest = [...recorded].reverse().find((typed) => typed.text !== stored);
     const { text } = paired ?? latest ?? { text: stored };
     const at = earliest([paired?.at, ...recorded.map((typed) => typed.at)]);
-    return paired?.mono === undefined ? { text, at } : { text, at, mono: paired.mono };
+    return paired?.up === undefined ? { text, at } : { text, at, up: paired.up };
 }
 
 /** Absent flags enable capture; only an explicit `false` disables it. */
@@ -626,14 +638,14 @@ export function* piCaptureMessages(
         )
             continue;
         const stored = piMessageText(message);
-        const { text, at, mono }: PiTyped =
+        const { text, at, up }: PiTyped =
             message.role === "user"
                 ? piUserOffer(stored, options.typed?.(entry.id), records.get(entry.id) ?? [])
                 : { text: stored };
         // The message's own time ahead of its entry's: the entry of an answer is written at its end.
         const said = saidAt(createdAtMs(message.timestamp) ?? createdAtMs(entry.timestamp), at);
-        const boot = mono === undefined ? undefined : bootId();
-        const typed = boot === undefined ? {} : { typed_mono_ms: mono, boot_id: boot };
+        const boot = up === undefined ? undefined : bootId();
+        const typed = boot === undefined ? {} : { typed_boot_ms: up, boot_id: boot };
         if (text?.trim()) yield { id: entry.id, role: message.role, text, ...said, ...typed };
     }
 }
@@ -680,6 +692,8 @@ type OpenCodeCaptureOptions = CaptureSourceOptions & {
     unknown?: (id: string) => void;
     /** Whether the host serves an editor, which attaches files and selections as text parts. */
     editor?: boolean;
+    /** When this process saw the user's messages typed, by {@link bootClockMs}: for the offer at their submit alone. */
+    typedBootMs?: number;
 };
 
 /**
@@ -730,7 +744,9 @@ function* openCodeOwnMessages(
             ? parts.flatMap((part) => userWords(part, options.editor === true))
             : parts.map((part) => part.text);
     const text = line ?? words().join("\n");
-    if (text.trim()) yield { id, role, text, ...said };
+    const boot = role === "user" && options.typedBootMs !== undefined ? bootId() : undefined;
+    const typed = boot === undefined ? {} : { typed_boot_ms: options.typedBootMs, boot_id: boot };
+    if (text.trim()) yield { id, role, text, ...said, ...typed };
     if (role !== "user") return;
     for (const value of stored) {
         const part = record(value);
@@ -738,7 +754,13 @@ function* openCodeOwnMessages(
         if (!part || comment === undefined || blank(comment) || hasPluginMarker(part)) continue;
         const partId = part.id;
         if (typeof partId !== "string") continue;
-        yield { id: `opencode-line-comment#${partKey(partId)}`, role, text: comment, ...said };
+        yield {
+            id: `opencode-line-comment#${partKey(partId)}`,
+            role,
+            text: comment,
+            ...said,
+            ...typed,
+        };
     }
 }
 

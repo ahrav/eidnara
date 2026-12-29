@@ -74,21 +74,21 @@ pub struct ReadFrom {
     /// back behind the change.
     changed_ms: Option<i64>,
     is_untold: bool,
-    /// When this daemon first saw the file say yes as it stands, by the kernel's monotonic clock in milliseconds: the end
+    /// When this daemon first saw the file say yes as it stands, by the kernel's boot clock in milliseconds: the end
     /// of the first look that found this change of it. Each later look at the unchanged file gives the same value.
-    seen_mono_ms: i64,
+    seen_boot_ms: i64,
 }
 
-/// The kernel's monotonic clock in milliseconds. Every process of one boot reads the same line, and neither `date -s`,
+/// The kernel's boot clock in milliseconds. Every process of one boot reads the same line, and neither `date -s`,
 /// a time server nor a resume from sleep moves a reading against another.
-pub(crate) fn monotonic_ms() -> i64 {
-    let now = rustix::time::clock_gettime(rustix::time::ClockId::Monotonic);
+pub(crate) fn boot_clock_ms() -> i64 {
+    let now = rustix::time::clock_gettime(rustix::time::ClockId::Boottime);
     now.tv_sec
         .saturating_mul(1_000)
         .saturating_add(now.tv_nsec / 1_000_000)
 }
 
-/// The id of this boot, which names whose monotonic clock a reading is of. `None` where the kernel gives none.
+/// The id of this boot, which names whose boot clock a reading is of. `None` where the kernel gives none.
 pub(crate) fn boot_id() -> Option<&'static str> {
     static BOOT: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     BOOT.get_or_init(|| {
@@ -108,15 +108,17 @@ impl ReadFrom {
         }
     }
 
-    /// [`Self::takes`], and a message that its harness saw typed at `typed_mono_ms` of this boot's monotonic clock, later
+    /// [`Self::takes`], and a message that its harness saw typed at `typed_boot_ms` of this boot's boot clock, later
     /// than this daemon first saw the file say yes as it stands now. No clock that can be set is read for that. The file
     /// has not changed since that look, or its stamp would be another, so the message was typed under its yes, whatever
     /// its time and the file's say behind a clock that was set back or a harness whose clock stands behind. The two
-    /// readings are of one clock, so they need no margin: a later millisecond is a later instant.
-    pub(crate) fn takes_typed(self, said_at_ms: Option<i64>, typed_mono_ms: Option<i64>) -> bool {
+    /// readings are of one clock, so they need no margin: a later millisecond is a later instant. The answer has to be
+    /// of a look that began behind the message's arrival, as a hand-in's is: one kept from an earlier look would read
+    /// what was typed under a no that came between.
+    pub(crate) fn takes_typed(self, said_at_ms: Option<i64>, typed_boot_ms: Option<i64>) -> bool {
         self.takes(said_at_ms)
-            || typed_mono_ms
-                .is_some_and(|typed| self.seen_mono_ms < typed && typed <= monotonic_ms())
+            || typed_boot_ms
+                .is_some_and(|typed| self.seen_boot_ms < typed && typed <= boot_clock_ms())
     }
 
     /// When capture came on again behind a no, where the user has not been told yet. Their own edit is not the only way to
@@ -197,7 +199,7 @@ pub(crate) struct CaptureSwitch {
     /// Whether a look runs that a pass has started.
     is_looking: AtomicBool,
     /// The yes that the looks of this process have seen last, by the change of the file that says it and by which file
-    /// that is, with the monotonic time at the end of the first look that saw it. None behind a no.
+    /// that is, with the boot-clock time at the end of the first look that saw it. None behind a no.
     sight: Mutex<Option<(Changed, bool, i64)>>,
 }
 
@@ -221,14 +223,14 @@ impl CaptureSwitch {
         })
     }
 
-    /// The monotonic time at which a look of this process first saw the yes of the file whose last change is `changed`,
+    /// The boot-clock time at which a look of this process first saw the yes of the file whose last change is `changed`,
     /// which is now where this look is that one.
     fn first_sight(&self, changed: Changed, in_jsonc: bool) -> i64 {
         let mut sight = self.sight.lock().unwrap_or_else(PoisonError::into_inner);
         match *sight {
             Some((stood, by_jsonc, seen)) if stood == changed && by_jsonc == in_jsonc => seen,
             _ => {
-                let seen = monotonic_ms();
+                let seen = boot_clock_ms();
                 *sight = Some((changed, in_jsonc, seen));
                 seen
             }
@@ -294,7 +296,7 @@ impl CaptureSwitch {
                     since_ms: mark.on_since_ms,
                     changed_ms: (changed != Changed::NEVER).then_some(changed.over_by_ms),
                     is_untold: mark.is_untold,
-                    seen_mono_ms: self.first_sight(changed, in_jsonc),
+                    seen_boot_ms: self.first_sight(changed, in_jsonc),
                 };
                 Ok((mark, CaptureWord::Yes { read_from, models }))
             }
@@ -853,18 +855,18 @@ mod tests {
     }
 
     /// The file was last changed at 5,000 of the wall clock, and this daemon first saw its yes five seconds ago by the
-    /// monotonic clock. A message whose own time is a day behind the file's is passed over by the two stamps. It is read
-    /// where its harness saw it typed, by the monotonic clock, later than that first sight and not ahead of now: 2,000 ms
+    /// boot clock. A message whose own time is a day behind the file's is passed over by the two stamps. It is read
+    /// where its harness saw it typed, by the boot clock, later than that first sight and not ahead of now: 2,000 ms
     /// ago is, the sight's own millisecond and the one before it are not, a minute ahead of the clock is not, and a
     /// message with no such time is not.
     #[test]
     fn a_message_seen_typed_behind_the_first_sight_of_the_yes_is_read_whatever_its_stamp_says() {
-        let now = monotonic_ms();
+        let now = boot_clock_ms();
         let read_from = ReadFrom {
             since_ms: None,
             changed_ms: Some(5_000),
             is_untold: false,
-            seen_mono_ms: now - 5_000,
+            seen_boot_ms: now - 5_000,
         };
         let a_day_behind = Some(5_000 - 86_400_000);
         assert!(!read_from.takes(a_day_behind));
@@ -887,30 +889,30 @@ mod tests {
         let first = yes_of(&switch, change(5_000, false), 6_001);
         let again = yes_of(&switch, change(5_000, false), 7_001);
         assert_eq!(first, again);
-        let before_the_change = monotonic_ms();
+        let before_the_change = boot_clock_ms();
         let changed = yes_of(&switch, change(8_000, false), 9_001);
-        assert!(changed.seen_mono_ms >= before_the_change);
+        assert!(changed.seen_boot_ms >= before_the_change);
         let no = CaptureSetting::No {
             in_jsonc: true,
             unread: false,
         };
         switch.found_at(no, 10_000, 10_001);
-        let before_the_yes = monotonic_ms();
+        let before_the_yes = boot_clock_ms();
         let behind_a_no = yes_of(&switch, change(8_000, false), 11_001);
-        assert!(behind_a_no.seen_mono_ms >= before_the_yes);
+        assert!(behind_a_no.seen_boot_ms >= before_the_yes);
     }
 
-    /// The harness's monotonic time counts where it names this daemon's boot, and under another boot's id or none it
+    /// The harness's boot-clock time counts where it names this daemon's boot, and under another boot's id or none it
     /// is a reading of a clock that this daemon does not have.
     #[test]
-    fn a_monotonic_time_of_another_boot_is_left_out() {
+    fn a_boot_clock_time_of_another_boot_is_left_out() {
         let offered = |boot: Option<&str>| {
-            let mut message = json!({"id":"m","role":"user","text":"t","typed_mono_ms":7});
+            let mut message = json!({"id":"m","role":"user","text":"t","typed_boot_ms":7});
             if let Some(boot) = boot {
                 message["boot_id"] = json!(boot);
             }
             let message: super::super::OfferedMessage = serde_json::from_value(message).unwrap();
-            message.split().1.typed_mono_ms
+            message.split().1.typed_boot_ms
         };
         let this_boot = boot_id().expect("the kernel names its boot");
         assert_eq!(offered(Some(this_boot)), Some(7));

@@ -87,6 +87,7 @@ import {
 import { errorFields } from "@eidnara/opencode/shared/log-facts";
 import { log, logFact, sessionLog } from "@eidnara/opencode/shared/logger";
 import {
+    bootClockMs,
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
     createMemoryCaptureCheckpoint,
@@ -101,7 +102,6 @@ import {
     memoryExtractionNotice,
     memoryExtractionStatus,
     memoryOffNotice,
-    monotonicMs,
     NativeCaptureError,
     noteLossTold,
     noticeFailedExtraction,
@@ -927,8 +927,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         given?: { prompt: string; at: number };
         typed: boolean;
         at: number;
-        /** When the event came, by the kernel's monotonic clock, which no step of the wall clock moves. */
-        mono: number;
+        /** When the event came, by the kernel's boot clock, which no step of the wall clock moves; none where unread. */
+        up: number | undefined;
         /** Its place among the session's events, which a step of the wall clock cannot reorder. */
         seq: number;
         /**
@@ -1677,7 +1677,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 given: own?.given,
                 typed: ctx.hasUI === true && source,
                 at: Date.now(),
-                mono: monotonicMs(),
+                up: bootClockMs(),
                 seq: typing.nextSeq++,
             });
             if (typing.waiting.length > MAX_WAITING_INPUTS) {
@@ -1811,7 +1811,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 text === storedText(entry) &&
                 typeof stamp === "number" &&
                 stamp - at <= LATE_STAMP_MS;
-            offers.set(entry, isTold ? { text, mono: input.mono } : { text, at, mono: input.mono });
+            offers.set(entry, isTold ? { text, up: input.up } : { text, at, up: input.up });
         };
         // The events taken by age have a bound of their own, so that no take by age drops an
         // event taken by its text: the oldest kept event of the same kind goes.

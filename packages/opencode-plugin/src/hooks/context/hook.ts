@@ -36,6 +36,7 @@ import {
 import { errorFields } from "../../shared/log-facts";
 import { flushLogger, log, logFact, sessionLog } from "../../shared/logger";
 import {
+    bootClockMs,
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
     type CaptureOffer,
@@ -938,7 +939,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                             parts: readOwnDataProperty(output, "parts"),
                         },
                     ],
-                    captureSources(),
+                    // The hook runs as the message is submitted: this process sees it typed now.
+                    { ...captureSources(), typedBootMs: bootClockMs() },
                 ),
             ];
             if (messages.length === 0) return;

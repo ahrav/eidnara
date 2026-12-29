@@ -315,6 +315,8 @@ function screenHeld(client: EidnaraDeps["client"]) {
 }
 
 const FOLDING_SUMMARIZER = { model: "anthropic/claude-haiku-4-5", disallowed_tools: [] };
+/** What a message carries that the hook saw submitted: the boot clock's reading then, and the boot it is of. */
+const SEEN_TYPED = { typed_boot_ms: expect.any(Number), boot_id: expect.any(String) };
 
 function createDeps(overrides: Partial<EidnaraDeps> = {}): EidnaraDeps {
     const config = overrides.config ?? {
@@ -441,6 +443,7 @@ describe("eidnara hook", () => {
             id: "native-user",
             role: "user",
             text: "/test crates/upload/src/lib.rs",
+            ...SEEN_TYPED,
         });
     });
 
@@ -481,7 +484,12 @@ describe("eidnara hook", () => {
                 .filter((call) => call.method === "memory.capture")
                 .flatMap((call) => (call.body as { messages: unknown[] }).messages),
         ).toEqual([
-            { id: "native-posted", role: "user", text: "Please look at the failing upload test." },
+            {
+                id: "native-posted",
+                role: "user",
+                text: "Please look at the failing upload test.",
+                ...SEEN_TYPED,
+            },
         ]);
     });
 
@@ -513,7 +521,7 @@ describe("eidnara hook", () => {
             fake.calls
                 .filter((call) => call.method === "memory.capture")
                 .flatMap((call) => (call.body as { messages: unknown[] }).messages),
-        ).toEqual([{ id: "native-plain", role: "user", text: typed }]);
+        ).toEqual([{ id: "native-plain", role: "user", text: typed, ...SEEN_TYPED }]);
     });
 
     it("leaves an editor's selection and a plugin's marked part out at arrival and at the idle checkpoint", async () => {
@@ -561,11 +569,13 @@ describe("eidnara hook", () => {
                     .filter((call) => call.method === "memory.capture")
                     .flatMap((call) => (call.body as { messages: unknown[] }).messages),
             ).toEqual(
+                // The hook saw the first one submitted; the checkpoint reads the second from the store.
                 ["native-arrived", "native-missed"].map((id) => ({
                     id,
                     role: "user",
                     text: `Fix the bug of ${id}.`,
                     created_at_ms: expect.any(Number),
+                    ...(id === "native-arrived" ? SEEN_TYPED : {}),
                 })),
             );
             // The model still gets the selection and the marked part.
@@ -618,6 +628,7 @@ describe("eidnara hook", () => {
                 id: "native-fix",
                 role: "user",
                 text: "/fix the bug here",
+                ...SEEN_TYPED,
             });
         } finally {
             if (original === undefined) delete process.env.OPENCODE_CLIENT;

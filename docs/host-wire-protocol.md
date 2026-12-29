@@ -1121,7 +1121,7 @@ A checkpoint is:
 ```
 
 `messages` contains 1 to 32 entries with exactly `id`, `role`, and `text`, and
-optional `lead`, `tail`, `created_at_ms`, `typed_mono_ms` and `boot_id`.
+optional `lead`, `tail`, `created_at_ms`, `typed_boot_ms` and `boot_id`.
 IDs are distinct, nonempty, at most 256 UTF-8 bytes, and contain no control
 characters. Role is `user` or `assistant`. Text is nonblank, as Rust's `str::trim`
 reads it, and its aggregate size is at most 65,536 bytes. Clients split larger
@@ -1156,13 +1156,15 @@ A part that comes without `lead` and `tail` is scanned alone, and a credential a
 then be stored in pieces. A daemon that does not know the members refuses the whole
 checkpoint with `invalid_params` and stores none of it.
 
-`typed_mono_ms` is when the plugin's process saw the message typed, by the kernel's monotonic clock in milliseconds (an
-integer from 0 to 2^53 - 1), and `boot_id` is the kernel's id of the boot whose clock that is
-(`/proc/sys/kernel/random/boot_id`). The daemon reads the first only under its own boot's id. A message that it names
-as typed later than the daemon first saw the user's file say yes as it stands is read whatever `created_at_ms` says:
+`typed_boot_ms` is when the plugin's process saw the message typed, by the kernel's boot clock in milliseconds
+(`CLOCK_BOOTTIME`, as the first number of `/proc/uptime` gives it; an integer from 0 to 2^53 - 1), and `boot_id` is the
+kernel's id of the boot whose clock that is (`/proc/sys/kernel/random/boot_id`). The daemon reads the first only under
+its own boot's id. A message that it names as typed later than the daemon first saw the user's file say yes as it
+stands is read whatever `created_at_ms` says:
 the two readings are of one clock that nothing sets, so a wall clock that was set back, or that stands behind in the
 harness, does not pass the message over. A plugin sends both or neither, and neither for a message that it did not see
-typed. Pi's adapter sends them for a message that it can lay to an `input` event of its own process.
+typed. Pi's adapter sends them for a message that it can lay to an `input` event of its own process, and OpenCode's
+for the offer that its `chat.message` hook makes as a message is submitted.
 
 `created_at_ms` is when the message was said, by its harness, in milliseconds: an integer from 0 to 2^53 - 1, and any
 other value, `null` included, is refused with `invalid_params`. It is Pi's `message.timestamp`, or else its entry's
