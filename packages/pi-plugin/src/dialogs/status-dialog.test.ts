@@ -166,6 +166,7 @@ describe("Pi status dialog", () => {
         });
     });
 
+    // Rejects a dialog that keeps the line of its start.
     it("says which of Eidnara's four tools are off, and nothing where none is", async () => {
         const four = ["eidnara_search", "eidnara_memory", "eidnara_note", "eidnara_reduce"];
         const said =
@@ -174,10 +175,15 @@ describe("Pi status dialog", () => {
             [four.slice(0, 2), true],
             [four, false],
         ] as const) {
-            const { ctx, rows } = renderingContext("ses-status-tools", 78);
+            const { ctx, text, rows, reset, refresh, dispose } = renderingContext(
+                "ses-status-tools",
+                78,
+                true,
+            );
+            let isOn = false;
             const pi = {
                 getAllTools: () => four.map((name) => ({ name })),
-                getActiveTools: () => active,
+                getActiveTools: () => (isOn ? four : active),
             } as never;
             const sessionManager = { ...ctx.sessionManager, getSessionFile: () => "/s/a.jsonl" };
             const at = { ...ctx, sessionManager } as never;
@@ -188,6 +194,12 @@ describe("Pi status dialog", () => {
             expect(words).toContain("Pending drops: 2");
             expect(words.includes(said)).toBe(shows);
             expect(words.includes("Tools of Eidnara's")).toBe(shows);
+            isOn = true;
+            reset();
+            await refresh();
+            dispose();
+            expect(text()).toContain("Pending drops: 2");
+            expect(text()).not.toContain("Tools of Eidnara's");
         }
     });
 

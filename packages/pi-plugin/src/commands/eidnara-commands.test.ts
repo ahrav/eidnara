@@ -256,6 +256,12 @@ describe("Pi /eidnara-status", () => {
                 "/s/--my project--/a.jsonl",
                 `${NOTE_OFF} To have one on again, open the session once with \`pi --session '/s/--my project--/a.jsonl' --tools +eidnara_note\`.`,
             ],
+            [
+                listed,
+                on,
+                "/s/--a$(b)--/a.jsonl",
+                `${NOTE_OFF} To have one on again, open the session once with \`pi --session '/s/--a$(b)--/a.jsonl' --tools +eidnara_note\`.`,
+            ],
             [listed, on, "/s/--a\u001b[2Jb--/a.jsonl", NOTE_OFF],
             [[], [], FILE, undefined],
         ] as const) {

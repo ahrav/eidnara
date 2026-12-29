@@ -489,7 +489,7 @@ describe("a session that was opened without Eidnara", () => {
         rmSync(root, { recursive: true, force: true });
     });
 
-    type AgentSession = Awaited<ReturnType<typeof createTestAgentSession>>["session"];
+    type Session = Awaited<ReturnType<typeof createTestAgentSession>>["session"];
     type Pi = Parameters<ExtensionFactory>[0];
     interface Opening {
         config?: Record<string, unknown>;
@@ -500,7 +500,7 @@ describe("a session that was opened without Eidnara", () => {
         /** The entry of the file that the opening goes on from, in place of its last one. */
         from?: string;
         /** What another extension does behind a first request, ahead of the one that is read. */
-        behindFirst?: (pi: Pi, session: AgentSession) => unknown;
+        behindFirst?: (pi: Pi, session: Session) => unknown;
     }
 
     const sessionAt = (file = "session.jsonl") => openSessionFile(join(root, file), root);
@@ -601,7 +601,13 @@ describe("a session that was opened without Eidnara", () => {
 
     // Rejects a return that reads the branch alone, and a registration of the four at the session's start.
     it.each([
-        ["--tools", ["--tools", "-eidnara_search"], ["-eidnara_search"], ["eidnara_search"]],
+        ["--tools", ["--tools", "+read,-eidnara_search"], ["-eidnara_search"], ["eidnara_search"]],
+        [
+            "a name added, then removed",
+            ["--tools", "+eidnara_note,-eidnara_note"],
+            ["+eidnara_note", "-eidnara_note"],
+            ["eidnara_note"],
+        ],
         [
             "-t, with a blank",
             ["-t", "+read, -eidnara_search"],
@@ -716,6 +722,30 @@ describe("a session that was opened without Eidnara", () => {
         expect(logged).toEqual([]);
     });
 
+    // Rejects a mark that a tool which the session never had breaks.
+    it("has its tools again where compaction was off at the first opening", async () => {
+        const config = { compaction: { enabled: false } };
+        expect(await open([eidnara], { config })).toEqual(without("eidnara_reduce").sort());
+        await open([]);
+        expect(await open([eidnara])).toEqual(NINE.toSorted());
+    });
+
+    // Rejects a list of names that Pi did not turn on.
+    it("names the tools alone that Pi turned on", async () => {
+        await open([eidnara]);
+        await open([]);
+        const partial: ExtensionFactory = (pi) =>
+            eidnara({
+                ...pi,
+                setActiveTools: (names) =>
+                    pi.setActiveTools(names.filter((name) => name !== "eidnara_note")),
+            });
+        expect(await open([partial])).toEqual(without("eidnara_note").sort());
+        expect(logged).toEqual([
+            expect.stringContaining("tools: eidnara_search, eidnara_memory, eidnara_reduce ("),
+        ]);
+    });
+
     // Rejects a mark that looks for a loss of all of Pi's own tools.
     it("stays without them where one of Pi's own went off at the opening without Eidnara", async () => {
         await open([eidnara]);
@@ -724,9 +754,15 @@ describe("a session that was opened without Eidnara", () => {
         expect(await open([eidnara])).toEqual([...rest, "todowrite"].sort());
     });
 
-    // Rejects a notice at each opening, one that counts as shown where nobody could see it, and a fixed list of names.
+    // Rejects a notice at each opening, one that counts as shown where nobody could see it, a fixed list of names, and a
+    // notice in the terminal alone.
     it("tells once in a process which tools came back, and logs it at each opening that gave some", async () => {
-        for (const file of ["a.jsonl", "b.jsonl", "c.jsonl"]) {
+        const overRpc: ExtensionFactory = (pi) =>
+            pi.on(
+                "session_start",
+                (_, ctx) => void Object.defineProperty(ctx, "mode", { value: "rpc" }),
+            );
+        for (const file of ["a.jsonl", "b.jsonl", "c.jsonl", "d.jsonl"]) {
             const behindFirst = file === "b.jsonl" ? drop("eidnara_note") : undefined;
             await open([eidnara], { file, behindFirst });
             await open([], { file });
@@ -735,16 +771,22 @@ describe("a session that was opened without Eidnara", () => {
         const notify = (text: string) => {
             if (text.includes("without Eidnara")) told.push(text);
         };
-        // Nobody can be told in the first one, which has no interface.
+        // Nobody can be told in the first one, which has no interface, and the interface of the second one fails.
         await open([eidnara], { file: "a.jsonl" });
+        const fails = (text: string) => {
+            notify(text);
+            if (told.splice(0).length > 0) throw new Error("replaced");
+        };
+        const isOn = await open([overRpc, eidnara], { file: "d.jsonl", notify: fails });
+        expect(isOn).toEqual(NINE.toSorted());
         for (const file of ["a.jsonl", "b.jsonl", "b.jsonl", "c.jsonl"])
-            await open([eidnara], { file, notify });
+            await open([overRpc, eidnara], { file, notify });
         expect(told).toEqual([
             "This session was opened once without Eidnara and lost Eidnara's tools. They are on again: eidnara_search, eidnara_memory, eidnara_reduce.",
         ]);
         const four = "eidnara_search, eidnara_memory, eidnara_note, eidnara_reduce";
         expect(logged).toEqual(
-            [four, "eidnara_search, eidnara_memory, eidnara_reduce", four].map(
+            [four, four, "eidnara_search, eidnara_memory, eidnara_reduce", four].map(
                 (names) =>
                     `[eidnara][pi] gave back tools: ${names} (removed at an opening without Eidnara)`,
             ),
