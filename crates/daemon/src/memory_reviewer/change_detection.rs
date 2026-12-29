@@ -1726,7 +1726,8 @@ pub struct PassSettings<'a> {
     pub moment: Moment,
     /// The user's consent to capture, asked ahead of each request and of what the pass writes.
     pub(crate) consent: &'a UserConsent<CaptureWord>,
-    /// The user's switch of the review, asked behind `consent` each time.
+    /// The user's switch of the review, asked ahead of `consent` each time. A `consent` that is still the one that the
+    /// messages were chosen by shows that the file has not changed since, so this word is of the same file.
     pub(crate) review_reads: &'a UserConsent<ReviewReads>,
     pub memory_budget_tokens: f64,
     /// `DaemonConfig::memory_numbered_block`: with it, a Pi or OpenCode session's statements are those its numbered block delivers under `memory_budget_tokens`.
@@ -1845,7 +1846,7 @@ pub async fn pass(
             return outcome;
         }
     };
-    // The session's messages come from source capture, which has a switch of its own. What the user said while capture was off is sent to no model and changes no statement, and the pass covers it. Where nobody knows what may be sent, nothing is, and the session stays to be read.
+    // The session's messages come from source capture, which has a switch of its own. What the user said while capture was off, or ahead of the last change of their file, is sent to no model and changes no statement, and the pass covers it. Where nobody knows what may be sent, nothing is, and the session stays to be read.
     // A project's file can turn capture off for its own root beside the user's. It leaves no mark, and that the pass covers these messages is what keeps them from a later one.
     let consents = || {
         if !settings.writes.record_sentences {
@@ -1868,7 +1869,7 @@ pub async fn pass(
         }
     };
     let consent_holds =
-        || consents() == Ok(read_from) && settings.review_reads.word() == ReviewReads::Sessions;
+        || settings.review_reads.word() == ReviewReads::Sessions && consents() == Ok(read_from);
     read.messages.retain(|message| {
         read_from.is_some_and(|read_from| read_from.takes(Some(message.written_ms)))
     });
