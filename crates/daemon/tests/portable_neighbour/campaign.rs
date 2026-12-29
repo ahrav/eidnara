@@ -727,6 +727,20 @@ fn plant() -> usize {
                     let from = text[..at].char_indices().rev().nth(360).map_or(0, |(place, _)| place);
                     println!("neighbour-plant-where {profile}: {}", &text[from..at + SEGMENT.len()]);
                 }
+                // The recipe's operations by their kind, each with what it names but a text: which of the window's
+                // messages the pass keeps, and whether the first project's own typed words still stand in it.
+                let operations = answer["operations"].as_array().cloned().unwrap_or_default();
+                let kinds: Vec<Value> = (operations.iter())
+                    .map(|operation| {
+                        let mut brief = operation.clone();
+                        if let Some(values) = brief.get_mut("values") {
+                            *values = json!(values.as_array().map_or(0, Vec::len));
+                        }
+                        brief
+                    })
+                    .collect();
+                let own: Vec<bool> = said.iter().map(|(_, typed)| text.contains(typed)).collect();
+                println!("neighbour-plant-recipe {profile} neighbour={neighbour}: {} own typed words in the answer: {own:?}", json!(kinds));
                 println!("neighbour-plant {}", json!({"profile": profile, "neighbour": neighbour, "planted": planted,
                     "pass": {"status": answer["status"], "committed": answer["committed"], "error": answer["error"],
                         "holds_the_neighbours_text": holds}}));
