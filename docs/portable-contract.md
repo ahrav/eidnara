@@ -968,7 +968,9 @@ Every answer holds `request_id`, when the line yielded one, and either `outcome`
 would give, or would give had Bind's `operations` listed `read`, and the write wrote nothing; a `put` names no pair and
 answers neither. The provider, and no field of the
 write, chooses the source kind and the lineage of the record that a `put` starts, and a `correct` keeps the source kind
-and the lineage of the record it corrects: no `write` makes a record approved as the user's own statement. A provider
+and the lineage of the record it corrects: no `write` makes a record approved as the user's own statement.
+A `put` starts a record of scope `workspace` with no `applies_to`; a `correct` keeps the record's `scope` and
+`applies_to`. The binding's principal is the `author` of the revision either writes. A provider
 may protect records from a `write`: a `correct` or a `retire` of a protected record is refused with `record_protected`
 and takes no effect. So is a `correct` of a pair at revision 2^53-1, which has no next revision. Only a pair that such a
 Read answers `content` is so refused; for every other pair the write answers as that Read does, unless an earlier write
@@ -1883,7 +1885,10 @@ says so.
   erase that does not pass those checks answers `pending`, with `search_projection` if the projection check fails,
   `claim_artifacts` if the artifact check fails, and `write_ahead_log` otherwise. A repeat of the same request under
   the same operation key, with the same `--principal` as the first, or with none where the first had none, makes no
-  further commit of the request and checks again.
+  further commit of the request and checks again. On a build whose host wire overwrites the address and byte length of
+  retired evidence, the operator's `done` and `pending` follow Sections
+  7.16 and 7.17 of the host wire protocol, including the address overwrite, its waits and the limits of what `done`
+  says; neither word is a portable answer.
 
   Neither answer certifies that the text is absent from every file. The erase does not reach copies in store pages
   freed by earlier builds or in gaps left by moved rows, the Memory Store's capture queue and write-ahead log, stored
