@@ -544,6 +544,49 @@ describe("createEidnaraCommandHandler", () => {
             );
         });
 
+        it("chooses what it says behind a refusal by the last failed run", async () => {
+            const nothing = "Eidnara Flush: Nothing Pending\n\nNo pending operations to flush.\n\n";
+            const goOn =
+                'The model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another. If none helps, /eidnara-status says whether summaries fail here, and why.';
+            const compact =
+                'The model refused a recent request as too long, and Eidnara can make no summary in this session. Type /compact, and OpenCode makes one. Your message is still in the session: send a short one behind that, such as "go on".';
+            const noAnswer =
+                'The model refused a recent request as too long, and the last try to summarize gave no answer from its provider. Type /compact to have OpenCode make room now; or send a short message, such as "go on", once the provider answers again.';
+            for (const [causes, folds, said] of [
+                [[], true, goOn],
+                [["refused"], true, goOn],
+                [["unavailable"], true, noAnswer],
+                [["credential_refused"], true, compact],
+                [["unavailable", "credential_refused"], true, compact],
+                [["unavailable"], false, compact],
+            ] as const) {
+                const model_failures = causes.map((cause) => ({ model: "openai/gpt-6", cause }));
+                let flush = (): unknown => ({ armed: true });
+                const { run, calls } = setup(
+                    ({ method }) =>
+                        method === "session.flush"
+                            ? flush()
+                            : { pending_drop_count: 0, history_summarizer: { model_failures } },
+                    {
+                        refusedForLength: (sessionId) => sessionId === "ses-refused",
+                        foldsNothing: () => !folds,
+                    },
+                );
+                expect(await answerOf(run("eidnara-flush", "ses-refused"))).toBe(nothing + said);
+                expect(calls.map(({ method }) => method)).toEqual([
+                    "session.status",
+                    "session.flush",
+                ]);
+                expect(await answerOf(run("eidnara-flush", "ses-answered"))).toBe(nothing.trim());
+                flush = () => {
+                    throw new Error("socket closed");
+                };
+                expect(await answerOf(run("eidnara-flush", "ses-refused"))).toBe(
+                    `Eidnara Flush: Failed\n\nError: Failed to flush context operations. socket closed\n\n${said}`,
+                );
+            }
+        });
+
         it("reports the not-armed wording and unwraps a `result` envelope", async () => {
             const { run } = setup(() => ({ result: { armed: false } }));
 
@@ -1820,6 +1863,59 @@ describe("createEidnaraCommandHandler", () => {
             expect(await answerOf(run(COMMAND, "ses-mark", "list"))).toContain(
                 "/repo/project has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nMemory extraction waits for a summarizer model.\nTo store a rule",
             );
+        });
+
+        it("says how many messages wait where the list is empty, by a status on the list's own route", async () => {
+            const waiting_messages = { count: 3, oldest_at_ms: Date.UTC(2026, 11, 23, 12, 5) };
+            const asked: unknown[] = [];
+            const extra = {
+                kernelClient: kernelResolver(new FakeKernel()),
+                resolveProjectRoot: () => "/launch",
+                namedProjectRoot: async () => "/repo/project",
+            };
+            const { run } = setup(undefined, extra, {
+                call: async (request) => {
+                    asked.push(request);
+                    return { result: { waiting_messages } };
+                },
+            });
+            const listed = await answerOf(run(COMMAND, "ses-mark", "list"));
+            expect(listed).toStartWith(
+                "Eidnara Memory\n\n/repo/project has no memory to list yet: 3 messages wait to be read for memory, the oldest since ",
+            );
+            expect(listed).not.toContain("may read memory as off");
+            // The whole request: the route is the session's own, and without `looks` it brings no look at the user's file
+            // for capture, and no write of what one found.
+            expect(asked).toEqual([
+                {
+                    sessionId: "ses-mark",
+                    projectRoot: "/repo/project",
+                    method: "session.status",
+                    body: { method: "session.status", session_id: "ses-mark" },
+                    timeoutMs: 2_000,
+                    signal: expect.any(AbortSignal),
+                },
+            ]);
+        });
+
+        it("ends the status that an empty list asks for with its session", async () => {
+            const lifetimes = createCommandLifetimes();
+            const extra = {
+                kernelClient: kernelResolver(new FakeKernel()),
+                namedProjectRoot: async () => "/repo/project",
+                lifetimes,
+            };
+            let isEnded: boolean | undefined;
+            const { run } = setup(undefined, extra, {
+                call: async ({ signal }) => {
+                    lifetimes.end("ses-ended");
+                    isEnded = signal?.aborted;
+                },
+            });
+            const received = connectTui("ses-ended");
+            await expectSentinel(run(COMMAND, "ses-ended", "list"), COMMAND);
+            expect(isEnded).toBe(true);
+            expect(received).toEqual([]);
         });
 
         it("names the rejected memories whose rules the session stated again ahead of the list", async () => {
