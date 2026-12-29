@@ -532,6 +532,10 @@ Every answer holds `request_id`, when the line yielded one, and either `outcome`
 - `ended`: with `source`, the binding does not reach that source, whatever stood under the name before: an alias that
   was mapped, one that was not, one already ended, or a name that Bind did not list. The answer is the same for each.
   Without `source`, the binding is ended.
+  Where a host sends another name than the one it mapped, the answer is the same and the alias it meant serves on.
+  On a binding whose Bind listed `find`, a host confirms that a source is gone by a Find that names it as Bind's
+  `sources` listed it: it takes no result from the answer and reads the report alone, where `denied` says that the
+  binding does not reach it.
 - `denied`: the handle is unknown, as it is before Bind and behind an `end` of the binding, or the binding is of
   version 1, or its Bind did not list `end`. Nothing is ended, and the answer does not say which case it was.
 
