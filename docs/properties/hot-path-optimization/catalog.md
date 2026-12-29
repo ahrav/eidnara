@@ -104,7 +104,9 @@ This supplement does not edit that catalog or import its reachability labels.
 K1 and H1 use commit `913234433ae36a80a6e22c6aac14c7f9aab74386` as the
 semantic reference, not the candidate implementation. K1 freezes
 [read_visible][read-visible], [admission selection/folding][admission-reference],
-and [canonical conversion][memory-read], including their ordering and caps.
+and canonical conversion
+(`crates/daemon/src/canonical_memory.rs#injectable_snapshot_with`), including
+their ordering and caps.
 H1 freezes [history rendering][history-render], [wrapped retry][outer-retry],
 [tokenization][tokenizer-reference], and [cache behavior][cache-reference].
 The JSON bodies and SHA expectations in [render-golden.json][render-json],
@@ -173,8 +175,32 @@ under the policy digest.
 `the_domain_selection_folds_the_evidence_class_of_a_decision_kind_artifact`
 covers an artifact ingested with `object_kind` `decision`, whose class lives
 on `evidence_meta`.
+A pass can take the list of a domain's visible decisions that an earlier pass
+read, before the session filter and the caps
+(`crates/daemon/src/kernel_routes/kept_lists.rs#decisions`), for the `memory`
+domain's rows and for the two reads that find the project's beginning for the
+unread documents. The
+recorded files and the block-order judgements are read at each pass. The tests
+compare the delivered memories behind a new row, a withdrawal, a retirement, a
+serve record, a restore, a restart and a classification change with the rows
+that each left
+(`crates/daemon/src/block_order_tests.rs#a_pass_behind_no_change_takes_the_kept_list_and_a_change_ends_it`,
+`crates/daemon/src/block_order_tests.rs#a_serve_record_ends_no_kept_list_and_a_served_fact_ends_it_under_any_name`,
+`crates/daemon/src/block_order_tests.rs#a_kept_list_answers_for_no_other_history_of_the_store`,
+`crates/daemon/src/block_order_tests.rs#a_classification_change_ends_a_kept_list_at_an_unmoved_tip`),
+and hold two readers of a project and two projects apart
+(`crates/daemon/src/block_order_tests.rs#a_list_read_for_one_principal_answers_no_other_reader_of_the_project`,
+`crates/daemon/src/block_order_tests.rs#a_list_read_for_one_project_answers_no_other_project`).
+A pass that captured its commit ahead of a change gets the rows of that commit
+(`crates/daemon/src/kernel_routes/kept_lists.rs#a_list_kept_behind_a_change_answers_no_pass_that_captured_ahead_of_it`,
+`crates/daemon/src/kernel_routes/kept_lists.rs#a_change_that_commits_while_a_pass_asks_leaves_the_pass_its_own_commit`),
+with the class of their evidence as it stands
+(`crates/daemon/src/kernel_routes/kept_lists.rs#evidence_tightened_behind_the_captured_commit_ends_the_list`).
+The rule by which a list outlives a commit is held by
+`crates/kernel/src/changed_between_tests.rs#a_commit_that_writes_what_the_serving_statements_read_appends_a_change_event`.
 Guarantee: Selection optimization preserves the canonical memory result for
-the same valid store state, requested snapshot, project, and budget. The
+the same valid store state, requested snapshot, project, and budget, also
+where a pass takes a kept list. The
 pass's read also selects the `named-files` domain: its rows enter the
 selected rows, the served ids, and the revision as the `NAMED_FILES` element,
 so the comparison with the fixed baseline, which holds no such element and no
@@ -213,7 +239,9 @@ Fault/timing angle: A commit, sensitivity change, or scope change crosses the
 read boundary while query filtering or materialization changes.
 Required faults and enabling state: Construct admission and lineage histories,
 uncertain scopes, tie-ordered rows, excluded categories, and payload pressure;
-hold the baseline and candidate to the same governing snapshot.
+hold the baseline and candidate to the same governing snapshot. Answer a pass
+from a kept list, with a serve record, a commit, a classification change, a
+restore, or another reader between the list and the pass.
 Confidence: high - [Evidence](evidence/canonical-memory-result-preserves-current-selection-pipeline.md).
 The read, selection, trimming, and pass-level pinning are source-verified.
 Existing check: [Canonical checks](existing-checks.md#canonical-read) cover
@@ -474,7 +502,7 @@ Open questions:
   paged and slow-disk durations are unmeasured. Later Emergency95 units may skip
   on cancellation, with derived state recomputed or superseded. (answered)
 - `kernel_routes::blocking`
-  ([mod.rs:613-624](../../../crates/daemon/src/kernel_routes/mod.rs#L613-L624))
+  (`crates/daemon/src/kernel_routes/mod.rs#blocking`)
   spawns on the process tracker `STORE_JOBS`, which the daemon's shutdown waits
   for. Request cancel and route close do not join it: an aborted handler drops
   its result unread, so
@@ -893,7 +921,7 @@ them without creating implementation tickets.
 [r2]: #preparation-refusal-does-not-append-audit-state
 [r3]: #redaction-audit-does-not-depend-on-retained-payload
 [pass-read]: ../../../crates/daemon/src/lib.rs#project_memory_read
-[memory-read]: ../../../crates/daemon/src/canonical_memory.rs#L235-L584
+[memory-read]: ../../../crates/daemon/src/canonical_memory.rs#read_at_tip
 [memory-default]: ../../../crates/daemon/src/config.rs#L312
 [dispatch]: ../../../crates/host-runtime/src/dispatch.rs#L910-L1270
 [close]: ../../../crates/host-runtime/src/dispatch.rs#L1466-L1522
