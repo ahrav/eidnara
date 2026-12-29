@@ -1323,3 +1323,157 @@ fn the_prototype_keeps_references_in_the_gateways_own_index_on_a_real_build() {
     assert_eq!(gateway.finish().0, 0);
     build.provider.stop().expect("the daemon stops");
 }
+
+/// The user's switch that turns a project's memory off, and the prototype's index. A project whose own file sets
+/// `memory.enabled` to `false` is bound by a gateway of the prototype; a second project with no such file is the
+/// control. The test prints what the seeding mode answers for each, what a Find of `memory` answers, what a `refer`
+/// answers, what a Find of the references answers, and where the handed-in metadata stands. The contract says of a
+/// binding made while memory is turned off that it writes nothing and that a `write` under it answers `denied`.
+#[test]
+fn a_reference_handed_in_under_a_binding_made_while_memory_is_off() {
+    let mut build = Build::started();
+    let root = build.root();
+    for (name, file) in [
+        ("off", Some(r#"{"memory": {"enabled": false}}"#)),
+        ("on", None),
+    ] {
+        let project = build.scratch.path().join(format!("project-{name}"));
+        std::fs::create_dir_all(project.join(".eidnara")).expect("the project's directory");
+        if let Some(file) = file {
+            std::fs::write(project.join(".eidnara/eidnara.jsonc"), file)
+                .expect("the project's file");
+        }
+        let project = std::fs::canonicalize(&project).expect("the project resolves");
+        let workspace = format!("ws-{name}");
+        let mut line = statement(
+            &workspace,
+            "memory-1",
+            ["FACT", "the harbor note", "", "eidnara_memory"],
+            None,
+            false,
+        );
+        line["directory"] = json!(project);
+        line["existing_project"] = json!(true);
+        let seeded = ended(seeding_command(&root, &line.to_string()));
+        println!("h224 memory {name}: the seeding mode answers {seeded:?}");
+
+        let mut command = gateway_process::gateway_command(&root, &[]);
+        command.env("EIDNARA_PROTOTYPE_HOST_REFERENCES", "1");
+        let mut gateway = GatewayProcess::spawn(command);
+        let bind = json!({"bind": {"request_id": "b-1", "versions": [2], "workspace": workspace,
+            "principal": "p-1", "host_session": "s-1", "sources": ["memory", "host_references"],
+            "operations": ["find", "read", "write"], "directory": project, "existing_project": true}});
+        let handle = handle_of(&gateway.exchange(&bind), "b-1");
+        println!(
+            "h224 memory {name}: find of memory {}",
+            one(&mut gateway, &handle, "harbor", &["memory"])
+        );
+        let at = if file.is_some() { 100 } else { 200 };
+        let word = format!("zq{at:04}x");
+        let handed = gateway.exchange(&refer(&handle, "w-1", at, 41 + at as u64));
+        println!("h224 memory {name}: refer {handed}");
+        println!(
+            "h224 memory {name}: find of the references {}",
+            one(&mut gateway, &handle, &word, &["host_references"])
+        );
+        assert_eq!(gateway.finish().0, 0);
+        places(
+            &root,
+            &format!("the metadata handed in with memory {name}"),
+            &word,
+            &[],
+        );
+    }
+    build.provider.stop().expect("the daemon stops");
+}
+
+/// Three rules of the prototype on a real build that the larger test does not reach. Two gateways of one workspace and
+/// principal hand in two hundred references each at once, and the index holds all four hundred. A reference, a
+/// candidate and a memory that hold one term each stand in one ranked list: the memory first, then the candidate and
+/// the reference in the byte order of their keys. And an alias that a `reach` maps under the references' name stays an
+/// alias: a Find of it answers the other workspace's memory, and a `refer` under it is denied.
+#[test]
+fn two_writers_one_ranked_list_and_an_alias_under_the_sources_name() {
+    let mut build = Build::started();
+    let root = build.root();
+    let sources = ["memory", "host_records", "host_references"];
+    let hand_in = |first: usize| {
+        let root = &root;
+        move || {
+            let (mut gateway, handle, _) = keeping(root, "ws-two", "p-1", &[2], &sources);
+            for at in first..first + 200 {
+                let written =
+                    gateway.exchange(&refer(&handle, &format!("w-{at}"), at, 41 + at as u64));
+                assert_eq!(written["outcome"], "written", "{written}");
+            }
+            assert_eq!(gateway.finish().0, 0);
+        }
+    };
+    std::thread::scope(|scope| {
+        let writers = [scope.spawn(hand_in(0)), scope.spawn(hand_in(200))];
+        for writer in writers {
+            writer.join().expect("a writer");
+        }
+    });
+    let held = held_in_index(&root, "harbor ledger sheet zq");
+    println!("h224 two gateways handed in 200 references each at once: the index holds {held}");
+    assert_eq!(held, 400);
+
+    let memory = statement(
+        "ws-one",
+        "memory-1",
+        ["FACT", "the harbor note", "", "eidnara_memory"],
+        None,
+        false,
+    );
+    seed(&root, &memory);
+    let (mut gateway, handle, _) = keeping(&root, "ws-one", "p-1", &[2], &sources);
+    let handed = gateway.exchange(&refer(&handle, "w-1", 2, 43));
+    assert_eq!(handed["outcome"], "written", "{handed}");
+    let mut request = find(&handle, "harbor", &sources, 32);
+    request["find"]["candidates"] = json!([
+        {"source": "host_records", "key": "doc/0001", "revision": 7, "fields": ["the harbor candidate"]},
+        {"source": "host_records", "key": "doc/0003", "revision": 9, "fields": ["the harbor candidate"]}]);
+    let found = gateway.exchange(&request);
+    println!("h224 one ranked list: {found}");
+    let order: Vec<(&str, &str)> = (found["results"].as_array().expect("results").iter())
+        .map(|result| {
+            (
+                result["source"].as_str().unwrap_or(""),
+                result["key"].as_str().unwrap_or(""),
+            )
+        })
+        .collect();
+    assert_eq!(order[0].0, "memory", "{found}");
+    let behind = [
+        ("host_records", "doc/0001"),
+        ("host_references", "doc/0002"),
+        ("host_records", "doc/0003"),
+    ];
+    assert_eq!(order[1..], behind, "{found}");
+    assert_eq!(gateway.finish().0, 0);
+
+    let (mut gateway, handle, _) = keeping(
+        &root,
+        "ws-other",
+        "p-1",
+        &[2],
+        &["memory", "host_references"],
+    );
+    let reach = json!({"reach": {"request_id": "m-1", "handle": handle,
+        "sources": [{"source": "host_references", "workspace": "ws-one"}]}});
+    println!(
+        "h224 an alias under the name: reach {}",
+        gateway.exchange(&reach)
+    );
+    println!(
+        "h224 an alias under the name: find {}",
+        one(&mut gateway, &handle, "harbor", &["host_references"])
+    );
+    println!(
+        "h224 an alias under the name: refer {}",
+        gateway.exchange(&refer(&handle, "w-2", 5, 46))
+    );
+    assert_eq!(gateway.finish().0, 0);
+    build.provider.stop().expect("the daemon stops");
+}
