@@ -122,7 +122,7 @@ async fn fill(daemon: &KernelDaemon, rows: std::ops::Range<usize>) {
 }
 
 /// Binds a route of `session` that names `principal`.
-async fn bind_as(
+pub async fn bind_as(
     daemon: &KernelDaemon,
     root: &Path,
     harness: &str,

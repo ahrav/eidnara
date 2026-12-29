@@ -11,8 +11,8 @@ use daemon::claim_sources::{
 use daemon::harness_sources::SourcePublisher;
 use daemon::kernel_route_fixtures::{ingest_request, intent, sha256_hex};
 use kernel::{
-    ArtifactIngestRequest, ArtifactStorageStep, CommitPageBounds, DecisionEventPayload,
-    DecisionEventSpec, KernelStore, ProviderEgress, Sensitivity,
+    ArtifactIngestRequest, ArtifactStorageStep, CommitIntent, CommitPageBounds,
+    DecisionEventPayload, DecisionEventSpec, KernelStore, ProviderEgress, Sensitivity,
 };
 use serde_json::json;
 
@@ -320,16 +320,26 @@ async fn evidence_that_a_rejected_decision_cites_stays_until_the_decision_is_ret
     assert!(!object(&daemon, &prose("notewhy", 12)).exists());
 }
 
+/// The intent of a retirement that the daemon makes at the tip `tip` for the erase of the commit `erased_at`, under a
+/// digest that is not the daemon's, so that the daemon's own commit is refused.
+pub fn claims_intent(erased_at: i64, tip: i64) -> CommitIntent {
+    CommitIntent {
+        producer: "eidnara-daemon/kernel-erase".to_string(),
+        ..intent(&format!("claims:{erased_at}@{tip}"))
+    }
+}
+
 /// Spends the operation key of the claims' own commit behind the next erase, and has the claim consumer leave, so that no
-/// checkpoint of it holds the erase at `pending`. Answers the commit of that erase.
+/// checkpoint of it holds the erase at `pending`. A published file that no consumer can pass holds it there still.
+/// Answers the commit of that erase.
 pub fn spend_claims_key(daemon: &KernelDaemon) -> i64 {
     let next = daemon.tip() + 2;
-    let mut spent = intent(&format!("claims:{next}@{next}"));
-    spent.producer = "eidnara-daemon/kernel-erase".to_string();
-    let leave = daemon.store().commit(spent, |envelope| {
-        envelope.deregister_outbox_consumer(CLAIM_CONSUMER, NOW)?;
-        Ok(String::new())
-    });
+    let leave = daemon
+        .store()
+        .commit(claims_intent(next, next), |envelope| {
+            envelope.deregister_outbox_consumer(CLAIM_CONSUMER, NOW)?;
+            Ok(String::new())
+        });
     leave.unwrap();
     next
 }

@@ -1417,7 +1417,11 @@ impl Envelope<'_> {
         Ok(found)
     }
 
-    /// The harness captures that the decision `object_id`, live or retired, cites by its own row or by one of its events and that no live row cites: each evidence object of [`crate::HARNESS_CAPTURE_RETENTION_CLASS`] by its id, the ended ones too. One is `retirable` here where it is live.
+    /// The harness captures that the decision `object_id`, live or retired, cites by its own row or by one of its events and that no live row cites: each evidence object of [`crate::HARNESS_CAPTURE_RETENTION_CLASS`] by its object id, which is not its evidence id, the ended ones too. One is `retirable` here where it is live. A row of the class whose object is of another kind than `evidence`, as a caller's ingest can store one, is left out, since [`Self::retire_evidence`] refuses it.
+    ///
+    /// # Errors
+    ///
+    /// Returns storage errors.
     pub fn uncited_captures_of_decision(
         &self,
         object_id: &str,
@@ -1425,7 +1429,8 @@ impl Envelope<'_> {
         let sql = format!(
             "SELECT e.object_id,e.artifact_digest,e.invalidated_commit_seq IS NULL
              FROM evidence_meta e
-             WHERE e.evidence_id IN (SELECT evidence_id FROM decisions WHERE object_id=?1
+             JOIN object_registry g ON g.object_id=e.object_id AND g.object_kind='evidence'
+             WHERE e.evidence_id IN (SELECT n.evidence_id FROM decisions n WHERE n.object_id=?1
                                      UNION ALL
                                      SELECT c.evidence_id FROM decision_events c
                                      JOIN decisions r ON r.decision_id=c.decision_id

@@ -498,9 +498,10 @@ fn clear_claims(
 }
 
 /// The retirement of [`clear_claims`], in one commit where any is owed, and in further ones for the captures past
-/// [`COMMIT_OBJECTS`], each under a key of the tip ahead of it. Returns the digests of the artifacts that the evidence
-/// names: of the captures those that this call ends or that ended before, so that a repeat asks again for a file that a
-/// hold kept, and none that a live row cites.
+/// [`COMMIT_OBJECTS`], each under a key of the tip ahead of it. A stored receipt at or behind that tip retired nothing
+/// now, and is `Conflict`. Returns the digests of the artifacts that the evidence names: of the captures those that this
+/// call ends or that ended before, so that a repeat asks again for a file that a hold kept, and none that a live row
+/// cited at the read. The collector asks again.
 fn retire_claims(
     store: &KernelStore,
     decisions: &[ObjectRow],
@@ -553,6 +554,9 @@ fn retire_claims(
                 retire_uncited_evidence(envelope, evidence)?;
                 Ok(String::new())
             })?;
+        if receipt.commit_seq <= tip {
+            return Err(KernelError::Conflict);
+        }
         tip = receipt.commit_seq;
     }
     Ok(digests)
@@ -564,7 +568,71 @@ mod tests {
     use tokio_util::sync::CancellationToken;
 
     use super::*;
+    use crate::kernel_route_fixtures::{
+        ensure_domain, ensure_route_scope, ingest_request, intent, memory_decision_spec,
+    };
     use crate::request_budget::RequestBudget;
+
+    /// A receipt of the retirement's own key and digest stands at the tip already, of a commit that retired nothing. It is
+    /// no proof that the cited capture ended: the step fails, and at a later tip it retires the capture. It rejects a loop
+    /// that takes any receipt for a retirement.
+    #[test]
+    fn a_stored_receipt_that_retired_nothing_is_no_retirement() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(dir.path().join("kernel")).unwrap();
+        let project = dir.path().to_owned();
+        let mut scope = String::new();
+        let seeded = store.commit(intent("seed"), |envelope| {
+            ensure_domain(envelope, "memory")?;
+            scope = ensure_route_scope(envelope, &project)?.1;
+            Ok(String::new())
+        });
+        seeded.unwrap();
+        let request = kernel::ArtifactIngestRequest {
+            domain_id: "memory".to_owned(),
+            retention_class: kernel::HARNESS_CAPTURE_RETENTION_CLASS.to_owned(),
+            retain_until: Some(crate::now_ms() + 60_000),
+            ..ingest_request("said", b"made-up words", kernel::Sensitivity::Normal)
+        };
+        let capture = request.object_id.clone();
+        let cited = store.ingest_artifact(request).unwrap();
+        let noted = store.commit(intent("note"), |envelope| {
+            envelope.insert_decision(kernel::DecisionSpec {
+                evidence_id: Some(cited.evidence_id.clone()),
+                ..memory_decision_spec("note", &scope, "DECISION", "noted")
+            })?;
+            Ok(String::new())
+        });
+        noted.unwrap();
+        let retired = store.commit(intent("retire"), |envelope| {
+            envelope.retire_decision("note")?;
+            Ok(String::new())
+        });
+        let erased_at = retired.unwrap().commit_seq;
+        let (_, note) = store.object_states(&["note".to_owned()]).unwrap();
+        let note = [note[0].clone().unwrap().object];
+        let mut evidence = published_ids(note.iter()).unwrap().1;
+        evidence.push(capture.clone());
+        let spent = CommitIntent {
+            producer: PRODUCER.to_owned(),
+            request_digest: identity_digest(evidence.join("\u{1f}").as_bytes()),
+            ..intent(&format!("claims:{erased_at}@{}", erased_at + 1))
+        };
+        store.commit(spent, |_| Ok(String::new())).unwrap();
+
+        let until: Until = (Instant::now() + READ_WAIT, &|| false);
+        let is_owed = || {
+            let read = store.preview(until.0, |preview| preview.evidence_standing(&capture));
+            read.unwrap().1.unwrap().retirable
+        };
+        let refused = retire_claims(&store, &note, erased_at, until);
+        assert_eq!((refused, is_owed()), (Err(KernelError::Conflict), true));
+        store
+            .commit(intent("later"), |_| Ok(String::new()))
+            .unwrap();
+        assert!(retire_claims(&store, &note, erased_at, until).is_ok());
+        assert!(!is_owed());
+    }
 
     /// No route reaches a Kernel store without an open Memory Store; the arm answers that messages can be left. With
     /// one, a call that waits for the gate ends with its deadline or its cancel, and leaves the message and the gate.

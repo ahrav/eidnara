@@ -1,12 +1,12 @@
-//! What an end leaves of evidence (issue #2025): a deletion followed by a rebuild, and equal bytes under two grants.
+//! What an end leaves of evidence (issue #2025): a deletion followed by a rebuild, and equal bytes under two grants. And
+//! what an erase of one record or a delete of a project's memory does with the source message that an erased record
+//! cited (issue #2286): it ends the message where no live row cites it any more.
 //!
 //! An end is an erase of one record, an expiry, or the delete of a session. The daemon runs in the test's process, so
 //! that a sweep and the collector take their clock from the test. A capture is published as the daemon's own source
 //! capture publishes one. Every planted text is of made-up words.
 
 use std::path::Path;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use daemon::claim_sources::ClaimMaterializer;
@@ -26,10 +26,10 @@ use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
 
 use super::claims::{
-    NOW, OBJECTS, cite, evidence_of, materialize, materialize_within, object, published,
-    spend_claims_key,
+    NOW, OBJECTS, cite, claims_intent, evidence_of, live, materialize, materialize_within, object,
+    published, spend_claims_key,
 };
-use super::delete::delete;
+use super::delete::{bind_as, delete};
 use super::projection::{FAMILIES, REPLACEMENT, SEEDS, rebuild, start_as};
 use super::route::{approve, state, write};
 use super::scene::*;
@@ -796,8 +796,10 @@ async fn an_erase_ends_a_capture_whose_descriptor_expired_while_a_revision_cited
 /// The delete takes the claims of 42 records in a part, with six published objects each. Those of the first part cited 294
 /// captures of a deleted session, where four more objects have room in the part's commit, so that two further commits
 /// take 290. Each capture is refused from the first call on. The capture of a session that stands and the one that another
-/// project's memory cites are read behind `done`. It rejects a delete that ends the captures of its first part alone or of
-/// the first commits of a part, one that ends what a live row cites, and a commit of more than 256 objects.
+/// project's memory cites are read behind `done`. The delete comes over a route of another harness and session, as the
+/// command's does. It rejects a delete that ends the captures of its first part alone or of the first commits of a part,
+/// one that ends what a live row cites or the captures of its caller's session alone, and a commit of more than 256
+/// objects.
 #[tokio::test]
 async fn a_projects_delete_ends_each_capture_that_only_its_records_cite() {
     const RECORDS: usize = 44;
@@ -843,21 +845,33 @@ async fn a_projects_delete_ends_each_capture_that_only_its_records_cite() {
     delete_session(&daemon).await;
     consume();
     assert_read(&daemon, &ended[0].0, &ended[0].1);
+    // Of each record three descriptors and three evidence objects, two of each of the other project's memory, the capture
+    // of the standing session with its descriptor, and the 309 cited captures of the deleted session.
+    let root = daemon.data_home();
+    let published = (live(root, "observation"), live(root, "evidence"));
+    assert_eq!(published, (132 + 2 + 1, 132 + 2 + 1 + 309));
 
     let before = daemon.tip();
+    let operator = bind_as(&daemon, daemon.project(), "cli", "ses-operator", None).await;
     let mut request = commit_request(daemon.project(), "delete", "delete", vec![delete()]);
     request["deadline_ms"] = json!(30_000);
-    erased(&daemon.call(request.clone()).await);
+    request["session_id"] = json!("ses-operator");
+    erased(&daemon.call_on(operator, request.clone()).await);
     for (capture, _) in &ended {
         assert_refused(&daemon, capture);
     }
     consume();
-    assert_eq!(erased(&daemon.call(request).await), &done());
+    assert_eq!(erased(&daemon.call_on(operator, request).await), &done());
     for (capture, text) in &ended {
         assert_ended(&daemon, capture, text);
     }
     assert_read(&daemon, &of_standing, &stands);
     assert_read(&daemon, &of_theirs, &foreign);
+    assert_bounded_since(&daemon, before);
+}
+
+/// Asserts that no commit behind `before` retired more than 256 descriptors and evidence objects.
+fn assert_bounded_since(daemon: &KernelDaemon, before: i64) {
     let widest = format!(
         "SELECT MAX(ended) FROM (SELECT COUNT(*) AS ended FROM object_registry
          WHERE object_kind IN ('observation','evidence') AND invalidated_commit_seq>{before}
@@ -868,7 +882,9 @@ async fn a_projects_delete_ends_each_capture_that_only_its_records_cite() {
 }
 
 /// Evidence that no session wrote, which the erased memory alone cites, is read behind the erase that ends a capture
-/// beside it. It rejects an erase that ends whatever its record cited.
+/// beside it. So is a row of the capture's class whose object a caller's ingest made of another kind: the Kernel retires
+/// evidence objects alone. It rejects an erase that ends whatever its record cited, and one that such a row fails at
+/// each repeat.
 #[tokio::test]
 async fn an_erase_leaves_the_evidence_of_another_class_that_the_memory_cited() {
     let daemon = start_opencode().await;
@@ -879,17 +895,26 @@ async fn an_erase_leaves_the_evidence_of_another_class_that_the_memory_cited() {
         ..ingest_request("measured", text.as_bytes(), Sensitivity::Normal)
     };
     let measured = store.ingest_artifact(request).expect("the evidence");
+    let filed_text = prose("filed", 12);
+    let request = ArtifactIngestRequest {
+        domain_id: "memory".to_owned(),
+        object_kind: "document".to_owned(),
+        retention_class: kernel::HARNESS_CAPTURE_RETENTION_CLASS.to_owned(),
+        retain_until: Some(now_ms() + PAST_DEADLINES_MS),
+        ..ingest_request("filed", filed_text.as_bytes(), Sensitivity::Normal)
+    };
+    let filed = store.ingest_artifact(request).expect("the document");
     let said = prose("said", 12);
     let captured = capture(&store, daemon.project(), "msg", &said, now_ms());
-    for cited in [&measured, &captured] {
+    for cited in [&measured, &filed, &captured] {
         cite(&store, "dec-note", &cited.evidence_id);
     }
     delete_session(&daemon).await;
     erased_record(&daemon, "note").await;
     assert_ended(&daemon, &captured, &said);
     assert_read(&daemon, &measured, &text);
+    assert_read(&daemon, &filed, &filed_text);
 }
-
 /// The memory cites the message of a standing session, and the statement that approved it one of a deleted session. It
 /// rejects a repeat that commits once more for a capture that has ended or for one that stays, and an erase that
 /// reads the citations of the record's revisions and not of its copies.
@@ -939,11 +964,8 @@ async fn an_erased_text_equal_to_its_cited_message_is_pending_until_the_file_goe
     cite(&store, "dec-note", &said.evidence_id);
     delete_session(&daemon).await;
     materialize(&store);
-    let is_refused = Arc::new(AtomicBool::new(true));
-    let refused = Arc::clone(&is_refused);
-    store.on_storage_step_for_test(ArtifactStorageStep::Unlink, move || {
-        (refused.load(Ordering::Relaxed)).then_some(rustix::io::Errno::NOSPC.raw_os_error())
-    });
+    let refused = || Some(rustix::io::Errno::NOSPC.raw_os_error());
+    store.on_storage_step_for_test(ArtifactStorageStep::Unlink, refused);
     write(&daemon, "erase", vec![erase("note")]).await;
     materialize(&store);
     let kept = write(&daemon, "erase", vec![erase("note")]).await;
@@ -951,7 +973,7 @@ async fn an_erased_text_equal_to_its_cited_message_is_pending_until_the_file_goe
     assert_refused(&daemon, &said);
     assert!(published(&daemon, &text));
 
-    is_refused.store(false, Ordering::Relaxed);
+    store.on_storage_step_for_test(ArtifactStorageStep::Unlink, || None);
     let gone = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(gone["erase"], done());
     assert_ended(&daemon, &said, &text);
@@ -959,7 +981,8 @@ async fn an_erased_text_equal_to_its_cited_message_is_pending_until_the_file_goe
 
 /// The memory cites the stored result of a tool call of a deleted session, and the retirement's commit is refused, its
 /// operation key spent by a direct writer. The erase stands and the result is read until a repeat at a later tip retires
-/// it. It rejects an erase that ends messages alone, one that is `done` where its retirement failed, and a repeat that
+/// it. The memory's own published files stand too and hold the answer at `pending` by themselves; the test below has a
+/// failed retirement alone. It rejects an erase that ends messages alone, one that is `done` here, and a repeat that
 /// takes the erased record for settled.
 #[tokio::test]
 async fn a_tool_result_stays_read_where_its_retirement_fails_and_ends_with_the_repeat() {
@@ -1009,9 +1032,9 @@ async fn a_repeat_whose_one_retirement_fails_is_pending_with_all_else_done() {
     write(&daemon, "retire", vec![retire_decision("second")]).await;
     assert_read(&daemon, &shared, &text);
     let tip = daemon.tip() + 1;
-    let mut spent = intent(&format!("claims:{erased_at}@{tip}"));
-    spent.producer = "eidnara-daemon/kernel-erase".to_owned();
-    let spent = store.commit(spent, |_| Ok(String::new()));
+    let spent = store.commit(claims_intent(erased_at.as_i64().unwrap(), tip), |_| {
+        Ok(String::new())
+    });
     spent.expect("the key is spent");
 
     let failed = write(&daemon, "erase", vec![erase("first")]).await;
@@ -1023,5 +1046,55 @@ async fn a_repeat_whose_one_retirement_fails_is_pending_with_all_else_done() {
     later.expect("a commit that moves the tip");
     let repeated = write(&daemon, "erase", vec![erase("first")]).await;
     assert_eq!(repeated["erase"], done());
-    assert_refused(&daemon, &shared);
+    assert_ended(&daemon, &shared, &text);
+}
+
+/// One record cites 260 messages of a deleted session, as another memory does until its retirement. The first erase is
+/// `done`, so the repeat owes the messages alone. The room that the record's six published ids take leaves 250 of them to
+/// the first commit, and the key of the second one is spent: the repeat is `pending` with ten messages read, and the next
+/// one ends them. It rejects an erase that is `done` where a further commit failed, a read that stops at the 256 citations
+/// of one capture, and a commit of one record past 256 objects.
+#[tokio::test]
+async fn an_erase_of_one_record_goes_on_behind_a_further_commit_that_failed() {
+    const CITED: usize = 260;
+    let daemon = start_opencode().await;
+    let (store, at) = (daemon.store(), now_ms());
+    let notes = vec![insert("first", "first"), insert("second", "second")];
+    write(&daemon, "notes", notes).await;
+    let mut cited = Vec::new();
+    for message in 0..CITED {
+        let (id, text) = (
+            format!("msg-{message}"),
+            prose(&format!("said{message}x"), 4),
+        );
+        let said = capture(&store, daemon.project(), &id, &text, at);
+        for citer in ["dec-first", "dec-second"] {
+            cite(&store, citer, &said.evidence_id);
+        }
+        cited.push((said, text));
+    }
+    delete_session(&daemon).await;
+    materialize_within(&store, CLAIM_SLICE_BOUNDS.commits);
+    let erased_at = write(&daemon, "erase", vec![erase("first")]).await;
+    let erased_at = erased_at["receipt"]["commit_seq"].as_i64().unwrap();
+    erased_record(&daemon, "first").await;
+    write(&daemon, "retire", vec![retire_decision("second")]).await;
+    let before = daemon.tip() + 1;
+    let spent = store.commit(claims_intent(erased_at, before + 1), |_| Ok(String::new()));
+    spent.expect("the key of the second commit is spent");
+
+    let failed = write(&daemon, "erase", vec![erase("first")]).await;
+    assert_eq!(failed["erase"], pending("claim_artifacts"));
+    assert_eq!(daemon.tip(), before + 1, "the first commit stands");
+    let is_read = |said: &ArtifactHandle| store.read_artifact(said).is_ok();
+    let left = cited.iter().filter(|(said, _)| is_read(said)).count();
+    assert_eq!(left, 10);
+    let later = store.commit(intent("later"), |_| Ok(String::new()));
+    later.expect("a commit that moves the tip");
+    let repeated = write(&daemon, "erase", vec![erase("first")]).await;
+    assert_eq!(repeated["erase"], done());
+    for (said, text) in &cited {
+        assert_ended(&daemon, said, text);
+    }
+    assert_bounded_since(&daemon, before);
 }
