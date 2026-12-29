@@ -1583,7 +1583,7 @@ describe("capture native source adapters", () => {
             const unlisted: string[] = [];
             const offered = openCodeCaptureMessages([message], {
                 commands: new Set(known),
-                unknown: (id) => unlisted.push(id),
+                unknown: (id, name) => unlisted.push(`${id} ${name}`),
             });
             return { offered: [...offered].map(({ text }) => text), unlisted };
         };
@@ -1619,13 +1619,16 @@ describe("capture native source adapters", () => {
 
         // A known name is the whole name: `git` does not make `/git/commit …` its line.
         it.each([
-            ["git/commit", RULE, ["git"]],
-            ["cut release", RULE, ["release"]],
-            ["release", "", []],
-        ])("are not taken where no known name fits %j", (name, args, known) => {
+            ["git/commit", RULE, ["git"], "git/commit"],
+            ["cut release", RULE, ["release"], "cut"],
+            // A posted mark can hold what a terminal obeys.
+            ["cut\u001b[2J", RULE, ["release"], "cut"],
+            // No word is lost behind a bare name.
+            ["release", "", [], undefined],
+        ])("are not taken where no known name fits %j, which is named up to its first white space", (name, args, known, named) => {
             expect(read(name, args, known)).toEqual({
                 offered: [],
-                unlisted: ["command"],
+                unlisted: [`command ${named}`],
             });
         });
     });

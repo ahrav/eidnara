@@ -2345,6 +2345,7 @@ describe("eidnara hook", () => {
         ): {
             hook: NonNullable<ReturnType<typeof createEidnaraHook>>;
             client: EidnaraDeps["client"];
+            liveSessionState: ReturnType<typeof createLiveSessionState>;
         } {
             const client = createClientMock(undefined, "/project");
             client.session.messages = mock(async () => ({ data: transcript })) as never;
@@ -2367,7 +2368,7 @@ describe("eidnara hook", () => {
                     }),
                 ),
             );
-            return { hook, client };
+            return { hook, client, liveSessionState };
         }
 
         function capturedMessages(fake: FakeModuleClient): CaptureMessage[] {
@@ -2681,6 +2682,191 @@ describe("eidnara hook", () => {
                     Array.from({ length: 40 }, (_, index) => `${session}-${index}`),
                 ),
             );
+        });
+
+        describe("a typed line whose command is no longer listed", () => {
+            const RULE = "Never push on a Friday.";
+            const told = (name: string) =>
+                `A line you typed behind /${name} may not have been read for memory: that command is no longer listed. Type the rule as a message of its own to keep it.`;
+            const NOTHING = { toasts: [], lines: [], counted: [] };
+            const ONE = {
+                toasts: [told("ship")],
+                lines: [told("ship")],
+                counted: ["1 typed line was passed over: its command is no longer listed."],
+            };
+            const TWO = {
+                ...ONE,
+                counted: ["2 typed lines were passed over: their commands are no longer listed."],
+            };
+
+            /** `failures` checkpoints get no listing, and each later one a listing that names `other` alone. */
+            function unlisted({
+                failures = 0,
+                line = `/ship it ${RULE}`,
+                respond = ({ method }: RecordedCall): unknown => ({
+                    state: method === "memory.capture.next" ? "ready" : "accepted",
+                }),
+                processArgv = undefined as string[] | undefined,
+            } = {}) {
+                useTempDataHome("capture-command-unlisted-");
+                const fake = createFakeModuleClient(respond);
+                const transcript = [
+                    commandMessage("native-command", line),
+                    plainMessage("native-plain"),
+                ];
+                const made = createCaptureHook(fake, transcript, { processArgv });
+                const { hook, client } = made;
+                const reads = storedTranscripts(client, { [SESSION]: transcript });
+                listing(client, failures, ["other"]);
+                const logged = spyOn(logger, "sessionLog");
+                logged.mockClear();
+                const showToast = client.tui.showToast as unknown as ReturnType<typeof mock>;
+                const about = (said: unknown[]) =>
+                    said.map(String).filter((text) => text.startsWith("A line you typed"));
+                /** What the user was shown, what the log has and what the status says. */
+                const said = async () => {
+                    await Bun.sleep(0);
+                    const toasts = showToast.mock.calls.map(([toast]) => toast.body.message);
+                    const lines = logged.mock.calls.map(([, text]) => text);
+                    const status = await answerOf(
+                        hook["command.execute.before"](
+                            { command: "eidnara-status", sessionID: SESSION, arguments: "" },
+                            { parts: [{ type: "text", text: "" }] },
+                        ),
+                    );
+                    const counted = status.match(/\d+ typed lines? w[^.]*\./g) ?? [];
+                    // The mark is no word for the line, whose text goes nowhere.
+                    expect(JSON.stringify([fake.calls, toasts, lines, status])).not.toContain(RULE);
+                    return { toasts: about(toasts), lines: about(lines), counted };
+                };
+                const checkpoint = async () => {
+                    await hook.event(idleOf(SESSION));
+                    await hook.memoryCaptureDrain.settle();
+                    return said();
+                };
+                return { ...made, transcript, reads, checkpoint };
+            }
+
+            it("is told once in the session, and counted once for each message, also where one is read again", async () => {
+                const { hook, liveSessionState, transcript, reads, checkpoint } = unlisted();
+                expect(await checkpoint()).toEqual(ONE);
+                // The status dialog counts what stands here.
+                const passed = liveSessionState.unreadCommandLines.get(SESSION);
+                expect([...(passed?.keys() ?? [])]).toEqual(["native-command"]);
+                for (let index = 0; index < 40; index += 1)
+                    transcript.push(plainMessage(`later-${index}`));
+                expect(await checkpoint()).toEqual(ONE);
+                expect(reads[SESSION]).toBe(2);
+                transcript.push(commandMessage("native-second", `/drop ${RULE}`));
+                expect(await checkpoint()).toEqual(TWO);
+                await hook.event({
+                    event: { type: "session.deleted", properties: { info: { id: SESSION } } },
+                });
+                expect(liveSessionState.unreadCommandLines.get(SESSION)).toBeUndefined();
+            });
+
+            it("is counted for each of two messages that one checkpoint passes", async () => {
+                const { transcript, checkpoint } = unlisted();
+                transcript.push(commandMessage("native-second", `/drop ${RULE}`));
+                expect(await checkpoint()).toEqual(TWO);
+            });
+
+            it("is held behind a listing that failed, and told once one has answered", async () => {
+                const { checkpoint } = unlisted({ failures: 2 });
+                expect(await checkpoint()).toEqual(NOTHING);
+                expect(await checkpoint()).toEqual(NOTHING);
+                expect(await checkpoint()).toEqual(ONE);
+            });
+
+            it("is passed with no word where no listing ever answers", async () => {
+                const { checkpoint } = unlisted({ failures: 1000 });
+                for (let turn = 0; turn < 4; turn += 1) expect(await checkpoint()).toEqual(NOTHING);
+            });
+
+            it("is told by the log and the status where no terminal is there to see a notice", async () => {
+                const processArgv = ["bun", "/$bunfs/root/opencode", "serve"];
+                const { checkpoint } = unlisted({ processArgv });
+                expect(await checkpoint()).toEqual({ ...ONE, toasts: [] });
+                expect(await checkpoint()).toEqual({ ...ONE, toasts: [] });
+                // A terminal has connected since.
+                __resetNotificationStateForTests();
+                const sink = { sessionId: "ses-beside", protocol: 2, send: () => undefined };
+                const disconnect = registerNotificationSink(sink);
+                try {
+                    expect(await checkpoint()).toEqual(ONE);
+                } finally {
+                    disconnect();
+                    __resetNotificationStateForTests();
+                }
+            });
+
+            it("is held also where it is bare, so that a comment beside it is not lost", async () => {
+                const fake = createFakeModuleClient(({ method }) => ({
+                    state: method === "memory.capture.next" ? "ready" : "accepted",
+                }));
+                const bare = commandMessage("native-command", "/ship") as { parts: unknown[] };
+                const metadata = { opencodeComment: { comment: "Rename this." } };
+                bare.parts.push({ id: "prt_c", type: "text", text: "Said.", metadata });
+                const { hook, client } = createCaptureHook(fake, [bare]);
+                listing(client, 1, ["ship"]);
+                await hook.event(idleOf(SESSION));
+                expect(capturedMessages(fake)).toEqual([]);
+                await hook.event(idleOf(SESSION));
+                await hook.memoryCaptureDrain.settle();
+                expect(capturedMessages(fake).map(({ text }) => text)).toEqual(["Rename this."]);
+            });
+
+            it("is told at the next checkpoint where OpenCode refused the notice", async () => {
+                const { client, checkpoint } = unlisted();
+                const showToast = client.tui.showToast as unknown as ReturnType<typeof mock>;
+                showToast.mockImplementationOnce(async () => ({ error: { name: "BadRequest" } }));
+                expect(await checkpoint()).toEqual(ONE);
+                const again = { ...ONE, toasts: [told("ship"), told("ship")] };
+                expect(await checkpoint()).toEqual(again);
+                expect(await checkpoint()).toEqual(again);
+            });
+
+            it("is none where nothing was typed behind the name, which takes no other line's notice", async () => {
+                const { transcript, checkpoint } = unlisted({ line: "/ship" });
+                expect(await checkpoint()).toEqual(NOTHING);
+                transcript.push(commandMessage("native-second", `/drop ${RULE}`));
+                expect(await checkpoint()).toEqual({
+                    ...ONE,
+                    toasts: [told("drop")],
+                    lines: [told("drop")],
+                });
+            });
+
+            it("is not told of in a session deleted while the daemon's answer was out", async () => {
+                const accepted = Promise.withResolvers<unknown>();
+                const { hook, client, liveSessionState } = unlisted({
+                    respond: ({ method }) =>
+                        method === "memory.capture" ? accepted.promise : { state: "ready" },
+                });
+                const idle = hook.event(idleOf(SESSION));
+                await Bun.sleep(0);
+                await hook.event({
+                    event: { type: "session.deleted", properties: { info: { id: SESSION } } },
+                });
+                accepted.resolve({ state: "accepted" });
+                await idle;
+                await Bun.sleep(0);
+                expect(client.tui.showToast).not.toHaveBeenCalled();
+                expect(liveSessionState.unreadCommandLines.get(SESSION)).toBeUndefined();
+            });
+
+            it("may have been read by an earlier process, which nothing tells this one", async () => {
+                const { transcript, checkpoint } = unlisted();
+                const fake = createFakeModuleClient(({ method }) => ({
+                    state: method === "memory.capture.next" ? "ready" : "accepted",
+                }));
+                const { hook, client } = createCaptureHook(fake, transcript);
+                listing(client, 0, ["ship"]);
+                await hook.event(idleOf(SESSION));
+                await hook.memoryCaptureDrain.settle();
+                expect(typedLineOffers(fake, `it ${RULE}`)).toBe(1);
+                expect(await checkpoint()).toEqual(ONE);
+            });
         });
 
         it.each([

@@ -26,6 +26,7 @@ import {
     markOpenCodeCommandParts,
     memoryStatusText,
     TYPED_AT,
+    unreadCommandLinesText,
 } from "../../shared/memory-capture";
 import {
     listedMemory,
@@ -656,6 +657,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     offersCapture?: () => boolean;
     /** The rejected memories whose rules the session's user stated again. */
     rejectedRepeats?: (sessionId: string) => readonly string[] | undefined;
+    /** How many of the session's typed lines were passed over since no listing names their command. */
+    unreadCommandLines?: (sessionId: string) => number | undefined;
     /** The `session.wrapup` request carries no subagent flag, so the handler gates `/eidnara-wrapup` on this predicate. */
     isSubagentSession: (sessionId: string) => boolean | Promise<boolean>;
     /** Prevents a command whose route lookup lost to session deletion from recreating daemon state. */
@@ -936,6 +939,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     deps.memoryOffUnread,
                     deps.standingNotice?.(sessionId),
                     captureStatusText(rustStatus, offers),
+                    unreadCommandLinesText(deps.unreadCommandLines?.(sessionId)),
                     memoryStatusText(rustStatus, deps.memoryNotice, projectOff),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);

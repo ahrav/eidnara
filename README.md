@@ -1624,6 +1624,8 @@ In Pi a new session is enough.
 To turn `memory.auto_capture` off for one project, write `"memory": { "auto_capture": false }` into the project's
 `.eidnara/eidnara.jsonc`. It holds for the sessions that start from then on, and an open one goes on as before. What is
 said under it can be read later once the line is out and a session of that time goes on: the last 48 hours of it.
+In OpenCode, what you typed behind a command's name is read later only where the instance that reads it has listed or
+run that command; where its list answered and it has done neither, the session says so once.
 A project's file can stop capture for that project and, with `memory.enabled` at `false`, its memory block too. With
 memory off `eidnara_memory` refuses, and `eidnara_search` has the summaries alone; in OpenCode these two go, of a
 project's files, by the one at the checkout's root alone, wherever the session starts. Eidnara's other tools, its

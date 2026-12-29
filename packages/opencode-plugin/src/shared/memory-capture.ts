@@ -394,6 +394,20 @@ export function captureStatusText(status: unknown, offers: boolean): string | un
     return undefined;
 }
 
+/** The notice of a line that was passed over since no listing names its command. Of the line it holds the name alone.
+ * An earlier process can have read the line, and nothing tells this one. */
+export function unlistedCommandNotice(name: string): string {
+    return `A line you typed behind /${name} may not have been read for memory: that command is no longer listed. Type the rule as a message of its own to keep it.`;
+}
+
+/** What the status says of the `count` messages passed over so. */
+export function unreadCommandLinesText(count: number | undefined): string | undefined {
+    if (!count) return undefined;
+    return count === 1
+        ? "1 typed line was passed over: its command is no longer listed."
+        : `${count} typed lines were passed over: their commands are no longer listed.`;
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Three days are left then, and a weekend alone is no reason to speak. */
 const UNREAD_DAYS_BEFORE_NOTICE = 4;
@@ -672,7 +686,9 @@ export function* openCodeCaptureMessages(
 
 type OpenCodeCaptureOptions = CaptureSourceOptions & {
     commands?: ReadonlySet<string>;
-    unknown?: (id: string) => void;
+    /** Hears a message's id and its command's name, up to the first white space or control character of the line, and
+     * no name where no word stands behind it. */
+    unknown?: (id: string, name: string | undefined) => void;
     /** Whether the host serves an editor, which attaches files and selections as text parts. */
     editor?: boolean;
 };
@@ -714,8 +730,9 @@ function* openCodeOwnMessages(
     // One part's `false`, or line of an unknown command, offers nothing, whatever the other
     // parts hold; only the second may offer the typed line once a listing names the command.
     if (marks.includes(false)) return;
-    if (marks.includes(null)) {
-        options.unknown?.(id);
+    const unlisted = marks.find((mark) => typeof mark === "object");
+    if (unlisted) {
+        options.unknown?.(id, unlisted.name);
         return;
     }
     // The words behind the command's name stand for the whole message, so its body is not read.
@@ -905,13 +922,14 @@ const COMMAND_LINE = /^\/\S/;
  * - of the line of a known command, `/<name>` and, after a space, its arguments, the arguments are
  *   the typed text, empty where there are none;
  * - `false` is `false`, and a line of that shape that names no known command (one this instance
- *   may not know) is `null`; each offers nothing for the message;
+ *   may not know) gives that name, `undefined` where no word stands behind it; each offers nothing
+ *   for the message;
  * - any other value is `undefined`, which leaves the part's stored text offered.
  */
 function typedMark(
     value: unknown,
     commands: ReadonlySet<string> | undefined,
-): string | false | null | undefined {
+): string | false | { name: string | undefined } | undefined {
     if (value === false) return false;
     if (typeof value !== "string") return undefined;
     // OpenCode names a command in a subdirectory with a slash, so the line is matched by its name.
@@ -919,7 +937,8 @@ function typedMark(
     for (const name of commands ?? [])
         if (value === `/${name}` || value.startsWith(`/${name} `))
             words = longer(words, value.slice(name.length + 2));
-    return words ?? (COMMAND_LINE.test(value) ? null : undefined);
+    if (words !== undefined || !COMMAND_LINE.test(value)) return words;
+    return { name: /\s\S/.test(value) ? /^\/([^\s\p{Cc}]*)/u.exec(value)?.[1] : undefined };
 }
 
 /**
