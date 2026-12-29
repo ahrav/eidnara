@@ -98,6 +98,8 @@ export class EidnaraRpcServer {
     // The token blocks local processes and browser scripts that discover or guess the port from accessing protected endpoints.
     private readonly token = randomBytes(32).toString("hex");
     private helloHandoff: HelloHandoff | undefined;
+    /** Called behind the end of each connection, once its sink is gone. */
+    onSocketClosed: (() => void) | undefined;
 
     constructor(storageDir: string, directory: string) {
         this.portFilePath = rpcPortFilePath(storageDir, directory, process.pid, this.instanceId);
@@ -149,6 +151,7 @@ export class EidnaraRpcServer {
                     if (ws.data.authTimer) clearTimeout(ws.data.authTimer);
                     ws.data.unregister?.();
                     self.sockets.delete(ws);
+                    self.onSocketClosed?.();
                 },
             },
         });

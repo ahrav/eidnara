@@ -144,7 +144,7 @@ describe("the ids of a write", () => {
         const { transport, client, call } = vectorTool(kernel, "/srv/acme/app");
         await client.create(earlierSpec(CONTENT, 1), EARLIER_CALL);
         const again = await call("create", { category: "NAMING", content: CONTENT });
-        expect(again).toStartWith("Error: The operation key was reused");
+        expect(again).toStartWith("Error: The operation key was already used");
         const keys = transport.calls.map(({ body }) => (body as Commit).intent.operation_key);
         expect(keys).toEqual([CALL_KEY, CALL_KEY]);
         const { object_id: objectId } = vector.earlier;
@@ -468,7 +468,7 @@ describe("executeEidnaraMemory", () => {
     });
 
     test("a create replay recovered from the row reports the creating commit as knownAsOf", async () => {
-        const { kernel, client } = harness();
+        const { kernel, transport, client } = harness();
         const args: EidnaraMemoryArgs = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };
         try {
             setSystemTime(new Date("2026-01-01T12:00:00Z"));
@@ -500,6 +500,15 @@ describe("executeEidnaraMemory", () => {
             expect(second.commitSeq).toBe(first.commitSeq);
             expect(second.knownAsOf).toBe(first.commitSeq);
             expect(second.objects).toEqual(first.objects);
+            // The answer to this delivery's own first send is lost too, so the client's second send meets the used key.
+            const send = transport.call.bind(transport);
+            transport.call = async (args) => {
+                transport.call = send;
+                await send(args);
+                throw new HostCallError("outcome_unknown", "dropped", "connection_dropped");
+            };
+            const third = await run(client, "create", args, "call-anti-replay");
+            expect(JSON.parse(third)).toEqual(second);
             expect(kernel.liveRows()).toHaveLength(3);
         } finally {
             setSystemTime();
@@ -522,7 +531,7 @@ describe("executeEidnaraMemory", () => {
             };
             setSystemTime(new Date("2026-01-03T12:00:00Z"));
             expect(await run(client, "create", args, "call-anti-masked")).toStartWith(
-                `Error: The operation key was reused with a different request digest. A call with this tool-call id has already written ${first.objectId}.`,
+                `Error: The operation key was already used. A call with this tool-call id has already written ${first.objectId}.`,
             );
             expect(kernel.liveRows()).toHaveLength(1);
         } finally {
@@ -613,7 +622,7 @@ describe("executeEidnaraMemory", () => {
             "call-shared-identity",
         );
         expect(text).toStartWith(
-            `Error: The operation key was reused with a different request digest. A call with this tool-call id has already written ${revised.objectId}.`,
+            `Error: The operation key was already used. A call with this tool-call id has already written ${revised.objectId}.`,
         );
         expect(kernel.liveRows()).toHaveLength(1);
     });

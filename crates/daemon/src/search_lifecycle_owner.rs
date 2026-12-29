@@ -261,6 +261,8 @@ pub enum SliceEvent {
     Episode(EpisodeEvent),
     /// A handed-back supervisor's drain begins under the grace given.
     Draining(Duration),
+    /// The slice loop is cancelled and waits for the slice under way, which a test may still hold.
+    Cancelled,
     /// The slice loop enters its idle wait, which a wake of the owner's `requested` signal ends early.
     Idle,
     /// A request has taken its entry clock reading and is about to wait for the manager.
@@ -332,6 +334,12 @@ impl SearchLifecycleOwner {
     #[cfg(feature = "test-support")]
     pub fn tap_slice_events_for_test(&self, tap: impl Fn(&SliceEvent) + Send + Sync + 'static) {
         *self.slice_tap.lock().unwrap_or_else(|p| p.into_inner()) = Some(Arc::new(tap));
+    }
+
+    /// Ends the slice loop's idle wait as a recorded request does, so a test meets the next slice at once.
+    #[cfg(feature = "test-support")]
+    pub fn wake_slices_for_test(&self) {
+        self.requested.notify_one();
     }
 
     /// The directory sync after the next authorized recovery's record rename fails once, leaving that record's durability unknown for a replay to reconcile.
@@ -2621,6 +2629,8 @@ async fn run_slice_loop(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
             outcome = &mut slice => outcome,
             () = cancel.cancelled() => {
                 budget.cancel();
+                #[cfg(feature = "test-support")]
+                owner.tap(SliceEvent::Cancelled);
                 slice.await
             }
         };

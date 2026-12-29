@@ -544,6 +544,49 @@ describe("createEidnaraCommandHandler", () => {
             );
         });
 
+        it("chooses what it says behind a refusal by the last failed run", async () => {
+            const nothing = "Eidnara Flush: Nothing Pending\n\nNo pending operations to flush.\n\n";
+            const goOn =
+                'The model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another. If none helps, /eidnara-status says whether summaries fail here, and why.';
+            const compact =
+                'The model refused a recent request as too long, and Eidnara can make no summary in this session. Type /compact, and OpenCode makes one. Your message is still in the session: send a short one behind that, such as "go on".';
+            const noAnswer =
+                'The model refused a recent request as too long, and the last try to summarize gave no answer from its provider. Type /compact to have OpenCode make room now; or send a short message, such as "go on", once the provider answers again.';
+            for (const [causes, folds, said] of [
+                [[], true, goOn],
+                [["refused"], true, goOn],
+                [["unavailable"], true, noAnswer],
+                [["credential_refused"], true, compact],
+                [["unavailable", "credential_refused"], true, compact],
+                [["unavailable"], false, compact],
+            ] as const) {
+                const model_failures = causes.map((cause) => ({ model: "openai/gpt-6", cause }));
+                let flush = (): unknown => ({ armed: true });
+                const { run, calls } = setup(
+                    ({ method }) =>
+                        method === "session.flush"
+                            ? flush()
+                            : { pending_drop_count: 0, history_summarizer: { model_failures } },
+                    {
+                        refusedForLength: (sessionId) => sessionId === "ses-refused",
+                        foldsNothing: () => !folds,
+                    },
+                );
+                expect(await answerOf(run("eidnara-flush", "ses-refused"))).toBe(nothing + said);
+                expect(calls.map(({ method }) => method)).toEqual([
+                    "session.status",
+                    "session.flush",
+                ]);
+                expect(await answerOf(run("eidnara-flush", "ses-answered"))).toBe(nothing.trim());
+                flush = () => {
+                    throw new Error("socket closed");
+                };
+                expect(await answerOf(run("eidnara-flush", "ses-refused"))).toBe(
+                    `Eidnara Flush: Failed\n\nError: Failed to flush context operations. socket closed\n\n${said}`,
+                );
+            }
+        });
+
         it("reports the not-armed wording and unwraps a `result` envelope", async () => {
             const { run } = setup(() => ({ result: { armed: false } }));
 
@@ -730,6 +773,34 @@ describe("createEidnaraCommandHandler", () => {
             const text = await answerOf(run("eidnara-status", "ses-status-waiting"));
 
             expect(text).toContain("2 messages wait to be read for memory, the oldest since");
+        });
+
+        it("says what Eidnara's own calls took, and nothing where the daemon does not count them", async () => {
+            const tokens = { input: 5_000, output: 900, cache_read: 0, cache_write: 0 };
+            const row = { kind: "summary", calls: 2, ...tokens };
+            const project = [{ ...row, kind: "sorting" }];
+            const model_usage = { since_ms: 1, session: [row], project };
+            const lines = (scope: string) =>
+                `\n- ${scope}: 2 calls, 5,000 tokens read, 900 output tokens, with the model's reasoning.\n`;
+            const ofProject = lines("Sorting of memories, for the whole project");
+            // The project's own row stands only where OpenCode named the folder that the daemon was asked for.
+            for (const [named, isShown] of [
+                ["/launch", true],
+                ["/repo/other", false],
+                [undefined, false],
+            ] as const) {
+                const { run } = setup(() => ({ ...STATUS_RESPONSE, model_usage }), {
+                    resolveProjectRoot: () => "/launch",
+                    namedProjectRoot: async () => named,
+                });
+                const text = await answerOf(run("eidnara-status", `ses-status-usage-${named}`));
+                expect(text).toContain(lines("Summaries of this session"));
+                expect(text.includes(ofProject)).toBe(isShown);
+            }
+            const older = setup(() => STATUS_RESPONSE);
+            expect(await answerOf(older.run("eidnara-status", "ses-status-older"))).not.toContain(
+                "Model calls of",
+            );
         });
 
         it("says that capture is on with nothing that waits, and not in a subagent's session", async () => {

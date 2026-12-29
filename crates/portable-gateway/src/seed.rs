@@ -77,8 +77,8 @@ pub enum SeedStanding {
     /// In the name of the Bind's principal, which the route names and the daemon stores as the record's author. Every
     /// principal of the workspace reads it.
     Authored,
-    /// In the name of the Bind's principal, who alone reads the record. A correction or a retirement of such a record
-    /// states this too.
+    /// In the name of the Bind's principal, who alone reads the record. A correction of such a record states this too; a
+    /// retirement needs the route's principal alone, which [`Self::Authored`] names as well.
     Own,
 }
 
@@ -161,7 +161,7 @@ impl fmt::Display for SeedError {
             Self::Rejected(words) => write!(f, "rejected ({words}); nothing was written"),
             Self::Unknown(code) => write!(
                 f,
-                "outcome unknown ({code}); sending the statement again replays it"
+                "outcome unknown ({code}); sending the statement again replays it, unless its memory was erased"
             ),
         }
     }
@@ -189,7 +189,9 @@ impl fmt::Display for SeedError {
 /// covers the operation, the source kind and the writer, so a statement that keeps its name, its predecessor or its
 /// retired memory and changes its content, its source kind or its writer is rejected with `operation_key_reused`.
 /// A replayed Put answers the memory its first commit wrote and writes nothing, so its answer holds also
-/// where that memory has since been corrected or retired. A request the contract's decoder would refuse is refused
+/// where that memory has since been corrected or retired. Behind an erase of the memory, a repeat of a statement that
+/// wrote a revision of it is rejected with `operation_key_reused`, also where it is equal in every field.
+/// A request the contract's decoder would refuse is refused
 /// with `malformed_request` first, and a correct whose predecessor stands at the contract's highest revision is
 /// rejected next; neither sends anything.
 ///
