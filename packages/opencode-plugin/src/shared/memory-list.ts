@@ -54,7 +54,10 @@ export const KEPT_FOR_SEARCH = "written with the memory tool; a search finds it"
 export const BLOCK_OFF =
     ", but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.";
 const LIST_WORD = "list";
-/** The rows of a page in both harnesses. OpenCode's dialog on a terminal of 24 lines shows the usual ids of this many at once, and of a page of five it cuts the last. */
+/**
+ * The rows of a page in both harnesses. OpenCode's dialog on a terminal of 24 lines shows the usual ids of this many at
+ * once, and of a page of five it cuts the last. Under the line with a person's name the third id comes with a scroll.
+ */
 export const MEMORY_LIST_PAGE_ROWS = 3;
 const MAX_SHOWN_TEXT_CHARS = 90;
 
@@ -250,8 +253,6 @@ export interface ListedMemory {
     keptForSearch: boolean;
     /** Whether `listed` goes by a fit of the block at the row's own snapshot. */
     isRoomTold: boolean;
-    /** Whether the session named a person when the row was read. */
-    isNamed: boolean;
     listed: string;
 }
 
@@ -260,6 +261,8 @@ export async function readMemoryRow(
     client: KernelClient,
     objectId: string,
     signal?: AbortSignal,
+    /** The time that a row's expiry is held against. */
+    now = Date.now(),
 ): Promise<{ read: ReadResult; row?: ReadRow }> {
     // No read of the user's question keeps a token: a newer one would carry the agent's tool past a change that landed after the agent's own reading.
     const quiet = { cacheTokens: false, ...(signal ? { signal } : {}) } as const;
@@ -271,7 +274,7 @@ export async function readMemoryRow(
     });
     if (!isAvailable(read)) return { read };
     const row = read.rows.find((candidate) => candidate.object.object_id === objectId);
-    return row && isServedMemoryDecisionRow(row, Date.now()) ? { read, row } : { read };
+    return row && isServedMemoryDecisionRow(row, now) ? { read, row } : { read };
 }
 
 /**
@@ -287,7 +290,6 @@ export async function readListedMemory(
 ): Promise<{ state: MemoryState; memory?: ListedMemory }> {
     const connection = client.connectionIdentity();
     const { read, row } = await readMemoryRow(client, objectId, signal);
-    const isNamed = client.person() !== undefined;
     const { state } = read;
     if (!isAvailable(read) || row === undefined) return { state };
     const result = memoryResultFromRow(row, 0, "exact");
@@ -302,14 +304,20 @@ export async function readListedMemory(
     const kept = keptForSearchByTool(client, [row], stale);
     // Of another snapshot the fit can say what is not so of this row.
     const withoutRoom = room?.asOf === asOf ? room.leftOut : undefined;
-    const listed = listedRow(row, result, isStale, kept, withoutRoom, isNamed);
+    const listed = listedRow(
+        row,
+        result,
+        isStale,
+        kept,
+        withoutRoom,
+        client.person() !== undefined,
+    );
     const isRoomTold = withoutRoom !== undefined;
     const marks = {
         isStale,
         isDisputed: disputed.has(objectId),
         unread: stale === undefined,
         isRoomTold,
-        isNamed,
     };
     return { state, memory: { row, result, ...marks, keptForSearch: kept.has(row), listed } };
 }
@@ -317,7 +325,8 @@ export async function readListedMemory(
 /**
  * What a mark says of a memory that is kept for the project, in a session that names a person: the mark holds for each
  * session of the project. `undefined` for any other memory, for one that the read does not serve, and in a session that
- * names nobody, which sends no request. It is read ahead of the mark, since one that is taken out is served no more.
+ * names nobody, which sends no request. It is read ahead of the mark, since one that is taken out is served no more. The
+ * list leaves out a memory that has expired, and a mark still changes it, so its expiry is not asked about.
  */
 export async function projectMemoryReach(
     client: KernelClient,
@@ -325,7 +334,7 @@ export async function projectMemoryReach(
     signal?: AbortSignal,
 ): Promise<string | undefined> {
     if (client.person() === undefined) return undefined;
-    const { row } = await readMemoryRow(client, objectId, signal);
+    const { row } = await readMemoryRow(client, objectId, signal, 0);
     // The read can have opened the route anew, under the name of now.
     const person = client.person();
     if (row === undefined || person === undefined || keptFor(row) !== "project") return undefined;
@@ -367,14 +376,11 @@ export async function memoryMarkAnswer({
     client,
     outcome,
     args,
-    reach,
     signal,
 }: {
     client: KernelClient;
     outcome: MemoryMarkOutcome;
     args: MemoryMarkArgs;
-    /** What {@link projectMemoryReach} read ahead of the mark. */
-    reach: string | undefined;
     signal?: AbortSignal;
 }): Promise<{ text: string; stored?: string }> {
     const isUnknownId =
@@ -384,7 +390,7 @@ export async function memoryMarkAnswer({
         outcome.open === undefined &&
         stateKey(outcome.state) === "invalid:not_found";
     const newest = isUnknownId ? await listedNewest(client, args.objectId, signal) : undefined;
-    if (newest === undefined) return { text: formatMemoryMarkOutcome(outcome, args, reach) };
+    if (newest === undefined) return { text: formatMemoryMarkOutcome(outcome, args) };
     const { newestId, sentence, listed } = newest;
     const head = `## ${MEMORY_LIST_TITLE}: Not Applied\n\n${sentence}`;
     const line = commandLine({ ...args, objectId: newestId });
@@ -476,10 +482,12 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
                   '"no room in block": it can enter the block and finds no room there, so your next session here starts without it and the agent has to search for it. Open work has a quarter of the block at most. To make room, mark one stale that you no longer need, or set a larger memory.injection_budget_tokens, 20000 at most, in your own configuration file. ' +
                       (name === undefined
                           ? "To shorten a long rule, mark it stale first and then state it in fewer words: what memory still holds is not stored a second time."
-                          : `To shorten a long rule of yours, mark it stale first and then state it in fewer words: what memory still holds under your name is not stored a second time. A rule of the project that you mark stale leaves the block of every session, and what you state then is kept under the name "${name}".`),
+                          : "To shorten a long rule of yours, mark it stale first and then state it in fewer words: what memory still holds under your name is not stored a second time. A rule of the project that you mark stale leaves the block of every session, and what you state then is kept under the name of the session that captures it, or for the project where it has none."),
               ]
             : []),
     ];
+    // Under a page that counts whose each memory is, the name stands with the counts.
+    const reader = name === undefined ? [] : [`This session reads as "${name}".`];
     const [word, ...more] = request.words;
     if (found.length === 0 && word !== undefined && more.length === 0) {
         const room = leftOut && { asOf: read.known_as_of, leftOut: withoutRoom };
@@ -495,7 +503,10 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     if (found.length === 0 && read.truncated) {
         // The rows read are the newest of every kind, so an older memory may exist.
         const wanted = request.words.length === 0 ? "" : ` with "${words}"`;
-        return `The newest rows of ${project} hold no memory${wanted}. Older rows were not read, so there may be one.`;
+        return [
+            `The newest rows of ${project} hold no memory${wanted}. Older rows were not read, so there may be one.`,
+            ...reader,
+        ].join("\n");
     }
     if (stored.length === 0) {
         const waiting = waitingMessagesText(await input.readStatus?.().catch(() => undefined));
@@ -510,9 +521,11 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
             ...(read.rows.length > 0 || waiting !== undefined ? [] : [DAEMON_MAY_READ_OFF]),
             ...(input.memoryNotice === undefined ? [] : [input.memoryNotice]),
             'To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.',
+            ...reader,
         ].join("\n");
     }
-    if (found.length === 0) return noMemoryText(input.projectRoot, request.words.join(" "));
+    if (found.length === 0)
+        return [noMemoryText(input.projectRoot, request.words.join(" ")), ...reader].join("\n");
 
     // The daemon serves the newest row first, and each part keeps that order.
     const ordered = ["block", "no room in block", "not in block"].flatMap((place) =>
@@ -583,7 +596,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
             ? [
                   name === undefined
                       ? '"stale": you marked it so. To have it back, state the rule again.'
-                      : `"stale": it was marked so. To have it back, state the rule again: it is then kept under the name "${name}".`,
+                      : '"stale": it was marked so. To have it back, state the rule again in a session that is captured: it is then kept under that session\'s name, or for the project where it has none.',
               ]
             : []),
         ...(stale === undefined ? ["Which of these are marked stale could not be read."] : []),

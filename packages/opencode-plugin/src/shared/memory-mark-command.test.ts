@@ -1565,6 +1565,7 @@ describe("runMemoryMarkCommand", () => {
         let commits = 0;
         const stub = (previews: unknown[], dispositions: unknown[]) =>
             ({
+                person: () => undefined,
                 previewDispositions: async () => ({ state: available, known_as_of: 1, previews }),
                 commit: async () => {
                     commits += 1;
@@ -2323,82 +2324,57 @@ test("a_stale_mark_says_what_the_rule_now_is_and_how_it_comes_back", async () =>
     expect(h.kernel.receipts.size).toBe(1);
 });
 
-test("an applied mark says under its reach that a rule stated again is the asking person's alone, where it names a way back", async () => {
-    const reach =
-        'This memory is kept for the project and not under the name "alice": a mark on it holds for every session of this project, whatever name it has.';
-    const hidden = (state: string) => [
-        `The memory's text stays in the store and is hidden from every read while the memory is ${state}.`,
-        "To take it back, run:",
-        "/eidnara-memory-mark mark_stale mem_labeled",
-        "Once that is applied, state the rule again. A rule stored again has a new id.",
-        "The command is refused when this memory has no valid approval.",
-        "Another copy of the same words that you took out can still hold them back.",
-    ];
-    const keptOut =
-        "No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.";
-    for (const [event, did, back] of [
+import { ALICE, ALICE_BACK, ALICE_REACH } from "../testing/named-person";
+
+test("an applied mark says under its reach that it holds back no rule that a person states again, where it took the rule out", async () => {
+    for (const [event, back] of [
         [
             "mark_stale",
-            [
-                "mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.",
-                "Disposition active -> stale, by mark_stale on mem_labeled",
-            ],
             ["To have it back, state the rule again. A rule stored again has a new id."],
         ],
-        [
-            "explicit_reject",
-            [
-                `explicit_reject: you do not want it. ${keptOut}`,
-                "Disposition active -> rejected, by explicit_reject on mem_labeled",
-            ],
-            hidden("rejected"),
-        ],
-        [
-            "quarantine",
-            [
-                `quarantine: it should not be used at all. ${keptOut}`,
-                "Disposition active -> quarantined, by quarantine on mem_labeled",
-            ],
-            hidden("quarantined"),
-        ],
-        [
-            "mark_disputed",
-            [
-                "mark_disputed: evidence speaks against it. It leaves the block and stays listed, and a search can still find it.",
-                "Disposition active -> disputed, by mark_disputed on mem_labeled",
-            ],
-            [],
-        ],
+        ["explicit_reject", wayBackLines("rejected").split("\n")],
+        ["quarantine", wayBackLines("quarantined").split("\n")],
+        ["mark_disputed", []],
     ] as const) {
         const mark = args(event, "mem_labeled", true);
-        const { noWayBack, ...open } = await run(harness(), mark);
         // The harness's memory has no approval, so the daemon would deny the way back of a hidden one.
-        expect(noWayBack).toBe(back.length > 1 ? true : undefined);
-        const alone =
-            "A rule that you state again is kept under that name, and the other sessions of this project stay without it.";
-        for (const [outcome, told, behind] of [
-            [open, back, back.length === 0 ? [] : [alone]],
-            ...(noWayBack
-                ? [
-                      [
-                          { ...open, noWayBack },
-                          [
-                              "The memory's text stays in the store and is hidden from every read.",
-                              "This cannot be taken back: the memory has no valid approval, so no mark brings it back.",
-                          ],
-                          [],
-                      ] as const,
-                  ]
-                : []),
-        ] as const) {
-            const answer = ["## Eidnara Memory: Applied", "", ...did, ...told, "Receipt #3."];
-            expect(formatMemoryMarkOutcome(outcome, mark).split("\n")).toEqual(answer);
-            expect(formatMemoryMarkOutcome(outcome, mark, reach).split("\n")).toEqual([
-                ...answer,
-                reach,
-                ...behind,
-            ]);
-        }
+        const { noWayBack, ...open } = await run(harness(), mark);
+        expect(noWayBack, event).toBe(back.length > 1 ? true : undefined);
+        const plain = formatMemoryMarkOutcome(open, mark);
+        expect(plain.split("\n").slice(4), event).toEqual([...back, "Receipt #3."]);
+        // The usage's line says of a rejecting mark that it keeps the same words out, which is not so of hers.
+        const keptOut =
+            ", and the same words of a rule that was approved for the block are normally kept out when you state them again";
+        expect(plain.includes(keptOut), event).toBe(back.length > 1);
+        const reached = (outcome: typeof open & { noWayBack?: true }) =>
+            formatMemoryMarkOutcome({ ...outcome, reach: ALICE_REACH }, mark);
+        const lines = [plain.replace(keptOut, ""), ALICE_REACH];
+        expect(reached(open)).toBe([...lines, ...(back.length ? [ALICE_BACK] : [])].join("\n"));
+        if (!noWayBack) continue;
+        const closed = { ...open, noWayBack };
+        const plainly = formatMemoryMarkOutcome(closed, mark).replace(keptOut, "");
+        expect(reached(closed)).toBe(`${plainly}\n${ALICE_REACH}\n${ALICE_BACK}`);
+    }
+});
+
+test("a mark is not sent under another name than the one that its question was asked under", async () => {
+    const mark = args("mark_stale", "mem_verified");
+    for (const later of [undefined, { ...ALICE, name: "bob" }, ALICE]) {
+        const h = harness();
+        h.transport.person = ALICE;
+        const outcome = await runMemoryMarkCommand({
+            client: h.client,
+            operationId: memoryMarkOperationId(SESSION, mark),
+            actor: "user:test",
+            args: mark,
+            confirm: async () => {
+                h.transport.person = later;
+                return true;
+            },
+        });
+        const isSame = later === ALICE;
+        expect(outcome.kind).toBe(isSame ? "applied" : "refused");
+        expect(h.kernel.receipts.size).toBe(isSame ? 1 : 0);
     }
 });
 

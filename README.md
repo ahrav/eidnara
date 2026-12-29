@@ -267,7 +267,8 @@ sessions, and a long session keeps working inside its context window.
   [Configuration](#configuration) says how to keep two of them apart.
   On Pi a fold is also written into Pi's own session file: the summarized history and the project documents of the
   session-start message, without the project memory. `/share`, `/export` and `/bug` carry that text with the session.
-  They can also carry what Eidnara's commands answered in it. For `/eidnara-memory-mark list`, the Pi terminal shows
+  They can also carry what Eidnara's commands answered in it, and with an answer that says it, the name that the session
+  reads as. For `/eidnara-memory-mark list`, the Pi terminal shows
   the rows but stores only a notice in their place. In print mode (`pi -p`), every `/eidnara-memory-mark` answer goes to
   standard error, including confirmation instructions ending in `--yes`, an applied mark or a refusal, and exit status
   stays 0 regardless of the command's outcome. In RPC mode the list goes to a notification; neither mode adds a list
@@ -1540,20 +1541,21 @@ only to sessions of the same project that name the same principal. The name is n
 is served the same statements. What was captured before you set it, and what the agent writes with `eidnara_memory`,
 still belongs to the project. A project's `.eidnara/eidnara.jsonc` cannot set it. An open route keeps the name it was
 opened with, so taking the name out of the file changes nothing by itself. A session goes by the name read last once its
-route is opened anew: behind `/reload` in Pi, or behind a restart of the daemon or a changed key in either;
+route is opened anew: behind `/reload` in Pi, or behind a restart of the daemon or a changed provider key in either;
 `/eidnara-status` says which name it has. With no name set then, new captures of a new session belong to the project as
 before. In the memory block the line of a statement that is kept for you says `(for this user alone)` behind its id or
-its number. A name keeps your statements from other people only. A statement captured with no name set is given to every
-session of the project, named or not: to be kept apart, each person sets a name before a first session in the project,
-or each uses a data root of their own.
+its number. A name keeps your statements from other people only. A statement captured with no name set belongs to the
+project, and any of its sessions, named or not, can be given it: to be kept apart, each person sets a name before a
+first session in the project, or each uses a data root of their own.
 
 A memory that belongs to the project is open to every session of the project, whatever name it has, and a mark on it
 holds for all of them: in a session that names a person, the list says of each memory `yours` or `the project's`, and a
-mark on one of the project's says before you confirm that it holds for all of them. To share one rule with another named
-person, state it in a new session with the name taken out, or have the agent write it with `eidnara_memory`, which keeps
-it for search alone; a correction of another person's rule, or of what you said before you set the name, is kept for you
-alone and leaves the old memory as it is: `/eidnara-memory-mark mark_stale <object_id>` takes one of the project's out
-of everybody's block. A receipt number and `knownAsOf` count the commits of the whole store, everybody's among them.
+mark on one of the project's says before you confirm that it holds for all of them. Where it cannot be read whose a
+memory is, neither says it, and a mark can still hold for all of them. To share one rule with another named person,
+state it in a new session with the name taken out, or have the agent write it with `eidnara_memory`, which keeps it for
+search alone; a correction of another person's rule, or of what you said before you set the name, is kept for you alone
+and leaves the old memory as it is: `/eidnara-memory-mark mark_stale <object_id>` takes one of the project's out of
+everybody's block. A receipt number and `knownAsOf` count the commits of the whole store, everybody's among them.
 
 OpenCode reads the name each time its server starts Eidnara for a directory, and every session whose route is opened
 from then on goes by the name that was read last: restart the server after you add, change or remove it. Pi reads the

@@ -110,7 +110,7 @@ export interface StatusDialogDeps {
     unservedAddresses?: (() => UnservedAddresses | undefined) | undefined;
     isNamedDaemon?: boolean | undefined;
     /** The person whose name the session's route was opened with. */
-    person?: (() => NamedPerson | undefined) | undefined;
+    person?: ((root: string) => NamedPerson | undefined) | undefined;
 }
 
 interface StatusDialogDetail extends ReturnType<typeof memoryCounts> {
@@ -430,8 +430,6 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
     if (tokenCountsAvailable) {
         lines.push("* With reasoning and memory, not counted apart; hygiene excludes reasoning");
     }
-    lines.push("");
-
     lines.push(...wrapTextWithAnsi(s.personLine, innerWidth));
     lines.push(
         ...wrapTextWithAnsi(
@@ -662,7 +660,7 @@ export function buildPiStatusDetail(
         ...(deps.projectIdentity
             ? { memoryProject: { root, notes: ownProjectLines(root, blockMemories) } }
             : {}),
-        personLine: personLine(deps.person?.()),
+        personLine: personLine(deps.person?.(root)),
         pendingOpsCount,
         history_summarizerRunning,
         ...(notice === undefined ? {} : { summarizerNotice: notice }),

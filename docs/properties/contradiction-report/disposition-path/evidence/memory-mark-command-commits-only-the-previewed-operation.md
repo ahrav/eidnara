@@ -18,11 +18,12 @@ today.
   "disposition", object_id, event}`, plus `evidence_id` and `evidence_ref`
   when the user gave them (PR A) (`packages/opencode-plugin/src/shared/
   memory-mark-command.ts:428-435`); both calls send `operations:
-  [operation]` with the same `intent` object (`:436-444`, `:450`, `:536`).
+  [operation]` with the same `intent` object (`:436-444`, `:450`,
+  `packages/opencode-plugin/src/shared/memory-mark-command.ts#commitMark`).
 - Intent: `actor: input.actor`; `operationId: input.operationId`, which
   the callers derive with `memoryMarkOperationId(sessionId, args)` (PR A
-  moved the derivation to the callers, in the current tree `command-handler.ts#executeMemoryMark`,
-  `pi-plugin/src/commands/eidnara-memory-mark.ts#registerEidnaraMemoryMarkCommand`); `cause =
+  moved the derivation to the callers, in the current tree `packages/opencode-plugin/src/hooks/context/command-handler.ts#executeMemoryMark`,
+  `packages/pi-plugin/src/commands/eidnara-memory-mark.ts#registerEidnaraMemoryMarkCommand`); `cause =
   commandLine(args)`, which appends the evidence flags
   (`packages/opencode-plugin/src/shared/memory-mark-command.ts#commandLine`);
   `sourceKind` defaults to `"user"` (`memory-mark-command.ts:437` and `:442`).
@@ -53,7 +54,7 @@ today.
 - Actors in the current tree: `user:opencode` (`packages/opencode-plugin/src/hooks/context/command-handler.ts#MEMORY_MARK_ACTOR`),
   `user:pi` (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts#PI_MEMORY_MARK_ACTOR`).
 - Client: `targetIds` collects tokens for `supersede_decision` and
-  `retire_decision` only (`packages/opencode-plugin/src/shared/kernel-client/client.ts:796-801`), so a disposition commit
+  `retire_decision` only (`packages/opencode-plugin/src/shared/kernel-client/client.ts#KernelClient`), so a disposition commit
   sends no tokens; `previewDispositions` sends `commitBody(.., true)`,
   which adds `preview: true` (`commitBody` and `previewOnce` of `packages/opencode-plugin/src/shared/kernel-client/client.ts#KernelClient`).
 - Tests: the suite at `memory-mark-command.test.ts:488`, with the mismatched-

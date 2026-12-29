@@ -125,7 +125,7 @@ let registrations = 0;
 interface DaemonAnswers {
     moduleStatus?: RustSessionStatus;
     memory: KernelMemorySnapshot;
-    /** The person whose name the session's route was opened with. */
+    /** The person whose name the session's route was opened with, for a user who asks. */
     person: NamedPerson | undefined;
 }
 
@@ -927,7 +927,8 @@ export function registerRpcHandlers(
                 loadRustSessionStatus(rustModeModuleClient, sessionId, dir, registration, looks),
                 readMemory(),
             ]);
-            const person = rustModeModuleClient?.personOf?.(sessionId, dir);
+            // The sidebar shows no name.
+            const person = looks ? rustModeModuleClient?.personOf?.(sessionId, dir) : undefined;
             return { moduleStatus, memory: { ...memory, projectRoot }, person };
         };
     // RPC results serialize to JSON, so handler-map values use the JSON-object envelope.

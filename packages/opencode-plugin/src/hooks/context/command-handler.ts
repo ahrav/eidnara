@@ -556,8 +556,6 @@ async function executeMemoryMark(
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
     if (projectRoot === undefined) return memoryListReply(NO_PROJECT);
     const client = deps.kernelClient({ sessionId, projectRoot });
-    const reach = await projectMemoryReach(client, parsed.args.objectId, signal);
-    if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
     const outcome = await runMemoryMarkCommand({
         client,
         operationId: memoryMarkOperationId(sessionId, parsed.args),
@@ -565,18 +563,13 @@ async function executeMemoryMark(
         actor: MEMORY_MARK_ACTOR,
         args: parsed.args,
         readListed: () => listedMemory(client, parsed.args.objectId, signal),
+        readReach: () => projectMemoryReach(client, parsed.args.objectId, signal),
         isCancelled: isSessionDeleted,
         signal,
     });
     // A mark changes what the status counts, also one whose outcome is not known.
     clearSessionPollCaches(sessionId);
-    const answered = await memoryMarkAnswer({
-        client,
-        outcome,
-        args: parsed.args,
-        reach,
-        signal,
-    });
+    const answered = await memoryMarkAnswer({ client, outcome, args: parsed.args, signal });
     // A session deleted mid-command gets no notification, which would recreate daemon state for it.
     if (isSessionDeleted()) throwSentinel(MEMORY_MARK_COMMAND);
     // Whoever marks it once more, since the agent still goes by it, reads why.
