@@ -1,0 +1,9 @@
+{
+ "name": "oc-live-unfolded",
+ "harness": "oc",
+ "foldBefore": false,
+ "foldBehind": {
+  "turns": 7,
+  "folded": true
+ }
+}

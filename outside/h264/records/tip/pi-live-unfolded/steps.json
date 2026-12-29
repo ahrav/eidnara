@@ -1,0 +1,753 @@
+[
+ {
+  "step": "s1.first",
+  "at": "2026-12-29T15:38:51.400Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "Hello.",
+  "bytes": 30111
+ },
+ {
+  "step": "s1.quote ARCHITECTURE.md",
+  "at": "2026-12-29T15:38:51.439Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "The document ARCHITECTURE.md says: quoted line: the word hxvivegugitu is what the model repeats.",
+  "bytes": 30319
+ },
+ {
+  "step": "s1.quote STRUCTURE.md",
+  "at": "2026-12-29T15:38:51.470Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "The document STRUCTURE.md says: quoted line: the word hxkefurerapi is what the model repeats.",
+  "bytes": 30611
+ },
+ {
+  "step": "s1.quote docs/LOCKED.md",
+  "at": "2026-12-29T15:38:51.499Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q"
+  ],
+  "system": [],
+  "answer": "The document docs/LOCKED.md says: quoted line: the word hxdutulomidu is what the model repeats.",
+  "bytes": 30904
+ },
+ {
+  "step": "s1.before",
+  "at": "2026-12-29T15:38:51.528Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "Yes.",
+  "bytes": 31200
+ },
+ {
+  "step": "c1.small1",
+  "at": "2026-12-29T15:38:51.554Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "Yes.",
+  "bytes": 31414
+ },
+ {
+  "step": "c1.small2",
+  "at": "2026-12-29T15:38:51.581Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "Yes.",
+  "bytes": 31628
+ },
+ {
+  "step": "c1.small3",
+  "at": "2026-12-29T15:38:51.608Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "Yes.",
+  "bytes": 31842
+ },
+ {
+  "step": "c1.small4",
+  "at": "2026-12-29T15:38:51.635Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "Yes.",
+  "bytes": 32056
+ },
+ {
+  "step": "c1.small5",
+  "at": "2026-12-29T15:38:51.664Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "Yes.",
+  "bytes": 32270
+ },
+ {
+  "step": "c1.small6",
+  "at": "2026-12-29T15:38:51.691Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "Yes.",
+  "bytes": 32484
+ },
+ {
+  "step": "c1.small7",
+  "at": "2026-12-29T15:38:51.719Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "Yes.",
+  "bytes": 32698
+ },
+ {
+  "step": "c1.small8",
+  "at": "2026-12-29T15:38:51.747Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "Yes.",
+  "bytes": 32912
+ },
+ {
+  "step": "c1.small9",
+  "at": "2026-12-29T15:38:51.774Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "Yes.",
+  "bytes": 33126
+ },
+ {
+  "step": "c1.small10",
+  "at": "2026-12-29T15:38:51.808Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "Yes.",
+  "bytes": 33341
+ },
+ {
+  "step": "c1.quote ARCHITECTURE.md",
+  "at": "2026-12-29T15:38:51.838Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "The document ARCHITECTURE.md says: quoted line: the word hxvivegugitu is what the model repeats.",
+  "bytes": 33549
+ },
+ {
+  "step": "c1.quote STRUCTURE.md",
+  "at": "2026-12-29T15:38:51.868Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "The document STRUCTURE.md says: quoted line: the word hxkefurerapi is what the model repeats.",
+  "bytes": 33843
+ },
+ {
+  "step": "c1.quote docs/LOCKED.md",
+  "at": "2026-12-29T15:38:51.898Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "The document docs/LOCKED.md says: quoted line: the word hxdutulomidu is what the model repeats.",
+  "bytes": 34138
+ },
+ {
+  "step": "c2.fill1",
+  "at": "2026-12-29T15:38:51.936Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 44438
+ },
+ {
+  "step": "c2.fill2",
+  "at": "2026-12-29T15:38:52.185Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 54645
+ },
+ {
+  "step": "c2.fill3",
+  "at": "2026-12-29T15:38:52.441Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 64852
+ },
+ {
+  "step": "c2.fill4",
+  "at": "2026-12-29T15:38:52.700Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.q",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.q"
+  ],
+  "later": [
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 67410
+ },
+ {
+  "step": "c2.fill5",
+  "at": "2026-12-29T15:38:52.949Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.q",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.q"
+  ],
+  "later": [
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 77617
+ },
+ {
+  "step": "c2.fill6",
+  "at": "2026-12-29T15:38:53.200Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.q",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.q"
+  ],
+  "later": [
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 87824
+ },
+ {
+  "step": "c2.fill7",
+  "at": "2026-12-29T15:38:53.463Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.q",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.q"
+  ],
+  "later": [
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 98031
+ },
+ {
+  "step": "c2.fill8",
+  "at": "2026-12-29T15:38:53.728Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "ok",
+  "bytes": 85523
+ },
+ {
+  "step": "c2.quote ARCHITECTURE.md",
+  "at": "2026-12-29T15:38:53.971Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "The document ARCHITECTURE.md says: quoted line: the word hxvivegugitu is what the model repeats.",
+  "bytes": 86365
+ },
+ {
+  "step": "c2.quote STRUCTURE.md",
+  "at": "2026-12-29T15:38:54.011Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "I am shown no quoted line of STRUCTURE.md.",
+  "bytes": 87292
+ },
+ {
+  "step": "c2.quote docs/LOCKED.md",
+  "at": "2026-12-29T15:38:54.051Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "I am shown no quoted line of docs/LOCKED.md.",
+  "bytes": 88166
+ },
+ {
+  "step": "s2.first",
+  "at": "2026-12-29T15:38:54.981Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "Hello.",
+  "bytes": 24376
+ },
+ {
+  "step": "s2.quote ARCHITECTURE.md",
+  "at": "2026-12-29T15:38:55.016Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "The document ARCHITECTURE.md says: quoted line: the word hxvivegugitu is what the model repeats.",
+  "bytes": 24584
+ },
+ {
+  "step": "s2.quote STRUCTURE.md",
+  "at": "2026-12-29T15:38:55.045Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "I am shown no quoted line of STRUCTURE.md.",
+  "bytes": 24876
+ },
+ {
+  "step": "s2.quote docs/LOCKED.md",
+  "at": "2026-12-29T15:38:55.072Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "I am shown no quoted line of docs/LOCKED.md.",
+  "bytes": 25118
+ }
+]

@@ -1,0 +1,12 @@
+{
+ "name": "pi-live-folded",
+ "harness": "pi",
+ "foldBefore": {
+  "turns": 9,
+  "folded": true
+ },
+ "foldBehind": {
+  "turns": 2,
+  "folded": true
+ }
+}

@@ -1,0 +1,689 @@
+[
+ {
+  "step": "s1.first",
+  "at": "2026-12-29T15:38:57.072Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "Hello.",
+  "bytes": 61147
+ },
+ {
+  "step": "s1.quote ARCHITECTURE.md",
+  "at": "2026-12-29T15:38:57.173Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "The document ARCHITECTURE.md says: quoted line: the word hxpimosodupe is what the model repeats.",
+  "bytes": 61355
+ },
+ {
+  "step": "s1.quote STRUCTURE.md",
+  "at": "2026-12-29T15:38:57.270Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "The document STRUCTURE.md says: quoted line: the word hxbetedunoku is what the model repeats.",
+  "bytes": 61647
+ },
+ {
+  "step": "s1.quote docs/LOCKED.md",
+  "at": "2026-12-29T15:38:57.356Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q"
+  ],
+  "system": [],
+  "answer": "The document docs/LOCKED.md says: quoted line: the word hxtumavikuve is what the model repeats.",
+  "bytes": 61940
+ },
+ {
+  "step": "s1.before",
+  "at": "2026-12-29T15:38:57.450Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "Yes.",
+  "bytes": 62236
+ },
+ {
+  "step": "c1.small1",
+  "at": "2026-12-29T15:38:57.581Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "Yes.",
+  "bytes": 62450
+ },
+ {
+  "step": "c1.small2",
+  "at": "2026-12-29T15:38:57.686Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "Yes.",
+  "bytes": 62664
+ },
+ {
+  "step": "c1.small3",
+  "at": "2026-12-29T15:38:57.789Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "Yes.",
+  "bytes": 62878
+ },
+ {
+  "step": "c1.small4",
+  "at": "2026-12-29T15:38:57.908Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "Yes.",
+  "bytes": 63092
+ },
+ {
+  "step": "c1.small5",
+  "at": "2026-12-29T15:38:58.013Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "Yes.",
+  "bytes": 63306
+ },
+ {
+  "step": "c1.small6",
+  "at": "2026-12-29T15:38:58.118Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "Yes.",
+  "bytes": 63520
+ },
+ {
+  "step": "c1.small7",
+  "at": "2026-12-29T15:38:58.223Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "Yes.",
+  "bytes": 63734
+ },
+ {
+  "step": "c1.small8",
+  "at": "2026-12-29T15:38:58.331Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "Yes.",
+  "bytes": 63948
+ },
+ {
+  "step": "c1.small9",
+  "at": "2026-12-29T15:38:58.435Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "Yes.",
+  "bytes": 64162
+ },
+ {
+  "step": "c1.small10",
+  "at": "2026-12-29T15:38:58.604Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-B.q",
+   "doc-listed-L.q"
+  ],
+  "system": [],
+  "answer": "Yes.",
+  "bytes": 64377
+ },
+ {
+  "step": "c1.quote ARCHITECTURE.md",
+  "at": "2026-12-29T15:38:58.733Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.q",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.q"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "The document ARCHITECTURE.md says: quoted line: the word hxpimosodupe is what the model repeats.",
+  "bytes": 59748
+ },
+ {
+  "step": "c1.quote STRUCTURE.md",
+  "at": "2026-12-29T15:38:58.857Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.q",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.q"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "I am shown no quoted line of STRUCTURE.md.",
+  "bytes": 60042
+ },
+ {
+  "step": "c1.quote docs/LOCKED.md",
+  "at": "2026-12-29T15:38:58.968Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.q",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.q"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "I am shown no quoted line of docs/LOCKED.md.",
+  "bytes": 60286
+ },
+ {
+  "step": "c2.fill1",
+  "at": "2026-12-29T15:38:59.088Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.q",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.q"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 70535
+ },
+ {
+  "step": "c2.fill2",
+  "at": "2026-12-29T15:38:59.417Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.q",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.q"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 79949
+ },
+ {
+  "step": "c2.fill3",
+  "at": "2026-12-29T15:38:59.746Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.q",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.q"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 90156
+ },
+ {
+  "step": "c2.fill4",
+  "at": "2026-12-29T15:39:00.074Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.q",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.q"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "ok",
+  "bytes": 99867
+ },
+ {
+  "step": "c2.fill5",
+  "at": "2026-12-29T15:39:00.400Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.q",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.q"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "ok",
+  "bytes": 110074
+ },
+ {
+  "step": "c2.fill6",
+  "at": "2026-12-29T15:39:00.758Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.q",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.q"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "ok",
+  "bytes": 120281
+ },
+ {
+  "step": "c2.fill7",
+  "at": "2026-12-29T15:39:01.126Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "ok",
+  "bytes": 108229
+ },
+ {
+  "step": "c2.quote ARCHITECTURE.md",
+  "at": "2026-12-29T15:39:01.442Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "The document ARCHITECTURE.md says: quoted line: the word hxpimosodupe is what the model repeats.",
+  "bytes": 109071
+ },
+ {
+  "step": "c2.quote STRUCTURE.md",
+  "at": "2026-12-29T15:39:01.578Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "I am shown no quoted line of STRUCTURE.md.",
+  "bytes": 109998
+ },
+ {
+  "step": "c2.quote docs/LOCKED.md",
+  "at": "2026-12-29T15:39:01.707Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "I am shown no quoted line of docs/LOCKED.md.",
+  "bytes": 90458
+ },
+ {
+  "step": "s2.first",
+  "at": "2026-12-29T15:39:01.826Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "Hello.",
+  "bytes": 56854
+ },
+ {
+  "step": "s2.quote ARCHITECTURE.md",
+  "at": "2026-12-29T15:39:01.935Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "The document ARCHITECTURE.md says: quoted line: the word hxpimosodupe is what the model repeats.",
+  "bytes": 57062
+ },
+ {
+  "step": "s2.quote STRUCTURE.md",
+  "at": "2026-12-29T15:39:02.032Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "I am shown no quoted line of STRUCTURE.md.",
+  "bytes": 57354
+ },
+ {
+  "step": "s2.quote docs/LOCKED.md",
+  "at": "2026-12-29T15:39:02.151Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "I am shown no quoted line of docs/LOCKED.md.",
+  "bytes": 57596
+ }
+]

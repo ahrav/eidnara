@@ -17,7 +17,8 @@ export function userFile(capture: boolean): Record<string, unknown> {
         history_summarizer: { model: "fixture/deterministic", module_model: "fixture/deterministic" },
         execute_threshold_percentage: 25,
         protected_tags: 1,
-        memory: { enabled: true, auto_capture: false },
+        // `H264_AUTOCAPTURE=1` turns the reading of the user's messages for memory on, to look at the capture queue.
+        memory: { enabled: true, auto_capture: process.env.H264_AUTOCAPTURE === "1" },
         source_capture: { enabled: capture },
         retention: { transient_tools: ["bash"] },
         project_docs: { files: [...ALL_DOCS] },

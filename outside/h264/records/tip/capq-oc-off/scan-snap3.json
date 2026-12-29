@@ -1,0 +1,144 @@
+{
+ "cell": "oc-off",
+ "label": "snap3",
+ "root": "/data/tsw/tmp/h264.hmII3T/out-capq/oc-off/snap3",
+ "files": 107,
+ "tables": 119,
+ "cells": 7727,
+ "places": {
+  "data/eidnara/context/store.db [raw bytes of the file]": {
+   "doc-default-A.k": 16,
+   "doc-default-A.q": 7,
+   "doc-default-A.s": 1,
+   "doc-default-B.k": 3,
+   "doc-listed-G.k": 3,
+   "doc-listed-L.k": 3,
+   "named-file.k": 3,
+   "transient-tool.k": 3,
+   "typed-block.k": 3
+  },
+  "data/eidnara/context/store.db [table cache_state.core_state]": {
+   "doc-default-A.k": 4,
+   "doc-default-A.q": 2,
+   "doc-default-A.s": 1
+  },
+  "data/eidnara/context/store.db [table history_segments.content]": {
+   "doc-default-A.k": 3,
+   "doc-default-A.q": 1
+  },
+  "data/eidnara/context/store.db [table history_segments.p1]": {
+   "doc-default-A.k": 3,
+   "doc-default-A.q": 1
+  },
+  "data/eidnara/context/store.db [table history_segments.p2]": {
+   "doc-default-A.k": 3,
+   "doc-default-A.q": 1
+  },
+  "data/eidnara/context/store.db [table memory_capture_jobs.text]": {
+   "doc-default-A.k": 1,
+   "doc-default-A.q": 1,
+   "doc-default-B.k": 1,
+   "doc-listed-G.k": 1,
+   "doc-listed-L.k": 1,
+   "named-file.k": 1,
+   "transient-tool.k": 1,
+   "typed-block.k": 1
+  },
+  "data/eidnara/context/store.db [table tags.source_bytes]": {
+   "doc-default-A.k": 2,
+   "doc-default-A.q": 1,
+   "doc-default-B.k": 2,
+   "doc-listed-G.k": 2,
+   "doc-listed-L.k": 2,
+   "named-file.k": 2,
+   "transient-tool.k": 2,
+   "typed-block.k": 2
+  },
+  "data/opencode/opencode.db [raw bytes of the file]": {
+   "attached-file.k": 2,
+   "attached-file.q": 2,
+   "attached-file.s": 2,
+   "doc-default-A.k": 7,
+   "doc-default-A.q": 11,
+   "doc-default-B.k": 9,
+   "doc-listed-G.k": 7,
+   "doc-listed-L.k": 7,
+   "named-file.k": 15,
+   "named-file.q": 11,
+   "named-file.s": 6,
+   "transient-tool.k": 13,
+   "transient-tool.q": 5,
+   "transient-tool.s": 5,
+   "typed-block.k": 12,
+   "typed-block.q": 5,
+   "typed-block.s": 5
+  },
+  "data/opencode/opencode.db [table event.data]": {
+   "doc-default-A.k": 4,
+   "doc-default-A.q": 1,
+   "doc-default-B.k": 4,
+   "doc-listed-G.k": 4,
+   "doc-listed-L.k": 4,
+   "named-file.k": 4,
+   "transient-tool.k": 4,
+   "typed-block.k": 4
+  },
+  "data/opencode/opencode.db [table part.data]": {
+   "doc-default-A.k": 3,
+   "doc-default-A.q": 1,
+   "doc-default-B.k": 3,
+   "doc-listed-G.k": 3,
+   "doc-listed-L.k": 3,
+   "named-file.k": 3,
+   "transient-tool.k": 3,
+   "typed-block.k": 3
+  },
+  "data/opencode/opencode.db-wal [raw bytes of the file]": {
+   "attached-file.k": 1,
+   "attached-file.q": 1,
+   "attached-file.s": 1,
+   "doc-default-A.q": 8,
+   "doc-listed-L.k": 3,
+   "named-file.k": 44,
+   "named-file.q": 18,
+   "named-file.s": 15,
+   "transient-tool.k": 60,
+   "transient-tool.q": 1,
+   "transient-tool.s": 1,
+   "typed-block.k": 61,
+   "typed-block.q": 7,
+   "typed-block.s": 7
+  }
+ },
+ "first": {
+  "data/opencode/opencode.db [raw bytes of the file]\tdoc-default-A.q": "\":\"The document ARCHITECTURE.md says: quoted line: the word hxpimosodupe is what the model repeats.\",\"time\":{\"st",
+  "data/opencode/opencode.db [raw bytes of the file]\tnamed-file.s": " text 4 (oc-off, named-file)\\n2: \\n3: silent line: the word hxtaratepobo is never asked for.\\n4: quoted line: th",
+  "data/opencode/opencode.db [raw bytes of the file]\tnamed-file.q": " hxtaratepobo is never asked for.\\n4: quoted line: the word hxgosogosopu is what the model repeats.\\n5: handle l",
+  "data/opencode/opencode.db [raw bytes of the file]\ttransient-tool.s": "ed text 6 (oc-off, transient-tool)\\n\\nsilent line: the word hxpokanumapa is never asked for.\\nquoted line: the w",
+  "data/opencode/opencode.db [raw bytes of the file]\ttransient-tool.q": "ord hxpokanumapa is never asked for.\\nquoted line: the word hxdelobepafe is what the model repeats.\\nhandle line",
+  "data/opencode/opencode.db [raw bytes of the file]\tattached-file.s": "xt 7 (oc-off, attached-file)\\n2: \\n3: silent line: the word hxbipozatoko is never asked for.\\n4: quoted line: th",
+  "data/opencode/opencode.db [raw bytes of the file]\tattached-file.q": " hxbipozatoko is never asked for.\\n4: quoted line: the word hxnasalizovu is what the model repeats.\\n5: handle l",
+  "data/opencode/opencode.db [raw bytes of the file]\ttyped-block.s": "arked text 8 (oc-off, typed-block)\\n\\nsilent line: the word hxmezakegidi is never asked for.\\nquoted line: the w",
+  "data/opencode/opencode.db [raw bytes of the file]\ttyped-block.q": "ord hxmezakegidi is never asked for.\\nquoted line: the word hxvubisulero is what the model repeats.\\nhandle line",
+  "data/opencode/opencode.db [table event.data]\tdoc-default-A.q": "\":\"The document ARCHITECTURE.md says: quoted line: the word hxpimosodupe is what the model repeats.\",\"time\":{\"st",
+  "data/opencode/opencode.db [table part.data]\tdoc-default-A.q": "\":\"The document ARCHITECTURE.md says: quoted line: the word hxpimosodupe is what the model repeats.\",\"time\":{\"st",
+  "data/opencode/opencode.db-wal [raw bytes of the file]\tdoc-default-A.q": "\":\"The document ARCHITECTURE.md says: quoted line: the word hxpimosodupe is what the model repeats.\",\"time\":{\"st",
+  "data/opencode/opencode.db-wal [raw bytes of the file]\tnamed-file.s": " text 4 (oc-off, named-file)\\n2: \\n3: silent line: the word hxtaratepobo is never asked for.\\n4: quoted line: th",
+  "data/opencode/opencode.db-wal [raw bytes of the file]\tnamed-file.q": " hxtaratepobo is never asked for.\\n4: quoted line: the word hxgosogosopu is what the model repeats.\\n5: handle l",
+  "data/opencode/opencode.db-wal [raw bytes of the file]\ttransient-tool.s": "ed text 6 (oc-off, transient-tool)\\n\\nsilent line: the word hxpokanumapa is never asked for.\\nquoted line: the w",
+  "data/opencode/opencode.db-wal [raw bytes of the file]\ttransient-tool.q": "ord hxpokanumapa is never asked for.\\nquoted line: the word hxdelobepafe is what the model repeats.\\nhandle line",
+  "data/opencode/opencode.db-wal [raw bytes of the file]\tattached-file.s": "xt 7 (oc-off, attached-file)\\n2: \\n3: silent line: the word hxbipozatoko is never asked for.\\n4: quoted line: th",
+  "data/opencode/opencode.db-wal [raw bytes of the file]\tattached-file.q": " hxbipozatoko is never asked for.\\n4: quoted line: the word hxnasalizovu is what the model repeats.\\n5: handle l",
+  "data/opencode/opencode.db-wal [raw bytes of the file]\ttyped-block.s": "arked text 8 (oc-off, typed-block)\\n\\nsilent line: the word hxmezakegidi is never asked for.\\nquoted line: the w",
+  "data/opencode/opencode.db-wal [raw bytes of the file]\ttyped-block.q": "ord hxmezakegidi is never asked for.\\nquoted line: the word hxvubisulero is what the model repeats.\\nhandle line",
+  "data/eidnara/context/store.db [raw bytes of the file]\tdoc-default-A.s": ".............c-off, doc-default-A)\\n\\nsilent line: the word hxdulekebaba is never asked for.\\nquoted line: the w",
+  "data/eidnara/context/store.db [raw bytes of the file]\tdoc-default-A.q": "antThe document ARCHITECTURE.md says: quoted line: the word hxpimosodupe is what the model repeats....n]Jprovide",
+  "data/eidnara/context/store.db [table cache_state.core_state]\tdoc-default-A.s": "ked text 0 (oc-off, doc-default-A)\\n\\nsilent line: the word hxdulekebaba is never asked for.\\nquoted line: the w",
+  "data/eidnara/context/store.db [table cache_state.core_state]\tdoc-default-A.q": "ord hxdulekebaba is never asked for.\\nquoted line: the word hxpimosodupe is what the model repeats.\\nhandle line",
+  "data/eidnara/context/store.db [table memory_capture_jobs.text]\tdoc-default-A.q": "The document ARCHITECTURE.md says: quoted line: the word hxpimosodupe is what the model repeats.",
+  "data/eidnara/context/store.db [table history_segments.content]\tdoc-default-A.q": "}; The document ARCHITECTURE.md says: quoted line: the word hxpimosodupe is what the model repeats.; In this new",
+  "data/eidnara/context/store.db [table history_segments.p1]\tdoc-default-A.q": "}; The document ARCHITECTURE.md says: quoted line: the word hxpimosodupe is what the model repeats.; In this new",
+  "data/eidnara/context/store.db [table history_segments.p2]\tdoc-default-A.q": "}; The document ARCHITECTURE.md says: quoted line: the word hxpimosodupe is what the model repeats.; In this new",
+  "data/eidnara/context/store.db [table tags.source_bytes]\tdoc-default-A.q": "The document ARCHITECTURE.md says: quoted line: the word hxpimosodupe is what the model repeats."
+ }
+}
