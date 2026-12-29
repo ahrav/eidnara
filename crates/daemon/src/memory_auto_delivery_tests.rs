@@ -6879,8 +6879,18 @@ async fn a_newer_plan_replaces_an_older_one() {
                 ],
                 "the older plan has no live row, and no row says that it ended"
             );
+            assert_eq!(
+                delivered.lines().skip(1).collect::<Vec<_>>(),
+                [format!(
+                    "{}: {}",
+                    memory_id(&handler, &project, &stated(newer)),
+                    stated(newer)
+                )],
+                "{block}"
+            );
             continue;
         }
+        assert!(stored_memories(&handler).contains(&(stated(RETRY_PLAN), 2, true, true)));
         let stored = memory_rows(&handler, &project);
         let older = stored
             .iter()
@@ -8024,6 +8034,7 @@ async fn a_newer_plan_retires_a_further_plan_it_names() {
         })
         .await;
     }
+    let superseded = memory_id(&handler, &project, &stated(first));
     capture(
         &handler,
         SECOND,
@@ -8051,6 +8062,10 @@ async fn a_newer_plan_retires_a_further_plan_it_names() {
             (stated(second), 1, false, false),
             (stated(newer), 2, true, false),
         ]
+    );
+    assert_eq!(
+        successor_summaries(&handler, &project, &[superseded]),
+        [stated(newer)]
     );
     assert_eq!(live_statement_records(&handler, &project), [stated(newer)]);
 }

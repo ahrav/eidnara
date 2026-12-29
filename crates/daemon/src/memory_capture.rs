@@ -659,10 +659,10 @@ struct ExistingCaptureMemory {
     /// `false`.
     #[serde(default, rename = "user_statement")]
     automatic: bool,
-    /// Whether an observation contests the memory. Only a user statement
-    /// that outlives its task can settle it, by replacing the
-    /// memory or by repeating it word for word; the wire document states
-    /// the conditions of each.
+    /// Whether an observation contests the memory. A user statement that
+    /// outlives its task can settle it, by replacing the memory or by
+    /// repeating it word for word, and a newer plan by superseding the plan;
+    /// the wire document states the conditions of each.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     contested: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -8014,9 +8014,8 @@ fn write_captured_memories(
         // are not approved.
         let cleared = rejected.is_none() && !unread;
         // Each target with the live work in progress it names, which a
-        // whole statement of any class may name: a newer plan supersedes
-        // it, and every other statement ends it. Every target is judged
-        // before any is written.
+        // whole statement of any class may supersede or end. Every target
+        // is judged before any is written.
         let mut named = Vec::new();
         for (target, primary) in memory
             .replaces
@@ -18617,10 +18616,11 @@ mod tests {
 
     /// Publication applies the parser's replacement rule to a stored plan.
     /// A statement that ends with its task and names an approved statement
-    /// that outlives its task meets a conflict and writes nothing. The same
-    /// statement that names live work in progress ends it, with or without
-    /// lines appended to its text, and a clause cut out of a sentence meets
-    /// a conflict.
+    /// that outlives its task meets a conflict and writes nothing. A remark
+    /// that names live work in progress ends it, also with a line appended
+    /// to its text, and a clause cut out of a sentence meets a conflict. A
+    /// newer plan with such a line is no approved statement, so it ends the
+    /// plan it names and supersedes nothing.
     #[test]
     fn a_stored_plan_ends_work_in_progress_and_conflicts_on_a_standing_statement() {
         let dir = tempfile::tempdir().unwrap();
@@ -18795,6 +18795,27 @@ mod tests {
                 .any(|row| row.0 == stated(rule) && row.1 == kernel::SurfaceVisibility::Visible)
         );
         assert_eq!(after.len(), 3);
+
+        let open = "Then move the retry budget into the importer config.";
+        let (source, output) = classed("job-open", open, Lifetime::CurrentWork);
+        publish(&source, &output).unwrap();
+        let newer = "Put the retry budget in the server config instead.";
+        let (source, mut output) = classed("job-newer", newer, Lifetime::CurrentWork);
+        let with_line = format!("{}\nat the registry step.", stated(newer));
+        output.memories[0].content.clone_from(&with_line);
+        let named = target(&stated(open));
+        output.memories[0].replaces = Some(named.id.clone());
+        output.existing = vec![named];
+        publish(&source, &output).unwrap();
+        let after = rows();
+        let ended = after.iter().find(|row| row.0 == stated(open)).unwrap();
+        assert_eq!(ended.1, kernel::SurfaceVisibility::Labeled);
+        assert_eq!(
+            ended.2["ended_by"]["memory"],
+            target(&with_line).id.as_str()
+        );
+        let newer = after.iter().find(|row| row.0 == with_line).unwrap();
+        assert_eq!(newer.1, kernel::SurfaceVisibility::Labeled);
     }
 
     /// Four stored statements of the user (a rule, a restatement of it, work
