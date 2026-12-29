@@ -58,7 +58,7 @@ export interface SubstituteFailure {
      * token was replaced, a file token in a key masked. `undefined` when the failure is not tied to one token.
      */
     path: JSONPath | undefined;
-    /** Whether the token's file was refused since its bytes are not UTF-8. */
+    /** Whether the token gives the `principal` by a file that was refused since its bytes are not UTF-8. */
     isNotUtf8?: boolean;
 }
 
@@ -121,9 +121,9 @@ function sensitiveFilePathReason(resolvedPath: string): string | null {
  * `{file:./rel}` and `{file:rel}` resolve against `dirname(configPath)`, or `cwd` when `configPath` is undefined.
  *   - `{file:/abs}` → resolved as absolute
  *
- * A file's target is a regular file of at most `MAX_CONFIG_TIER_BYTES` that holds UTF-8, or any bytes for a member of
- * `host`, a `model` and an `agent`. One that cannot be read as such a file reads as an empty string, also outside a string
- * of the tier. A missing file or variable leaves nothing in its token's place.
+ * A file's target is a regular file of at most `MAX_CONFIG_TIER_BYTES`, and for `principal` one that holds UTF-8. One that
+ * cannot be read as such a file reads as an empty string, also outside a string of the tier. A missing file or variable
+ * leaves nothing in its token's place.
  *
  * Missing values produce warnings instead of errors.
  *
@@ -253,11 +253,9 @@ export function substituteConfigVariables(input: SubstituteInput): SubstituteRes
             let isNotUtf8: boolean | undefined;
             try {
                 const bytes = readRegularFileBytesSync(filePath, MAX_CONFIG_TIER_BYTES);
-                // A byte that is not UTF-8 would read as U+FFFD, and two names that differ in such bytes as one. A daemon, a
-                // `model` or an `agent` that is named so keeps the text: with none, the user's messages would go to another.
-                const isAddress =
-                    tokenPath[0] === "host" || /^(model|agent)$/.test(`${tokenPath.at(-1)}`);
-                isNotUtf8 = !isAddress && !isUtf8(bytes);
+                // A byte that is not UTF-8 reads as U+FFFD, and two names that differ in such bytes as one: such a file gives no
+                // name. Another member keeps the text, since with none a model, a daemon or a rule of its own would stand there.
+                isNotUtf8 = tokenPath[0] === "principal" && !isUtf8(bytes);
                 if (isNotUtf8) throw new Error(`the file is not UTF-8: ${filePath}`);
                 contents = bytes.toString("utf8").trim();
             } catch (error) {

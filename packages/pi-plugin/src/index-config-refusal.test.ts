@@ -181,6 +181,7 @@ describe("Pi factory with a config file that holds an unknown key", () => {
         ]);
     });
 
+    // Rejects a notice that keeps the words of the other causes for a name file that is not UTF-8.
     it("names a name file that is not UTF-8 as the cause", async () => {
         const configPath = writeConfig(userConfigPath(isolateXdgEnv()), {
             principal: "{file:./name}",

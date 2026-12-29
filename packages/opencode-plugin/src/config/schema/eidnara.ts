@@ -1043,7 +1043,7 @@ export class RefusedConfigError extends Error {}
 /** The user file sets a `principal` that no route takes. With the name left out, the statements would be the project's. */
 export class UnusablePrincipalError extends RefusedConfigError {
     constructor({ path, substitutionFailures: failures = [] }: ConfigKeySource) {
-        const isNotUtf8 = failures.some((it) => it.isNotUtf8 && it.path?.[0] === "principal");
+        const isNotUtf8 = failures.some((it) => it.isNotUtf8);
         const cause = isNotUtf8
             ? "names a file that is not UTF-8, so its name cannot be read"
             : "cannot be read as a name of 1 to 256 bytes, or a {env:} or {file:} in it gave no value, or the file does not parse";
@@ -1066,8 +1066,8 @@ export function writesPrincipal(text: string): boolean {
 }
 
 /**
- * Whether the `principal` of a user file lost a token that was to be replaced or, in a file that is not UTF-8, a byte, which
- * reads as U+FFFD. It is then set to `null` as well. `refusals` are those of `readTierFile`, which refuses a user's file for
+ * Whether the `principal` of a user file lost a token that was to be replaced or, in a file that is not UTF-8, holds a U+FFFD:
+ * a lost byte reads so. It is then set to `null` as well. `refusals` are those of `readTierFile`, which refuses a user's file for
  * its encoding alone.
  */
 export function lostPrincipal(

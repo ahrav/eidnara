@@ -486,6 +486,7 @@ describe("substituteConfigVariables", () => {
             );
         });
 
+        // Rejects a value with U+FFFD handed on, and a line that shows a byte of the file or the path that an `{env:}` gave.
         it("records a name file that is not UTF-8 with its token and its path, and shows no byte of it", () => {
             const file = join(tmpDir, "name");
             // "Jos\u{e9}" in Latin-1.
@@ -507,23 +508,56 @@ describe("substituteConfigVariables", () => {
             }
         });
 
-        it("keeps the text of a daemon, a model or an agent that is named in bytes that are not UTF-8, and says nothing", () => {
+        // Rejects a value of its own for any other member: a shorter `model` or permission key names another one, a list with
+        // an empty entry is dropped whole, and a lost `false` turns the plugin on.
+        it("keeps the text of every other member whose file is not UTF-8, and says nothing", () => {
             const file = join(tmpDir, "named");
             writeFileSync(file, Buffer.from("caf\u{e9}", "latin1"));
-            const text = (named: string) =>
-                `{"host":{"connection_file":"${named}"},"command":{"review":{"model":"${named}","agent":"${named}"}}}`;
-            expect(substituteConfigVariables({ text: text(`{file:${file}}`) })).toEqual({
-                text: text("caf\u{fffd}"),
-                warnings: [],
-                failures: [],
-            });
+            for (const text of [
+                '{"host":{"connection_file":"/srv/#/c.json"}}',
+                '{"command":{"review":{"model":"a/#"}}}',
+                '{"command":{"review":{"agent":"#"}}}',
+                '{"context_researcher":{"fallback_models":["provider/review#"]}}',
+                '{"context_researcher":{"system_prompt":"#"}}',
+                '{"context_researcher":{"permission":{"#*":"allow"}}}',
+                '{"pi":{"subagent_extensions":["/opt/a.ts","/opt/#.ts"]}}',
+                '{"enabled":#}',
+                '{"host":{"principal":"#"}}',
+            ]) {
+                const read = substituteConfigVariables({
+                    text: text.replace("#", `{file:${file}}`),
+                });
+                expect(read).toEqual({
+                    text: text.replace("#", "caf\u{fffd}"),
+                    warnings: [],
+                    failures: [],
+                });
+            }
         });
 
+        // Rejects a value of `team-` alone, which two people would share, where the reader of places does not see the name.
+        it("keeps the text where a token gives the key or hides the place", () => {
+            const file = join(tmpDir, "name");
+            writeFileSync(file, Buffer.from("Jos\u{e9}", "latin1"));
+            process.env.EIDNARA_KEY = "principal";
+            process.env.EIDNARA_ZEROS = "000";
+            for (const [text, read] of [
+                [`{"{env:EIDNARA_KEY}":"team-{file:${file}}"}`, '{"principal":"team-Jos\u{fffd}"}'],
+                [
+                    `{"toast_duration_ms":5{env:EIDNARA_ZEROS},"principal":"team-{file:${file}}"}`,
+                    '{"toast_duration_ms":5000,"principal":"team-Jos\u{fffd}"}',
+                ],
+            ])
+                expect(substituteConfigVariables({ text: `${text}` }).text).toBe(`${read}`);
+        });
+
+        // Rejects a reader of places that takes the braces of the first token for the object's own.
         it("records the place of a token behind one outside a string whose path holds an {env:}", () => {
             process.env.EIDNARA_FLAG_DIR = tmpDir;
             writeFileSync(join(tmpDir, "flag"), "false");
             const text = '{"a":{file:{env:EIDNARA_FLAG_DIR}/flag},"b":["{file:./missing}"]}';
-            expect(substituteConfigVariables({ text }).failures).toEqual([
+            const configPath = join(tmpDir, "eidnara.jsonc");
+            expect(substituteConfigVariables({ text, configPath }).failures).toEqual([
                 { message: expect.stringContaining("not found"), path: ["b", 0] },
             ]);
         });

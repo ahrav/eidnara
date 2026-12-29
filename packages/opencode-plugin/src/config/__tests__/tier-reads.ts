@@ -1,7 +1,7 @@
 /**
- * What both plugins' loaders make of a `{file:}` target that is no small regular file or is not UTF-8, of a tier nested at
- * and past the bound, and of a person's name. Each load runs in a process of its own, which is ended after `LOAD_ENDS_MS`:
- * a read of a pipe that nobody writes to blocks the thread, and no time limit of the test runner ends that.
+ * What both plugins' loaders make of a `{file:}` target that is no small regular file, of a tier nested at and past
+ * the bound, and of a person's name. Each load runs in a process of its own, which is ended after `LOAD_ENDS_MS`: a read of a pipe that nobody
+ * writes to blocks the thread, and no time limit of the test runner ends that.
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -124,10 +124,6 @@ const targets: ReadonlyArray<{
         reason: (path) => `EACCES: permission denied, open '${path}'`,
         withheld: "EACCES",
     },
-    {
-        make: (path) => writeFileSync(path, latin1("Jos\u{e9}")),
-        reason: () => "the file is not UTF-8",
-    },
 ];
 
 /** Each target, by a plain token and by one with an `{env:}` expansion, of which the loader says something else than the reason. */
@@ -203,8 +199,11 @@ export function latin1Reads(loader: Loader, text: string, held = "") {
                 startsADaemon: mayDemandStart(resolveConnectionOrigin({ connectionFile })),
             };
         } catch (error) {
-            if (!String(error).includes('UnusablePrincipalError: The "principal" in ')) throw error;
-            return "refused";
+            const refusal =
+                /UnusablePrincipalError: The "principal" in \S+ (names a file|cannot be read)/;
+            const cause = refusal.exec(String(error))?.[1];
+            if (!cause) throw error;
+            return `refused: ${cause}`;
         }
     });
 }

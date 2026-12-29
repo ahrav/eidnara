@@ -17,7 +17,7 @@ const loader = {
 };
 
 // Rejects a plain read, which never ends at the pipe, a read without the bound, and the reader's message printed whole,
-// which names the path a second time and shows the one that is withheld, and a value with U+FFFD handed on.
+// which names the path a second time and shows the one that is withheld.
 it("a_file_target_that_is_a_pipe_or_a_directory_reads_as_empty_with_a_reason", () => {
     expect(misreadTargets(loader)).toEqual([]);
 }, 60_000);
@@ -33,13 +33,18 @@ it("a_name_in_utf_8_is_read_as_it_is_typed", () => {
     expect(misreadNames(loader)).toEqual([]);
 }, 60_000);
 
-// Rejects a loader that reads both names as one with U+FFFD in it, and one that drops the byte and keeps the rest.
+// Rejects a loader that reads both names as one with U+FFFD in it, one that drops the byte and keeps the rest, and one that
+// names a name file as the cause of a typed name. In a file that is not UTF-8 a U+FFFD that is meant looks like a lost byte.
 it("two_names_in_files_that_are_not_utf_8_are_refused", () => {
     for (const name of ["Jos\u{e9}", "Jos\u{e8}"]) {
         for (const token of ["{file:./name}", "{file:{env:EIDNARA_TEST_DIR}/name}"])
-            expect(latin1Reads(loader, `{"principal":"${token}"}`, name)).toBe("refused");
-        expect(latin1Reads(loader, `{"principal":"${name}"}`)).toBe("refused");
+            expect(latin1Reads(loader, `{"principal":"${token}"}`, name)).toBe(
+                "refused: names a file",
+            );
+        expect(latin1Reads(loader, `{"principal":"${name}"}`)).toBe("refused: cannot be read");
     }
+    const escaped = '{"principal":"Jos\\ufffd","language":"\u{e9}"}';
+    expect(latin1Reads(loader, escaped)).toBe("refused: cannot be read");
 }, 60_000);
 
 // Rejects a loader that is off for every user's file that is not UTF-8.
@@ -53,14 +58,16 @@ it("a_plain_name_beside_a_byte_that_is_not_utf_8_is_read", () => {
     });
 }, 60_000);
 
-// Rejects a loader that keeps `team-` for both names, where an earlier token's braces hide the place of the name's own, and
+// Rejects a loader that keeps a name with U+FFFD in it, where an earlier token's braces hide the place of the name's own, and
 // one that refuses a good name for a token that another member lost.
 it("two_names_behind_a_token_with_braces_of_its_own_are_refused", () => {
     const user = (more: string) =>
-        `{"temporal_awareness":{file:{env:EIDNARA_TEST_DIR}/name},"principal":${more}}`;
+        `{"temporal_awareness":{file:{env:EIDNARA_TEST_DIR}},"principal":${more}}`;
     for (const name of ["Jos\u{e9}", "Zo\u{eb}"])
-        expect(latin1Reads(loader, user('"team-{file:./name}"'), name)).toBe("refused");
-    const read = latin1Reads(loader, user('"alice","language":"{file:./name}"'), "\u{e9}");
+        expect(latin1Reads(loader, user('"team-{file:./name}"'), name)).toBe(
+            "refused: names a file",
+        );
+    const read = latin1Reads(loader, user('"alice","language":"{file:./none}"'));
     expect(read).toMatchObject({ principal: "alice" });
 }, 60_000);
 
