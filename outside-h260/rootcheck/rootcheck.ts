@@ -1177,6 +1177,34 @@ const rules: Rule[] = [
         },
     },
     {
+        id: "S13",
+        kind: "break",
+        title: "search: the lifecycle's intent record names this kernel store, an attempt whose receipt the kernel holds, and a consumer that the kernel knows",
+        needs: ["kernel"],
+        run: () => {
+            // `search-lifecycle/intent.json` stands beside `eidnara` in the data root; a copy of `eidnara` that is put back alone leaves it ahead of the kernel.
+            const path = join(root, "search-lifecycle", "intent.json");
+            if (!existsSync(path)) return { checked: 0, bad: 0, note: "no lifecycle intent record" };
+            let intent: Record<string, unknown> | undefined;
+            try {
+                // The record stands bare while a replacement is in work, and under `current` in the other roots read.
+                const record = JSON.parse(readFileSync(path, "utf8"));
+                intent = record.current ?? (typeof record.attempt_id === "string" ? record : undefined);
+            } catch (error) {
+                return { checked: 1, bad: 1, examples: [`unreadable: ${String(error).slice(0, 60)}`] };
+            }
+            if (!intent || typeof intent !== "object") return { checked: 1, bad: 0, note: "a record with no current intent" };
+            const examples: string[] = [];
+            const incarnation = rows<{ id: string }>("SELECT database_incarnation_id id FROM main.kernel_format_marker")[0]?.id;
+            if (typeof intent.kernel_incarnation_id === "string" && intent.kernel_incarnation_id !== incarnation) examples.push(`the intent names the kernel ${intent.kernel_incarnation_id}, this one is ${incarnation}`);
+            if (typeof intent.attempt_id === "string" && one("SELECT COUNT(*) FROM main.operation_receipts WHERE operation_key=?", intent.attempt_id) === 0) examples.push(`the kernel holds no receipt of the attempt ${intent.attempt_id}`);
+            const consumer = (intent.consumer as { consumer_id?: unknown } | undefined)?.consumer_id;
+            if (typeof consumer === "string" && one("SELECT COUNT(*) FROM main.outbox_consumers WHERE consumer_id=?", consumer) === 0 && one("SELECT COUNT(*) FROM main.commit_log WHERE operation_key LIKE ?", `%:${consumer}@%`) === 0)
+                examples.push(`the kernel knows no consumer ${consumer}`);
+            return { checked: 1, bad: examples.length, examples, note: `attempt ${String(intent.attempt_id)}, transition ${String(intent.transition)}` };
+        },
+    },
+    {
         id: "F01",
         kind: "residue",
         title: "run record: a stopped root's lifecycle record does not say that a daemon runs",

@@ -60,6 +60,12 @@ const byHand: Record<string, string[]> = {
         "- Checked by the daemon: at a use, by the next call of the same erase alone; the daemon \"stores nothing of\" the state it computes, so no start and no pass goes on with it.",
         "- Document: `docs/host-wire-protocol.md` section 7.16 (\"`done` says four things and no more\").",
     ],
+    S13: [
+        "- Made true by: the lifecycle writes its intent record first (`search-lifecycle/intent.json`, beside `eidnara` in the data root) and the kernel's commit of the attempt and of its consumer follows; a restart \"resumes it as recorded\" (`docs/search-projection.md:33`).",
+        "- Can be broken by: a kill or a stop between the record's write and the kernel's commit (2 of 445 killed roots before the next start and 3 behind it, each gone by the next kill's copy: the lifecycle goes on); and, for good, a copy of `eidnara` or of `eidnara/context` put back without `search-lifecycle`: the kernel that returns never held the attempt (findings `restore-leaves-search-dead`, `restore-context-variant`, `restore-control`).",
+        "- Checked by the daemon: at a use, by the lifecycle's slice loop, which reports `replacement contract mismatch` and stops; it repairs nothing where the kernel is older than the record.",
+        "- Document: `docs/search-projection.md:33` (the record \"fixes the cause, attempt identity, consumer binding, allowance, and deadline\").",
+    ],
     Q05: [
         "- Made true by: step 2 of `session.delete` deletes the session's waiting jobs with its other rows in one transaction (`crates/memory-store/src/lib.rs:9697-9742`, called at `crates/daemon/src/lib.rs:8490-8491`), and the gate of deleted sessions refuses a later capture of the id (`crates/daemon/src/lib.rs:8498`; `crates/daemon/src/memory_capture/deleted.rs:27-45`).",
         "- Can be broken by: a kill between the kernel step (`crates/daemon/src/lib.rs:8473`) and the Memory Store step (`:8490`): the jobs stay, the gate is memory only (\"A daemon that starts again keeps none\", `deleted.rs:29-31`), and the capture worker of the next start reads and stores them. Run by the seat: 30 live memories from one such session (finding `half-delete-comes-back`).",

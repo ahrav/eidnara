@@ -2,13 +2,13 @@
 
 Outside seat h260 (explore, fields) of campaign eid-1, 29 December 2026, default branch at `6b2eedd55`.
 
-These are the 55 rules that `rootcheck/rootcheck.ts` reads a stopped data root against. Each joins two structures
+These are the 56 rules that `rootcheck/rootcheck.ts` reads a stopped data root against. Each joins two structures
 of the root: the kernel store, the Memory Store, the search projection, the evidence objects, the capture queue, the
 session records, the lease files and the run files. A rule's title is its sentence; the code under its id in
 `rootcheck.ts` is its exact definition.
 
 Under each rule stand four lines that two read-only lookups of the source at this tip wrote, and that the seat
-re-read at eleven of their citations (all eleven matched); the lines of K25, E01 and Q05, which the seat added
+re-read at eleven of their citations (all eleven matched); the lines of K25, E01, Q05 and S13, which the seat added
 behind the lookups, are the seat's own:
 
 - **Made true by**: the line of the product that makes the rule hold, and how (one transaction, two transactions in
@@ -29,11 +29,11 @@ Read from the "Checked by the daemon" lines below, with each "not sure" counted 
 | Checked | Count | Rules |
 | --- | --- | --- |
 | at start (refused, repaired or cleaned by the open) | 10 | K02, K03 (the page check alone), K11, K12, K20, K22, M03, S12, F01, F02 |
-| at a use (a read, a retry or a background pass meets the row) | 25 | K04, K07, K08, K09, K10, K14, K15, K16, K17, K19, K21, K24, K25, E01, Q02, X01, X03, S01, S02, S03, S05, S06, S08, S09, S10 |
+| at a use (a read, a retry or a background pass meets the row) | 26 | K04, K07, K08, K09, K10, K14, K15, K16, K17, K19, K21, K24, K25, E01, Q02, X01, X03, S01, S02, S03, S05, S06, S08, S09, S10, S13 |
 | nowhere found | 20 | K01, K05, K06, K13, K18, K23, M01, M02, Q01, Q03, Q04, Q05, X02, X04, U01, U02, D01, S04, S07, S11 |
 
 The rules that a run of the product's own roads broke are Q02 (a kill between a capture's two stores, ended by the
-next capture pass), U01, Q03 and Q05 (a session's delete cut by a kill, and what capture then stores), S01 and S04 to S07 (the README's two copies put back beside a newer search family), E01 (an erase that its caller
+next capture pass), U01, Q03 and Q05 (a session's delete cut by a kill, and what capture then stores), S01, S04 to S07 and S13 (a copy put back without all three of `eidnara`, `search-families` and `search-lifecycle`), E01 (an erase that its caller
 did not carry to `done`), and the residues K12 and
 K22 (which the next start cleans), K13, S08 and S11 (which nothing takes). `../README.md` has the table.
 
@@ -427,6 +427,13 @@ K22 (which the next start cleans), K13, S08 and S11 (which nothing takes). `../R
 - Can be broken by: as M03: power loss (the lease write is not synced, crates/lease/src/lib.rs:1055), a restore or removal of the lease file alone, an empty or short file after a kill at its creation. A family copied from a seed starts with the seed's fence and a new lease file; the open's `acquire_above` covers that.
 - Checked by the daemon: at start of the family's open, repaired or refused as in M03 (crates/lease/src/lib.rs:781-787, 1023-1038; storage:3363-3386).
 - Document: docs/properties/shared-primitives/catalog.md:108, :110.
+
+### S13 (break) search: the lifecycle's intent record names this kernel store, an attempt whose receipt the kernel holds, and a consumer that the kernel knows
+
+- Made true by: the lifecycle writes its intent record first (`search-lifecycle/intent.json`, beside `eidnara` in the data root) and the kernel's commit of the attempt and of its consumer follows; a restart "resumes it as recorded" (`docs/search-projection.md:33`).
+- Can be broken by: a kill or a stop between the record's write and the kernel's commit (2 of 445 killed roots before the next start and 3 behind it, each gone by the next kill's copy: the lifecycle goes on); and, for good, a copy of `eidnara` or of `eidnara/context` put back without `search-lifecycle`: the kernel that returns never held the attempt (findings `restore-leaves-search-dead`, `restore-context-variant`, `restore-control`).
+- Checked by the daemon: at a use, by the lifecycle's slice loop, which reports `replacement contract mismatch` and stops; it repairs nothing where the kernel is older than the record.
+- Document: `docs/search-projection.md:33` (the record "fixes the cause, attempt identity, consumer binding, allowance, and deadline").
 
 ### F01 (residue) run record: a stopped root's lifecycle record does not say that a daemon runs
 

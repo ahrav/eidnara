@@ -44,6 +44,7 @@ function copyBase(base: string, name: string): string {
         if (existsSync(join(base, "eidnara", "lifecycle", file))) spawnSync("cp", ["-a", join(base, "eidnara", "lifecycle", file), join(target, "eidnara", "lifecycle", file)]);
     }
     if (existsSync(join(base, "search-families"))) spawnSync("cp", ["-a", join(base, "search-families"), join(target, "search-families")]);
+    if (existsSync(join(base, "search-lifecycle"))) spawnSync("cp", ["-a", join(base, "search-lifecycle"), join(target, "search-lifecycle")]);
     return target;
 }
 
@@ -560,6 +561,15 @@ const plants: Plant[] = [
     {
         rule: "S12", base: "K", what: "the selected family's lease file set back to epoch 0",
         apply: (root) => { const dir = root.searchDir(); writeFileSync(join(dir, readdirSync(dir).find((name) => name.endsWith(".lease")) as string), "0".repeat(20)); },
+    },
+    {
+        rule: "S13", base: "K", what: "the lifecycle's intent record names an attempt that the kernel never recorded",
+        apply: (root) => {
+            const path = join(root.dir, "search-lifecycle", "intent.json");
+            const record = JSON.parse(readFileSync(path, "utf8"));
+            (record.current ?? record).attempt_id = "rebuild-search-projection-planted";
+            writeFileSync(path, JSON.stringify(record));
+        },
     },
     {
         rule: "F01", base: "K", what: "a lifecycle record that says a daemon runs",

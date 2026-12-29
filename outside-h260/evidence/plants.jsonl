@@ -51,5 +51,6 @@
 {"rule":"S10","base":"K","what":"the vector and the jobs of a live search row removed","before":0,"after":1,"named":true,"others":["F02:1>0"]}
 {"rule":"S11","base":"K","what":"a family directory that holds a lease file alone, beside the selected one","before":21,"after":22,"named":true,"others":[]}
 {"rule":"S12","base":"K","what":"the selected family's lease file set back to epoch 0","before":0,"after":1,"named":true,"others":[]}
+{"rule":"S13","base":"K","what":"the lifecycle's intent record names an attempt that the kernel never recorded","before":0,"after":1,"named":true,"others":[]}
 {"rule":"F01","base":"K","what":"a lifecycle record that says a daemon runs","before":0,"after":1,"named":true,"others":[]}
 {"rule":"F02","base":"W","what":"a write-ahead log of 64 bytes beside the Memory Store","before":0,"after":1,"named":true,"others":[]}
