@@ -578,7 +578,7 @@ describe("eidnara_search through the fused route", () => {
     it("says that ranked search is not set up for `no_manifest` alone, ahead of the scan's result", async () => {
         const notSetUp =
             "Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.";
-        // A search by words, one that finds nothing and one by id, each behind the `reason` that the route gives.
+        // A search by words, one that finds nothing and one by ids, each behind the `reason` that the route gives.
         const answers = async (reason?: string) => {
             const { kernel, transport, run } = harness();
             // By the words of the question that each holds, the three stand in an order that is neither the one in
@@ -587,13 +587,22 @@ describe("eidnara_search through the fused route", () => {
             stored.forEach((summary, index) => {
                 kernel.seedDecision({ object_id: id(index + 1), decision_kind: "NAMING", summary });
             });
+            // The fourth holds every word and is marked stale. The scan knows no mark and hands it over first, as the
+            // newest of the two that hold every word; the answer has it behind the others.
+            kernel.seedDecision({
+                object_id: id(4),
+                decision_kind: "NAMING",
+                summary: "words of memory text",
+                disposition: "stale",
+            });
             kernel.routeReply = () => ({
                 kind: "terminal",
                 terminal: "lane_unavailable",
                 ...(reason && { reason }),
             });
             const texts: string[] = [];
-            for (const query of ["memory text words", "nothing here", id(1)]) {
+            // The ids are asked oldest first; the read returns its rows newest first.
+            for (const query of ["memory text words", "nothing here", `${id(1)} ${id(3)}`]) {
                 texts.push((await run({ query })).text);
             }
             const asked = ["retrieval.query", "kernel.read"];
@@ -605,27 +614,37 @@ describe("eidnara_search through the fused route", () => {
             expect(text).toStartWith(`${notSetUp}\n\n`);
             expect(text).not.toMatch(/unavailable|legacy/i);
         }
-        const [byWords, miss, byId] = said.map((text) => text.slice(notSetUp.length));
-        // Three of the three words, then two, then one.
-        expect(byWords).toStartWith('\n\nFound 3 results for "memory text words":\n\n[1] ');
-        const rows = byWords.matchAll(/\n\n\[(\d)\] \[memory\] score=(\d\.\d\d) id=(\w+) /g);
-        expect([...rows].map((row) => row.slice(1))).toEqual([
+        const [byWords, miss, byIds] = said.map((text) => text.slice(notSetUp.length));
+        const rowsOf = (text: string) =>
+            [...text.matchAll(/\n\n\[(\d)\] \[memory\] score=(\d\.\d\d) id=(\w+) /g)].map((row) =>
+                row.slice(1),
+            );
+        // Three of the three words, then two, then one, and behind them the one that is marked stale.
+        expect(byWords).toStartWith('\n\nFound 4 results for "memory text words":\n\n[1] ');
+        expect(rowsOf(byWords)).toEqual([
             ["1", "1.00", id(2)],
             ["2", "0.67", id(3)],
             ["3", "0.33", id(1)],
+            ["4", "1.00", id(4)],
         ]);
+        expect(byWords.split("\n").find((line) => line.includes(`id=${id(4)} `))).toEndWith(
+            " trust=[stale] (marked stale: it no longer holds)",
+        );
         expect(miss).toBe(
             `\n\nNo results found for "nothing here" in the memories of ${ctx.directory}.`,
         );
-        expect(byId).toStartWith(
-            `\n\nFound 1 result for "${id(1)}":\n\n[1] [memory] score=1.00 id=${id(1)} `,
-        );
+        // The rows of a search by ids stand as the ids were asked.
+        expect(byIds).toStartWith(`\n\nFound 2 results for "${id(1)} ${id(3)}":\n\n[1] `);
+        expect(rowsOf(byIds)).toEqual([
+            ["1", "1.00", id(1)],
+            ["2", "1.00", id(3)],
+        ]);
         // A damaged record, a refused one and a route that names no reason are not the state in which an installation
         // ships: each keeps today's sentence with its word, and the same answer behind it.
         for (const reason of ["records_malformed", "manifest_identity", undefined]) {
             const line = `Memory: the fused search route is unavailable (${reason ?? "lane_unavailable"}); results come from the legacy snapshot scan.`;
             expect(await answers(reason)).toEqual(
-                [byWords, miss, byId].map((behind) => line + behind),
+                [byWords, miss, byIds].map((behind) => line + behind),
             );
         }
     });
