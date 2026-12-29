@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { detectHarnessRuntimeSources } from "../src/bedrock-peer/harness-runtime";
 import { piTalk } from "../src/bedrock-peer/pi-talk";
 import { type BedrockProduct, startBedrockProduct } from "../src/bedrock-peer/product";
-import { REQUIRED } from "../src/bedrock-peer/scenario";
+import { REQUIRED, waitFor } from "../src/bedrock-peer/scenario";
 import {
     createPiIsolatedEnv,
     detectPiPrereqs,
@@ -41,6 +41,8 @@ const RELOADER = `export default (pi) =>
 
 const LINTER = "Always run the linter before you commit.";
 const NOBODYS: Rule = { typed: LINTER, quote: LINTER, stated: LINTER };
+const LOWER = "Write every test name in lower case.";
+const NOBODYS_TOO: Rule = { typed: LOWER, quote: LOWER, stated: LOWER };
 
 describe.skipIf(!active)("the name of a Pi session behind a change of the user file", () => {
     let product: BedrockProduct | undefined;
@@ -64,6 +66,16 @@ describe.skipIf(!active)("the name of a Pi session behind a change of the user f
             .sendCommand("prompt", { message: line })
             .catch(() => undefined);
         return String((await shown).message);
+    };
+
+    /** The rules of the block in the first request of a new session, sorted. */
+    const rulesGivenFor = async (prompt: string): Promise<string[]> => {
+        if (!talk) throw new Error("nothing was started");
+        await talk.open();
+        await talk.prompt(prompt);
+        const [request] = requestsFor(talk.peer, prompt);
+        if (!request) throw new Error("the provider got no request");
+        return standingRules(request).sort();
     };
 
     beforeAll(async () => {
@@ -124,22 +136,22 @@ describe.skipIf(!active)("the name of a Pi session behind a change of the user f
         expect(await sessionId()).toBe(next);
     }, 300_000);
 
-    it("gives a session that names a person what was captured with no name set, and calls it the project's", async () => {
+    it("gives a session that names a person what was captured with no name set, calls it the project's, and takes it out of everybody's block at a mark", async () => {
         if (!product || !talk || !env || !host) throw new Error("nothing was started");
         await talk.close();
         talk = piTalk(product.peers, env, host);
-        expect((await state(talk, [NOBODYS])).has(shownAs(NOBODYS))).toBe(true);
+        const stated = await state(talk, [NOBODYS, NOBODYS_TOO]);
+        for (const rule of [NOBODYS, NOBODYS_TOO]) expect(stated.has(shownAs(rule))).toBe(true);
         await talk.close();
 
         talk = piTalk(product.peers, env, host, { principal: "bob" });
-        await talk.open();
-        await talk.prompt("What is left to do here?");
-        const [request] = requestsFor(talk.peer, "What is left to do here?");
-        expect(request && standingRules(request)).toEqual([shownAs(NOBODYS)]);
+        expect(await rulesGivenFor("What is left to do here?")).toEqual(
+            [shownAs(NOBODYS), shownAs(NOBODYS_TOO)].sort(),
+        );
 
         const list = await shownFor("/eidnara-memory-mark list", "notify");
         expect(list).toContain(
-            '\nThis session reads as "bob": 0 of them are kept under that name, 1 for the project.\n',
+            '\nThis session reads as "bob": 0 of them are kept under that name, 2 for the project.\n',
         );
         const [, id] =
             /^- (\S+)\n {2}block, the project's: User stated: Always run the linter/m.exec(list) ??
@@ -151,6 +163,22 @@ describe.skipIf(!active)("the name of a Pi session behind a change of the user f
         expect(await shownFor(`/eidnara-memory-mark mark_stale ${id}`, "confirm")).toEndWith(
             '\nThis memory is kept for the project and not under the name "bob": a mark on it holds for every session of this project, whatever name it has.',
         );
+
+        // His mark takes it out of the block of a session that names nobody too, and the other rule stays.
+        const his = talk.identity(await talk.open());
+        const mark = { message: `/eidnara-memory-mark mark_stale ${id} --yes` };
+        expect((await talk.client().sendCommand("prompt", mark)).success).toBe(true);
+        const on = host;
+        await waitFor(
+            "bob's mark",
+            async () =>
+                (await storedStatements(on, his)).get(shownAs(NOBODYS)) === "labeled" || undefined,
+            30_000,
+            talk.diagnostics,
+        );
+        await talk.close();
+        talk = piTalk(product.peers, env, host);
+        expect(await rulesGivenFor("And what is left for others?")).toEqual([shownAs(NOBODYS_TOO)]);
     }, 300_000);
 });
 

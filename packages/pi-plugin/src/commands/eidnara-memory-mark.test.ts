@@ -701,6 +701,26 @@ describe("Pi /eidnara-memory-mark", () => {
         }
     });
 
+    it("says of a stale memory that the user marked it, and in a session that names a person that it was marked", async () => {
+        const h = harness();
+        h.kernel.seedDecision({
+            object_id: "mem_rule",
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Always run clippy.",
+            labeled: false,
+            disposition: "stale",
+        });
+        for (const [person, place, said] of [
+            [undefined, "stale, not in block", "you marked it stale."],
+            [ALICE, "stale, not in block, the project's", "it was marked stale."],
+        ] as const) {
+            h.transport.person = person;
+            const { text } = await h.run("show mem_rule");
+            expect(text).toStartWith(`## Eidnara Memory\n\n- mem_rule\n  ${place}: `);
+            expect(text).toContain(`\nIt cannot enter the block: ${said}\n`);
+        }
+    });
+
     it("says of a memory that can enter the block that no session is given it, where the plugin loaded the block as off", async () => {
         const h = harness({ autoInject: false });
         h.kernel.seedDecision({
