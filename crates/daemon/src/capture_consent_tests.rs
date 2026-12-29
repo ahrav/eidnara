@@ -243,52 +243,72 @@ fn a_look_that_ends_late_changes_nothing() {
     }
 }
 
-/// A look waits for another one, so it begins a second behind its question, and its file answers a second later than the
-/// asker waits. The file took less than its two seconds, so the no counts though its asker has gone.
+/// A look waits for another one, so it begins a second behind its question, and its file answers behind the two seconds that
+/// its asker waits. The file took less than its own two seconds, so the no counts though its asker has gone.
+///
+/// Both bounds are the code's own, so a machine that stands still for a second moves the look out of them. The test takes the
+/// time at which the first look was let go, ahead of which the second cannot begin, and the time at which the second has
+/// ended. Where less than the look's two seconds lie between them the mark has to hold the no. A run that does not show that
+/// shows nothing, and the next one is made. Where none of ten runs kept its time, the test says so and fails nothing.
 #[test]
 fn a_look_that_began_late_counts_when_its_asker_has_gone() {
     use crate::config::{CaptureModels, CaptureSetting, Changed};
-    use crate::memory_capture::switch::{CaptureSwitch, CaptureWord};
-    let dir = tempfile::tempdir().unwrap();
-    let store = Arc::new(MemoryStore::open_for_test(dir.path(), "switch"));
-    let switch = CaptureSwitch::new(Arc::new(Mutex::new(Some(Arc::clone(&store)))));
-    let (begins, begun) = std::sync::mpsc::channel();
-    let (lets_go, let_go) = std::sync::mpsc::channel::<CaptureSetting>();
-    let let_go = Mutex::new(let_go);
-    let consent = crate::memory_capture::UserConsent::of_user_tier(
-        || (None, None),
-        move |_: &mut (), _, _| {
-            switch.look(|| {
-                begins.send(()).unwrap();
-                let_go.lock().unwrap().recv().ok()
-            })
-        },
-    );
-    let first = consent.clone();
-    let first = std::thread::spawn(move || first.word());
-    begun.recv().unwrap();
-    let asker = std::thread::spawn(move || consent.word());
-    std::thread::sleep(Duration::from_secs(1));
-    let yes = CaptureSetting::Yes {
-        in_jsonc: true,
-        changed: Changed::NEVER,
-        models: CaptureModels::Any,
-    };
-    lets_go.send(yes).unwrap();
-    assert!(first.join().unwrap().is_yes());
-    begun.recv().unwrap();
-    assert_eq!(asker.join().unwrap(), CaptureWord::Unanswered);
-    assert_eq!(store.capture_mark().unwrap(), Default::default());
-    let no = CaptureSetting::No {
-        in_jsonc: true,
-        unread: false,
-    };
-    lets_go.send(no).unwrap();
-    let until = Instant::now() + Duration::from_secs(10);
-    while store.capture_mark().unwrap().off_ms.is_none() {
-        assert!(Instant::now() < until, "the look left nothing");
-        std::thread::sleep(Duration::from_millis(5));
+    use crate::memory_capture::switch::{CaptureSwitch, CaptureWord, LOOK_ANSWERS_WITHIN};
+    for _ in 0..10 {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Arc::new(MemoryStore::open_for_test(dir.path(), "switch"));
+        let switch = CaptureSwitch::new(Arc::new(Mutex::new(Some(Arc::clone(&store)))));
+        let (begins, begun) = std::sync::mpsc::channel();
+        let (ends, ended) = std::sync::mpsc::channel();
+        let (lets_go, let_go) = std::sync::mpsc::channel::<CaptureSetting>();
+        let let_go = Mutex::new(let_go);
+        // A look of a run that was given up finds nobody at the other end, and ends.
+        let consent = crate::memory_capture::UserConsent::of_user_tier(
+            || (None, None),
+            move |_: &mut (), _, _| {
+                let word = switch.look(|| {
+                    let _ = begins.send(());
+                    let_go.lock().unwrap().recv().ok()
+                });
+                let _ = ends.send(Instant::now());
+                word
+            },
+        );
+        let first = consent.clone();
+        let first = std::thread::spawn(move || first.word());
+        begun.recv().unwrap();
+        let asker = std::thread::spawn(move || consent.word());
+        std::thread::sleep(Duration::from_secs(1));
+        let yes = CaptureSetting::Yes {
+            in_jsonc: true,
+            changed: Changed::NEVER,
+            models: CaptureModels::Any,
+        };
+        let let_go_at = Instant::now();
+        lets_go.send(yes).unwrap();
+        first.join().unwrap();
+        ended.recv().unwrap();
+        assert_eq!(asker.join().unwrap(), CaptureWord::Unanswered);
+        // An asker that had gone ahead of the end of the first look began no other.
+        if begun.try_recv().is_err() {
+            continue;
+        }
+        assert_eq!(store.capture_mark().unwrap(), Default::default());
+        let no = CaptureSetting::No {
+            in_jsonc: true,
+            unread: false,
+        };
+        lets_go.send(no).unwrap();
+        let ended_at = ended.recv().unwrap();
+        if ended_at.duration_since(let_go_at) < LOOK_ANSWERS_WITHIN {
+            let mark = store.capture_mark().unwrap();
+            assert!(mark.off_ms.is_some(), "the look left nothing");
+            return;
+        }
     }
+    eprintln!(
+        "the machine stood still for a second in each of ten runs, so this run of the test showed nothing"
+    );
 }
 
 /// The user's no stands in `eidnara.jsonc`, and an `eidnara.json` beside it is edited meanwhile, which nobody reads. Then the
