@@ -591,7 +591,9 @@ export function figures(): { files: number; bytes: number; byDir: Record<string,
                 const slot = (byDir[top] ??= { files: 0, bytes: 0 });
                 slot.files += 1;
                 slot.bytes += size;
-                if (/\.(db|sqlite|sqlite3)$/.test(path)) sqlite.push(path);
+                // A seed of the search index is a sealed generation: a reader that opens its SQLite file leaves two side
+                // files there, and the daemon then refuses the index (`generation contains an unlisted file`). It is not opened.
+                if (/\.(db|sqlite|sqlite3)$/.test(path) && !path.includes("/lifecycle/generations/")) sqlite.push(path);
             }
         }
     };

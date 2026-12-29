@@ -82,6 +82,8 @@ async function search(road: string, open: () => Promise<Session>): Promise<void>
     const session = await open();
     await session.prompt("Good morning.");
     for (const fact of facts) {
+        // H237_QUIET=1: each search waits until capture has read the session's own earlier messages, so no commit lands under it.
+        if (process.env.H237_QUIET === "1") await sessionDrained(session.id, 15_000);
         const answer = await session.tool("eidnara_search", { query: fact.subject });
         keep(road, fact, answer?.text ?? "", answer?.ms ?? -1, firstResult(answer?.text ?? ""));
     }
@@ -146,6 +148,46 @@ function control(): void {
 try {
     note(`asking ${ledger.kind} (${LABEL}): ${facts.length} questions`);
     await startDaemon("ask");
+    // H237_ADMIT names a directory with the two admission records of the search index (the repository's test-only
+    // generator writes them): they are installed, and the roads are asked once the index is current.
+    const records = process.env.H237_ADMIT;
+    if (records) {
+        const installed = host("install-search-admission", join(records, "runtime-manifest.json"), join(records, "campaign-evidence.json"));
+        note(`install-search-admission: exit ${installed.status} ${installed.out.trim()} ${installed.err.trim().slice(0, 300)}`);
+        const current = async (label: string): Promise<void> => {
+            const t = performance.now();
+            let last = "";
+            while (performance.now() - t < 600_000) {
+                last = host("search", "status").out.trim();
+                try {
+                    const status = JSON.parse(last) as { admission?: { state?: string }; record?: { state?: string } };
+                    if (status.admission?.state === "admitted" && status.record?.state === "current") break;
+                } catch {
+                    // no status yet
+                }
+                await Bun.sleep(500);
+            }
+            note(`${label}: ${Math.round(performance.now() - t)} ms; search status ${last}`);
+        };
+        await current("the search index is current behind the admission");
+        if (process.env.H237_REBUILD === "1") {
+            const rebuild = host("search", "rebuild");
+            note(`search rebuild: exit ${rebuild.status} in ${rebuild.ms} ms: ${rebuild.out.trim()} ${rebuild.err.trim().slice(0, 300)}`);
+            await current("the search index is current behind the rebuild");
+        }
+        // The dense lane fills behind the index: the roads are asked once a search no longer says that it is degraded.
+        const probe = await openPi(0);
+        await probe.prompt("Good morning.");
+        const t = performance.now();
+        let head = "";
+        while (performance.now() - t < 300_000) {
+            head = ((await probe.tool("eidnara_search", { query: `gauge ${Math.round(performance.now())}` }))?.text ?? "").split("\n")[0] ?? "";
+            if (!head.includes("degraded") && !head.includes("unavailable")) break;
+            await Bun.sleep(2_000);
+        }
+        note(`a search's first line ${Math.round(performance.now() - t)} ms behind the index: ${head.slice(0, 200)}`);
+        await probe.quit().catch(() => undefined);
+    }
     const roads = (process.env.H237_ROADS ?? "pi_block,oc_block,pi_search,oc_search,list_get,gateway,gateway_v2,control").split(",");
     const run = async (name: string, work: () => Promise<void> | void): Promise<void> => {
         if (!roads.includes(name)) return;
