@@ -1,0 +1,29 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 58.56s
+     Running unittests src/lib.rs (target/debug/deps/daemon-ddfe3a6d250cf463)
+
+running 1 test
+2026-12-29T15:57:46Z daemon: source capture adapter: adapter_refused (1)
+2026-12-29T15:57:46Z daemon: source capture adapter: adapter_refused (1)
+2026-12-29T15:57:46Z daemon: source capture adapter: adapter_refused (1)
+2026-12-29T15:57:46Z daemon: source capture adapter: adapter_refused (1)
+test tests::source_capture_tests::the_list_of_the_pass_that_composed_last_decides_between_two_routes ... FAILED
+
+failures:
+
+---- tests::source_capture_tests::the_list_of_the_pass_that_composed_last_decides_between_two_routes stdout ----
+
+thread 'tests::source_capture_tests::the_list_of_the_pass_that_composed_last_decides_between_two_routes' (191772) panicked at crates/daemon/src/./source_capture_tests.rs:5838:5:
+assertion `left == right` failed: the document stays captured under a list that no longer names it
+  left: [("105d93d2180ff2e5c448070383c5e83771ca3004d74826fe146a3bc2e06d678a", "2")]
+ right: []
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::source_capture_tests::the_list_of_the_pass_that_composed_last_decides_between_two_routes
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4500 filtered out; finished in 0.28s
+
+error: test failed, to rerun pass `-p daemon --lib`
+exit=101

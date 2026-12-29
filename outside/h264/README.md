@@ -64,3 +64,12 @@ H264_OUT=<dir> bun report.ts oc-on
 No benchmark and no change of a ticket. The daemon is the fixture build of the tip's library, whose History
 Summarizer repeats its input; the model is a script. The rig starts daemons under data roots of its own and uses no
 login, no provider and no key.
+
+## The prototype's second commit
+
+`995d564d1`: the sweep of documents off the list is asked at every pass that composed its block and keeps no memo,
+so that between two routes whose bindings froze different lists the one that composed last decides
+(`the_list_of_the_pass_that_composed_last_decides_between_two_routes`, which failed on `f4ae263e6`). The prototype is
+`crates/daemon/src/source_capture.rs` +62 -11 against the tip; `cargo nextest run --profile ci -p daemon
+--all-features --locked --lib`: 4482 passed, 19 skipped. `records/prototype-2/` holds the three cells run with it,
+`records/tip-run2/` and `records/prototype-run2/` the second runs of the cells.

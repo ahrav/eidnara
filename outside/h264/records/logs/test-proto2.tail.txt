@@ -1,0 +1,40 @@
+2026-12-29T16:00:10Z daemon: left out the result of a transient tool: transient_failed_command
+2026-12-29T16:00:10Z daemon: source capture adapter: adapter_refused (1)
+2026-12-29T16:00:10Z daemon: source capture memory decisions: decisions_descriptor_not_found (1)
+2026-12-29T16:00:10Z daemon: source capture memory decisions: decisions_anchored (1)
+2026-12-29T16:00:11Z daemon: left out the result of a transient tool: transient_source_capture
+2026-12-29T16:00:11Z daemon: source capture memory decisions: decisions_source_id_unjoinable (1)
+2026-12-29T16:00:11Z daemon: source capture memory decisions: decisions_anchored (1)
+2026-12-29T16:00:11Z daemon: source capture adapter: adapter_refused (1)
+test tests::source_capture_tests::a_session_delete_ends_at_most_128_descriptors_in_one_commit ... ok
+test tests::source_capture_tests::misses_carry_one_closed_reason_each_and_the_counters_follow_them ... ok
+test tests::source_capture_tests::a_document_is_judged_against_its_own_project_among_many ... ok
+2026-12-29T16:00:11Z daemon: source capture handoff refused: refused_queue_full (1)
+test tests::source_capture_tests::the_response_is_identical_whatever_capture_and_the_kernel_are_doing ... ok
+2026-12-29T16:00:11Z daemon: left out the result of a transient tool: transient_source_capture
+2026-12-29T16:00:11Z daemon: left out the result of a transient tool: transient_source_capture
+2026-12-29T16:00:11Z daemon: left out the result of a transient tool: transient_source_capture
+test tests::transient_tests::source_capture_publishes_no_unit_of_a_listed_tool ... ok
+test source_capture::settlement::tests::sessions_past_the_bound_match_the_linear_model ... ok
+2026-12-29T16:00:12Z daemon: source capture documents refused: documents_refused (2)
+2026-12-29T16:00:12Z daemon: source capture job ended: deadline (1)
+2026-12-29T16:00:12Z daemon: source capture adapter: adapter_refused (1)
+test tests::source_capture_tests::a_failed_derivation_refuses_the_documents_and_the_next_pass_derives ... ok
+2026-12-29T16:00:14Z daemon: source capture job ended: deadline (1)
+test tests::source_capture_tests::a_spent_budget_counts_the_document_reads_it_drops ... ok
+2026-12-29T16:00:14Z daemon: source capture memory decisions: decisions_publish_budget_expired (1)
+2026-12-29T16:00:14Z daemon: source capture memory decisions: decisions_anchored (1)
+2026-12-29T16:00:14Z daemon: source capture job ended: deadline (1)
+2026-12-29T16:00:14Z daemon: source capture memory decisions: decisions_publish_budget_expired (1)
+2026-12-29T16:00:14Z daemon: source capture memory decisions: decisions_anchored (1)
+test tests::source_capture_tests::a_publish_past_its_budget_releases_the_submit_at_the_deadline ... ok
+2026-12-29T16:00:14Z daemon: source capture job ended: deadline (1)
+test tests::source_capture_tests::a_spent_budget_before_the_writer_commits_nothing ... ok
+2026-12-29T16:00:15Z daemon: source capture session delete: hand-overs failed (0), not made (3)
+2026-12-29T16:00:15Z daemon: source capture handoff refused: refused_shutting_down (1)
+test tests::source_capture_tests::shutdown_drains_an_in_flight_batch_and_a_panicking_job_releases_its_slot ... ok
+test tests::source_capture_tests::a_failed_or_a_slow_hand_over_fails_nothing_of_a_session_delete ... ok
+
+test result: ok. 120 passed; 0 failed; 1 ignored; 0 measured; 4380 filtered out; finished in 12.89s
+
+exit=0
