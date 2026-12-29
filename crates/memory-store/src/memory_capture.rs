@@ -2013,12 +2013,14 @@ mod tests {
         let mut bad = source("Keep this.");
         bad.message_id = "password=hunter-two";
         assert!(store.enqueue_memory_capture(bad, 1).is_err());
-        let mut unknown_harness = source("Keep this.");
-        unknown_harness.harness = "module";
-        assert!(
-            store.enqueue_memory_capture(unknown_harness, 1).is_err(),
-            "a harness that is neither a plugin's nor an observational route's may enqueue no source"
-        );
+        for word in ["module", "cli2", "CLI"] {
+            let mut unknown_harness = source("Keep this.");
+            unknown_harness.harness = word;
+            assert!(
+                store.enqueue_memory_capture(unknown_harness, 1).is_err(),
+                "{word}: a harness that is neither a plugin's nor an observational route's may enqueue no source"
+            );
+        }
         assert!(
             store
                 .pending_memory_captures("/other", "pi", 1)

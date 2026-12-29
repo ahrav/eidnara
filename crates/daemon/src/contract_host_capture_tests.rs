@@ -331,6 +331,37 @@ async fn a_change_reading_goes_to_no_host_behind_the_users_no() {
     assert_eq!(host.work().await["system"], CAPTURE_SYSTEM_PROMPT);
 }
 
+/// Alone here: the capture switch of the route itself. A second route of the host's session whose configuration has memory,
+/// the promotion or the consent off takes no part, gets no work and stores no result, also under a lease that the first
+/// route took while its switch was on: each call answers `disabled`. `kernel.commit` commits on a host's route whose memory
+/// is off, and capture does not.
+#[tokio::test]
+async fn a_hosts_route_whose_capture_is_off_takes_no_part_and_stores_no_result() {
+    type TurnOff = fn(&mut DaemonConfig);
+    let switches: [(&str, TurnOff); 3] = [
+        ("memory", |config| config.memory_enabled = false),
+        ("promotion", |config| config.auto_promote = false),
+        ("consent", |config| config.memory_auto_capture = false),
+    ];
+    for (switch, turn_off) in switches {
+        let (handler, store, _dir, project) = handler_on_a_kernel().await;
+        let mut binding = binding_of(&project, OBSERVATIONAL_HARNESS, "ses");
+        let on = Host::bind(&handler, 7, binding.clone());
+        on.offer("m1", "user", STATED).await;
+        let work = on.work().await;
+        turn_off(&mut binding.config);
+        let off = Host::bind(&handler, 8, binding);
+        let disabled = json!({"state": "disabled"});
+        let refused = off.offer("m2", "user", "Production listens on 8080.").await;
+        assert_eq!(refused, disabled, "{switch}");
+        assert_eq!(off.next().await, disabled, "{switch}");
+        let output = extraction(&work, said_by_the_user(STATED));
+        assert_eq!(off.answer(&work, &output).await, disabled, "{switch}");
+        assert_eq!(summaries(&handler, &project), [""; 0], "{switch}");
+        assert_eq!(held_texts(&store), [STATED], "{switch}");
+    }
+}
+
 /// Alone here: a host's extraction that carries what a reading named. The user turns the reading off, or the change reading
 /// alone, while the extraction is made ready. It goes to nobody and counts as no attempt, and the next one stores nothing of
 /// what was turned off. With the switches as they were the statement is stored, and the change replaces it. A plugin's
@@ -511,7 +542,7 @@ async fn a_submit_that_names_a_model_is_refused_and_the_lease_stands() {
 }
 
 /// Alone here: two hosts' sessions of one project share the lease and no source, also of one queued since the start,
-/// and where both name one principal.
+/// and where both name one principal. The session that holds no lease answers under the other's token for nothing.
 #[tokio::test]
 async fn a_sessions_work_is_made_from_its_own_sources_alone() {
     let (handler, store, _dir, project) = handler_on_a_kernel().await;
@@ -550,6 +581,11 @@ async fn a_sessions_work_is_made_from_its_own_sources_alone() {
     let held = first.next().await;
     assert_eq!(held["state"], "pending", "one lease for the queue: {held}");
     let output = extraction(&work, json!([]));
+    assert_eq!(
+        first.answer(&work, &output).await,
+        json!({"state": "stale"}),
+        "the lease is its session's, and stands"
+    );
     assert_eq!(second.answer(&work, &output).await["state"], "processed");
     let done = second.next().await;
     assert_eq!(
@@ -592,8 +628,8 @@ async fn a_session_reads_its_own_sources_alone_behind_a_window_that_got_no_answe
     }
 }
 
-/// Alone here: a host's lease that ended. Its answer is stale and stores nothing, and the later lease publishes once,
-/// however often its answer comes.
+/// Alone here: a host's lease that ended. Its answer is stale and stores nothing, ahead of a later lease and behind one, and
+/// the later lease publishes once, however often its answer comes.
 #[tokio::test]
 async fn the_answer_under_an_ended_lease_stores_nothing_and_the_later_one_publishes_once() {
     let (handler, store, _dir, project) = handler_on_a_kernel().await;
@@ -602,6 +638,13 @@ async fn the_answer_under_an_ended_lease_stores_nothing_and_the_later_one_publis
     host.offer("m1", "user", STATED).await;
     let first = host.work().await;
     handler.native_capture.lock().unwrap().expire_all_for_test();
+    let output = extraction(&first, said_by_the_user(STATED));
+    assert_eq!(
+        host.answer(&first, &output).await,
+        json!({"state": "stale"}),
+        "the lease has ended, and no later one stands yet"
+    );
+    assert_eq!(summaries(&handler, &project), [""; 0]);
     // The first dispatch's wait is over by the end of a lease; the clock does not run here.
     sql(&store, "UPDATE memory_capture_jobs SET retry_at_ms=0");
     let second = host.work().await;
@@ -789,7 +832,8 @@ async fn a_drain_publishes_the_frozen_plan_of_another_session() {
 }
 
 /// Alone here: a host's session is told of each source that waits for another one, from before a start of the daemon and
-/// since, and gets none of them. With its own source alone in the queue it is told of no other.
+/// since, and gets none of them. With its own source alone in the queue it is told of no other. Its reply says since when
+/// the oldest part waits where its configuration names no chain, and not where it names one.
 #[tokio::test]
 async fn a_hosts_status_counts_what_waits_for_other_sessions_whenever_it_came() {
     async fn waiting_of(host: &Host<'_>) -> Value {
@@ -879,3 +923,15 @@ async fn a_hosts_waiting_part_holds_back_the_judging_of_its_own_queue_alone() {
         }
     }
 }
+    let ahead_ms = now_ms();
+    let behind_ms = now_ms();
+    // The reply dates what waits by the chain of the route's configuration alone, on a host's route as on a plugin's.
+    assert_eq!(answer.get("oldest_unread_at_ms"), None, "{answer}");
+    let mut chainless = binding_of(&project, OBSERVATIONAL_HARNESS, "chainless");
+    chainless.config.model_chain = Vec::new();
+    let answer = Host::bind(&handler, 10, chainless).next().await;
+    let oldest = answer["oldest_unread_at_ms"].as_i64();
+    assert!(
+        oldest.is_some_and(|at_ms| (ahead_ms..=behind_ms).contains(&at_ms)),
+        "the first part was queued between {ahead_ms} and {behind_ms}: {answer}"
+    );

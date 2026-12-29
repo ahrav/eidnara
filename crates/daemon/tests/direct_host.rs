@@ -465,7 +465,8 @@ async fn control_shutdown_cleans_state_and_redacts_all_fixture_surfaces() {
 /// model execution refuses that harness, so a run that ended at once would not
 /// show here; the library's
 /// `a_hosts_waiting_part_holds_back_the_judging_of_its_own_queue_alone` counts
-/// each one.
+/// each one. What the daemon has written to its standard output and error by
+/// its shutdown holds no text of the host's part.
 #[tokio::test]
 async fn a_drained_capture_queue_runs_the_judging_on_the_hosts_model_execution() {
     use daemon::kernel_route_fixtures::{commit_request, read_request};
@@ -556,7 +557,8 @@ async fn a_drained_capture_queue_runs_the_judging_on_the_hosts_model_execution()
         body.as_object_mut().expect("a request").extend(fields);
         request_json(&client, host, body)
     };
-    let message = json!({"id": "m1", "role": "user", "text": "Which branch is tagged?"});
+    let asked = "Which branch is tagged?";
+    let message = json!({"id": "m1", "role": "user", "text": asked});
     let offered = call("memory.capture", json!({"messages": [message]})).await;
     assert_eq!(offered["state"], "accepted", "{offered}");
     let work = call("memory.capture.next", json!({})).await;
@@ -626,7 +628,15 @@ async fn a_drained_capture_queue_runs_the_judging_on_the_hosts_model_execution()
         "a reply that names no judgement records none: {read}"
     );
     drop(client);
-    fixture.shutdown();
+    let output = fixture.shutdown();
+    // The captured stream is the one that the daemon reports to: it holds the lines of its start.
+    assert!(output.stderr.contains(" daemon: "), "{}", output.stderr);
+    for written in [&output.stdout, &output.stderr] {
+        assert!(
+            !written.contains(asked),
+            "the daemon wrote the host's part: {written}"
+        );
+    }
 }
 
 #[tokio::test]
