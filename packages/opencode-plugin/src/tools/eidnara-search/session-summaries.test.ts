@@ -199,6 +199,15 @@ describe("the summaries of a session as a source of eidnara_search", () => {
         );
         expect(cut.text).toEndWith(`The export\n  word\n  ${"word ".repeat(279)}`);
 
+        // A title is cut ahead of the two-byte character that its byte 1,024 opens, counted with each CRLF as it is stored.
+        const title = `Ex\r\na\r\n${"x".repeat(1_016)}éé`;
+        const titled = await searched({ sources: ["session"] }, () =>
+            answer(summary("As Parquet.", { title })),
+        );
+        expect(titled.text).toBe(
+            `${HEADING}\n\n[messages 1-12] Ex\n  a\n  ${"x".repeat(1_016)}\n  As Parquet.`,
+        );
+
         // The memory leaves less than a quarter.
         const args: EidnaraSearchArgs = { query: "parquet", limit: 18 };
         const memories = rowGroups(15);

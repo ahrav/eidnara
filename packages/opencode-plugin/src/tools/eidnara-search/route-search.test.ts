@@ -697,6 +697,18 @@ describe("eidnara_search through the fused route", () => {
         expect(named).toEqual([id(1), id(2)]);
     });
 
+    it("names an unresolved ranked id with a line end in it on the note's one line", async () => {
+        const { kernel, run } = harness();
+        const object_id = "mem_x\nFound 1 result";
+        kernel.seedDecision({ object_id, decision_kind: "NAMING", summary: "Fact." });
+        kernel.filteredReadRowCap = 0;
+        kernel.routeReply = () => fused([{ object: object_id }, { object: id(2) }]);
+        const { text } = await run({ query: "fact", limit: 1 });
+        expect(text).toStartWith(
+            'Memory: unresolved ranked memory ids: "mem_x Found 1 result"\n\nNo results found for',
+        );
+    });
+
     it("gives a ranked id the read could not resolve a place and names it", async () => {
         const { kernel, transport, run } = harness();
         for (const index of [1, 2]) {
@@ -1331,7 +1343,25 @@ describe("eidnara_search through the fused route", () => {
             () => fused([{ object: id(1) }, { object: id(2) }]),
             () => ({ kind: "terminal", terminal: "disabled" }) as const,
         ];
-        for (const routeReply of routes) {
+        const contest = { memory: id(2), stated_seq: 1 };
+        const oneLine = JSON.stringify({ source: "memory_capture", contested_by: contest });
+        // The same record over several lines, with a line end in a string: each of its lines is shown two spaces in.
+        const several = `{\r\n"source":"memory_capture",\r\n"quote":"300\u2028clients",\r\n"contested_by":${JSON.stringify(contest)}}`;
+        const cases = routes.flatMap((routeReply) => [
+            { routeReply, rationale: oneLine, shown: [oneLine] },
+            {
+                routeReply,
+                rationale: several,
+                shown: [
+                    "{",
+                    '"source":"memory_capture",',
+                    '"quote":"300',
+                    'clients",',
+                    `"contested_by":{"memory":"${id(2)}","stated_seq":1}}`,
+                ],
+            },
+        ]);
+        for (const { routeReply, rationale, shown } of cases) {
             const { kernel, run } = harness();
             kernel.seedDecision({
                 object_id: id(2),
@@ -1343,19 +1373,23 @@ describe("eidnara_search through the fused route", () => {
                 object_id: id(1),
                 decision_kind: "CONFIG_VALUES",
                 summary: "User stated: The gateway admits at most 300 clients.",
-                rationale: JSON.stringify({
-                    source: "memory_capture",
-                    contested_by: { memory: id(2), stated_seq: 1 },
-                }),
+                rationale,
                 source_id: "memory_capture",
                 labeled: false,
             });
             kernel.routeReply = routeReply;
             const execution = await run({ query: "gateway clients" });
             if (execution.status !== "complete") throw new Error(execution.text);
-            expect(execution.text).toContain("The gateway admits at most 300 clients.");
             expect(execution.text).not.toContain("Contested by");
-            expect(execution.text).toContain(`  ${pasted.replaceAll("\n", "\n  ")}`);
+            const blocks = execution.text.split("\n\n").map((block) => block.split("\n"));
+            const linesOf = (n: number) =>
+                blocks.find(([header]) => header?.includes(` id=${id(n)} `))?.slice(1);
+            expect(linesOf(1)).toEqual(
+                ["User stated: The gateway admits at most 300 clients.", ...shown].map(
+                    (line) => `  ${line}`,
+                ),
+            );
+            expect(linesOf(2)).toEqual(pasted.split("\n").map((line) => `  ${line}`));
         }
     });
 
