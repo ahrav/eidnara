@@ -31,7 +31,8 @@ sessions, and a long session keeps working inside its context window.
 - **What stays out of the block.** The block takes what you state in plain sentences. With the default settings a rule
   set out in another way reaches `eidnara_search` at most: for example a rule in a list, in a heading or in a quoted
   line, a rule that comes after a line of yours ending in a colon, a rule typed directly behind a file as in
-  `pi @notes.txt "..."`, a sentence that touches a code fence with no empty line between, or a rule put as a question,
+  `pi @notes.txt "..."`, a sentence that touches a code fence with no empty line between, a rule between a pair of tag
+  lines such as `<rules>` and `</rules>`, or a rule put as a question,
   such as "Could you always run the tests before committing?". So does any rule in a message of more than 16 KiB, such
   as one with a pasted log. When you accept the agent's proposal in a word, memory may keep your reply, but not the
   convention you agreed to. A memory that the agent writes with `eidnara_memory`, also when you ask it to remember
@@ -124,7 +125,8 @@ sessions, and a long session keeps working inside its context window.
   repository that is put into another one without a `.git` of its own goes by the memory of that one. A new project at
   the path of an earlier one is given the earlier one's statements. Marking one stale by its id, or erasing it by its
   object id as [Erasing one memory](#erasing-one-memory) says, takes it out of the block. A session that began in
-  another folder can be refused in this one: its messages are then not queued for new memory. Eidnara says so. Fork the
+  another folder can be refused in this one: its messages are then not queued for new memory. Eidnara says so. So can a
+  session whose id the data root already keeps under another name; choose another id. Fork the
   session (Pi) or start a new one (OpenCode) to save memory in this folder. A fork saves what you type in it from then
   on: what you typed in the session before the fork is not read into this folder's memory. Replies of the assistant from
   before the fork can be. If the first session's file can no longer be read, Eidnara tells the fork's own messages from
@@ -228,9 +230,11 @@ sessions, and a long session keeps working inside its context window.
   pieces of a tool's output that it is shown, as they stand, with the secrets in them; of a tool that you name in
   `retention.transient_tools` it gets no output. In the command, the path or the
   description of a call it gets a mark in the place of each secret that the scan knows. It also gets the memories that are
-  stored for the project, of all your sessions there, so that it does not state them again.
+  stored for the project under no name, so that it does not state them again.
   Your harness reads the memories out of your messages, at the address
-  and with the sign-in that it has itself; a reading that is under way as you sign in anew ends with the old one. Every other model call of Eidnara's, as for a summary, is the daemon's: it
+  and with the sign-in that it has itself; a reading that is under way as you sign in anew ends with the old one. The model of that
+  reading gets the memories that are stored for the project under no name and, where you have set one, those under your
+  name. Every other model call of Eidnara's, as for a summary, is the daemon's: it
   goes to the provider's own address, or for Bedrock to the one that your AWS variables name, with the credentials that
   the daemon was started with, and not for a session whose harness calls that provider elsewhere. One memory can be
   erased by its object id, and one kept for a principal by that and the principal's name, as
@@ -257,9 +261,10 @@ sessions, and a long session keeps working inside its context window.
   process ends. An earlier version kept a
   second, redacted copy of what was said beside each summary. This one keeps none, and deletes the old copies by itself
   in the background.
-  The store belongs to one account and tells people apart only by a name that each sets
+  The store belongs to one login of the machine and tells people apart only by a name that each sets
   ([Configuration](#configuration)): a rule saved to a project's memory can reach the sessions of everyone who works on
-  that project in the account. Give each person an `XDG_DATA_HOME` of their own;
+  that project under that login. [Two people on one machine](#two-people-on-one-machine) says what they then share.
+  Give each person an `XDG_DATA_HOME` of their own;
   [Supported harnesses and platform](#supported-harnesses-and-platform) says how, and what stays behind. Pi keeps
   using its own paths for sessions and sign-in. A daemon reads one user file, that of the environment that started it.
   [Configuration](#configuration) says how to keep two of them apart.
@@ -358,6 +363,29 @@ Pi still shows these turns, and nothing says that the agent does not have them. 
 session of its own, and `/resume` brings the first one back. A session that has already lost turns heals by the update
 alone where it comes before your next request. Later, go back to a prompt from before the missing turns. That leaves
 what came after this prompt behind.
+
+### Two people on one machine
+
+Two people who each have a login of the machine share nothing of Eidnara: each login has its own data home,
+and so its own daemon and its own store. Two people under one login have one store where they have one `XDG_DATA_HOME`,
+which is so where neither sets it, or a `host.connection_file` that names one daemon. Eidnara tells them apart only by a
+`principal` that each sets ([Configuration](#configuration)).
+
+Where neither sets one, they are one user to Eidnara: a rule that either states for a project is given to both,
+and the model that reads the messages of one is sent the stored rules of the other to compare.
+`/eidnara-memory-mark drop-waiting all` then drops what waits of both, where both work in the harness that you type it
+in, and `eidnara-host workspace delete-memory` takes a project's memories whoever stated them, with a name or without.
+
+With no name set, a session id that one of them chose with `pi --session-id` is one name in the whole store: where the
+other opens a session of that id in the same folder, it goes on in the first one's session. With a `principal` each,
+what was captured under a name is given to sessions of that name alone; what was captured before the names were set,
+and what the agent writes with `eidnara_memory`, stays the project's and reaches both.
+
+OpenCode keeps one database for a data home: in a run with OpenCode 1.19.6, `opencode session list` and
+`opencode export` showed each person the other's sessions.
+
+To keep two people apart, give each a login, or an `XDG_DATA_HOME` of their own with no `host.connection_file` that
+names one daemon for both; for Pi set another `PI_CODING_AGENT_DIR` as well.
 
 ## Install
 
@@ -641,7 +669,8 @@ What a fresh install does:
   only where it runs for an hour at a time. One whose memories a model has written and that are not saved yet is not
   dropped by its age;
   `/eidnara-memory-mark drop-waiting all` drops what waits in all projects of the harness you type it in, under the
-  `principal` that you have set, or under none where you have set none. What it drops is the
+  `principal` that you have set, or under none where you have set none, and then, on a data root that others use
+  with no name, that is their waiting messages too. What it drops is the
   queue's copy: where Eidnara manages a session's context window, the same words also stay in that session's stored
   history. When you come
   back to a project and a model is set, what still waits there is read as a session opens or behind your next message:
@@ -698,7 +727,7 @@ What a fresh install does:
   a model of another provider or turn the review on, know that what was kept until then can be sent to it under the key
   of any session of the project that is served it. What it compares are `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` and `OPENAI_API_KEY`, and
   the AWS profile or the AWS keys. A key of any other provider is not compared, and neither is a sign-in of a harness: two
-  sessions of one project and one `principal`, or none, with two of these can send each other's messages. Two accounts that must not see each
+  sessions of one project and one `principal`, or none, with two of these can send each other's messages. Two provider accounts that must not see each
   other's text need a store each: open the harness with another `XDG_DATA_HOME` for each, and with no
   `host.connection_file` that names one daemon for both. OpenCode's sign-in lies in that directory; for Pi set another
   `PI_CODING_AGENT_DIR` as well. A daemon that has no key of the model's provider is stricter with a session that shows
@@ -1660,7 +1689,9 @@ not by removing it. A message that its harness gives no time is read all the sam
 was off. Capture turned off in a project's file alone does not do it.
 
 Turning capture off turns no summary off: where a summarizer model is set and Eidnara manages the context window, a long
-session is still summarized by that model, and what you type is still stored with the session's history. Two parts that
+session is still summarized by that model, and what you type is still stored with the session's history. The same
+holds with `memory.enabled` at `false`. With either off, a rule that you type in a long session comes back behind a fold
+only as the summary words it: say it again in a message where it matters. Two parts that
 you turn on by themselves go on while capture is off, for they have their own switches.
 `source_capture.enabled` stores the text of your messages for later lookups, and `memory_reviewer.enabled` stores it
 too. Neither stores a message of a session that names its person. With `memory_reviewer.review` at `memory`, or `memory_reviewer.apply` at `propose`, the review of single memories
