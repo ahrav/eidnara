@@ -2,7 +2,7 @@ import { describe, expect, setSystemTime, test } from "bun:test";
 import { CONTEXT_RESEARCHER_AGENT } from "../../agents/context-researcher";
 import { resolveSessionDirectory } from "../../hooks/context/session-directory";
 import { HostCallError } from "../../shared/host-client/errors";
-import { KernelClient, TokenCache } from "../../shared/kernel-client";
+import { KernelClient, LaneFullError, TokenCache } from "../../shared/kernel-client";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { parseMemoryMarkArgs } from "../../shared/memory-mark-command";
 import { createEidnaraMemoryTools } from "./tools";
@@ -1638,6 +1638,55 @@ describe("eidnara_memory dispute", () => {
         expect(text).toEndWith("(invalid:admission_policy)");
         expect(commits(h.transport).filter((body) => body.preview !== true)).toHaveLength(0);
         expect(h.kernel.objects.get("mem_held")?.disposition).toBe("quarantined");
+    });
+
+    test("a dispute that is recorded and meets a full lane behind its preview does not ask for a second one", async () => {
+        const h = disputeHarness();
+        const send = h.transport.call.bind(h.transport);
+        const refuseCommits = async (call: Parameters<typeof send>[0]) => {
+            const isPreview = (call.body as { preview?: boolean }).preview === true;
+            if (call.method === "kernel.commit" && !isPreview) throw new LaneFullError();
+            return send(call);
+        };
+        h.transport.call = refuseCommits;
+        expect(await h.execute(byId, "call-a")).toBe(
+            "Error: dispute refused at commit: Memory is busy with other calls. Nothing is wrong: send this call again by itself. (unavailable:lane_full)",
+        );
+        h.transport.call = send;
+        expect(JSON.parse(await h.execute(byId, "call-a"))).toMatchObject({ outcome: "applied" });
+        h.transport.call = refuseCommits;
+        expect(await h.execute(byId, "call-a")).toBe(
+            "Error: dispute refused at commit: The mark is recorded, and the daemon does not say what it did. (unavailable:lane_full)",
+        );
+        expect(h.kernel.receipts.size).toBe(1);
+    });
+
+    test("a dispute whose first delivery is still under way is not called recorded", async () => {
+        const h = disputeHarness();
+        const send = h.transport.call.bind(h.transport);
+        const isPreview = (call: Parameters<typeof send>[0]) =>
+            (call.body as { preview?: boolean }).preview === true;
+        const underWay = Promise.withResolvers<void>();
+        const lost = Promise.withResolvers<never>();
+        h.transport.call = async (call) => {
+            if (isPreview(call)) return send(call);
+            underWay.resolve();
+            return lost.promise;
+        };
+        const first = h.execute(byId, "call-a");
+        await underWay.promise;
+        for (const step of ["preview", "commit"]) {
+            h.transport.call = async (call) => {
+                if (step === "commit" && isPreview(call)) return send(call);
+                throw new LaneFullError();
+            };
+            expect(await h.execute(byId, "call-a")).toBe(
+                `Error: dispute refused at ${step}: Memory is busy with other calls. Nothing is wrong: send this call again by itself. (unavailable:lane_full)`,
+            );
+        }
+        lost.reject(new HostCallError("not_sent", "made up", "aborted"));
+        expect(await first).toEndWith("(unavailable:daemon_absent)");
+        expect(h.kernel.receipts.size).toBe(0);
     });
 
     test("a retry with the same tool-call id replays; a new tool-call id is a second write", async () => {
