@@ -644,7 +644,8 @@ describe("Pi status dialog", () => {
                 fakePi,
                 { ...ctx, model } as never,
                 deps(),
-                daemonSource(DAEMON_STATUS),
+                // Pi's own count of the usage names 100,000, as behind a virtual model's last answer.
+                daemonSource({ ...DAEMON_STATUS, usage: { current_total_input_tokens: 42_000 } }),
             );
             const text = rows()
                 .map((row) => row.replace(/^│ | *│$/g, ""))
@@ -654,7 +655,8 @@ describe("Pi status dialog", () => {
                 times,
             ]);
             if (contextWindow === 12_000) expect(text).toContain(line);
-            if (times > 0) expect(text).not.toContain("Window ");
+            expect(text).toContain(times > 0 ? "42K / ? tokens" : "42K / 100K tokens");
+            expect(text.includes("Window ")).toBe(times === 0);
         }
     });
 

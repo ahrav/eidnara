@@ -11,7 +11,7 @@
  *
  * A context window outside [16,000, 3,000,000] is ignored, in OpenCode's answer and in the saved file. A cap on
  * the prompt alone has a floor of its own, 1,024, and a row that has only such a cap counts too. A row whose window
- * is under the floor gives no limit: it holds the figure for the notice that says so, and is not saved.
+ * is under the floor, and that has no such cap, gives no limit: it holds the figure for the notice, and is not saved.
  * Retry startup warming when OpenCode's provider service is unavailable.
  *
  * Pi resolves its limit through `ctx.getModel().contextWindow`, not `getSdkContextLimit()`.

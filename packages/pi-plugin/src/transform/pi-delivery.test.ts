@@ -1609,6 +1609,25 @@ describe("Pi context handler in compaction-off mode", () => {
             }
         });
 
+        it("is told of once also behind a switch that was called off, and anew in the next session", async () => {
+            const { call } = daemon(keepWindow);
+            try {
+                const { session, sessionManager } = await opened({ contextWindow: 12_000 });
+                await session.prompt("first");
+                await session.extensionRunner?.emit({
+                    type: "session_before_switch",
+                    reason: "new",
+                });
+                await session.prompt("second");
+                expect(notices).toEqual([NOTICE]);
+                sessionManager.newSession();
+                await session.prompt("third");
+                expect(notices).toEqual([NOTICE, NOTICE]);
+            } finally {
+                call.mockRestore();
+            }
+        });
+
         it("is told of where the daemon refuses the pass as well", async () => {
             const { call } = daemon(daemonError("store_load_failed"));
             try {

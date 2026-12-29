@@ -558,21 +558,22 @@ export function buildPiStatusDetail(
     const daemonInputTokens = positiveNumber(daemonStatus?.usage?.current_total_input_tokens);
     const daemonContextLimit = positiveNumber(daemonStatus?.usage?.context_limit_tokens);
     const inputTokens = daemonInputTokens ?? (typeof usage?.tokens === "number" ? usage.tokens : 0);
-    const windowGeometry = resolvePiWindowGeometry({
-        rawContextWindow: usage?.contextWindow ?? ctx.model?.contextWindow,
-        model: ctx.model,
-    });
+    // A pass goes by what the model states, also where a virtual model's last answer had a larger window.
+    const statedWindow = windowUnderFloor(ctx.model?.contextWindow);
+    const windowGeometry =
+        statedWindow === undefined
+            ? resolvePiWindowGeometry({
+                  rawContextWindow: usage?.contextWindow ?? ctx.model?.contextWindow,
+                  model: ctx.model,
+              })
+            : undefined;
     const contextLimit = daemonContextLimit ?? windowGeometry?.usableSoft ?? 0;
     const usagePercentage =
         contextLimit > 0 && inputTokens > 0 ? (inputTokens / contextLimit) * 100 : 0;
-    // A pass goes by what the model states, also where a virtual model's last answer had a larger window.
-    const statedWindow = windowUnderFloor(ctx.model?.contextWindow);
     // The derivation line divides by `usableSoft`; a daemon limit that differs from it would put
     // two denominators on one dialog, so the line renders only when both agree.
     const displayedWindowGeometry =
-        statedWindow === undefined && windowGeometry?.usableSoft === contextLimit
-            ? windowGeometry
-            : undefined;
+        windowGeometry && windowGeometry.usableSoft === contextLimit ? windowGeometry : undefined;
 
     const history_segmentCount = positiveNumber(daemonStatus?.history_segment_count) ?? 0;
     const history_segmentTokens = positiveNumber(daemonStatus?.history_segment_tokens) ?? 0;

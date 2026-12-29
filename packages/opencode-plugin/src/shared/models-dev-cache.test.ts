@@ -19,7 +19,7 @@ import { _resetHarnessForTesting, setHarness } from "./harness";
 import * as cache from "./models-dev-cache";
 import { type ModelLimits, resolveLimit, setOutputReserveConfig } from "./models-dev-cache";
 import { movedAddresses, openCodeAddressSource, statedAddresses } from "./provider-address";
-import { formatWindowDerivationLine } from "./window-geometry";
+import { formatWindowDerivationLine, setWindowOverlayPath } from "./window-geometry";
 
 const HERE = "/work/here";
 /** The limits of the one plugin instance that a test speaks for. */
@@ -35,6 +35,7 @@ const ofInstance =
 const getSdkContextLimit = ofInstance(cache.getSdkContextLimit);
 const getSdkInputLimit = ofInstance(cache.getSdkInputLimit);
 const getSdkWindowGeometry = ofInstance(cache.getSdkWindowGeometry);
+const getSdkWindowUnderFloor = ofInstance(cache.getSdkWindowUnderFloor);
 const modelSupportsVision = ofInstance(cache.modelSupportsVision);
 const refreshModelLimitsAfterAuthOnce = ofInstance(cache.refreshModelLimitsAfterAuthOnce);
 const refreshModelLimitsFromApi = ofInstance(cache.refreshModelLimitsFromApi);
@@ -351,6 +352,66 @@ describe("models-dev-cache (SDK-only)", () => {
             );
             expect(getSdkContextLimit("p", "lo")).toBe(16000);
             expect(getSdkContextLimit("p", "hi")).toBe(3000000);
+        });
+
+        const under = (modelID: string) => getSdkWindowUnderFloor({ providerID: "p", modelID });
+
+        test("a window under the floor takes the place of the saved one, and is not saved", async () => {
+            const answers = (context: number) =>
+                refreshModelLimitsFromApi(
+                    makeClient([
+                        {
+                            id: "p",
+                            models: {
+                                m: { limit: { context }, experimental: { modes: { fast: {} } } },
+                            },
+                        },
+                    ]),
+                );
+            await answers(32_000);
+            restart();
+            expect(getSdkContextLimit("p", "m")).toBe(32_000);
+            await answers(12_000);
+            for (const model of ["m", "m-fast"])
+                expect([getSdkContextLimit("p", model), under(model)]).toEqual([undefined, 12_000]);
+            restart();
+            expect([getSdkContextLimit("p", "m"), under("m")]).toEqual([undefined, undefined]);
+            expect(readFileSync(cache.savedLimitsPath(HERE), "utf8")).toBe("{}");
+        });
+
+        test("a window that the overlay states is not read for a model under the floor", async () => {
+            const path = join(process.env.XDG_DATA_HOME as string, "overlay.json");
+            const enforced = {
+                value: { kind: "stated", value: 32_000 },
+                grade: "measured",
+                units: "provider",
+                boundary: "Observed",
+                source_ref: "made up",
+                observed_at: "2026-12-29",
+            };
+            const facts = { "window.enforced": enforced };
+            const cells = ["m", "large"].map((model_id) => ({ provider_id: "p", model_id, facts }));
+            writeFileSync(
+                path,
+                JSON.stringify({
+                    schema: "fusiform-window-overlay/v1",
+                    generated_at: "2026-12-29",
+                    minted_provider_ids: [],
+                    cells,
+                }),
+            );
+            setWindowOverlayPath(path);
+            try {
+                const models = {
+                    m: { limit: { context: 12_000 } },
+                    large: { limit: { context: 200_000 } },
+                };
+                await refreshModelLimitsFromApi(makeClient([{ id: "p", models }]));
+                expect(getSdkWindowGeometry("p", "large")?.usableSoft).toBe(32_000);
+                expect([getSdkWindowGeometry("p", "m"), under("m")]).toEqual([undefined, 12_000]);
+            } finally {
+                setWindowOverlayPath(undefined);
+            }
         });
     });
 

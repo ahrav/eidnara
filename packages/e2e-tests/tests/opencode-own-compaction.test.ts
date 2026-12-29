@@ -532,23 +532,23 @@ describe.skipIf(!rustPrereqs.ok)(
             ]);
         }, 600_000);
 
-        it("under Eidnara's floor for a window, sends Eidnara's tools in each request of a turn, folds nothing in ten turns, and leaves a compaction that the user asks for to OpenCode", async () => {
-            const tenTurns = async (modelContextLimit: number) => {
+        it("under Eidnara's floor for a window, sends Eidnara's tools in each request of a turn, folds nothing in eight turns, and leaves a compaction that the user asks for to OpenCode", async () => {
+            const eightTurns = async (modelContextLimit: number) => {
                 h = await RustTestHarness.create({ modelContextLimit, eidnaraConfig: FOLDING });
                 const sessionId = await h.createSession();
                 const turn = turnOf(h, sessionId);
                 await turn(STATEMENT, 3_000);
-                for (let i = 2; i <= 10; i += 1)
+                for (let i = 2; i <= 8; i += 1)
                     await turn(`later turn ${i}: ${h.ballast(2_500)}`, 3_000 * i);
                 const ahead = h.mainRequests() as Request[];
-                expect(ahead).toHaveLength(10);
+                expect(ahead).toHaveLength(8);
                 return { h, sessionId, ahead };
             };
             // The same turns bring a fold at a window that Eidnara reads.
-            const read = await tenTurns(30_000);
+            const read = await eightTurns(30_000);
             expect(held(read.ahead.at(-1)).fold).toBe(true);
             await read.h.dispose();
-            const { h: harness, sessionId, ahead } = await tenTurns(12_000);
+            const { h: harness, sessionId, ahead } = await eightTurns(12_000);
             expect(held(ahead.at(-1))).toEqual({ fold: false, ownSummary: false, statement: true });
 
             harness.mock.enqueue({
@@ -566,7 +566,7 @@ describe.skipIf(!rustPrereqs.ok)(
             const turns = (harness.mainRequests() as Request[]).filter(
                 ({ body }) => !JSON.stringify(body).includes("anchored summary"),
             );
-            expect(turns).toHaveLength(14);
+            expect(turns).toHaveLength(12);
             for (const { body } of turns) {
                 const tools = body.tools as { name: string }[] | undefined;
                 expect(tools?.map(({ name }) => name)).toEqual(

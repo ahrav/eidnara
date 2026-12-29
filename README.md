@@ -1735,16 +1735,16 @@ in a short one, or go back before it and send a shorter one, since a second copy
 longer. A compaction or fold comes earlier by the size of that addition. With the harness's compaction turned off and no
 summarizer for Eidnara, nothing makes room, and a session meets the end of the window earlier by that size.
 
-Eidnara's own tools and guidance are part of every request of the agent's turns, whatever the window and with nothing
-stored. Under a window of 16,000 tokens Eidnara reads no window for the model: it says so once, makes no summary to keep
-a session inside that window, and the model can refuse or cut a long session.
-
 If a short message is refused as too long as well in OpenCode, send it again: Eidnara tries to make room ahead of your
 next message, and a long session can need a second try. `/eidnara-flush` says what is waiting for that message. If no
 try helps, `/eidnara-status` says whether summaries fail in the session, and why. Where the daemon can make no summary
 for the session, as with another key or address than yours, where no daemon could be started, or where your own file
 turns summaries off or cannot be read, type `/compact` instead: OpenCode then makes room with a summary of its own. The
 notice at the refusal says which of the two helps.
+
+Eidnara's own tools and guidance are part of every request of the agent's turns, whatever the window and with nothing
+stored. Under a window of 16,000 tokens Eidnara reads no window for the model: it says so once, makes no summary to keep
+a session inside that window, and the model can refuse or cut a long session.
 
 ## Model calls Eidnara adds
 
