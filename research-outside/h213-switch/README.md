@@ -102,3 +102,13 @@ seat's host.
   without an answer are those of the first run in eleven of the twelve cells; Pi at the tip with 20 seconds a
   summary and no pause has 8 refused requests and 6 turns in a row in the first run and 6 and 5 in the second.
   The turn of the switch lasts within about a second of the first run in every cell.
+
+## What the project's record already holds
+
+`docs/DECISIONS.md`, D79 (a request that would pass the model's limit waits for a running summary) lists the case of
+the first finding among its known limits: nothing is counted "where the harness has compacted it or another model
+gave the latest answer", and D84 says of the measure by text that it "says yes late". The cells show what that limit
+costs behind a change of model (a request at 143 percent of a window of 32,000 tokens in OpenCode, one to three
+turns without an answer, more with a summarizer that takes time), and the first prototype counts by the other
+model's count there. D79 has real summary calls of 11 to 34 seconds and runs of 8,000 to 50,000 tokens; in the
+cells a run took about ten messages, 5,100 tokens by the model's count.
