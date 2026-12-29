@@ -1,0 +1,11 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/rust-stale-preference.test.ts:
+[rust-e2e] rust-stale-preference SKIPPED: set EIDNARA_EVAL_S0_BUDGET_MS to run it
+(skip) stale preference through OpenCode and Eidnara > captures every question turn and exports the five arms over the served history
+
+ 0 pass
+ 1 skip
+ 0 fail
+Ran 1 test across 1 file. [357.00ms]
+exit 0

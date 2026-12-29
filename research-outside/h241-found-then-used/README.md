@@ -41,6 +41,9 @@ only model. The rig (`rig.ts`, `grammar.ts`) is seat h237's, with this seat's ad
   prototypes and on the tip; `r20` `cache.ts`; `r21` to `r24` `long.ts` on the tip's daemon (`r22`, `r24` with longer summaries), `r25`, `r26` behind the
   third prototype's first form and `r29`, `r30` behind its form on the branch; `r28.cells.json`, `r31.cells.json` the
   table behind all three prototypes. `*.cells.json` are the cells of a run of the table.
+  `checks/` holds what the checks of the three prototypes gave on this host: the plugins' tests, the OpenCode plugin's
+  smoke, the daemon crate's unit tests on the branch and on the tip `ca939d8c9` (the same eleven fail in one run of all,
+  and pass alone), clippy over the daemon crate, and four end-to-end tests that fold a session which holds rules.
 
 **To run it again** (the install directories are the seat's; `build-rest.sh` of seat h237 makes one):
 

@@ -1,0 +1,4 @@
+  ok  a drawing that throws does not end the looks
+
+smoke-sidebar: all checks passed
+exit 0
