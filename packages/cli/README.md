@@ -428,7 +428,8 @@ eidnara review status [--json]
 `list` and `show` read the completed MemoryReviewer outcomes of the project
 bound to `PATH` or the current directory, resolved to the Git worktree root that
 contains it, or to its real path outside a repository, as the OpenCode and Pi
-routes bind it. Each
+routes bind it. A session review writes no outcome: its changes show in
+`/eidnara-memory-mark list`. Each
 invocation opens one connection to the running daemon and asks it for its build,
 and at a daemon of another build it says so and ends. Otherwise it binds one
 observational route under the `cli` harness with a fresh `eidnara-review:` session, sends one
