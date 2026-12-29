@@ -275,6 +275,8 @@ pub(crate) struct SourceCapture {
     ensured_scopes: Mutex<HashSet<String>>,
     /// Each project's repository identity, fixed for the incarnation once a derivation settles it, so a repository that changes mid-incarnation moves its documents at the next restart rather than between passes.
     repository_ids: Mutex<HashMap<String, RepositoryIdentity>>,
+    /// Each project's document list as the route bound last read it, with that route's bind sequence, among the routes whose passes composed in this incarnation. An edit of `project_docs.files` reaches a route at its bind alone, so a session that was open ahead of the edit goes on composing with the old list; its passes decide nothing here.
+    document_lists: Mutex<HashMap<String, (u64, Vec<String>)>>,
     swept_paths: Mutex<HashSet<String>>,
     /// The number of the last `session.delete`, which advances it under the capture commit gate. A job whose session was deleted since it was taken publishes nothing ([`crate::memory_capture::DeletedSessions::deleted_since`]).
     delete_epoch: AtomicU64,
@@ -314,6 +316,7 @@ impl Default for SourceCapture {
             memo: Mutex::default(),
             ensured_scopes: Mutex::default(),
             repository_ids: Mutex::default(),
+            document_lists: Mutex::default(),
             swept_paths: Mutex::default(),
             delete_epoch: AtomicU64::new(0),
             counters: Counters::default(),
@@ -369,6 +372,8 @@ pub(crate) struct Offer {
     pub window: Vec<Arc<Value>>,
     /// [`SourceCapture::epoch`] before the pass ran.
     pub epoch: u64,
+    /// The bind sequence of the route whose pass this is. A route loads its project's configuration at its bind, so of two routes the one with the higher sequence holds the list that was read from the files later.
+    pub bind_seq: u64,
     /// Where the pass leaves the configured repository documents it reads for its prompt; `None` when the route injects no documents. A pass that composes no prompt block leaves none.
     pub documents: Option<Arc<crate::project_docs::DocumentReads>>,
     /// The route's frozen `contradiction_candidates.enabled`: the job then keeps each published unit's text for one candidate pass after it ends.
@@ -402,8 +407,8 @@ pub(crate) struct CaptureHandoff {
 struct PendingDocuments {
     capture: Arc<SourceCapture>,
     reads: Vec<(DocumentPath, DocumentRead)>,
-    /// Whether the pass composed its prompt block and so read the list, which can be empty. Such a pass retires the documents that the capture holds for the project beyond the list ([`CaptureJob::retire_unlisted`]).
-    composed: bool,
+    /// The bind sequence of the pass's route where the pass composed its prompt block and so read the list, which can be empty; `None` where it composed none. A pass that composed retires the documents that the capture holds for the project beyond the list of the route bound last ([`SourceCapture::listed_documents`], [`CaptureJob::retire_unlisted`]).
+    composed: Option<u64>,
     /// The project's repository identity, derived before the commit gate so a slow walk holds no other capture or session deletion.
     identity: Option<Derivation>,
 }
@@ -510,11 +515,11 @@ impl SourceCapture {
         let reads = crate::project_docs::take_reads(offer.documents.as_deref());
         let documents = PendingDocuments {
             capture: Arc::clone(self),
-            composed: reads.is_some(),
+            composed: reads.is_some().then_some(offer.bind_seq),
             reads: reads.unwrap_or_default(),
             identity: None,
         };
-        if offer.window.is_empty() && !documents.composed {
+        if offer.window.is_empty() && documents.composed.is_none() {
             return None;
         }
         // What a transient result holds is neither kept nor counted, so no gauge shows its size.
@@ -572,6 +577,27 @@ impl SourceCapture {
     #[cfg(any(test, feature = "test-support", feature = "direct-host-fixture"))]
     pub(crate) fn is_idle(&self) -> bool {
         self.slot.available_permits() == 1
+    }
+
+    /// The paths that decide what the capture holds of `project_id`'s documents: the list of the route that was bound last among the routes whose passes composed. `pass` is what the pass of the route at `bind_seq` read, one entry a listed path; it becomes the project's list unless a route bound later has composed.
+    fn listed_documents(
+        &self,
+        project_id: &str,
+        bind_seq: u64,
+        pass: &[(DocumentPath, DocumentRead)],
+    ) -> Vec<String> {
+        let mut lists = self.document_lists.lock().expect("document lists mutex");
+        if let Some((newest, listed)) = lists.get(project_id)
+            && *newest > bind_seq
+        {
+            return listed.clone();
+        }
+        let listed: Vec<String> = pass
+            .iter()
+            .map(|(path, _)| path.as_str().to_owned())
+            .collect();
+        lists.insert(project_id.to_owned(), (bind_seq, listed.clone()));
+        listed
     }
 
     #[cfg(any(test, feature = "test-support", feature = "direct-host-fixture"))]
@@ -947,7 +973,7 @@ impl CaptureJob {
         let Some((units, mut copies)) = self.units() else {
             return self.end(Count::RefusedResidentShort);
         };
-        if units.is_empty() && !documents.composed {
+        if units.is_empty() && documents.composed.is_none() {
             return self.end(Count::Completed);
         }
         let incarnation = match store.database_incarnation_id_within_budget(&self.budget) {
@@ -1021,7 +1047,7 @@ impl CaptureJob {
         }
         let (candidates, keys): (Vec<SourceUnit>, Vec<Option<(String, String)>>) =
             pending.into_iter().chain(unknown).unzip();
-        if candidates.is_empty() && !documents.composed {
+        if candidates.is_empty() && documents.composed.is_none() {
             return self.end(Count::Completed);
         }
         #[cfg(test)]
@@ -1162,16 +1188,22 @@ impl CaptureJob {
         documents: PendingDocuments,
     ) -> Count {
         let composed = documents.composed;
-        let (documents, identity) = documents.take();
-        let count = documents.len();
-        if composed {
-            // A path that left `project_docs.files`, or every path of an emptied list, is a permission taken back.
-            let listed: Vec<&str> = documents.iter().map(|(path, _)| path.as_str()).collect();
+        let (mut documents, identity) = documents.take();
+        if let Some(bind_seq) = composed {
+            // A path that left `project_docs.files`, or every path of an emptied list, is a permission taken back. The list is that of the route bound last: a pass of a route bound ahead of an edit captures nothing that the edit dropped.
+            let listed =
+                self.capture
+                    .listed_documents(&self.slot.session.project_id, bind_seq, &documents);
+            documents.retain(|(path, _)| listed.iter().any(|listed| listed == path.as_str()));
+            let listed: Vec<&str> = listed.iter().map(String::as_str).collect();
             if let Err(error) = self.retire_unlisted(store, &listed) {
-                self.capture.counters.add(Count::DocumentsRefused, count);
+                self.capture
+                    .counters
+                    .add(Count::DocumentsRefused, documents.len());
                 return kernel_end(error);
             }
         }
+        let count = documents.len();
         if count == 0 {
             return Count::Completed;
         }
@@ -1426,7 +1458,7 @@ impl CaptureJob {
             .map(|_| ())
     }
 
-    /// Retires the project's live document rows of this capture whose path `listed` does not hold: the documents that an edited or emptied `project_docs.files` no longer names. Asked at every pass that composed its block, so that between two routes whose bindings froze different lists the one that composed last decides; such a pass is a session's start or a fold, and the ask is one read of the project's live document rows.
+    /// Retires the project's live document rows of this capture whose path `listed` does not hold: the documents that an edited or emptied `project_docs.files` no longer names. Asked at every pass that composed its block, with the list of the route bound last ([`SourceCapture::listed_documents`]); such a pass is a session's start or a fold, and the ask is one read of the project's live document rows.
     fn retire_unlisted(&self, store: &KernelStore, listed: &[&str]) -> Result<(), KernelError> {
         let project_id = self.slot.session.project_id.as_str();
         let (_, unlisted) = store.preview(self.preview_deadline(), |preview| {

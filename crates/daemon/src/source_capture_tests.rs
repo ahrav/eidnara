@@ -590,6 +590,7 @@ async fn capture_job(
             project: kernel_routes::ProjectBinding::new(project),
             window: window.iter().cloned().map(Arc::new).collect(),
             epoch: handler.source_capture.epoch(),
+            bind_seq: 0,
             documents: None,
             candidates: false,
             transient_tools: Default::default(),
@@ -862,6 +863,7 @@ async fn the_capture_report_carries_no_unit_text() {
             project: binding.clone(),
             window: window.to_vec(),
             epoch: handler.source_capture.epoch(),
+            bind_seq: 0,
             documents: None,
             candidates: false,
             transient_tools: Default::default(),
@@ -1453,6 +1455,7 @@ async fn a_window_past_the_remaining_budget_is_refused_resident_short() {
             project: binding.clone(),
             window: window.clone(),
             epoch: handler.source_capture.epoch(),
+            bind_seq: 0,
             documents: None,
             candidates: false,
             transient_tools: Default::default(),
@@ -1653,6 +1656,7 @@ async fn identity_keys_past_the_remaining_budget_end_resident_short() {
             project: binding,
             window: filler,
             epoch: handler.source_capture.epoch(),
+            bind_seq: 0,
             documents: None,
             candidates: false,
             transient_tools: Default::default(),
@@ -5809,7 +5813,7 @@ async fn a_missing_documents_evidence_retires_with_its_row() {
     assert_eq!(live_evidence_of(&project, "# deleted later\n"), 0);
 }
 
-/// Outside seat h264: two routes of one project froze different lists, as an older session's harness and a newer one do. The list of the pass that composed last decides: where the older route composes again it publishes the document that its list still names, and the newer route's next composition retires it again. A wrong implementation that this rejects: one that sweeps once for a list and a store incarnation, as the seat's prototype of `f4ae263e6` does, so that the document then stays captured under a list that no longer names it until the daemon starts anew.
+/// Outside seat h264: the list of one project changes and changes back, each time ahead of a new route's bind. The list of the route bound last decides: where a later route's list names the document again its pass publishes it, and the next route's list without it retires it again. A wrong implementation that this rejects: one that sweeps once for a list and a store incarnation, as the seat's prototype of `f4ae263e6` does, so that the document then stays captured under a list that no longer names it until the daemon starts anew.
 #[tokio::test]
 async fn the_list_of_the_pass_that_composed_last_decides_between_two_routes() {
     let both = ["ARCHITECTURE.md", "docs/GUIDE.md"];
@@ -5840,4 +5844,49 @@ async fn the_list_of_the_pass_that_composed_last_decides_between_two_routes() {
         [],
         "the document stays captured under a list that no longer names it"
     );
+}
+
+/// Outside seat h264: two routes of one project are open at once with different lists, as a session that was open ahead of an edit of `project_docs.files` and one opened behind it are. The list of the route bound last decides what the capture holds: a pass of the older route captures nothing that the edit dropped. A wrong implementation that this rejects: one where the pass that composed last decides, as the seat's prototype of `995d564d1` does, so that the older session brings the document back each time it composes.
+#[tokio::test]
+async fn a_route_bound_ahead_of_an_edit_brings_back_nothing_that_the_edit_dropped() {
+    let both = ["ARCHITECTURE.md", "docs/GUIDE.md"];
+    let (handler, _dir, project) = capture_handler(docs_config(&both), true).await;
+    std::fs::create_dir_all(project.join("docs")).unwrap();
+    std::fs::write(project.join("ARCHITECTURE.md"), "# kept\n").unwrap();
+    std::fs::write(project.join("docs/GUIDE.md"), "# guide\n").unwrap();
+    let bind = |route: u16, paths: &[&str]| {
+        let session = format!("ses-{route}");
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", &session);
+        bound.config = docs_config(paths);
+        handler.bind_route(test_route(route), bound);
+    };
+    // The older session's route, then the edit, then the newer session's route.
+    bind(31, &both);
+    bind(32, &both[..1]);
+    first_pass_on(&handler, 32, "base-1").await;
+    let store = kernel_store(&handler);
+    assert_eq!(document_identities(&store, "ARCHITECTURE.md").len(), 1);
+    assert_eq!(document_identities(&store, "docs/GUIDE.md"), []);
+
+    // The older session composes behind it: its list still names the guide.
+    first_pass_on(&handler, 31, "base-2").await;
+    assert_eq!(
+        document_identities(&store, "docs/GUIDE.md"),
+        [],
+        "a route bound ahead of the edit brought the dropped document back"
+    );
+    assert_eq!(document_identities(&store, "ARCHITECTURE.md").len(), 1);
+
+    // A route bound behind a second edit, which names the guide again, captures it.
+    bind(33, &both);
+    first_pass_on(&handler, 33, "base-3").await;
+    assert_eq!(document_identities(&store, "docs/GUIDE.md").len(), 1);
+}
+
+/// The first pass of the session `ses-<route>` on `route`, which a test bound before: the pass composes its prompt block.
+async fn first_pass_on(handler: &Handler, route: u16, base: &str) {
+    let mut request = transform_with(&[opencode_user("msg_u1", 1_700_000_000_000, "hello")], base);
+    request["session_id"] = json!(format!("ses-{route}"));
+    pass_on(handler, test_route(route), request).await;
+    settle(handler).await;
 }

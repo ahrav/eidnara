@@ -10807,6 +10807,7 @@ impl HandlerCore {
             project: binding.kernel_project.clone(),
             window: parsed.native_messages.clone().unwrap_or_default(),
             epoch: self.source_capture.epoch(),
+            bind_seq,
             documents: document_reads.clone(),
             candidates: binding.config.contradiction_candidates_enabled,
             transient_tools: binding.config.transient_tools.clone(),

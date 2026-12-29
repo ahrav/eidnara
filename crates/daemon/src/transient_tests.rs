@@ -1603,6 +1603,7 @@ async fn a_handoff_is_charged_nothing_of_a_transient_result() {
             project: kernel_routes::ProjectBinding::new(&project),
             window: rows.into_iter().map(Arc::new).collect(),
             epoch: handler.source_capture.epoch(),
+            bind_seq: 0,
             documents: None,
             candidates: false,
             transient_tools: tools,
