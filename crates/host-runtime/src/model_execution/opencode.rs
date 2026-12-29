@@ -1050,6 +1050,11 @@ mod tests {
             (r#"{"type":"overloaded_error""#, ErrorClass::Transient, None),
             (r#"["overloaded_error"]"#, ErrorClass::Transient, None),
             (r#"{"message":"Overloaded"}"#, ErrorClass::Transient, None),
+            (
+                r#"{"code":"overloaded_error","message":"Overloaded"}"#,
+                ErrorClass::Transient,
+                None,
+            ),
             (r#"{"type":7}"#, ErrorClass::Permanent, None),
             (r#"{"type":""}"#, ErrorClass::Permanent, None),
             (
@@ -1057,10 +1062,18 @@ mod tests {
                 ErrorClass::Permanent,
                 None,
             ),
+            (r#"{"type":"two words"}"#, ErrorClass::Permanent, None),
+            (r#"{"type":"closed)"}"#, ErrorClass::Permanent, None),
+            (r#"{"type":"événement"}"#, ErrorClass::Permanent, None),
             (
                 &format!(r#"{{"type":"{long}"}}"#),
                 ErrorClass::Permanent,
                 None,
+            ),
+            (
+                &format!(r#"{{"type":"{}"}}"#, &long[..64]),
+                ErrorClass::Permanent,
+                Some(&long[..64]),
             ),
         ] {
             let error = failed_as("UnknownError", serde_json::json!({"message": text}));
@@ -1106,11 +1119,22 @@ mod tests {
                 serde_json::json!({"message": "Overloaded: upstream connection reset"}),
                 "opencode connection to the provider failed or broke off",
             ),
+            (
+                "ProviderAuthError",
+                serde_json::json!({"message": event}),
+                "opencode provider reported an error",
+            ),
         ] {
             let error = failed_as(name, data);
             assert_eq!(error.message, message);
             assert_eq!(error.provider_code.as_deref(), Some(name));
         }
+        let nameless = serde_json::json!({"error": {"data": {"message": event}}});
+        let BackendTerminal::Failed(nameless) = error_terminal(&nameless) else {
+            panic!("expected a failed terminal");
+        };
+        assert_eq!(nameless.message, "opencode provider reported an error");
+        assert_eq!(nameless.provider_code, None);
 
         // The session's error, and the bare one that OpenCode can write behind it.
         let line = |message: &str| {
