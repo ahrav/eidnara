@@ -1286,3 +1286,105 @@ async fn h286_i_copies_and_what_an_answer_tells() {
     let place = "the files under the data root, the search's copies made";
     row(place, road, how, "a marked text", files[0].len(), &detail);
 }
+
+/// The way the contract gives a host that cannot wait for an `end`'s turn: it ends the gateway's process and binds a
+/// new one. Measures the time from the kill to the first answer of the binding's own memory through the new gateway.
+#[tokio::test]
+async fn h286_j_a_kill_and_a_new_binding() {
+    use std::io::BufRead as _;
+    let world = World::lay().await;
+    let site = &world.site;
+    let road = "gateway, version 2";
+    let start = |session: &str| {
+        let mut command = gateway_command(site.data_root(), &[]);
+        let command = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        let mut child = command.spawn().expect("eidnara-host gateway starts");
+        let input = child.stdin.take().expect("the input");
+        let output = BufReader::new(child.stdout.take().expect("the output"));
+        let mut bind = world.reader(session).request("b-1");
+        bind.operations = V2_WORDS.iter().map(|word| (*word).to_owned()).collect();
+        (child, input, output, json!({ "bind": bind }))
+    };
+    fn exchange(
+        input: &mut std::process::ChildStdin,
+        output: &mut BufReader<std::process::ChildStdout>,
+        line: &Value,
+    ) -> Value {
+        writeln!(input, "{line}").expect("a line is written");
+        let mut text = String::new();
+        output.read_line(&mut text).expect("an answer line");
+        serde_json::from_str(&text).expect("an answer line is JSON")
+    }
+    for run in 1..=5 {
+        site.settled(1).await;
+        let (mut child, mut input, mut output, bind) = start("s-1");
+        let bound = exchange(&mut input, &mut output, &bind);
+        let handle = bound["handle"].as_str().expect("a handle").to_owned();
+        let sources = json!([{"source": ALIAS, "workspace": "team-a"}]);
+        let reach = json!({"reach": {"request_id": "h-1", "handle": handle, "sources": sources}});
+        assert_eq!(
+            word_of(&exchange(&mut input, &mut output, &reach)),
+            "reached"
+        );
+        let mut batch = String::new();
+        for at in 0..32 {
+            let find = json!({"find": {"request_id": format!("f-{at}"), "handle": handle, "query": QUERY,
+                "sources": BOTH, "limit": 32, "deadline_ms": 5000}});
+            batch.push_str(&find.to_string());
+            batch.push('\n');
+        }
+        input
+            .write_all(batch.as_bytes())
+            .expect("the lines are written");
+        input.flush().expect("the lines are flushed");
+        let decided = Instant::now();
+        child.kill().expect("the gateway is killed");
+        let (mut answers, mut holding) = (0, 0);
+        loop {
+            let mut text = String::new();
+            if output.read_line(&mut text).unwrap_or(0) == 0 {
+                break;
+            }
+            answers += 1;
+            let answer = serde_json::from_str::<Value>(&text).unwrap_or(Value::Null);
+            holding += usize::from(world.marked_keys(&answer) > 0);
+        }
+        let gone_ms = decided.elapsed().as_secs_f64() * 1e3;
+        let _ = child.wait();
+        // The new gateway: a Bind with no `reach`, and one Find of the binding's own memory.
+        let (mut child, mut input, mut output, bind) = start("s-1");
+        let bound = exchange(&mut input, &mut output, &bind);
+        let bound_ms = decided.elapsed().as_secs_f64() * 1e3;
+        let handle = bound["handle"].as_str().unwrap_or("").to_owned();
+        let find = json!({"find": {"request_id": "f-own", "handle": handle, "query": QUERY,
+            "sources": BOTH, "limit": 32, "deadline_ms": 5000}});
+        let found = exchange(&mut input, &mut output, &find);
+        let served_ms = decided.elapsed().as_secs_f64() * 1e3;
+        let detail = format!(
+            "run {run}: 32 Finds ahead and the kill: {answers} answer(s) in the host's pipe, {holding} with marked \
+             keys; the output ended {gone_ms:.1} ms behind the kill; the new gateway was bound ({}) {bound_ms:.1} ms \
+             behind it and answered a Find of its own memory with {} result(s) and {} marked key(s) {served_ms:.1} ms \
+             behind it, reports {}",
+            bound
+                .get("refusal")
+                .map_or("bound".to_owned(), Value::to_string),
+            found["results"].as_array().map_or(0, Vec::len),
+            world.marked_keys(&found),
+            found["sources"]
+        );
+        let place = "the binding's own memory, behind a kill and a new Bind";
+        row(
+            place,
+            road,
+            "the gateway killed",
+            "one restart",
+            holding,
+            &detail,
+        );
+        drop(input);
+        let _ = child.wait();
+    }
+}
