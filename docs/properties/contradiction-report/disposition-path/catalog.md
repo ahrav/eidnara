@@ -725,9 +725,9 @@ Required faults and enabling state: a `FakeKernel` or stub returning
 mismatched, empty, or multiple verdicts; a recorded identity; a
 `visibility_changes: true` preview.
 Confidence: high - [evidence](evidence/memory-mark-command-commits-only-the-previewed-operation.md).
-Existing check: `memory-mark-command.test.ts:488`, `:511`, `:533`, `:902`,
-`:935`, `:946`, `:1165`, `:1351`, `:1369`, `:1400`, `:1416`, `:1430`, and PR A's `:329`,
-`:356`, `:469`. Status unaudited.
+Existing check: `memory-mark-command.test.ts:488`, `:512`, `:534`, `:903`,
+`:936`, `:947`, `:1163`, `:1460`, `:1478`, `:1509`, `:1525`, `:1539`, and PR A's `:330`,
+`:357`, `:470`. Status unaudited.
 Impact: committing an operation the user did not preview, or treating a
 foreign verdict as the answer, would apply a disposition the confirmation
 dialog never described.
