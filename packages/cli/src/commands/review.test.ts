@@ -60,6 +60,7 @@ function harness(
         respond?: (body: Record<string, unknown>) => unknown;
         connect?: () => Promise<ReviewConnection>;
         userConfigFile?: string;
+        cwd?: string;
     } = {},
 ): { deps: ReviewCommandDependencies; recorded: Recorded } {
     const recorded: Recorded = {
@@ -109,7 +110,7 @@ function harness(
                 return connection;
             }),
         resolveProjectRoot: (path) => `${path}/real`,
-        cwd: () => "/work/project",
+        cwd: () => answers.cwd ?? "/work/project",
         userConfigFile: () => answers.userConfigFile,
         env: ENV,
         stdout: (line) => recorded.stdout.push(line),
@@ -1238,6 +1239,51 @@ describe("the session review in the status", () => {
                 `Session review: off; your file ${file} ${words}`,
             ]);
         }
+    });
+
+    test("a working directory whose project's file says no to the review has one line behind the switch's", async () => {
+        const scratch = mkdtempSync(join(realpathSync(tmpdir()), "review-status-"));
+        directories.push(scratch);
+        const project = join(scratch, "no-names-here");
+        mkdirSync(join(project, ".eidnara"), { recursive: true });
+        mkdirSync(join(project, ".git"));
+        const below = join(project, "src");
+        mkdirSync(below);
+        const tier = join(project, ".eidnara", "eidnara.jsonc");
+        const run = async (cwd: string, args = ["status"]) => {
+            const { deps, recorded } = harness({ cwd });
+            deps.resolveProjectRoot = defaultResolveProjectRoot;
+            expect(await runReviewCommand(args, deps)).toBe(0);
+            return recorded.stdout.join("\n");
+        };
+        const without = await run(project);
+        const told = async (text: string) => {
+            writeFileSync(tier, text);
+            return run(project);
+        };
+        const no = '{ "memory_reviewer": { "enabled": false } } // ours';
+
+        const said = (await told(no)).split("\n");
+        const at = said.findIndex((line) => line.startsWith("Session review"));
+        expect(said.splice(at + 1, 1)).toEqual([
+            "This project: kept out of review by its own file (memory_reviewer.enabled: false).",
+        ]);
+        expect(said.join("\n")).toBe(without);
+        expect(await run(below)).toBe(await run(project));
+        const json = await run(project, ["status", "--json"]);
+
+        for (const none of [
+            "{}",
+            '{ "memory_reviewer": { "enabled": true } }',
+            '{ "memory_reviewer": { "enabled": "false" } }',
+            '{ "memory_reviewer": { "model": "prov/reviewer" } }',
+            '{ "memory_reviewer": false }',
+            '{ "memory_reviewer": { "enabled": false }',
+            "[]",
+        ])
+            expect(await told(none)).toBe(without);
+        expect(await run(project, ["status", "--json"])).toBe(json);
+        expect(await run(join(project, "gone"))).toBe(without);
     });
 
     test("a refused file reads not certain with the reader's refusal", async () => {

@@ -839,12 +839,21 @@ describe("Pi doctor", () => {
             writeFileSync(user, JSON.stringify({ history_summarizer }));
             const prompts = new MockPrompts();
             await runDoctor(baseOptions(root, cwd, prompts));
-            return prompts.messages.filter((message) => /no effect|thinking_level/.test(message));
+            return prompts.messages.filter((message) =>
+                /no effect|thinking_level|memory_reviewer/.test(message),
+            );
         };
         const model = "github-copilot/gpt-5.4";
         expect(await run({ model })).toEqual([]);
         expect(await run({ model, thinking_level: "medium" })).toEqual([
             expect.stringContaining("have no effect: history_summarizer.thinking_level."),
+        ]);
+        writeFileSync(
+            join(cwd, ".eidnara", "eidnara.jsonc"),
+            JSON.stringify({ memory_reviewer: { enabled: false } }),
+        );
+        expect(await run({ model })).toEqual([
+            "warn:WARN [project config] memory_reviewer.enabled: false in this project's file keeps this project out of review; its other memory_reviewer keys are ignored (they need your own file).",
         ]);
     });
 

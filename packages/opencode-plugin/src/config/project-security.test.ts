@@ -148,22 +148,28 @@ describe("stripUnsafeProjectConfigFields", () => {
     });
 
     it("strips memory_reviewer from project config whatever it sets", () => {
-        for (const reviewer of [
-            { enabled: true },
-            { enabled: false },
-            { model: "provider/model" },
-            { apply: "apply" },
-            { classifier: "typesafe/jev-latest" },
-            { stage1_model: "provider/small" },
-        ]) {
+        const ignored =
+            "Ignoring memory_reviewer from project config (security: sending memories and conversation text to a model for review, and applying its proposals, requires user-level consent).";
+        const taken =
+            "memory_reviewer.enabled: false in this project's file keeps this project out of review; its other memory_reviewer keys are ignored (they need your own file).";
+        const cases: [Record<string, unknown>, string][] = [
+            [{ enabled: true }, ignored],
+            [{ enabled: false }, taken],
+            [{ enabled: false, model: "provider/model" }, taken],
+            [{ enabled: "false" }, ignored],
+            [{ enabled: null }, ignored],
+            [{ model: "provider/model" }, ignored],
+            [{ apply: "apply" }, ignored],
+            [{ classifier: "typesafe/jev-latest" }, ignored],
+            [{ stage1_model: "provider/small" }, ignored],
+        ];
+        for (const [reviewer, notice] of cases) {
             const raw: Record<string, unknown> = { protected_tags: 3, memory_reviewer: reviewer };
 
             const warnings = stripUnsafeProjectConfigFields(raw);
 
             expect(raw).toEqual({ protected_tags: 3 });
-            expect(warnings).toEqual([
-                expect.stringContaining("Ignoring memory_reviewer from project config"),
-            ]);
+            expect(warnings).toEqual([notice]);
         }
         for (const reviewer of [{}, true, null]) {
             const raw: Record<string, unknown> = { memory_reviewer: reviewer };

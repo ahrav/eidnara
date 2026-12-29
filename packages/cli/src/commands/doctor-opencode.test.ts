@@ -480,7 +480,10 @@ describe("doctor OpenCode conflict repair", () => {
         });
         const run = async (user: unknown) => {
             writeJsonc(join(configDir, "..", "eidnara", "eidnara.jsonc"), user);
-            writeJsonc(join(cwd, ".eidnara", "eidnara.jsonc"), { sqlite: { cache_size_mb: 256 } });
+            writeJsonc(join(cwd, ".eidnara", "eidnara.jsonc"), {
+                sqlite: { cache_size_mb: 256 },
+                memory_reviewer: { enabled: false },
+            });
             warns.length = 0;
             await runDoctor({ cwd });
             return warns.filter((m) => m.includes("have no effect"));
@@ -506,6 +509,11 @@ describe("doctor OpenCode conflict repair", () => {
                 expect.stringContaining("have no effect: sqlite."),
             ]);
             expect(warns.filter((m) => m.includes(ofTheProject))).toHaveLength(1);
+            expect(warns.filter((m) => m.includes("memory_reviewer"))).toEqual([
+                expect.stringContaining(
+                    "memory_reviewer.enabled: false in this project's file keeps this project out of review; its other memory_reviewer keys are ignored (they need your own file).",
+                ),
+            ]);
         } finally {
             warnSpy.mockRestore();
             restore();
