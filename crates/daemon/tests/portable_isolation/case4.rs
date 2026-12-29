@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use portable_gateway::{SeedError, SeedMemory, SeedStanding, SeedStatement};
 use serde_json::json;
 
-use super::cited::{HOST_SETS_THE_DIRECTORY, ONE_ORGANIZATION};
+use super::cited::{DIRECTORY_IDENTIFIES_NOTHING, HOST_SETS_THE_DIRECTORY, ONE_ORGANIZATION};
 use super::harness::{Site, Table, Who, assert_missing, attributions, content, ended, found, set};
 
 /// The root of the unmapped workspace `acme/alice`: `printf 'eidnara.portable.workspace.v1\0acme/alice' | sha256sum`.
@@ -19,7 +19,7 @@ const NAMES: [&str; 9] = [
 /// Case 4. A host says "a shared project" with Bind's statement: two workspaces that map one directory reach one
 /// project's memory. The statement shares all of it but a note one member wrote for herself, which no other member is
 /// served; a Bind that names the directory needs no membership, and a data root of an organization's own does not
-/// reach it.
+/// reach it. A project that a host names itself, by one workspace id, is one from every directory.
 #[tokio::test]
 async fn case4_a_shared_project() {
     let (one, other) = (Site::start().await, Site::start().await);
@@ -108,13 +108,18 @@ async fn case4_a_shared_project() {
     for process in [hers, his, hers3] {
         ended(process);
     }
-    let (mut his, handle) = one.bound(1, &bob.mapped(&second_checkout)).await;
-    (one.finds_nothing("4.6", &mut his, &handle, "release", &second_checkout)).await;
-    table.registered(
+    let named = |principal| Who::new("harbor", principal);
+    let mooring = "the harbor app moors its workers at dusk";
+    let mooring = (one.write(&named("alice").placed(&project), "mooring", mooring)).await;
+    let (mut his, handle) = one.bound(1, &named("bob").placed(&second_checkout)).await;
+    assert_eq!(found(&mut his, &handle, "moors"), set(&[&mooring]));
+    table.same(
         "4.6",
-        "bob maps a second directory with a `.git` entry, at the place a checkout of his own of the same repository \
-         would have",
+        "alice and bob name the project by one workspace id, `harbor`, with no statement: alice writes a rule from the \
+         project's directory, and bob looks for it from a second directory with a `.git` entry, at the place a checkout \
+         of his own of the same repository would have",
         "the rule found",
+        &format!("the rule found, since the workspace id alone names the memory: \"{DIRECTORY_IDENTIFIES_NOTHING}\""),
     );
     ended(his);
 

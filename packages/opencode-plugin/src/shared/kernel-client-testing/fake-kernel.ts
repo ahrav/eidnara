@@ -682,7 +682,10 @@ export class FakeKernel {
      * scripted state, the envelope limits, class resolution, then the receipt
      * lookup, so an over-declared class cannot replay a receipt.
      */
-    private commitPreflight(body: Record<string, unknown>):
+    private commitPreflight(
+        body: Record<string, unknown>,
+        projectRoot: string | null,
+    ):
         | { reply: WireReply }
         | {
               operations: Operation[];
@@ -691,6 +694,7 @@ export class FakeKernel {
               /** The resolved taint class, which decides whether a disposition may touch the user's authority. */
               taint: string;
               intent: { operation_key: string; request_digest: string };
+              receiptKey: string;
               replayed: Receipt | null;
           } {
         if (this.nextCommitState) {
@@ -714,7 +718,9 @@ export class FakeKernel {
             return { reply: invalid("invalid_input") };
         }
         const intent = body.intent as { operation_key: string; request_digest: string };
-        const replayed = this.receipts.get(intent.operation_key) ?? null;
+        // The daemon keeps the operation keys of two projects apart.
+        const receiptKey = JSON.stringify([projectRoot, intent.operation_key]);
+        const replayed = this.receipts.get(receiptKey) ?? null;
         if (replayed && replayed.request_digest !== intent.request_digest) {
             return { reply: invalid("operation_key_reused") };
         }
@@ -724,14 +730,15 @@ export class FakeKernel {
             sourceKind: classes.sourceKind,
             taint: classes.taint,
             intent,
+            receiptKey,
             replayed,
         };
     }
 
     private commitReply(body: Record<string, unknown>, projectRoot: string | null): WireReply {
-        const preflight = this.commitPreflight(body);
+        const preflight = this.commitPreflight(body, projectRoot);
         if ("reply" in preflight) return preflight.reply;
-        const { operations, tokens, sourceKind, taint, intent, replayed } = preflight;
+        const { operations, tokens, sourceKind, taint, intent, receiptKey, replayed } = preflight;
         if (replayed) {
             return {
                 state: { kind: "available" },
@@ -912,7 +919,7 @@ export class FakeKernel {
             merged: [...merged].sort(),
             dispositions,
         };
-        this.receipts.set(intent.operation_key, receipt);
+        this.receipts.set(receiptKey, receipt);
         return {
             state: { kind: "available" },
             receipt: { commit_seq: seq, replayed: false },
@@ -1006,7 +1013,7 @@ export class FakeKernel {
         if (operations.some((operation) => operation.op !== "disposition")) {
             throw invalidParams("kernel.commit preview supports disposition operations only");
         }
-        const preflight = this.commitPreflight(body);
+        const preflight = this.commitPreflight(body, projectRoot);
         if ("reply" in preflight) return preflight.reply;
         if (preflight.replayed) {
             return {

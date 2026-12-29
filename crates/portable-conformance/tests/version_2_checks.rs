@@ -1,11 +1,13 @@
-//! What the loader takes of a `reach` or an `end` step and of the calls behind one. The words each may be answered with
+//! What the loader takes of a `reach`, an `end` or a `write` step and of the calls behind one. The words each may be answered with
 //! are written out from the contract's text, and a case that loads with the word the scripted provider answers passes
 //! there.
 
 use portable_conformance::{
     Case, CaseResult, DERIVED_SOURCE, Needed, ScriptedProvider, Sent, Step, ThroughClient, run,
 };
-use portable_contract::{Client, EndRequest, Operation, ReachRequest, ReachSource};
+use portable_contract::{
+    Client, EndRequest, Operation, ReachRequest, ReachSource, Request, decode_request,
+};
 use serde_json::{Map, Value, json};
 
 /// Every word a `reach` step can expect.
@@ -89,6 +91,74 @@ fn ahead(of: &str) -> Vec<Value> {
         "ends" => return on(&[2], "find read reach end"),
         "ends, mapped" => return [on(&[2], "find read reach end"), vec![map]].concat(),
         "ends, version 1" => return on(&[1], "find read reach end"),
+        "writes" => return on(&[2], "find read reach write"),
+        "writes, mapped" => return [on(&[2], "find read reach write"), vec![map]].concat(),
+        "writes, lost" => return [on(&[2], "find read reach write"), vec![lost]].concat(),
+        "writes, lost, sent" => {
+            return [ahead("writes, lost"), vec![write("unavailable")]].concat();
+        }
+        "writes, retired" => {
+            let retired = json!({"retire": {"memory": "in-a"}});
+            return [ahead("writes"), vec![retired]].concat();
+        }
+        "writes, sent" => {
+            let mut put = write("unavailable");
+            put["write"]["form"] =
+                json!({"put": {"content": {"category": "c", "summary": "s", "rationale": ""}}});
+            return [ahead("writes"), vec![put]].concat();
+        }
+        "writes, moved" => {
+            let mut moved = write("unavailable");
+            moved["write"]["form"]["retire"]["key"] = json!({"latest": "in-a"});
+            return [ahead("writes"), vec![moved]].concat();
+        }
+        "writes, moved, retired" => {
+            let retired = json!({"retire": {"memory": "in-a"}});
+            return [ahead("writes, moved"), vec![retired]].concat();
+        }
+        "writes, sent afar" => {
+            let mut afar = write("unavailable");
+            afar["write"]["form"]["retire"]["key"] = json!({"latest": "in-b"});
+            return [ahead("writes"), vec![afar]].concat();
+        }
+        "writes, sent in vain" => return [ahead("writes"), vec![write("missing")]].concat(),
+        "writes, written" | "writes, sent under another id" => {
+            let mut steps = ahead("writes, sent");
+            let put = &mut steps.last_mut().expect("the `put`")["write"];
+            match of {
+                "writes, written" => put["expect"] = "written".into(),
+                _ => put["write_id"] = "another-lamp".into(),
+            }
+            return steps;
+        }
+        // The `write_id` of `g`'s row spent on `h`: under another principal, in another workspace, or under `g`'s own two.
+        "writes, sent by q" | "writes, sent in b" | "writes, sent on h" => {
+            let mut other = bind("h", &[2], "find write", json!({"bound": {}}));
+            match of {
+                "writes, sent by q" => other["bind"]["principal"] = "q".into(),
+                "writes, sent in b" => other["bind"]["workspace"] = "b".into(),
+                _ => {}
+            }
+            let mut sent = ahead("writes, sent").pop().expect("the `put`");
+            sent["write"]["gateway"] = "h".into();
+            return [ahead("writes"), vec![other, sent]].concat();
+        }
+        // The same on two names of one existing project, which are one workspace identity.
+        "writes, sent in p again" => {
+            let mut steps = ahead("writes, sent on h");
+            steps[0]["bind"]["workspace"] = "p".into();
+            steps[1]["bind"]["workspace"] = "p-again".into();
+            return steps;
+        }
+        "writes, corrected" => {
+            let corrected =
+                json!({"correct": {"memory": "in-a", "summary": "delta", "rationale": "again"}});
+            return [ahead("writes"), vec![corrected]].concat();
+        }
+        "1 or 3" => return on(&[1, 3], "find end write"),
+        "writes, version 1" => return on(&[1], "find read write"),
+        "writes, shown" => return on(&[1, 2], "find write"),
+        "writes, undecided" => return on(&[2, 3], "find write"),
         "version 1" => return on(&[1], "find read reach"),
         "undecided" => return on(&[1, 2], "find read reach"),
         "undecided, shown" => {
@@ -491,12 +561,19 @@ fn joined_reads_are_held_to_the_records_of_their_source() {
     );
 }
 
+/// A `retire` of the key no provider wrote on `g`, by a `write` of `memory`.
+fn write(word: &str) -> Value {
+    json!({"write": {"gateway": "g", "source": "memory", "write_id": "a-lamp", "deadline_ms": 1000,
+        "form": {"retire": {"key": "unwritten"}}, "expect": word}})
+}
+
 /// A client in front of a provider carries no `reach`, so its provider is one that keeps the interface's own.
 #[test]
-fn a_reach_and_an_end_fail_their_case_on_a_provider_that_carries_none() {
+fn a_reach_an_end_and_a_write_fail_their_case_on_a_provider_that_carries_none() {
     for (call, words) in [
         (reach("north b", "denied"), "carries no `reach`"),
         (end("north", "denied"), "carries no `end`"),
+        (write("denied"), "carries no `write`"),
     ] {
         let mut provider = ThroughClient::new(ScriptedProvider::new(), Client::new);
         let case = case([ahead("version 1"), vec![call]].concat());
@@ -528,6 +605,7 @@ fn an_end_expects_only_a_word_that_some_build_answers_it_with() {
         ("mapped", "north", "denied"),
         ("nothing", "", either),
         ("ends, version 1", "north", either),
+        ("1 or 3", "north", either),
     ];
     for (of, source, words) in rows {
         let words: Vec<&str> = words.split(' ').collect();
@@ -663,6 +741,120 @@ fn the_calls_behind_an_end_expect_only_what_it_leaves_of_the_binding() {
     }
 }
 
+/// Each row is the steps ahead of a `write`, its source, its form, and the words that some build may answer it with. The
+/// loader takes those and refuses every other: `denied` alone where the binding does not allow it, and never there where
+/// it does. A `put` names no pair, so none of the words of a pair answers it.
+#[test]
+fn a_write_expects_only_a_word_that_some_build_answers_it_with() {
+    let content = json!({"category": "DECISION", "summary": "delta", "rationale": ""});
+    let put = json!({"put": {"content": content}});
+    let correct = json!({"correct": {"key": {"latest": "in-a"}, "content": content}});
+    let retire = json!({"retire": {"key": {"latest": "in-a"}}});
+    let unwritten = json!({"retire": {"key": "unwritten"}});
+    let of_moved = "changed unavailable";
+    let of_spent = "written unavailable write_id_reused";
+    let later = json!({"retire": {"key": {"ahead": "in-a"}}});
+    let first = json!({"retire": {"key": {"first": "in-a"}}});
+    let foreign = json!({"retire": {"key": {"latest": "in-b"}}});
+    let of_later = "written changed unavailable write_id_reused";
+    let of_gone = "written missing unavailable write_id_reused";
+    let of_put = "written unavailable";
+    let of_nobody = "missing unavailable";
+    let of_pair = "written unavailable record_protected";
+    let own = "written changed missing unavailable write_id_reused record_protected";
+    let step = |source: &str, form: &Value, deadline: u32, word: &str| {
+        let expect = match word {
+            "written" | "changed" | "missing" | "denied" | "unavailable" => json!(word),
+            refusal => json!({ "refused": refusal }),
+        };
+        json!({"write": {"gateway": "g", "source": source, "write_id": "a-lamp", "deadline_ms": deadline,
+            "form": form, "expect": expect}})
+    };
+    let rows = [
+        ("writes", "memory", &put, 1000, of_put),
+        ("writes", "memory", &correct, 1000, of_pair),
+        ("writes", "memory", &retire, 1000, of_pair),
+        // A Read of a key that nobody wrote answers `missing`, and so does the `write`.
+        ("writes", "memory", &unwritten, 1000, of_nobody),
+        ("writes", "memory", &foreign, 1000, of_nobody),
+        ("writes, mapped", "memory", &foreign, 1000, of_nobody),
+        ("writes, retired", "memory", &correct, 1000, of_nobody),
+        ("writes", "memory", &later, 1000, of_moved),
+        ("writes, sent", "memory", &put, 1000, of_spent),
+        ("writes, sent", "memory", &later, 1000, of_later),
+        ("writes, moved", "memory", &correct, 1000, own),
+        ("writes, moved, retired", "memory", &correct, 1000, of_gone),
+        ("writes, sent afar", "memory", &foreign, 1000, of_nobody),
+        ("writes, sent in vain", "memory", &put, 1000, of_put),
+        ("writes, sent in vain", "memory", &retire, 1000, of_pair),
+        // A `write` that the case holds as `written` spends its `write_id` as one whose answer was lost does: another `put`
+        // under it is refused with `write_id_reused`. The loader keeps no content of the first, so it takes `written` for
+        // this one too, which the contract gives the same `put` alone; that word leaves the row with the rule of #2079.
+        // One under another `write_id` is judged anew.
+        ("writes, written", "memory", &put, 1000, of_spent),
+        (
+            "writes, sent under another id",
+            "memory",
+            &put,
+            1000,
+            of_put,
+        ),
+        // A `write_id` is spent for its principal and its workspace identity alone, on whichever gateway of theirs.
+        ("writes, sent by q", "memory", &put, 1000, of_put),
+        ("writes, sent in b", "memory", &put, 1000, of_put),
+        ("writes, sent on h", "memory", &put, 1000, of_spent),
+        ("writes, sent in p again", "memory", &put, 1000, of_spent),
+        // The first pair of a memory is current until a statement corrects it: a Read of it then answers `changed`.
+        ("writes", "memory", &first, 1000, of_pair),
+        ("writes, corrected", "memory", &first, 1000, of_moved),
+        ("writes, lost, sent", "memory", &put, 1000, ""),
+        ("1 or 3", "memory", &put, 1000, "denied"),
+        ("writes", "memory", &put, 0, "malformed_request"),
+        ("writes, mapped", "north", &correct, 1000, "denied"),
+        ("bound", "memory", &put, 1000, "denied"),
+        ("writes, version 1", "memory", &put, 1000, "denied"),
+        ("nothing", "memory", &correct, 1000, "denied"),
+        ("writes, lost", "memory", &correct, 1000, "unavailable"),
+        ("writes, lost", "north", &put, 1000, "denied"),
+        // Every answer but `malformed_request` shows version 2 served, which decides a Bind that offers it beside version 1
+        // and none that offers it beside a later one.
+        ("writes, shown", "memory", &put, 1000, of_put),
+        ("writes, undecided", "memory", &put, 1000, ""),
+    ];
+    for (number, (of, source, form, deadline, answers)) in rows.into_iter().enumerate() {
+        for word in own.split(' ').chain(WORDS[1..].iter().copied()) {
+            let mut steps = ahead(of);
+            if ["writes, shown", "writes, undecided"].contains(&of) {
+                steps[0]["bind"]["sources"] = json!(["memory"]);
+            }
+            steps.push(step(source, form, deadline, word));
+            let case = case(steps);
+            let loads = case.check().is_ok();
+            let is_met = answers.split(' ').any(|answer| answer == word);
+            assert_eq!(loads, is_met, "row {number}, {word}");
+            if loads && ["denied", "malformed_request"].contains(&word) {
+                let passed = passes(ScriptedProvider::both_versions(), case);
+                assert!(passed, "row {number}");
+            }
+        }
+    }
+    // A Bind is refused with no word of a `write`, and a `write` names a memory and a gateway that the case has.
+    let bound = |word| case(vec![bind("g", &[2], "find", json!({ "refused": word }))]);
+    assert!(
+        bound("write_id_reused").check().is_err() && bound("record_protected").check().is_err()
+    );
+    let nobody = json!({"retire": {"key": {"latest": "nobody"}}});
+    let mut other = step("memory", &put, 1000, "denied");
+    other["write"]["handle_of"] = json!("h");
+    for (named, words) in [
+        (step("memory", &nobody, 1000, "denied"), "\"nobody\""),
+        (other, "\"h\""),
+    ] {
+        let refused = case(vec![named]).check().expect_err("none declares it");
+        assert!(refused.contains(words), "{refused}");
+    }
+}
+
 /// Bind answers list what the build serves by version, and a case that needs a source which the contract does not name
 /// cannot have a first Bind that may be of version 2.
 #[test]
@@ -794,6 +986,45 @@ fn an_end_step_is_closed_and_its_line_holds_each_extra_member() {
     }
 }
 
+#[test]
+fn a_write_step_is_closed_and_its_line_holds_each_extra_member() {
+    let content = json!({"category": "c", "summary": "s", "rationale": ""});
+    let forms = [
+        json!({"put": {"content": content}}),
+        json!({"correct": {"key": "unwritten", "content": content}}),
+        json!({"retire": {"key": "unwritten"}}),
+    ];
+    for form in &forms {
+        let mut step = write("denied");
+        step["write"]["form"] = form.clone();
+        let is_step = |step: &Value| serde_json::from_value::<Step>(step.clone()).is_ok();
+        assert!(is_step(&step), "{step}");
+        let word = form.as_object().unwrap().keys().next().unwrap();
+        let own = format!("/write/form/{word}");
+        for place in ["/write", "/write/form", &own, &format!("{own}/content")] {
+            let mut open = step.clone();
+            if let Some(object) = open.pointer_mut(place) {
+                object["free"] = json!({});
+                assert!(!is_step(&open), "{open}");
+            }
+        }
+    }
+    let line = |member: &str| {
+        let line = br#"{"write":{"request_id":"r","handle":"h","source":"memory","write_id":"w","deadline_ms":9,"retire":{"key":"k","revision":0}}}"#;
+        let Ok(Request::Write(request)) = decode_request(line) else {
+            panic!("a `write` decodes");
+        };
+        let extra = Map::from_iter([(member.to_owned(), json!(1))]);
+        std::panic::catch_unwind(|| Sent { request, extra }.line())
+    };
+    let held: Value = serde_json::from_slice(&line("free").expect("a free member")).unwrap();
+    assert_eq!(held["write"]["free"], 1);
+    let members = "request_id handle source write_id deadline_ms put correct retire";
+    for member in members.split(' ') {
+        assert!(line(member).is_err(), "{member}");
+    }
+}
+
 /// `host_records` is the contract's own source under version 2 too: a build lists it there, a Find asks it beside an
 /// alias and carries its candidates, and a case may need it of a Bind of version 2.
 #[test]
@@ -838,6 +1069,9 @@ fn a_gateway_whose_binding_an_end_has_ended_takes_no_place_among_the_bound() {
 fn an_end_behind_the_loss_of_the_store_is_its_gateway_s_first_call() {
     let bound = || bind("g", &[2], "find", json!({"refused": "already_bound"}));
     let lost = || json!({"store": "unavailable"});
+    let mut malformed = write("denied");
+    malformed["write"]["deadline_ms"] = json!(0);
+    malformed["write"]["expect"] = json!({"refused": "malformed_request"});
     let shut = r#"{"count": 0, "sources": [{"source": "north", "outcome": "denied"}]}"#;
     let rows = [
         (vec![lost(), end("north", "ended")], true),
@@ -856,6 +1090,10 @@ fn an_end_behind_the_loss_of_the_store_is_its_gateway_s_first_call() {
         (vec![end("", "ended"), lost(), bound()], true),
         (vec![lost(), end("north", "ended"), bound()], false),
         (vec![lost(), bound()], true),
+        (vec![lost(), write("denied")], true),
+        (vec![lost(), write("denied"), write("denied")], true),
+        (vec![lost(), malformed.clone(), write("denied")], true),
+        (vec![lost(), end("north", "ended"), write("denied")], false),
         // A close gives the name to another gateway, which is unbound.
         (
             vec![
