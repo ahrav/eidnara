@@ -2,11 +2,11 @@ OUTSIDE explore: a lease on a reference ends a closed document in the Find's ans
 
 ## What I need
 
-Nothing. This is an outside seat's finding for the lead: an idea from another field with its prototype and a measured comparison.
+Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Seat h291 (explore, fields), statement O3.2. The prototype's lease stands at `d213f4fb3` on `eid-outside/eid-1/outside-h291-fields` (cut from `64398ec5b`): production +50 -4 in three files (`crates/portable-gateway/src/references.rs` +25 -3, `lib.rs` +20 -1, `crates/daemon/src/bin/eidnara-host.rs` +5). Debug build, x86_64. The run:
+An idea from another field with its prototype and a measured comparison. Seat h291 (explore, fields), statement O3.2. The prototype's lease stands at `d213f4fb3` on `eid-outside/eid-1/outside-h291-fields` (cut from `64398ec5b`): production +50 -4 in three files (`crates/portable-gateway/src/references.rs` +25 -3, `lib.rs` +20 -1, `crates/daemon/src/bin/eidnara-host.rs` +5). Debug build, x86_64. The run:
 
     cargo test --locked -p daemon --test outside_h291_roads a_lease -- --nocapture
 

@@ -2,11 +2,11 @@ OUTSIDE explore: a `refer` that arrives late rolls a reference back and brings a
 
 ## What I need
 
-Nothing. This is an outside seat's finding for the lead: a fault of the stored-reference prototypes (h224's index, which mine reuses) with an idea from another field, its prototype and a measured comparison.
+Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Seat h291 (explore, fields), statement O3.2. Branch `eid-outside/eid-1/outside-h291-fields` (cut from `64398ec5b`), commit `6d63e1ac7`: production +121 -2 (`crates/portable-gateway/src/references.rs` +96 -1, `lib.rs` +20 -1, `crates/daemon/src/bin/eidnara-host.rs` +5), behind a launch variable of its own. Debug build, x86_64. The run:
+A fault of the stored-reference prototypes (h224's index, which mine reuses), with an idea from another field, its prototype and a measured comparison. Seat h291 (explore, fields), statement O3.2. Branch `eid-outside/eid-1/outside-h291-fields` (cut from `64398ec5b`), commit `6d63e1ac7`: production +121 -2 (`crates/portable-gateway/src/references.rs` +96 -1, `lib.rs` +20 -1, `crates/daemon/src/bin/eidnara-host.rs` +5), behind a launch variable of its own. Debug build, x86_64. The run:
 
     cargo test --locked -p daemon --test outside_h291_roads the_hosts_revision -- --nocapture
 

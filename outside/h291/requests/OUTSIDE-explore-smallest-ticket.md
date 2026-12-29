@@ -2,11 +2,11 @@ OUTSIDE explore: the smallest ticket for a reference source, in lines of code an
 
 ## What I need
 
-Nothing. This is an outside seat's finding for the lead, for the ruling on the source's statement O3.2.
+Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Seat h291 (explore, fields). The prototype stands at `20f4f53e9` on `eid-outside/eid-1/outside-h291-fields`, cut from the default branch's tip `64398ec5b`, no pull request; debug build, x86_64. Its measurements are table 1 (`OUTSIDE-explore-table-roads.md`), table 2 (`OUTSIDE-explore-table-cases.md`) and the findings named below. The counts of lines are `git diff --numstat 64398ec5b 20f4f53e9`.
+For the lead's ruling on the source's statement O3.2. Seat h291 (explore, fields). The prototype stands at `20f4f53e9` on `eid-outside/eid-1/outside-h291-fields`, cut from the default branch's tip `64398ec5b`, no pull request; debug build, x86_64. Its measurements are table 1 (`OUTSIDE-explore-table-roads.md`), table 2 (`OUTSIDE-explore-table-cases.md`) and the findings named below. The counts of lines are `git diff --numstat 64398ec5b 20f4f53e9`.
 
 **Where the statement stands.** At the tip, not shown: 0 of the 9 roads of the contract keep an identifier, a revision and metadata of a host's document; `host_records` keeps nothing and `memory` keeps text; the one road that keeps them (the seeding mode, test support) makes a memory of them, served as content under the store's own key. On the prototype, shown for what a provider can show: the index holds identifier, revision and the handed fields and nothing else (a body's marker in 0 of 20 documents in three encodings, a body's SHA-256 in 0 places), a Find answers the host's key and stored revision, and the host's stub gave no body at a revision that was not current and none to a reader whose access had ended (0 of 38 fetches that gave a body). The half "the host rechecks access and fetches the current revision" is the host's doing in every case; the provider's part of it is to never vouch and to say so.
 

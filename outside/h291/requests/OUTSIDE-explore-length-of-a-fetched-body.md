@@ -2,11 +2,11 @@ OUTSIDE explore: the two rules for content that must not be kept differ in one d
 
 ## What I need
 
-Nothing. This is an outside seat's finding for the lead, by reading, with one run of the repository's own test; the lead may rule that it is no gap.
+Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Seat h291 (explore, fields), statement O3.2, the lead's point "a capture that quotes a fetched document into memory". Read at the default branch's tip `64398ec5b`; the run on the branch's head `5b522ae32` (the files read and the test are the tip's, unchanged), debug build, x86_64:
+A finding by reading, with one run of the repository's own test; the lead may rule that it is no gap. Seat h291 (explore, fields), statement O3.2, the lead's point "a capture that quotes a fetched document into memory". Read at the default branch's tip `64398ec5b`; the run on the branch's head `5b522ae32` (the files read and the test are the tip's, unchanged), debug build, x86_64:
 
     cargo test --locked -p daemon --lib transient_tests::the_boundary_is_shown -- --nocapture
     test tests::transient_tests::the_boundary_is_shown_the_status_and_the_size_of_a_transient_result ... ok

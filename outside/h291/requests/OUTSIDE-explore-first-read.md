@@ -2,11 +2,11 @@ OUTSIDE explore: the first read: what a reference-only record has to be by the c
 
 ## What I need
 
-Nothing. This is an outside seat's finding for the lead, the reading that the two tables rest on.
+Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Seat h291 (explore, fields), statement O3.2 ("a reference-only source leaves identifiers and permitted metadata alone in the store, and the host rechecks access and fetches the current revision when needed"). Read at the default branch's tip `64398ec5b`: `docs/portable-contract.md` (line numbers below are that file's), `crates/portable-gateway/src/lib.rs` and `find.rs`, `crates/portable-contract/src/answer.rs`, and the kernel store as table 1's scan shows it (`OUTSIDE-explore-table-roads.md`, road d).
+This is the reading that the two tables rest on. Seat h291 (explore, fields), statement O3.2 ("a reference-only source leaves identifiers and permitted metadata alone in the store, and the host rechecks access and fetches the current revision when needed"). Read at the default branch's tip `64398ec5b`: `docs/portable-contract.md` (line numbers below are that file's), `crates/portable-gateway/src/lib.rs` and `find.rs`, `crates/portable-contract/src/answer.rs`, and the kernel store as table 1's scan shows it (`OUTSIDE-explore-table-roads.md`, road d).
 
 **The sentences of the contract that already speak of it (nine).**
 
