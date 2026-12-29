@@ -45,7 +45,7 @@ const MEMORY_STORE: &str = "eidnara/context/store.db";
 /// The producer of the daemon's own commits behind the request's.
 const DAEMON: &str = "eidnara-daemon/kernel-erase";
 
-fn delete() -> Value {
+pub fn delete() -> Value {
     json!({"op": "erase_project", "operator_id": OPERATOR})
 }
 

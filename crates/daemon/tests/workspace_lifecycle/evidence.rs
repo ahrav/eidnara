@@ -5,23 +5,32 @@
 //! capture publishes one. Every planted text is of made-up words.
 
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use daemon::claim_sources::ClaimMaterializer;
 use daemon::harness_sources::{
     HARNESS_CAPTURE_RETENTION_MS, Harness, SessionIdentity, SourcePublisher, opencode_units,
 };
-use daemon::kernel_route_fixtures::{ensure_domain, ensure_route_scope, intent, sha256_hex};
+use daemon::kernel_route_fixtures::{
+    ensure_domain, ensure_route_scope, ingest_request, intent, memory_decision_spec, sha256_hex,
+};
+use daemon::search_lifecycle_owner::CLAIM_SLICE_BOUNDS;
 use kernel::source_identity::OccurrenceClass;
 use kernel::{
-    ArtifactErrorKind, ArtifactHandle, KernelStore, LiveDescriptor, ProviderEgress, Sensitivity,
+    ArtifactErrorKind, ArtifactHandle, ArtifactIngestRequest, ArtifactStorageStep, DecisionSpec,
+    KernelStore, LiveDescriptor, ProviderEgress, Sensitivity,
 };
 use rusqlite::{Connection, OpenFlags};
 use serde_json::json;
 
-use super::claims::{NOW, OBJECTS, cite, evidence_of, materialize, object, published};
+use super::claims::{
+    NOW, OBJECTS, cite, evidence_of, materialize, materialize_within, object, published,
+};
+use super::delete::delete;
 use super::projection::{FAMILIES, REPLACEMENT, SEEDS, rebuild, start_as};
-use super::route::write;
+use super::route::{approve, state, write};
 use super::scene::*;
 use super::support::data_files::{holding, rows_holding};
 use super::support::kernel_daemon::{KernelDaemon, SESSION, StartOptions, commit_request};
@@ -35,6 +44,17 @@ const PAST_DEADLINES_MS: i64 = HARNESS_CAPTURE_RETENTION_MS + 2 * DAY_MS;
 
 /// Publishes `text` as the user message `id` of the session [`SESSION`] in the workspace `project`, observed at `at`.
 fn capture(store: &KernelStore, project: &Path, id: &str, text: &str, at: i64) -> ArtifactHandle {
+    capture_in(SESSION, store, project, (id, text), at)
+}
+
+/// [`capture`] of a message of the session `in_session`.
+fn capture_in(
+    in_session: &str,
+    store: &KernelStore,
+    project: &Path,
+    (id, text): (&str, &str),
+    at: i64,
+) -> ArtifactHandle {
     let domain = "harness-capture";
     let mut route = None;
     let seeded = store.commit(intent(&format!("{id}:{}", project.display())), |envelope| {
@@ -47,10 +67,10 @@ fn capture(store: &KernelStore, project: &Path, id: &str, text: &str, at: i64) -
     let session = SessionIdentity {
         project_id,
         harness: Harness::OpenCode,
-        session_id: SESSION.to_owned(),
+        session_id: in_session.to_owned(),
     };
     let message = json!({
-        "info": {"id": id, "sessionID": SESSION, "role": "user", "time": {"created": 100}},
+        "info": {"id": id, "sessionID": in_session, "role": "user", "time": {"created": 100}},
         "parts": [{"type": "text", "text": text}],
     });
     let units = opencode_units(&session, &message).expect("the message's units");
@@ -236,9 +256,14 @@ fn opened_with_kept(copy: &Path, kept: &ArtifactHandle) -> KernelStore {
 
 /// Erases the record `object_id` and runs the claim consumer past the erase, until the erase answers `done`.
 async fn erased_record(daemon: &KernelDaemon, object_id: &str) {
-    write(daemon, "erase", vec![erase(object_id)]).await;
+    erased_under(daemon, "erase", object_id).await;
+}
+
+/// [`erased_record`] under the operation key `key`.
+async fn erased_under(daemon: &KernelDaemon, key: &str, object_id: &str) {
+    write(daemon, key, vec![erase(object_id)]).await;
     materialize(&daemon.store());
-    let answer = write(daemon, "erase", vec![erase(object_id)]).await;
+    let answer = write(daemon, key, vec![erase(object_id)]).await;
     assert_eq!(answer["erase"], done());
 }
 
@@ -461,6 +486,17 @@ async fn an_erase_leaves_one_digest_of_the_erased_text() {
     assert_eq!([home, left(copy.path())], [DIGEST_LEFT, DIGEST_LEFT]);
 }
 
+/// The daemon with a route of OpenCode's and the claim consumer registered, and without a search projection.
+async fn start_opencode() -> KernelDaemon {
+    let options = StartOptions {
+        harness: "opencode".to_owned(),
+        ..StartOptions::default()
+    };
+    let daemon = KernelDaemon::start_with(options).await;
+    ClaimMaterializer::register(&daemon.store(), NOW).unwrap();
+    daemon
+}
+
 /// The live descriptor of the captured message whose evidence `handle` names, as the Kernel's readers find it.
 fn descriptor_of(store: &KernelStore, handle: &ArtifactHandle) -> Option<LiveDescriptor> {
     let live = live_descriptors(store, &[OccurrenceClass::Messages]);
@@ -484,13 +520,8 @@ struct Twins {
 impl Twins {
     /// The scene with `ours` planted by `plant`. `theirs` is observed a day after it.
     async fn with(plant: impl AsyncFnOnce(&KernelDaemon, &str, i64) -> ArtifactHandle) -> Self {
-        let options = StartOptions {
-            harness: "opencode".to_owned(),
-            ..StartOptions::default()
-        };
-        let daemon = KernelDaemon::start_with(options).await;
+        let daemon = start_opencode().await;
         let store = daemon.store();
-        ClaimMaterializer::register(&store, NOW).unwrap();
         let (text, elsewhere) = (prose("same", 12), tempfile::tempdir().unwrap());
         let observed_at = now_ms();
         let ours = plant(&daemon, &text, observed_at).await;
@@ -624,4 +655,274 @@ async fn a_session_delete_in_one_workspace_leaves_the_others_capture_of_equal_by
     materialize(&store);
     twins.assert_theirs_whole();
     twins.assert_ours_reads_nothing();
+}
+
+/// The capture is read by its evidence id, and its bytes are `text`.
+fn assert_read(daemon: &KernelDaemon, capture: &ArtifactHandle, text: &str) {
+    let read = daemon.store().read_artifact(capture);
+    assert_eq!(read.expect("a live capture"), text.as_bytes());
+}
+
+/// A read of the capture by its evidence id is refused as one of bytes that were never stored.
+fn assert_refused(daemon: &KernelDaemon, capture: &ArtifactHandle) {
+    let read = daemon.store().read_artifact(capture);
+    let read = read.map_err(|error| error.kind());
+    assert_eq!(read, Err(ArtifactErrorKind::ReferenceUnavailable));
+}
+
+/// [`assert_refused`], and the file of the capture's bytes `text` is gone.
+fn assert_ended(daemon: &KernelDaemon, capture: &ArtifactHandle, text: &str) {
+    assert_refused(daemon, capture);
+    assert!(!object(daemon, text).exists(), "the file of {text}");
+}
+
+/// The session is deleted first, which keeps the cited capture, and then the memory is erased: from the erase's own call
+/// on the capture is refused by its evidence id. Its file stands under the hold of the search projection until a rebuild,
+/// and the repeat that answers `done` takes it. It rejects an erase that leaves the source message of the erased memory
+/// readable for the rest of its 30 days, one that hands its file to no collector, and one that asks for the file once.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn an_erase_behind_a_session_delete_ends_the_capture_that_the_memory_cited() {
+    let ended = prose("deleted", 12);
+    let scene = Scene::with(&ended, async |daemon, at| {
+        capture(&daemon.store(), daemon.project(), "msg-ended", &ended, at);
+    });
+    let (Scene { daemon, kept, .. }, ()) = scene.await;
+    delete_session(&daemon).await;
+    assert_read(&daemon, &kept, &prose(KEPT, 12));
+
+    write(&daemon, "erase", vec![erase("citer")]).await;
+    assert_refused(&daemon, &kept);
+    assert!(published(&daemon, &prose(KEPT, 12)), "a hold keeps it");
+    materialize(&daemon.store());
+    rebuild(&daemon).await;
+    erased_record(&daemon, "citer").await;
+    assert_ended(&daemon, &kept, &prose(KEPT, 12));
+}
+
+/// The other order: the erase leaves the message of a session that stands readable and is `done` at its second call, as
+/// it is for a memory that cites none, and the session's delete ends the message. It rejects an erase that ends the
+/// capture of a standing session, and one that such a capture holds at `pending`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_session_delete_behind_an_erase_ends_the_capture_that_the_memory_cited() {
+    let ended = prose("deleted", 12);
+    let scene = Scene::with(&ended, async |daemon, at| {
+        capture(&daemon.store(), daemon.project(), "msg-ended", &ended, at);
+    });
+    let (Scene { daemon, kept, .. }, ()) = scene.await;
+    let first = write(&daemon, "erase", vec![erase("citer")]).await;
+    assert_eq!(first["erase"], pending("search_projection"));
+    materialize(&daemon.store());
+    rebuild(&daemon).await;
+    materialize(&daemon.store());
+    let second = write(&daemon, "erase", vec![erase("citer")]).await;
+    assert_eq!(second["erase"], done());
+    assert_read(&daemon, &kept, &prose(KEPT, 12));
+
+    delete_session(&daemon).await;
+    assert_refused(&daemon, &kept);
+}
+
+/// Two memories cite one capture of a deleted session, one by an event and one by its own row. It rejects an erase that
+/// ends what another live memory cites, and one that reads the citations of events alone.
+#[tokio::test]
+async fn a_capture_that_two_memories_cite_ends_with_the_second_erase() {
+    let daemon = start_opencode().await;
+    let (store, text) = (daemon.store(), prose("shared", 12));
+    let shared = capture(&store, daemon.project(), "msg", &text, now_ms());
+    let mut second = insert("second", "second");
+    second["spec"]["evidence_id"] = json!(shared.evidence_id);
+    write(&daemon, "notes", vec![insert("first", "first"), second]).await;
+    cite(&store, "dec-first", &shared.evidence_id);
+    delete_session(&daemon).await;
+
+    erased_under(&daemon, "erase-first", "first").await;
+    assert_read(&daemon, &shared, &text);
+    erased_under(&daemon, "erase-second", "second").await;
+    assert_ended(&daemon, &shared, &text);
+}
+
+/// The sweep of the 30 days retired the descriptor and kept the evidence, since the first revision of the memory cited
+/// it; a correction cites nothing. It rejects a cure that asks whether a session was deleted, and one that reads the
+/// citations of the live revision alone.
+#[tokio::test]
+async fn an_erase_ends_a_capture_whose_descriptor_expired_while_a_revision_cited_it() {
+    let daemon = start_opencode().await;
+    let (store, text) = (daemon.store(), prose("expired", 12));
+    let observed_at = now_ms();
+    let expired = capture(&store, daemon.project(), "msg", &text, observed_at);
+    write(&daemon, "note", vec![insert("note-1", "note")]).await;
+    cite(&store, "dec-note-1", &expired.evidence_id);
+    let swept = store.expire_harness_captures(observed_at + PAST_DEADLINES_MS);
+    let swept = swept.unwrap();
+    assert_eq!((swept.retired, swept.retained), (0, 1));
+    assert_eq!(descriptor_of(&store, &expired), None);
+    let newer = supersede("note-1", "note-2", 2, &prose("newer", 12));
+    write(&daemon, "correct", vec![newer]).await;
+    assert_read(&daemon, &expired, &text);
+
+    erased_record(&daemon, "note-2").await;
+    assert_ended(&daemon, &expired, &text);
+}
+
+/// The delete takes the claims of 42 records in a part, with six published objects each. Those of the first part cited 294
+/// captures of a deleted session, where four more objects have room in the part's commit, so that two further commits
+/// take 290. Each capture is refused from the first call on. The capture of a session that stands and the one that another
+/// project's memory cites are read behind `done`. It rejects a delete that ends the captures of its first part alone or of
+/// the first commits of a part, one that ends what a live row cites, and a commit of more than 256 objects.
+#[tokio::test]
+async fn a_projects_delete_ends_each_capture_that_only_its_records_cite() {
+    const RECORDS: usize = 44;
+    const CITED: usize = 7;
+    let daemon = start_opencode().await;
+    let (store, at) = (daemon.store(), now_ms());
+    let consume = || materialize_within(&store, CLAIM_SLICE_BOUNDS.commits);
+    let records = (0..RECORDS).map(|record| {
+        let mut record = insert(&format!("note-{record}"), &format!("note{record}x"));
+        record["spec"]["decision_kind"] = json!("PROJECT_RULES");
+        record
+    });
+    write(&daemon, "notes", records.collect()).await;
+    let elsewhere = tempfile::tempdir().unwrap();
+    let route = daemon.bind_root_as(9, elsewhere.path(), "opencode").await;
+    let theirs = vec![insert("theirs", "theirs")];
+    let theirs = commit_request(elsewhere.path(), "theirs", "theirs", theirs);
+    let answer = daemon.call_on(route, theirs).await;
+    assert_eq!(answer["state"]["kind"], "available", "{answer}");
+
+    let mut ended = Vec::new();
+    for record in 0..RECORDS {
+        for message in 0..CITED {
+            let id = format!("msg-{record}-{message}");
+            let text = prose(&format!("said{record}x{message}x"), 4);
+            let said = capture(&store, daemon.project(), &id, &text, at);
+            cite(&store, &format!("dec-note-{record}"), &said.evidence_id);
+            ended.push((said, text));
+        }
+    }
+    let stands = prose("stands", 12);
+    let of_standing = ("msg-stands", stands.as_str());
+    let of_standing = capture_in("ses-stands", &store, daemon.project(), of_standing, at);
+    let foreign = prose("foreign", 12);
+    let of_theirs = capture(&store, daemon.project(), "msg-theirs", &foreign, at);
+    for (citer, cited) in [
+        ("dec-note-0", &of_standing),
+        ("dec-note-0", &of_theirs),
+        ("dec-theirs", &of_theirs),
+    ] {
+        cite(&store, citer, &cited.evidence_id);
+    }
+    delete_session(&daemon).await;
+    consume();
+    assert_read(&daemon, &ended[0].0, &ended[0].1);
+
+    let before = daemon.tip();
+    write(&daemon, "delete", vec![delete()]).await;
+    for (capture, _) in &ended {
+        assert_refused(&daemon, capture);
+    }
+    consume();
+    let answer = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!(answer["erase"], done());
+    for (capture, text) in &ended {
+        assert_ended(&daemon, capture, text);
+    }
+    assert_read(&daemon, &of_standing, &stands);
+    assert_read(&daemon, &of_theirs, &foreign);
+    let widest = format!(
+        "SELECT MAX(ended) FROM (SELECT COUNT(*) AS ended FROM object_registry
+         WHERE object_kind IN ('observation','evidence') AND invalidated_commit_seq>{before}
+         GROUP BY invalidated_commit_seq)"
+    );
+    let widest = count(daemon.data_home(), &widest);
+    assert!(widest <= 256, "{widest} objects in one commit");
+}
+
+/// Evidence that no session wrote, which the erased memory alone cites, is read behind the erase that ends a capture
+/// beside it. It rejects an erase that ends whatever its record cited.
+#[tokio::test]
+async fn an_erase_leaves_the_evidence_of_another_class_that_the_memory_cited() {
+    let daemon = start_opencode().await;
+    let (store, text) = (daemon.store(), prose("measured", 12));
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    let request = ArtifactIngestRequest {
+        domain_id: "memory".to_owned(),
+        ..ingest_request("measured", text.as_bytes(), Sensitivity::Normal)
+    };
+    let measured = store.ingest_artifact(request).expect("the evidence");
+    let said = prose("said", 12);
+    let captured = capture(&store, daemon.project(), "msg", &said, now_ms());
+    for cited in [&measured, &captured] {
+        cite(&store, "dec-note", &cited.evidence_id);
+    }
+    delete_session(&daemon).await;
+    erased_record(&daemon, "note").await;
+    assert_ended(&daemon, &captured, &said);
+    assert_read(&daemon, &measured, &text);
+}
+
+/// The memory cites the message of a standing session, and the statement that approved it one of a deleted session. It
+/// rejects a repeat that commits once more for a capture that has ended or for one that stays, and an erase that
+/// reads the citations of the record's revisions and not of its copies.
+#[tokio::test]
+async fn an_erase_sent_again_behind_done_commits_nothing() {
+    let daemon = start_opencode().await;
+    let store = daemon.store();
+    let [of_statement, of_standing] =
+        [("deleted", SESSION), ("stands", "ses-stands")].map(|(tag, session)| {
+            let text = prose(tag, 12);
+            let message = (tag, text.as_str());
+            let said = capture_in(session, &store, daemon.project(), message, now_ms());
+            (said, text)
+        });
+    let approved = store.commit(intent("approved"), |envelope| {
+        let (_, scope) = ensure_route_scope(envelope, daemon.project())?;
+        state(envelope, &scope, "stm", 1, &prose("stated", 12))?;
+        envelope.insert_decision(DecisionSpec {
+            source_kind: "model".to_owned(),
+            ..memory_decision_spec("note", &scope, "DECISION", &prose("note", 12))
+        })?;
+        approve(envelope, "note", "stm")?;
+        Ok(String::new())
+    });
+    approved.expect("the memory and its statement");
+    cite(&store, "stm-decision", &of_statement.0.evidence_id);
+    cite(&store, "note-decision", &of_standing.0.evidence_id);
+    delete_session(&daemon).await;
+    erased_record(&daemon, "note").await;
+    assert_ended(&daemon, &of_statement.0, &of_statement.1);
+
+    let tip = daemon.tip();
+    let again = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!((&again["erase"], daemon.tip()), (&done(), tip));
+    assert_read(&daemon, &of_standing.0, &of_standing.1);
+}
+
+/// The memory's text is its message byte for byte, so both name one file, whose removal the disk refuses at first. It
+/// rejects an erase that answers `done` while no live evidence and a file hold the erased text.
+#[tokio::test]
+async fn an_erased_text_equal_to_its_cited_message_is_pending_until_the_file_goes() {
+    let daemon = start_opencode().await;
+    let (store, text) = (daemon.store(), prose("same", 12));
+    let said = capture(&store, daemon.project(), "msg", &text, now_ms());
+    let note = json!({"op": "insert_decision", "spec": spec("note", 1, &text, "")});
+    write(&daemon, "note", vec![note]).await;
+    cite(&store, "dec-note", &said.evidence_id);
+    delete_session(&daemon).await;
+    materialize(&store);
+    let is_refused = Arc::new(AtomicBool::new(true));
+    let refused = Arc::clone(&is_refused);
+    store.on_storage_step_for_test(ArtifactStorageStep::Unlink, move || {
+        (refused.load(Ordering::Relaxed)).then_some(rustix::io::Errno::NOSPC.raw_os_error())
+    });
+    write(&daemon, "erase", vec![erase("note")]).await;
+    materialize(&store);
+    let kept = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(kept["erase"], pending("claim_artifacts"));
+    assert_refused(&daemon, &said);
+    assert!(published(&daemon, &text));
+
+    is_refused.store(false, Ordering::Relaxed);
+    let gone = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(gone["erase"], done());
+    assert_ended(&daemon, &said, &text);
 }

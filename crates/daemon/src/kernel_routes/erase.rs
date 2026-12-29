@@ -33,8 +33,11 @@ const PRODUCER: &str = "eidnara-daemon/kernel-erase";
 const READ_WAIT: Duration = Duration::from_secs(5);
 /// How long the store's writer is free behind a batch: another commit that waits asks for it once a millisecond.
 const WRITER_TURN: Duration = Duration::from_millis(3);
-/// The decisions of a project whose claims one commit retires, so that it retires at most 256 objects.
-const CLAIMED_DECISIONS: usize = 256 / PUBLISHED_OBJECTS;
+/// The objects that one commit of a project's retirement retires at most, since a consumer takes a commit whole. The
+/// commit of one record holds everything published from it, and no capture past this number.
+const COMMIT_OBJECTS: usize = 256;
+/// The decisions of a project whose claims one commit retires.
+const CLAIMED_DECISIONS: usize = COMMIT_OBJECTS / PUBLISHED_OBJECTS;
 
 /// The decisions whose chain starts at one first id, as `kernel.chain` walks it.
 #[derive(Default)]
@@ -424,8 +427,9 @@ pub(super) fn erase_project(
 }
 
 /// Retires the source descriptors and the evidence that the claim materializer published from the decisions, those of a
-/// record in one commit and of a project in one for each [`CLAIMED_DECISIONS`], and has the collector reclaim each
-/// artifact that evidence names. The flag it returns is set where each artifact that is left is named by other live
+/// record in one commit and of a project in one for each [`CLAIMED_DECISIONS`], and each harness capture that they cited
+/// and no live row cites, and has the collector reclaim each artifact that this evidence names. The flag it returns
+/// speaks of the published evidence alone: it is set where each artifact of it that is left is named by other live
 /// evidence and no live row cites the evidence of a project. The number is the first commit that a clean projection can
 /// be built from: the later of `commit_seq` and the last commit that ended a descriptor of theirs.
 fn clear_claims(
@@ -493,16 +497,18 @@ fn clear_claims(
     Ok((!stands, end))
 }
 
-/// The retirement of [`clear_claims`], in one commit where any is owed. Returns the digests of the artifacts that the
-/// evidence names.
+/// The retirement of [`clear_claims`], in one commit where any is owed, and in further ones for the captures past
+/// [`COMMIT_OBJECTS`], each under a key of the tip ahead of it. Returns the digests of the artifacts that the evidence
+/// names: of the captures those that this call ends or that ended before, so that a repeat asks again for a file that a
+/// hold kept, and none that a live row cites.
 fn retire_claims(
     store: &KernelStore,
     decisions: &[ObjectRow],
     commit_seq: i64,
     (deadline, stopped): Until,
 ) -> Result<BTreeSet<String>, KernelError> {
-    let (descriptors, evidence) = published_ids(decisions.iter())?;
-    let (tip, (owed, digests)) = store.preview(Instant::now() + READ_WAIT, |preview| {
+    let (descriptors, mut evidence) = published_ids(decisions.iter())?;
+    let (mut tip, read) = store.preview(Instant::now() + READ_WAIT, |preview| {
         let mut owed = false;
         for id in &descriptors {
             let state = preview.object_state(id)?;
@@ -515,9 +521,24 @@ fn retire_claims(
                 digests.insert(standing.artifact_digest);
             }
         }
-        Ok((owed, digests))
+        let mut captures = BTreeSet::new();
+        for row in decisions {
+            for (id, standing) in preview.uncited_captures_of_decision(&row.object_id)? {
+                digests.insert(standing.artifact_digest);
+                if standing.retirable {
+                    captures.insert(id);
+                }
+            }
+        }
+        Ok((owed, digests, Vec::from_iter(captures)))
     })?;
-    if owed {
+    let (owed, digests, captures) = read;
+    let room = COMMIT_OBJECTS.saturating_sub(descriptors.len() + evidence.len());
+    let (within, over) = captures.split_at(room.min(captures.len()));
+    evidence.extend_from_slice(within);
+    let first = (owed || !within.is_empty()).then_some((&descriptors[..], &evidence[..]));
+    let further = over.chunks(COMMIT_OBJECTS).map(|ids| (&[][..], ids));
+    for (descriptors, evidence) in first.into_iter().chain(further) {
         let intent = CommitIntent {
             producer: PRODUCER.to_owned(),
             operation_key: format!("claims:{commit_seq}@{tip}"),
@@ -526,11 +547,13 @@ fn retire_claims(
             cause: "erased record retirement".to_owned(),
         };
         let budget = EvalBudget::new(Some(deadline), Arc::default());
-        store.commit_with_cancellable_wait(&budget, stopped, intent, false, |envelope| {
-            retire_descriptors(envelope, &descriptors)?;
-            retire_uncited_evidence(envelope, &evidence)?;
-            Ok(String::new())
-        })?;
+        let receipt =
+            store.commit_with_cancellable_wait(&budget, stopped, intent, false, |envelope| {
+                retire_descriptors(envelope, descriptors)?;
+                retire_uncited_evidence(envelope, evidence)?;
+                Ok(String::new())
+            })?;
+        tip = receipt.commit_seq;
     }
     Ok(digests)
 }
