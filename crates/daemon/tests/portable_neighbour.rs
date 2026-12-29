@@ -46,6 +46,13 @@
 //!   over and over, in place of being laid between its operations; no life then holds a restart.
 //! - `NEIGHBOUR_FLOOD=<queues>` and `NEIGHBOUR_GATE=<deletes>`: the two directed runs of `campaign::flood` and
 //!   `campaign::gate`, which show the two bounds of the capture path that every project of a data root shares.
+//! - `NEIGHBOUR_CLOCK=1`: a clock that moves a day. Each tenant's gateway is the gateway library inside the test, which
+//!   takes a request's wall time from its caller; each tenant has a clock of its own, which starts at one fixed
+//!   instant and moves a day on at three places of a schedule, and a third of the puts and corrections take a text
+//!   that expires 12 or 36 hours in. No clock of the host and of a daemon moves. `NEIGHBOUR_CLOCK=shared` plants a
+//!   fault in the player, one tenant's day moving the neighbour's clock, which the relation has to notice.
+//! - `NEIGHBOUR_PLANT=1` and `NEIGHBOUR_GATEWAY_ID=1`: the directed runs of `campaign::plant` and
+//!   `campaign::gateway_id`.
 
 #![cfg(unix)]
 #![forbid(unsafe_code)]

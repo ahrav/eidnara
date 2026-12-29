@@ -169,9 +169,14 @@ impl Site {
     }
 
     pub fn config(&self, dirs: &Dirs) -> GatewayConfig {
+        self.config_at(&dirs.home)
+    }
+
+    /// The configuration of a gateway of the library under this data root, with `home` as its home directory.
+    pub fn config_at(&self, home: &Path) -> GatewayConfig {
         GatewayConfig::new(self.connection_file())
-            .with_home(Some(dirs.home.clone()))
-            .with_reserved_probe(dirs.home.join("no-reserved-path"))
+            .with_home(Some(home.to_path_buf()))
+            .with_reserved_probe(home.join("no-reserved-path"))
     }
 
     pub fn client(&self) -> &Client {

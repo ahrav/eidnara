@@ -1,0 +1,15 @@
+{"kind":"Workspaces","scan_bound":null,"schedule":[
+[0,{"Bind":{"v2":true,"principal":0,"session":0,"reach":false}}],
+[0,{"Put":{"side":false,"name":0,"text":8,"standing":0,"principal":0}}],
+[0,{"Put":{"side":false,"name":1,"text":9,"standing":0,"principal":0}}],
+[1,{"Bind":{"v2":true,"principal":0,"session":0,"reach":false}}],
+[1,{"Put":{"side":false,"name":0,"text":8,"standing":0,"principal":0}}],
+[0,{"Find":{"query":1,"limit":2,"sources":0}}],
+[1,"Clock"],
+[1,{"Find":{"query":1,"limit":2,"sources":0}}],
+[0,{"Find":{"query":1,"limit":2,"sources":0}}],
+[0,"Clock"],
+[0,{"Find":{"query":1,"limit":2,"sources":0}}],
+[0,"Clock"],
+[0,{"Find":{"query":1,"limit":2,"sources":0}}]
+]}

@@ -41,7 +41,10 @@ struct Tenant {
     side: String,
     project: Option<PathBuf>,
     spec: Option<Spec>,
-    gateway: Option<(GatewayProcess, String)>,
+    gateway: Option<(Bound, String)>,
+    /// The wall time that the tenant's gateway is given for a request, in milliseconds: the same fixed instant at the
+    /// start of each play, and a day more behind each `Clock` of the tenant. Only a gateway of the library reads it.
+    clock_ms: u64,
     written: Vec<Rec>,
     pairs: Vec<(String, u64)>,
     names: BTreeSet<u8>,
@@ -70,6 +73,7 @@ impl Tenant {
             project,
             spec: None,
             gateway: None,
+            clock_ms: CLOCK_BASE_MS,
             written: Vec::new(),
             pairs: Vec::new(),
             names: BTreeSet::new(),
@@ -138,6 +142,10 @@ struct World {
     apart: bool,
     sessions_apart: bool,
     kind: Kind,
+    /// Whether each gateway is the library inside the test, with a clock of its tenant's own; and the home that such
+    /// a gateway resolves a mapped directory against.
+    clock: bool,
+    home: PathBuf,
     /// Whether another thread plays on the same data root, so that no call waits for the daemon's connections to
     /// settle; and the round of a life that is played over and over.
     loose: bool,
@@ -162,6 +170,8 @@ pub async fn play(steps: &[Step], kind: Kind, dirs: &Dirs, bound: Option<u64>) -
         apart: kind == Kind::Homes,
         sessions_apart: std::env::var("NEIGHBOUR_SESSIONS").is_ok_and(|word| word == "apart"),
         kind,
+        clock: std::env::var_os("NEIGHBOUR_CLOCK").is_some(),
+        home: dirs.home.clone(),
         loose: false,
         round: 0,
     };
@@ -209,6 +219,8 @@ pub async fn life(
         apart: false,
         sessions_apart: false,
         kind,
+        clock: false,
+        home: dirs.home.clone(),
         loose: true,
         round: 0,
     };
@@ -271,6 +283,8 @@ async fn bind(
     let launch: Vec<&str> = (world.bound.iter())
         .flat_map(|rows| ["--scan-bound", rows.as_str()])
         .collect();
+    let clock = world.clock.then(|| site.config_at(&world.home));
+    let rows = world.bound.as_ref().and_then(|rows| rows.parse().ok());
     let tenant = &mut tenants[who];
     let (mut sources, mut operations) = (vec!["memory"], vec!["find", "read"]);
     if spec.reach {
@@ -291,9 +305,21 @@ async fn bind(
     }
     for attempt in 0.. {
         site.settled(held).await;
-        let mut process = GatewayProcess::start(&site.root, &launch);
+        let mut process = match &clock {
+            Some(config) => {
+                let gateway = portable_gateway::Gateway::new(config.clone());
+                let gateway = match rows {
+                    Some(rows) => gateway.with_scan_bound(rows),
+                    None => gateway,
+                };
+                Bound::Library(Box::new(gateway))
+            }
+            None => Bound::Process(GatewayProcess::start(&site.root, &launch)),
+        };
         request["request_id"] = json!(tenant.id());
-        let answer = process.exchange(&json!({"bind": request}));
+        let answer = process
+            .ask(&json!({"bind": request}), tenant.clock_ms)
+            .await;
         let refusal = answer["refusal"].as_str();
         if matches!(refusal, Some("daemon_busy" | "daemon_unreachable")) && attempt < 5 {
             world.again += 1;
@@ -309,7 +335,7 @@ async fn bind(
         if spec.reach {
             let entry = json!({"source": "team", "workspace": tenant.side});
             let reach = json!({"request_id": tenant.id(), "handle": handle, "sources": [entry]});
-            reached = process.exchange(&json!({"reach": reach}));
+            reached = process.ask(&json!({"reach": reach}), tenant.clock_ms).await;
         }
         tenant.gateway = Some((process, handle));
         tenant.spec = Some(spec);
@@ -613,11 +639,11 @@ async fn act(
                 (_, 2) => json!(["memory", "team"]),
                 _ => json!(["memory"]),
             };
-            let id = tenant.id();
+            let (id, clock) = (tenant.id(), tenant.clock_ms);
             let (process, handle) = tenant.gateway.as_mut().expect("a binding");
             let find = json!({"request_id": id, "handle": handle, "query": query, "sources": sources,
                 "limit": LIMITS[usize::from(limit)], "deadline_ms": 5000});
-            let answer = process.exchange(&json!({"find": find}));
+            let answer = process.ask(&json!({"find": find}), clock).await;
             for result in answer["results"].as_array().into_iter().flatten() {
                 if let (Some(key), Some(revision)) =
                     (result["key"].as_str(), result["revision"].as_u64())
@@ -658,11 +684,11 @@ async fn act_further(
             let reach = tenant.spec.as_ref().is_some_and(|spec| spec.reach);
             let revision = [held, held + 1, 0][usize::from(revision)];
             let source = if alias && reach { "team" } else { "memory" };
-            let id = tenant.id();
+            let (id, clock) = (tenant.id(), tenant.clock_ms);
             let (process, handle) = tenant.gateway.as_mut().expect("a binding");
             let read = json!({"request_id": id, "handle": handle, "source": source, "key": key,
                 "revision": revision, "deadline_ms": 5000});
-            let answer = process.exchange(&json!({"read": read}));
+            let answer = process.ask(&json!({"read": read}), clock).await;
             if let (Some(key), Some(revision)) =
                 (answer["key"].as_str(), answer["revision"].as_u64())
             {
@@ -724,6 +750,15 @@ async fn act_further(
             )
             .await
         }
+        Op::Clock => {
+            tenants[who].clock_ms += 86_400_000;
+            // A planted fault of the player's own, to show that the relation can fail: with `NEIGHBOUR_CLOCK=shared`
+            // one tenant's day moves the neighbour's clock as well.
+            if std::env::var("NEIGHBOUR_CLOCK").is_ok_and(|word| word == "shared") {
+                tenants[other].clock_ms += 86_400_000;
+            }
+            json!("a day on")
+        }
         Op::Flood { count } => {
             // In the workspace that two principals share, the records are the tenant's own; elsewhere nobody's.
             let shared = matches!(world.kind, Kind::Principals | Kind::Shared);
@@ -737,7 +772,7 @@ async fn act_further(
             let mut put = 0;
             for place in 0..count {
                 let name = format!("flood-{place}");
-                let text = (place % TEXTS.len() as u16) as u8;
+                let text = (place % super::lives::POOL_TEXTS as u16) as u8;
                 let statement = SeedStatement::Put {
                     name: &name,
                     memory: memory(text),
@@ -933,3 +968,50 @@ pub const CALLS: [(&str, &str); 8] = [
     ("memory.capture.drop", r#"{"all":true,"preview":true}"#),
     ("memory.capture.drop", r#"{"all":true,"preview":false}"#),
 ];
+
+/// The wall time of each tenant's gateway at the start of a play: one fixed instant, so that a play does not turn
+/// with the host's clock. The pool's two last texts expire 12 and 36 hours behind it.
+pub const CLOCK_BASE_MS: u64 = 1_800_000_000_000;
+
+/// A tenant's gateway: the `eidnara-host gateway` process, or, where the schedule moves a clock, the gateway library
+/// inside the test, which is the code that the process serves with and which takes a request's wall time from its
+/// caller. The contract's expiry rule is the one place where a gateway reads the wall clock.
+enum Bound {
+    Process(GatewayProcess),
+    Library(Box<portable_gateway::Gateway>),
+}
+
+impl Bound {
+    /// The answer to one request line. A gateway of the library is given `unix_ms` as the wall time of a Find.
+    async fn ask(&mut self, line: &Value, unix_ms: u64) -> Value {
+        let gateway = match self {
+            Self::Process(process) => return process.exchange(line),
+            Self::Library(gateway) => gateway,
+        };
+        let (operation, body) = (line.as_object())
+            .and_then(|members| members.iter().next())
+            .expect("a request line of one member");
+        let now = std::time::Instant::now();
+        let answer = match operation.as_str() {
+            "bind" => {
+                let request = serde_json::from_value(body.clone()).expect("a Bind");
+                serde_json::to_value(gateway.bind(&request).await)
+            }
+            "reach" => {
+                let request = serde_json::from_value(body.clone()).expect("a reach");
+                serde_json::to_value(gateway.reach(&request).await)
+            }
+            "find" => {
+                let request = serde_json::from_value(body.clone()).expect("a Find");
+                let received = portable_gateway::Received { at: now, unix_ms };
+                serde_json::to_value(gateway.find(&request, received).await)
+            }
+            "read" => {
+                let request = serde_json::from_value(body.clone()).expect("a Read");
+                serde_json::to_value(gateway.read(&request, now).await)
+            }
+            other => unreachable!("no player sends {other}"),
+        };
+        answer.expect("an answer encodes")
+    }
+}

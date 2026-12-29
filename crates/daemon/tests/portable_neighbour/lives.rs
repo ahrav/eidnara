@@ -41,8 +41,12 @@ pub const QUERIES: [&str; 7] = [
     "six nine",
 ];
 pub const LIMITS: [u64; 4] = [1, 2, 8, 32];
-/// A category and a summary. The sixth has expired by the contract's expiry rule and the seventh never does.
-pub const TEXTS: [(&str, &str); 8] = [
+/// The texts that every schedule draws from: the first eight of [`TEXTS`].
+pub const POOL_TEXTS: usize = 8;
+/// A category and a summary. The sixth has expired by the contract's expiry rule and the seventh never does. The
+/// last two are drawn only where a schedule moves a clock (`NEIGHBOUR_CLOCK=1`): they expire 12 and 36 hours behind
+/// the instant at which each tenant's clock starts, `play::CLOCK_BASE_MS`.
+pub const TEXTS: [(&str, &str); 10] = [
     ("FACT", "the harbor opens at six"),
     ("FACT", "the harbor closes at nine"),
     ("DECISION", "deploy on friday after the harbor check"),
@@ -57,6 +61,14 @@ pub const TEXTS: [(&str, &str); 8] = [
         "Trigger: deploy on friday\nRejected strategy: harbor rollback\nRejection reason: too slow\nExpires at: 9007199254740991",
     ),
     ("FACT", "tabs and the harbor: deploy scripts use tabs"),
+    (
+        "REJECTED_APPROACH",
+        "Trigger: deploy on friday\nRejected strategy: tabs in the harbor\nRejection reason: too late\nExpires at: 1800043200000",
+    ),
+    (
+        "REJECTED_APPROACH",
+        "Trigger: deploy on friday\nRejected strategy: six scripts\nRejection reason: too many\nExpires at: 1800129600000",
+    ),
 ];
 
 /// What keeps the two tenants apart, by the contract. Everything else they hold is drawn from the pool.
@@ -168,6 +180,8 @@ pub enum Op {
         session: u8,
         method: u8,
     },
+    /// The tenant's own clock moves a day on: the wall time that its gateway is given for each later request.
+    Clock,
     Todo {
         session: u8,
         text: u8,
@@ -224,7 +238,7 @@ fn bind(rng: &mut Rng, kind: Kind, who: u8) -> Op {
 fn op(rng: &mut Rng, kind: Kind, who: u8, plugin: bool) -> Op {
     let side = rng.below(5) == 0;
     let shared = matches!(kind, Kind::Principals | Kind::Shared);
-    let text = rng.index(TEXTS.len());
+    let text = rng.index(POOL_TEXTS);
     let session = rng.index(SESSIONS.len());
     match rng.below(if plugin { 132 } else { 100 }) {
         0..=9 => bind(rng, kind, who),
@@ -317,6 +331,21 @@ pub fn schedule(seed: u64, kind: Kind, plugin: bool) -> Vec<Step> {
             if let Some(count) = heavy {
                 let place = 1 + rng.below(steps.len() as u64 / 3) as usize;
                 steps.insert(place, (1, Op::Flood { count }));
+            }
+            // With `NEIGHBOUR_CLOCK=1` a third of the puts and corrections take one of the two texts that expire, and
+            // each tenant's clock moves a day on at three places of the schedule.
+            if std::env::var_os("NEIGHBOUR_CLOCK").is_some() {
+                for step in &mut steps {
+                    if let Op::Put { text, .. } | Op::Correct { text, .. } = &mut step.1
+                        && rng.below(3) == 0
+                    {
+                        *text = POOL_TEXTS as u8 + rng.index(2);
+                    }
+                }
+                for who in [0, 1, 0, 1, 0, 1] {
+                    let place = 1 + rng.below(steps.len() as u64) as usize;
+                    steps.insert(place, (who, Op::Clock));
+                }
             }
             return steps;
         }
