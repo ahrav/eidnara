@@ -1084,7 +1084,7 @@ enum Writes {
     LongThenFind,
     /// A `reach` under the Find's request id, and no Find.
     Reach,
-    /// A line whose one member is this word, and the Find behind it.
+    /// A line whose one member is this word, around the members of the Find behind it, and that Find.
     WordThenFind(&'static str),
 }
 
@@ -1131,7 +1131,11 @@ impl CaseClient for Wire {
         let ahead = match self.writes {
             Writes::LongThenFind => Some("x".repeat(portable_contract::MAX_LINE_BYTES + 1)),
             Writes::WordThenFind(word) => {
-                let named = json!({"request_id": word, "handle": request.handle});
+                let request_id = word.to_owned();
+                let named = FindRequest {
+                    request_id,
+                    ..request.clone()
+                };
                 Some(json!({ word: named }).to_string())
             }
             Writes::Find | Writes::Reach => None,
