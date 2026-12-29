@@ -28,7 +28,9 @@ pub struct WorkspaceShow {
 #[derive(Serialize)]
 pub struct Shown {
     memories: u64,
+    /// The wire's `kept_for_one_principal`, under the operator's word.
     kept_for_one_person: u64,
+    /// `open` where no archive stands, zeros among them; it does not say that the workspace exists.
     state: &'static str,
     /// The operator who archived the workspace, as given, and the time in UTC; neither where it is open.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -42,8 +44,9 @@ pub struct Shown {
 
 impl WorkspaceShow {
     /// Sends the read over a route of its own. The error is the word of a refusal, of a daemon that was not reached or of an
-    /// answer without the two numbers or the state. The daemon is sent digests of the workspace's id alone, so no word of its answer
-    /// repeats it, and a word holds no path. The connection is as a [`seed`](crate::seed) call's.
+    /// answer without the two numbers or the state. A fixed word stands as it is, also where the workspace's id is spelled like it;
+    /// the daemon is sent the id in digests alone and cannot repeat it. No word holds a path. The connection is as a
+    /// [`seed`](crate::seed) call's.
     ///
     /// # Panics
     ///

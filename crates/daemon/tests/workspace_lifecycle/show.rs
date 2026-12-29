@@ -3,21 +3,26 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use daemon::dispatch::PreparedOutcome;
 use daemon::kernel_route_fixtures::{read_request, route_request};
+use host_runtime::HostConfig;
 use portable_gateway::unmapped_root;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
+use tokio_util::sync::CancellationToken;
 
-use super::delete::{MEMORY_STORE, bind_as, put};
+use super::command::Scripted;
+use super::delete::{MEMORY_STORE, bind_as, capture, put};
 use super::files::{commit, send_as, start};
 use super::route::write;
 use super::scene::*;
 use super::support::direct_host::FixtureProcess;
 use super::support::gateway_process::{ended, show_command, workspace_command};
 use super::support::kernel_daemon::{
-    KernelDaemon, SESSION, commit_request, retire_decision, state_kind,
+    KernelDaemon, SESSION, StartOptions, commit_request, retire_decision, state_kind,
 };
 use super::workspaces::{rows, rows_of};
 
@@ -329,6 +334,107 @@ async fn an_erased_and_a_deleted_memory_do_not_count() {
     let delete = json!({"op": "erase_project", "operator_id": OPERATOR});
     write(&daemon, "delete", vec![delete]).await;
     assert_eq!(daemon.call(ask).await, numbers(0, 0));
+}
+
+/// A message that waits to become a record stands behind the read as it stood, with its text; the capture ahead of the
+/// read shows that the comparison sees a write of the Memory Store.
+///
+/// Rejects a read that abandons the project's waiting messages, as the delete on the same route does.
+#[tokio::test]
+async fn the_routed_read_leaves_a_waiting_message() {
+    let daemon = KernelDaemon::start_with(StartOptions {
+        harness: "pi".to_owned(),
+        ..StartOptions::default()
+    });
+    let daemon = daemon.await;
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    let bare = stored(daemon.data_home());
+    let text = "Use port 4321 for staging.";
+    capture(&daemon, "m-1", text).await;
+    let waiting = stored(daemon.data_home());
+    assert_ne!(waiting[1], bare[1]);
+    let jobs = &waiting[1]["memory_capture_jobs"];
+    assert!(jobs.iter().any(|job| job.contains(text)), "{jobs:?}");
+    let ask = route_request(METHOD, SESSION, daemon.project());
+    assert_eq!(daemon.call(ask).await, numbers(1, 0));
+    assert_eq!(stored(daemon.data_home()), waiting);
+}
+
+/// The command against a host that answers as told. An answer without the two numbers, one that names another state
+/// beside them, an error and a free-form reason each end with status 1, their word and no line; so does a run with no
+/// data root. The run that is answered prints the two numbers. Each run sends one request, which has no member but the
+/// envelope's.
+///
+/// Rejects a missing number read as 0, a number taken beside a refusal, a daemon's free text on the operator's
+/// screen, and a request that is sent twice or with an operation key.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn show_prints_the_numbers_of_an_available_answer_alone() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let host = Scripted {
+        answer: Arc::new(Mutex::new(Ok(Value::Null))),
+        requests: Arc::default(),
+        routes: Arc::default(),
+    };
+    let publication = host_runtime::runtime_dir_path(Some(&root)).unwrap();
+    let publication = publication.join(host_runtime::CONNECTION_FILE_NAME);
+    let config = HostConfig {
+        data_dir: Some(root.clone()),
+        wire_digest: Some(host_runtime::wire_digest().to_owned()),
+        ..HostConfig::default()
+    };
+    let stop = CancellationToken::new();
+    let running = tokio::spawn(host_runtime::run(host.clone(), config, stop.clone()));
+    let up = async {
+        while host_runtime::Client::connect(&publication).await.is_err() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    let up = tokio::time::timeout(Duration::from_secs(20), up).await;
+    up.expect("the host answers");
+
+    let beside = |kind: &str, reason: &str| {
+        let mut answer = numbers(7, 2);
+        answer["state"] = json!({"kind": kind, "reason": reason});
+        answer
+    };
+    let mut halved = numbers(7, 2);
+    halved.as_object_mut().unwrap().remove("memories");
+    let args = ["--workspace", "workspace-a"];
+    let line = "{\"memories\":7,\"kept_for_one_person\":2,\"state\":\"open\"}\n";
+    let runs = [
+        (Ok(halved), refused("unrecognized_answer")),
+        (
+            Ok(beside("unavailable", "store_busy")),
+            refused("store_busy"),
+        ),
+        (
+            Ok(beside("invalid", "The staging port")),
+            refused("reason_withheld"),
+        ),
+        (Err("server_busy"), refused("host.server_busy")),
+        (Ok(numbers(7, 2)), shown(line)),
+    ];
+    for (answer, printed) in runs {
+        *host.answer.lock().unwrap() = answer;
+        assert_eq!(show_in(&root, &args), printed);
+    }
+    let mut rootless = show_command(&root, &args);
+    rootless.env("XDG_DATA_HOME", "relative");
+    let nowhere = "eidnara-host workspace: no data directory; nothing was written\n";
+    assert_eq!(ended(rootless), (1, String::new(), nowhere.to_owned()));
+
+    let requests = std::mem::take(&mut *host.requests.lock().unwrap());
+    assert_eq!(requests.len(), 5, "one request a run");
+    for mut request in requests {
+        let session = request.as_object_mut().unwrap().remove("session_id");
+        assert!(session.is_some_and(|session| session.is_string()));
+        let project = unmapped_root("workspace-a");
+        let envelope = json!({"method": METHOD, "project_root": project});
+        assert_eq!(request, envelope);
+    }
+    stop.cancel();
+    running.await.unwrap().expect("the host ends");
 }
 
 /// A word that the entry does not know is a usage error with status 2, whose line names the five acts and not the word.

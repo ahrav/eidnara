@@ -570,7 +570,7 @@ async fn a_cancel_ends_the_claims_between_two_of_their_commits() {
 }
 
 /// Offers one message of the user's to capture on the daemon's route and returns its job.
-async fn capture(daemon: &KernelDaemon, id: &str, text: &str) -> String {
+pub async fn capture(daemon: &KernelDaemon, id: &str, text: &str) -> String {
     let answer = daemon.call(capture_request(id, text)).await;
     assert_eq!(answer["jobs"].as_array().map(Vec::len), Some(1), "{answer}");
     answer["jobs"][0].as_str().unwrap().to_owned()
