@@ -409,11 +409,13 @@ describe("searchKernelMemoryRows captured rules", () => {
                 [3, 1, "exact"],
             ]);
             const marked = { rows, query: SESSION, limit: 3, stale: new Set([id(3)]) };
-            expect(searchKernelMemoryRows(marked)?.at(-1)).toMatchObject({
-                objectId: id(3),
-                matchType: "exact",
-                policyLabel: "stale",
-            });
+            expect(
+                searchKernelMemoryRows(marked)?.map((hit) => [hit.objectId, hit.policyLabel]),
+            ).toEqual([
+                [id(2), "labeled"],
+                [id(1), "labeled"],
+                [id(3), "stale"],
+            ]);
             expect(search(rows, ` ${MESSAGE}\n`)).toEqual([
                 [2, 1, "exact"],
                 [1, 1, "exact"],
@@ -1242,6 +1244,20 @@ function storeLargerThanOnePage(newer: number): { kernel: FakeKernel; target: st
     return { kernel, target };
 }
 
+/** The result blocks that the tool prints for `query` over `kernel`, in order. */
+async function blocksOf(kernel: FakeKernel, query: string): Promise<string[]> {
+    const execution = await executeEidnaraSearch(
+        {
+            kernelClient: () => clientOver(new FakeKernelTransport(kernel)),
+            resolveProjectPath: () => "git:paged",
+        },
+        { query },
+        { sessionID: "ses-paged", directory: "/tmp/paged" },
+    );
+    if (execution.status !== "complete") throw new Error(execution.text);
+    return execution.text.split("\n\n").filter((block) => block.startsWith("["));
+}
+
 function clientOver(transport: FakeKernelTransport): KernelClient {
     return new KernelClient({
         transport,
@@ -1959,7 +1975,7 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
 
         const lineOf = (letter: string) =>
             all.text.split("\n").find((line) => line.includes(`id=${id(letter)} `));
-        for (const live of ["a", "b"]) expect(lineOf(live)).not.toContain("labeled");
+        for (const live of ["a", "b"]) expect(lineOf(live)).toEndWith(" match=lexical");
         for (const labeled of ["c", "d"])
             expect(lineOf(labeled)).toEndWith(
                 " trust=[labeled] (kept for search; no line of its own in <project-memory>)",
@@ -1981,18 +1997,9 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
                 summary: "The backup runs at night.",
                 disposition,
             });
-        const execution = await executeEidnaraSearch(
-            {
-                kernelClient: () => clientOver(new FakeKernelTransport(kernel)),
-                resolveProjectPath: () => "git:paged",
-            },
-            { query: "backup" },
-            { sessionID: "ses-paged", directory: "/tmp/paged" },
-        );
-        if (execution.status !== "complete") throw new Error(execution.text);
-        expect(execution.text.split("\n").filter((line) => line.startsWith("["))).toEqual([
-            `[1] [memory] score=1.00 id=${OBJECT_A} category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)`,
-            `[2] [memory] score=1.00 id=${OBJECT_B} category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)`,
+        expect(await blocksOf(kernel, "backup")).toEqual([
+            `[1] [memory] score=1.00 id=${OBJECT_A} category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe backup runs at night.`,
+            `[2] [memory] score=1.00 id=${OBJECT_B} category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nThe backup runs at night.`,
         ]);
     });
 
@@ -2093,30 +2100,40 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
         }
     });
 
-    test("says of a rejected approach marked stale that it is, in the warning's own tag", async () => {
+    test("says of a rejected approach marked stale that the rejection has ended, in its tag and in its body", async () => {
         const kernel = new FakeKernel();
-        kernel.seedDecision({
-            object_id: OBJECT_A,
-            decision_kind: ANTI_MEMORY_CATEGORY,
-            summary: renderAntiMemoryContent({
-                trigger: "session caching",
-                rejectedStrategy: "Redis",
-                rejectionReason: "it creates split ownership",
-            }),
-            disposition: "stale",
-        });
-        const execution = await executeEidnaraSearch(
-            {
-                kernelClient: () => clientOver(new FakeKernelTransport(kernel)),
-                resolveProjectPath: () => "git:paged",
-            },
-            { query: "session caching" },
-            { sessionID: "ses-paged", directory: "/tmp/paged" },
-        );
-        if (execution.status !== "complete") throw new Error(execution.text);
-        expect(execution.text).toContain(
-            ` id=${OBJECT_A} match=lexical status=stale (marked stale: it no longer holds)\n`,
-        );
+        const rejected = {
+            trigger: "session caching",
+            rejectedStrategy: "Redis",
+            rejectionReason: "it creates split ownership",
+        };
+        const written = renderAntiMemoryContent({ ...rejected, saferAlternative: "use SQLite" });
+        // The older two are not marked. The text of the first and the third is no payload of a rejected approach.
+        const id = (letter: string) => `mem_${letter.repeat(32)}`;
+        for (const [letter, summary, disposition] of [
+            ["a", "Redis for session caching.", "active"],
+            ["b", written, "active"],
+            ["c", "Redis for session caching.", "stale"],
+            ["d", written, "stale"],
+            ["e", renderAntiMemoryContent(rejected), "stale"],
+        ] as const)
+            kernel.seedDecision({
+                object_id: id(letter),
+                decision_kind: ANTI_MEMORY_CATEGORY,
+                summary,
+                disposition,
+            });
+        const head = (place: number, letter: string) =>
+            `[${place}] [anti-memory warning] score=1.00 id=${id(letter)} match=lexical`;
+        const kept = "status=labeled (kept for search; no line of its own in <project-memory>)";
+        const ended = "status=stale (marked stale: it no longer holds)";
+        expect(await blocksOf(kernel, "session caching")).toEqual([
+            `${head(1, "b")} ${kept}\n⚠ Previously rejected: Redis. Reason: it creates split ownership. Safer alternative: use SQLite. Verify before proceeding: confirm the rejection no longer applies to session caching. (see ${id("b")})`,
+            `${head(2, "a")} ${kept}\n⚠ Previously rejected: Redis for session caching.. Reason: stored anti-memory payload is unparseable; the approach stays rejected. Verify before proceeding: confirm the rejection no longer applies to . (see ${id("a")})`,
+            `${head(3, "e")} ${ended}\n⚠ Previously rejected: Redis. Reason: it creates split ownership. The rejection no longer applies to session caching. (see ${id("e")})`,
+            `${head(4, "d")} ${ended}\n⚠ Previously rejected: Redis. Reason: it creates split ownership. Safer alternative: use SQLite. The rejection no longer applies to session caching. (see ${id("d")})`,
+            `${head(5, "c")} ${ended}\n⚠ Previously rejected: Redis for session caching.. Reason: stored anti-memory payload is unparseable. The rejection no longer applies. (see ${id("c")})`,
+        ]);
     });
 
     test("an expired anti-memory that ranks first takes no slot from an eligible memory", async () => {

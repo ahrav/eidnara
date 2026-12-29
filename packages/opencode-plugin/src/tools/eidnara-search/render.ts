@@ -29,6 +29,7 @@ export function renderAntiMemoryWarning(result: AntiMemorySearchResult): string 
         saferAlternative: result.saferAlternative,
         boundField: boundDynamicField,
         citation: result.objectId,
+        isStale: result.policyLabel === "stale",
     });
 }
 
