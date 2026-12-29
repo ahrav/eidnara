@@ -268,8 +268,15 @@ impl Seat {
     /// One pass over `rows` at `percent` of the model's window. It names no earlier output, so
     /// every `keep` of the answer addresses `rows`.
     async fn pass(&mut self, rows: &[Value], percent: u64) -> Value {
+        let body = self.next_pass(rows, percent);
+        let response = request_json(&self.client, self.route, body).await;
+        assert_eq!(response["status"], "ok", "{}", brief(&response));
+        response
+    }
+
+    fn next_pass(&mut self, rows: &[Value], percent: u64) -> Value {
         self.passes += 1;
-        let body = json!({
+        json!({
             "kind": "transform",
             "boundary": null,
             "base_revision": format!("fold-faults-{}", self.passes),
@@ -281,10 +288,7 @@ impl Seat {
                 "current_total_input_tokens": LIMIT * percent / 100,
                 "context_limit_tokens": LIMIT,
             },
-        });
-        let response = request_json(&self.client, self.route, body).await;
-        assert_eq!(response["status"], "ok", "{}", brief(&response));
-        response
+        })
     }
 
     async fn status(&self) -> Value {
@@ -887,6 +891,37 @@ async fn a_delete_ends_the_run_of_a_held_fold() {
     );
     assert_eq!(deleted["ok"], true, "{deleted}");
     assert_eq!((cancelled, live, child_alive), (1, 0, false), "{counters}");
+    seat.close().await;
+    fixture.shutdown();
+}
+
+/// The cancel key, as the daemon meets it: the harness withdraws the request that waits for a summary. The wait ends, and
+/// the summary's own run goes on to its answer.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_withdrawn_wait_for_a_fold_ends_no_run() {
+    let root = Root::new();
+    let fixture = root.start();
+    let mut seat = Seat::open(&fixture).await;
+    root.mode("hold");
+    let body = serde_json::to_vec(&seat.next_pass(&session_rows(40), 96)).expect("a pass");
+    let withdrawn = host_runtime::CancellationToken::new();
+    let options = RequestOptions {
+        cancellation: Some(withdrawn.clone()),
+        ..RequestOptions::default()
+    };
+    let cancel_key = async {
+        child_called(&root, 1).await;
+        withdrawn.cancel();
+    };
+    let (waited, ()) = tokio::join!(seat.client.request(seat.route, body, options), cancel_key);
+    assert_eq!(waited.expect_err("a withdrawn request").code(), "cancelled");
+    assert_eq!(seat.run_alive().await, true);
+
+    std::fs::write(root.child().join("release"), "").expect("release");
+    assert!(seat.run_ended(Duration::from_secs(20)).await);
+    let counters = fixture.counters(1);
+    let ends = ["completed", "cancelled", "failed"].map(|end| counters[end].as_u64());
+    assert_eq!(ends, [Some(1), Some(0), Some(0)], "{counters}");
     seat.close().await;
     fixture.shutdown();
 }
