@@ -108,7 +108,7 @@ import {
 } from "./live-session-state";
 import { openCodeMemoryCaptureExecutor } from "./memory-capture-native";
 import { answersLater } from "./module-transport";
-import { isCaptureNotUp } from "./not-up";
+import { isCaptureNotUp, isToldByNotice } from "./not-up";
 import {
     createRustModeTransform,
     NO_HISTORY_ELSEWHERE_NOTICE,
@@ -493,6 +493,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         sessionId: string,
         error: unknown,
     ): void => {
+        if (isToldByNotice(deps.liveSessionState, error)) return;
         const earlier = captureWarned.get(projectRoot);
         earlier?.causes.add(cause);
         if (earlier) return;
@@ -505,7 +506,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 isCaptureNotUp(moduleClient, sessionId, error)
                     ? "Not handed in for memory: Eidnara's daemon is still starting."
                     : "Capture incomplete. Some facts are not confirmed saved. See Eidnara logs.",
-            holds,
+            // At its turn a terminal can have the notice of a refused start, which tells of this one.
+            () => holds() && !isToldByNotice(deps.liveSessionState, error),
         ).then((isShown) => {
             own.isTold = isShown;
             if (!isShown && holds()) captureWarned.delete(projectRoot);

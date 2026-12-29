@@ -24,6 +24,7 @@ import {
     KERNEL_UNSUPPORTED_NOTICE,
     SESSION_STATE_UNSUPPORTED_NOTICE,
 } from "../../shared/host-lifecycle/start-notice";
+import { setSessionOutdated } from "../../shared/host-lifecycle/unconfirmed-daemon";
 import { FakeKernel } from "../../shared/kernel-client-testing/fake-kernel";
 import * as logger from "../../shared/logger";
 import {
@@ -87,6 +88,7 @@ import {
     MAX_TRACKED_SESSIONS,
 } from "./live-session-state";
 import { HostModuleTransport, isModuleCallBodyValid } from "./module-transport";
+import { isBehindUpdate } from "./not-up";
 import { NO_HISTORY_ELSEWHERE_NOTICE, noHistoryNotice } from "./opencode-transform-adapter";
 import { setRawMessageProvider } from "./read-session-chunk";
 import { closeReadOnlySessionDb } from "./read-session-db";
@@ -981,36 +983,37 @@ describe("eidnara hook", () => {
             expect(client.tui.showToast).toHaveBeenCalledTimes(1);
         });
 
-        it("the_toast_says_that_the_daemon_is_still_starting", async () => {
+        it("the_toast_says_that_the_daemon_is_still_starting_and_leaves_a_refused_start_to_its_notice", async () => {
             const STARTING = "Not handed in for memory: Eidnara's daemon is still starting.";
             const INCOMPLETE =
                 "Capture incomplete. Some facts are not confirmed saved. See Eidnara logs.";
             const waits = () => Promise.reject(new WaiterDetachedError("deadline"));
-            const cases: [string, boolean | undefined, () => unknown, string][] = [
-                ["a call that waited for the start", false, waits, STARTING],
+            const cases: [string, boolean | undefined, () => unknown, string[]][] = [
+                ["a call that waited for the start", false, waits, [STARTING]],
                 [
                     "nothing that answers",
                     false,
                     () =>
                         Promise.reject(Object.assign(new Error("dial"), { code: "ECONNREFUSED" })),
-                    STARTING,
+                    [STARTING],
                 ],
                 [
                     "a busy daemon that serves the session",
                     true,
                     () => Promise.reject(new HostCallError("terminal", "busy", "server_busy")),
-                    INCOMPLETE,
+                    [INCOMPLETE],
                 ],
-                ["a client that cannot tell of routes", undefined, waits, INCOMPLETE],
+                ["a client that cannot tell of routes", undefined, waits, [INCOMPLETE]],
                 // The transport's reader takes this word for a daemon that is not there.
-                ["the daemon's full queue", false, () => ({ state: "queue_full" }), INCOMPLETE],
+                ["the daemon's full queue", false, () => ({ state: "queue_full" }), [INCOMPLETE]],
+                ["a store that failed", false, () => ({ state: "store_failed" }), [INCOMPLETE]],
                 // The daemon can hold the batch, and its route went with the connection.
                 [
                     "a daemon that was lost behind the batch",
                     false,
                     () =>
                         Promise.reject(new HostCallError("outcome_unknown", "lost", "route_gone")),
-                    INCOMPLETE,
+                    [INCOMPLETE],
                 ],
                 [
                     "a daemon with no place left",
@@ -1019,7 +1022,7 @@ describe("eidnara hook", () => {
                         Promise.reject(
                             Object.assign(new Error("full"), { code: "connections_full" }),
                         ),
-                    INCOMPLETE,
+                    [INCOMPLETE],
                 ],
                 [
                     "a start that failed for good",
@@ -1028,7 +1031,7 @@ describe("eidnara hook", () => {
                         Promise.reject(
                             Object.assign(new Error("demand"), { code: "native_payload_missing" }),
                         ),
-                    INCOMPLETE,
+                    [],
                 ],
             ];
             for (const failsFirst of ["a command's line", "the checkpoint", "the drain"]) {
@@ -1042,9 +1045,8 @@ describe("eidnara hook", () => {
                     });
                     if (isServed !== undefined)
                         fake.client.hasSessionRoute = (id) => (id === SESSION) === isServed;
-                    const { client, hook, submit, idle } = subtaskHook({
-                        rustModeModuleClient: fake.client,
-                    });
+                    const own = withNotice(fake.client);
+                    const { client, hook, submit, idle } = subtaskHook(own);
                     const messages = () =>
                         client.tui.showToast.mock.calls.map(
                             ([toast]) => (toast as { body: { message: string } }).body.message,
@@ -1052,11 +1054,11 @@ describe("eidnara hook", () => {
                     if (failsFirst === "a command's line") {
                         await submit("native-one", ARGUMENTS, [subtask()]);
                         for (let turn = 0; turn < 5; turn += 1) await Bun.sleep(0);
-                        expect([failsFirst, name, messages()]).toEqual([failsFirst, name, [said]]);
+                        expect([failsFirst, name, messages()]).toEqual([failsFirst, name, said]);
                     }
                     await submit("native-two", "", [body()]);
                     await idle();
-                    expect([failsFirst, name, messages()]).toEqual([failsFirst, name, [said]]);
+                    expect([failsFirst, name, messages()]).toEqual([failsFirst, name, said]);
                     // A checkpoint that found no daemon arms the timer of a further one, which the close ends.
                     await hook.closeMemoryCapture();
                 }
@@ -10497,5 +10499,77 @@ describe("rust-mode guidance fetch", () => {
             expect(order[0]).toBe("session.delete");
             expect(order).toContain("memory.capture.next");
         });
+    });
+});
+
+function withNotice(client: FakeModuleClient["client"], isRefusalShown = () => true) {
+    const liveSessionState = { ...createLiveSessionState(), isRefusalShown };
+    return { rustModeModuleClient: client, liveSessionState };
+}
+
+describe("a capture that met a start refused for good", () => {
+    const SESSION = "ses_refused";
+    const refusal = { code: "native_payload_invalid", state: "stopped" };
+    const refused = Object.assign(new Error("demand"), refusal);
+    const pause = { code: "EIDNARA_HOST_CONNECTION_BACKOFF", behind: refused };
+    const paused = Object.assign(new Error("pause"), pause);
+
+    // The warning asks as the capture fails and again at its turn. A terminal has the notice from that ask on.
+    it.each([
+        [
+            "is left to the start notice, also in the pause behind it",
+            0,
+            () => Promise.reject(paused),
+            0,
+        ],
+        [
+            "is left to a notice that a terminal takes ahead of the warning's turn",
+            1,
+            () => ({ state: "ready" }),
+            0,
+        ],
+        ["leaves the warning to a store that fails", 0, () => ({ state: "store_failed" }), 1],
+        [
+            "is told where no terminal has the notice",
+            Number.POSITIVE_INFINITY,
+            () => Promise.reject(paused),
+            1,
+        ],
+    ] as const)("%s, updated or not", async (_name, shownFrom, drained, toasts) => {
+        for (const isUpdated of [false, true]) {
+            setSessionOutdated(isUpdated);
+            try {
+                expect(isBehindUpdate(paused)).toBe(isUpdated);
+                useTempDataHome("capture-start-refused-");
+                let answer: () => unknown = drained;
+                const fake = createFakeModuleClient(({ method }) =>
+                    method === "memory.capture" ? Promise.reject(refused) : answer(),
+                );
+                const client = createClientMock(undefined, "/project");
+                const time = { created: Date.now() };
+                const info = { id: "typed", role: "user", sessionID: SESSION, time };
+                const parts = [{ type: "text", text: "Name each branch by its ticket." }];
+                client.session.messages = mock(async () => ({ data: [{ info, parts }] })) as never;
+                let asks = 0;
+                const isShown = () => asks++ >= shownFrom;
+                const deps = createDeps({ client, ...withNotice(fake.client, isShown) });
+                const hook = requireHook(createEidnaraHook(deps));
+                const properties = { sessionID: SESSION };
+                await hook.event({ event: { type: "session.idle", properties } });
+                await hook.memoryCaptureDrain.settle();
+                const asked = fake.calls.map(({ method }) => method);
+                const both = ["memory.capture", "memory.capture.next"];
+                expect(asked).toEqual(expect.arrayContaining(both));
+                expect(asks).toBeGreaterThan(0);
+                expect(client.tui.showToast).toHaveBeenCalledTimes(toasts);
+                // A warning that was left to the notice is not used up.
+                answer = () => ({ state: "store_failed" });
+                await hook.event({ event: { type: "session.idle", properties } });
+                await hook.memoryCaptureDrain.settle();
+                expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+            } finally {
+                setSessionOutdated(false);
+            }
+        }
     });
 });
