@@ -34,7 +34,9 @@ use super::projection::{FAMILIES, REPLACEMENT, SEEDS, rebuild, start_as};
 use super::route::{approve, state, write};
 use super::scene::*;
 use super::support::data_files::{holding, rows_holding};
-use super::support::kernel_daemon::{KernelDaemon, SESSION, StartOptions, commit_request};
+use super::support::kernel_daemon::{
+    KernelDaemon, SESSION, StartOptions, commit_request, retire_decision,
+};
 use super::support::memory_reviewer_forms::live_descriptors;
 use super::support::memory_reviewer_publish::now_ms;
 
@@ -985,4 +987,41 @@ async fn a_tool_result_stays_read_where_its_retirement_fails_and_ends_with_the_r
     materialize(&store);
     write(&daemon, "erase", vec![erase("note")]).await;
     assert_refused(&daemon, &printed);
+}
+
+/// The first erase is `done`, so each thing that `done` says holds. A retirement of the other citing memory leaves the
+/// capture uncited, and the repeat owes the capture's retirement alone, whose operation key a direct writer spent. It
+/// rejects a repeat that is `done` where that commit failed, and one that never looks at the capture again.
+#[tokio::test]
+async fn a_repeat_whose_one_retirement_fails_is_pending_with_all_else_done() {
+    let daemon = start_opencode().await;
+    let (store, text) = (daemon.store(), prose("shared", 12));
+    let shared = capture(&store, daemon.project(), "msg", &text, now_ms());
+    let notes = vec![insert("first", "first"), insert("second", "second")];
+    write(&daemon, "notes", notes).await;
+    for citer in ["dec-first", "dec-second"] {
+        cite(&store, citer, &shared.evidence_id);
+    }
+    delete_session(&daemon).await;
+    let erased_at = write(&daemon, "erase", vec![erase("first")]).await;
+    let erased_at = erased_at["receipt"]["commit_seq"].clone();
+    erased_record(&daemon, "first").await;
+    write(&daemon, "retire", vec![retire_decision("second")]).await;
+    assert_read(&daemon, &shared, &text);
+    let tip = daemon.tip() + 1;
+    let mut spent = intent(&format!("claims:{erased_at}@{tip}"));
+    spent.producer = "eidnara-daemon/kernel-erase".to_owned();
+    let spent = store.commit(spent, |_| Ok(String::new()));
+    spent.expect("the key is spent");
+
+    let failed = write(&daemon, "erase", vec![erase("first")]).await;
+    assert_eq!(failed["erase"], pending("claim_artifacts"));
+    let receipt = json!({"commit_seq": erased_at, "replayed": true});
+    assert_eq!((&failed["receipt"], daemon.tip()), (&receipt, tip));
+    assert_read(&daemon, &shared, &text);
+    let later = store.commit(intent("later"), |_| Ok(String::new()));
+    later.expect("a commit that moves the tip");
+    let repeated = write(&daemon, "erase", vec![erase("first")]).await;
+    assert_eq!(repeated["erase"], done());
+    assert_refused(&daemon, &shared);
 }

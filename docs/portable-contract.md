@@ -1814,7 +1814,8 @@ says so.
   belongs to a family the daemon can tell was built from Kernel state at or after the erase commit, and no artifact
   that the daemon published from the record still stands, unless other live evidence names the same bytes. An applied
   erase that does not pass those checks answers `pending`, with `search_projection` if the projection check fails,
-  `claim_artifacts` if the artifact check fails, and `write_ahead_log` otherwise. A repeat of the same request under
+  `claim_artifacts` if the artifact check fails or a retirement behind the erase's own commit failed, and
+  `write_ahead_log` otherwise. A repeat of the same request under
   the same operation key, with the same `--principal` as the first, or with none where the first had none, makes no
   further commit of the request and checks again.
 
