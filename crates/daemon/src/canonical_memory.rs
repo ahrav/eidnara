@@ -887,7 +887,7 @@ pub(crate) fn read_other_sessions(
 
 /// [`read_other_sessions`], which also adds to `own` the id of each visible row it left out of a
 /// delivery because that delivery's session stated the row itself.
-fn read_other_sessions_noting(
+pub(crate) fn read_other_sessions_noting(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
     sessions: &[Option<&str>],
@@ -3510,6 +3510,25 @@ mod tests {
                 assert!(rows.len() < whole.len(), "budget {budget} leaves a row out");
                 assert_eq!(objects(&snapshot), rows, "budget {budget}");
                 assert_eq!(element_lines(&snapshot), lines, "budget {budget}");
+                // The rows left out for room are the whole delivery less the rows the model keeps: a
+                // list that named a kept row, or the rows of the first trim behind a narrowed one,
+                // would differ.
+                let kept: std::collections::HashSet<&str> =
+                    rows.iter().map(|row| row.object_id.as_str()).collect();
+                let mut left: Vec<&str> = whole
+                    .iter()
+                    .map(|row| row.object_id.as_str())
+                    .filter(|id| !kept.contains(id))
+                    .collect();
+                left.sort_unstable();
+                let mut told: Vec<&str> = snapshot
+                    .left_out()
+                    .for_room
+                    .iter()
+                    .map(String::as_str)
+                    .collect();
+                told.sort_unstable();
+                assert_eq!(told, left, "budget {budget}");
                 let block = crate::memory_render::render_delivered_memory_block(snapshot.rows());
                 if lines.is_empty() {
                     assert_eq!(

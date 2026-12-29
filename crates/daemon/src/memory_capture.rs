@@ -18412,12 +18412,14 @@ mod tests {
             source.session_id = "writing-session".into();
             publish(&source, &output);
         }
-        let delivered = crate::canonical_memory::read_other_sessions(
+        let mut own = Vec::new();
+        let delivered = crate::canonical_memory::read_other_sessions_noting(
             &kernel,
             &project,
             &[Some("writing-session")],
             kernel.tip().unwrap(),
             (3, 1 << 20),
+            &mut own,
         )
         .unwrap();
         assert_eq!(
@@ -18431,6 +18433,29 @@ mod tests {
                 .collect::<Vec<_>>(),
             [stated.0.as_str()],
             "the writing session is delivered the older statement"
+        );
+        // The read names the rows it passed over as the writing session's own: its three
+        // statements, each once, and no row of another session.
+        let every = crate::canonical_memory::read_other_sessions(
+            &kernel,
+            &project,
+            &[None],
+            kernel.tip().unwrap(),
+            (1_000, 1 << 20),
+        )
+        .unwrap();
+        let mut passed_over: Vec<&str> = own
+            .iter()
+            .map(|id| every.decisions[id].payload.summary.as_str())
+            .collect();
+        passed_over.sort_unstable();
+        assert_eq!(
+            passed_over,
+            [
+                format!("{USER_STATED}: Deploy window 0 opens on Monday."),
+                format!("{USER_STATED}: Deploy window 1 opens on Monday."),
+                format!("{USER_STATED}: Deploy window 2 opens on Monday."),
+            ]
         );
         let own_session = offered_to("writing-session", (3, 1 << 20));
         assert_eq!(own_session[0], stated, "{own_session:?}");
