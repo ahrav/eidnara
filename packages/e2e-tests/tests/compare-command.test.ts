@@ -21,6 +21,7 @@ import {
     armOf,
     type Comparison,
     compare,
+    type GivenInputs,
     type Means,
     type RecordHead,
     type RecordRow,
@@ -43,7 +44,7 @@ const write = (file, value) => writeFileSync(HOME + "/" + file, JSON.stringify(v
 
 if (verb === "version") {
     console.log("invented " + (process.env.INVENTED_RELEASE ?? "0.0.1"));
-    process.exit(0);
+    process.exit(process.env.INVENTED_MODE === "unversioned" ? 1 : 0);
 }
 if (verb === "wait") {
     console.log("waiting");
@@ -55,7 +56,9 @@ if (verb === "add") {
 }
 
 const { INVENTED_MODE } = process.env;
+if (INVENTED_MODE === "killed") process.kill(process.pid, "SIGKILL");
 write("env.json", process.env);
+write("cwd.json", process.cwd());
 const allowed = (flag("--allow") ?? "").split(",").filter(Boolean);
 let server, names = [], rpc;
 if (allowed.length > 0) {
@@ -160,6 +163,11 @@ const model = scriptedModel({
     captures: [],
 });
 const LOG_TOOLS = ["mcp__keyed__lookup", "mcp__keyed__search"];
+/** The tools that the inputs state for each harness. */
+const TOOLS: GivenInputs["permissions"]["tools"] = {
+    outside: { none: ["bash"], keyed: ["bash", ...LOG_TOOLS] },
+    second: { none: ["bash"] },
+};
 const WINDOW_MS = 120_000;
 
 describe("a harness from outside the tree", () => {
@@ -206,7 +214,12 @@ describe("a harness from outside the tree", () => {
         },
     });
 
-    const lived = (name: string, given: Partial<Comparison> = {}, deadlineMs = WINDOW_MS) =>
+    const lived = (
+        name: string,
+        given: Partial<Comparison> = {},
+        deadlineMs = WINDOW_MS,
+        tools = TOOLS,
+    ) =>
         compare({
             workflow: WORKFLOW,
             harnesses: [readHarness(file)],
@@ -218,12 +231,7 @@ describe("a harness from outside the tree", () => {
                     history_deadline_ms: WINDOW_MS,
                     task_deadline_ms: deadlineMs,
                 },
-                permissions: {
-                    tools: {
-                        outside: { none: ["bash"], keyed: ["bash", ...LOG_TOOLS] },
-                        second: { none: ["bash"] },
-                    },
-                },
+                permissions: { tools },
                 model: { identifier: MODEL, output_tokens: 1024 },
                 budget: {
                     max_model_calls: 8,
@@ -338,6 +346,8 @@ describe("a harness from outside the tree", () => {
             HOME: join(root, "main/arms/0-fresh-none/home"),
             INVENTED_PROJECT: join(root, "main/arms/0-fresh-none/work"),
         });
+        // It was started in the arm's project, the workspace that a record's permissions state.
+        expect(inHome("0-fresh-none", "cwd.json")).toBe(join(root, "main/arms/0-fresh-none/work"));
         expect(INVENTED_URL).toStartWith("http://127.0.0.1:");
         expect(INVENTED_KEY).toMatch(/./);
         const arm = join(root, "main/arms/0-fresh-keyed");
@@ -347,20 +357,22 @@ describe("a harness from outside the tree", () => {
         expect(readFileSync(join(arm, "keyed", TURNS_FILE), "utf8")).toContain(SETTLED);
     });
 
+    /** What an arm outside a comparison is given. */
+    const contextOf = (name: string) => ({
+        root: armRoot(root, name),
+        resultsDir: root,
+        workdir: root,
+        sandboxDir: "",
+        enforceWindow: false,
+        onCall: () => undefined,
+        fixtureBin: program,
+        upstream: model,
+    });
+
     /** Hands `use` an arm of the harness with `change` over its command, outside a comparison. */
     async function withArm(name: string, change: object, use: (arm: CommandArm) => Promise<void>) {
         const harness = parseHarness(JSON.stringify(stated(change)));
-        const context = {
-            root: armRoot(root, name),
-            resultsDir: root,
-            workdir: root,
-            sandboxDir: "",
-            enforceWindow: false,
-            onCall: () => undefined,
-            fixtureBin: program,
-            upstream: model,
-        };
-        const arm = new CommandArm(armOf(harness, "keyed", name), context, harness);
+        const arm = new CommandArm(armOf(harness, "keyed", name), contextOf(name), harness);
         try {
             await arm.start();
             await use(arm);
@@ -376,6 +388,8 @@ describe("a harness from outside the tree", () => {
             await withArm("arm", {}, async (arm) => {
                 const first = await arm.prompt(ASKED, WINDOW_MS);
                 expect(first).toMatchObject({ answer: "UNKNOWN", calls: ["mcp__keyed__search"] });
+                // Behind its end the program's pid is no longer the harness's: another process can take it.
+                expect(arm.harnessPid()).toBeUndefined();
                 const named = arm.sessionId();
                 expect(named).not.toBeNull();
                 expect(await arm.prompt(HERE, WINDOW_MS)).toMatchObject({ calls: [] });
@@ -394,6 +408,12 @@ describe("a harness from outside the tree", () => {
             await withArm("failing", inMode("fail"), async (arm) => {
                 const { answer, error } = await arm.prompt(ASKED, WINDOW_MS);
                 expect({ answer, error }).toEqual({ answer: "", error: "ended with 1: " });
+            });
+            // A program that a signal ended has ended as well, and its pid is the harness's no longer.
+            await withArm("killed", inMode("killed"), async (arm) => {
+                const { answer, error } = await arm.prompt(ASKED, WINDOW_MS);
+                expect({ answer, error }).toEqual({ answer: "", error: "ended with SIGKILL: " });
+                expect(arm.harnessPid()).toBeUndefined();
             });
             // An earlier text stands in the output of a program that broke off in its last line.
             await withArm("broken", inMode("broken"), async (arm) => {
@@ -515,6 +535,29 @@ describe("a harness from outside the tree", () => {
         writeFileSync(join(root, "other.json"), JSON.stringify(other));
         const harnesses = [readHarness(join(root, "other.json"))];
         await expect(lived("other", { harnesses })).rejects.toThrow("outside is not 0.0.2");
+        // Nor where the command that prints the file's release fails.
+        const failing = withArm("unversioned", inMode("unversioned"), async () => undefined);
+        await expect(failing).rejects.toThrow("a set-up of outside: ended with 1");
+    });
+
+    it("is not built for a sandbox, which its driver does not start", () => {
+        const harness = parseHarness(JSON.stringify(stated()));
+        const boxed = { ...contextOf("boxed"), sandboxDir: join(root, "box") };
+        const build = () => new CommandArm(armOf(harness, "none", "boxed"), boxed, harness);
+        expect(build).toThrow("starts no sandbox");
+    });
+
+    it("is not run on where it offers the model other tools than the inputs state for it", async () => {
+        const asked = { means: ["none"], workflow: workflowOf(ALONE) } as const;
+        // One tool more than it offers, one fewer and another one: a check of one direction alone, or of the count
+        // alone, lets one of the three run.
+        const statings = { more: ["bash", "shell"], fewer: [], swapped: ["shell"] };
+        for (const [name, none] of Object.entries(statings)) {
+            const stating = { ...TOOLS, outside: { none } };
+            const refused = lived(name, asked, WINDOW_MS, stating);
+            await expect(refused).rejects.toThrow(`0:0 offered bash and the inputs state ${none}`);
+            expect(readdirSync(join(root, name, "records"))).toEqual(["manifest.json"]);
+        }
     });
 
     it("is not run on where the gateway does not know its requests as an agent's", async () => {
