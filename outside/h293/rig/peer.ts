@@ -173,7 +173,7 @@ function classifyAnswer(prompt: string): string {
     return `<classify>${ids.map((id) => `<memory id="${id}" importance="60" scope="project" shareable="false"/>`).join("")}</classify>`;
 }
 
-type Reply = { kind: "text"; text: string } | { kind: "tool"; name: string; input: unknown } | { kind: "blocks"; text?: string; tools: Array<{ name: string; input: unknown }> };
+type Reply = { kind: "text"; text: string } | { kind: "tool"; name: string; input: unknown } | { kind: "blocks"; text?: string; reasoning?: string; tools: Array<{ name: string; input: unknown }> };
 
 // ---- seat h293: the day of drops ----
 // A typed line "STEP <n>" has the agent run ./gen.sh <n> a and ./gen.sh <n> b (two heavy outputs) and, in the same
@@ -215,8 +215,8 @@ function dayReply(body: Body, tools: string[]): Reply | undefined {
         if (results.length === 0) {
             const spent = outputs.filter((o) => o.index < at && o.tag && !named.has(o.tag) && o.text.length > 400).map((o) => o.tag as string);
             const calls = [{ name: "bash", input: bashInput(`./gen.sh ${n} a`) }, { name: "bash", input: bashInput(`./gen.sh ${n} b`) }];
-            if (tools.includes("eidnara_reduce") && spent.length > 0) calls.push({ name: "eidnara_reduce", input: { drop: spent.join(",") } });
-            return { kind: "blocks", text: existsSync(join(DIR, "saytext")) ? `Running step ${n}.` : undefined, tools: calls };
+            if (tools.includes("eidnara_reduce") && spent.length > 0 && !existsSync(join(DIR, "nodrops"))) calls.push({ name: "eidnara_reduce", input: { drop: spent.join(",") } });
+            return { kind: "blocks", text: existsSync(join(DIR, "saytext")) ? `Running step ${n}.` : undefined, reasoning: existsSync(join(DIR, "reasons")) ? `The person asks for step ${n}. I run both parts and drop what I have used.` : undefined, tools: calls };
         }
         const words = outputs.filter((o) => o.index > at).map((o) => /ANSWER step \d+ part \w: (\w+)/.exec(o.text)?.[1] ?? "none");
         return { kind: "text", text: `DONE step ${n}: ${words.join(" ")}` };
@@ -375,6 +375,7 @@ function measure(label: string, caller: string, body: Body): Record<string, unkn
         tagged: results.filter((r) => /^§\d+§/.test(r)).length,
         tagsInRequest: whole.split("§").length - 1,
         cachePoints,
+        reasoningBlocks: JSON.stringify(body).split('"reasoningContent"').length - 1,
         roles: (body.messages ?? []).map((m) => `${m.role[0]}${(m.content ?? []).map((b) => (b.toolUse ? "c" : b.toolResult ? "r" : typeof b.text === "string" ? "t" : "o")).join("")}`).join(" "),
         firstMessageHead: textOf((body.messages ?? [])[0]?.content).slice(0, 300),
         // Which outputs stand anywhere in the request, also as the text of a summary's input: "3a,3b,4a".
@@ -397,6 +398,14 @@ function stream(reply: Reply, inputTokens = 10): Buffer {
     if (reply.kind === "blocks") {
         const events = [encodeEvent("messageStart", { role: "assistant" })];
         let index = 0;
+        if (reply.reasoning) {
+            events.push(
+                encodeEvent("contentBlockDelta", { contentBlockIndex: index, delta: { reasoningContent: { text: reply.reasoning } } }),
+                encodeEvent("contentBlockDelta", { contentBlockIndex: index, delta: { reasoningContent: { signature: "c2lnbmF0dXJlLW9mLW5vLWFjY291bnQtaDI5Mw==" } } }),
+                encodeEvent("contentBlockStop", { contentBlockIndex: index }),
+            );
+            index += 1;
+        }
         if (reply.text) {
             events.push(encodeEvent("contentBlockDelta", { contentBlockIndex: index, delta: { text: reply.text } }), encodeEvent("contentBlockStop", { contentBlockIndex: index }));
             index += 1;

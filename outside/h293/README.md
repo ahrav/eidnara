@@ -33,8 +33,10 @@ Build T is the tip, A the first commit, B the first two.
   prefix it shares with the conversation's request before it (cache points left out), the heavy tool outputs that
   stand in it, and which step's output stands anywhere in it. A typed line `STEP n` gets two `bash ./gen.sh n a|b`
   calls and, in the same message, `eidnara_reduce` with the tags of every earlier output; `LOOK n p r` asks for one
-  row of an earlier output.
-- `rig/day.ts`, `rig/lane.sh`, `rig/matrix.sh`: one day in one cell (a data root, a configuration home and a
+  row of an earlier output. With the file `reasons` in its directory the agent reasons ahead of its tool calls and
+  writes no text beside them; with `nodrops` it never calls `eidnara_reduce`; with `saytext` it writes a line of
+  text ahead of its calls.
+- `rig/day.ts`, `rig/lane.sh`, `rig/matrix.sh`, `rig/matrix-reasons.sh`: one day in one cell (a data root, a configuration home and a
   repository of its own): `bun day.ts <lane> <port> <pi|opencode> <on|offc|offd|offn|offce|offde|offne> [cell]
   [turns]`; `H293_VARIANT=2|3` runs build A or B; `H293_TTL` and `H293_PAUSE` make the day with pauses;
   `H293_PT` sets `protected_tags`.
@@ -44,10 +46,12 @@ Build T is the tip, A the first commit, B the first two.
   reading of every kept request for a call without its result.
 - `rig/apply-ts.ts`: the prototype's TypeScript edits as they were applied; `rig/build.sh`,
   `rig/harness-install.sh`: the README's Install block as it was run.
-- `out/pi-N.md`, `out/pi-P.md`, `out/oc-N.md`, `out/oc-P.md`, `out/pi-three.md`, `out/oc-three.md`: the tables as
-  `table.ts` printed them. `out/records-out.tar.gz`: the 80-odd records `out/<cell>.json`. `<pi|oc>-<T|A|B>-<arm>-<N|P>`
+- `out/pi-N.md`, `out/pi-P.md`, `out/oc-N.md`, `out/oc-P.md`, `out/pi-three.md`, `out/oc-three.md`,
+  `out/pi-sens.md`, `out/oc-sens.md` (`protected_tags` and the threshold), `out/pi-reasons.md`,
+  `out/oc-reasons.md` (the agent that reasons): the tables as `table.ts` printed them. `out/records-out.tar.gz`: the records `out/<cell>.json` of every cell. `<pi|oc>-<T|A|B>-<arm>-<N|P>`
   are the matrix (N the day with no pause, P the day with four pauses), `-pt5` with `protected_tags` 5,
-  `<pi|oc>-B-<probe>` the probes, the names in small letters the first trials (measured before the cache points
+  `-x85` with `execute_threshold_percentage` 85, `-reasons` and `-nodrops` with those files of the scripted
+  model, `<pi|oc>-B-<probe>` the probes, the names in small letters the first trials (measured before the cache points
   were left out of the comparison, so their cached figures differ).
 - `records/`: the daemon's store behind 12 turns with the fold on (`pi-t-on-dg-store.txt`, read with `sqlite3`,
   read-only) and its log; the request behind a drop by role and block; the head of each compaction request that a
