@@ -36,6 +36,7 @@ import {
     type Later,
     TRANSFORM_SEND_TIMEOUT_MS,
     untilAborted,
+    wasAnswered,
     wasSent,
 } from "./module-transport";
 import {
@@ -1006,6 +1007,11 @@ export interface TransformPassSource {
     isCompacted?(): boolean;
     /** Called when the pass begins to wait for a running summary or for the daemon, and when that was in vain. */
     waits?(wait: SummaryWait): void;
+    /**
+     * Called where nothing of the daemon answered the pass: it gave no answer in the call's time, or none is there.
+     * A daemon that refused the pass itself has answered.
+     */
+    unanswered?(): void;
     /** Aborted when the user stops the turn, which ends a wait at once. */
     readonly turn?: AbortSignal | undefined;
     /**
@@ -3151,6 +3157,8 @@ export function createTransformSessionClient(
             // and one that the daemon was only asked for by its count has not waited yet.
             const isWhole = servedFrom === "raw" && !isOver;
             const later = error instanceof PassDeclined ? error.later : answersLater(error);
+            if (later !== undefined && later !== "unasked" && !wasAnswered(error))
+                source.unanswered?.();
             const until = waitsUntil ?? performance.now() + summaryWait.forMs;
             const canWait =
                 isWhole &&

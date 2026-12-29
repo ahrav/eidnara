@@ -1211,6 +1211,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const refusedNotices = new Map<string, string>();
     /** Sessions whose requests are refused until one is served. A request that meets no daemon says nothing of it. */
     const refusedSessions = new Set<string>();
+    /** Sessions whose latest pass nothing of the daemon answered. */
+    const unansweredPass = new Set<string>();
     // They last as long as the runtime: a session can go on behind a switch that was called off.
     const notUpNoticed = new Set<string>();
     const upAgainNoticed = new Set<string>();
@@ -1264,6 +1266,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 forced ? undefined : () => branchOf(sessionId).systemPromptRevision(reader),
             );
             let sent: Record<string, unknown> = {};
+            unansweredPass.delete(sessionId);
             const result = await piTransform.run({
                 sessionId,
                 messages: event.messages as unknown as Record<string, unknown>[],
@@ -1283,6 +1286,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 routed: model !== undefined && isVirtualModel(model),
                 model,
                 turn: ctx.signal,
+                unanswered: () => unansweredPass.add(sessionId),
                 waits: (wait) => {
                     // Pi throws on a context it has replaced; the pass goes on without the notice.
                     try {
@@ -2207,7 +2211,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // With no route on the present connection the daemon does not serve the session, as while it
         // starts. The checkpoint can then take the time limits of two calls, for which Pi would hold
         // what the user types, so it goes on behind the turn.
-        const isAwaited = moduleClient.hasSessionRoute?.(sessionId) !== false;
+        // The same holds behind a pass that nothing of the daemon answered: a daemon that stands still keeps the
+        // session's route and gives the checkpoint no answer either.
+        const isAwaited =
+            moduleClient.hasSessionRoute?.(sessionId) !== false && !unansweredPass.has(sessionId);
         const begunAt = switches;
         const stop = () => isEnding || switches !== begunAt;
         const run = async () => {
@@ -2586,6 +2593,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         refusedNoticed.delete(sessionId);
         refusedNotices.delete(sessionId);
         refusedSessions.delete(sessionId);
+        unansweredPass.delete(sessionId);
         stateNoticed.delete(sessionId);
         refusedModelsNoticed.delete(sessionId);
         offered.delete(sessionId);

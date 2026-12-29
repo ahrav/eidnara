@@ -273,6 +273,8 @@ export interface PiPassInputs {
     model?: { provider: string; id: string } | undefined;
     /** Called when the request begins to wait for a running summary or for the daemon, and when that was in vain. */
     waits?: (wait: SummaryWait) => void;
+    /** Called where nothing of the daemon answered the pass. */
+    unanswered?: () => void;
     /** Pi's own signal of the turn, aborted when the user stops it. */
     turn?: AbortSignal | undefined;
     /** `completedAtMs(index)` returns the session-write timestamp for the message at `index`. */
@@ -679,6 +681,7 @@ export function createPiTransform(options: PiTransformOptions) {
                   }),
             isCompacted: () => inputs.messages[0]?.role === "compactionSummary",
             waits: (wait) => inputs.waits?.(wait),
+            unanswered: () => inputs.unanswered?.(),
             turn,
             prepare: async (members, _assertCurrent, end) => {
                 const window = members as PiRow[];

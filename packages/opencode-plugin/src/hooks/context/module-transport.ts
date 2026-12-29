@@ -599,6 +599,9 @@ function hostCallErrorKind(error: unknown): HostCallError["kind"] | undefined {
 /** Whether the daemon had the call that failed with `error`. It was up then, and may have done what the call asks. */
 export const wasSent = (error: unknown): boolean => hostCallErrorKind(error) === "outcome_unknown";
 
+/** Whether `error` is the daemon's own answer to the call: it was there and refused. */
+export const wasAnswered = (error: unknown): boolean => hostCallErrorKind(error) === "terminal";
+
 function errorCodeOf(error: unknown): string | undefined {
     if (isRecord(error) && typeof error.code === "string") return error.code;
     return undefined;

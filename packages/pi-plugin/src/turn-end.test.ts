@@ -297,6 +297,29 @@ async function type(pi: Awaited<ReturnType<typeof openPi>>, id: string, isAsked 
     if (isAsked) await pi.emit("context", { type: "context", messages: [] });
 }
 
+it("agent_end_returns_with_the_answer_where_nothing_answered_the_turns_pass", async () => {
+    const pi = await openPi();
+    const checkpoints = heldCheckpoints(true);
+    // A daemon that stands still: the session has its route, and the pass runs out of time behind its sending.
+    const call = spyOn(moduleTransport.HostModuleTransport.prototype, "call");
+    const answer = call.getMockImplementation();
+    call.mockImplementation(async (given) => {
+        if (given.method === "transform" || given.method === "transform.boundary") {
+            throw Object.assign(new Error("module transport deadline expired"), {
+                code: "deadline_expired",
+            });
+        }
+        return answer?.(given);
+    });
+    await type(pi, "one");
+
+    const ended = pi.emit("agent_end").then(() => "returned");
+    const waits = Bun.sleep(3_000).then(() => "waits for the checkpoint");
+    expect(await Promise.race([ended, waits])).toBe("returned");
+    // The message is offered all the same, behind the turn.
+    await eventually(() => checkpoints.some(({ ids }) => ids.includes("one")));
+});
+
 it("a_second_turn_starts_no_second_checkpoint", async () => {
     const pi = await openPi();
     const checkpoints = heldCheckpoints(false);
