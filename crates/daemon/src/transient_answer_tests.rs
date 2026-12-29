@@ -1009,6 +1009,58 @@ async fn a_fold_over_a_transient_answer_is_shown_its_size_and_its_tools_alone() 
     }
 }
 
+/// An answer without a text has no mark. The summarizer is shown a call by its tool's name, and of an answer that is a
+/// reasoning or a file alone nothing, while the messages around it stand. Unlisted, the file has its placeholder.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_without_a_text_is_shown_by_its_calls_alone() {
+    let answers = [
+        json!({ "type": "tool", "callID": "c", "tool": "bash", "state": { "status": "completed", "title": "", "metadata": {},
+            "input": { "command": COMMAND }, "output": "made", "time": { "start": AT_MS, "end": AT_MS } } }),
+        json!({ "type": "reasoning", "text": REASONING }),
+        json!({ "type": "file", "mime": "image/png", "filename": "made.png", "url": "data:image/png;base64,bWFkZQ==" }),
+    ];
+    let said = |id: String, role: &str, text: String| {
+        opencode_row(&id, role, AT_MS, json!([{ "type": "text", "text": text }]))
+    };
+    let rows = answers.iter().enumerate().flat_map(|(at, answer)| {
+        let id = format!("a{at}");
+        [
+            said(format!("u{at}"), "user", format!("neighbor {at} asks")),
+            row("opencode", &format!("c{at}"), "step, call vault"),
+            opencode_row(
+                &id,
+                "assistant",
+                AT_MS,
+                json!([{ "type": "step-start" }, answer]),
+            ),
+            said(format!("s{at}"), "assistant", format!("neighbor {at} says")),
+        ]
+    });
+    let rows: Vec<_> = rows.collect();
+    for is_listed in [true, false] {
+        let producer = Arc::new(ProducerState::default());
+        let tools: &[&str] = if is_listed { &[VAULT] } else { &[] };
+        let (handler, _store, _dir, _project) =
+            bound(Arc::clone(&producer), "opencode", tools).await;
+        pass(&handler, request("opencode", &rows, 40, 48_000)).await;
+        wait_for_count(&producer.starts, 1).await;
+        let prompts = producer.prompts.lock().unwrap().concat();
+        for text in [
+            "neighbor 0 asks",
+            "neighbor 1 says",
+            "neighbor 2 says",
+            "TC: bash",
+        ] {
+            assert!(prompts.contains(text), "{text}: {prompts}");
+        }
+        assert!(!prompts.contains("withheld"), "{prompts}");
+        assert!(!prompts.contains(REASONING), "{prompts}");
+        for text in ["[media:", COMMAND] {
+            assert_eq!(prompts.contains(text), !is_listed, "{text}: {prompts}");
+        }
+    }
+}
+
 /// The harness can take the result out of the window and keep the answer, as Pi's own compaction does: it cuts at an
 /// assistant message and never at a result. The daemon still keeps nothing of the answer then, also where the harness
 /// folds the session and its passes store no other identity, and where no pass has seen the answer behind a message of its
@@ -1147,12 +1199,22 @@ async fn a_route_with_a_transient_tool_takes_no_task_list_from_the_harness() {
     bind(&handler, 7, &project, "opencode", &[]);
     let kept = sync("plain words", 1).await;
     assert!(kept.0.is_some() && kept.1.is_some());
-    bind(&handler, 7, &project, "opencode", &[VAULT]);
+    // A list that cannot be read lists each tool. An anchor that does not rebuild is refused there too.
+    let mut unread = binding_with_harness(project.to_str().unwrap(), "opencode", SESSION);
+    unread.config = keeping(transient::TransientTools::every());
+    handler.bind_route(test_route(7), unread);
     assert_eq!(sync(TODO, 2).await, kept);
-    let cleared = json!({ "method": "state_sync", "session_id": SESSION, "shadow_generation": 0, "expected_shadow_seq": 3,
-        "todo_synthetic_anchor": null });
-    let answer = handler.dispatch_value(test_route(7), cleared).await;
-    assert_eq!(tool_body(answer)["ok"], true);
+    let anchor = async |anchor: Value| {
+        let request = json!({ "method": "state_sync", "session_id": SESSION, "shadow_generation": 0, "expected_shadow_seq": 3,
+            "todo_synthetic_anchor": anchor });
+        handler.dispatch_value(test_route(7), request).await
+    };
+    let another = json!({ "call_id": "another", "message_id": "m0", "state_json": state(TODO) });
+    assert_eq!(
+        error_code(anchor(another).await),
+        "state_sync_todo_anchor_invalid"
+    );
+    assert_eq!(tool_body(anchor(Value::Null).await)["ok"], true);
     let meta = store.load(SESSION).unwrap().meta;
     let stands = meta.synthetic_todo.map(|pair| pair.call_id);
     assert_eq!((meta.last_todo_state, stands), kept);
@@ -1460,13 +1522,62 @@ async fn the_holds_of_all_routes_share_one_budget() {
     );
 }
 
-/// Whether a held fragment is in the queue behind the pass that shows its message, and behind the same pass once more. It is
+/// An erase of a project drops what each route holds for it, of whatever session and principal, and nothing of another
+/// project's. It keeps no identity of that, so the same message is captured again behind it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_erase_of_a_project_ends_what_each_route_holds_for_it() {
+    let (handler, _store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+    let elsewhere = dir.path().join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    let offer = async |route: u16, session: &str| {
+        let request = json!({ "method": "memory.capture", "session_id": session, "messages": [assistant("m0", "say")] });
+        let answer = handler.handle_memory_capture(test_route(route), &request);
+        assert_eq!(tool_body(answer.await)["jobs"], json!([]));
+    };
+    let routes = [
+        (8, &project, "other", None),
+        (9, &project, "third", Some("made")),
+        (10, &elsewhere, "fourth", None),
+    ];
+    for (route, root, session, principal) in routes {
+        let mut bound = binding_with_harness(root.to_str().unwrap(), "opencode", session);
+        bound.config = keeping(listed(&[VAULT]));
+        bound.principal = principal.map(str::to_owned);
+        handler.bind_route(test_route(route), bound);
+        offer(route, session).await;
+        assert_eq!(held(&handler, route), ["m0"]);
+    }
+    erase_the_project(&handler, &project).await;
+    assert_eq!(
+        [8, 9, 10].map(|route| held(&handler, route).len()),
+        [0, 0, 1]
+    );
+    offer(8, "other").await;
+    let mut shown = shown_as("opencode", &[("m0", "step, say")]);
+    shown["session_id"] = json!("other");
+    source_capture_tests::pass_on(&handler, test_route(8), shown).await;
+    settled(&handler).await;
+    assert_eq!(queued(&dir), ["m0"]);
+}
+
+async fn erase_the_project(handler: &Handler, project: &Path) {
+    let erase = json!({ "method": "kernel.commit", "session_id": SESSION, "project_root": project,
+        "intent": { "producer": "plugin", "operation_key": "made", "request_digest": "a".repeat(64), "actor": "user", "cause": "made" },
+        "tokens": [], "operations": [{ "op": "erase_project", "operator_id": "made" }], "source_kind": "user" });
+    let erased = tool_body(handler.dispatch_value(test_route(7), erase).await);
+    assert_eq!(erased["state"]["kind"], "available", "{erased}");
+}
+
+/// Whether a held fragment is in the queue behind the pass that shows its message, and behind a later one that leaves the
+/// message out: what the first has shown still counts. It is
 /// dropped where the user's word, its time or its project keeps capture from it, and with a deletion of the session, a new
 /// bind of the route and a restart. Where the queue, the store or the user's file does not answer, it waits for the later
 /// pass. A queue that asks once, at the offer, stores a message behind the user's no.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
-    let shown = shown_as("opencode", &[("m0", "step, say")]);
+    let ahead_and_behind = [("u0", "ask"), ("m0", "step, say"), ("u1", "ask")];
+    let shown = shown_as("opencode", &ahead_and_behind);
+    let without = shown_as("opencode", &[ahead_and_behind[0], ahead_and_behind[2]]);
     for (behind, first, later) in [
         ("nothing", true, true),
         ("a no", false, false),
@@ -1534,11 +1645,7 @@ async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
                 assert_eq!(held(&handler, 7), [""; 0]);
             }
             "an erase of the project" => {
-                let erase = json!({ "method": "kernel.commit", "session_id": SESSION, "project_root": project,
-                    "intent": { "producer": "plugin", "operation_key": "made", "request_digest": "a".repeat(64), "actor": "user", "cause": "made" },
-                    "tokens": [], "operations": [{ "op": "erase_project", "operator_id": "made" }], "source_kind": "user" });
-                let erased = tool_body(handler.dispatch_value(test_route(7), erase).await);
-                assert_eq!(erased["state"]["kind"], "available", "{erased}");
+                erase_the_project(&handler, &project).await;
                 assert_eq!(held(&handler, 7), [""; 0]);
             }
             "a bind" => bind(&handler, 7, &project, "opencode", &[VAULT]),
@@ -1564,12 +1671,23 @@ async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
         pass(&handler, showing).await;
         let is_queued = || queued(&dir).contains(&"m0".to_owned());
         assert_eq!(is_queued(), first, "{behind}");
+        // The first pass without the message has a change to store, and the next one has none.
+        if behind == "a full queue" {
+            pass(&handler, without.clone()).await;
+            assert!(!is_queued());
+        }
         is_silent.store(false, Ordering::SeqCst);
         yeses.store(usize::MAX, Ordering::SeqCst);
         let restore = "DELETE FROM memory_capture_jobs WHERE message_id LIKE 'w%'; DROP TRIGGER IF EXISTS made";
         store.execute_tag_sql_for_test(restore).unwrap();
-        pass(&handler, shown.clone()).await;
-        assert_eq!(is_queued(), later, "{behind}, later");
+        let served = pass(&handler, without.clone()).await;
+        if behind == "a full queue" {
+            assert_eq!(served["committed"], false, "{served}");
+            assert_ne!(served["action"], "PASSTHROUGH", "{served}");
+        }
+        let queued = queued(&dir);
+        let times = queued.iter().filter(|id| *id == "m0").count();
+        assert_eq!(times, usize::from(later), "{behind}, later");
     }
 }
 
