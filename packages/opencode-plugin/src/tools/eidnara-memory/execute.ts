@@ -600,7 +600,7 @@ function replayMatchesRow(args: EidnaraMemoryArgs, row: ReadRow): boolean {
     return decision.payload.summary === args.content.trim();
 }
 
-/** The revise and merge replay probe compares only the fields this request states: an omitted category, content, or reason inherits from the retired predecessors, which no read serves, so it is consistent with whatever the successor holds, and the daemon's digest probe on the row-rebuilt spec is what proves the identity committed that successor. An explicit field must equal the stored one so a request that names different content keeps the daemon's `operation_key_reused` rejection. A reason beside no evidence is not compared with a finding's rationale, which it did not replace. A generated anti-memory expiry is the one field a redelivery legitimately drifts on — it is day-aligned at delivery time — so the comparison re-renders under the stored expiry when the stored value could have been generated, mirroring the create probe. `unservedText` puts the same question to the newest version behind a target that is not served, and no digest probe follows there: a comparison loosened for the probe's sake would call a change standing that is not. */
+/** The revise and merge replay probe compares only the fields this request states: an omitted category, content, or reason inherits from the retired predecessors, which no read serves, so it is consistent with whatever the successor holds, and the daemon's digest probe on the row-rebuilt spec is what proves the identity committed that successor. An explicit field must equal the stored one so a request that names different content keeps the daemon's `operation_key_reused` rejection. A reason beside no evidence is not compared with a finding's rationale, which it did not replace. A generated anti-memory expiry is the one field a redelivery legitimately drifts on — it is day-aligned at delivery time — so the comparison re-renders under the stored expiry when the stored value could have been generated, mirroring the create probe. `unservedText` puts the same question to the newest version behind a target that is not served, and a revise puts it to its own target with no expiry substituted. No digest probe follows either: a comparison loosened for the probe's sake would call a change standing that is not. */
 function replayMatchesSuccessor(
     args: EidnaraMemoryArgs,
     row: ReadRow,
@@ -695,26 +695,30 @@ async function readNewestVersions(
     return read.ok ? { ...read, heads } : { heads, rows: [], truncated: false };
 }
 
-/** What a call is told whose own read does not serve each of `targets`. A newest version is named only where a read of this call serves it, as `get` names it, and nothing is written to it. An id that the lookup does not resolve, a live id that no read serves, and an earlier id whose newest version is not served are told as one that never was. An id that was retired with no version in its place is told as taken out, also where no read served it before. `readsAsAsked` compares what the call states with the newest version. */
+/** What a call is told whose own read does not serve each of `targets`. A newest version is named only where a read of this call serves it, as `get` names it, and nothing is written to it. An id that the lookup does not resolve, a live id that no read serves, and an earlier id whose newest version is not served are told as one that never was. An id that was retired with no version in its place is told as taken out, also where no read served it before. `readsAsAsked` compares what the call states with the newest version as the read serves it, so a change whose stored text holds a masked secret is told as one that reads otherwise. `connection` is the one that the call's own read was served on; where another daemon answers behind it, nothing of the lookup is told. */
 async function unservedText(
     client: KernelClient,
     missing: readonly string[],
     targets: readonly string[],
     readsAsAsked: (newest: ReadRow) => boolean,
     signal?: AbortSignal,
+    connection = client.connectionIdentity(),
 ): Promise<string> {
-    const objectIds = missing.filter((id) => OBJECT_ID.test(id));
-    const connection = client.connectionIdentity();
+    const same = () => client.connectionIdentity() === connection;
+    const objectIds = same() ? missing.filter((id) => OBJECT_ID.test(id)) : [];
     const lookup = objectIds.length > 0 && (await client.chainEnds({ objectIds, signal }));
-    const ends = new Map(lookup && isAvailable(lookup) ? lookup.ends : []);
+    const ends = new Map(lookup && isAvailable(lookup) && same() ? lookup.ends : []);
     const heads = [...ends].filter(([id, { head, live }]) => live && head !== id);
     const headIds = [...new Set(heads.map(([, { head }]) => head))];
     const found = await readMemoryRowsChunked(client, headIds, signal);
-    const rows = found.ok && client.connectionIdentity() === connection ? found.rows : [];
+    if (!same()) ends.clear();
+    const nowMs = Date.now();
+    const rows = found.ok ? found.rows.filter((row) => isServedMemoryDecisionRow(row, nowMs)) : [];
     const newest = new Map<string, ReadRow>();
-    for (const [id, { head }] of heads) {
+    for (const [id, { head }] of ends) {
         const row = rows.find(({ object }) => object.object_id === head);
-        if (row && isServedMemoryDecisionRow(row, Date.now())) newest.set(id, row);
+        // The tool trims the ids that it takes, so advice to revise an id that is no plain word could reach another memory.
+        if (row && head !== id && markableId(head) === head) newest.set(id, row);
     }
     // A served target has no entry in `newest`, which keeps a merge that names one from standing.
     const [survivor, ...others] = targets.map((id) => newest.get(id));
@@ -730,11 +734,14 @@ async function unservedText(
         if (stands)
             return `${earlier} already reads as this call asks: the change stands, and nothing was written.`;
         const words = boundedText(row.decision?.payload.summary ?? "", MAX_RENDER_FIELD_BYTES);
-        const cure =
-            row.labeled && isCaptureRow(row)
-                ? "To correct it, create a memory of your own, unless one with those words stands already."
-                : `To change it, revise ${newestId}.`;
-        return `${earlier} now reads: ${words}. Nothing was written. ${cure}`;
+        const now = `${earlier} now reads: ${words}. Nothing was written.`;
+        const isKeptCapture = row.labeled && isCaptureRow(row);
+        // The tool writes for the whole project, so a memory that one principal alone is given gets no advice to store its words again.
+        if (isKeptCapture && row.decision?.payload.applies_to !== undefined) return now;
+        const cure = isKeptCapture
+            ? "To correct it, create a memory of your own, unless one with those words stands already."
+            : `To change it, revise ${newestId}.`;
+        return `${now} ${cure}`;
     });
     const untold = missing.filter((_, at) => told[at] === undefined);
     if (untold.length > 0)
@@ -887,17 +894,20 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             : answer;
     }
 
-    const writtenId = derivedId("mem", identity, 0);
     const readsAsAsked = (newest: ReadRow) =>
-        action !== "archive" && replayMatchesSuccessor(args, newest, generatedExpiry);
-    const unserved = (missing: readonly string[], targets: readonly string[]) =>
-        unservedText(client, missing, targets, readsAsAsked, signal);
+        action !== "archive" &&
+        (rowCategory(newest) === ANTI_MEMORY_CATEGORY ? args.content : args.antiMemory) == null &&
+        replayMatchesSuccessor(args, newest, generatedExpiry);
+    const unserved = (gone: readonly string[], targets: readonly string[], connection?: string) =>
+        unservedText(client, gone, targets, readsAsAsked, signal, connection);
 
     if (action === "archive") {
         const target = requireTarget(args);
         refuseNamedFiles([target]);
         const read = await readMemoryRows(client, signal, [target]);
         if (!read.ok) return renderEidnaraMemoryStateText(read.state, [target]);
+        // Ahead of the receipt probe below, which can go to another daemon than the read did.
+        const connection = client.connectionIdentity();
         const archiveMutation = {
             actor,
             operationId,
@@ -924,11 +934,12 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 // A route whose memory is off reads no row and refuses the probe ahead of the receipt ledger, and a probe that found no place to wait was never sent, so none of these answers tells of the target or of an earlier delivery.
                 return `Error: The daemon did not answer whether ${target} is there or was archived by an earlier delivery of this call (${refusal}).`;
             }
-            throw new MemoryInputError(await unserved([target], [target]));
+            throw new MemoryInputError(await unserved([target], [target], connection));
         }
         return renderCommit(action, await client.archive(target, archiveMutation), [row]);
     }
 
+    const writtenId = derivedId("mem", identity, 0);
     if (action === "revise") {
         const target = requireTarget(args);
         refuseNamedFiles([target]);
@@ -971,6 +982,11 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             toAnti: `revise cannot convert a positive memory into a ${ANTI_MEMORY_CATEGORY} memory; archive it and create the anti-memory instead`,
             toPositive: `revise cannot convert a ${ANTI_MEMORY_CATEGORY} memory into a positive memory; the negation would be lost. Archive it and create the memory instead`,
         });
+        // A version of equal words would retire the id that the caller holds, and a stale or disputed mark would come off with it. The comparison is of what the call states with the text that the read serves, so a stated text that the kernel masks reads as another one and is written again. A rejected approach stated without an expiry takes a new one from this day, which is a change on a later day.
+        if (replayMatchesSuccessor(args, predecessors[0] as ReadRow, false)) {
+            const note = `${target} already reads as this call asks; nothing was written.`;
+            return JSON.stringify({ action, outcome: "unchanged", objectId: target, note });
+        }
         const lineage = successorLineage(predecessors);
         const spec: DecisionSpecInput = {
             ...decisionSpec(merged, category, identity, {
@@ -979,16 +995,6 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             }),
             sensitivity: strictestSensitivity(predecessors),
         };
-        // A version of equal words would only retire the id that the caller holds. The comparison is with what would be stored, so a reason that a finding's evidence displaces changes nothing.
-        const stored = predecessors[0]?.decision;
-        if (
-            stored?.decision_kind === category &&
-            stored.payload.summary === spec.payload.summary &&
-            stored.payload.rationale === spec.payload.rationale
-        ) {
-            const note = `${target} already reads as this call asks; nothing was written.`;
-            return JSON.stringify({ action, outcome: "unchanged", objectId: target, note });
-        }
         return renderCommit(
             action,
             await client.revise(target, spec, { ...mutation, sourceKind: lineage.sourceKind }),
