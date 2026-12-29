@@ -42,7 +42,7 @@ fn capture(store: &KernelStore, project: &Path, id: &str, text: &str, at: i64) -
     capture_in(store, project, SESSION, id, text, at)
 }
 
-/// [`capture`] in the session `of`, whose messages have ids of their own.
+/// [`capture`] in the session `of`.
 fn capture_in(
     store: &KernelStore,
     project: &Path,
@@ -53,11 +53,14 @@ fn capture_in(
 ) -> ArtifactHandle {
     let domain = "harness-capture";
     let mut route = None;
-    let seeded = store.commit(intent(&format!("{id}:{}", project.display())), |envelope| {
-        ensure_domain(envelope, domain)?;
-        route = Some(ensure_route_scope(envelope, project)?);
-        Ok(String::new())
-    });
+    let seeded = store.commit(
+        intent(&format!("{of}:{id}:{}", project.display())),
+        |envelope| {
+            ensure_domain(envelope, domain)?;
+            route = Some(ensure_route_scope(envelope, project)?);
+            Ok(String::new())
+        },
+    );
     seeded.expect("the domain and the scope");
     let (project_id, scope) = route.expect("the route's project");
     let session = SessionIdentity {
@@ -730,6 +733,7 @@ async fn a_deleted_message_over_the_models_limit_leaves_the_family_too() {
 }
 
 const STANDING: &str = "ses-standing";
+const SECOND: &str = "ses-second";
 
 /// The live messages of the session `of` in the family below `root`: each text with the count of its occurrences.
 fn live_of(root: &Path, of: &str) -> BTreeMap<String, i64> {
@@ -750,15 +754,15 @@ fn searched(root: &Path, word: &str) -> i64 {
     hits.unwrap()
 }
 
-/// Two sessions of one workspace: [`SESSION`], which is deleted, with the message `ended`, and [`STANDING`] with one of
-/// its own. Both have a message of the text `same`. The delete has been cleaned out of the family.
+/// Three sessions of one workspace: [`SESSION`], which is deleted, with the message `ended`, [`STANDING`] with one of its
+/// own, and [`SECOND`]. Each has a message of the text `same`, under one id. The delete has been cleaned out of the
+/// family.
 async fn beside_a_standing_session(ended: &str) -> KernelDaemon {
     let scene = Scene::with(ended, async |daemon, at| {
         let (store, project) = (daemon.store(), daemon.project());
         capture(&store, project, "msg-ended", ended, at);
-        for of in [SESSION, STANDING] {
-            let id = format!("{of}-same");
-            capture_in(&store, project, of, &id, &prose("same", 12), at);
+        for of in [SESSION, STANDING, SECOND] {
+            capture_in(&store, project, of, "msg-same", &prose("same", 12), at);
         }
         let own = prose("standing", 12);
         capture_in(&store, project, STANDING, "msg-standing", &own, at);
@@ -767,10 +771,10 @@ async fn beside_a_standing_session(ended: &str) -> KernelDaemon {
     let root = daemon.data_home();
     let of_deleted = [ended.to_owned(), prose(KEPT, 12), prose("same", 12)].map(|text| (text, 1));
     assert_eq!(live_of(root, SESSION), BTreeMap::from(of_deleted));
-    assert_eq!(live_of(root, STANDING), standing_messages());
+    assert_standing(root);
     assert_eq!(
         (searched(root, "ended0003"), searched(root, "same0003")),
-        (1, 2)
+        (1, 3)
     );
     delete_session(&daemon).await;
     materialize(&daemon.store());
@@ -778,37 +782,35 @@ async fn beside_a_standing_session(ended: &str) -> KernelDaemon {
     daemon
 }
 
-fn standing_messages() -> BTreeMap<String, i64> {
-    [prose("same", 12), prose("standing", 12)]
-        .map(|text| (text, 1))
-        .into()
+/// The family below `root` holds each message of the two standing sessions once.
+fn assert_standing(root: &Path) {
+    let same = (prose("same", 12), 1);
+    let own = (prose("standing", 12), 1);
+    assert_eq!(live_of(root, STANDING), [same.clone(), own].into());
+    assert_eq!(live_of(root, SECOND), [same].into());
 }
 
-/// What stands of the two sessions in the family below `root`: nothing of the deleted one, and of the standing one what
+/// What stands of the three sessions in the family below `root`: nothing of the deleted one, and of the others what
 /// stood ahead of the delete, found by a search.
 fn assert_standing_alone(root: &Path) {
-    let rows = "SELECT COUNT(*) FROM occurrences WHERE instr(tuple, CAST(?1 AS BLOB)) > 0";
-    let rows = [SESSION, STANDING].map(|of| family(root).query_row(rows, [of], |row| row.get(0)));
-    assert_eq!(rows, [Ok(0), Ok(2)]);
-    assert_eq!(live_of(root, STANDING), standing_messages());
+    let rows_of = "SELECT COUNT(*) FROM occurrences WHERE instr(tuple, CAST(?1 AS BLOB)) > 0";
+    let rows = [SESSION, STANDING, SECOND];
+    let rows = rows.map(|of| family(root).query_row(rows_of, [of], |row| row.get(0)));
+    assert_eq!(rows, [Ok(0), Ok(2), Ok(1)]);
+    assert_standing(root);
     let hits = ["ended0003", "same0003", "standing0003"].map(|word| searched(root, word));
-    assert_eq!(hits, [0, 1, 1]);
+    assert_eq!(hits, [0, 2, 1]);
 }
 
 /// Starts the next daemon over `home`, and lets its loop run until another family than `replaced` is current.
 async fn restarted(home: tempfile::TempDir, replaced: Vec<String>) -> KernelDaemon {
-    let options = StartOptions {
-        data: Some(home),
-        harness: "opencode".to_owned(),
-        ..StartOptions::default()
-    };
-    let daemon = KernelDaemon::start_with(options).await;
+    let daemon = KernelDaemon::start_in(home, None).await;
     step_to(&daemon, move |root| families(root) != replaced).await;
     daemon
 }
 
-/// The messages of a standing session are as many behind the slice that reclaims a deleted session's, and behind the
-/// rebuild of the next start, as they were ahead of the delete, the one whose text the deleted session had as well too.
+/// The messages of two standing sessions are as many behind the slice that reclaims a deleted session's, and behind the
+/// rebuild of the next start, as they were ahead of the delete, those whose text the deleted session had as well too.
 /// It rejects a cleanup that takes a payload another occurrence references, and one that takes a live occurrence.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_standing_session_keeps_its_messages_behind_the_slice_and_the_start() {

@@ -1777,6 +1777,20 @@ mod tests {
             vec![("git:a", stranded_due), ("git:a", stranded_due)],
             "the review slot that came due at 45 minutes, then the selection slot rebound to the stranded claim"
         );
+        // The two events name one project and one due time; the selection's answer alone has a code.
+        let codes: Vec<&Value> = (events.iter())
+            .map(|event| match event {
+                TickEvent::Ran {
+                    outcome: TaskRunOutcome::Ran { response },
+                    ..
+                } => &response["code"],
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            codes,
+            [&Value::Null, &json!("memory_reviewer_selection_empty")]
+        );
         assert_eq!(
             host.runs.lock().unwrap().as_slice(),
             &[("git:a".to_string(), command(stranded_due))]

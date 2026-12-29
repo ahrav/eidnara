@@ -8,6 +8,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use daemon::kernel_route_fixtures::sha256_hex;
 use daemon::projection_admission::{ADMISSION_DIR, EVIDENCE_RECORD, InputRefusal, MANIFEST_RECORD};
 use daemon::projection_gates::{Denial, EntryPoint, Gate, ProjectionHook};
 use daemon::projection_lifecycle::{
@@ -35,8 +36,9 @@ use host_runtime::local_embeddings::{
 use kernel::applicability::EvalBudget;
 use kernel::source_identity::OccurrenceClass;
 use kernel::{
-    ArtifactDestination, CommitPageBounds, KernelStore, ProjectScope, SourceHoldAdmission,
-    SourceHoldBinding, SourcePageBounds,
+    ArtifactDeletionIdentity, ArtifactDeletionKind, ArtifactDeletionRequest, ArtifactDestination,
+    CommitPageBounds, KernelStore, ProjectScope, SourceHoldAdmission, SourceHoldBinding,
+    SourcePageBounds,
 };
 use retrieval::batch::BatchBounds;
 use retrieval::exact::{
@@ -8665,9 +8667,9 @@ async fn a_deleted_message_leaves_once_the_job_that_kept_it_has_ended() {
 }
 
 /// Under a manifest whose hooks leave message cleanup out, and under no manifest, a slice reclaims nothing: under the
-/// first the family still catches up, and under none admission closes. The manifest that enables the hook then has the
-/// next slice reclaim the row. It rejects a caller that reclaims ahead of the hook's gate, and one whose refusal ends
-/// the slice's other work.
+/// first the family still catches up, and under none admission closes. Under the manifest that enables the hook a slice
+/// that catches up leaves the row, and the next one, at the tip, reclaims it. It rejects a caller that reclaims ahead of
+/// the hook's gate or in a slice that did not find the family at the tip, and one whose refusal ends the other work.
 #[test]
 fn message_cleanup_waits_for_its_hook_and_the_other_work_goes_on() {
     let root = tempfile::tempdir().unwrap();
@@ -8694,11 +8696,26 @@ fn message_cleanup_waits_for_its_hook_and_the_other_work_goes_on() {
     assert_eq!(tombstoned(&family).len(), 1);
     assert!(indexed_objects(&owner).contains(&later));
 
+    // One slice, which catches up and so leaves the row that stands below its checkpoint.
+    let catch_up = || {
+        let outcome = owner.run_slice(&slice_budget());
+        assert!(matches!(outcome, SliceOutcome::CaughtUp(_)), "{outcome:?}");
+        assert_eq!(tombstoned(&family).len(), 1);
+    };
+    records(home);
+    corpus.publish("latest", "latest text");
+    catch_up();
+    settle(&owner);
+    assert_eq!(tombstoned(&family), Vec::<String>::new());
+
+    // The hook stands enabled and the next row is eligible when the manifest goes.
+    corpus.retire(&later);
+    catch_up();
+    sweep_jobs(&owner, None);
     std::fs::remove_file(home.join(ADMISSION_DIR).join(MANIFEST_RECORD)).unwrap();
     let outcome = owner.run_slice(&slice_budget());
     assert!(matches!(outcome, SliceOutcome::Closed(_)), "{outcome:?}");
     assert_eq!(tombstoned(&family).len(), 1);
-
     records(home);
     // The slice that refused closed the family; the next one reopens it and finds it at the tip.
     settle(&owner);
@@ -8709,7 +8726,7 @@ fn message_cleanup_waits_for_its_hook_and_the_other_work_goes_on() {
 /// next slice goes on behind the page. A row of that page that its job kept then waits for the pass behind. It rejects
 /// a slice that runs on once cancelled, one that undoes the page, and one that begins the scan again each time.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
-async fn a_cleanup_cancelled_between_two_pages_goes_on_behind_the_page() {
+async fn a_message_cleanup_cancelled_between_two_pages_goes_on_behind_the_page() {
     const PAGE: usize = 64;
     let root = tempfile::tempdir().unwrap();
     let home = root.path();
@@ -8732,11 +8749,14 @@ async fn a_cleanup_cancelled_between_two_pages_goes_on_behind_the_page() {
     let (cancelled, observed) = std::sync::mpsc::channel();
     let observed = std::sync::Mutex::new(observed);
     let stop = cancel.clone();
+    let ended_by_the_loop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let saw = Arc::clone(&ended_by_the_loop);
     owner.tap_slice_events_for_test(move |event| match event {
-        SliceEvent::CleanupPage => {
+        SliceEvent::MessageCleanupPage => {
             stop.cancel();
-            // The loop has cancelled the slice's budget once it says so; past the test this meets a closed channel.
-            let _ = observed.lock().unwrap().recv_timeout(PAUSE_WAIT);
+            // The loop has cancelled the slice's budget once it says so.
+            let said = observed.lock().unwrap().recv_timeout(PAUSE_WAIT);
+            saw.store(said.is_ok(), std::sync::atomic::Ordering::SeqCst);
         }
         SliceEvent::Cancelled => {
             let _ = cancelled.send(());
@@ -8746,6 +8766,7 @@ async fn a_cleanup_cancelled_between_two_pages_goes_on_behind_the_page() {
     let loops = daemon::search_lifecycle_owner::run_slices(Arc::clone(&owner), cancel);
     let ended_in_time = tokio::time::timeout(3 * PAUSE_WAIT, loops).await;
     ended_in_time.expect("the loop ends with the cancellation");
+    assert!(ended_by_the_loop.load(std::sync::atomic::Ordering::SeqCst));
     let left: Vec<String> = [&ended[..1], &ended[PAGE..]].concat();
     assert_eq!(tombstoned(&family), left, "the first page and no other");
 
@@ -8761,7 +8782,7 @@ async fn a_cleanup_cancelled_between_two_pages_goes_on_behind_the_page() {
 /// A cleanup that meets a damaged family quarantines it and reports nothing, and the next slice asks for the rebuild.
 /// It rejects a caller that drops the error, which leaves the family to serve.
 #[test]
-fn a_cleanup_over_a_damaged_family_earns_its_corruption_rebuild() {
+fn a_message_cleanup_over_a_damaged_family_earns_its_corruption_rebuild() {
     let root = tempfile::tempdir().unwrap();
     let home = root.path();
     let corpus = Corpus::open(home);
@@ -8780,4 +8801,48 @@ fn a_cleanup_over_a_damaged_family_earns_its_corruption_rebuild() {
         matches!(outcome, SliceOutcome::Rebuild(Cause::Corruption)),
         "{outcome:?}"
     );
+}
+
+/// The first commit behind the family deletes an artifact, which no catch-up episode propagates, so each episode is
+/// refused ahead of the hold. Under the lease of its hold the family stays blocked there. Behind a restart the first
+/// slice asks for the rebuild all the same, and the consumer's acknowledgement stands ahead of the deletion. It rejects
+/// a slice that tells the hold's lease from the episode's end alone, which keeps the old family and its seed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_restart_asks_for_the_rebuild_where_the_next_commit_is_refused() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path();
+    let corpus = Corpus::open(home);
+    corpus.seed();
+    let first = current_owner(home, &corpus);
+    let acknowledged = corpus.kernel.outbox_consumer_checkpoint(CONSUMER).unwrap();
+    let deletion = ArtifactDeletionRequest {
+        intent: support::embedding_fixtures::intent("delete-artifact"),
+        identity: ArtifactDeletionIdentity::Digest(sha256_hex(b"kept text")),
+        kind: ArtifactDeletionKind::Delete,
+        operator_id: None,
+        target_locator: None,
+        reason: None,
+        deleted_at: now(),
+    };
+    corpus.kernel.delete_artifact(deletion).unwrap();
+    let refused = |outcome: &SliceOutcome| {
+        matches!(outcome, SliceOutcome::CaughtUp(report)
+            if matches!(report.end, EpisodeEnd::Blocked(Blocked::DeletionUnpropagated { .. })))
+    };
+    let outcome = first.run_slice(&slice_budget());
+    assert!(refused(&outcome), "{outcome:?}");
+    first.shutdown().await.unwrap();
+    drop(first);
+    drop(corpus);
+
+    let corpus = Corpus::open(home);
+    let owner = owner(home, &corpus.kernel);
+    let outcome = owner.run_slice(&slice_budget());
+    assert!(
+        matches!(outcome, SliceOutcome::Rebuild(Cause::CatchUpHoldLost)),
+        "{outcome:?}"
+    );
+    let stands = corpus.kernel.outbox_consumer_checkpoint(CONSUMER).unwrap();
+    assert_eq!(stands, acknowledged);
+    owner.shutdown().await.unwrap();
 }

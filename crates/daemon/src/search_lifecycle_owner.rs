@@ -96,7 +96,7 @@ fn next_claim_batch(batch: NonZeroUsize, report: &MaterializationReport) -> NonZ
 }
 
 /// One slice of message cleanup inspects at most four pages of 64 tombstones, each page in its own transaction.
-const CLEANUP_BOUNDS: CleanupBounds = CleanupBounds {
+const MESSAGE_CLEANUP_BOUNDS: CleanupBounds = CleanupBounds {
     page_rows: NonZeroUsize::new(64).expect("nonzero"),
     max_pages: NonZeroUsize::new(4).expect("nonzero"),
     max_reclaimed: NonZeroUsize::new(256).expect("nonzero"),
@@ -207,7 +207,7 @@ pub struct SearchLifecycleOwner {
     /// Where the canonical-claim source runner stands; a restart begins its bootstrap again.
     claims: Mutex<ClaimProgress>,
     /// The occurrence id message cleanup continues after; `None` starts a pass over the tombstones. The scan wraps, so a cursor kept across a replaced family skips rows for one pass at most.
-    cleanup_cursor: Mutex<Option<String>>,
+    message_cleanup_cursor: Mutex<Option<String>>,
     /// Set by a test that drives the materializer itself; no slice runs while it holds.
     claims_paused: Arc<std::sync::atomic::AtomicBool>,
     /// The batch size of the next claim-source slice, at most `CLAIM_SLICE_BOUNDS.batch`.
@@ -271,8 +271,8 @@ pub enum SliceEvent {
         deadline: Option<Instant>,
     },
     Episode(EpisodeEvent),
-    /// Message cleanup committed a page and has not admitted the next one.
-    CleanupPage,
+    /// Message cleanup moved its cursor behind a page, which may have reclaimed nothing, and has not admitted the next one. The page that ends a pass over the tombstones sends no event.
+    MessageCleanupPage,
     /// A handed-back supervisor's drain begins under the grace given.
     Draining(Duration),
     /// The slice loop is cancelled and waits for the slice under way, which a test may still hold.
@@ -335,7 +335,7 @@ impl SearchLifecycleOwner {
             slice_tap: Mutex::new(None),
             last_grace: Mutex::new(None),
             claims: Mutex::new(ClaimProgress::default()),
-            cleanup_cursor: Mutex::new(None),
+            message_cleanup_cursor: Mutex::new(None),
             claims_paused: Arc::default(),
             claim_batch: std::sync::atomic::AtomicUsize::new(CLAIM_SLICE_BOUNDS.batch.get()),
             preparation_refused: Mutex::new(None),
@@ -1434,10 +1434,11 @@ impl SearchLifecycleOwner {
         if !at_tip {
             let _ = self.refresh(inputs, Some(selection), identity, budget);
         }
-        let hold_lost = match &report {
-            Some(report) => catch_up_hold_lost(&report.end),
-            None => !selection.hold_is_of_lease(self.kernel.lease_epoch()),
-        };
+        // An episode that is refused ahead of the hold's extension does not say that the hold is of an earlier lease, and at the tip none runs.
+        let hold_lost = !selection.hold_is_of_lease(self.kernel.lease_epoch())
+            || report
+                .as_ref()
+                .is_some_and(|report| catch_up_hold_lost(&report.end));
         let outcome = match self.maintain(selection, inputs.manifest(), spec, budget) {
             Ok(Some(handle)) => SliceOutcome::RotateMaintenance(handle),
             // Maintenance is attempted again next slice; the replacement it would maintain is recorded now.
@@ -1455,7 +1456,7 @@ impl SearchLifecycleOwner {
         outcome
     }
 
-    /// Runs one bounded slice of message cleanup over the selected family, whose checkpoint `acknowledged_through` the kernel has acknowledged. The slice reports nothing: a denied hook, an ended budget, or a refused read leaves the rows to a later slice, and an error that shows damage quarantines the family, so the next slice reports its corruption.
+    /// Runs one bounded slice of message cleanup over the selected family, whose checkpoint `acknowledged_through` the family's consumer has acknowledged. The budget ends the waits and is asked ahead of each page's read and write; a page whose transaction is open runs to its commit. The slice reports nothing: a denied hook, an ended budget, or a refused read leaves the rows to a later slice, and an error that shows damage quarantines the family, so the next slice reports its corruption.
     fn clean_messages(
         &self,
         selection: &SearchSelection,
@@ -1466,7 +1467,7 @@ impl SearchLifecycleOwner {
             return;
         };
         let mut cursor = self
-            .cleanup_cursor
+            .message_cleanup_cursor
             .lock()
             .unwrap_or_else(|p| p.into_inner());
         let mut cleanup = MessageCleanup::new(
@@ -1477,9 +1478,9 @@ impl SearchLifecycleOwner {
         .resuming(cursor.take());
         #[cfg(feature = "test-support")]
         {
-            cleanup = cleanup.with_after_page_for_test(|| self.tap(SliceEvent::CleanupPage));
+            cleanup = cleanup.with_after_page_for_test(|| self.tap(SliceEvent::MessageCleanupPage));
         }
-        let cleaned = cleanup.run_slice(self.admission.gate(), CLEANUP_BOUNDS, budget);
+        let cleaned = cleanup.run_slice(self.admission.gate(), MESSAGE_CLEANUP_BOUNDS, budget);
         *cursor = cleanup.cursor().map(str::to_owned);
         if let Err(error) = cleaned.map_err(BuildError::from)
             && let Some(kind) = family_damage(&error)
@@ -1488,7 +1489,7 @@ impl SearchLifecycleOwner {
         }
     }
 
-    /// Applies the commits since the selected family's checkpoint under the hold that checkpoint names, one episode toward the tip, and acknowledges them. Returns the checkpoint it read and the episode's report, `None` only when that checkpoint is at the kernel tip and the consumer has acknowledged it; an unacknowledged prefix runs the episode, whose reconciliation acknowledges it. The hold binding is the running lease, so a family built in an earlier incarnation reports its dead hold as a blocked episode; at the tip no episode asks for the hold, and `settle_current` judges it by the lease it was captured under.
+    /// Applies the commits since the selected family's checkpoint under the hold that checkpoint names, one episode toward the tip, and acknowledges them. Returns the checkpoint it read and the episode's report, `None` only when that checkpoint is at the kernel tip and the consumer has acknowledged it; an unacknowledged prefix runs the episode, whose reconciliation acknowledges it. The hold binding is the running lease, so a family built in an earlier incarnation reports its dead hold as a blocked episode. At the tip no episode asks for the hold, and one that is refused earlier does not reach it, so `settle_current` also judges the hold by the lease it was captured under.
     fn catch_up(
         &self,
         selection: &SearchSelection,
