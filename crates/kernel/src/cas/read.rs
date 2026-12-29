@@ -138,7 +138,8 @@ impl KernelStore {
     /// in one snapshot so a caller comparing its own assertion against the
     /// stored class judges the same rows the verdict did. It names no project
     /// and folds every holder's rows; a reader that answers one project asks
-    /// [`Self::artifact_egress_facts_for`].
+    /// [`Self::artifact_egress_facts_for`]. The digest alone is read of
+    /// `handle`: an answer says nothing of its evidence id.
     pub fn artifact_egress_facts(
         &self,
         handle: &ArtifactHandle,
@@ -148,11 +149,15 @@ impl KernelStore {
     }
 
     /// [`Self::artifact_egress_facts`] as `asker` holds the bytes: by the live
-    /// rows of its own project and those whose holder is not readable
-    /// ([`Self::evidence_holder`]). Bytes of which it holds none read as bytes
+    /// rows of its own project and those whose holder
+    /// [`Self::evidence_holder`] cannot read or refuses as
+    /// `CorruptCanonicalRow`. Bytes of which it holds none read as bytes
     /// that nobody holds, which for a local destination is `Allowed` with no
     /// class: a caller that gives bytes out refuses it. A purge is told only
-    /// where a row of the digest, live or ended, is one of those.
+    /// where a row, live or ended, is one of those and still names the digest,
+    /// which an erase takes from an ended row ([`crate::is_forgotten_address`]).
+    ///
+    /// Returns `InvalidInput` for malformed digests and `ReferenceUnavailable` when metadata cannot be read, the holder of a row that would tighten the class included.
     pub fn artifact_egress_facts_for(
         &self,
         asker: &ProjectScope,
@@ -263,11 +268,14 @@ fn egress_facts_tx(
         .map_err(map_sqlite)?;
     let mut stored_class: Option<(Sensitivity, ProviderEgress)> = None;
     while let Some(row) = rows.next().map_err(map_sqlite)? {
-        let sensitivity: String = row.get(1).map_err(map_sqlite)?;
-        let egress: String = row.get(2).map_err(map_sqlite)?;
+        // A label that is no text, as damage leaves it, reads as the strictest, as an unknown one does.
+        let label = |column| -> Result<&str, KernelError> {
+            let stored = row.get_ref(column).map_err(map_sqlite)?;
+            Ok(stored.as_str().unwrap_or_default())
+        };
         let class = (
-            Sensitivity::from_stored(&sensitivity),
-            ProviderEgress::from_stored(&egress),
+            Sensitivity::from_stored(label(1)?),
+            ProviderEgress::from_stored(label(2)?),
         );
         let folded = stored_class.map_or(class, |(sensitivity, egress)| {
             (

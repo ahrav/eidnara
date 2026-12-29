@@ -12,47 +12,52 @@ use daemon::kernel_route_fixtures::{
 use kernel::{
     ArtifactDeletionIdentity, ArtifactDeletionKind, ArtifactDeletionRequest, KernelStore,
 };
-use portable_contract::ReadRequest;
 use portable_gateway::unmapped_root;
 use serde_json::{Value, json};
 
 use super::find::find_request;
-use super::{Daemon, bind_request, decoded, find, handle_of, insert_decision, start};
+use super::{
+    ClientRoute, Daemon, bind_request, decoded, find, handle_of, insert_decision, label, scope_of,
+    start,
+};
 use crate::support::direct_host::request_json;
 
 const SESSION: &str = "asking-session";
 
-/// One workspace on one fixture daemon.
+/// One workspace on one fixture daemon, with the route that its requests go through.
 struct Workspace<'a> {
     daemon: &'a Daemon,
     name: &'static str,
     root: PathBuf,
+    route: ClientRoute,
 }
 
 /// Each cell's name and its answer.
 type Cells = Vec<(String, String)>;
 
-/// The stricter class, what stands, and what [`Workspace::reads`] answers then.
-type State = (&'static str, String, (Cells, Vec<Value>));
+/// Who declared the bytes at the stricter class, that class, what stands, and what [`Workspace::reads`] answers then.
+type State = (&'static str, &'static str, String, (Cells, Vec<Value>));
 
 impl<'a> Workspace<'a> {
-    fn new(daemon: &'a Daemon, name: &'static str) -> Self {
+    async fn new(daemon: &'a Daemon, name: &'static str) -> Self {
         let root = unmapped_root(name);
-        Self { daemon, name, root }
+        let route = daemon.route(&root, "opencode", SESSION).await;
+        Self {
+            daemon,
+            name,
+            root,
+            route,
+        }
     }
 
     async fn call(&self, request: Value) -> Value {
-        let route = self.daemon.route(&self.root, "opencode", SESSION).await;
-        let answer = request_json(&self.daemon.client, route, request).await;
-        let closed = self.daemon.client.close_route(route).await;
-        closed.expect("route closes");
+        let answer = request_json(&self.daemon.client, self.route, request).await;
         assert_eq!(answer["state"]["kind"], "available", "{answer}");
         answer
     }
 
     /// Ingests `bytes` as the evidence `evidence-{record}`, declared at `class`, and returns their digest.
     async fn ingest(&self, record: &str, bytes: &[u8], class: &str) -> String {
-        let route = self.daemon.route(&self.root, "opencode", SESSION).await;
         let mut begin = ingest_begin_request(&self.root, SESSION, record, bytes, 1);
         begin["request"]["domain_id"] = json!("memory");
         begin["request"]["asserted_sensitivity"] = json!(class);
@@ -61,16 +66,16 @@ impl<'a> Workspace<'a> {
             ingest_page_request(&self.root, SESSION, record, 0, bytes),
             ingest_finish_request(&self.root, SESSION, record),
         ] {
-            let answer = request_json(&self.daemon.client, route, request).await;
-            assert_eq!(answer["state"]["kind"], "available", "{record}: {answer}");
+            self.call(request).await;
         }
-        let closed = self.daemon.client.close_route(route).await;
-        closed.expect("route closes");
         sha256_hex(bytes)
     }
 
     async fn commit(&self, key: &str, operation: Value) {
-        self.daemon.commit(&self.root, key, vec![operation]).await;
+        let operations = vec![operation];
+        self.daemon
+            .commit_through(self.route, &self.root, SESSION, key, operations)
+            .await;
     }
 
     /// Ingests `bytes` at `class` and writes the memory `record` that cites them.
@@ -98,8 +103,12 @@ impl<'a> Workspace<'a> {
                 json!({"object_id": owner, "source_revision": 1, "artifact_digest": digest});
             let request = eligibility_request(&self.root, SESSION, destination, vec![candidate]);
             let answer = self.call(request).await;
-            let verdict = &answer["verdicts"][0]["verdict"];
-            cells.push((format!("batch {destination}"), verdict.to_string()));
+            let [verdict] = answer["verdicts"].as_array().unwrap().as_slice() else {
+                panic!("one verdict for one candidate: {answer}");
+            };
+            assert_eq!(verdict["object_id"], owner);
+            let verdict = verdict["verdict"].to_string();
+            cells.push((format!("batch {destination}"), verdict));
         }
         cells
     }
@@ -109,17 +118,22 @@ impl<'a> Workspace<'a> {
         let mut request = read_request(&self.root, SESSION, surface, None);
         request["object_ids"] = json!([object_id]);
         let read = self.call(request).await;
-        match read["rows"].as_array().and_then(|rows| rows.first()) {
-            Some(row) => format!(
-                "{} {} labeled={}",
-                row["object"]["sensitivity"], row["visibility"], row["labeled"]
-            ),
-            None => "no row".to_owned(),
+        match read["rows"].as_array().unwrap().as_slice() {
+            [] => "no row".to_owned(),
+            [row] => {
+                assert_eq!(row["object"]["object_id"], object_id);
+                format!(
+                    "{} {} labeled={}",
+                    row["object"]["sensitivity"], row["visibility"], row["labeled"]
+                )
+            }
+            _ => panic!("one row at most for one id: {read}"),
         }
     }
 
     /// The fifteen cells of the memory `record`, which cites the bytes of `digest`, and the whole answers behind the
-    /// last four, the gateway's.
+    /// last four, the gateway's. No page and no Find names a record of another workspace, and each Find is complete,
+    /// whatever the cells read.
     async fn reads(&self, record: &str, digest: &str) -> (Cells, Vec<Value>) {
         let mut answers = Vec::new();
         let mut cells = Cells::new();
@@ -129,6 +143,8 @@ impl<'a> Workspace<'a> {
         let page = read_request(&self.root, SESSION, "explicit_search", None);
         let page = self.call(page).await;
         let rows = page["rows"].as_array().unwrap();
+        let own = scope_of(&self.root);
+        assert!(rows.iter().all(|row| row["scope_id"] == own), "{page}");
         let listed = rows.iter().any(|row| row["object"]["object_id"] == record);
         cells.push(("page".to_owned(), format!("listed={listed}")));
         let evidence = format!("evidence-object-{record}");
@@ -142,24 +158,22 @@ impl<'a> Workspace<'a> {
             let found = find(&gateway, &find_request(&handle, record, 8)).await;
             let found = decoded(&found);
             let results = found["results"].as_array().unwrap();
+            let base = format!("own-{}", self.name);
+            let prefix = format!("{}-", &self.name["ws-".len()..]);
+            for result in results {
+                let key = result["key"].as_str().unwrap();
+                assert!(key.starts_with(&prefix) || key == base, "{found}");
+            }
+            assert_eq!(found["sources"][0]["outcome"], "complete", "{found}");
             let listed = results.iter().any(|result| result["key"] == record);
             cells.push((format!("Find v{version}"), format!("found={listed}")));
             answers.push(found);
-            let request = ReadRequest {
-                request_id: "r-1".to_owned(),
-                handle,
-                source: "memory".to_owned(),
-                key: record.to_owned(),
-                revision: 1,
-                deadline_ms: 5000,
-            };
-            let read = gateway.read(&request, start()).await;
-            let read = serde_json::to_value(&read).unwrap();
+            let request = label::read_request(&handle, record, 1);
+            let read = decoded(&label::read(&gateway, &request).await);
             cells.push((format!("Read v{version}"), read["outcome"].to_string()));
             answers.push(read);
             gateway.close().await;
         }
-        assert_eq!(cells.len(), 15);
         (cells, answers)
     }
 }
@@ -169,25 +183,37 @@ fn bytes(tag: &str) -> Vec<u8> {
     format!("Made-up bytes, case {tag}: a heron counts nine reeds at dusk.\n").into_bytes()
 }
 
-/// The cells of each state in which both workspaces hold the bytes, or held them, with the stricter class of the two:
-/// `w` declares them `normal` and `x` at that class, with `w` ahead and then with `x` ahead. The cells are `w`'s.
+/// The cells of each state in which both workspaces hold the bytes, or held them: one declares them `normal` and the
+/// other at a stricter class, with `w` ahead and then with `x` ahead. The cells are `w`'s. Those in which `w` is the
+/// stricter come first: a memory of `w` that `x`'s stricter class hides would be missing from a later Find of `w`, and
+/// that whole answer would differ from the control's.
 async fn held_by_both(w: &Workspace<'_>, x: &Workspace<'_>) -> Vec<State> {
     let mut states = Vec::new();
-    for (class, _) in BY_CLASS {
+    for (stricter, class) in [
+        ("w", "sensitive"),
+        ("w", "secret"),
+        ("x", "sensitive"),
+        ("x", "secret"),
+    ] {
+        let (ours, others) = if stricter == "w" {
+            (class, "normal")
+        } else {
+            ("normal", class)
+        };
         for order in ["behind", "ahead"] {
-            let tag = format!("{class}-{order}");
+            let tag = format!("{stricter}-{class}-{order}");
             let (record, theirs) = (format!("w-{tag}"), format!("x-{tag}"));
             let shared = bytes(&tag);
             if order == "ahead" {
-                x.hold(&theirs, &shared, class).await;
+                x.hold(&theirs, &shared, others).await;
             }
-            let digest = w.hold(&record, &shared, "normal").await;
+            let digest = w.hold(&record, &shared, ours).await;
             if order == "behind" {
-                x.hold(&theirs, &shared, class).await;
+                x.hold(&theirs, &shared, others).await;
             }
             let mut read = async |record: &str, state: &str| {
                 let cells = w.reads(record, &digest).await;
-                states.push((class, format!("{tag}, {record}: {state}"), cells));
+                states.push((stricter, class, format!("{tag}, {record}: {state}"), cells));
             };
             read(&record, "the other holds them").await;
             let retire = json!({"op": "retire_decision", "object_id": theirs});
@@ -197,15 +223,15 @@ async fn held_by_both(w: &Workspace<'_>, x: &Workspace<'_>) -> Vec<State> {
             x.commit(&format!("erase-{tag}"), erase).await;
             read(&record, "the other erased its record").await;
             let again = format!("w-again-{tag}");
-            w.hold(&again, &shared, "normal").await;
-            read(&record, "declared normal again").await;
-            read(&again, "declared normal again").await;
+            w.hold(&again, &shared, ours).await;
+            read(&record, "declared again").await;
+            read(&again, "declared again").await;
         }
     }
     states
 }
 
-/// The digests of bytes that `x` alone holds, by what is held of them. The last are to be purged.
+/// The digests of bytes that `x` alone holds, by what is held of them.
 async fn held_by_one(x: &Workspace<'_>) -> Vec<(&'static str, String)> {
     let mut digests = Vec::new();
     for (tag, class) in [
@@ -248,7 +274,8 @@ async fn purged(daemon: Daemon, digest: &str) -> Daemon {
 /// The cells that differ from the control's, by what the other workspace declared the bytes at: the cell, its answer on
 /// the one data root, and the control's. An ingest writes the strictest class declared of the bytes onto each row of
 /// them, whoever holds it, so the workspace that declared them `normal` reads the other's class; it does so still where
-/// the other's record has ended. The milestone's next ticket ends these.
+/// the other's record has ended. The milestone's next ticket ends these. The first of the two answers is that of a
+/// workspace which declared the bytes at that class itself, on either data root.
 const BY_CLASS: [(&str, &[[&str; 3]]); 2] = [
     (
         "sensitive",
@@ -319,19 +346,20 @@ const BY_CLASS: [(&str, &[[&str; 3]]); 2] = [
 /// row was never admitted.
 const NO_ROW: [&str; 3] = ["read auto_search", "read auto_inject", "evidence row"];
 
-/// Two workspaces on one data root, held against a data root each. Where both hold the bytes, or held them, the cells
-/// of [`BY_CLASS`] differ in each state and no other does, and a Find or a Read that is none of them answers alike word
-/// for word. About bytes that the other workspace alone holds, in each
-/// class and behind a purge, no answer of the egress decision or the batch differs from the control's, whose daemon was
-/// never sent them. The owner asked under there cites nothing, so it is the batch that reads the facts.
+/// Two workspaces on one data root, held against a data root each. Where both hold the bytes, or held them, and the
+/// other declared the stricter class, the cells of [`BY_CLASS`] differ in each state and no other does; where the reader
+/// declared it, none does. A Find or a Read that is none of them answers alike word for word. About bytes that the
+/// other workspace alone holds, in each class and behind a purge, no answer of the egress decision or the batch differs
+/// from the control's, whose daemon was never sent them. The owner asked under there cites nothing, so it is the batch
+/// that reads the facts.
 #[tokio::test]
 async fn two_projects_on_one_data_root_are_held_against_a_data_root_each() {
     let shared = Daemon::start().await;
     let (alone_w, alone_x) = (Daemon::start().await, Daemon::start().await);
-    let w = Workspace::new(&shared, "ws-w");
-    let x = Workspace::new(&shared, "ws-x");
-    let control_w = Workspace::new(&alone_w, "ws-w");
-    let control_x = Workspace::new(&alone_x, "ws-x");
+    let w = Workspace::new(&shared, "ws-w").await;
+    let x = Workspace::new(&shared, "ws-x").await;
+    let control_w = Workspace::new(&alone_w, "ws-w").await;
+    let control_x = Workspace::new(&alone_x, "ws-x").await;
     for workspace in [&w, &x, &control_w, &control_x] {
         let id = format!("own-{}", workspace.name);
         let own = insert_decision(&id, "cites nothing", json!({}));
@@ -340,7 +368,9 @@ async fn two_projects_on_one_data_root_are_held_against_a_data_root_each() {
     let together = held_by_both(&w, &x).await;
     let apart = held_by_both(&control_w, &control_x).await;
     let mut report = String::new();
-    for ((class, state, (one, answers)), (_, _, (each, control))) in together.iter().zip(&apart) {
+    for ((stricter, class, state, (one, answers)), (.., (each, control))) in
+        together.iter().zip(&apart)
+    {
         let gateways = one.iter().zip(each).skip(one.len() - answers.len());
         for ((one, each), (answer, control)) in gateways.zip(answers.iter().zip(control)) {
             if one == each && answer != control {
@@ -353,22 +383,40 @@ async fn two_projects_on_one_data_root_are_held_against_a_data_root_each() {
             .filter(|(one, each)| one != each)
             .map(|((cell, one), (_, each))| [cell.as_str(), one, each])
             .collect();
+        let (_, by_class) = BY_CLASS.iter().find(|(named, _)| named == class).unwrap();
+        let (own, expected): (&[[&str; 3]], &[_]) = match *stricter {
+            "w" => (by_class, &[]),
+            _ => (&[], by_class),
+        };
         for (cell, answer) in each {
-            assert_eq!(
-                NO_ROW.contains(&cell.as_str()),
-                answer == "no row",
-                "{cell}"
-            );
+            if let Some([_, strict, _]) = own.iter().find(|[named, ..]| named == cell) {
+                assert_eq!(answer, strict, "{state}, {cell}");
+            } else {
+                let hidden = NO_ROW.contains(&cell.as_str());
+                assert_eq!(hidden, answer == "no row", "{state}, {cell}");
+            }
         }
-        let (_, expected) = BY_CLASS.iter().find(|(named, _)| named == class).unwrap();
-        if differing != *expected {
+        if differing != expected {
             report += &format!("{state}: {differing:?}\n");
         }
     }
 
     let theirs = held_by_one(&x).await;
-    let shared = purged(shared, &theirs[3].1).await;
-    let w = Workspace::new(&shared, "ws-w");
+    let (_, purge) = theirs.iter().find(|(held, _)| *held == "purged").unwrap();
+    let told = async |x: &Workspace<'_>| {
+        let answers = x.asks("own-ws-x", purge).await;
+        let local = answers.into_iter().find(|(cell, _)| cell == "batch local");
+        local.unwrap().1
+    };
+    assert_eq!(told(&x).await, r#""ok""#);
+    let shared = purged(shared, purge).await;
+    let x = Workspace::new(&shared, "ws-x").await;
+    assert_eq!(
+        told(&x).await,
+        r#""provider_sensitive""#,
+        "the purge stands"
+    );
+    let w = Workspace::new(&shared, "ws-w").await;
     let nobodys = [
         ("egress local normal", r#"{"refused":"wrong_scope"}"#),
         ("egress local sensitive", r#"{"refused":"wrong_scope"}"#),

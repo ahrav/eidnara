@@ -13,7 +13,7 @@ use kernel::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::project::{ProjectBinding, ScopeFilter};
+use super::project::ProjectBinding;
 use super::{InvalidReason, KernelOutcome, blocking, kernel_response, state_only};
 use crate::HandlerCore;
 use crate::dispatch::PreparedOutcome;
@@ -154,38 +154,17 @@ fn evaluate(
     request: &EgressRequest,
     destination: ArtifactDestination,
 ) -> Result<EgressDecision, KernelOutcome> {
-    // The artifact's class and the owner's citation are read in one snapshot,
-    // so an ingest that reclassifies the digest cannot land between them.
-    let (candidate, cites_by_event) = store.egress_owner(
+    // The Kernel judges the owner ahead of the served class and the facts, so
+    // an owner that is not the route's own answers alike whatever it cites.
+    let owner = store.egress_owner(
         project.scope(),
         &request.owning_object_id,
         &request.artifact_digest,
         destination,
     )?;
-    // Only a live, unsuperseded owner vouches: a retired or replaced object's
-    // registry row still carries its scope and citation. Without a citation any
-    // own-project object id would authorize any digest.
-    let owner = candidate.state.as_ref().filter(|state| {
-        state.object.invalidated_commit_seq.is_none() && state.object.superseded_by.is_none()
-    });
-    let cites_directly = owner.is_some_and(|state| {
-        state.artifact_digest.as_deref() == Some(request.artifact_digest.as_str())
-    });
-    let scope_id = owner.and_then(|state| state.scope_id.as_deref());
-    // Scope is judged ahead of `facts`, so an owner that is not the route's own
-    // answers alike whatever the project holds of the bytes, and ahead of
-    // the citation too, and by the scope's `exact` project value where that
-    // settles it: another project's owner whose scope does not load answers as
-    // an id never written, whatever it cites. The route's own scope that does
-    // not load is an error.
-    let wait = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    let (_, in_scope) = store.preview(wait, |preview| {
-        ScopeFilter::new(project).matches_in(preview, scope_id)
-    })?;
-    let own = in_scope && (cites_directly || cites_by_event);
-    if !own {
+    let Some((candidate, cites_directly)) = owner else {
         return Ok(not_held(destination));
-    }
+    };
     let facts = candidate.artifact.ok_or(KernelError::Io)?;
     // The owner cites live evidence, so the project reads a class of it unless
     // the evidence is another project's, as an earlier build let an owner cite.

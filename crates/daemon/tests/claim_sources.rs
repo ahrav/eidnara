@@ -2506,7 +2506,7 @@ fn final_use_is_judged_per_surface_from_current_canonical_policy() {
     assert_eq!(revalidated.accounting.attempted_rows, 6);
 }
 
-/// Each representation has a separate artifact; purging one denies only its row.
+/// Representations with one text share an artifact; purging a rationale's, whose text is its own, denies only its row.
 /// Per-row verdicts remain distinct even when accounting sets contain the same
 /// object.
 #[test]
@@ -2708,27 +2708,13 @@ fn bytes_the_project_does_not_hold_are_bytes_nobody_holds() {
     let dir = tempfile::tempdir().unwrap();
     let (corpus, _projection, batch, _) = one_decision_validated(dir.path());
     let ingest = |project: &str, key: &str, class: Sensitivity| {
+        let payload = format!("made-up bytes, {key}");
         let ingested = corpus
             .kernel
             .ingest_artifact(kernel::ArtifactIngestRequest {
                 intent: intent(&format!("{project}:artifact_ingest:{key}")),
-                payload: format!("made-up bytes, {key}").into_bytes(),
-                evidence_id: format!("evidence-{key}"),
-                object_id: format!("evidence-object-{key}"),
-                object_kind: "evidence".to_string(),
                 domain_id: MEMORY.to_string(),
-                source_kind: "repository".to_string(),
-                source_id: format!("src/{key}"),
-                source_revision: 1,
-                media_type: "text/plain".to_string(),
-                retention_class: "canonical".to_string(),
-                retain_until: None,
-                asserted_sensitivity: class,
-                provider_egress: ProviderEgress::RemoteAllowed,
-                provenance: Some(kernel::RepositoryProvenance {
-                    repository_id: "repo".to_string(),
-                    revision: "abc123".to_string(),
-                }),
+                ..daemon::kernel_route_fixtures::ingest_request(key, payload.as_bytes(), class)
             });
         ingested.unwrap().digest
     };
@@ -2757,9 +2743,10 @@ fn bytes_the_project_does_not_hold_are_bytes_nobody_holds() {
     ] {
         asked.push((key, ingest(&theirs, key, class)));
     }
+    let (_, digest) = asked.iter().find(|(key, _)| *key == "purged").unwrap();
     let purged = corpus.kernel.delete_artifact(ArtifactDeletionRequest {
         intent: intent("purge:theirs"),
-        identity: ArtifactDeletionIdentity::Digest(asked[4].1.clone()),
+        identity: ArtifactDeletionIdentity::Digest(digest.clone()),
         kind: ArtifactDeletionKind::Purge,
         operator_id: Some("operator-1".to_string()),
         target_locator: Some("incident://made-up".to_string()),
@@ -2767,6 +2754,22 @@ fn bytes_the_project_does_not_hold_are_bytes_nobody_holds() {
         deleted_at: NOW,
     });
     purged.unwrap();
+    let handle = kernel::ArtifactHandle {
+        digest: digest.clone(),
+        evidence_id: "evidence-purged".to_string(),
+    };
+    let holder = ProjectScope::new(&theirs).unwrap();
+    let told =
+        corpus
+            .kernel
+            .artifact_egress_facts_for(&holder, &handle, ArtifactDestination::Local);
+    let tombstoned =
+        kernel::ArtifactEligibility::Denied(kernel::EligibilityDeniedReason::Tombstoned);
+    assert_eq!(
+        told.unwrap().eligibility,
+        tombstoned,
+        "the project that held them is told"
+    );
     let withheld = UseVerdict::Denied(UseDenial::Verdict(EligibilityVerdict::ProviderSensitive));
     let stale = UseVerdict::Denied(UseDenial::State(CandidateState::Stale));
     let mut report = String::new();

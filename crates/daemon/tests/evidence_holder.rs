@@ -462,7 +462,7 @@ async fn every_production_writer_leaves_a_row_whose_holder_is_read_back() {
 }
 
 /// Rejects a read by whichever row cites the evidence. The citing row is written in the store itself, as a build ahead
-/// of issue #2162 took it: a route cites no evidence that another project holds.
+/// of issue #2162 took it: a new record cites no evidence that another project holds.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_citing_row_of_another_project_names_no_holder() {
     let fixture = Fixture::start().await;
