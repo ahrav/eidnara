@@ -57,7 +57,7 @@ const MAX_PASTED_BLOCKS: usize = 4;
 
 /// The bytes one field of a search result shows. For a pasted block, as for
 /// every memory but a finding and a rejected approach, the search tool renders
-/// the stored text and, after a line feed, the rationale as one field
+/// the stored text and, after a line feed, a nonempty rationale as one field
 /// cut at this length (`MAX_RENDER_FIELD_BYTES` of the search tool). The
 /// stored text comes first, so one of at most this length, label included,
 /// is shown whole through its closing fence, and what the field shows of

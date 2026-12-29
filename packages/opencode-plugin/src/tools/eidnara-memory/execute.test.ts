@@ -678,9 +678,9 @@ describe("executeEidnaraMemory evidence", () => {
             const text = JSON.stringify(evidence).slice(1, -1);
             const sent = transport.calls.slice(before).map((made) => made.body);
             expect(JSON.stringify(sent)).toContain(text);
-            const beside = (key: string, value: unknown) =>
+            const withoutRationale = (key: string, value: unknown) =>
                 key === "rationale" ? undefined : value;
-            expect(JSON.stringify(sent, beside)).not.toContain(text);
+            expect(JSON.stringify(sent, withoutRationale)).not.toContain(text);
         }
         // A redelivery is answered from the first write, whichever text that one stored.
         const live = kernel.liveRows();
@@ -736,50 +736,25 @@ describe("executeEidnaraMemory evidence", () => {
         }
     });
 
-    test("a finding keeps its evidence through a revise or a merge that gives a reason, and new evidence replaces it", async () => {
+    test("a finding keeps its evidence through a revise that gives a reason, and new evidence replaces it", async () => {
         const h = harness();
         // A command and its output: the evidence is kept whole.
         const firstRun = "first run\nits output";
         const finding = { category: "FINDING", content: CONTENT, evidence: firstRun };
         const first = await write(h, "create", finding, "call-1");
-        const other = await write(h, "create", { ...finding, evidence: "other run" }, "call-2");
         const reason = "clarified";
         const kept = await write(
             h,
             "revise",
             rawArgs({ objectId: first.objectId, content: "Use it.", reason, evidence: " " }),
-            "call-3",
+            "call-2",
         );
         expect(kept.rationale).toBe(firstRun);
-        // A merge keeps the evidence where one target alone holds any: the second is a finding that another writer left without.
-        const bare = `mem_${"b".repeat(32)}`;
-        h.kernel.seedDecision({ object_id: bare, decision_kind: "FINDING", summary: "Bare." });
-        const one = { category: "FINDING", content: "One.", reason };
-        const merged = await write(
-            h,
-            "merge",
-            { ...one, objectIds: [kept.objectId, bare] },
-            "call-4",
-        );
-        expect(merged.rationale).toBe(firstRun);
-        // Two targets that each hold evidence: a survivor would keep the first one's and drop the other's without a word, so the merge asks for the evidence of the merged finding and writes nothing.
-        const both = { ...one, objectIds: [merged.objectId, other.objectId] };
-        const live = h.kernel.liveRows();
-        const commits = h.transport.methods().filter((method) => method === "kernel.commit");
-        await expect(run(h.client, "merge", both, "call-5")).rejects.toThrow(
-            new MemoryInputError(MERGE_NEEDS_EVIDENCE),
-        );
-        expect(h.kernel.liveRows()).toEqual(live);
-        expect(h.transport.methods().filter((method) => method === "kernel.commit")).toEqual(
-            commits,
-        );
-        const shownTwice = await write(h, "merge", { ...both, evidence: "both runs" }, "call-6");
-        expect(shownTwice.rationale).toBe("both runs");
-        const shown = { objectId: shownTwice.objectId, reason, evidence: "second run" };
-        const revised = await write(h, "revise", shown, "call-7");
+        const shown = { objectId: kept.objectId, reason, evidence: "second run" };
+        const revised = await write(h, "revise", shown, "call-3");
         expect(revised.rationale).toBe("second run");
         await expect(
-            run(h.client, "revise", { ...shown, evidence: "third run" }, "call-7"),
+            run(h.client, "revise", { ...shown, evidence: "third run" }, "call-3"),
         ).rejects.toThrow("That write could not be matched with this request");
         // A restated category beside a blank and a null evidence, as a call that fell back to its raw arguments sends them: the revise is applied and keeps the evidence.
         const restated = rawArgs({
@@ -791,9 +766,43 @@ describe("executeEidnaraMemory evidence", () => {
         const still = await write(h, "revise", restated, "call-restated");
         expect(still.rationale).toBe("second run");
         const archive = { objectId: still.objectId, reason: "fixed", evidence: "a run" };
-        await run(h.client, "archive", archive, "call-8");
+        await run(h.client, "archive", archive, "call-4");
         const commit = h.transport.calls.at(-1)?.body as { intent: { cause: string } };
-        expect(commit.intent.cause).toBe("call-8 reason: fixed");
+        expect(commit.intent.cause).toBe("call-4 reason: fixed");
+    });
+
+    test("a merge keeps the evidence of its first target where no other holds any, and asks for evidence where more than one holds some", async () => {
+        const h = harness();
+        const finding = { category: "FINDING", content: CONTENT, evidence: "first run" };
+        const first = await write(h, "create", finding, "call-1");
+        const other = await write(h, "create", { ...finding, evidence: "other run" }, "call-2");
+        // The second target is a finding that another writer left without evidence.
+        const bare = `mem_${"b".repeat(32)}`;
+        h.kernel.seedDecision({ object_id: bare, decision_kind: "FINDING", summary: "Bare." });
+        const one = { category: "FINDING", content: "One.", reason: "clarified" };
+        const merged = await write(
+            h,
+            "merge",
+            { ...one, objectIds: [first.objectId, bare] },
+            "call-3",
+        );
+        expect(merged.rationale).toBe("first run");
+        // A survivor would keep the first target's evidence and drop the other's without a word, so the merge is refused as an input error and sends no commit, also where it names no category and where its evidence is blank or null.
+        const both = { content: "One.", objectIds: [merged.objectId, other.objectId] };
+        const live = h.kernel.liveRows();
+        const commits = () => h.transport.methods().filter((method) => method === "kernel.commit");
+        const sent = commits();
+        expect(sent.length).toBeGreaterThan(0);
+        for (const evidence of [undefined, " \n", null]) {
+            const refused = run(h.client, "merge", rawArgs({ ...both, evidence }), "call-4");
+            const refusal = await refused.catch((error: unknown) => error);
+            expect(refusal).toBeInstanceOf(MemoryInputError);
+            expect((refusal as Error).message).toBe(MERGE_NEEDS_EVIDENCE);
+        }
+        expect(h.kernel.liveRows()).toEqual(live);
+        expect(commits()).toEqual(sent);
+        const shownTwice = await write(h, "merge", { ...both, evidence: "both runs" }, "call-4");
+        expect(shownTwice.rationale).toBe("both runs");
     });
 
     test("a finding that becomes a memory of another category stores a reason as that category does", async () => {
