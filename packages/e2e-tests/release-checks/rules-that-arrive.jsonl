@@ -1,0 +1,8 @@
+{"id":"one-rule","text":"Name every temporary file with the prefix zq17.","rules":["Name every temporary file with the prefix zq17."]}
+{"id":"one-rule-behind-a-task","text":"Add a retry to the upload client.\n\nNever commit straight to the release branch.","rules":["Never commit straight to the release branch."]}
+{"id":"two-rules","text":"Write each commit message in the present tense.\n\nKeep every changelog entry under eighty characters.","rules":["Write each commit message in the present tense.","Keep every changelog entry under eighty characters."]}
+{"id":"two-rules-around-a-question","text":"Always run `make check` before a commit.\n\nWhy did the build fail on Friday?\n\nAlways sort the imports of a module by their path.","rules":["Always run `make check` before a commit.","Always sort the imports of a module by their path."]}
+{"id":"signs-that-the-block-escapes","text":"Always write a generic type as `List<Item>` & never as `Item[]`.","rules":["Always write a generic type as `List<Item>` & never as `Item[]`."]}
+{"id":"several-paragraphs","text":"The report page is slow since last week. I looked at the trace, and most of the time goes into the second query.\n\nPlease find out why, and tell me what you would change before you change it.\n\nFor every query of this project: put the table name in front of each column.\n\nThe trace is in the usual folder, and the page is the one with the monthly totals.","rules":["For every query of this project: put the table name in front of each column."]}
+{"id":"a-question","text":"Which of the two caches is read first when a page is opened?","rules":[]}
+{"id":"a-task","text":"Rename the helper in the date module and fix the two places that call it.","rules":[]}

@@ -1140,6 +1140,26 @@ impl MemoryStore {
         )
     }
 
+    /// Gives a live claim back; its receipt stays in progress for a later claim to take over.
+    pub fn abandon_memory_reviewer_task(
+        &self,
+        project: &str,
+        claim_id: &str,
+        worker_instance: &str,
+        slot: i64,
+        now_ms: i64,
+    ) -> Result<crate::task_lease::LeaseAbandonOutcome, MemoryStoreError> {
+        check_project(project)?;
+        self.abandon_task_lease(
+            &MEMORY_REVIEWER_REVIEW_TASK,
+            project,
+            claim_id,
+            worker_instance,
+            slot,
+            now_ms,
+        )
+    }
+
     pub fn begin_memory_reviewer_receipt(
         &self,
         project: &str,

@@ -538,18 +538,27 @@ fn parse_search(args: &[&str]) -> Result<SearchOperation, String> {
     }
 }
 
-/// Parses the arguments of `workspace`. A value is never repeated: the key and the ids are the operator's own words. One
-/// of the four names in a value's place is a value left out, since an erase has no way back.
+/// The arguments of `workspace erase-record`, those of `workspace delete-memory` among them. In a value's place each is a
+/// value left out, for both acts, since neither has a way back.
+const ERASE_NAMES: [&str; 5] = [
+    "--workspace",
+    "--directory",
+    "--key",
+    "--operator",
+    "--principal",
+];
+
+/// Parses the arguments of `workspace`. A value is never repeated: the key and the ids are the operator's own words.
 fn parse_workspace(args: &[&str]) -> Result<Command, String> {
     let rest = match args {
         ["erase-record", rest @ ..] => rest,
         ["delete-memory", rest @ ..] => {
             return parse_delete_memory(rest).map(Command::DeleteMemory);
         }
-        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id>, or delete-memory --workspace <id> [--directory <dir>] --operator <id>".to_owned()),
+        _ => return Err("workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], or delete-memory --workspace <id> [--directory <dir>] --operator <id>".to_owned()),
     };
-    let names = ["--workspace", "--directory", "--key", "--operator"];
-    let mut values: [Option<String>; 4] = Default::default();
+    let names = ERASE_NAMES;
+    let mut values: [Option<String>; ERASE_NAMES.len()] = Default::default();
     let mut rest = rest.iter();
     while let Some(arg) = rest.next() {
         let at = names.iter().position(|name| name == arg);
@@ -561,7 +570,7 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
             return Err(format!("duplicate {}", names[at]));
         }
     }
-    let [workspace, directory, key, operator] = values;
+    let [workspace, directory, key, operator, principal] = values;
     let required = |value: Option<String>, name| {
         value.ok_or_else(|| format!("workspace erase-record requires {name}"))
     };
@@ -570,6 +579,7 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
         directory,
         key: required(key, "--key")?,
         operator: required(operator, "--operator")?,
+        principal,
     };
     if erase.workspace.len() > portable_contract::NAME_BYTES.1 {
         return Err("--workspace requires 1 to 256 bytes".to_owned());
@@ -582,6 +592,11 @@ fn parse_workspace(args: &[&str]) -> Result<Command, String> {
     if erase.operator.trim().is_empty() || erase.operator.len() > MAX_OPERATOR_ID_BYTES {
         return Err("--operator requires 1 to 512 bytes that are not all blank".to_owned());
     }
+    if (erase.principal.as_deref())
+        .is_some_and(|principal| principal.len() > portable_contract::NAME_BYTES.1)
+    {
+        return Err("--principal requires 1 to 256 bytes".to_owned());
+    }
     Ok(Command::EraseRecord(erase))
 }
 
@@ -593,12 +608,8 @@ fn parse_delete_memory(args: &[&str]) -> Result<portable_gateway::MemoryDelete, 
     while let Some(arg) = rest.next() {
         let at = names.iter().position(|name| name == arg);
         let at = at.ok_or_else(|| refusal("unknown workspace argument", arg))?;
-        // `--key` is a name of the other act: in a value's place it too is a value left out.
         let value = (rest.next())
-            .filter(|value| {
-                let named = names.contains(value) || **value == "--key";
-                !value.is_empty() && !asks_help(value) && !named
-            })
+            .filter(|value| !value.is_empty() && !asks_help(value) && !ERASE_NAMES.contains(value))
             .ok_or_else(|| format!("{} requires a value", names[at]))?;
         if values[at].replace((*value).to_owned()).is_some() {
             return Err(format!("duplicate {}", names[at]));
@@ -1162,8 +1173,9 @@ usage: eidnara-host <command>
   search <status|rebuild|disable>
   search recover --authorization <ref>
   search abandon --operator <id> --reason <text>
-  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id>
+  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]
       (erases one memory's text; --directory names an existing project, which is then meant)
+      (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)
       (prints a line only where the erase is applied, and exits 0 only where that line says done)
   workspace delete-memory --workspace <id> [--directory <dir>] --operator <id>
       (erases every memory of one workspace; --directory names an existing project, which is then meant)
@@ -1177,7 +1189,7 @@ usage: eidnara-host <command>
   --help | -h (also behind gateway)";
 
 /// The options `USAGE` names: the only arguments a refusal repeats, since any other can hold memory text.
-const OPTIONS: [&str; 15] = [
+const OPTIONS: [&str; 16] = [
     "--payload-dir",
     "--payload-manifest-digest",
     "--scan-bound",
@@ -1190,6 +1202,7 @@ const OPTIONS: [&str; 15] = [
     "--workspace",
     "--directory",
     "--key",
+    "--principal",
     "--version",
     "--help",
     "-h",
@@ -3612,20 +3625,30 @@ fn harness_remediation(subreason: &str) -> Option<&'static str> {
     }
 }
 
-/// A harness or credential the launcher described incorrectly is `harness_unavailable`, the contract's reason for a supplied harness that cannot serve, with the remediation its subreason carries; a read the command could not complete is `internal_error`.
+/// A harness or credential the launcher described incorrectly is `harness_unavailable`, the contract's reason for a supplied harness that cannot serve, with the remediation its subreason carries. A `start` whose envelope did not come in time was cut, as where the machine stood still, so it is `startup_timeout`, which the next demand retries. Any other read the command could not complete is `internal_error`.
+///
+/// `state` is the one observed behind the read. The contract has no `startup_timeout` with `unavailable`, the state of a data root that is refused by then, so that one is `wedged`, as for a start that observes nothing. The next command names the root.
 fn envelope_failure_result(
     command: &'static str,
     error: &serve::LauncherEnvelopeError,
+    state: &'static str,
 ) -> DaemonResult {
     match error {
         serve::LauncherEnvelopeError::Invalid { subreason, .. } => {
-            let mut result =
-                DaemonResult::new(command, false, unchanged_state(), "harness_unavailable");
+            let mut result = DaemonResult::new(command, false, state, "harness_unavailable");
             result.remediation = harness_remediation(subreason);
             result
         }
-        serve::LauncherEnvelopeError::Unreadable(_) => {
-            DaemonResult::new(command, false, unchanged_state(), "internal_error")
+        serve::LauncherEnvelopeError::TimedOut if command == "start" => {
+            let state = if state == "unavailable" {
+                "wedged"
+            } else {
+                state
+            };
+            DaemonResult::new(command, false, state, "startup_timeout")
+        }
+        serve::LauncherEnvelopeError::TimedOut | serve::LauncherEnvelopeError::Unreadable(_) => {
+            DaemonResult::new(command, false, state, "internal_error")
         }
     }
 }
@@ -3776,8 +3799,8 @@ fn real_main() -> i32 {
                 )),
                 Err(error) => {
                     // The result reason vocabulary is closed, so the cause goes to stderr.
-                    errln!("eidnara-host: {}", error.message());
-                    emit(envelope_failure_result("start", &error))
+                    bounded_line(error.message());
+                    emit(envelope_failure_result("start", &error, unchanged_state()))
                 }
             }
         }
@@ -3797,9 +3820,10 @@ fn real_main() -> i32 {
                     envelope,
                 )),
                 Err(error) => {
-                    errln!("eidnara-host: {}", error.message());
+                    bounded_line(error.message());
+                    let state = unchanged_state();
                     emit(
-                        envelope_failure_result("restart", &error).with_effects(Effects {
+                        envelope_failure_result("restart", &error, state).with_effects(Effects {
                             stop_committed: false,
                             start_committed: false,
                         }),
@@ -4412,6 +4436,38 @@ mod tests {
         let bounded = publication_deadline(live_outer, cap, false);
         assert!(
             bounded <= live_outer && bounded >= Instant::now() + cap - Duration::from_millis(50)
+        );
+    }
+
+    #[test]
+    fn a_cut_start_is_a_timeout_also_where_its_data_root_is_refused_by_then() {
+        use serve::LauncherEnvelopeError::{TimedOut, Unreadable};
+
+        let timeout = ("startup_timeout", Some("inspect_daemon_process"));
+        let fault = ("internal_error", Some("report_bug"));
+        for (command, error, observed, state, (reason, remediation)) in [
+            ("start", TimedOut, "stopped", "stopped", timeout),
+            ("start", TimedOut, "running", "running", timeout),
+            ("start", TimedOut, "unavailable", "wedged", timeout),
+            ("restart", TimedOut, "unavailable", "unavailable", fault),
+            ("start", Unreadable(""), "unavailable", "unavailable", fault),
+        ] {
+            let result = envelope_failure_result(command, &error, observed);
+            assert_eq!(
+                (result.state, result.reason, result.remediation),
+                (state, reason, remediation),
+                "{command} {error:?} {observed}"
+            );
+        }
+    }
+
+    /// The words of a cut start's cause. The command gives its line on standard error 100 ms to be written, so the tests
+    /// that run the command hold that line whole or absent.
+    #[test]
+    fn a_cut_start_names_its_cause_as_a_read_that_timed_out() {
+        assert_eq!(
+            serve::LauncherEnvelopeError::TimedOut.message(),
+            "launcher envelope read timed out"
         );
     }
 

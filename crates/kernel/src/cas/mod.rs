@@ -5,6 +5,7 @@
 //! descriptor. A latched store refuses new artifact ingestion.
 
 mod deletion;
+mod forget;
 pub(super) mod gc;
 mod ingest;
 pub(super) mod read;
@@ -71,8 +72,11 @@ pub enum ArtifactStorageStep {
     Unlink,
     /// The store syncs the shard after unlinking an object.
     UnlinkSync,
-    /// The commit that removes a failed reference's reservation.
+    /// The commit behind the unlink that the cleanup of a failed reference tries for bytes that the ingest added. A
+    /// cleanup that releases the reservation alone does not take this step.
     CleanupCommit,
+    /// The truncating checkpoint of the write-ahead log, ahead of its wait for the writer.
+    LogTruncate,
 }
 
 /// What a test runs ahead of a step: an errno it returns refuses the step, which is then not taken.
@@ -237,9 +241,10 @@ pub struct ArtifactEgressFacts {
 pub enum ArtifactErrorKind {
     PayloadTooLarge,
     Capacity,
-    /// A write was counted as refused for lack of room: of the store's files, or of a single ingest's reservation, its
+    /// A write was counted as refused for lack of room: of the store's files, or of an ingest's reservation, its
     /// reference or the removal it owes ahead of them, where the engine names a full device, or where a write failed
     /// beside a log at or past the process's soft file-size limit. The last is a rule for the retry and proves no cause.
+    /// A held batch answers [`KernelError::Io`] and names this kind in its `refused`.
     StorageExhausted,
     IngestionFailClosed,
     ReAdmissionBlocked,
@@ -248,8 +253,8 @@ pub enum ArtifactErrorKind {
     ReferenceUnavailable,
     /// An ingest or a deletion was refused at the database and no other kind says why: a step failed and was not counted
     /// as exhausted storage, which it can still have been, as at an exhausted quota; the writer's fence was lost; the
-    /// operation key of a deletion holds another request's receipt; or the commit stands and the store could not record
-    /// it as acknowledged, which a repeat reports.
+    /// operation key of a deletion holds another request's receipt; the row of a held ingest did not read back as its
+    /// holder's; or the commit stands and the store could not record it as acknowledged, which a repeat reports.
     ReferenceCommit,
     AlignmentRebuild,
     ReclaimInProgress,
@@ -503,6 +508,7 @@ pub use deletion::{
 };
 #[cfg(feature = "test-support")]
 pub use deletion::{ArtifactDeletionFault, ArtifactDeletionHook};
+pub use forget::is_forgotten_address;
 #[cfg(feature = "test-support")]
 pub use gc::ArtifactGcFault;
 pub use gc::ArtifactGcResult;
@@ -588,11 +594,17 @@ impl KernelStore {
     #[cfg(feature = "test-support")]
     pub(super) fn storage_step(&self, step: ArtifactStorageStep) -> Result<(), StorageError> {
         use crate::durable_fs::{classify_errno, classify_open};
-        let mut hooks = self
-            .storage_step_hooks
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let Some(errno) = hooks.get_mut(&step).and_then(|hook| hook()) else {
+        let hooks = || {
+            let hooks = self.storage_step_hooks.lock();
+            hooks.unwrap_or_else(std::sync::PoisonError::into_inner)
+        };
+        // Out of the map while it runs, so that a hook can use the store.
+        let Some(mut hook) = hooks().remove(&step) else {
+            return Ok(());
+        };
+        let errno = hook();
+        hooks().entry(step).or_insert(hook);
+        let Some(errno) = errno else {
             return Ok(());
         };
         let errno = rustix::io::Errno::from_raw_os_error(errno);
@@ -825,6 +837,11 @@ pub(crate) fn exact_evidence(
         Some((_, redactions)) if !is_exact_retention(&redactions) => ExactEvidence::NotExact,
         Some(_) => ExactEvidence::Bound,
     })
+}
+
+/// Where the object of the artifact `digest` stands, as a row's `artifact_reference` tells it.
+fn artifact_reference(digest: &str) -> String {
+    format!("objects/{}/{}", &digest[..2], &digest[2..])
 }
 
 pub(crate) fn is_artifact_digest(value: &str) -> bool {

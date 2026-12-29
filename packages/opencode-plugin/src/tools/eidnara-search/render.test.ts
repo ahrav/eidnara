@@ -49,6 +49,19 @@ function antiMemoryResult(rationale?: string): AntiMemorySearchResult {
     };
 }
 
+/** A text over the bound, and its cut. Behind one letter, byte 1,024 is the first of a two-byte character: the cut holds 1,023 bytes, and a bound one byte over shows. Behind a letter and a pad, the cut holds 1,024 bytes, the bound itself, and a bound one byte short shows. */
+const tooLong = (letter: string, pad = "") => `${letter}${pad}${"é".repeat(1000)}`;
+const cut = (letter: string, pad = "") => `${letter}${pad}${"é".repeat(511)}`;
+
+const MARKER = "… [truncated]";
+/** The ruled end of a stored text that was cut. */
+const endFor = (id: string) => `${MARKER} (eidnara_memory get ${id} reads up to 16 KiB of it)`;
+/** The cut of a stored text, whose end stands inside the bound. */
+const cutStored = (id: string, letter: string, pad: string) => {
+    const room = 1024 - Buffer.byteLength(endFor(id)) - letter.length - pad.length;
+    return `${letter}${pad}${"é".repeat(Math.floor(room / 2))}${endFor(id)}`;
+};
+
 describe("boundDynamicField", () => {
     it("returns short fields unchanged", () => {
         expect(boundDynamicField("short")).toBe("short");
@@ -112,6 +125,46 @@ describe("packed search text rendering", () => {
         const text = formatSearchResults("q", [memoryResult(1, huge)]);
         const body = text.split("\n")[3] ?? "";
         expect(Buffer.byteLength(body, "utf8")).toBeLessThanOrEqual(MAX_RENDER_FIELD_BYTES);
+    });
+
+    it("renders a finding's evidence once, bounded, on a line of its own behind the bounded text", () => {
+        const finding = {
+            ...memoryResult(1, "The nightly import stops at the staging queue."),
+            category: "FINDING",
+            evidence: "src/queue.rs:41 returns AttemptsExhausted",
+            changedBy: { effect: "moot" as const },
+        };
+        const header = `[1] [memory] score=0.90 id=${finding.objectId} category=FINDING match=exact`;
+        expect(formatSearchResults("import", [finding]).split("\n").slice(2)).toEqual([
+            header,
+            "The nightly import stops at the staging queue.",
+            "Evidence: src/queue.rs:41 returns AttemptsExhausted",
+            "Changed (moot)",
+        ]);
+        for (const pad of ["", "x"]) {
+            const long = { ...finding, content: tooLong("c", pad), evidence: tooLong("e", pad) };
+            expect(formatSearchResults("import", [long]).split("\n").slice(2, 5)).toEqual([
+                header,
+                cutStored(finding.objectId, "c", pad),
+                `Evidence: ${cut("e", pad)}`,
+            ]);
+        }
+    });
+
+    it("cuts each part of a rejected approach and its rationale as a field of its own", () => {
+        for (const pad of ["", "x"]) {
+            const rejected = {
+                ...antiMemoryResult(tooLong("r", pad)),
+                rejectedStrategy: tooLong("s", pad),
+                rejectionReason: tooLong("w", pad),
+                saferAlternative: tooLong("a", pad),
+                trigger: tooLong("t", pad),
+            };
+            expect(formatSearchResults("q", [rejected]).split("\n").slice(3)).toEqual([
+                `⚠ Previously rejected: ${cut("s", pad)}. Reason: ${cut("w", pad)}. Safer alternative: ${cut("a", pad)}. Verify before proceeding: confirm the rejection no longer applies to ${cut("t", pad)}. (see ${rejected.objectId})`,
+                `Rationale: ${cutStored(rejected.objectId, "r", pad)}`,
+            ]);
+        }
     });
 
     it("bounds the echoed query", () => {
@@ -214,8 +267,6 @@ describe("packSearchResults", () => {
 
 describe("a stored text that is longer than its field", () => {
     const ID = `mem_${"5".repeat(32)}`;
-    const MARKER = "… [truncated]";
-    const endFor = (id: string) => `${MARKER} (eidnara_memory get ${id} reads up to 16 KiB of it)`;
     /** 3,000 ASCII characters, of which only the last word is "zebrafish". */
     const LONG = `${"staging import ".repeat(200).slice(0, 2_990)} zebrafish`;
 

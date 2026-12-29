@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { appendRow, type KeyedRow, lookup, search } from "./keyed-log";
+import { appendRow, type KeyedRow, lookup, readUnlinked, search } from "./keyed-log";
 
 let dir = "";
 let log = "";
@@ -148,4 +148,11 @@ describe("keyed log lookup", () => {
         expect(lookup(log, { id: "2:0" })?.tools[0]?.output).toBe(`a${"é".repeat(8191)}`);
         expect(lookup(log, { id: "2:1" })?.tools[0]?.output).toBe("b".repeat(16_384));
     });
+});
+
+it("refuses a pipe in the place of the log, where a read would wait for a writer", () => {
+    const pipe = join(dir, "pipe");
+    expect(Bun.spawnSync(["mkfifo", pipe]).exitCode).toBe(0);
+    expect(() => readUnlinked(pipe)).toThrow("no regular file");
+    expect(readUnlinked(log).length).toBeGreaterThan(0);
 });

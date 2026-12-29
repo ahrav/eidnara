@@ -5,7 +5,8 @@ import { KernelClient, readSearchMemorySnapshot } from "../shared/kernel-client"
 import { FakeKernel, FakeKernelTransport } from "../shared/kernel-client-testing/fake-kernel";
 import { NO_KEY } from "../shared/moved-address";
 import { formatMemoryStatus, type SidebarSnapshot } from "../shared/rpc-types";
-import { memoryRootRows, sidebarValues, summarizerState } from "./sidebar-values";
+import { UPDATED_SENTENCE } from "../testing/updated-package";
+import { memoryRootRows, offRow, sidebarValues, summarizerState } from "./sidebar-values";
 
 const snapshot = (moduleStatus: Record<string, unknown>) =>
     buildSidebarSnapshot(
@@ -28,6 +29,12 @@ describe("the sidebar's values", () => {
         });
     });
 
+    test("give way to one row where the session has to be opened again, and there alone", () => {
+        expect(offRow(UPDATED_SENTENCE)).toBe("Eidnara is off: close and open this harness again");
+        for (const answer of [null, snapshot({}), "another text"])
+            expect(offRow(answer)).toBeUndefined();
+    });
+
     test("count the memories only where a read did", () => {
         const counted = { ...snapshot({}), memoryCount: 4 };
         for (const [memoryState, memories] of [
@@ -43,7 +50,7 @@ describe("the sidebar's values", () => {
         }
         for (const [memoryBySearchAlone, memories] of [
             [undefined, "4"],
-            [1, "4, 1 by search alone"],
+            [1, "4, 1+ by search alone"],
             [4, "4 by search alone"],
         ] as const) {
             const some = { ...counted, memoryBySearchAlone, memoryState: "available" };
@@ -133,10 +140,15 @@ describe("the_status_counts_stale_rules_apart", () => {
             [{ memoryMarkedStale: two }, "4 (2 marked stale)"],
             [
                 { memoryBySearchAlone: 1, memoryMarkedStale: two },
-                "4, 1 by search alone (2 marked stale)",
+                "4, 1+ by search alone (2 marked stale)",
             ],
             [{ memoryMarkedStale: none }, "4"],
-            [{ memoryBySearchAlone: 1, memoryMarkedStale: none }, "4, 1 by search alone"],
+            [{ memoryBySearchAlone: 1, memoryMarkedStale: none }, "4, 1+ by search alone"],
+            // Each that is not stale is for the search alone, so there can be no more of them.
+            [
+                { memoryBySearchAlone: 2, memoryMarkedStale: two },
+                "4, 2 by search alone (2 marked stale)",
+            ],
             [
                 {
                     memoryCount: 300,
@@ -231,7 +243,7 @@ describe("the_status_counts_stale_rules_apart", () => {
         expect(await read(0, () => true)).toMatchObject({ memories: "2", asked: [] });
         const few = await read(3, (n) => n < 2);
         expect(few).toMatchObject({
-            memories: "5, 1 by search alone (2 marked stale)",
+            memories: "5, 1+ by search alone (2 marked stale)",
             asked: [["mem_2", "mem_1", "mem_0"]],
         });
         for (const [labeled, sizes] of [
@@ -242,7 +254,7 @@ describe("the_status_counts_stale_rules_apart", () => {
             const { memories, asked } = await read(labeled, (n) => n === 0);
             expect(asked.map((ids) => ids.length)).toEqual([...sizes]);
             expect(memories).toBe(
-                `${labeled + 2}, ${labeled - 1} by search alone (1 marked stale)`,
+                `${labeled + 2}, ${labeled - 1}+ by search alone (1 marked stale)`,
             );
         }
         // Of 300, three of the 44 oldest are stale as well, and nobody asks about those.

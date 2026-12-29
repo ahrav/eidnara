@@ -15,7 +15,7 @@ import {
     MAX_RENDERED_RESULT_TOKENS,
     renderAntiMemoryWarningLine,
 } from "./bounds";
-import { LABELED_ROW_NOTE } from "./constants";
+import { LABELED_ROW_NOTE, STALE_ROW_NOTE } from "./constants";
 import {
     type AntiMemorySearchResult,
     contestMemoryId,
@@ -30,6 +30,7 @@ export function renderAntiMemoryWarning(result: AntiMemorySearchResult): string 
         saferAlternative: result.saferAlternative,
         boundField: boundDynamicField,
         citation: result.objectId,
+        isStale: result.policyLabel === "stale",
     });
 }
 
@@ -41,9 +42,9 @@ function routeFieldsOf(result: KernelMemorySearchResult): string {
 }
 
 function formatResult(result: KernelMemorySearchResult, index: number): string {
+    const note = result.policyLabel === "stale" ? STALE_ROW_NOTE : LABELED_ROW_NOTE;
     // The ranked route's rows have the tag alone.
-    const labeled =
-        result.policyLabel && result.matchType !== "fused" ? ` ${LABELED_ROW_NOTE}` : "";
+    const labeled = result.policyLabel && result.matchType !== "fused" ? ` ${note}` : "";
     if (result.source === "anti_memory") {
         const policy = result.policyLabel
             ? ` status=${boundDynamicField(result.policyLabel)}`
@@ -66,6 +67,7 @@ function formatResult(result: KernelMemorySearchResult, index: number): string {
     const contest = result.contestedBy
         ? `\nContested by ${contestMemoryId(result.contestedBy.memory)}${result.contestedBy.excerpt === undefined ? "" : `: ${result.contestedBy.excerpt}`}`
         : "";
+    const evidence = result.evidence ? `\nEvidence: ${boundDynamicField(result.evidence)}` : "";
     const state = result.work?.state ? ` state=${result.work.state}` : "";
     const work = result.work ? ` lifetime=current_work${state}` : "";
     const ended =
@@ -77,7 +79,7 @@ function formatResult(result: KernelMemorySearchResult, index: number): string {
         result.changedBy === undefined
             ? ""
             : `\nChanged (${result.changedBy.effect})${result.changedBy.memory === undefined ? "" : ` by ${contestMemoryId(result.changedBy.memory)}`}`;
-    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${result.objectId} category=${boundDynamicField(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${work}\n${content}${contest}${ended}${changed}`;
+    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${result.objectId} category=${boundDynamicField(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${work}\n${content}${evidence}${contest}${ended}${changed}`;
 }
 
 const SECTION_SEPARATOR = "\n\n";
