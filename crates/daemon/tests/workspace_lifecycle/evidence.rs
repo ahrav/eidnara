@@ -700,8 +700,9 @@ async fn an_erase_behind_a_session_delete_ends_the_capture_that_the_memory_cited
 }
 
 /// The other order: the erase leaves the message of a session that stands readable and is `done` at its second call, as
-/// it is for a memory that cites none, and the session's delete ends the message. It rejects an erase that ends the
-/// capture of a standing session, and one that such a capture holds at `pending`.
+/// it is for a memory that cites none, and the session's delete ends the message. A repeat of the erase is `done` while
+/// the search projection's hold keeps the message's file. It rejects an erase that ends the capture of a standing
+/// session, one that such a capture holds at `pending`, and one whose answer waits for the file of an ended message.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_session_delete_behind_an_erase_ends_the_capture_that_the_memory_cited() {
     let ended = prose("deleted", 12);
@@ -720,6 +721,9 @@ async fn a_session_delete_behind_an_erase_ends_the_capture_that_the_memory_cited
 
     delete_session(&daemon).await;
     assert_refused(&daemon, &kept);
+    let again = write(&daemon, "erase", vec![erase("citer")]).await;
+    assert_eq!(again["erase"], done());
+    assert!(published(&daemon, &prose(KEPT, 12)), "a hold keeps it");
 }
 
 /// Two memories cite one capture of a deleted session, one by an event and one by its own row. It rejects an erase that
@@ -742,26 +746,34 @@ async fn a_capture_that_two_memories_cite_ends_with_the_second_erase() {
 }
 
 /// The sweep of the 30 days retired the descriptor and kept the evidence, since the first revision of the memory cited
-/// it; a correction cites nothing. It rejects a cure that asks whether a session was deleted, and one that reads the
-/// citations of the live revision alone.
+/// it; a correction cites nothing. A second capture stands in the same way behind another memory, which is not erased. It
+/// rejects a cure that asks whether a session was deleted, one that reads the citations of the live revision alone, and
+/// one that ends each uncited capture of the session.
 #[tokio::test]
 async fn an_erase_ends_a_capture_whose_descriptor_expired_while_a_revision_cited_it() {
     let daemon = start_opencode().await;
     let (store, text) = (daemon.store(), prose("expired", 12));
     let observed_at = now_ms();
     let expired = capture(&store, daemon.project(), "msg", &text, observed_at);
-    write(&daemon, "note", vec![insert("note-1", "note")]).await;
+    let others = prose("others", 12);
+    let of_other = capture(&store, daemon.project(), "msg-other", &others, observed_at);
+    let notes = vec![insert("note-1", "note"), insert("other-1", "other")];
+    write(&daemon, "notes", notes).await;
     cite(&store, "dec-note-1", &expired.evidence_id);
+    cite(&store, "dec-other-1", &of_other.evidence_id);
     let swept = store.expire_harness_captures(observed_at + PAST_DEADLINES_MS);
     let swept = swept.unwrap();
-    assert_eq!((swept.retired, swept.retained), (0, 1));
+    assert_eq!((swept.retired, swept.retained), (0, 2));
     assert_eq!(descriptor_of(&store, &expired), None);
-    let newer = supersede("note-1", "note-2", 2, &prose("newer", 12));
-    write(&daemon, "correct", vec![newer]).await;
+    for (from, to) in [("note-1", "note-2"), ("other-1", "other-2")] {
+        let newer = supersede(from, to, 2, &prose("newer", 12));
+        write(&daemon, to, vec![newer]).await;
+    }
     assert_read(&daemon, &expired, &text);
 
     erased_record(&daemon, "note-2").await;
     assert_ended(&daemon, &expired, &text);
+    assert_read(&daemon, &of_other, &others);
 }
 
 /// The delete takes the claims of 42 records in a part, with six published objects each. Those of the first part cited 294
@@ -816,13 +828,14 @@ async fn a_projects_delete_ends_each_capture_that_only_its_records_cite() {
     assert_read(&daemon, &ended[0].0, &ended[0].1);
 
     let before = daemon.tip();
-    write(&daemon, "delete", vec![delete()]).await;
+    let mut request = commit_request(daemon.project(), "delete", "delete", vec![delete()]);
+    request["deadline_ms"] = json!(30_000);
+    erased(&daemon.call(request.clone()).await);
     for (capture, _) in &ended {
         assert_refused(&daemon, capture);
     }
     consume();
-    let answer = write(&daemon, "delete", vec![delete()]).await;
-    assert_eq!(answer["erase"], done());
+    assert_eq!(erased(&daemon.call(request).await), &done());
     for (capture, text) in &ended {
         assert_ended(&daemon, capture, text);
     }
