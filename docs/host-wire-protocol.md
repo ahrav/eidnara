@@ -3218,7 +3218,12 @@ exception or correction is stored labeled when its class is `request` or `status
 whole statement of the user of any class that names live work in progress as
 its `replaces` target, or as an `also_replaces` target beside a `replaces`
 target it keeps, ends it: a remark that the work is finished, a
-cancellation, and a newer plan each do. Lines capture appends to the
+cancellation, and a newer statement of another class each do. A newer plan,
+a whole statement classed `current_work` whose approval the Kernel accepts,
+ends nothing: it supersedes the work in progress it names under `replaces`
+as a correction supersedes a rule, with the next revision, retires each
+further `also_replaces` target that is work in progress, and the earlier
+plan is served on no surface. Lines capture appends to the
 statement's stored text leave that judgment as it is, since it reads the
 quotation. The other checks of a replacement apply as they do to any
 statement: a `replaces` target of another category is released with its
@@ -3231,9 +3236,8 @@ replace under the rule above, every target the request provided becomes a contes
 progress among them. The ending statement is stored as
 its own fact under its own class, a `current_work` statement under the class
 its frozen plan gives it (above), so a `status` remark and a cancelling
-`request` are labeled and a newer plan classed `current_work` is the live
-work in progress when the Kernel accepts its approval, and a labeled fact
-when it refuses. The ended
+`request` are labeled, and a newer plan classed `current_work` whose approval
+the Kernel refuses is a labeled fact. The ended
 fact is superseded by a fact of the same text and category, admitted
 labeled, whose rationale holds `ended_by`, an object with `memory` (the
 ending fact's id, as it was when the statement ended) and `session` (the session whose message ended it), and

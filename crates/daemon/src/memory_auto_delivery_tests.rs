@@ -6814,9 +6814,11 @@ async fn ended_by_a_later_statement(done: &str, lifetime: &'static str) {
     .await;
 }
 
-/// The user replaces a plan with a newer one. The newer plan is delivered
-/// as the work in progress, and the older plan stays on explicit search as
-/// ended by it.
+/// The user replaces a plan with a newer one. A newer plan classed
+/// `current_work` is delivered as the work in progress and supersedes the
+/// older plan, as a correction supersedes a rule: explicit search serves it
+/// alone, at the next revision. A newer statement of another class ends the
+/// older plan, which stays on explicit search as ended by it.
 #[tokio::test]
 async fn a_newer_plan_replaces_an_older_one() {
     let newer = "Put the retry budget in the server config instead.";
@@ -6856,10 +6858,11 @@ async fn a_newer_plan_replaces_an_older_one() {
         assert!(delivered.contains(&stated(newer)), "{lifetime}: {block}");
         let mut rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
         rows.sort();
-        let mut expected = vec![
-            (stated(RETRY_PLAN), "labeled".to_string()),
-            (stated(newer), "visible".to_string()),
-        ];
+        let supersedes = lifetime == "current_work";
+        let mut expected = vec![(stated(newer), "visible".to_string())];
+        if !supersedes {
+            expected.push((stated(RETRY_PLAN), "labeled".to_string()));
+        }
         expected.sort();
         assert_eq!(rows, expected, "{lifetime}");
         assert_eq!(
@@ -6867,6 +6870,17 @@ async fn a_newer_plan_replaces_an_older_one() {
             [stated(newer)],
             "{lifetime}"
         );
+        if supersedes {
+            assert_eq!(
+                stored_memories(&handler),
+                [
+                    (stated(RETRY_PLAN), 1, false, false),
+                    (stated(newer), 2, true, false),
+                ],
+                "the older plan has no live row, and no row says that it ended"
+            );
+            continue;
+        }
         let stored = memory_rows(&handler, &project);
         let older = stored
             .iter()
@@ -7994,6 +8008,53 @@ async fn a_completion_remark_ends_a_further_plan_it_names() {
     assert_eq!(project_memory_block(&served), None, "{served}");
 }
 
+/// One newer plan names two live plans that state the same work. It
+/// supersedes the first and retires the second, a further target of the
+/// proposal: explicit search serves the newer plan alone, and no row says
+/// that either plan ended.
+#[tokio::test]
+async fn a_newer_plan_retires_a_further_plan_it_names() {
+    let first = "Next, move the retry budget into the client config.";
+    let second = "Then move the retry budget into the client config for the importer.";
+    let newer = "Put the retry budget in the server config instead.";
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    for (id, plan) in [("m1", first), ("m2", second)] {
+        capture(&handler, FIRST, "s1", &[(id, "user", plan)], |_, _| {
+            vec![classed(plan, "current_work")]
+        })
+        .await;
+    }
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m3", "user", newer)],
+        |_, existing| {
+            let mut targets = ids_containing(existing, "Next, move the retry budget");
+            targets.extend(ids_containing(existing, "Then move the retry budget"));
+            assert_eq!(targets.len(), 2, "{existing:?}");
+            vec![Extracted {
+                replaces: targets,
+                ..classed(newer, "current_work")
+            }]
+        },
+    )
+    .await;
+    assert_eq!(
+        explicit_search(&handler, (THIRD, "s3"), &project).await,
+        [(stated(newer), "visible".to_string())]
+    );
+    assert_eq!(
+        stored_memories(&handler),
+        [
+            (stated(first), 1, false, false),
+            (stated(second), 1, false, false),
+            (stated(newer), 2, true, false),
+        ]
+    );
+    assert_eq!(live_statement_records(&handler, &project), [stated(newer)]);
+}
+
 /// A completion remark the extractor files under another category than
 /// the plan's replaces nothing, as any replacement of another category. It
 /// contests the plan, so the plan stays in the section with the remark
@@ -8074,8 +8135,9 @@ async fn a_completion_remark_of_another_category_is_shown_beside_the_plan() {
 }
 
 /// A newer plan whose statement approval the Kernel refuses is stored
-/// labeled. It still ends the plan it names, as any whole statement of the
-/// user does, so no session is delivered the older plan.
+/// labeled. It supersedes nothing and still ends the plan it names, as a
+/// whole statement of another class does, so no session is delivered the
+/// older plan.
 #[tokio::test]
 async fn a_newer_plan_whose_approval_is_refused_still_ends_the_older_plan() {
     let newer = "Put the retry budget in the server config instead.";
@@ -15060,6 +15122,36 @@ fn memory_rows(handler: &Handler, project: &Path) -> Vec<(String, String, i64, V
             )
         })
         .collect()
+}
+
+/// Every memory row the Kernel's store holds, served or not, as `(summary,
+/// revision, whether it is live, whether its rationale holds `ended_by`)`,
+/// in the order of their commits.
+fn stored_memories(handler: &Handler) -> Vec<(String, i64, bool, bool)> {
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let database = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+    let mut select = database
+        .prepare(
+            "SELECT d.decision_payload, r.source_revision, d.invalidated_commit_seq IS NULL
+             FROM decisions d JOIN object_registry r ON r.object_id = d.object_id
+             WHERE r.domain_id = 'memory' ORDER BY d.created_commit_seq, d.object_id",
+        )
+        .unwrap();
+    select
+        .query_map([], |row| {
+            let payload: Value = serde_json::from_slice(&row.get::<_, Vec<u8>>(0)?).unwrap();
+            let rationale: Value =
+                serde_json::from_str(payload["rationale"].as_str().unwrap()).unwrap();
+            Ok((
+                payload["summary"].as_str().unwrap().to_owned(),
+                row.get(1)?,
+                row.get(2)?,
+                rationale.get("ended_by").is_some(),
+            ))
+        })
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
 }
 
 /// The UTC days a contested statement's line shows: the day of the commit
