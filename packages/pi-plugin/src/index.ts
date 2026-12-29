@@ -890,14 +890,17 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
               : "registered tools: eidnara_search, eidnara_memory, eidnara_note, eidnara_reduce (todowrite disabled)",
     );
 
-    // Behind the handler that registers todowrite, by which the name is Eidnara's or taken.
-    pi.on("session_start", (_event, ctx) => {
+    // Behind the handler that registers todowrite, by which the name is Eidnara's or taken. A step in the tree restores the
+    // tools of its point, which can lie where the session had lost them. Pi's terminal draws the chat anew behind such a
+    // step, and a notice of it would be gone.
+    const giveBack = (event: { type: string }, ctx: ExtensionContext): void => {
         try {
             const names = giveBackTools(pi, ctx).join(", ");
             if (names === "") return;
             info(`gave back tools: ${names} (removed at an opening without Eidnara)`);
             const shown = globalThis as Record<symbol, unknown>;
-            if (!ctx.hasUI || shown[PI_TOOLS_BACK_NOTICE_SHOWN] === true) return;
+            if (event.type !== "session_start" || !ctx.hasUI || shown[PI_TOOLS_BACK_NOTICE_SHOWN])
+                return;
             ctx.ui.notify(
                 `This session was opened once without Eidnara and lost Eidnara's tools. They are on again: ${names}.`,
                 "warning",
@@ -906,7 +909,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         } catch (error) {
             warnFailed(readableSessionId(ctx), "tools not given back, or not said:", error);
         }
-    });
+    };
+    pi.on("session_start", giveBack);
+    pi.on("session_tree", giveBack);
 
     pi.on("session_start", async (event, ctx) => {
         await handlePiCloneSessionStart(event, ctx, {});

@@ -489,6 +489,7 @@ describe("a session that was opened without Eidnara", () => {
         rmSync(root, { recursive: true, force: true });
     });
 
+    type AgentSession = Awaited<ReturnType<typeof createTestAgentSession>>["session"];
     type Pi = Parameters<ExtensionFactory>[0];
     interface Opening {
         config?: Record<string, unknown>;
@@ -499,7 +500,7 @@ describe("a session that was opened without Eidnara", () => {
         /** The entry of the file that the opening goes on from, in place of its last one. */
         from?: string;
         /** What another extension does behind a first request, ahead of the one that is read. */
-        behindFirst?: (pi: Pi) => void;
+        behindFirst?: (pi: Pi, session: AgentSession) => unknown;
     }
 
     const sessionAt = (file = "session.jsonl") => openSessionFile(join(root, file), root);
@@ -526,7 +527,7 @@ describe("a session that was opened without Eidnara", () => {
         try {
             if (behindFirst && other) {
                 await harness.session.prompt("First.");
-                behindFirst(other);
+                await behindFirst(other, harness.session);
             }
             let listed: string[] = [];
             harness.respond([
@@ -621,6 +622,36 @@ describe("a session that was opened without Eidnara", () => {
         }
     });
 
+    // Rejects a return at the session's start alone. Pi restores the tools of the point that a step in the tree goes to,
+    // and the todo list, which registers at a start, stays with that point. Rejects a notice that the step's redraw takes
+    // away and that counts as shown.
+    it("has the four still behind a step in the tree to where it had lost them", async () => {
+        const start = await open([eidnara]);
+        expect(start).toEqual(NINE.toSorted());
+        const on = sessionAt().getLeafId() ?? "";
+        await open([]);
+        const lost = sessionAt().getLeafId() ?? "";
+        const steps: boolean[] = [];
+        const told: string[] = [];
+        const notify = (text: string) => {
+            if (text.includes("without Eidnara")) told.push(text);
+        };
+        const again = await open([eidnara], {
+            from: on,
+            notify,
+            behindFirst: async (_, session) => {
+                steps.push((await session.navigateTree(lost)).cancelled);
+                steps.push(session.sessionManager.getLeafId() === lost);
+            },
+        });
+        expect(steps).toEqual([false, true]);
+        expect(again).toEqual([...PI, ...FOUR].sort());
+        expect(logged).toHaveLength(1);
+        expect(told).toEqual([]);
+        await open([eidnara], { from: lost, notify });
+        expect(told).toHaveLength(1);
+    });
+
     // Rejects a return of every inactive tool, and a mark that outlives the return of its tool.
     it("leaves off a tool that another extension removed while it was on", async () => {
         const kept = without("eidnara_note").sort();
@@ -683,6 +714,14 @@ describe("a session that was opened without Eidnara", () => {
         const again = await open([eidnara], { tools: ["+todowrite"] });
         expect(again).toEqual([...rest, "todowrite"].sort());
         expect(logged).toEqual([]);
+    });
+
+    // Rejects a mark that looks for a loss of all of Pi's own tools.
+    it("stays without them where one of Pi's own went off at the opening without Eidnara", async () => {
+        await open([eidnara]);
+        const rest = PI.filter((name) => name !== "bash");
+        expect(await open([], { tools: ["-bash"] })).toEqual(rest.toSorted());
+        expect(await open([eidnara])).toEqual([...rest, "todowrite"].sort());
     });
 
     // Rejects a notice at each opening, one that counts as shown where nobody could see it, and a fixed list of names.
