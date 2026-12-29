@@ -31,7 +31,7 @@ import {
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import {
     ensurePiInstall,
     piClosureEntrypoint,
@@ -55,6 +55,8 @@ const START_MS = 240_000;
 const READ_MS = 180_000;
 const GREETING = "Good morning.";
 const QUESTION = "What is left to do here?";
+/** What Pi's plugin says of a configuration's directory that it cannot find. */
+const MEMORY_IS_OFF = "Memory is off until";
 
 export interface Message {
     readonly id: string;
@@ -91,6 +93,8 @@ export const stands = (block: string, rule: string): boolean =>
 class Case {
     at = "the start";
     private isConfigured = false;
+    /** The variable by which each opening finds the configuration, where it leads nowhere. */
+    private lostHome?: { XDG_CONFIG_HOME: string };
     private readonly store: Store;
     private readonly sessions = new Set<string>();
     private readonly terminals: Terminal[] = [];
@@ -103,8 +107,18 @@ class Case {
         this.store = new Store(user.dataDir);
     }
 
+    /** The path of the configuration's directory goes up with `..` from a directory that is not there. */
+    loseHome(): void {
+        const home = dirname(dirname(this.user.settingsFile));
+        this.lostHome = { XDG_CONFIG_HOME: `${dirname(home)}/missing/../${basename(home)}` };
+    }
+
     private async open(session?: string, isFork = false): Promise<Terminal> {
-        const terminal = await this.user.open(session, { isFork, keepsConfigs: this.isConfigured });
+        const terminal = await this.user.open(session, {
+            isFork,
+            keepsConfigs: this.isConfigured,
+            extraEnv: this.lostHome,
+        });
         this.isConfigured = true;
         this.terminals.push(terminal);
         this.sessions.add(terminal.sessionId);
@@ -117,7 +131,8 @@ class Case {
 
     /**
      * Opens a session, greets until the daemon has queued a message of this sitting, types `text`, and quits once the queue
-     * of each session is read. Answers with the session's file. The extractor has to be asked in each sitting.
+     * of each session is read. Answers with the session's file. The extractor has to be asked in each sitting, but for one
+     * under a lost home in which the plugin says that memory is off.
      */
     async sitting(at: string, text?: string, session?: string, isFork?: boolean): Promise<string> {
         this.at = `${at}: the opening`;
@@ -125,13 +140,17 @@ class Case {
         const terminal = await this.open(session, isFork);
         const queued = () => this.store.queue(terminal.sessionId).queued;
         const before = queued();
+        const isOff = () =>
+            this.lostHome !== undefined &&
+            (terminal.logged(MEMORY_IS_OFF) ||
+                terminal.told.some((told) => told.includes(MEMORY_IS_OFF)));
         this.at = `${at}: a daemon that takes messages`;
         await waitFor(
             this.at,
             async () => {
                 await terminal.prompt(GREETING);
                 await Bun.sleep(1_000);
-                return queued() > before || undefined;
+                return queued() > before || isOff() || undefined;
             },
             START_MS,
             () => "",
@@ -151,7 +170,7 @@ class Case {
             () => "",
         );
         this.at = `${at}: a question to the extractor`;
-        if (this.asked() === asked) throw new Error(this.at);
+        if (this.asked() === asked && !isOff()) throw new Error(this.at);
         this.at = `${at}: the end`;
         await terminal.quit();
         return terminal.session;
@@ -207,6 +226,10 @@ class Case {
 
 export const SITUATIONS: Readonly<Record<string, (own: Case, text: string) => Promise<unknown>>> = {
     plain: (own, text) => own.sitting("the session", text),
+    "lost-configuration-home": (own, text) => {
+        own.loseHome();
+        return own.sitting("the session", text);
+    },
     fork: async (own, text) => {
         const parent = await own.sitting("the parent", text);
         await own.sitting("the fork", undefined, parent, true);

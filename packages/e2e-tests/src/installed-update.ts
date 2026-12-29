@@ -122,7 +122,7 @@ export interface PiUser extends User {
     readonly settingsFile: string;
     open(
         session?: string,
-        how?: Pick<PiRunnerOptions, "isFork" | "keepsConfigs">,
+        how?: Pick<PiRunnerOptions, "isFork" | "keepsConfigs" | "extraEnv">,
     ): Promise<Terminal>;
 }
 
