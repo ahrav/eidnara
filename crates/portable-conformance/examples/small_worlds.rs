@@ -571,6 +571,42 @@ fn text(summary: &str) -> Value {
         "lineage": "eidnara_memory"})
 }
 
+/// The operator's erase of one memory, `eidnara-host workspace erase-record` in the name of `principal`: its status,
+/// its output and its error text.
+fn erase(
+    bin: &Path,
+    root: &Path,
+    named: &Value,
+    key: &str,
+    principal: &str,
+) -> (Option<i32>, String, String) {
+    let mut command = Command::new(bin);
+    let workspace = named["workspace"].as_str().expect("a workspace id");
+    command.args([
+        "workspace",
+        "erase-record",
+        "--workspace",
+        workspace,
+        "--key",
+        key,
+    ]);
+    command.args(["--operator", "operator", "--principal", principal]);
+    if let Some(directory) = named.get("directory").and_then(Value::as_str) {
+        command.args(["--directory", directory]);
+    }
+    command
+        .env_clear()
+        .env("XDG_DATA_HOME", root)
+        .stdin(Stdio::null());
+    let output = command.output().expect("the erase runs");
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+    (
+        output.status.code(),
+        text(&output.stdout),
+        text(&output.stderr),
+    )
+}
+
 /// One seeding statement: the id and the revision it printed, or the word of its refusal. A statement that the
 /// starting store did not take is sent again, as the README says.
 fn seed(bin: &Path, root: &Path, statement: &Value) -> Result<(String, u64), String> {
@@ -627,9 +663,11 @@ enum Step {
     RetireShared,
     /// a retires a's own record.
     RetireOwn,
+    /// The operator erases b's own record: first in a's name, which reaches no record, then in b's.
+    Erase,
 }
 
-const LIFE: [Step; 8] = [
+const LIFE: [Step; 9] = [
     Step::PutShared,
     Step::Reach,
     Step::PutOwn,
@@ -638,6 +676,7 @@ const LIFE: [Step; 8] = [
     Step::Foreign,
     Step::RetireShared,
     Step::RetireOwn,
+    Step::Erase,
 ];
 
 /// A key in the form of the build's keys that no statement wrote.
@@ -789,16 +828,59 @@ fn kind_of(operation: &str, model: &Value, build: &Value) -> String {
 
 struct Player<'a> {
     bin: &'a Path,
-    roots: &'a [PathBuf; 2],
-    projects: &'a Path,
+    /// The worker's directory: the data roots of its daemons and its worlds' project directories.
+    home: &'a Path,
+    /// The two organizations' data roots, and how often the worker has made new ones.
+    roots: [PathBuf; 2],
+    renewed: usize,
     trace: bool,
     counts: Counts,
+}
+
+/// How many worlds a worker plays on one pair of daemons. A Find's page can pass over entries of the whole store, so
+/// a store that keeps every world's records makes each later world slower.
+const WORLDS_A_STORE: usize = 48;
+
+impl<'a> Player<'a> {
+    fn new(bin: &'a Path, home: &'a Path, trace: bool) -> Self {
+        let site = |name: &str| start_site(bin, &home.join(name));
+        let roots = [site("g0-o0"), site("g0-o1")];
+        Self {
+            bin,
+            home,
+            roots,
+            renewed: 0,
+            trace,
+            counts: Counts::default(),
+        }
+    }
+
+    /// Stops the two daemons and removes their data roots.
+    fn stop(&self) {
+        for root in &self.roots {
+            let _ = host(self.bin, root).arg("stop").output();
+            let _ = std::fs::remove_dir_all(root.parent().expect("a site's directory"));
+        }
+    }
+
+    /// Gives the worker two new daemons under new data roots.
+    fn renew(&mut self) {
+        self.stop();
+        self.renewed += 1;
+        let site = |name: &str| {
+            start_site(
+                self.bin,
+                &self.home.join(format!("g{}-{name}", self.renewed)),
+            )
+        };
+        self.roots = [site("o0"), site("o1")];
+    }
 }
 
 impl Player<'_> {
     fn play(&mut self, world: &World) {
         let tag = format!("w{}", world.number);
-        let project = self.projects.join(&tag);
+        let project = self.home.join("p").join(&tag);
         std::fs::create_dir_all(project.join(".git")).expect("the project's directory");
         let project = std::fs::canonicalize(&project).expect("the project resolves");
         let project = project.to_str().expect("a UTF-8 path").to_owned();
@@ -1046,6 +1128,7 @@ impl Player<'_> {
             Step::Foreign => self.foreign(scene),
             Step::RetireShared => self.retire(scene, 0, writer),
             Step::RetireOwn => self.retire(scene, 1, "a"),
+            Step::Erase => self.erases(scene),
         }
     }
 
@@ -1211,6 +1294,57 @@ impl Player<'_> {
             self.counts.twins += 1;
             self.counts.twin_keys +=
                 usize::from(scene.records.last().map(key) == scene.records.get(of).map(key));
+        }
+    }
+
+    /// The operator's erase of b's own record. The contract: "An erase of one record reaches a record of scope
+    /// `principal` only where the operator names the principal that the record is kept for." So an erase in a's name
+    /// takes no effect, and the model holds its answer to that of an erase of a key that was never written. The erase
+    /// in b's name is applied, `done` or `pending`, and the record is gone from every answer.
+    fn erases(&mut self, scene: &mut Scene) {
+        let world = scene.world;
+        let Some(key) = scene
+            .records
+            .get(2)
+            .map(|record| record.revisions[0].id.clone())
+        else {
+            return;
+        };
+        let named = Self::named(scene, world.own_in, "b", json!({}));
+        let root = &self.roots[world.store(world.own_in)];
+        let hidden = erase(self.bin, root, &named, &key, "a");
+        let unwritten = erase(self.bin, root, &named, UNWRITTEN, "a");
+        let applied = erase(self.bin, root, &named, &key, "b");
+        *self.counts.operations.entry("erase").or_default() += 3;
+        self.counts.answers += 2;
+        if self.trace {
+            let step = &scene.step;
+            println!(
+                "  [{step}] the operator's erase of b's own record in a's name\n      answered {hidden:?}"
+            );
+            println!(
+                "  [{step}] the operator's erase of an unwritten key in a's name\n      answered {unwritten:?}"
+            );
+            println!(
+                "  [{step}] the operator's erase of b's own record in b's name\n      answered {applied:?}"
+            );
+        }
+        if hidden != unwritten {
+            let kind = "erase: a record kept for another principal and an unwritten one are answered differently";
+            self.differs(
+                scene,
+                kind.to_owned(),
+                &format!("{hidden:?} against {unwritten:?}"),
+            );
+        }
+        let state = serde_json::from_str::<Value>(&applied.1)
+            .ok()
+            .map(|answer| answer["state"].clone());
+        if state == Some(json!("done")) || state == Some(json!("pending")) {
+            scene.records[2].retired = true;
+        } else {
+            let kind = "erase: the erase of a record in its own principal's name is not applied";
+            self.differs(scene, kind.to_owned(), &format!("{applied:?}"));
         }
     }
 
@@ -1489,13 +1623,15 @@ fn main() {
             .unwrap_or(default)
     };
     let (workers, first, count) = (number(0, 1), number(1, 0), number(2, usize::MAX));
+    // A fourth number plays every so-manieth world of the tier.
+    let stride = number(3, 1).max(1);
+    let chosen = |worlds: Vec<World>| -> Vec<World> {
+        let range = worlds.into_iter().skip(first).take(count);
+        range.step_by(stride).collect()
+    };
     let worlds: Vec<World> = match tier.as_str() {
-        "grants" => grant_worlds().into_iter().skip(first).take(count).collect(),
-        "revoke" => revoke_worlds()
-            .into_iter()
-            .skip(first)
-            .take(count)
-            .collect(),
+        "grants" => chosen(grant_worlds()),
+        "revoke" => chosen(revoke_worlds()),
         "one" => {
             let all = grant_worlds().into_iter().chain(revoke_worlds());
             all.filter(|world| world.number == first).collect()
@@ -1520,28 +1656,22 @@ fn main() {
                 (worlds.clone(), next.clone(), done.clone(), totals.clone());
             let (bin, home) = (bin.clone(), scratch.join(format!("k{worker}")));
             std::thread::spawn(move || {
-                let site = |name: &str| start_site(&bin, &home.join(name));
-                let roots = [site("o0"), site("o1")];
-                let projects = home.join("p");
-                let mut player = Player {
-                    bin: &bin,
-                    roots: &roots,
-                    projects: &projects,
-                    trace,
-                    counts: Counts::default(),
-                };
+                let mut player = Player::new(&bin, &home, trace);
+                let mut played = 0;
                 loop {
                     let at = next.fetch_add(1, Ordering::Relaxed);
                     let Some(world) = worlds.get(at) else {
                         break;
                     };
+                    if played > 0 && played % WORLDS_A_STORE == 0 {
+                        player.renew();
+                    }
                     player.play(world);
+                    played += 1;
                     done.fetch_add(1, Ordering::Relaxed);
                 }
-                for root in &roots {
-                    let _ = host(&bin, root).arg("stop").output();
-                }
                 // A run keeps no data root behind its end.
+                player.stop();
                 let _ = std::fs::remove_dir_all(&home);
                 totals.lock().expect("the totals").add(player.counts);
             })
