@@ -202,8 +202,9 @@ enum Fault {
     /// A `write` of this form at another revision than the head's takes effect, and answers so or `changed`.
     WritesAtAnyRevision(&'static str),
     WritesThoughChanged(&'static str),
-    /// A `changed` answer to a `write` names a revision that the head never held.
+    /// A `changed` answer to a `write` names a revision that the head never held, or the one that the last put gave.
     NamesNoHead,
+    NamesTheRevisionOfThePut,
     /// The `write` of this number, which is to answer `missing`, answers `changed`.
     TellsTheKeyOfAWrite(usize),
     /// A Read behind a `correct` of its key answers this member of the record otherwise than the `correct` left it.
@@ -866,9 +867,28 @@ fn a_changed_behind_a_write_of_open_outcome_may_name_a_head_that_no_answer_gave(
     let correct = json!({"correct": {"memory": "m", "summary": "delta", "rationale": "again"}});
     let correct = serde_json::from_value(correct).expect("a step");
     older.steps.insert(2, correct);
-    assert_eq!(result(None, true, &older), CaseResult::Pass);
-    for case in [settled, older] {
-        let another = result(Some(Fault::NamesNoHead), true, &case);
+    // Behind one at the latest pair the head may be a pair that no answer gave, and it is none that the memory held before.
+    let mut held = older.clone();
+    let keys = [KeyRef::Latest(memory()), KeyRef::Ahead(memory())];
+    for (step, sent) in held.steps[4..].iter_mut().zip(keys) {
+        let Step::Write(WriteCall {
+            form: WriteCallForm::Correct { key, .. },
+            ..
+        }) = step
+        else {
+            panic!("the case ends with its `write`s");
+        };
+        *key = sent;
+    }
+    for case in [&older, &held] {
+        assert_eq!(result(None, true, case), CaseResult::Pass);
+    }
+    for (fault, case) in [
+        (Fault::NamesNoHead, settled),
+        (Fault::NamesNoHead, older),
+        (Fault::NamesTheRevisionOfThePut, held),
+    ] {
+        let another = result(Some(fault), true, &case);
         assert!(
             matches!(&another, CaseResult::Fail { step: Some(5), reason } if reason.contains("than the head's")),
             "{another:?}"
@@ -1321,6 +1341,8 @@ struct Faulty {
     workspaces: Vec<String>,
     /// The candidates of the case's Finds, in the order they were sent.
     candidates: Vec<Candidate>,
+    /// The revision that the last put of a statement gave.
+    put_at: u64,
     /// The gateway and the key of a `retire` that its own gateway alone is to see.
     retired_on: Option<(String, String)>,
     /// Whether a Bind of the run has been accepted.
@@ -1349,6 +1371,7 @@ impl Faulty {
             stored: HashSet::new(),
             workspaces: Vec::new(),
             candidates: Vec::new(),
+            put_at: 0,
             retired_on: None,
             has_bound: false,
         }
@@ -1462,6 +1485,9 @@ impl Provider for Faulty {
             memory.content.category = "DECISION".into();
         }
         let stored = self.inner.seed(&seeded)?;
+        if let (Statement::Put { .. }, Some(pair)) = (statement, &stored) {
+            self.put_at = pair.revision;
+        }
         self.stored
             .extend(stored.iter().map(|pair| pair.key.clone()));
         if let Statement::Workspace { workspace, .. } = statement {
@@ -1797,6 +1823,9 @@ impl Provider for Faulty {
                 }
                 if self.has(Fault::NamesNoHead) {
                     *revision += 1;
+                }
+                if self.has(Fault::NamesTheRevisionOfThePut) {
+                    *revision = self.put_at;
                 }
                 if self.has(Fault::WritesThoughChanged(form)) {
                     self.inner.write(gateway, &at_the_head)?;
