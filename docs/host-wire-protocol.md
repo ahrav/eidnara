@@ -2877,24 +2877,23 @@ its closing tag, is one fixed sentence: it says that the lines above it are a pa
 that they hold what was said or recorded there, and that conventions kept in the repository's files stay in those files.
 The sentence is charged to the budget with the block's tags. The summarizer's prompt carries a block of the facts its
 read selected (below) and no such line. A session replays the m0 an earlier build composed until its next recomposition,
-and a block that recomposition composes ends with the sentence. A line of a fact or of work in progress opens with the
-fact's id, a mark of the daemon's where the line takes one, and a colon. The line of a fact or of work in progress kept
-for the route's principal alone reads
-`<id or number>: (for this user alone) <text>`, with the daemon's mark, where the line takes one, ahead of the colon; the
-words in parentheses are no part of the stored text, and the budget
+and a block that recomposition composes ends with the sentence. A line of a fact or of work in progress opens with its
+handle (the fact's id or its number in the block), then any contest, replacement or recorded-time mark, then a colon and
+a space. For a fact or work in progress kept for the route's principal alone, the daemon puts `(for this user alone)`
+and a space before the text after the colon; the words in parentheses are no part of the stored text, and the budget
 charges them. A build whose numbered block is on (the daemon's `NUMBERED_BLOCK`, off in this build; no
 configuration tier sets it) gives a session bound under the `pi` or `opencode` harness, whose plugin registers
 `eidnara_search` over project memory, a block whose such line opens with its number in the block instead, counted from 1
-in the order the block renders those lines, and a `NAMED_FILES` or `ALSO_IN_MEMORY` line takes none. The last line then
-adds one sentence: the number counts the block's entries and is no memory id, `eidnara_search` on an entry's words
+in the order the block renders those lines, and a `NAMED_FILES`, `ALSO_IN_MEMORY` or `CHANGED_DOCS` line takes none. The
+last line then adds one sentence: the number counts the block's entries and is no memory id, `eidnara_search` on an entry's words
 returns the entries that match with their ids, and an id written inside a line, such as the one a contest names, names
-another memory. The budget charges each numbered line its text without the number, its line break apart, and the tokens
-of the number k for the k-th such line it admits; the block numbers those lines 1 to their count in its own order, so
+another memory. The budget charges each numbered line its mark and its text without the number, its line break apart, and
+the tokens of the number k for the k-th such line it admits; the block numbers those lines 1 to their count in its own order, so
 the numbers it renders are the numbers it charged. The frame is charged with the added sentence. A numbered block writes
 no id, so its trim also admits a row only while the ids of the rows it serves, each with 32 bytes of overhead, stay
 within 512 KiB together, the bytes a block of ids could hold; a row past that is skipped before its tokens are charged
 and stays out of the block and the served set. The handle enters the block's revision, which digests a numbered row's id
-and its text apart, so a `NUMBERED_BLOCK` that differs between two builds is an epoch (above) at the first pass of the
+apart from its mark and text, so a `NUMBERED_BLOCK` that differs between two builds is an epoch (above) at the first pass of the
 later build. A session of another harness, such as a host that serves only the daemon's tool facade, whose
 `eidnara_search` reads session history and notes, keeps the ids. Ids are unchanged everywhere else: the served set,
 use-outcome records, judging, and search. The summarizer's block renders the handle of the read that chose its facts,
@@ -3052,15 +3051,15 @@ blob no answer is kept for, and a HEAD that moved is read anew. The block's revi
 `; last changed`, and the budget charges every line up to there and then for one fixed clause, the form of the most
 tokens, so an edit or a commit of a listed file changes neither the rows a budget admits nor the revision, and folds no
 m0; the line a session holds is the one its last composition read. When the read lists a file, each fact that capture
-stored as the user's statement takes ` [<time>]` behind its line's handle, the UTC minute of the commit that first recorded
-the statement,
-read from the commit log in one statement for the pass. Capture records a statement after the user made it, so the
+stored as the user's statement takes ` [<time>]` behind its line's handle, the UTC minute of the commit that first
+recorded the statement, read from the commit log in one query for the pass; a fact of the session's own that stands in
+the block behind a summary (above) takes none. Capture records a statement after the user made it, so the
 statement was made at that minute or before it, and a statement the user repeats later keeps the time of its first
-record; a time outside the years 0000 to 9999 reads `[at an unknown time]`. A statement shown with its contest or with
-the value it replaced already carries the day it was first recorded, as `stated <day>`, and takes no second mark, a
-statement whose commit the log holds no time for, or that names a commit later than the one that wrote its row, takes no mark
-and keeps its rendered line, the two-span line when its rationale holds a `lead`, the facts carry the mark also when the budget then admits no
-line of the element, and `eidnara_search` shows no such mark. A summarizer that fires on a pass whose read serves it
+record; a time outside the years 0000 to 9999 reads `[at an unknown time]`. A line with a contest or replacement mark
+takes no recorded-time mark, even when the first date reads `stated unknown date`. An otherwise unmarked statement whose
+first commit has no time in the log or is later than the commit that wrote its row keeps its line without a mark,
+including its two spans when its rationale holds a `lead`. The facts take their recorded-time marks even when the budget
+admits no line of `NAMED_FILES`, and `eidnara_search` shows no such mark. A summarizer that fires on a pass whose read serves it
 holds the facts as that read rendered them, the times and the contest marks included; a summarizer read that no pass
 read serves lists no file and so carries no such time. The daemon's clock dates a record and a committer's clock dates a
 commit, so two machines whose clocks disagree can order a record and a commit made within that disagreement the other
@@ -3359,30 +3358,29 @@ record. A statement whose quotation names a fact the Kernel serves as
 approved, one a labeled correction keeps live and contests included, or a
 labeled quotation of the user, holds none, and a note retired because a
 replaced statement restated it is not counted. Each fact that later rewrites
-the statement, for a contest, a settlement, or its end, keeps the record. The
-`<project-memory>` block renders the line of a statement whose rationale
-holds the record as
-`<handle> (stated <date>; it replaces a value recorded <date> that the user had not stated): <statement>`,
-where `<handle>` is the line's id or number,
-on every pass that shows no contest of the statement, a pass whose Kernel
-serves the contesting fact no longer among them,
-the dates being the UTC days on which the statement's first commit and the
-commit `recorded_seq` names were recorded, `unknown date` when the commit log
-holds none or the record names a commit later than the row's own; a record of
-another shape marks nothing. The stored summary holds
+the statement, for a contest, a settlement, or its end, keeps the record. When
+the `<project-memory>` block shows the statement without a contest, the record
+gives its line the mark
+` (stated <date>; it replaces a value recorded <date> that the user had not stated)`,
+including when the Kernel no longer serves the contesting fact. The dates are
+the UTC days of the statement's first commit and the commit `recorded_seq`
+names, respectively; a date the log cannot supply or a sequence later than the
+row's own commit gives `unknown date`, and a record of another shape gives no
+replacement mark. The stored summary holds
 the user's words alone, and explicit search shows the rationale with the
-record as it shows every rationale field. The `<project-memory>` block renders
-a statement whose rationale holds a `lead` as
-`User stated: <lead> […] <quotation>`: two spans of one message, the mark
-`[…]` separating them, whether or not the message holds text between the
-two; the stored summary is `User stated: <quotation>`, and the contest,
-replacement, and recorded-time marks stand behind the line's handle,
-ahead of the two-span text. The `<project-memory>` block renders the line of a contested statement as
-`<handle> (stated <date>; contested <date> by <fact id>: "<excerpt>"): <statement>`
-(where the excerpt and the statement behind it read together as a secret, the mark names the fact's id alone),
-the dates being the UTC days on which the statement's first commit and the
-newest contest's commit were recorded, `unknown date` when the commit log
-holds none or the record names a commit later than the row's own. The fact id
+record as it shows every rationale field. The text of a capture statement
+whose rationale holds a `lead` reads `User stated: <lead> […] <quotation>` in
+the block, with `[…]` between the two spans of one message whether or not text
+stood between them; the stored summary is `User stated: <quotation>`, and any
+mark on the line precedes both spans. A contest shown in the
+`<project-memory>` block gives the statement's line the mark
+` (stated <date>; contested <date> by <fact id>: "<excerpt>")`. If the
+daemon's scan for secrets of the mark with the statement, a double and a single
+quotation mark behind it gives different text than the scans of the two apart,
+the mark ends with `by <fact id>)` instead. The dates are the UTC days of the
+statement's first commit and the newest contest's commit, respectively; a date
+the log cannot supply or a sequence later than the row's own commit gives
+`unknown date`. The fact id
 is shown as written when it is 1 to 128 characters of
 ASCII letters, digits, `_`, `-`, `.`, and `:`, which the ids capture and the
 host memory tool derive are; an object id is text its writer chose, so any
