@@ -60,11 +60,16 @@ pub const PI_MODEL_EXECUTION_EXTENSION_FILE: &str = "pi-model_execution-extensio
 /// outside the closure digest and the run's cleanup. `WS_NO_BUFFER_UTIL=1` turns off the bundled `ws` lookup of the
 /// optional native `bufferutil`, which the closure omits, so `ws` masks frames in JavaScript. `ws` looks up
 /// `utf-8-validate` only on a runtime without `buffer.isUtf8`, which the pinned Node 24.24.0 has.
-pub const PI_CHILD_RUNTIME_ENV: [(&str, &str); 3] = [
+/// `AWS_MAX_ATTEMPTS=1` keeps the AWS client that Pi calls Bedrock with from sending a refused request again, as `PI_CHILD_SETTINGS` keeps Pi.
+pub const PI_CHILD_RUNTIME_ENV: [(&str, &str); 4] = [
+    ("AWS_MAX_ATTEMPTS", "1"),
     ("JITI_FS_CACHE", "false"),
     ("NODE_DISABLE_COMPILE_CACHE", "1"),
     ("WS_NO_BUFFER_UTIL", "1"),
 ];
+
+/// Pi's `settings.json` for a run, in the directory that `PI_CODING_AGENT_DIR` names. It turns off Pi's own retry, which sends a refused request up to three more times, unseen by the caller that counts the runs.
+const PI_CHILD_SETTINGS: &[u8] = br#"{"retry":{"enabled":false}}"#;
 
 /// The daemon retains a trusted Pi runtime closure.
 /// Node names resolve only inside the content-addressed closure.
@@ -475,14 +480,19 @@ async fn run_pi(
     };
     // `run_pi` writes the compiled-in hook bytes to a 0600 file in the per-run 0700 directory so no installed hook path can be swapped under the daemon.
     let hook_write = {
-        let mut write = std::pin::pin!(dir.write_private_async(
-            PI_MODEL_EXECUTION_EXTENSION_FILE.to_owned(),
-            PI_MODEL_EXECUTION_EXTENSION_BYTES.to_vec(),
-        ));
+        let mut write = std::pin::pin!(async {
+            dir.write_private_async("settings.json".to_owned(), PI_CHILD_SETTINGS.to_vec())
+                .await?;
+            dir.write_private_async(
+                PI_MODEL_EXECUTION_EXTENSION_FILE.to_owned(),
+                PI_MODEL_EXECUTION_EXTENSION_BYTES.to_vec(),
+            )
+            .await
+        });
         match subprocess::race_setup(&cancel, setup_deadline, &mut write).await {
             Ok(written) => Ok(written),
             Err(abort) => {
-                // The in-flight write gets a grace period to land inside the directory before that directory is removed.
+                // Both writes get one grace period to land inside the directory before that directory is removed.
                 let _ = tokio::time::timeout(limits.termination_grace, &mut write).await;
                 Err(abort)
             }
@@ -590,6 +600,10 @@ async fn run_pi(
         ));
     }
     child_env.push((OsString::from("HOME"), dir.path().as_os_str().to_owned()));
+    child_env.push((
+        OsString::from("PI_CODING_AGENT_DIR"),
+        dir.path().as_os_str().to_owned(),
+    ));
     child_env.extend(
         PI_CHILD_RUNTIME_ENV
             .iter()

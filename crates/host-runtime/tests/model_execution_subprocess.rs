@@ -776,6 +776,9 @@ mod fixture {
             stats.insert("hook_file_mode".into(), mode_bits(&hook).into());
             stats.insert("hook_file_symlink".into(), is_symlink(&hook).into());
         }
+        if let Some(dir) = std::env::var_os("PI_CODING_AGENT_DIR").map(PathBuf::from) {
+            let _ = fs::copy(dir.join("settings.json"), out.join("settings.copy"));
+        }
         if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
             let is_dir = fs::symlink_metadata(&home).is_ok_and(|meta| meta.is_dir());
             stats.insert("home_is_dir".into(), is_dir.into());
@@ -2603,6 +2606,21 @@ fn pi_argv_privacy_contract() {
         env.get("HOME").map(PathBuf::from).as_deref(),
         Some(private_dir.as_path())
     );
+    // Rejects a child that is not told to send its request once, and one that is told by one of the two switches
+    // alone: Pi's own retry and the AWS client's further attempts each send a refused request again.
+    let settings = fs::read(setup.out.path().join("settings.copy")).unwrap_or_default();
+    assert_eq!(
+        (
+            env.get("PI_CODING_AGENT_DIR").map(PathBuf::from),
+            serde_json::from_slice::<serde_json::Value>(&settings).unwrap_or_default(),
+            env.get("AWS_MAX_ATTEMPTS").map(String::as_str),
+        ),
+        (
+            Some(private_dir.clone()),
+            serde_json::json!({"retry": {"enabled": false}}),
+            Some("1"),
+        )
+    );
     assert!(!private_dir.exists());
 }
 
@@ -2817,9 +2835,10 @@ fn pi_project_pi_resources_ignored() {
         setup.env().get(EIDNARA_PI_SUBAGENT_ENV).map(String::as_str),
         Some("1")
     );
-    // Every Pi child turns off jiti's transpile cache, Node's compile cache and the bundled `ws` lookup of the
-    // optional native `bufferutil`; the literal pairs here are the oracle for the production constant.
+    // Every Pi child turns off jiti's transpile cache, Node's compile cache, the bundled `ws` lookup of the
+    // optional native `bufferutil` and the AWS client's further attempts; the literal pairs here are the oracle for the production constant.
     let switches = [
+        ("AWS_MAX_ATTEMPTS", "1"),
         ("JITI_FS_CACHE", "false"),
         ("NODE_DISABLE_COMPILE_CACHE", "1"),
         ("WS_NO_BUFFER_UTIL", "1"),
@@ -7429,7 +7448,7 @@ fn profile_rows_reach_each_child_alone_and_rotate_through_one_owner() {
         quick_limits(),
     )
     .with_aws_source(Some(aws.clone()));
-    let selected = |env: &BTreeMap<String, String>, call: usize| {
+    let selected = |env: &BTreeMap<String, String>, call: usize, attempts: Option<&str>| {
         assert_eq!(
             env.get("AWS_ACCESS_KEY_ID").map(String::as_str),
             Some(format!("ASIAROW{call}").as_str())
@@ -7455,9 +7474,12 @@ fn profile_rows_reach_each_child_alone_and_rotate_through_one_owner() {
             "AWS_SESSION_TOKEN",
             "AWS_REGION",
         ];
+        // The Pi adapter's own switch, which selects nothing, stands in Pi's child alone.
+        assert_eq!(env.get("AWS_MAX_ATTEMPTS").map(String::as_str), attempts);
         assert!(
-            env.keys()
-                .all(|name| !name.starts_with("AWS_") || row.contains(&name.as_str())),
+            env.keys().all(|name| !name.starts_with("AWS_")
+                || row.contains(&name.as_str())
+                || name == "AWS_MAX_ATTEMPTS"),
             "the child receives the selected row and no profile, file, or cache selector: {env:?}"
         );
     };
@@ -7467,7 +7489,7 @@ fn profile_rows_reach_each_child_alone_and_rotate_through_one_owner() {
         matches!(terminal, BackendTerminal::Completed { .. }),
         "{terminal:?}"
     );
-    selected(&setup.env(), 0);
+    selected(&setup.env(), 0, None);
 
     // The first row expires before the next run's deadline plus skew, so the next run
     // rotates to a fresh row.
@@ -7486,7 +7508,7 @@ fn profile_rows_reach_each_child_alone_and_rotate_through_one_owner() {
         matches!(terminal, BackendTerminal::Completed { .. }),
         "{terminal:?}"
     );
-    selected(&setup.env(), 1);
+    selected(&setup.env(), 1, Some("1"));
     assert_eq!(
         script.calls.load(std::sync::atomic::Ordering::SeqCst),
         2,
