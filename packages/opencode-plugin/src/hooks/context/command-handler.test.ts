@@ -1822,6 +1822,59 @@ describe("createEidnaraCommandHandler", () => {
             );
         });
 
+        it("says how many messages wait where the list is empty, by a status on the list's own route", async () => {
+            const waiting_messages = { count: 3, oldest_at_ms: Date.UTC(2026, 11, 23, 12, 5) };
+            const asked: unknown[] = [];
+            const extra = {
+                kernelClient: kernelResolver(new FakeKernel()),
+                resolveProjectRoot: () => "/launch",
+                namedProjectRoot: async () => "/repo/project",
+            };
+            const { run } = setup(undefined, extra, {
+                call: async (request) => {
+                    asked.push(request);
+                    return { result: { waiting_messages } };
+                },
+            });
+            const listed = await answerOf(run(COMMAND, "ses-mark", "list"));
+            expect(listed).toStartWith(
+                "Eidnara Memory\n\n/repo/project has no memory to list yet: 3 messages wait to be read for memory, the oldest since ",
+            );
+            expect(listed).not.toContain("may read memory as off");
+            // The whole request: the route is the session's own, and without `looks` it brings no look at the user's file
+            // for capture, and no write of what one found.
+            expect(asked).toEqual([
+                {
+                    sessionId: "ses-mark",
+                    projectRoot: "/repo/project",
+                    method: "session.status",
+                    body: { method: "session.status", session_id: "ses-mark" },
+                    timeoutMs: 2_000,
+                    signal: expect.any(AbortSignal),
+                },
+            ]);
+        });
+
+        it("ends the status that an empty list asks for with its session", async () => {
+            const lifetimes = createCommandLifetimes();
+            const extra = {
+                kernelClient: kernelResolver(new FakeKernel()),
+                namedProjectRoot: async () => "/repo/project",
+                lifetimes,
+            };
+            let isEnded: boolean | undefined;
+            const { run } = setup(undefined, extra, {
+                call: async ({ signal }) => {
+                    lifetimes.end("ses-ended");
+                    isEnded = signal?.aborted;
+                },
+            });
+            const received = connectTui("ses-ended");
+            await expectSentinel(run(COMMAND, "ses-ended", "list"), COMMAND);
+            expect(isEnded).toBe(true);
+            expect(received).toEqual([]);
+        });
+
         it("names the rejected memories whose rules the session stated again ahead of the list", async () => {
             const named = [`mem_${"a".repeat(32)}`, `mem_${"b".repeat(32)}`];
             const { run } = setup(undefined, {
