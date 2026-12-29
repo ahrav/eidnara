@@ -1,7 +1,6 @@
 use std::collections::BTreeSet;
 use std::io::{BufReader, PipeWriter, Write, pipe};
 use std::thread::JoinHandle;
-use std::time::Duration;
 
 use portable_contract::{
     BindAnswer, BindBody, BindReply, BindRequest, Client, Coverage, EndAnswer, EndBody, EndOutcome,
@@ -20,7 +19,7 @@ use super::harness::{
     KERNEL_STORE, Site, Table, Who, assert_missing, attribution, content, ended, found, keys,
     real_build, set,
 };
-use super::support::gateway_process::{find, handle_of, read};
+use super::support::gateway_process::{WAIT, find, handle_of, read};
 
 const NAMES: [&str; 11] = [
     "5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8", "5.9", "5.10", "5.11",
@@ -343,9 +342,6 @@ fn connected(site: &Site) -> (Client, PipeWriter, JoinHandle<()>) {
     (client, beside, serving)
 }
 
-/// The longest wait for the answer to a Bind, a `reach` or an `end` of the client.
-const WAIT: Duration = Duration::from_secs(60);
-
 const CURRENT: Coverage = Coverage::Complete {
     freshness: Freshness::Current,
 };
@@ -442,9 +438,9 @@ fn reading_both_teams(client: &mut Client, who: &Who) -> String {
 
 /// 5.10: `who`'s host maps the alias `other_team` to team y through the client, reads the one note of each workspace,
 /// `own` and `granted`, until the client holds both, and ends the alias. Fails a client whose `end` drops nothing, which
-/// then gives the alias's note until the next Find, and one whose `end` empties what it holds. Ahead of the Find whose
-/// results it keeps, the host writes five Finds of its own beside the client, for a word that no note holds: a client
-/// that hands one of their answers on, which name no note, fails as well.
+/// then gives the alias's note until the Read that answers `denied`, and one whose `end` empties what it holds. Ahead
+/// of the Find whose results it keeps, the host writes five Finds of its own beside the client, for a word that no note
+/// holds: a client that hands one of their answers on, which name no note, fails as well.
 fn withdrawn_from_the_client(site: &Site, who: &Who, [own, granted]: [&str; 2]) {
     let (mut client, mut input, serving) = connected(site);
     let handle = reading_both_teams(&mut client, who);
@@ -504,6 +500,8 @@ async fn withdrawn_at_an_answer(site: &Site, who: &Who, notes: [(&Written, &str)
         let named = results.iter().find(|result| result.key == note.object_id);
         named.unwrap_or_else(|| panic!("{note:?} is in {results:?}"))
     });
+    let sources = [retired, kept, alias].map(|result| &*result.source);
+    assert_eq!(sources, ["memory", "memory", "other_team"]);
     let given = |client: &Client| [retired, kept, alias].map(|result| client.held(result));
     let held = given(&client);
     let summaries = (held.each_ref()).map(|held| held.as_ref().map(|held| &*held.content.summary));
@@ -530,6 +528,9 @@ async fn withdrawn_at_an_answer(site: &Site, who: &Who, notes: [(&Written, &str)
     let read = read_by(&mut client, &handle, alias);
     assert_eq!(read, ReadOutcome::Denied);
     assert_eq!(given(&client), [None, kept_held, None], "behind the denied");
+    // The line ended the alias alone.
+    let read = read_by(&mut client, &handle, kept);
+    assert!(matches!(read, ReadOutcome::Content { .. }), "{read:?}");
     drop((client, input));
     serving
         .join()

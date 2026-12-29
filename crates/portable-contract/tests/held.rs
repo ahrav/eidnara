@@ -298,19 +298,28 @@ fn every_read_of_a_held_pair_is_sent_and_a_changed_withdraws_nothing_where_a_mis
     assert_eq!(client.held(&first()), None);
     drop(client);
     let sent = peer.join().unwrap();
-    let is_read = sent.iter().map(|request| match request {
-        Request::Read(_) => true,
-        Request::Find(_) => false,
-        other => panic!("{other:?} is a Read or a Find"),
-    });
-    let expected = [true, false, true, true, false, false, true];
-    assert_eq!(is_read.collect::<Vec<_>>(), expected);
+    use Request::{Find, Read};
+    assert!(
+        matches!(
+            &sent[..],
+            [
+                Read(_),
+                Find(_),
+                Read(_),
+                Read(_),
+                Find(_),
+                Find(_),
+                Read(_)
+            ]
+        ),
+        "{sent:?}"
+    );
 }
 
 /// Fails a client that fills in a Read of a held pair that brought no record from what it holds: one the gateway
 /// answers `unavailable` or `denied`, one it refuses, and one the caller cancels, which is never sent. It fails as
 /// well a client that drops what it holds where such a Read says nothing of the record, and one that still gives the
-/// content behind the `denied`, which says that the binding does not reach the source.
+/// content behind the `denied`, at which the contract has a host drop it.
 #[test]
 fn a_read_of_a_held_pair_that_brings_no_record_is_not_filled_in_from_what_the_client_holds() {
     let (mut client, peer) = connect(vec![
@@ -1103,75 +1112,106 @@ fn an_end_that_is_not_answered_ended_ends_the_gateway() {
     }
 }
 
-/// Fails a client that gives a key's content behind a Read of the key that answered `missing`, at the revision read
-/// or at another one that it holds, also once a later Find names that pair; one that drops with it the content of
-/// another key, or of the same key in another source; and one that holds nothing of the key again, once a later Read
-/// answers its content, as for a record that was hidden and is shown again.
+/// Fails unless the client counts `bytes` bytes of held text against its bound.
+fn assert_counts(client: &Client, bytes: usize) {
+    let counted = format!("{client:?}");
+    let expected = format!("Held {{ bytes: {bytes}, .. }}");
+    assert!(counted.contains(&expected), "{bytes}: {counted}");
+}
+
+/// Fails a client that gives a key's content behind a Read of the key that answered `missing`, at any revision that it
+/// holds, the one asked for not among them, also once a later Find names that pair; one that drops with it the content
+/// of another key, or of the same key in another source, also where one name begins with the other; one that goes on
+/// counting the dropped text; and one that keeps the key out, or keeps the dropped text to compare with, once a later
+/// Read answers its content, as for a record that was hidden and is shown again.
 #[test]
 fn a_missing_withdraws_what_is_held_of_the_key_in_its_source_at_every_revision() {
-    let both = ["memory", "notes"];
-    let read_at_four = result("memory", "k-1", 4, None);
-    let at_five = result("memory", "k-1", 5, None);
-    let other_key = result("memory", "k-2", 4, None);
-    let other_source = result("notes", "k-1", 4, None);
+    let sources = ["memory", "mem", "memory2"];
+    let at_four = result("memory", "k-1", 4, None);
+    let at_eight = result("memory", "k-1", 8, None);
+    let others = [
+        (result("memory", "k-10", 4, None), "another key"),
+        (result("memory", "k", 4, None), "a short key"),
+        (result("mem", "k-1", 4, None), "a note"),
+        (result("memory2", "k-1", 4, None), "a further note"),
+    ];
     let named = |own: &FindResult| {
+        let others = others.iter().map(|(result, _)| result.clone());
         found_in(
-            &both,
-            &[own.clone(), other_key.clone(), other_source.clone()],
+            &sources,
+            &[own.clone()].into_iter().chain(others).collect::<Vec<_>>(),
         )
     };
-    let (mut client, peer) = connect(vec![
-        content(4, "port 4321"),
-        content(5, "port 5555"),
-        content(4, "another key"),
-        content(4, "a note"),
-        named(&read_at_four),
+    let mut answers = vec![content(4, "port 4321"), content(8, "port 5555")];
+    answers.extend(others.iter().map(|(_, summary)| content(4, summary)));
+    answers.extend([
+        named(&at_four),
+        named(&at_eight),
         json!({"outcome": "missing"}),
-        named(&read_at_four),
-        named(&at_five),
-        content(5, "port 5555"),
-        named(&at_five),
+        named(&at_four),
+        named(&at_eight),
+        content(8, "port 5556"),
+        named(&at_eight),
     ]);
-    let _ = read_from(&mut client, "memory", "k-1", 4);
-    let _ = read_from(&mut client, "memory", "k-1", 5);
-    let _ = read_from(&mut client, "memory", "k-2", 4);
-    let _ = read_from(&mut client, "notes", "k-1", 4);
-    find_in(&mut client, &both);
-    assert_eq!(client.held(&read_at_four), held("port 4321", None));
-    assert_eq!(
-        read_from(&mut client, "memory", "k-1", 4),
-        ReadOutcome::Missing
-    );
-    let others_alone = |client: &Client| {
-        assert_eq!(client.held(&read_at_four), None);
-        assert_eq!(client.held(&at_five), None);
-        assert_eq!(client.held(&other_key), held("another key", None));
-        assert_eq!(client.held(&other_source), held("a note", None));
-    };
-    others_alone(&client);
-    for _ in 0..2 {
-        find_in(&mut client, &both);
-        others_alone(&client);
+    let (mut client, peer) = connect(answers);
+    for pair in [&at_four, &at_eight]
+        .into_iter()
+        .chain(others.iter().map(|(result, _)| result))
+    {
+        let _ = read_from(&mut client, &pair.source, &pair.key, pair.revision);
     }
-    let _ = read_from(&mut client, "memory", "k-1", 5);
-    find_in(&mut client, &both);
-    assert_eq!(client.held(&at_five), held("port 5555", None));
+    for (own, summary) in [(&at_four, "port 4321"), (&at_eight, "port 5555")] {
+        find_in(&mut client, &sources);
+        assert_eq!(client.held(own), held(summary, None));
+    }
+    let others_stand = |client: &Client| {
+        for (result, summary) in &others {
+            assert_eq!(client.held(result), held(summary, None), "{result:?}");
+        }
+    };
+    let answer = read_from(&mut client, "memory", "k-1", 6);
+    assert_eq!(answer, ReadOutcome::Missing);
+    assert_eq!(client.held(&at_eight), None);
+    others_stand(&client);
+    // `k-10` counts 25 bytes beside its summary's 11, `k` 22 and 11, and the notes 21 and 6 and 25 and 14.
+    assert_counts(&client, 135);
+    for own in [&at_four, &at_eight] {
+        find_in(&mut client, &sources);
+        assert_eq!(client.held(own), None);
+        others_stand(&client);
+    }
+    let _ = read_from(&mut client, "memory", "k-1", 8);
+    find_in(&mut client, &sources);
+    assert_eq!(client.held(&at_eight), held("port 5556", None));
+    others_stand(&client);
     drop(client);
     peer.join().unwrap();
 }
 
 /// Fails a client that gives the content of a source behind a `denied` for that source, in a Read's answer or in a
-/// Find's report, which is what a binding answers for a source that its host has ended, whether of the pair read or of
-/// another key, also once a later Find names the pair; one that drops another source's content with it; one that
-/// holds nothing of the source again, once a later Read answers its content; and one that drops one source alone where
-/// a Find reports two `denied`, as it does for a handle that names no binding.
+/// Find's report, whatever key was read, also once a later Find names the pair; one that drops another source's content
+/// with it, also where one name begins with the other or where the Find did not ask for the other; one that goes on
+/// counting the dropped text; one that keeps the source out, or keeps the dropped text to compare with, once a later
+/// Read answers its content; and one that drops one source alone where a Find reports two `denied`, as it does for a
+/// handle that names no binding.
 #[test]
 fn a_denied_withdraws_what_is_held_of_the_source() {
-    let both = ["memory", "team"];
+    let sources = ["memory", "team", "team2", "tea"];
     let own = result("memory", "k-1", 4, None);
     let granted = result("team", "k-2", 7, None);
     let other_key = result("team", "k-1", 4, None);
-    let named = [own.clone(), granted.clone(), other_key.clone()];
+    let alike = [
+        (result("team2", "k-2", 7, None), "the second team's port"),
+        (result("tea", "k-2", 7, None), "the tea's port"),
+    ];
+    let every: Vec<_> = [&own, &granted, &other_key]
+        .into_iter()
+        .chain(alike.iter().map(|(result, _)| result))
+        .cloned()
+        .collect();
+    let all_but_one: Vec<_> = (every.iter().filter(|&pair| *pair != other_key))
+        .cloned()
+        .collect();
     for in_a_report in [false, true] {
         let denied = if in_a_report {
             json!({"results": [own.clone()], "sources": [
@@ -1185,46 +1225,102 @@ fn a_denied_withdraws_what_is_held_of_the_source() {
             content(4, "port 4321"),
             content(7, "the team's port 8765"),
             content(4, "the team's port 5555"),
-            found_in(&both, &named),
+            content(7, alike[0].1),
+            content(7, alike[1].1),
+            found_in(&sources, &every),
+            // The latest Find ahead of the `denied` leaves out one record of the source.
+            found_in(&sources, &all_but_one),
             denied,
-            found_in(&both, &named),
-            found_in(&both, &named),
-            content(7, "the team's port 8765"),
-            found_in(&both, &named),
+            found_in(&sources, &every),
+            content(7, "the team's port 8770"),
+            found_in(&sources, &every),
             json!({"results": [], "sources": [
                 {"source": "memory", "outcome": "denied"},
                 {"source": "team", "outcome": "denied"},
             ]}),
-            found_in(&both, &named),
+            found_in(&sources, &every),
         ]);
-        let _ = read_from(&mut client, "memory", "k-1", 4);
-        let _ = read_from(&mut client, "team", "k-2", 7);
-        let _ = read_from(&mut client, "team", "k-1", 4);
-        find_in(&mut client, &both);
+        for pair in &every {
+            let _ = read_from(&mut client, &pair.source, &pair.key, pair.revision);
+        }
+        let alike_stand = |client: &Client| {
+            for (result, summary) in &alike {
+                assert_eq!(client.held(result), held(summary, None), "{result:?}");
+            }
+        };
+        find_in(&mut client, &sources);
         assert_eq!(client.held(&granted), held("the team's port 8765", None));
         assert_eq!(client.held(&other_key), held("the team's port 5555", None));
+        alike_stand(&client);
+        find_in(&mut client, &sources);
+        let given = |client: &Client| [&own, &granted, &other_key].map(|pair| client.held(pair));
         if in_a_report {
-            find_in(&mut client, &both);
+            find_in(&mut client, &["memory", "team"]);
         } else {
-            assert_eq!(
-                read_from(&mut client, "team", "k-2", 7),
-                ReadOutcome::Denied
-            );
+            let answer = read_from(&mut client, "team", "k-3", 1);
+            assert_eq!(answer, ReadOutcome::Denied);
+            alike_stand(&client);
         }
-        for _ in 0..2 {
-            for gone in [&granted, &other_key] {
-                assert_eq!(client.held(gone), None, "in a report: {in_a_report}");
-            }
-            assert_eq!(client.held(&own), held("port 4321", None));
-            find_in(&mut client, &both);
-        }
+        let own_alone = [held("port 4321", None), None, None];
+        assert_eq!(given(&client), own_alone, "in a report: {in_a_report}");
+        // The own record's 33 bytes, those of `team2`, 23 and its summary's 22, and those of `tea`, 21 and 14.
+        assert_counts(&client, 113);
+        find_in(&mut client, &sources);
+        assert_eq!(given(&client), own_alone, "in a report: {in_a_report}");
+        alike_stand(&client);
         let _ = read_from(&mut client, "team", "k-2", 7);
-        find_in(&mut client, &both);
-        assert_eq!(client.held(&granted), held("the team's port 8765", None));
-        assert_eq!(client.held(&other_key), None);
-        find_in(&mut client, &both);
-        find_in(&mut client, &both);
-        assert_eq!([client.held(&own), client.held(&granted)], [None, None]);
+        find_in(&mut client, &sources);
+        let again = held("the team's port 8770", None);
+        assert_eq!(given(&client), [held("port 4321", None), again, None]);
+        alike_stand(&client);
+        find_in(&mut client, &["memory", "team"]);
+        assert_counts(&client, 80);
+        find_in(&mut client, &sources);
+        assert_eq!(given(&client), [None, None, None]);
+        alike_stand(&client);
+        drop(client);
+        peer.join().unwrap();
+    }
+}
+
+/// Fails a client that holds text again behind a `missing` or a `denied`, of a Read or in a Find's report, once a
+/// contradiction has emptied its holder until the next Bind.
+#[test]
+fn a_withdrawal_opens_no_emptied_holder() {
+    let denied = json!({"results": [], "sources": [
+        {"source": "memory", "outcome": "complete", "freshness": "current"},
+        {"source": "team", "outcome": "denied"},
+    ]});
+    for withdrawal in [
+        json!({"outcome": "missing"}),
+        json!({"outcome": "denied"}),
+        denied,
+    ] {
+        let is_find = withdrawal.get("sources").is_some();
+        let (mut client, peer) = connect(vec![
+            content(4, "port 4321"),
+            content(4, "port 5555"),
+            withdrawal.clone(),
+            content(4, "port 4321"),
+            found(&[first()]),
+            bound(),
+            content(4, "port 4321"),
+            found(&[first()]),
+        ]);
+        let _ = read(&mut client, "k-1", 4);
+        let _ = read(&mut client, "k-1", 4);
+        if is_find {
+            find_in(&mut client, &["memory", "team"]);
+        } else {
+            let _ = read(&mut client, "k-1", 4);
+        }
+        let _ = read(&mut client, "k-1", 4);
+        find(&mut client);
+        assert_eq!(client.held(&first()), None, "{withdrawal}");
+        bind(&mut client);
+        let _ = read(&mut client, "k-1", 4);
+        find(&mut client);
+        assert_eq!(client.held(&first()), held("port 4321", None));
         drop(client);
         peer.join().unwrap();
     }
