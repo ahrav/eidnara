@@ -641,7 +641,7 @@ repository.
   nothing is logged. In every other case the log says that the line is not confirmed, since the daemon may hold all or
   part of it: an answer that did not come, a daemon that could not be reached, a call in the transport that a deletion
   or the time limit ended, sent or not, a store that failed, a refusal that names fragments the daemon had queued, and
-  any ending behind a first request of a line above 64 KiB that the daemon took. A refusal and a missing answer also ask
+  any ending behind a first request of a line above 32 KiB that the daemon took. A refusal and a missing answer also ask
   for the capture warning, which shows once until a drain of the project ends with no work left. The log names an error
   by its kind, code, or class and never by its message, so it holds no word of the line. The id names no stored message,
   so an undo of the message cannot lead to the line, and a session review, which reads stored messages, never reads it.

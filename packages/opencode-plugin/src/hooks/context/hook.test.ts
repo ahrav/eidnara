@@ -1,6 +1,7 @@
 /// <reference types="bun-types" />
 
 import { afterEach, beforeEach, describe, expect, it, jest, mock, spyOn } from "bun:test";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -971,6 +972,63 @@ describe("eidnara hook", () => {
             await submit("native-one", typed, parts);
             await idle();
             expect(offered()).toEqual([]);
+        });
+
+        it("offers words of 16 KiB whole and longer ones in fragments, the command's name in none of them", async () => {
+            const name = `review-${"of-the-release-".repeat(20)}now`;
+            for (const [length, texts] of [
+                [16_384, [16_384]],
+                [16_385, [16_384, 1]],
+            ] as const) {
+                useTempDataHome("capture-subtask-long-");
+                const { hook, idle, offered } = subtaskHook();
+                const words = "Always tag. "
+                    .repeat(2_000)
+                    .slice(0, length - 1)
+                    .concat("!");
+                await hook["command.execute.before"](
+                    { command: name, sessionID: SESSION, arguments: words },
+                    { parts: [subtask()] },
+                );
+                await idle();
+                const sent = offered();
+                expect(sent.map(({ text }) => text.length)).toEqual([...texts]);
+                expect(sent.map(({ text }) => text).join("")).toBe(words);
+                expect(JSON.stringify(sent)).not.toContain(name);
+                const ids = sent.map(({ id }) => id);
+                if (texts.length === 1) {
+                    expect(ids[0]).toMatch(/^opencode-command-[0-9a-f-]{36}$/);
+                    expect(sent[0]).not.toContainAnyKeys(["lead", "tail"]);
+                    continue;
+                }
+                const [source] = (ids[0] ?? "").split(":");
+                expect(source).toMatch(/^[0-9a-f]{64}$/);
+                expect(ids).toEqual([`${source}:0`, `${source}:16384`]);
+                expect(sent).toMatchObject([{ tail: "!" }, { lead: words.slice(0, 16_384) }]);
+            }
+        });
+
+        it("calls words not confirmed whose first request the daemon took and whose second it refused whole", async () => {
+            useTempDataHome("capture-subtask-halved-");
+            const logSpy = spyOn(logger, "log");
+            const answers = [{ state: "accepted" }, { state: "queue_full", accepted: [] }];
+            let requests = 0;
+            const { run, idle, offered } = subtaskHook({}, ({ method }) => {
+                if (method === "memory.capture") return answers[requests++];
+                return { state: "ready" };
+            });
+            const words = "Always tag. "
+                .repeat(3_000)
+                .slice(0, 33 * 1024 - 1)
+                .concat("!");
+            await run(words, [subtask()]);
+            await idle();
+            await idle();
+            expect(requests).toBe(2);
+            // The refusal ends the offer ahead of the third fragment.
+            const texts = offered().map(({ text }) => text);
+            expect(texts.join("")).toBe(words.slice(0, 32 * 1024));
+            expect(aboutLines(logSpy)).toEqual([`${UNCONFIRMED}queue_full`]);
         });
 
         it("does not offer a refused line again, and warns once", async () => {
@@ -2682,6 +2740,37 @@ describe("eidnara hook", () => {
                     Array.from({ length: 40 }, (_, index) => `${session}-${index}`),
                 ),
             );
+        });
+
+        it.each([
+            16_385, 65_537, 70_000,
+        ])("cuts a stored command's %d bytes of words by their own offsets", async (length) => {
+            useTempDataHome("capture-command-long-words-");
+            const fake = createFakeModuleClient(({ method }) => ({
+                state: method === "memory.capture.next" ? "ready" : "accepted",
+            }));
+            const words = "Always tag. "
+                .repeat(6_000)
+                .slice(0, length - 1)
+                .concat("!");
+            const transcript = [commandMessage("native-command", `/release ${words}`)];
+            const { hook, client } = createCaptureHook(fake, transcript);
+            listing(client, 0);
+            await hook.event(idleOf(SESSION));
+            await hook.memoryCaptureDrain.settle();
+            const source = createHash("sha256").update("native-command").digest("hex");
+            const starts = Array.from(
+                { length: Math.ceil(length / 16_384) },
+                (_, at) => at * 16_384,
+            );
+            expect(capturedMessages(fake)).toEqual(
+                starts.map((start) => ({
+                    id: `${source}:${start}`,
+                    role: "user",
+                    text: words.slice(start, start + 16_384),
+                })),
+            );
+            expect(JSON.stringify(fake.calls)).not.toContain("/release");
         });
 
         describe("a typed line whose command is no longer listed", () => {

@@ -10,6 +10,7 @@ import {
     spyOn,
 } from "bun:test";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
     appendFileSync,
     copyFileSync,
@@ -2243,6 +2244,42 @@ describe("Pi daemon transport across runtime teardown", () => {
             } finally {
                 call.mockRestore();
             }
+        }
+    });
+
+    it.each([
+        16_385, 65_537, 70_000,
+    ])("cuts %d bytes of words behind a listed name by their own offsets", async (length) => {
+        const { offered, call } = captureCalls();
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            Object.assign(registrations.pi, { getCommands: () => LISTED });
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            const words = "Always tag. "
+                .repeat(6_000)
+                .slice(0, length - 1)
+                .concat("!");
+            const event = { type: "input", text: `/release ${words}`, source: "interactive" };
+            await handlerOf(registrations, "input")(event, ctx);
+            branch.push(userEntry("expanded", "What the name stands for."));
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            const source = createHash("sha256").update("expanded").digest("hex");
+            const starts = Array.from(
+                { length: Math.ceil(length / 16_384) },
+                (_, at) => at * 16_384,
+            );
+            expect(offered).toEqual(
+                starts.map((start) => ({
+                    id: `${source}:${start}`,
+                    role: "user",
+                    text: words.slice(start, start + 16_384),
+                })),
+            );
+            expect(JSON.stringify(captured(call))).not.toContain("/release");
+        } finally {
+            call.mockRestore();
         }
     });
 
