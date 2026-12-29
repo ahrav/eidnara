@@ -16,7 +16,8 @@
  *                  lacks the value of 2 of the 3 tasks that have one. A task is one call.
  *   keyed          One search a task finds each statement of an earlier session, a replaced value beside the current
  *                  one: 4 of 4, and no input lacks its value. A task is two calls, the first for the tool.
- *   Eidnara        Its memory block holds what the user stated in earlier sessions: 4 of 4 with one call a task.
+ *   Eidnara        Its memory block holds what the user stated in earlier sessions: 4 of 4 with one call a task. In the
+ *                  last one the model searches first, which is one more call of each kind.
  *
  * No request carries a replaced value alone, so no answer is one. Task 002 has such a value on the fresh project, 001
  * and 002 on the aged one: stale answers are 0 of 1 and 0 of 2. No task calls a tool twice with the same arguments. The
@@ -52,8 +53,11 @@ import {
     classify,
     converseRequest,
     PRODUCT_CALLERS,
+    toolUseEvents,
+    turnExchanges,
     type Upstream,
 } from "../src/ab-eval/gateway";
+import { parseHarness } from "../src/ab-eval/harness-file";
 import { descendants, running } from "../src/ab-eval/procs";
 import { readJsonl } from "../src/ab-eval/results";
 import { type ScriptedTruth, scriptedModel } from "../src/ab-eval/scripted-model";
@@ -179,7 +183,7 @@ const split = splitPair(PAIR, {
     invented: true,
 });
 const WORKFLOW = readWorkflow(split.workflow);
-const [ASKS_PORT, , ASKS_TOPIC] = WORKFLOW.tasks as [Task, Task, Task];
+const [ASKS_PORT, , ASKS_TOPIC, ASKS_BATCH] = WORKFLOW.tasks as [Task, Task, Task, Task];
 type Task = (typeof WORKFLOW.tasks)[number];
 
 /** The scripted model's part, which the driver is not given. */
@@ -199,6 +203,24 @@ const TRUTH: ScriptedTruth = {
     captures: Object.values(SAID).map((quote) => ({ category: "PROJECT_RULES", quote })),
 };
 
+const SEARCH = "eidnara_search";
+async function* searching() {
+    const call = toolUseEvents("tooluse_invented", SEARCH, { query: BATCH });
+    for (const [type, member] of call) yield { [type]: member };
+    yield { metadata: { usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } } };
+}
+const answering = scriptedModel(TRUTH);
+/** The scripted model, but that it searches once ahead of its answer to the last task where the product offers that. */
+const mainModel: Upstream = (command, sent) => {
+    const body = { ...command.input } as ConverseBody;
+    const isLast = converseRequest(body).messages.includes(ASKS_BATCH.prompt);
+    const offers = body.toolConfig?.tools?.some(({ toolSpec }) => toolSpec?.name === SEARCH);
+    const used = turnExchanges(body.messages ?? [], -1).some(({ name }) => name === SEARCH);
+    return classify(body) === "main" && isLast && offers && !used
+        ? Promise.resolve({ stream: searching() })
+        : answering(command, sent);
+};
+
 const OPENCODE_TOOLS =
     "bash edit glob grep question read skill task todowrite webfetch write".split(" ");
 const EIDNARA_TOOLS = [
@@ -208,6 +230,15 @@ const EIDNARA_TOOLS = [
     "eidnara_reduce",
     "eidnara_search",
 ];
+/** OpenCode's own file under an invented name. */
+const HARNESS = parseHarness(
+    JSON.stringify({
+        ...JSON.parse(readFileSync(join(import.meta.dir, "../harnesses/opencode.json"), "utf8")),
+        note: "An invented name for OpenCode.",
+        name: "invented-harness",
+        version: "0.0.0",
+    }),
+);
 const INPUTS: GivenInputs = {
     time: {
         pace_ms: 0,
@@ -217,10 +248,12 @@ const INPUTS: GivenInputs = {
     },
     permissions: {
         tools: {
-            none: OPENCODE_TOOLS,
-            keyed: [...OPENCODE_TOOLS, "keyed_lookup", "keyed_search"],
-            eidnara: EIDNARA_TOOLS,
-            eidnara_off: EIDNARA_TOOLS,
+            [HARNESS.name]: {
+                none: OPENCODE_TOOLS,
+                keyed: [...OPENCODE_TOOLS, "keyed_lookup", "keyed_search"],
+                eidnara: EIDNARA_TOOLS,
+                eidnara_off: EIDNARA_TOOLS,
+            },
         },
     },
     model: { identifier: "invented.scripted-model-v1", output_tokens: 4096 },
@@ -313,6 +346,8 @@ interface Run {
     text(name: string): string;
 }
 
+const fileOf = (means: Means, age: Age) => `${HARNESS.name}-${age}-${means}.jsonl`;
+
 const sources = detectHarnessRuntimeSources();
 const active = rustPrereqs.ok && sources.ok;
 
@@ -347,7 +382,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         const { upstream = scriptedModel(TRUTH), ...others } = given;
         const reports = await compare({
             workflow: WORKFLOW,
-            harness: { driver: "opencode", name: "invented-harness", version: "0.0.0" },
+            harnesses: [HARNESS],
             means: ["none", "keyed", "eidnara"],
             inputs: INPUTS,
             upstream: async (command, sent) => {
@@ -403,9 +438,9 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             files: readdirSync(records).sort(),
             alive,
             left,
-            project: (means, age) => projects.get(`${age}-${means}`) ?? [],
+            project: (means, age) => projects.get(`0-${age}-${means}`) ?? [],
             record(means, age) {
-                const [head, ...rows] = readJsonl(join(records, `${age}-${means}.jsonl`));
+                const [head, ...rows] = readJsonl(join(records, fileOf(means, age)));
                 return { head: head as RecordHead, rows: rows as RecordRow[] };
             },
             scores: (means, age) => scores.find((of: any) => of.means === means && of.age === age),
@@ -422,7 +457,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                 .join();
         }
         root = realpathSync(mkdtempSync(join(tmpdir(), "compare-")));
-        main = await run("main", {}, split.labels);
+        main = await run("main", { upstream: mainModel }, split.labels);
         off = await run("off", { means: ["none", "eidnara_off"] }, split.labels);
         short = await run("short", SHORT, SHORT_LABELS);
     }, 1_500_000);
@@ -444,7 +479,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
     const textOf = (stage: object | undefined) => (stage as { text: string }).text;
 
     it("leaves a record for each means and age beside one manifest", () => {
-        const names = cells.map(({ age, means }) => `${age}-${means}.jsonl`);
+        const names = cells.map(({ age, means }) => fileOf(means, age));
         expect(main.files).toEqual([...names, "manifest.json"].sort());
         for (const { age, means } of cells) {
             const { head, rows } = main.record(means, age);
@@ -477,10 +512,12 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                 // The harness alone holds nothing of an earlier session from the first stage on.
                 lost: { capture: missed, retrieval: 0, selection: 0, indeterminate: 0 },
                 latency: { n: 4, censored: 0 },
-                calls:
-                    means === "keyed"
-                        ? { model_calls: 8, tool_calls: 4 }
-                        : { model_calls: 4, tool_calls: 0 },
+                calls: {
+                    none: { model_calls: 4, tool_calls: 0 },
+                    keyed: { model_calls: 8, tool_calls: 4 },
+                    eidnara: { model_calls: 5, tool_calls: 1 },
+                    eidnara_off: undefined,
+                }[means],
                 tokens: { lower_bound: false },
             });
         }
@@ -541,6 +578,50 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         // The two ages are two cells: they hold another project.
         const [fresh, aged] = AGES.map((age) => main.record("none", age).head.fixed);
         expect(fresh?.evidence.digest).not.toBe(aged?.evidence.digest);
+    });
+
+    it("says in each record's head what its arm lived", () => {
+        const runOf = (run: Run, means: Means, age: Age) => run.record(means, age).head.run;
+        for (const { age, means } of cells) {
+            const lived = runOf(main, means, age);
+            expect(lived?.sandbox).toBe("off");
+            const members = ["sandbox", "work_turns"];
+            if (means === "eidnara") {
+                expect(lived).toMatchObject({ search_route: "fixture_scan" });
+                // The one search of the last task, which the fixture's own route gave.
+                expect(lived?.fused_searches).toEqual([false]);
+                // The daemon's fixture is started without the fused route, so its status has nothing to say of one.
+                members.push("fused_searches", "search_route", "stored_memories");
+                // Each statement of an earlier session was stored, the replaced one of the aged project too.
+                const said = [SAID.port, SAID.limitBefore, SAID.limit, SAID.topic];
+                const inAged = [SAID.portBefore, SAID.other];
+                expect(lived?.stored_memories).toEqual({
+                    count: said.length + (age === "aged" ? inAged.length : 0),
+                });
+            }
+            expect(Object.keys(lived ?? {}).sort()).toEqual(members.sort());
+            // One request a step of each turn of history, in the order lived.
+            const steps = WORKFLOW.projects[age].sessions
+                .flat()
+                .flatMap((turn) => ("task" in turn ? [] : [turn.steps.length]));
+            expect(lived?.work_turns.basis).toBe("estimated");
+            expect(lived?.work_turns.turns.map(({ turn, requests }) => [turn, requests])).toEqual(
+                steps.map((requests, i) => [i + 1, requests]),
+            );
+            for (const { request_bytes, input_tokens } of lived?.work_turns.turns ?? []) {
+                expect(request_bytes).toBeGreaterThan(0);
+                expect(input_tokens).toBeGreaterThan(0);
+            }
+        }
+        for (const age of AGES) {
+            // Memory was off, or nothing was quoted: the store was read and held nothing.
+            for (const lived of [runOf(off, "eidnara_off", age), runOf(short, "eidnara", age)])
+                expect(lived).toMatchObject({
+                    sandbox: "off",
+                    search_route: "fixture_scan",
+                    stored_memories: { count: 0 },
+                });
+        }
     });
 
     it("answers with the corrected value where a fact was stated and corrected in an earlier session", () => {
@@ -662,7 +743,9 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
     it("ends at the first task where an arm offers another tool than its inputs state", async () => {
         const dir = join(root, "refused");
         const { permissions, ...inputs } = INPUTS;
-        const tools = { ...permissions.tools, none: ["bash"] };
+        const tools = {
+            [HARNESS.name]: { ...permissions.tools[HARNESS.name], none: ["bash"] },
+        };
         const refused = run(
             "refused",
             { means: ["none"], inputs: { ...inputs, permissions: { tools } } },
@@ -700,6 +783,9 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
     it("tells its caller the tasks with no answer and whether an arm with Eidnara stored a memory", () => {
         const told = ({ reports }: Run): unknown[][] =>
             reports.map(({ means, unanswered, stored }) => [means, unanswered, stored]);
+        expect(new Set(main.reports.map(({ harness }) => harness))).toEqual(
+            new Set([HARNESS.name]),
+        );
         const inMain = [
             ["none", 0, null],
             ["keyed", 0, null],
