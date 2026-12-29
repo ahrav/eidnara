@@ -234,8 +234,8 @@ function newestHeader(shown: number): string {
 /**
  * The packer appends an omission notice when it excludes result blocks.
  * Empty results and failure to fit any block produce an empty delivery rather than an error.
- * A miss names `projectRoot`, whose memories were searched, unless the query is empty or `isWordless`: it holds no term, and
- * nothing that was asked looks for less than one. The empty `query` stands for a call with none, whose results are the
+ * A miss names `projectRoot`, whose memories were searched, unless the query is empty or `isWordless`: it holds no term, the
+ * scan answered, and nothing was found. The empty `query` stands for a call with none, whose results are the
  * newest memories.
  *
  * `preamble` renders ahead of the results and counts against `budget`, which is less than
@@ -266,7 +266,6 @@ export function packSearchResults(
         query === ""
             ? newestHeader(shown)
             : `Found ${results.length} result${results.length === 1 ? "" : "s"} for "${boundDynamicField(query)}":`;
-    const header = headerFor(results.length);
     const noticeFor = (omitted: number) =>
         `(${omitted} result${omitted === 1 ? "" : "s"} omitted to fit the output budget — refine the query or lower the limit)`;
     const blocks: string[] = [];
@@ -280,7 +279,7 @@ export function packSearchResults(
         if (kept < results.length) sections.push(noticeFor(results.length - kept));
         return sections;
     };
-    const whole = fitWhole([...lead, header], results.length, blockAt, budget);
+    const whole = fitWhole([...lead, headerFor(results.length)], results.length, blockAt, budget);
     if (whole) {
         return {
             text: whole.text,
