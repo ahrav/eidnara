@@ -913,7 +913,8 @@ fn tokens_that_are_a_lower_bound_give_the_word_that_they_prove() {
 }
 
 /// Rejects a verdict read from `tokens`, a missing figure read as zero, a zero for the harness
-/// alone, and a figure left out by the means in place of the upkeep.
+/// alone, a figure left out by the means in place of the upkeep, and a difference that takes a
+/// lower bound of either side for the whole sum.
 #[test]
 fn a_bound_on_upkeep_tokens_is_on_the_products_own_calls() {
     use BoundDirection::{AtLeast, AtMost};
@@ -969,6 +970,12 @@ fn a_bound_on_upkeep_tokens_is_on_the_products_own_calls() {
     // 332 less the keyed record's own 332.
     assert_eq!(judged(&run, Some(Keyed), AtMost, 0), Met);
     assert_eq!(judged(&run, Some(Keyed), AtMost, -1), NotMet);
+    // With the keyed record's sums 322 or more, the difference to the whole 332 is 10 or less.
+    run.records[1].rows[0].model_calls[1].tokens_out = None;
+    assert_eq!(judged(&run, Some(Keyed), AtMost, 10), Met);
+    assert_eq!(judged(&run, Some(Keyed), AtMost, 9), NotMeasured);
+    assert_eq!(judged(&run, Some(Keyed), AtLeast, 11), NotMet);
+    assert_eq!(judged(&run, Some(Keyed), AtLeast, 10), NotMeasured);
     for row in &mut run.records[1].rows {
         row.model_calls
             .retain(|call| call.owner == CallOwner::Harness);
@@ -978,12 +985,15 @@ fn a_bound_on_upkeep_tokens_is_on_the_products_own_calls() {
         assert_eq!(judged(&run, against, AtMost, 332), Met);
         assert_eq!(judged(&run, against, AtMost, 331), NotMet);
     }
-    // Without the first call's 10 out the two sums are 322 or more.
+    // Without the first call's 10 out the two sums are 322 or more, and so is their difference to
+    // the keyed record's 0.
     run.records[0].rows[0].model_calls[1].tokens_out = None;
-    assert_eq!(judged(&run, None, AtMost, 321), NotMet);
-    assert_eq!(judged(&run, None, AtMost, 322), NotMeasured);
-    assert_eq!(judged(&run, None, AtLeast, 322), Met);
-    assert_eq!(judged(&run, None, AtLeast, 323), NotMeasured);
+    for against in [None, Some(Keyed)] {
+        assert_eq!(judged(&run, against, AtMost, 321), NotMet);
+        assert_eq!(judged(&run, against, AtMost, 322), NotMeasured);
+        assert_eq!(judged(&run, against, AtLeast, 322), Met);
+        assert_eq!(judged(&run, against, AtLeast, 323), NotMeasured);
+    }
 }
 
 #[test]
