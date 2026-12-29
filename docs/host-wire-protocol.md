@@ -4695,6 +4695,12 @@ way, and no other begins behind them. The answer still waits for what a pass rea
 own, the configuration files, the files that the block names and the names of the project's documents, and for a lock of
 SQLite's.
 
+### 7.19 `kernel.project.show`
+
+`kernel.project.show` is a read-only method on the Context route. It answers, for the route's bound project alone, how many memories the Kernel store holds for it, and appends nothing to the Kernel's commit log. It rides on the kernel routes' shared envelope, as `kernel.chain` does (Section 7.12). Beside the envelope's keys the body has no member, and a body with any other member is refused with `invalid_params`. It asks nothing of the memory switch: a route whose memory is off is answered as any other.
+
+An `available` answer carries `memories` and `kept_for_one_principal`, each a non-negative integer. `memories` counts the live decision rows of the domain `memory` under a scope object that holds the project's term: the project's own, and that of each principal (Section 7.2). A corrected record counts once, by its live revision; a retired and an erased one do not count; a row that `kernel.read` hides from its reader counts. `kept_for_one_principal` counts those of them whose scope object also holds an `entity` term. The answer holds no text, no object id and no principal's term, and a project of which the store holds nothing answers 0 and 0.
+
 ## 8. Host and handler lifecycle
 
 ### 8.1 Startup and readiness
@@ -5094,7 +5100,7 @@ This direct boundary owns secure connection-file primitives, the wire and authen
 
 The product daemon crate owns the production host executable and launcher, production connection-file orchestration during startup and teardown, user-facing configuration and doctor behavior, packaging, and distribution. This contract does not claim those lifecycle flows are delivered here.
 
-The ModelExecution application protocol remains normative in its owning component. The context application protocol's literals and outcome vocabulary are normative in Section 7.8, and the `kernel.chain` literal, body, and answer shapes are normative in Section 7.12; the `kernel.read` request members `matching`, `decisions_of`, `max_rows`, `top` and `room`, its answer members `next`, `ranked` and `ranked_at_most`, what fails a matching page, and the payload members `author` and `applies_to` of every page are normative in Section 7.13; the `erase_decision` operation is normative in Section 7.16 and the `erase_project` operation in Section 7.17; the daemon's ranking route (`retrieval.query`) is handler business semantics. Flow credit, dynamic module supervision, remote transport, new plugin/tool APIs, storage semantics, and other handler business semantics remain outside this wire contract, but for what Sections 7.16 and 7.17 state.
+The ModelExecution application protocol remains normative in its owning component. The context application protocol's literals and outcome vocabulary are normative in Section 7.8, and the `kernel.chain` literal, body, and answer shapes are normative in Section 7.12; the `kernel.read` request members `matching`, `decisions_of`, `max_rows`, `top` and `room`, its answer members `next`, `ranked` and `ranked_at_most`, what fails a matching page, and the payload members `author` and `applies_to` of every page are normative in Section 7.13; the `erase_decision` operation is normative in Section 7.16 and the `erase_project` operation in Section 7.17; the `kernel.project.show` literal, body, and answer shapes are normative in Section 7.19; the daemon's ranking route (`retrieval.query`) is handler business semantics. Flow credit, dynamic module supervision, remote transport, new plugin/tool APIs, storage semantics, and other handler business semantics remain outside this wire contract, but for what Sections 7.16 and 7.17 state.
 
 ## 18. Provenance ledger
 

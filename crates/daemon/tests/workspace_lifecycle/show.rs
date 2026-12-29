@@ -1,0 +1,324 @@
+//! The operator's command `eidnara-host workspace show` and the routed read behind it (`kernel.project.show`,
+//! `docs/host-wire-protocol.md`, Section 7.19): what of a workspace they count, and that they write nothing.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use daemon::dispatch::PreparedOutcome;
+use daemon::kernel_route_fixtures::{read_request, route_request};
+use portable_gateway::unmapped_root;
+use rusqlite::{Connection, OpenFlags};
+use serde_json::json;
+
+use super::delete::{MEMORY_STORE, bind_as, put};
+use super::files::{commit, send_as, start};
+use super::route::write;
+use super::scene::*;
+use super::support::direct_host::FixtureProcess;
+use super::support::gateway_process::{ended, show_command, workspace_command};
+use super::support::kernel_daemon::{
+    KernelDaemon, SESSION, commit_request, retire_decision, state_kind,
+};
+use super::workspaces::{rows, rows_of};
+
+const READ: &str = "eidnara-host workspace: read; nothing was written\n";
+const NOTHING: &str = "{\"memories\":0,\"kept_for_one_person\":0,\"state\":\"open\"}\n";
+
+/// Runs the command: its status, its standard output and its standard error, whole.
+fn show_in(root: &Path, args: &[&str]) -> (i32, String, String) {
+    ended(show_command(root, args))
+}
+
+fn shown(line: &str) -> (i32, String, String) {
+    (0, line.to_owned(), READ.to_owned())
+}
+
+fn refused(word: &str) -> (i32, String, String) {
+    let line = format!("eidnara-host workspace: show refused with {word}; nothing was written\n");
+    (1, String::new(), line)
+}
+
+/// Writes the records `ids`, which `principal` alone reads.
+async fn put_for(daemon: &FixtureProcess, project: &Path, principal: &str, ids: &[String]) {
+    let operations = ids.iter().map(|id| {
+        let mut own = insert(id, id);
+        own["spec"]["principal_only"] = json!(true);
+        own
+    });
+    let request = commit(project, principal, operations.collect());
+    let answer = send_as(daemon, project, Some(principal), request).await;
+    assert_eq!(answer["state"]["kind"], "available", "{answer}");
+}
+
+/// 32 memories of the workspace, one of them corrected and one rejected, and 8 that two persons keep. Beside them stand
+/// one person's retired memory, a row of another domain that she keeps and one that the workspace has, and another
+/// workspace's memory. Both streams are compared whole, so neither holds a text, a key or a name.
+///
+/// Rejects a count through a Find, which returns 32 results at most and no rejected one; a count on one principal's
+/// route, or on a route that names none, which reads no person's own records; a count of every domain, of every
+/// revision or of every workspace; and a line that lists names.
+#[tokio::test]
+async fn show_counts_a_workspace_and_its_own_records_and_prints_no_name() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let daemon = start(&root);
+    let project = unmapped_root("workspace-a");
+    let ids = |of: &str, count: usize| -> Vec<String> {
+        (0..count).map(|at| format!("{of}{at}")).collect()
+    };
+    let written = |ids: Vec<String>| ids.iter().map(|id| insert(id, id)).collect::<Vec<_>>();
+    put(&daemon, &project, "shared", written(ids("shared", 32))).await;
+    put_for(&daemon, &project, "alice", &ids("hers", 6)).await;
+    put_for(&daemon, &project, "boris", &ids("his", 3)).await;
+    let corrected = supersede("shared0", "corrected", 2, &prose("corrected", 12));
+    put(&daemon, &project, "correct", vec![corrected]).await;
+    let reject = json!({"op": "disposition", "object_id": "shared1", "event": "explicit_reject"});
+    put(&daemon, &project, "reject", vec![reject]).await;
+    let mut other = written(ids("other", 2));
+    for row in &mut other {
+        row["spec"]["domain_id"] = json!("a-callers-own");
+    }
+    other[0]["spec"]["principal_only"] = json!(true);
+    other.push(retire_decision("hers5"));
+    let request = commit(&project, "other", other);
+    let answer = send_as(&daemon, &project, Some("alice"), request).await;
+    assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    let elsewhere = unmapped_root("workspace-b");
+    put(&daemon, &elsewhere, "theirs", written(ids("theirs", 1))).await;
+    let latest = "SELECT disposition FROM admission_decisions WHERE subject_object_id='shared1'
+                  ORDER BY commit_seq DESC LIMIT 1";
+    let latest: String = (kernel(&root).query_row(latest, [], |row| row.get(0))).unwrap();
+    assert_eq!(latest, "rejected");
+
+    let line = "{\"memories\":40,\"kept_for_one_person\":8,\"state\":\"open\"}\n";
+    assert_eq!(show_in(&root, &["--workspace", "workspace-a"]), shown(line));
+    daemon.shutdown();
+}
+
+/// An id under which nothing was ever written, and a right id asked of the daemon of another data root, read zeros in
+/// equal bytes with status 0. Where no daemon answers, or one that cannot count, there is no line: here the workspace's
+/// one scope is damaged and names a second project.
+///
+/// Rejects an error for an unknown id, which would tell a written id from an unwritten one by the status, and zeros
+/// that stand for a daemon that was not reached or gave no number.
+#[tokio::test]
+async fn an_id_never_written_and_the_wrong_data_root_read_zeros() {
+    let states = [(); 2].map(|()| tempfile::tempdir().expect("a state root"));
+    let [root, wrong] = (states.each_ref())
+        .map(|state| std::fs::canonicalize(state.path()).expect("the root resolves"));
+    let (daemon, other) = (start(&root), start(&wrong));
+    let project = unmapped_root("workspace-a");
+    put(&daemon, &project, "note", vec![insert("note", "note")]).await;
+    let right = ["--workspace", "workspace-a"];
+    let one = "{\"memories\":1,\"kept_for_one_person\":0,\"state\":\"open\"}\n";
+    assert_eq!(show_in(&root, &right), shown(one));
+    let never = ["--workspace", "workspace-never"];
+    assert_eq!(show_in(&root, &never), shown(NOTHING));
+    // A read waits until the store of the daemon that was sent nothing yet is open.
+    let read = read_request(&project, "operator", "explicit_search", None);
+    send_as(&other, &project, None, read).await;
+    assert_eq!(show_in(&wrong, &right), shown(NOTHING));
+    other.shutdown();
+    assert_eq!(show_in(&wrong, &right), refused("daemon_unreachable"));
+    let damage = "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
+                  SELECT scope_id,1,'project','exact','another' FROM scope_term";
+    let raw = Connection::open(root.join(KERNEL_STORE)).unwrap();
+    assert_eq!(raw.execute(damage, []), Ok(1));
+    assert_eq!(show_in(&root, &right), refused("store_unsupported"));
+    daemon.shutdown();
+}
+
+/// The rows of every table of the Kernel store and of the Memory Store.
+fn stored(root: &Path) -> [BTreeMap<String, Vec<String>>; 2] {
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY;
+    let memory = Connection::open_with_flags(root.join(MEMORY_STORE), flags);
+    [
+        rows(root),
+        rows_of(&memory.expect("the Memory Store opens")),
+    ]
+}
+
+/// Each row of both stores stands byte for byte behind two runs of the command, for a workspace that holds memories and
+/// for an id never written. A write behind them changes the Kernel's rows that the same comparison reads. A run whose
+/// line cannot be printed says so and ends with status 1.
+///
+/// Rejects a read that commits, that creates a scope for the id it is asked of, or that stores what it answered, and a
+/// status 0 beside no line.
+#[tokio::test]
+async fn show_writes_nothing() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let daemon = start(&root);
+    let project = unmapped_root("workspace-a");
+    put(&daemon, &project, "note", vec![insert("note", "note")]).await;
+    put_for(&daemon, &project, "alice", &["hers".to_owned()]).await;
+    let before = stored(&root);
+    let two = "{\"memories\":2,\"kept_for_one_person\":1,\"state\":\"open\"}\n";
+    for _ in 0..2 {
+        assert_eq!(show_in(&root, &["--workspace", "workspace-a"]), shown(two));
+        let never = show_in(&root, &["--workspace", "workspace-never"]);
+        assert_eq!(never, shown(NOTHING));
+    }
+    assert_eq!(stored(&root), before);
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let mut unread = show_command(&root, &["--workspace", "workspace-a"]);
+    let output = unread.stdout(writer).output().unwrap();
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    let ended = (output.status.code().unwrap(), String::new(), stderr);
+    assert_eq!(ended, refused("line_not_printed"));
+    put(&daemon, &project, "later", vec![insert("later", "later")]).await;
+    assert_ne!(stored(&root)[0], before[0]);
+    daemon.shutdown();
+}
+
+/// A checkout and a directory below its root.
+fn checkout_in(scratch: &Path) -> [PathBuf; 2] {
+    let checkout = std::fs::canonicalize(scratch).unwrap().join("checkout");
+    let below = checkout.join("deep/below");
+    for directory in [&below, &checkout.join(".git"), &checkout.join(".eidnara")] {
+        std::fs::create_dir_all(directory).unwrap();
+    }
+    [checkout, below]
+}
+
+/// With `--directory` the directory alone names the project, as a Bind resolves it: one below a checkout's root is
+/// counted and printed as that root, whatever the workspace's id. One that does not resolve is refused.
+///
+/// Rejects the refusal that a delete gives such a directory, a line that repeats the argument in the root's place, a
+/// count of the workspace that `--workspace` names, and a line for a directory that is not there.
+#[tokio::test]
+async fn show_with_a_directory_prints_the_resolved_root() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let [checkout, below] = checkout_in(scratch.path());
+    let daemon = start(&root);
+    let written = ["one", "two"].map(|id| insert(id, id));
+    put(&daemon, &checkout, "notes", written.to_vec()).await;
+    let unmapped = unmapped_root("any id");
+    put(&daemon, &unmapped, "note", vec![insert("note", "note")]).await;
+    let named = |directory: &Path| {
+        let directory = directory.to_str().unwrap();
+        show_in(&root, &["--workspace", "any id", "--directory", directory])
+    };
+    let line = format!(
+        "{{\"memories\":2,\"kept_for_one_person\":0,\"state\":\"open\",\"root\":{}}}\n",
+        json!(checkout)
+    );
+    assert_eq!(named(&below), shown(&line));
+    assert_eq!(named(&checkout), shown(&line));
+    let absent = named(&checkout.join("absent"));
+    assert_eq!(absent, refused("directory_unresolved"));
+    daemon.shutdown();
+}
+
+/// A project whose own file turns memory off reads its count, where a read behind the memory switch answers no row.
+///
+/// Rejects a read bound behind that switch, which would answer as for a project with no memory.
+#[tokio::test]
+async fn show_counts_where_memory_is_off() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let [checkout, _] = checkout_in(scratch.path());
+    let off = json!({"memory": {"enabled": false}}).to_string();
+    std::fs::write(checkout.join(".eidnara/eidnara.jsonc"), off).unwrap();
+    let daemon = start(&root);
+    put(&daemon, &checkout, "note", vec![insert("note", "note")]).await;
+    let read = read_request(&checkout, "operator", "explicit_search", None);
+    let read = send_as(&daemon, &checkout, None, read).await;
+    assert_eq!((&read["rows"], &read["tip"]), (&json!([]), &json!(0)));
+    let directory = checkout.to_str().unwrap();
+    let args = ["--workspace", "any id", "--directory", directory];
+    let line = format!(
+        "{{\"memories\":1,\"kept_for_one_person\":0,\"state\":\"open\",\"root\":{}}}\n",
+        json!(checkout)
+    );
+    assert_eq!(show_in(&root, &args), shown(&line));
+    daemon.shutdown();
+}
+
+/// The routed method's answer is the two numbers and the state, alike on a route that names a principal and on one that
+/// names none. A body with a further member is refused.
+///
+/// Rejects a count that follows the route's principal, an answer that names an object or a principal, and a member
+/// that is dropped in silence.
+#[tokio::test]
+async fn the_routed_read_answers_two_numbers_and_takes_no_member() {
+    let daemon = KernelDaemon::start().await;
+    let project = daemon.project();
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    let mut hers = insert("hers", "hers");
+    hers["spec"]["principal_only"] = json!(true);
+    let alice = bind_as(&daemon, project, "test", SESSION, Some("alice")).await;
+    let request = commit_request(project, "hers", "hers", vec![hers]);
+    let answer = daemon.call_on(alice, request).await;
+    assert_eq!(state_kind(&answer), "available", "{answer}");
+
+    let ask = route_request("kernel.project.show", SESSION, project);
+    let whole = json!({
+        "state": {"kind": "available"}, "memories": 2, "kept_for_one_principal": 1,
+    });
+    assert_eq!(daemon.call(ask.clone()).await, whole);
+    assert_eq!(daemon.call_on(alice, ask.clone()).await, whole);
+    let mut further = ask;
+    further["ids"] = json!([]);
+    let refused = daemon.outcome(further).await;
+    assert!(
+        matches!(&refused, PreparedOutcome::Error { code, .. } if *code == "invalid_params"),
+        "the member was taken"
+    );
+}
+
+/// A word that the entry does not know is a usage error with status 2, whose line names the three acts and not the word.
+///
+/// Rejects a refusal that still names two acts, and one that repeats what was typed.
+#[test]
+fn an_unknown_word_behind_workspace_names_the_three_acts() {
+    let root = tempfile::tempdir().expect("a data root");
+    let (status, stdout, stderr) = ended(workspace_command(root.path(), "zebrine", &[]));
+    assert_eq!((status, stdout.as_str()), (2, ""), "{stderr}");
+    let first = stderr.lines().next().unwrap();
+    let acts = "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, or show --workspace <id> [--directory <dir>]";
+    assert_eq!(first, format!("eidnara-host: {acts}"));
+    assert!(!stderr.contains("zebrine"), "{stderr}");
+}
+
+/// A wrong argument is a usage error with status 2 that repeats no value; a name of another act is one here.
+///
+/// Rejects a parser that takes the delete's `--operator` in silence, or that reads zeros for a value left out.
+#[test]
+fn a_wrong_argument_of_show_is_a_usage_error() {
+    let root = tempfile::tempdir().expect("a data root");
+    let wide = "w".repeat(257);
+    for (args, reason) in [
+        (vec![], "workspace show requires --workspace"),
+        (
+            vec!["--workspace", "zebrine", "--operator", "zebrine"],
+            "unknown workspace argument: --operator",
+        ),
+        (
+            vec!["--workspace", "zebrine", "--workspace", "zebrine"],
+            "duplicate --workspace",
+        ),
+        (
+            vec!["--workspace", "--key", "--directory", "/zebrine"],
+            "--workspace requires a value",
+        ),
+        (
+            vec!["--workspace", "zebrine", "--directory", "zebrine"],
+            "--directory requires an absolute path of at most 4096 bytes",
+        ),
+        (
+            vec!["--workspace", &wide],
+            "--workspace requires 1 to 256 bytes",
+        ),
+    ] {
+        let (status, stdout, stderr) = show_in(root.path(), &args);
+        assert_eq!((status, stdout.as_str()), (2, ""), "{args:?}: {stderr}");
+        let said = format!("eidnara-host: {reason}\nusage: eidnara-host <command>\n");
+        assert!(stderr.starts_with(&said), "{args:?}: {stderr}");
+        assert!(!stderr.contains("zebrine"), "{stderr}");
+    }
+}

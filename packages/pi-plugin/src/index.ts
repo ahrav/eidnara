@@ -418,21 +418,22 @@ const OWN_COMPACTION_QUESTION =
 const OWN_COMPACTION_QUESTION_MS = 120_000;
 
 /**
- * Whether the user leaves this compaction to Pi. It is no where nobody can be asked, and where the question ends with
- * `event`. Pi compacts by itself behind a hook that throws, so a question that fails is a no as well.
+ * What the user says to leaving this compaction to Pi: "Yes", "No", or nothing where nobody can be asked, and where the
+ * question is left, runs out, ends with `event` or fails. Pi compacts by itself behind a hook that throws, so a question
+ * that fails is one without an answer. A client of Pi's RPC mode can also answer with a text of its own, which the
+ * hook takes for no answer.
  */
-async function isLeftToPi(
+async function askWhetherLeftToPi(
     event: SessionBeforeCompactEvent,
     ctx: ExtensionContext,
-): Promise<boolean> {
+): Promise<string | undefined> {
     try {
-        if (!ctx.hasUI) return false;
+        if (!ctx.hasUI) return undefined;
         const until = { signal: event.signal, timeout: OWN_COMPACTION_QUESTION_MS };
-        const answer = await ctx.ui.select(OWN_COMPACTION_QUESTION, ["No", "Yes"], until);
-        return answer === "Yes";
+        return await ctx.ui.select(OWN_COMPACTION_QUESTION, ["No", "Yes"], until);
     } catch (error) {
         warnFailed(undefined, "the question about Pi's own compaction failed:", error);
-        return false;
+        return undefined;
     }
 }
 
@@ -455,6 +456,11 @@ function notifyUnusedCompactInstructions(
         warnFailed(sessionId, "unused /compact instructions notice not shown:", error);
     }
 }
+
+const COMPACT_CANCELLED_NOTICE =
+    "Eidnara manages this session's context, so /compact was cancelled: there is nothing for it to compact now, and nothing was lost.";
+const COMPACT_UNANSWERED_NOTICE =
+    "Eidnara manages this session's context, so /compact was cancelled: its question got no answer, and nothing was lost.";
 
 /** How an answer ends by itself, and the one end that is the user's own. */
 const ANSWERS: ReadonlySet<string> = new Set(["stop", "toolUse", "aborted"]);
@@ -2549,32 +2555,35 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     : undefined,
         });
         if (sessionId && answer && "compaction" in answer) offered.add(sessionId);
+        // Pi gives the plugin's own eviction the reason of a typed /compact.
+        const cancelsAsked =
+            answer !== undefined && "cancel" in answer && reason === "manual" && !ownEviction;
         // Only a compaction of Pi's own takes what Eidnara refuses out of the session. The daemon deletes the session's
         // summaries at the next request that it takes in, so it is for the user to say. One that Pi begins at its
         // threshold stays cancelled.
-        if (
-            answer &&
-            "cancel" in answer &&
-            reason === "manual" &&
-            !ownEviction &&
-            sessionId !== undefined &&
-            refusedSessions.has(sessionId) &&
-            (await isLeftToPi(event, ctx))
-        )
-            answer = undefined;
+        const mayLeaveToPi =
+            cancelsAsked && sessionId !== undefined && refusedSessions.has(sessionId);
+        const said = mayLeaveToPi ? await askWhetherLeftToPi(event, ctx) : undefined;
+        if (said === "Yes") answer = undefined;
         try {
             if (sessionId) unusedInstructions.delete(sessionId);
             // Pi hands on whatever a caller of its `compact()` passed, on an event other extensions
             // can change. A compaction Pi starts itself has no instructions.
-            const given: unknown = event.customInstructions;
+            const given: unknown = event.customInstructions ?? "";
             const interrupted = event.signal?.aborted === true;
-            if (answer && !interrupted && typeof given === "string" && given.trim() !== "") {
-                if ("cancel" in answer) notifyUnusedCompactInstructions(sessionId, ctx);
+            if (answer && !interrupted && typeof given === "string") {
+                if (given.trim() === "") {
+                    if (cancelsAsked && said !== "No" && ctx.hasUI)
+                        ctx.ui.notify(
+                            mayLeaveToPi ? COMPACT_UNANSWERED_NOTICE : COMPACT_CANCELLED_NOTICE,
+                            "info",
+                        );
+                } else if ("cancel" in answer) notifyUnusedCompactInstructions(sessionId, ctx);
                 else if (sessionId) unusedInstructions.set(sessionId, answer.compaction.summary);
             }
         } catch (error) {
             // Pi drops the answer of a hook that throws and compacts by itself.
-            warnFailed(sessionId, "the instructions given to /compact could not be read:", error);
+            warnFailed(sessionId, "/compact notice not shown:", error);
         }
         return answer;
     });

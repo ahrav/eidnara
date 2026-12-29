@@ -221,6 +221,11 @@ async fn each_read_route_runs_its_work_as_one_unit_of_its_request() {
         ("ids", ids_read(&daemon), json!({"kind": "available"})),
         ("chain", lookup(&daemon), json!({"kind": "available"})),
         (
+            "show",
+            route_request("kernel.project.show", SESSION, daemon.project()),
+            json!({"kind": "available"}),
+        ),
+        (
             "gated",
             gated_page_read(&daemon),
             json!({"kind": "unavailable", "reason": "no_required_consumer"}),
