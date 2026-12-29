@@ -1485,6 +1485,17 @@ describe("executeEidnaraMemory revise that changes nothing", () => {
         expect(live.map((row) => row.object_id)).toEqual(["mem_a"]);
     });
 
+    test.each([
+        "stale",
+        "disputed",
+    ] as const)("one that states the stored words of a memory marked %s leaves the mark on", async (disposition) => {
+        const marked = { ...seed, disposition };
+        const { reply, isSent, live } = await revise(marked, { category: "NAMING", content: "A" });
+        expect(reply).toMatchObject({ outcome: "unchanged", objectId: "mem_a" });
+        expect(isSent).toBe(false);
+        expect(live).toMatchObject([{ object_id: "mem_a", disposition }]);
+    });
+
     test.each<[string, typeof seed, Record<string, unknown>, string]>([
         ["an empty reason", seed, { content: "A", reason: "" }, ""],
         ["new evidence alone for a finding", finding, { evidence: "second run" }, "second run"],
