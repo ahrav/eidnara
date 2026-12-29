@@ -1506,6 +1506,21 @@ async fn hidden_pairs_time() {
         lay(&stores[0], kind, hidden, "after", false).await;
         lay(&stores[1], kind, hidden, "after", false).await;
         let laid = lay(&stores[2], kind, hidden, "after", true).await;
+        // An experiment beneath the product, for a measurement alone: with `HIDDEN_PAIRS_INDEX` each store's kernel file
+        // gets an index of the admission rows that can hide a decision, written by this process beside the running
+        // daemon. No build makes or keeps such an index, and a store so changed is thrown away with the run.
+        if std::env::var_os("HIDDEN_PAIRS_INDEX").is_some() {
+            for store in &stores {
+                let file = store.root.join("eidnara/context/kernel/kernel.sqlite");
+                let kernel = rusqlite::Connection::open(file).expect("the kernel's store opens");
+                kernel
+                    .busy_timeout(Duration::from_secs(20))
+                    .expect("a wait for the writer");
+                let index = "CREATE INDEX idx_h240_hiding ON admission_decisions(subject_object_id, commit_seq) \
+                             WHERE visibility NOT IN ('automatic','explicit_labeled') OR sensitivity_class='secret'";
+                kernel.execute_batch(index).expect("the index");
+            }
+        }
         for version in [1, 2] {
             let versions: &[u32] = if version == 2 { &[1, 2] } else { &[1] };
             let request =
