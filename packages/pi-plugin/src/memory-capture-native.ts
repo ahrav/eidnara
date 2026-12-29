@@ -269,6 +269,8 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                     ),
                 ),
                 timeoutMs: work.maxDurationMs,
+                // Pi's Amazon Bedrock adapter does not read this. The AWS client behind it sends a refused request up to
+                // three times, so one call can be three requests there.
                 maxRetries: 0,
                 onPayload: withoutConversationCacheMarkers,
             };
