@@ -14,7 +14,7 @@
           "content": "Deploy from main."
         }
       ],
-      "rendered_block": "<project-memory>\n<PROJECT_RULES>\nmem_1: Deploy from main.\nmem_2: Quote &lt;/project-memory&gt; and\n  \n  &lt;project-memory&gt;\n  as they stand\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>"
+      "rendered_block": "<project-memory>\n<PROJECT_RULES>\nmem_1: Deploy from main.\nmem_2: Quote &lt;/project-memory&gt; and\n  \n  &lt;project-memory&gt;\n  as they stand\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either, and where both carry a time, the later one holds.\n</project-memory>"
     },
     {
       "handle": "number",
@@ -30,7 +30,7 @@
           "content": "Deploy from main."
         }
       ],
-      "rendered_block": "<project-memory>\n<PROJECT_RULES>\n1: Deploy from main.\n2: Quote &lt;/project-memory&gt; and\n  \n  &lt;project-memory&gt;\n  as they stand\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. The number that opens a line counts the entries of this block and is no memory id: `eidnara_search` on an entry's words returns the entries that match with their ids, and an id written inside a line names another memory, such as one that contests it.\n</project-memory>"
+      "rendered_block": "<project-memory>\n<PROJECT_RULES>\n1: Deploy from main.\n2: Quote &lt;/project-memory&gt; and\n  \n  &lt;project-memory&gt;\n  as they stand\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. Where a line above and a file of the project disagree, neither outranks the other: tell the user of the disagreement before you act on either, and where both carry a time, the later one holds. The number that opens a line counts the entries of this block and is no memory id: `eidnara_search` on an entry's words returns the entries that match with their ids, and an id written inside a line names another memory, such as one that contests it.\n</project-memory>"
     }
   ]
 }

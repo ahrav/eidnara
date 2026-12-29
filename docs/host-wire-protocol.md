@@ -2871,11 +2871,14 @@ project, is refused as `invalid_input` (an operation that reaches its target loo
 another project, as for an absent one), and so is a `kernel.artifact.ingest.begin` whose artifact's object id is one of
 those ids, or whose artifact names the domain or the source kind `block_order_judge`. The search projection publishes
 none of the records, and a `kernel.read` page returns them with `domain_id` `block-order`. A block's last line, before
-its closing tag, is one fixed sentence: it says that the lines above it are a partial record of the project's sessions,
-that they hold what was said or recorded there, and that conventions kept in the repository's files stay in those files.
-The sentence is charged to the budget with the block's tags. The summarizer's prompt carries a block of the facts its
-read selected (below) and no such line. A session replays the m0 an earlier build composed until its next recomposition,
-and a block that recomposition composes ends with the sentence. A line of a fact or of work in progress opens with the
+its closing tag, is fixed and holds two sentences. The first says that the lines above it are a partial record of the
+project's sessions, that they hold what was said or recorded there, and that conventions kept in the repository's files
+stay in those files. The second says that where a line above and a file of the project disagree neither outranks the
+other, asks the model to tell the user of the disagreement before it acts on either, and says that where both carry a
+time the later one holds. The line is charged to the budget with the block's tags. The summarizer's prompt carries a
+block of the facts its read selected (below) and no such line. A session replays the m0 an earlier build composed, whose
+last line can hold the first sentence alone, until its next recomposition, and a block that recomposition composes ends
+with the line. A line of a fact or of work in progress opens with the
 fact's id and a colon. A build whose numbered block is on (the daemon's `NUMBERED_BLOCK`, off in this build; no
 configuration tier sets it) gives a session bound under the `pi` or `opencode` harness, whose plugin registers
 `eidnara_search` over project memory, a block whose such line opens with its number in the block instead, counted from 1
