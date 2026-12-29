@@ -606,12 +606,13 @@ function rankLexicalRows(
             return { row, score: matched / terms.length, matchType: "lexical" as const };
         })
         .filter((entry) => entry.score > 0)
+        .map((entry) => ({ ...entry, standing: standingOf(entry.row) }))
         .sort(
             (left, right) =>
                 Number(stale.has(left.row.object.object_id)) -
                     Number(stale.has(right.row.object.object_id)) ||
                 right.score - left.score ||
-                standingOf(left.row) - standingOf(right.row) ||
+                left.standing - right.standing ||
                 right.row.object.created_commit_seq - left.row.object.created_commit_seq ||
                 left.row.object.object_id.localeCompare(right.row.object.object_id),
         )
