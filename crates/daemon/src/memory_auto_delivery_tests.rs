@@ -3046,7 +3046,21 @@ async fn a_projects_erase_takes_the_start_of_a_repeat_that_is_committed_ahead_of
         let (answered, answers) = tokio::sync::oneshot::channel();
         let erases = async {
             let operation = json!({"op": "erase_project", "operator_id": "operator"});
-            let answer = commit_operation(&handler, &project, "erase", operation).await;
+            let mut request = kernel_route_fixtures::commit_request(
+                &project,
+                "s2",
+                "erase",
+                vec![operation],
+                vec![],
+            );
+            // The erase waits at its first batch while a capture commits, so it names the longest deadline that the
+            // route takes: its default of five seconds would refuse that batch on a slow host.
+            request["deadline_ms"] = json!(30_000);
+            let answer = body(
+                handler
+                    .dispatch_value_for_test(test_route(SECOND), request)
+                    .await,
+            );
             assert_eq!(answer["state"]["kind"], "available", "{answer}");
             // Nothing waits for it where the hold came first.
             let _ = answered.send(());
@@ -3101,8 +3115,10 @@ async fn an_erase_that_ends_behind_a_batch_has_taken_the_start() {
 
     let (mut stops, [one, two]) = stop_at(&handler, ["batch", "batch"]);
     let operation = json!({"op": "erase_project", "operator_id": "operator"});
-    let request =
+    let mut request =
         kernel_route_fixtures::commit_request(&project, "s2", "erase", vec![operation], vec![]);
+    // The longest deadline that the route takes, so that its default of five seconds ends no erase on a slow host.
+    request["deadline_ms"] = json!(30_000);
     let cancel = CancellationToken::new();
     let erases =
         handler.dispatch_value_for_test_cancellable(test_route(SECOND), request, cancel.clone());
