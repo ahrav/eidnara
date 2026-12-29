@@ -529,11 +529,11 @@ async fn a_binding_made_once_the_users_directory_leads_nowhere_serves_nothing_wi
 }
 
 /// The path of the user's configuration directory is faulty from the daemon's start: it holds U+FFFD, or the last
-/// `..` in it goes up from a directory that was never there. A binding answers the bytes of a project that holds no memory, mapped or not, with no
-/// file under that directory and with one that turns memory on, under either of its names, which for the second path
-/// stands where the path folds to. The control is a daemon under a sound directory that wrote both memories to the same
-/// store and serves them. A daemon that takes the fault only where a file stands serves the memory with none, and one that
-/// reads a file under such a directory serves it with that file.
+/// `..` in it goes up from a directory that was never there. A binding answers the bytes of a project that holds no memory,
+/// mapped or not, with no file under that directory and with one that turns memory on, under either of its names, which
+/// for the second path stands where the path folds to. The control is a daemon under a sound directory that wrote both
+/// memories to the same store and serves them. A daemon that takes the fault only where a file stands serves the memory
+/// with none, and one that reads a file under such a directory serves it with that file.
 #[tokio::test]
 async fn a_binding_under_a_users_directory_that_is_not_followed_serves_nothing_with_or_without_a_file()
  {
@@ -603,12 +603,13 @@ async fn a_binding_made_once_the_directory_of_an_accepted_json_leads_nowhere_ser
 }
 
 /// A gateway process whose own environment names a user's file that turns memory off serves what its daemon serves, whose
-/// file is another. A gateway that follows that switch of its own finds nothing here.
+/// file turns it on. A gateway that follows that switch of its own finds nothing here.
 #[tokio::test]
 async fn a_gateway_goes_by_its_daemons_users_file_and_not_by_one_of_its_own() {
     let beside = Beside::new();
     let daemon = Daemon::start_under(private_dir(), &beside.at("sound")).await;
     beside.fill(&daemon).await;
+    beside.write("sound", "eidnara.jsonc", ON);
     beside.write("own", "eidnara.jsonc", OFF);
     let mut command = process::gateway_command(daemon.fixture.root(), &[]);
     command.env("XDG_CONFIG_HOME", beside.at("own"));

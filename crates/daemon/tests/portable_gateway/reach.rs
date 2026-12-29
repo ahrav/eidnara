@@ -1495,7 +1495,9 @@ async fn an_alias_under_a_users_directory_that_is_not_followed_answers_as_one_wi
     beside.fill(&daemon).await;
     let served = answers_over_aliases(&daemon, &beside).await;
     assert_eq!(served[0], kept);
-    assert!((served[1..].iter()).all(|read| read["outcome"] == "content"));
+    for read in &served[1..] {
+        assert_eq!(read["outcome"], "content", "{read}");
+    }
     std::fs::remove_dir(beside.at("real")).unwrap();
     assert_eq!(answers_over_aliases(&daemon, &beside).await, none);
 
