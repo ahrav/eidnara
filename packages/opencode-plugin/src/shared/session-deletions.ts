@@ -107,19 +107,20 @@ function readNote(file: string): Deletion | undefined {
     return undefined;
 }
 
-/** Whether a deletion of a session of the project is noted and not confirmed. A note that cannot be read now can be of
- * any project. */
-export function isDeletionOpen(projectRoot: string): boolean {
+function isForStoreOf(client: DeletingClient, { store }: Deletion): boolean {
+    return store === undefined || store === client.store;
+}
+
+/** Whether a deletion of a session of the project in the client's store is noted and not confirmed. A note that cannot be
+ * read now can be of any project and any store. */
+export function isDeletionOpen(client: DeletingClient, projectRoot: string): boolean {
     const physical = (root: string) => physicalIdentityPath(root) ?? root;
     const own = physical(projectRoot);
     return noteFiles().some((file) => {
         const note = readNote(file);
-        return note ? physical(note.projectRoot) === own : existsSync(file);
+        if (!note) return existsSync(file);
+        return isForStoreOf(client, note) && physical(note.projectRoot) === own;
     });
-}
-
-function isForStoreOf(client: DeletingClient, { store }: Deletion): boolean {
-    return store === undefined || store === client.store;
 }
 
 /** Drops the note of a deletion that is over. A newer one of the same session stands in the same file, and stays. */

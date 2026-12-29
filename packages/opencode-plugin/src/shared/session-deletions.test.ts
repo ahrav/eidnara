@@ -229,11 +229,14 @@ describe("deletions the daemon has not confirmed", () => {
             const deletion = deleteDaemonSession(off(store), sessionId, project);
             await expect(deletion).rejects.toThrow("off");
         }
-        const [first, second] = [daemon(undefined, a), daemon(undefined, b)];
+        const clients = [a, b, undefined].map((store) => daemon(undefined, store));
+        const [first, second, nameless] = clients;
+        const openTo = () => clients.map((client) => isDeletionOpen(client, project));
+        expect(openTo()).toEqual([true, true, true]);
         for (let turn = 0; turn < 2; turn++) await resendDeletions(second);
         expect(second.deleted().sort()).toEqual(["of b", "of none"]);
         expect(noteFiles()).toHaveLength(1);
-        const nameless = daemon();
+        expect(openTo()).toEqual([true, false, false]);
         await resendDeletions(nameless);
         expect(nameless.deleted()).toEqual([]);
         await resendDeletions(first);
@@ -285,7 +288,7 @@ describe("deletions the daemon has not confirmed", () => {
         expect(noteFiles()).toEqual([]);
     });
 
-    const open = () => [project, "/elsewhere"].map(isDeletionOpen);
+    const open = () => [project, "/elsewhere"].map((root) => isDeletionOpen(daemon(), root));
 
     it("is open for its own project until it is confirmed", async () => {
         expect(open()).toEqual([false, false]);
@@ -293,7 +296,7 @@ describe("deletions the daemon has not confirmed", () => {
         expect(open()).toEqual([true, false]);
         // The daemon keeps one queue for a folder, also where a link names it.
         symlinkSync(project, join(project, "link"));
-        expect(isDeletionOpen(join(project, "link"))).toBe(true);
+        expect(isDeletionOpen(daemon(), join(project, "link"))).toBe(true);
         await resendDeletions(daemon());
         expect(open()).toEqual([false, false]);
         const deletion = deleteDaemonSession(off(), "by-link", join(project, "link"));
@@ -324,9 +327,9 @@ describe("deletions the daemon has not confirmed", () => {
             daemon(() => answer.promise),
             0,
         );
-        expect(isDeletionOpen(project)).toBe(true);
+        expect(isDeletionOpen(daemon(), project)).toBe(true);
         answer.resolve();
         await resendDeletions(daemon());
-        expect(isDeletionOpen(project)).toBe(false);
+        expect(isDeletionOpen(daemon(), project)).toBe(false);
     });
 });

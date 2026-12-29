@@ -1210,7 +1210,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             await resendDeletions(moduleClient);
             // Where one is not confirmed, an opening leaves the queue to that, and the next hello of its session asks again.
             const isLeft = () =>
-                isDeletionOpen(projectRoot) && (openedSessions.delete(sessionId) || true);
+                isDeletionOpen(moduleClient, projectRoot) &&
+                (openedSessions.delete(sessionId) || true);
             const isOver = () => excludedFromCapture(sessionId) || isLeft();
             const scope = { sessionId, projectRoot, isUnattended, isOpening: true, isOver };
             if (!guard.stop() && !isOver()) memoryCaptureDrain.schedule(scope);
