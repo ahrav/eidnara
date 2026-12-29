@@ -116,8 +116,15 @@ pub async fn serve_tools<D: Daemon>(
                                 refused(Some(request_id), Fault::CANDIDATES_NOT_SERVED)?
                             } else {
                                 let line = call.line(&request_id, &handle, launch.deadline_ms);
-                                answer(gateway, line.as_bytes(), arrival.at, waited, received)
-                                    .await?
+                                answer(
+                                    gateway,
+                                    line.as_bytes(),
+                                    arrival.at,
+                                    waited,
+                                    received,
+                                    &mut |_| {},
+                                )
+                                .await?
                             };
                             Ok(result(worked.insert(answered), call.tool)?)
                         }
@@ -167,6 +174,7 @@ async fn bind<D: Daemon>(
         received.at,
         Duration::ZERO,
         received,
+        &mut |_| {},
     )
     .await?;
     let took = (gateway.clock)().saturating_duration_since(received.at);

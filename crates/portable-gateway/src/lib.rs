@@ -225,7 +225,7 @@ pub use seed::{
     FOREIGN_PUBLICATION, NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory, SeedStanding,
     SeedStatement, Written, seed, seed_as,
 };
-pub use serve::{ANOTHER_BUILD, Arrival, Ingress, Served, serve, serve_arrivals};
+pub use serve::{ANOTHER_BUILD, Arrival, Ingress, Served, serve, serve_arrivals, serve_ingress};
 pub use tools::{ToolLaunch, serve_tools};
 
 use find::{Clock, Met, Source};
@@ -543,6 +543,11 @@ pub struct Gateway<D: Daemon = Wire> {
     met: Met,
     /// The gateway's log has named the daemon's other build, which it does once.
     named_another_build: bool,
+    /// The sources of the binding that an `end` names which has arrived and which the gateway has not taken up; see
+    /// [`Gateway::end_arrived`]. At most the names that Bind listed.
+    withheld: Vec<String>,
+    /// Whether an `end` of the binding has arrived that the gateway has not taken up.
+    is_withheld: bool,
 }
 
 impl<D: Daemon> fmt::Debug for Gateway<D> {
@@ -587,6 +592,8 @@ impl<D: Daemon> Gateway<D> {
             ended: Vec::new(),
             met: Met::default(),
             named_another_build: false,
+            withheld: Vec::new(),
+            is_withheld: false,
         }
     }
 
@@ -824,6 +831,7 @@ impl<D: Daemon> Gateway<D> {
             (Some(binding), Some(source)) if !binding.sources.contains(source) => EndOutcome::Ended,
             (Some(binding), Some(source)) => {
                 binding.sources.retain(|listed| listed != source);
+                self.withheld.retain(|held| held != source);
                 // A dropped `reach` may have opened the alias's route, and no later one that names it would close it.
                 self.ended.append(&mut binding.opening);
                 if let Some(reached) = &mut binding.reached {
@@ -834,6 +842,8 @@ impl<D: Daemon> Gateway<D> {
             }
             (Some(_), None) => {
                 self.is_over = true;
+                self.withheld.clear();
+                self.is_withheld = false;
                 if let Some(binding) = self.binding.take() {
                     // The last goes first, so Bind's own route goes behind the others, those of an earlier `end` too.
                     self.ended.insert(0, binding.memory.route);
@@ -847,6 +857,55 @@ impl<D: Daemon> Gateway<D> {
         let request_id = Some(request.request_id.clone());
         let body = EndBody::Answered { outcome };
         EndAnswer { request_id, body }
+    }
+
+    /// Takes note of an `end` that has arrived and waits for its turn behind other lines: from this call on a Find and
+    /// a Read are answered as one written behind it, so no answer that the gateway makes behind the line's arrival
+    /// holds a record of what it names. The `end` is answered in its turn by [`Gateway::end`], which changes the binding
+    /// and leaves its routes to be closed; every other line ahead of it is worked as before. An `end` that
+    /// [`Gateway::end`] would refuse or deny, and one that names a source the binding does not list, changes nothing.
+    pub fn end_arrived(&mut self, request: &EndRequest) {
+        if identity::decodes(&Request::End(request.clone())).is_err() {
+            return;
+        }
+        let binding = (self.binding.as_ref()).filter(|binding| {
+            let serves_end = binding.version == CONTRACT_VERSION_2 && binding.lists_end;
+            binding.is_named(&request.handle) && serves_end
+        });
+        match (binding, &request.source) {
+            (Some(_), None) => self.is_withheld = true,
+            (Some(binding), Some(source))
+                if binding.sources.contains(source) && !self.withheld.contains(source) =>
+            {
+                self.withheld.push(source.clone());
+            }
+            _ => {}
+        }
+    }
+
+    /// Whether an `end` that has arrived, and that the gateway has not taken up, keeps `source` from a Find or a Read.
+    fn withholds(&self, source: &str) -> bool {
+        self.is_withheld || self.withheld.iter().any(|held| held == source)
+    }
+
+    /// Takes from `answer`, a Find's that was worked while an `end` arrived, what that `end` names: the results of each
+    /// withheld source, whose report becomes `denied`, as a Find behind the `end` reports it.
+    pub(crate) fn withhold_found(&self, answer: &mut FindAnswer) {
+        if let FindBody::Found { results, sources } = &mut answer.body {
+            results.retain(|result| !self.withholds(&result.source));
+            for report in sources.iter_mut() {
+                if self.withholds(&report.source) {
+                    report.coverage = Coverage::Denied;
+                }
+            }
+        }
+    }
+
+    /// Answers `denied` in place of `answer`, a Read's that was worked while an `end` of its source arrived.
+    pub(crate) fn withhold_read(&self, request: &ReadRequest, answer: &mut ReadAnswer) {
+        if self.withholds(&request.source) && matches!(answer.body, ReadBody::Answered(_)) {
+            answer.body = ReadBody::Answered(ReadOutcome::Denied);
+        }
     }
 
     /// Answers a `write` `denied`, whatever it names and whatever the binding allows, since this build serves none. The
@@ -978,8 +1037,9 @@ impl<D: Daemon> Gateway<D> {
                 },
             };
         }
-        let binding = self.binding(&request.handle).ok();
+        let binding = (self.binding(&request.handle).ok()).filter(|_| !self.is_withheld);
         let memories: Vec<_> = (request.sources.iter())
+            .filter(|source| !self.withholds(source))
             .filter_map(|source| binding?.source(source, Operation::Find))
             .collect();
         let has_candidates = request.sources.iter().any(|it| it == HOST_RECORDS_SOURCE)
@@ -1048,6 +1108,7 @@ impl<D: Daemon> Gateway<D> {
     #[must_use = "the answer is Read's only output"]
     pub async fn read(&self, request: &ReadRequest, received: std::time::Instant) -> ReadAnswer {
         let source = (self.binding(&request.handle).ok())
+            .filter(|_| !self.withholds(&request.source))
             .and_then(|binding| binding.source(&request.source, Operation::Read));
         let outcome = match source {
             Some(source) => {

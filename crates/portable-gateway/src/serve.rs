@@ -3,6 +3,7 @@
 //! [`Ingress`] read ahead of their turn, each with the instant it arrived, and sheds a line whose client has given
 //! it up, as [`serve_arrivals`] states.
 
+use std::collections::VecDeque;
 use std::fmt;
 use std::io::{self, BufRead, Read, Write};
 use std::sync::mpsc::{Receiver, sync_channel};
@@ -103,7 +104,17 @@ pub async fn serve<D: Daemon>(
         };
         let received = gateway.received();
         let line = (read == Line::Within).then_some(line.as_slice());
-        respond(gateway, line, received.at, received, &mut output, &mut log).await?;
+        let in_turn = &mut |_: &mut Gateway<D>| {};
+        respond(
+            gateway,
+            line,
+            received.at,
+            received,
+            &mut output,
+            &mut log,
+            in_turn,
+        )
+        .await?;
     }
     note(&mut log, &Note::event("daemon_lost"));
     Ok(Served::Lost)
@@ -141,10 +152,95 @@ pub async fn serve_arrivals<D: Daemon>(
         };
         let received = gateway.received();
         let line = arrival.line.as_deref();
-        respond(gateway, line, arrival.at, received, &mut output, &mut log).await?;
+        let in_turn = &mut |_: &mut Gateway<D>| {};
+        respond(
+            gateway,
+            line,
+            arrival.at,
+            received,
+            &mut output,
+            &mut log,
+            in_turn,
+        )
+        .await?;
     }
     note(&mut log, &Note::event("daemon_lost"));
     Ok(Served::Lost)
+}
+
+/// [`serve_arrivals`] over an [`Ingress`], with one difference: an `end` takes effect on every Find and Read from its
+/// arrival, and no longer from its take-up. Ahead of each take-up, and once more between the work of a Find or a Read
+/// and the writing of its answer, the gateway looks at the lines that have arrived and notes each `end` among them, as
+/// [`Gateway::end_arrived`] gives it. A Find or a Read that is taken up behind that is answered as one written behind
+/// the `end`; one that was in work loses the results of the ended source, whose report becomes `denied`, and a Read of
+/// it answers `denied`. The `end` itself is answered in its turn, and every other line is worked in its turn as before.
+///
+/// The lines looked at stay counted against the ingress's byte bound until their take-up, and at most
+/// [`INGRESS_LINES`] of them are held beside the ingress's own.
+pub async fn serve_ingress<D: Daemon>(
+    gateway: &mut Gateway<D>,
+    mut ingress: Ingress,
+    mut output: impl Write,
+    mut log: impl Write,
+) -> io::Result<Served> {
+    let mut queued = VecDeque::new();
+    gateway.close_ended().await;
+    while !gateway.lost() {
+        look_ahead(gateway, &mut ingress, &mut queued);
+        let arrival = match queued.pop_front() {
+            Some(arrival) => {
+                let arrival: Arrival = arrival?;
+                ingress.taken(&arrival);
+                arrival
+            }
+            None => match ingress.next().transpose()? {
+                Some(arrival) => arrival,
+                None => {
+                    note(&mut log, &Note::event("input_ended"));
+                    return Ok(Served::Ended);
+                }
+            },
+        };
+        let received = gateway.received();
+        let line = arrival.line.as_deref();
+        let ahead = &mut |gateway: &mut Gateway<D>| look_ahead(gateway, &mut ingress, &mut queued);
+        respond(
+            gateway,
+            line,
+            arrival.at,
+            received,
+            &mut output,
+            &mut log,
+            ahead,
+        )
+        .await?;
+    }
+    note(&mut log, &Note::event("daemon_lost"));
+    Ok(Served::Lost)
+}
+
+/// The longest line that [`look_ahead`] decodes: an `end` of the contract's bounds, each character escaped, is shorter.
+const END_LINE_BYTES: usize = 4096;
+
+/// Takes the lines that have arrived into `queued`, in their order, and has the gateway note each `end` among them.
+fn look_ahead<D: Daemon>(
+    gateway: &mut Gateway<D>,
+    ingress: &mut Ingress,
+    queued: &mut VecDeque<io::Result<Arrival>>,
+) {
+    while queued.len() < INGRESS_LINES
+        && let Some(arrival) = ingress.arrived()
+    {
+        if let Ok(Arrival {
+            line: Some(line), ..
+        }) = &arrival
+            && line.len() <= END_LINE_BYTES
+            && let Ok(Request::End(end)) = decode_request_or_fault(line)
+        {
+            gateway.end_arrived(&end);
+        }
+        queued.push_back(arrival);
+    }
 }
 
 /// Answers one line, `None` for a line over the bound, that arrived at `arrived` and is taken up at `received`,
@@ -157,10 +253,11 @@ async fn respond<D: Daemon>(
     received: Received,
     output: &mut impl Write,
     log: &mut impl Write,
+    ahead: &mut dyn FnMut(&mut Gateway<D>),
 ) -> io::Result<()> {
     let waited = received.at.saturating_duration_since(arrived);
     let mut answered = match line {
-        Some(line) => answer(gateway, line, arrived, waited, received).await?,
+        Some(line) => answer(gateway, line, arrived, waited, received, ahead).await?,
         None => refused(None, Fault::UNREAD)?,
     };
     answered.line.push(b'\n');
@@ -280,6 +377,19 @@ impl Ingress {
             room,
             reader: Some(reader),
         })
+    }
+}
+
+impl Ingress {
+    /// A line that has arrived, where one waits, without waiting for one. Its bytes stay counted until
+    /// [`Ingress::taken`].
+    fn arrived(&mut self) -> Option<io::Result<Arrival>> {
+        self.arrivals.try_recv().ok()
+    }
+
+    /// Counts a line that [`Ingress::arrived`] handed over as taken up.
+    fn taken(&self, arrival: &Arrival) {
+        self.room.give(arrival.line.as_ref().map_or(0, Vec::len));
     }
 }
 
@@ -459,12 +569,15 @@ fn least(sources: &[SourceReport]) -> Coverage {
 }
 
 /// The answer to one line within the bound that arrived at `arrived` and is taken up at `received`, `waited` later.
+/// Between the work of a Find or a Read and its answer, `ahead` lets the gateway note what has arrived meanwhile, and
+/// the answer holds nothing that an `end` among it names.
 pub(crate) async fn answer<D: Daemon>(
     gateway: &mut Gateway<D>,
     line: &[u8],
     arrived: Instant,
     waited: Duration,
     received: Received,
+    ahead: &mut dyn FnMut(&mut Gateway<D>),
 ) -> io::Result<Answered> {
     // A shed Find or Read is worked on the budget its deadline gives from its arrival, which ended during its wait,
     // before its take-up, so it passes the checks as any line does and then answers as a spent budget answers, with
@@ -545,7 +658,9 @@ pub(crate) async fn answer<D: Daemon>(
             })
         }
         Ok(Request::Find(request)) => {
-            let answer = gateway.find(&request, start(request.deadline_ms)).await;
+            let mut answer = gateway.find(&request, start(request.deadline_ms)).await;
+            ahead(gateway);
+            gateway.withhold_found(&mut answer);
             let (outcome, fault) = match &answer.body {
                 // A decoded Find is refused for its `candidates` alone.
                 FindBody::Refused { refusal } => {
@@ -557,7 +672,9 @@ pub(crate) async fn answer<D: Daemon>(
             Ok(Answered { fault, ..answered })
         }
         Ok(Request::Read(request)) => {
-            let answer = gateway.read(&request, start(request.deadline_ms).at).await;
+            let mut answer = gateway.read(&request, start(request.deadline_ms).at).await;
+            ahead(gateway);
+            gateway.withhold_read(&request, &mut answer);
             let outcome = match &answer.body {
                 ReadBody::Refused { refusal } => word(refusal),
                 ReadBody::Answered(ReadOutcome::Content { .. }) => "content".to_owned(),

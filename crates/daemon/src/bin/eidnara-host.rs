@@ -894,7 +894,7 @@ fn gateway_serve(scan_bound: usize, tools: Option<&portable_gateway::ToolLaunch>
                 portable_gateway::serve_tools(&mut gateway, launch, arrivals, output, &mut log)
                     .await
             }
-            None => portable_gateway::serve_arrivals(&mut gateway, arrivals, output, &mut log)
+            None => portable_gateway::serve_ingress(&mut gateway, arrivals, output, &mut log)
                 .await
                 .map(Some),
         };
