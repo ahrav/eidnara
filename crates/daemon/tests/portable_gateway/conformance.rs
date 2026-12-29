@@ -1,5 +1,5 @@
 //! The conformance case files through the gateway library, in process, over the fixture daemon: a provider of
-//! the conformance crate's interface whose Bind, `reach`, `end`, `write`, Find and Read are the library's own, which seeds through the
+//! the conformance crate's interface whose Bind, `reach`, `end`, `write`, `capture`, Find and Read are the library's own, which seeds through the
 //! library's seeding function and opens a fresh daemon for each case. Its Bind lists what the library lists, so of the
 //! release's files the `stale` cases, the cautions file and the three files that hide a memory alone go unserved, and of
 //! version 2's those of `version_2.rs`, the six whose `write` a binding allows among them. The lane of draws (`draws.rs`) and the
@@ -14,18 +14,19 @@ use std::time::{Duration, Instant};
 
 use portable_conformance::{
     CAUTIONED_SOURCE, CaseResult, Caution, Memory, Needed, NotServed, Opened, Provider,
-    ProviderError, Sent, Statement, StoreState, Stored, fixtures_dir, load_cases, run,
+    ProviderError, Sent, SentCapture, Statement, StoreState, Stored, fixtures_dir, load_cases, run,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, DEADLINE_MS, EndAnswer, EndBody,
-    EndRequest, FindAnswer, FindBody, FindRequest, Malformed, MemoryContent, Operation,
-    ReachAnswer, ReachBody, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
-    Request, WriteAnswer, WriteBody, WriteRequest, decode_request,
+    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, CaptureAnswer, CaptureBody, DEADLINE_MS,
+    EndAnswer, EndBody, EndRequest, FindAnswer, FindBody, FindRequest, Malformed, MemoryContent,
+    Operation, ReachAnswer, ReachBody, ReachRequest, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, Refusal, Request, WriteAnswer, WriteBody, WriteRequest, decode_request,
 };
 use portable_gateway::{
     Gateway, GatewayConfig, Received, SeedError, SeedMemory, SeedStanding, SeedStatement, Written,
     seed_as, unmapped_root,
 };
+use serde_json::json;
 
 use super::label::disposition;
 use super::sequences::{Rng, sent};
@@ -645,6 +646,32 @@ impl Provider for Library {
         Ok(gateway.write(&request))
     }
 
+    fn capture(
+        &mut self,
+        gateway: &str,
+        request: &SentCapture,
+    ) -> Result<CaptureAnswer, ProviderError> {
+        let request = match decode_request(&request.line()) {
+            Ok(Request::Capture(request)) => request,
+            Ok(_) => {
+                return Err(ProviderError(
+                    "a `capture` line decoded as another operation".to_owned(),
+                ));
+            }
+            Err(Malformed { request_id }) => {
+                let refusal = Refusal::MalformedRequest;
+                let body = CaptureBody::Refused { refusal };
+                return Ok(CaptureAnswer { request_id, body });
+            }
+        };
+        let (_, store) = self.parts()?;
+        let gateway = store.gateway(gateway);
+        if gateway.lost() {
+            return Err(ProviderError("the gateway takes no further line".into()));
+        }
+        Ok(gateway.capture(&request))
+    }
+
     fn find(
         &mut self,
         gateway: &str,
@@ -910,5 +937,14 @@ fn a_store_stated_unavailable_twice_stays_unavailable() {
         panic!("a `put` decodes as a `write`");
     };
     let refused = library.write("g", &sent(put)).expect_err("no answer");
+    assert!(refused.0.contains("no further line"), "{refused:?}");
+    let form = json!({"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta"}]}});
+    let offer = SentCapture {
+        request_id: "c-1".to_owned(),
+        handle,
+        deadline_ms: 1000,
+        form: serde_json::from_value(form).expect("a form"),
+    };
+    let refused = library.capture("g", &offer).expect_err("no answer");
     assert!(refused.0.contains("no further line"), "{refused:?}");
 }

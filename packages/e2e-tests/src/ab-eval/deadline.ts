@@ -3,7 +3,7 @@ export type Settled<T> = { timedOut: false; value: T } | { timedOut: true };
 export class StillRunningError extends Error {}
 
 /** `within` clears its timer when the race settles, releasing the timer's hold on the process. */
-function within<T>(
+export function within<T>(
     work: Promise<T>,
     ms: number,
 ): Promise<{ done: true; value: T } | { done: false }> {

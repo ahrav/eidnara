@@ -1697,6 +1697,13 @@ fn write(id: &str) -> Request {
     serde_json::from_value(json!({ "write": write })).expect("a `write`")
 }
 
+fn capture(id: &str) -> Request {
+    let parts = json!([{"id": "a-kite", "by": "user", "text": "a paper kite"}]);
+    let capture =
+        json!({"request_id": id, "handle": "h", "deadline_ms": 9, "offer": {"parts": parts}});
+    serde_json::from_value(json!({ "capture": capture })).expect("a `capture`")
+}
+
 fn bind(id: &str) -> BindRequest {
     BindRequest {
         request_id: id.to_owned(),
@@ -1803,7 +1810,13 @@ fn the_filter_answers_unavailable_behind_its_gateway_s_end_and_exits_with_1() {
 #[test]
 fn the_filter_exits_with_0_behind_a_gateway_that_exits_with_0() {
     let gateway = format!("while IFS= read -r line; do {REFUSE}; done");
-    let requests = [find("f-1"), reach("h-2"), write("w-3"), find("f-4")];
+    let requests = [
+        find("f-1"),
+        reach("h-2"),
+        write("w-3"),
+        capture("c-4"),
+        find("f-5"),
+    ];
     let (answers, code, words) = filtered("served", &gateway, &requests);
     let decoded: Vec<_> = answers
         .iter()
@@ -1811,11 +1824,11 @@ fn the_filter_exits_with_0_behind_a_gateway_that_exits_with_0() {
         .collect();
     assert_eq!(
         decoded,
-        ["f-1", "h-2", "w-3", "f-4"].map(|id| Some(refused_find(id)))
+        ["f-1", "h-2", "w-3", "c-4", "f-5"].map(|id| Some(refused_find(id)))
     );
     assert_eq!(code, Some(0));
-    // The filter refuses the `reach` and the `write` itself, since its client sends neither.
-    assert_eq!(words, ["client", "itself", "itself", "client"]);
+    // The filter refuses the `reach`, the `write` and the `capture` itself, since its client sends none of them.
+    assert_eq!(words, ["client", "itself", "itself", "itself", "client"]);
 }
 
 /// Behind a gateway that answers every line and exits with 3 at the end of its input, the filter exits with 1: a

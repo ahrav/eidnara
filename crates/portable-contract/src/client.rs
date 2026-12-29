@@ -433,7 +433,8 @@ impl Client {
             | Request::Read(_)
             | Request::Reach(_)
             | Request::End(_)
-            | Request::Write(_) => None,
+            | Request::Write(_)
+            | Request::Capture(_) => None,
         };
         let mut until = called_at.checked_add(wait);
         // Whether the line has to wait behind an earlier one, which its time from the call then bounds.
