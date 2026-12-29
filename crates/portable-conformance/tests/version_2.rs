@@ -293,6 +293,9 @@ enum Fault {
     /// Behind a `write` each Find, or each Read, is answered as one of the gateway that sent it.
     FindsAsTheWriter,
     ReadsAsTheWriter,
+    /// Each `write` of this form takes effect as one of the gateway that sent the first `write`, whose principal its
+    /// revision then names.
+    WritesAsTheFirstWriter(&'static str),
     /// A `retire` of a record that a `put` started and a `correct` moved answers `written` and leaves it live.
     KeepsACorrectedRecord,
     /// A `retire` that is `written` takes the record out of the answers on its own gateway alone.
@@ -725,11 +728,14 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::AnswersAStandingKey, "write-put", 4),
         (Fault::NamesNoAuthorInAFind, "write-put", 5),
         (Fault::NamesNoAuthor, "write-put", 6),
+        (Fault::AppliesANoteToItsAuthor, "write-put", 6),
         (Fault::StoresElsewhereToo("put"), "write-put", 11),
         (Fault::ReadsAsTheWriter, "write-put", 12),
         (Fault::ChangesBehindACorrect("lineage"), "write-put", 15),
         (Fault::ChangesBehindACorrect("source_kind"), "write-put", 15),
         (Fault::StoresElsewhereToo("correct"), "write-put", 17),
+        (Fault::WritesAsTheFirstWriter("correct"), "write-put", 22),
+        (Fault::WritesAsTheFirstWriter("put"), "write-put", 23),
         (Fault::StoresNothing("correct"), "write-correct", 5),
         (Fault::StoresItsContentTwice, "write-correct", 7),
         (Fault::ChangesBehindACorrect("category"), "write-correct", 5),
@@ -743,6 +749,11 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::ReadsTheHeadAtAnyRevision, "write-correct", 6),
         (Fault::AnswersTheRevisionBeforeACorrect, "write-correct", 9),
         (Fault::ChangesBehindACorrect("scope"), "write-correct", 14),
+        (
+            Fault::ChangesBehindACorrect("applies_to"),
+            "write-correct",
+            14,
+        ),
         (Fault::StoresAnOwnCopy(3, "bob"), "write-correct", 15),
         (Fault::FindsAsTheWriter, "write-correct", 17),
         (Fault::ReadsAsTheWriter, "write-correct", 18),
@@ -2659,7 +2670,13 @@ impl Provider for Faulty {
         if self.has(Fault::DeniesAWriteWithoutRead) && !reads(&self.binds[gateway].0) {
             return answered(WriteOutcome::Denied);
         }
-        let mut answer = self.inner.write(gateway, sent)?;
+        let (mut writer, mut as_sent) = (gateway.to_owned(), sent.clone());
+        self.as_the_writer(
+            Fault::WritesAsTheFirstWriter(form),
+            &mut writer,
+            &mut as_sent.request.handle,
+        );
+        let mut answer = self.inner.write(&writer, &as_sent)?;
         if self.has(Fault::TellsTheKeyOfAWrite(self.writes.len())) {
             assert_eq!(answer.body, WriteBody::Answered(WriteOutcome::Missing));
             let (key, revision) = ("k".into(), 1);
@@ -3027,6 +3044,7 @@ impl Provider for Faulty {
                     provenance.scope = Scope::Workspace;
                     provenance.applies_to = None;
                 }
+                "applies_to" => provenance.applies_to = None,
                 "source_kind" => provenance.source_kind = "moved".into(),
                 _ => panic!("{member:?} is no member of the record"),
             }

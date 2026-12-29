@@ -968,7 +968,9 @@ Every answer holds `request_id`, when the line yielded one, and either `outcome`
 would give, or would give had Bind's `operations` listed `read`, and the write wrote nothing; a `put` names no pair and
 answers neither. The provider, and no field of the
 write, chooses the source kind and the lineage of the record that a `put` starts, and a `correct` keeps the source kind
-and the lineage of the record it corrects: no `write` makes a record approved as the user's own statement. A provider
+and the lineage of the record it corrects: no `write` makes a record approved as the user's own statement.
+A `put` starts a record of scope `workspace` with no `applies_to`; a `correct` keeps the record's `scope` and
+`applies_to`. The binding's principal is the `author` of the revision either writes. A provider
 may protect records from a `write`: a `correct` or a `retire` of a protected record is refused with `record_protected`
 and takes no effect. So is a `correct` of a pair at revision 2^53-1, which has no next revision. Only a pair that such a
 Read answers `content` is so refused; for every other pair the write answers as that Read does, unless an earlier write
