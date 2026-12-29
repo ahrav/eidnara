@@ -1337,7 +1337,7 @@ commits of one call share a 10 s budget; a plan
 the budget does not reach stays queued for the next call. A source in the
 extraction window is issued when the call holds the reservation, a history-summarizer model chain is
 configured, the batch fits the prompt ceiling, and the source is at the failure stage of the
-window's first source; when that stage is one or two, the first source alone is issued.
+window's first source; when that stage is one or two, the first source alone is issued. The window's first source is the oldest of those that have had fewer than three holds behind extractions with no answer, or the oldest of all where each has had three; a source of the one kind joins no batch of the other.
 
 A `work` response contains:
 
@@ -1451,7 +1451,7 @@ at most twice. A submitted answer settles the reading and is answered
 `processed`, as is a `model_failed` or `output_limit` error, which settles
 it with no statement. The next work is the reading of another unread user
 source among the sources at the failure stage of the window's first source
-(that source alone after a failure) or, once each is read, the change
+(that source alone at one or two) or, once each is read, the change
 reading of a source among them that awaits one, and, once each is settled,
 an extraction of as many of them as its prompt holds, so a
 harness drain goes on to the next `next` after `processed` whether it
@@ -2182,12 +2182,12 @@ request. At zero, the source is extracted with the other ripe sources at
 that stage, beside the reference memories selected for the batch. At one,
 it is extracted alone, so each source of a failed batch gets its own request
 and the others are captured while one keeps failing. At two, it is extracted alone and its prompt's `existing_memories` carries only replaceable reference memories:
-in the order they were selected for the request, each is kept when fewer than 8 are kept and its content fits what the kept ones leave of 4 KiB. Every
-target an answer to that request names that its prompt does not carry is released; one it carries is judged as at the earlier counts. The daemon marks a frozen
+in the order they were selected for the request, each is kept when fewer than 8 are kept and its content fits what the kept ones leave of 4 KiB. From the end of the kept ones, rows then leave the prompt until it fits the prompt ceiling. The withheld rows are the selected rows that this request leaves out, by either bound or by the ceiling, without those that a named person may not replace; each lookup for a copy at this stage reads the rows of the prompt first and then the withheld rows. Every
+target an answer to that request names that its prompt does not carry is released; one it carries is judged as at the earlier stages, but that a memory contests no reference memory that holds its own words. The daemon marks a frozen
 memory with no `replaces` or `duplicate_of` target a duplicate of a reference memory selected for its request when that
 memory is served on `auto_inject` and the two stored texts, appended failure lines
 included, are equal up to the attribution label, edge whitespace, and closing end
-marks; a whole user statement eligible for approval is marked a duplicate of live work in progress only when its own class is `current_work`, and of any other such memory only when it is classed `lasting` or `unsettled` or carries no class, so a rule and a plan of the same words are each stored under their own class. The daemon writes every other frozen memory that keeps no target as a new row beside any stored row it restates or corrects. A memory frozen from that request that keeps no `replaces`, `also_replaces`, or `contests` target ends no live work in progress and records no contest. Cancellation
+marks; a whole user statement eligible for approval is marked a duplicate of live work in progress only when its own class is `current_work`, and of any other such memory only when it is classed `lasting` or `unsettled` or carries no class, so a rule and a plan of the same words are each stored under their own class. The links of the source are settled once more behind the mark (below), so a memory marked a duplicate of a row that another memory of the source replaces or retires is dropped, or keeps only its contests of other rows. The daemon hands every other frozen memory that keeps no target to publication as a new row beside any stored row it restates or corrects; where publication finds the statement already approved for the same reader, it writes none. Cancellation
 and unavailable native auth do not consume that allowance. Dispatch counts
 survive restart and drive exponential retry delay from one second to 128
 seconds; issued work carries its deadline, so a lease lost to a restart is
