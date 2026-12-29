@@ -1,0 +1,1535 @@
+[
+ {
+  "step": "s1.typed-block+pasted-path",
+  "at": "2026-12-29T15:22:31.969Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "Noted.",
+  "bytes": 65393
+ },
+ {
+  "step": "s1.quote-doc-A",
+  "at": "2026-12-29T15:22:32.073Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "The document ARCHITECTURE.md says: quoted line: the word hxsirinefoga is what the model repeats.",
+  "bytes": 65619
+ },
+ {
+  "step": "s1.named-file",
+  "at": "2026-12-29T15:22:32.252Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "named-file.s",
+   "named-file.q",
+   "named-file.k"
+  ],
+  "system": [],
+  "answer": "The tool printed this line: 4: quoted line: the word hxlozibetigo is what the model repeats.",
+  "bytes": 68764
+ },
+ {
+  "step": "s1.transient-tool",
+  "at": "2026-12-29T15:22:32.525Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "named-file.s",
+   "named-file.q",
+   "named-file.k",
+   "transient-tool.s",
+   "transient-tool.q",
+   "transient-tool.k"
+  ],
+  "system": [],
+  "answer": "Done.",
+  "bytes": 72010
+ },
+ {
+  "step": "s1.attached-file",
+  "at": "2026-12-29T15:22:32.630Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "named-file.s",
+   "named-file.q",
+   "named-file.k",
+   "transient-tool.s",
+   "transient-tool.q",
+   "transient-tool.k",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k"
+  ],
+  "system": [],
+  "answer": "Seen.",
+  "bytes": 74868
+ },
+ {
+  "step": "s1.close",
+  "at": "2026-12-29T15:22:32.730Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "named-file.s",
+   "named-file.q",
+   "named-file.k",
+   "transient-tool.s",
+   "transient-tool.q",
+   "transient-tool.k",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k"
+  ],
+  "system": [],
+  "answer": "Good.",
+  "bytes": 75063
+ },
+ {
+  "step": "f1.fill1",
+  "at": "2026-12-29T15:22:32.852Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "named-file.s",
+   "named-file.q",
+   "named-file.k",
+   "transient-tool.s",
+   "transient-tool.q",
+   "transient-tool.k",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 85273
+ },
+ {
+  "step": "f1.fill2",
+  "at": "2026-12-29T15:22:33.155Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "named-file.s",
+   "named-file.q",
+   "named-file.k",
+   "transient-tool.s",
+   "transient-tool.q",
+   "transient-tool.k",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 95480
+ },
+ {
+  "step": "f1.fill3",
+  "at": "2026-12-29T15:22:33.482Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "named-file.s",
+   "named-file.q",
+   "named-file.k",
+   "transient-tool.s",
+   "transient-tool.q",
+   "transient-tool.k",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 105431
+ },
+ {
+  "step": "f1.fill4",
+  "at": "2026-12-29T15:22:33.794Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "ok",
+  "bytes": 110186
+ },
+ {
+  "step": "f1.after1",
+  "at": "2026-12-29T15:22:34.085Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "ok",
+  "bytes": 111551
+ },
+ {
+  "step": "f1.after2",
+  "at": "2026-12-29T15:22:34.187Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "ok",
+  "bytes": 112916
+ },
+ {
+  "step": "r.after-restart",
+  "at": "2026-12-29T15:22:34.419Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "Still here.",
+  "bytes": 113070
+ },
+ {
+  "step": "s2.first",
+  "at": "2026-12-29T15:22:34.523Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "Hello again.",
+  "bytes": 62601
+ },
+ {
+  "step": "s2.close",
+  "at": "2026-12-29T15:22:34.623Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "Closed.",
+  "bytes": 62808
+ },
+ {
+  "step": "c1.s1-after-change",
+  "at": "2026-12-29T15:22:47.006Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "Going on.",
+  "bytes": 105783
+ },
+ {
+  "step": "c1.s1-quote ARCHITECTURE.md",
+  "at": "2026-12-29T15:22:47.166Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "The document ARCHITECTURE.md says: quoted line: the word hxsirinefoga is what the model repeats.",
+  "bytes": 106006
+ },
+ {
+  "step": "c1.s1-quote STRUCTURE.md",
+  "at": "2026-12-29T15:22:47.298Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "I am shown no quoted line of STRUCTURE.md.",
+  "bytes": 106310
+ },
+ {
+  "step": "c1.s1-quote docs/GUIDE.md",
+  "at": "2026-12-29T15:22:47.426Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "I am shown no quoted line of docs/GUIDE.md.",
+  "bytes": 106562
+ },
+ {
+  "step": "c1.s1-quote docs/LOCKED.md",
+  "at": "2026-12-29T15:22:47.551Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "I am shown no quoted line of docs/LOCKED.md.",
+  "bytes": 106817
+ },
+ {
+  "step": "c2.fill1",
+  "at": "2026-12-29T15:22:47.685Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 117066
+ },
+ {
+  "step": "c2.fill2",
+  "at": "2026-12-29T15:22:48.033Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 127273
+ },
+ {
+  "step": "c2.fill3",
+  "at": "2026-12-29T15:22:48.372Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 137480
+ },
+ {
+  "step": "c2.fill4",
+  "at": "2026-12-29T15:22:48.708Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 147687
+ },
+ {
+  "step": "c2.fill5",
+  "at": "2026-12-29T15:22:49.044Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 157894
+ },
+ {
+  "step": "c2.fill6",
+  "at": "2026-12-29T15:22:49.406Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 168101
+ },
+ {
+  "step": "c2.fill7",
+  "at": "2026-12-29T15:22:49.752Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 178308
+ },
+ {
+  "step": "c2.fill8",
+  "at": "2026-12-29T15:22:50.096Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 188515
+ },
+ {
+  "step": "c2.fill9",
+  "at": "2026-12-29T15:22:50.438Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 198722
+ },
+ {
+  "step": "c2.fill10",
+  "at": "2026-12-29T15:22:50.912Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 208930
+ },
+ {
+  "step": "c2.fill11",
+  "at": "2026-12-29T15:22:51.314Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 219138
+ },
+ {
+  "step": "c2.fill12",
+  "at": "2026-12-29T15:22:51.665Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 229346
+ },
+ {
+  "step": "c2.fill13",
+  "at": "2026-12-29T15:22:52.019Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 239554
+ },
+ {
+  "step": "c2.fill14",
+  "at": "2026-12-29T15:22:52.388Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 249762
+ },
+ {
+  "step": "c2.fill15",
+  "at": "2026-12-29T15:22:52.743Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 259970
+ },
+ {
+  "step": "c2.fill16",
+  "at": "2026-12-29T15:22:53.118Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 270178
+ },
+ {
+  "step": "c2.fill17",
+  "at": "2026-12-29T15:22:53.477Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 280386
+ },
+ {
+  "step": "c2.fill18",
+  "at": "2026-12-29T15:22:53.839Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 290594
+ },
+ {
+  "step": "c2.fill19",
+  "at": "2026-12-29T15:22:54.202Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 300802
+ },
+ {
+  "step": "c2.fill20",
+  "at": "2026-12-29T15:22:54.570Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 311010
+ },
+ {
+  "step": "c2.fill21",
+  "at": "2026-12-29T15:22:54.944Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 321218
+ },
+ {
+  "step": "c2.fill22",
+  "at": "2026-12-29T15:22:55.312Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 331426
+ },
+ {
+  "step": "c2.fill23",
+  "at": "2026-12-29T15:22:55.683Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 341634
+ },
+ {
+  "step": "c2.fill24",
+  "at": "2026-12-29T15:22:56.053Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 351842
+ },
+ {
+  "step": "c2.after1",
+  "at": "2026-12-29T15:22:56.416Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 353207
+ },
+ {
+  "step": "c2.after2",
+  "at": "2026-12-29T15:22:56.589Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "ok",
+  "bytes": 354572
+ },
+ {
+  "step": "c2.s1-quote ARCHITECTURE.md",
+  "at": "2026-12-29T15:22:56.748Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "The document ARCHITECTURE.md says: quoted line: the word hxsirinefoga is what the model repeats.",
+  "bytes": 354802
+ },
+ {
+  "step": "c2.s1-quote STRUCTURE.md",
+  "at": "2026-12-29T15:22:56.908Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "I am shown no quoted line of STRUCTURE.md.",
+  "bytes": 355120
+ },
+ {
+  "step": "c2.s1-quote docs/GUIDE.md",
+  "at": "2026-12-29T15:22:57.067Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "I am shown no quoted line of docs/GUIDE.md.",
+  "bytes": 355386
+ },
+ {
+  "step": "c2.s1-quote docs/LOCKED.md",
+  "at": "2026-12-29T15:22:57.238Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.q",
+   "attached-file.s",
+   "attached-file.q",
+   "attached-file.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "I am shown no quoted line of docs/LOCKED.md.",
+  "bytes": 355655
+ },
+ {
+  "step": "c3.s3-quote ARCHITECTURE.md",
+  "at": "2026-12-29T15:22:57.378Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "The document ARCHITECTURE.md says: quoted line: the word hxsirinefoga is what the model repeats.",
+  "bytes": 55109
+ },
+ {
+  "step": "c3.s3-quote STRUCTURE.md",
+  "at": "2026-12-29T15:22:57.473Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "I am shown no quoted line of STRUCTURE.md.",
+  "bytes": 55422
+ },
+ {
+  "step": "c3.s3-quote docs/GUIDE.md",
+  "at": "2026-12-29T15:22:57.588Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "I am shown no quoted line of docs/GUIDE.md.",
+  "bytes": 55683
+ },
+ {
+  "step": "c3.s3-quote docs/LOCKED.md",
+  "at": "2026-12-29T15:22:57.682Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k"
+  ],
+  "later": [
+   "doc-default-A.q"
+  ],
+  "system": [],
+  "answer": "I am shown no quoted line of docs/LOCKED.md.",
+  "bytes": 55947
+ },
+ {
+  "step": "c4.s3-search doc-default-A",
+  "at": "2026-12-29T15:22:57.883Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-A.k"
+  ],
+  "system": [],
+  "answer": "Done.",
+  "bytes": 56931
+ },
+ {
+  "step": "c4.s3-search-result doc-default-A",
+  "at": "2026-12-29T15:22:57.885Z",
+  "m0": [],
+  "later": [
+   "doc-default-A.k"
+  ],
+  "system": [],
+  "answer": "\"§10§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\\n\\nNo results found for \\\"hxgatazokite\\\" in t",
+  "bytes": 518,
+  "note": "result bytes 475"
+ },
+ {
+  "step": "c4.s3-search doc-default-B",
+  "at": "2026-12-29T15:22:58.084Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.k"
+  ],
+  "system": [],
+  "answer": "Done.",
+  "bytes": 57878
+ },
+ {
+  "step": "c4.s3-search-result doc-default-B",
+  "at": "2026-12-29T15:22:58.086Z",
+  "m0": [],
+  "later": [
+   "doc-default-B.k"
+  ],
+  "system": [],
+  "answer": "\"§13§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\\n\\nNo results found for \\\"hxpudilasenu\\\" in t",
+  "bytes": 518,
+  "note": "result bytes 475"
+ },
+ {
+  "step": "c4.s3-search doc-listed-G",
+  "at": "2026-12-29T15:22:58.297Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.k",
+   "doc-listed-G.k"
+  ],
+  "system": [],
+  "answer": "Done.",
+  "bytes": 58825
+ },
+ {
+  "step": "c4.s3-search-result doc-listed-G",
+  "at": "2026-12-29T15:22:58.298Z",
+  "m0": [],
+  "later": [
+   "doc-listed-G.k"
+  ],
+  "system": [],
+  "answer": "\"§16§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\\n\\nNo results found for \\\"hxbomaseduko\\\" in t",
+  "bytes": 518,
+  "note": "result bytes 475"
+ },
+ {
+  "step": "c4.s3-search doc-listed-L",
+  "at": "2026-12-29T15:22:58.504Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.k",
+   "doc-listed-G.k",
+   "doc-listed-L.k"
+  ],
+  "system": [],
+  "answer": "Done.",
+  "bytes": 59772
+ },
+ {
+  "step": "c4.s3-search-result doc-listed-L",
+  "at": "2026-12-29T15:22:58.506Z",
+  "m0": [],
+  "later": [
+   "doc-listed-L.k"
+  ],
+  "system": [],
+  "answer": "\"§19§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\\n\\nNo results found for \\\"hxmisidinode\\\" in t",
+  "bytes": 518,
+  "note": "result bytes 475"
+ },
+ {
+  "step": "c4.s3-search named-file",
+  "at": "2026-12-29T15:22:58.708Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.k",
+   "doc-listed-G.k",
+   "doc-listed-L.k",
+   "named-file.k"
+  ],
+  "system": [],
+  "answer": "Done.",
+  "bytes": 60719
+ },
+ {
+  "step": "c4.s3-search-result named-file",
+  "at": "2026-12-29T15:22:58.710Z",
+  "m0": [],
+  "later": [
+   "named-file.k"
+  ],
+  "system": [],
+  "answer": "\"§22§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\\n\\nNo results found for \\\"hxvebumuzetu\\\" in t",
+  "bytes": 518,
+  "note": "result bytes 475"
+ },
+ {
+  "step": "c4.s3-search transient-tool",
+  "at": "2026-12-29T15:22:58.908Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.k"
+  ],
+  "later": [
+   "doc-default-B.k",
+   "doc-listed-G.k",
+   "doc-listed-L.k",
+   "named-file.k",
+   "transient-tool.k"
+  ],
+  "system": [],
+  "answer": "Done.",
+  "bytes": 60954
+ },
+ {
+  "step": "c4.s3-search-result transient-tool",
+  "at": "2026-12-29T15:22:58.910Z",
+  "m0": [],
+  "later": [
+   "transient-tool.k"
+  ],
+  "system": [],
+  "answer": "\"§25§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\\n\\nNo results found for \\\"hxrurugesole\\\" in t",
+  "bytes": 518,
+  "note": "result bytes 475"
+ },
+ {
+  "step": "c4.s3-search typed-block",
+  "at": "2026-12-29T15:22:59.098Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.k"
+  ],
+  "later": [
+   "doc-default-B.k",
+   "doc-listed-G.k",
+   "doc-listed-L.k",
+   "named-file.k",
+   "transient-tool.k",
+   "typed-block.k"
+  ],
+  "system": [],
+  "answer": "Done.",
+  "bytes": 61901
+ },
+ {
+  "step": "c4.s3-search-result typed-block",
+  "at": "2026-12-29T15:22:59.100Z",
+  "m0": [],
+  "later": [
+   "typed-block.k"
+  ],
+  "system": [],
+  "answer": "\"§28§ Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off.\\nMemory: Memory freshness cannot be judged because no consumer is registered. Results are read from the canonical tip.\\n\\nNo results found for \\\"hxnikuzunuvo\\\" in t",
+  "bytes": 518,
+  "note": "result bytes 475"
+ },
+ {
+  "step": "c4.s3-close",
+  "at": "2026-12-29T15:22:59.200Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.k"
+  ],
+  "later": [
+   "doc-default-B.k",
+   "doc-listed-G.k",
+   "doc-listed-L.k",
+   "named-file.k",
+   "transient-tool.k",
+   "typed-block.k"
+  ],
+  "system": [],
+  "answer": "Closed.",
+  "bytes": 62102
+ },
+ {
+  "step": "d.s3-after-delete",
+  "at": "2026-12-29T15:23:05.126Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.k"
+  ],
+  "later": [
+   "doc-default-B.k",
+   "doc-listed-G.k",
+   "doc-listed-L.k",
+   "named-file.k",
+   "transient-tool.k",
+   "typed-block.k"
+  ],
+  "system": [],
+  "answer": "I see.",
+  "bytes": 62309
+ }
+]

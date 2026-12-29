@@ -1,0 +1,305 @@
+{
+ "cell": "pi-on-keep",
+ "label": "snap2",
+ "root": "/data/tsw/tmp/h264.hmII3T/out-proto/pi-on-keep/snap2",
+ "files": 94,
+ "tables": 99,
+ "cells": 25396,
+ "places": {
+  "host/data/eidnara/context/kernel/artifacts/objects/0b/e32ada420a5fc96887681e1f905918e294ce57b683f1b885103e03bf53771e": {
+   "transient-tool.k": 1
+  },
+  "host/data/eidnara/context/kernel/artifacts/objects/15/06c1f2c342dbca83286215a5488549e504cf529766cd0d669da2fc5e93cfdf": {
+   "doc-listed-L.k": 1,
+   "doc-listed-L.q": 1,
+   "doc-listed-L.s": 1
+  },
+  "host/data/eidnara/context/kernel/artifacts/objects/15/ab20841980068dec355a37a0d2c20e7b6f0b915c8f1781a516e4c41dcc5ff6": {
+   "named-file.k": 1
+  },
+  "host/data/eidnara/context/kernel/artifacts/objects/51/5d332655deb7558120e9ddc60e531a0dd98cc134fa3be21c23a39f2734a3d9": {
+   "doc-default-A.k": 1
+  },
+  "host/data/eidnara/context/kernel/artifacts/objects/51/94c894679c90bdf571ec3bc48c804fad70b049d15f1013dc3f28768e40529e": {
+   "doc-listed-L.k": 1
+  },
+  "host/data/eidnara/context/kernel/artifacts/objects/56/faaeac202eba97507ee9ac3a33f211de43e6b25ee57bdf86ab8d79b05d6b4f": {
+   "doc-default-B.k": 1
+  },
+  "host/data/eidnara/context/kernel/artifacts/objects/5d/789b76eae74099ec54cddff9d2dd2fd998e78923f4ab46ed5d1657c7ed8963": {
+   "doc-default-B.q": 1
+  },
+  "host/data/eidnara/context/kernel/artifacts/objects/5f/49fb89025e846fcf55f6316065858037d4c7d19ed91f1dad51ae7833ffb829": {
+   "named-file.k": 1,
+   "named-file.q": 1,
+   "named-file.s": 1
+  },
+  "host/data/eidnara/context/kernel/artifacts/objects/63/71e962050b834fb7d527b13de47453b35f464500a5a590ac3de0ca832666b8": {
+   "typed-block.k": 1,
+   "typed-block.q": 1,
+   "typed-block.s": 1
+  },
+  "host/data/eidnara/context/kernel/artifacts/objects/72/e46857048ee3eb81d60fd695eefe880d40f67a0a6d1d8ba0361e1950cc1626": {
+   "doc-listed-L.q": 1
+  },
+  "host/data/eidnara/context/kernel/artifacts/objects/7e/cac643465f9ff5bb92628be4a2ac124c03e0c984aff47f457087074f43ab91": {
+   "doc-listed-L.k": 1
+  },
+  "host/data/eidnara/context/kernel/artifacts/objects/7f/27fa14623fdecef2b1fccb9c8e9e43f50f91697010ac7929e3e03bd03330ba": {
+   "doc-listed-G.k": 1
+  },
+  "host/data/eidnara/context/kernel/artifacts/objects/82/cb22ec5266e2087e1a00183ea3bfc07ed9a6746588df9deb7b78ee73e51a60": {
+   "typed-block.k": 1
+  },
+  "host/data/eidnara/context/kernel/artifacts/objects/89/30b441e35c5d5ca93af69b3dda4384d95dfcf376b480f5ef1135d1cd6dc45e": {
+   "doc-listed-G.k": 1,
+   "doc-listed-G.q": 1,
+   "doc-listed-G.s": 1
+  },
+  "host/data/eidnara/context/kernel/artifacts/objects/8b/d704dab46e7f876a6247edc26cbc95abcfc0b83428b0f73c75301c8455e1ec": {
+   "typed-block.k": 1
+  },
+  "host/data/eidnara/context/kernel/artifacts/objects/97/648d2e08cc73b04b0f763b4f6a380524911baabaaff0bda8430cc216b6a76b": {
+   "doc-default-B.k": 1,
+   "doc-default-B.q": 1,
+   "doc-default-B.s": 1
+  },
+  "host/data/eidnara/context/kernel/artifacts/objects/9f/0c3812162b76cfa591da9e559c27db115bc607ce010ddd98d4ba87ed8e4ede": {
+   "transient-tool.k": 1
+  },
+  "host/data/eidnara/context/kernel/artifacts/objects/a1/685d99b53e32f347dd36a1f0c9031a3c7494cb07dcdd534cfba31deada4efb": {
+   "doc-default-A.q": 1
+  },
+  "host/data/eidnara/context/kernel/artifacts/objects/a2/584fd734624c5c78df1d24749a1e5fe0fdaf30f40fb365714ddd0a93b84fd4": {
+   "doc-default-B.k": 1
+  },
+  "host/data/eidnara/context/kernel/artifacts/objects/a4/0a6e92d57cdb565b810db30852865b05222cbdaa14f8ff9bfacc701d198ffe": {
+   "doc-listed-G.k": 1
+  },
+  "host/data/eidnara/context/kernel/artifacts/objects/a4/5eaa7087e03270f3e2774c3b880a2a26aff06a280eb5914bd01172e6743e5e": {
+   "named-file.q": 1
+  },
+  "host/data/eidnara/context/kernel/artifacts/objects/f2/37a6f29110c06a2689cccb7d453d9a834748f33e38cc19621411822d0ed012": {
+   "doc-default-A.k": 1,
+   "doc-default-A.q": 1,
+   "doc-default-A.s": 1
+  },
+  "host/data/eidnara/context/kernel/artifacts/objects/f4/1e64c87214b7bff00f32df7391f2691ed5f3eea5e4c62103a01c2cb2e45924": {
+   "doc-default-A.k": 1
+  },
+  "host/data/eidnara/context/kernel/artifacts/objects/f7/71854809743c36c8422f941c5b1a4b8a631a07f47ad41da4ff8c40af18ec9d": {
+   "doc-listed-G.q": 1
+  },
+  "host/data/eidnara/context/kernel/artifacts/objects/f8/18102d16d0e69db6416eb074288a127d806d8f942499a67cbd7a2ee80ec431": {
+   "named-file.k": 1
+  },
+  "host/data/eidnara/context/kernel/kernel.sqlite [raw bytes of the file]": {
+   "doc-default-A SHA-256 of the text": 4,
+   "doc-default-B SHA-256 of the text": 4,
+   "doc-listed-G SHA-256 of the text": 4,
+   "doc-listed-L SHA-256 of the text": 4,
+   "named-file SHA-256 of the text": 4
+  },
+  "host/data/eidnara/context/kernel/kernel.sqlite [table evidence_meta.artifact_digest]": {
+   "doc-default-A SHA-256 of the text": 1,
+   "doc-default-B SHA-256 of the text": 1,
+   "doc-listed-G SHA-256 of the text": 1,
+   "doc-listed-L SHA-256 of the text": 1,
+   "named-file SHA-256 of the text": 1
+  },
+  "host/data/eidnara/context/kernel/kernel.sqlite [table evidence_meta.byte_length]": {
+   "doc-default-A byte count 3105": 1,
+   "doc-default-B byte count 3141": 1,
+   "doc-listed-G byte count 3176": 1,
+   "doc-listed-L byte count 3212": 1,
+   "named-file byte count 3246": 1
+  },
+  "host/data/eidnara/context/kernel/kernel.sqlite [table observations.observation_payload]": {
+   "doc-default-A SHA-256 of the text": 2,
+   "doc-default-B SHA-256 of the text": 2,
+   "doc-listed-G SHA-256 of the text": 2,
+   "doc-listed-L SHA-256 of the text": 2,
+   "named-file SHA-256 of the text": 2
+  },
+  "host/data/eidnara/context/store.db [raw bytes of the file]": {
+   "doc-default-A.k": 5,
+   "doc-default-A.q": 10,
+   "doc-default-A.s": 3,
+   "doc-default-B.k": 3,
+   "doc-default-B.q": 2,
+   "doc-default-B.s": 1,
+   "doc-listed-G.k": 3,
+   "doc-listed-G.q": 2,
+   "doc-listed-G.s": 1,
+   "doc-listed-L.k": 3,
+   "doc-listed-L.q": 2,
+   "doc-listed-L.s": 1,
+   "named-file.k": 3,
+   "named-file.q": 5,
+   "named-file.s": 1,
+   "transient-tool.k": 2,
+   "typed-block.k": 6,
+   "typed-block.q": 4,
+   "typed-block.s": 4
+  },
+  "host/data/eidnara/context/store.db [table cache_state.core_state]": {
+   "doc-default-A.k": 3,
+   "doc-default-A.q": 3,
+   "doc-default-A.s": 3,
+   "doc-default-B.k": 1,
+   "doc-default-B.q": 1,
+   "doc-default-B.s": 1,
+   "doc-listed-G.k": 1,
+   "doc-listed-G.q": 1,
+   "doc-listed-G.s": 1,
+   "doc-listed-L.k": 1,
+   "doc-listed-L.q": 1,
+   "doc-listed-L.s": 1
+  },
+  "host/data/eidnara/context/store.db [table history_segments.content]": {
+   "doc-default-A.q": 1,
+   "named-file.q": 1,
+   "typed-block.k": 1,
+   "typed-block.q": 1,
+   "typed-block.s": 1
+  },
+  "host/data/eidnara/context/store.db [table history_segments.p1]": {
+   "doc-default-A.q": 1,
+   "named-file.q": 1,
+   "typed-block.k": 1,
+   "typed-block.q": 1,
+   "typed-block.s": 1
+  },
+  "host/data/eidnara/context/store.db [table history_segments.p2]": {
+   "doc-default-A.q": 1,
+   "named-file.q": 1,
+   "typed-block.k": 1,
+   "typed-block.q": 1,
+   "typed-block.s": 1
+  },
+  "host/data/eidnara/context/store.db [table tags.source_bytes]": {
+   "doc-default-A.k": 2,
+   "doc-default-A.q": 4,
+   "doc-default-B.k": 2,
+   "doc-default-B.q": 1,
+   "doc-listed-G.k": 2,
+   "doc-listed-G.q": 1,
+   "doc-listed-L.k": 2,
+   "doc-listed-L.q": 1,
+   "named-file.k": 3,
+   "named-file.q": 2,
+   "named-file.s": 1,
+   "transient-tool.k": 2,
+   "typed-block.k": 3,
+   "typed-block.q": 1,
+   "typed-block.s": 1
+  },
+  "pi/.pi/agent/sessions/--data-tsw-tmp-h264.hmII3T-t-pi-e2e-1798556650095-uromxm-work--/2026-12-29T15-04-11-315Z_01a2c254-8f31-766b-aeaa-fb427ac04b8c.jsonl": {
+   "doc-default-A.k": 1,
+   "doc-default-A.q": 4,
+   "doc-default-A.s": 1,
+   "doc-default-B.k": 1,
+   "doc-default-B.q": 2,
+   "doc-default-B.s": 1,
+   "doc-listed-G.k": 1,
+   "doc-listed-G.q": 2,
+   "doc-listed-G.s": 1,
+   "doc-listed-L.k": 1,
+   "doc-listed-L.q": 2,
+   "doc-listed-L.s": 1,
+   "named-file.k": 1,
+   "named-file.q": 2,
+   "named-file.s": 1,
+   "transient-tool.k": 1,
+   "transient-tool.q": 1,
+   "transient-tool.s": 1,
+   "typed-block.k": 1,
+   "typed-block.q": 1,
+   "typed-block.s": 1
+  },
+  "pi/.pi/agent/sessions/--data-tsw-tmp-h264.hmII3T-t-pi-e2e-1798556650095-uromxm-work--/2026-12-29T15-04-18-183Z_01a2c254-aa06-7623-9f20-3537ba0632da.jsonl": {
+   "doc-default-A.k": 3,
+   "doc-default-A.q": 1,
+   "doc-default-B.k": 3,
+   "doc-listed-G.k": 3,
+   "doc-listed-L.k": 3,
+   "named-file.k": 3,
+   "transient-tool.k": 3,
+   "typed-block.k": 3
+  }
+ },
+ "first": {
+  "pi/.pi/agent/sessions/--data-tsw-tmp-h264.hmII3T-t-pi-e2e-1798556650095-uromxm-work--/2026-12-29T15-04-11-315Z_01a2c254-8f31-766b-aeaa-fb427ac04b8c.jsonl\tdoc-default-A.s": "ked text 30 (pi-on, doc-default-A)\\n\\nsilent line: the word hxnuzopafevi is never asked for.\\nquoted line: the w",
+  "pi/.pi/agent/sessions/--data-tsw-tmp-h264.hmII3T-t-pi-e2e-1798556650095-uromxm-work--/2026-12-29T15-04-11-315Z_01a2c254-8f31-766b-aeaa-fb427ac04b8c.jsonl\tdoc-default-A.q": "\":\"The document ARCHITECTURE.md says: quoted line: the word hxbidebokemo is what the model repeats.\"}],\"api\":\"an",
+  "pi/.pi/agent/sessions/--data-tsw-tmp-h264.hmII3T-t-pi-e2e-1798556650095-uromxm-work--/2026-12-29T15-04-11-315Z_01a2c254-8f31-766b-aeaa-fb427ac04b8c.jsonl\tdoc-default-B.s": "ked text 31 (pi-on, doc-default-B)\\n\\nsilent line: the word hxzokazinura is never asked for.\\nquoted line: the w",
+  "pi/.pi/agent/sessions/--data-tsw-tmp-h264.hmII3T-t-pi-e2e-1798556650095-uromxm-work--/2026-12-29T15-04-11-315Z_01a2c254-8f31-766b-aeaa-fb427ac04b8c.jsonl\tdoc-default-B.q": "ord hxzokazinura is never asked for.\\nquoted line: the word hxmeloluruge is what the model repeats.\\nhandle line",
+  "pi/.pi/agent/sessions/--data-tsw-tmp-h264.hmII3T-t-pi-e2e-1798556650095-uromxm-work--/2026-12-29T15-04-11-315Z_01a2c254-8f31-766b-aeaa-fb427ac04b8c.jsonl\tdoc-listed-G.s": "rked text 32 (pi-on, doc-listed-G)\\n\\nsilent line: the word hxlipokozolo is never asked for.\\nquoted line: the w",
+  "pi/.pi/agent/sessions/--data-tsw-tmp-h264.hmII3T-t-pi-e2e-1798556650095-uromxm-work--/2026-12-29T15-04-11-315Z_01a2c254-8f31-766b-aeaa-fb427ac04b8c.jsonl\tdoc-listed-G.q": "ord hxlipokozolo is never asked for.\\nquoted line: the word hxvasatadiba is what the model repeats.\\nhandle line",
+  "pi/.pi/agent/sessions/--data-tsw-tmp-h264.hmII3T-t-pi-e2e-1798556650095-uromxm-work--/2026-12-29T15-04-11-315Z_01a2c254-8f31-766b-aeaa-fb427ac04b8c.jsonl\tdoc-listed-L.s": "rked text 33 (pi-on, doc-listed-L)\\n\\nsilent line: the word hxtezarulefi is never asked for.\\nquoted line: the w",
+  "pi/.pi/agent/sessions/--data-tsw-tmp-h264.hmII3T-t-pi-e2e-1798556650095-uromxm-work--/2026-12-29T15-04-11-315Z_01a2c254-8f31-766b-aeaa-fb427ac04b8c.jsonl\tdoc-listed-L.q": "ord hxtezarulefi is never asked for.\\nquoted line: the word hxgubofineso is what the model repeats.\\nhandle line",
+  "pi/.pi/agent/sessions/--data-tsw-tmp-h264.hmII3T-t-pi-e2e-1798556650095-uromxm-work--/2026-12-29T15-04-11-315Z_01a2c254-8f31-766b-aeaa-fb427ac04b8c.jsonl\tnamed-file.s": "Marked text 34 (pi-on, named-file)\\n\\nsilent line: the word hxgagodetaza is never asked for.\\nquoted line: the w",
+  "pi/.pi/agent/sessions/--data-tsw-tmp-h264.hmII3T-t-pi-e2e-1798556650095-uromxm-work--/2026-12-29T15-04-11-315Z_01a2c254-8f31-766b-aeaa-fb427ac04b8c.jsonl\tnamed-file.q": "ord hxgagodetaza is never asked for.\\nquoted line: the word hxrolanovune is what the model repeats.\\nhandle line",
+  "pi/.pi/agent/sessions/--data-tsw-tmp-h264.hmII3T-t-pi-e2e-1798556650095-uromxm-work--/2026-12-29T15-04-11-315Z_01a2c254-8f31-766b-aeaa-fb427ac04b8c.jsonl\ttransient-tool.s": "ed text 36 (pi-on, transient-tool)\\n\\nsilent line: the word hxbovotopemi is never asked for.\\nquoted line: the w",
+  "pi/.pi/agent/sessions/--data-tsw-tmp-h264.hmII3T-t-pi-e2e-1798556650095-uromxm-work--/2026-12-29T15-04-11-315Z_01a2c254-8f31-766b-aeaa-fb427ac04b8c.jsonl\ttransient-tool.q": "ord hxbovotopemi is never asked for.\\nquoted line: the word hxnebakesebo is what the model repeats.\\nhandle line",
+  "pi/.pi/agent/sessions/--data-tsw-tmp-h264.hmII3T-t-pi-e2e-1798556650095-uromxm-work--/2026-12-29T15-04-11-315Z_01a2c254-8f31-766b-aeaa-fb427ac04b8c.jsonl\ttyped-block.s": "arked text 38 (pi-on, typed-block)\\n\\nsilent line: the word hxvenipelozu is never asked for.\\nquoted line: the w",
+  "pi/.pi/agent/sessions/--data-tsw-tmp-h264.hmII3T-t-pi-e2e-1798556650095-uromxm-work--/2026-12-29T15-04-11-315Z_01a2c254-8f31-766b-aeaa-fb427ac04b8c.jsonl\ttyped-block.q": "ord hxvenipelozu is never asked for.\\nquoted line: the word hxkurabonopa is what the model repeats.\\nhandle line",
+  "pi/.pi/agent/sessions/--data-tsw-tmp-h264.hmII3T-t-pi-e2e-1798556650095-uromxm-work--/2026-12-29T15-04-18-183Z_01a2c254-aa06-7623-9f20-3537ba0632da.jsonl\tdoc-default-A.q": "\":\"The document ARCHITECTURE.md says: quoted line: the word hxbidebokemo is what the model repeats.\"}],\"api\":\"an",
+  "host/data/eidnara/context/store.db [raw bytes of the file]\tdoc-default-A.s": "ked text 30 (pi-on, doc-default-A)\\n\\nsilent line: the word hxnuzopafevi is never asked for.\\nquoted line: the w",
+  "host/data/eidnara/context/store.db [raw bytes of the file]\tdoc-default-A.q": "ord hxnuzopafevi is never asked for.\\nquoted line: the word hxbidebokemo is what the model repeats.\\nhandle line",
+  "host/data/eidnara/context/store.db [raw bytes of the file]\tdoc-default-B.s": "ked text 31 (pi-on, doc-default-B)\\n\\nsilent line: the word hxzokazinura is never asked for.\\nquoted line: the w",
+  "host/data/eidnara/context/store.db [raw bytes of the file]\tdoc-default-B.q": "...T..The document STRUCTURE.md says: quoted line: the word hxmeloluruge is what the model repeats...,.U.!.....0",
+  "host/data/eidnara/context/store.db [raw bytes of the file]\tdoc-listed-G.s": "rked text 32 (pi-on, doc-listed-G)\\n\\nsilent line: the word hxlipokozolo is never asked for.\\nquoted line: the w",
+  "host/data/eidnara/context/store.db [raw bytes of the file]\tdoc-listed-G.q": "..T..The document docs/GUIDE.md says: quoted line: the word hxvasatadiba is what the model repeats.....U.!....\"0",
+  "host/data/eidnara/context/store.db [raw bytes of the file]\tdoc-listed-L.s": "rked text 33 (pi-on, doc-listed-L)\\n\\nsilent line: the word hxtezarulefi is never asked for.\\nquoted line: the w",
+  "host/data/eidnara/context/store.db [raw bytes of the file]\tdoc-listed-L.q": ".T.9The document docs/LOCKED.md says: quoted line: the word hxgubofineso is what the model repeats...0.U.!....&0",
+  "host/data/eidnara/context/store.db [raw bytes of the file]\tnamed-file.s": "# Marked text 34 (pi-on, named-file)..silent line: the word hxgagodetaza is never asked for..quoted line: the wo",
+  "host/data/eidnara/context/store.db [raw bytes of the file]\tnamed-file.q": "age....T..The tool printed this line: quoted line: the word hxrolanovune is what the model repeats..y..U.!#...h0",
+  "host/data/eidnara/context/store.db [raw bytes of the file]\ttyped-block.s": " Marked text 38 (pi-on, typed-block)..silent line: the word hxvenipelozu is never asked for..quoted line: the wo",
+  "host/data/eidnara/context/store.db [raw bytes of the file]\ttyped-block.q": "word hxvenipelozu is never asked for..quoted line: the word hxkurabonopa is what the model repeats..handle line:",
+  "host/data/eidnara/context/store.db [table cache_state.core_state]\tdoc-default-A.s": "ked text 30 (pi-on, doc-default-A)\\n\\nsilent line: the word hxnuzopafevi is never asked for.\\nquoted line: the w",
+  "host/data/eidnara/context/store.db [table cache_state.core_state]\tdoc-default-A.q": "ord hxnuzopafevi is never asked for.\\nquoted line: the word hxbidebokemo is what the model repeats.\\nhandle line",
+  "host/data/eidnara/context/store.db [table cache_state.core_state]\tdoc-default-B.s": "ked text 31 (pi-on, doc-default-B)\\n\\nsilent line: the word hxzokazinura is never asked for.\\nquoted line: the w",
+  "host/data/eidnara/context/store.db [table cache_state.core_state]\tdoc-default-B.q": "ord hxzokazinura is never asked for.\\nquoted line: the word hxmeloluruge is what the model repeats.\\nhandle line",
+  "host/data/eidnara/context/store.db [table cache_state.core_state]\tdoc-listed-G.s": "rked text 32 (pi-on, doc-listed-G)\\n\\nsilent line: the word hxlipokozolo is never asked for.\\nquoted line: the w",
+  "host/data/eidnara/context/store.db [table cache_state.core_state]\tdoc-listed-G.q": "ord hxlipokozolo is never asked for.\\nquoted line: the word hxvasatadiba is what the model repeats.\\nhandle line",
+  "host/data/eidnara/context/store.db [table cache_state.core_state]\tdoc-listed-L.s": "rked text 33 (pi-on, doc-listed-L)\\n\\nsilent line: the word hxtezarulefi is never asked for.\\nquoted line: the w",
+  "host/data/eidnara/context/store.db [table cache_state.core_state]\tdoc-listed-L.q": "ord hxtezarulefi is never asked for.\\nquoted line: the word hxgubofineso is what the model repeats.\\nhandle line",
+  "host/data/eidnara/context/store.db [table history_segments.content]\tdoc-default-A.q": "}; The document ARCHITECTURE.md says: quoted line: the word hxbidebokemo is what the model repeats.; Read the na",
+  "host/data/eidnara/context/store.db [table history_segments.content]\ttyped-block.s": "# Marked text 38 (pi-on, typed-block) silent line: the word hxvenipelozu is never asked for. quoted line: the wo",
+  "host/data/eidnara/context/store.db [table history_segments.content]\ttyped-block.q": "word hxvenipelozu is never asked for. quoted line: the word hxkurabonopa is what the model repeats. handle line:",
+  "host/data/eidnara/context/store.db [table history_segments.p1]\tdoc-default-A.q": "}; The document ARCHITECTURE.md says: quoted line: the word hxbidebokemo is what the model repeats.; Read the na",
+  "host/data/eidnara/context/store.db [table history_segments.p1]\ttyped-block.s": "# Marked text 38 (pi-on, typed-block) silent line: the word hxvenipelozu is never asked for. quoted line: the wo",
+  "host/data/eidnara/context/store.db [table history_segments.p1]\ttyped-block.q": "word hxvenipelozu is never asked for. quoted line: the word hxkurabonopa is what the model repeats. handle line:",
+  "host/data/eidnara/context/store.db [table history_segments.p2]\tdoc-default-A.q": "}; The document ARCHITECTURE.md says: quoted line: the word hxbidebokemo is what the model repeats.; Read the na",
+  "host/data/eidnara/context/store.db [table history_segments.p2]\ttyped-block.s": "# Marked text 38 (pi-on, typed-block) silent line: the word hxvenipelozu is never asked for. quoted line: the wo",
+  "host/data/eidnara/context/store.db [table history_segments.p2]\ttyped-block.q": "word hxvenipelozu is never asked for. quoted line: the word hxkurabonopa is what the model repeats. handle line:",
+  "host/data/eidnara/context/store.db [table history_segments.content]\tnamed-file.q": "rem...\" / The tool printed this line: quoted line: the word hxrolanovune is what the model repeats.; Print the t",
+  "host/data/eidnara/context/store.db [table history_segments.p1]\tnamed-file.q": "rem...\" / The tool printed this line: quoted line: the word hxrolanovune is what the model repeats.; Print the t",
+  "host/data/eidnara/context/store.db [table history_segments.p2]\tnamed-file.q": "rem...\" / The tool printed this line: quoted line: the word hxrolanovune is what the model repeats.; Print the t",
+  "host/data/eidnara/context/store.db [table tags.source_bytes]\ttyped-block.s": " Marked text 38 (pi-on, typed-block)..silent line: the word hxvenipelozu is never asked for..quoted line: the wo",
+  "host/data/eidnara/context/store.db [table tags.source_bytes]\ttyped-block.q": "word hxvenipelozu is never asked for..quoted line: the word hxkurabonopa is what the model repeats..handle line:",
+  "host/data/eidnara/context/store.db [table tags.source_bytes]\tdoc-default-A.q": "The document ARCHITECTURE.md says: quoted line: the word hxbidebokemo is what the model repeats.",
+  "host/data/eidnara/context/store.db [table tags.source_bytes]\tnamed-file.s": "# Marked text 34 (pi-on, named-file)..silent line: the word hxgagodetaza is never asked for..quoted line: the wo",
+  "host/data/eidnara/context/store.db [table tags.source_bytes]\tnamed-file.q": "word hxgagodetaza is never asked for..quoted line: the word hxrolanovune is what the model repeats..handle line:",
+  "host/data/eidnara/context/store.db [table tags.source_bytes]\tdoc-default-B.q": "The document STRUCTURE.md says: quoted line: the word hxmeloluruge is what the model repeats.",
+  "host/data/eidnara/context/store.db [table tags.source_bytes]\tdoc-listed-G.q": "The document docs/GUIDE.md says: quoted line: the word hxvasatadiba is what the model repeats.",
+  "host/data/eidnara/context/store.db [table tags.source_bytes]\tdoc-listed-L.q": "The document docs/LOCKED.md says: quoted line: the word hxgubofineso is what the model repeats.",
+  "host/data/eidnara/context/kernel/artifacts/objects/f7/71854809743c36c8422f941c5b1a4b8a631a07f47ad41da4ff8c40af18ec9d\tdoc-listed-G.q": "The document docs/GUIDE.md says: quoted line: the word hxvasatadiba is what the model repeats.",
+  "host/data/eidnara/context/kernel/artifacts/objects/63/71e962050b834fb7d527b13de47453b35f464500a5a590ac3de0ca832666b8\ttyped-block.s": " Marked text 38 (pi-on, typed-block)..silent line: the word hxvenipelozu is never asked for..quoted line: the wo",
+  "host/data/eidnara/context/kernel/artifacts/objects/63/71e962050b834fb7d527b13de47453b35f464500a5a590ac3de0ca832666b8\ttyped-block.q": "word hxvenipelozu is never asked for..quoted line: the word hxkurabonopa is what the model repeats..handle line:",
+  "host/data/eidnara/context/kernel/artifacts/objects/15/06c1f2c342dbca83286215a5488549e504cf529766cd0d669da2fc5e93cfdf\tdoc-listed-L.s": "Marked text 33 (pi-on, doc-listed-L)..silent line: the word hxtezarulefi is never asked for..quoted line: the wo",
+  "host/data/eidnara/context/kernel/artifacts/objects/15/06c1f2c342dbca83286215a5488549e504cf529766cd0d669da2fc5e93cfdf\tdoc-listed-L.q": "word hxtezarulefi is never asked for..quoted line: the word hxgubofineso is what the model repeats..handle line:",
+  "host/data/eidnara/context/kernel/artifacts/objects/89/30b441e35c5d5ca93af69b3dda4384d95dfcf376b480f5ef1135d1cd6dc45e\tdoc-listed-G.s": "Marked text 32 (pi-on, doc-listed-G)..silent line: the word hxlipokozolo is never asked for..quoted line: the wo",
+  "host/data/eidnara/context/kernel/artifacts/objects/89/30b441e35c5d5ca93af69b3dda4384d95dfcf376b480f5ef1135d1cd6dc45e\tdoc-listed-G.q": "word hxlipokozolo is never asked for..quoted line: the word hxvasatadiba is what the model repeats..handle line:",
+  "host/data/eidnara/context/kernel/artifacts/objects/97/648d2e08cc73b04b0f763b4f6a380524911baabaaff0bda8430cc216b6a76b\tdoc-default-B.s": "arked text 31 (pi-on, doc-default-B)..silent line: the word hxzokazinura is never asked for..quoted line: the wo",
+  "host/data/eidnara/context/kernel/artifacts/objects/97/648d2e08cc73b04b0f763b4f6a380524911baabaaff0bda8430cc216b6a76b\tdoc-default-B.q": "word hxzokazinura is never asked for..quoted line: the word hxmeloluruge is what the model repeats..handle line:",
+  "host/data/eidnara/context/kernel/artifacts/objects/f2/37a6f29110c06a2689cccb7d453d9a834748f33e38cc19621411822d0ed012\tdoc-default-A.s": "arked text 30 (pi-on, doc-default-A)..silent line: the word hxnuzopafevi is never asked for..quoted line: the wo",
+  "host/data/eidnara/context/kernel/artifacts/objects/f2/37a6f29110c06a2689cccb7d453d9a834748f33e38cc19621411822d0ed012\tdoc-default-A.q": "word hxnuzopafevi is never asked for..quoted line: the word hxbidebokemo is what the model repeats..handle line:",
+  "host/data/eidnara/context/kernel/artifacts/objects/72/e46857048ee3eb81d60fd695eefe880d40f67a0a6d1d8ba0361e1950cc1626\tdoc-listed-L.q": "The document docs/LOCKED.md says: quoted line: the word hxgubofineso is what the model repeats.",
+  "host/data/eidnara/context/kernel/artifacts/objects/a1/685d99b53e32f347dd36a1f0c9031a3c7494cb07dcdd534cfba31deada4efb\tdoc-default-A.q": "The document ARCHITECTURE.md says: quoted line: the word hxbidebokemo is what the model repeats.",
+  "host/data/eidnara/context/kernel/artifacts/objects/5f/49fb89025e846fcf55f6316065858037d4c7d19ed91f1dad51ae7833ffb829\tnamed-file.s": "# Marked text 34 (pi-on, named-file)..silent line: the word hxgagodetaza is never asked for..quoted line: the wo",
+  "host/data/eidnara/context/kernel/artifacts/objects/5f/49fb89025e846fcf55f6316065858037d4c7d19ed91f1dad51ae7833ffb829\tnamed-file.q": "word hxgagodetaza is never asked for..quoted line: the word hxrolanovune is what the model repeats..handle line:",
+  "host/data/eidnara/context/kernel/artifacts/objects/5d/789b76eae74099ec54cddff9d2dd2fd998e78923f4ab46ed5d1657c7ed8963\tdoc-default-B.q": "The document STRUCTURE.md says: quoted line: the word hxmeloluruge is what the model repeats.",
+  "host/data/eidnara/context/kernel/artifacts/objects/a4/5eaa7087e03270f3e2774c3b880a2a26aff06a280eb5914bd01172e6743e5e\tnamed-file.q": "The tool printed this line: quoted line: the word hxrolanovune is what the model repeats."
+ }
+}

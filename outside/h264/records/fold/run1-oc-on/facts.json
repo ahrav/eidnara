@@ -1,0 +1,982 @@
+{
+ "cell": "oc-on",
+ "variant": "",
+ "capture": true,
+ "base": "/data/tsw/tmp/h264.hmII3T/t/opencode-e2e-my8uudvfz87u",
+ "work": "/data/tsw/tmp/h264.hmII3T/t/opencode-e2e-my8uudvfz87u/work",
+ "window": 60000,
+ "s1": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+ "fold1": {
+  "turns": 4,
+  "folded": true
+ },
+ "s2": "ses_d3d9a9bc8ffehAl1tlHlzusUkx",
+ "descriptors1": [
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655da10018VFvqvoOQ0QF1h",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c265578f001mL0M2tcLrAEbDX",
+    "block_index": "1"
+   },
+   "sourceClass": "model_inference"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2656157001xFo4PwV5emf3ZD",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2656022001aEgjUJb0Mps9xI",
+    "block_index": "1"
+   },
+   "sourceClass": "model_inference"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c26557760013zNY1gJiatLeZK",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655b0e001FVuHAKnGiuIUVf",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655b71001KO8c3Q8Cdvynpw",
+    "block_index": "1"
+   },
+   "sourceClass": "model_inference"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c265615d001aZWFPth8tCyz0g",
+    "block_index": "1"
+   },
+   "sourceClass": "model_inference"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655aae001qGLQwGxDjm8Lel",
+    "block_index": "1"
+   },
+   "sourceClass": "model_inference"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655cdb001JPlMg4cs58li2W",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2656295001i6Xx6TCV1iOazQ",
+    "block_index": "1"
+   },
+   "sourceClass": "model_inference"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c265628f00185Yy0RBwYgNVDL",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655da6001AkscjUvax5mXdi",
+    "block_index": "1"
+   },
+   "sourceClass": "model_inference"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655bc0001tnUL7kzqqM0SKR",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655d3a001GOY9FUbJ4gR6sj",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655aa8001u97DrjJZwoFyhp",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9a9bc8ffehAl1tlHlzusUkx",
+    "message_id": "msg_2c265643b0017f2A9ftis5witM",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c265601d001zJu3zSqeI4g9UJ",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655d46001XjHoSPqnb0FnhD",
+    "block_index": "1"
+   },
+   "sourceClass": "model_inference"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655ee1001PqNHTIq85tM4aR",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655ce7001vnSVhJ03G17zzs",
+    "block_index": "1"
+   },
+   "sourceClass": "model_inference"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655c780014AN9dHlEzlQvUG",
+    "block_index": "1"
+   },
+   "sourceClass": "model_inference"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9a9bc8ffehAl1tlHlzusUkx",
+    "message_id": "msg_2c2656440001N5wd7ba3ZdIqH2",
+    "block_index": "1"
+   },
+   "sourceClass": "model_inference"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655ee6001fNgFG6qXouQsV1",
+    "block_index": "1"
+   },
+   "sourceClass": "model_inference"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2656379001ZTipTQgGfKMqMH",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c26562e9001YXXnx5AAfjgbll",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c26562ee001mX2Cjz5RWArdeM",
+    "block_index": "1"
+   },
+   "sourceClass": "model_inference"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9a9bc8ffehAl1tlHlzusUkx",
+    "message_id": "msg_2c265649f001KVM2W3DDcypvzQ",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "raw_tool_spans",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "parent_message_id": "msg_2c2655b14001bIYzVlMvfPwE24",
+    "tool_call_id": "toolu_h264_1",
+    "result_revision": "1798557752146",
+    "block_index": "0"
+   },
+   "sourceClass": "trusted_tool_result"
+  },
+  {
+   "class": "repository_documents",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "repository_id": "git:83007666af9e6dc7397be87530bab4fefe996e47",
+    "relative_path": "STRUCTURE.md"
+   },
+   "sourceClass": "untrusted_repo_text"
+  },
+  {
+   "class": "repository_documents",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "repository_id": "git:83007666af9e6dc7397be87530bab4fefe996e47",
+    "relative_path": "docs/GUIDE.md"
+   },
+   "sourceClass": "untrusted_repo_text"
+  },
+  {
+   "class": "repository_documents",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "repository_id": "git:83007666af9e6dc7397be87530bab4fefe996e47",
+    "relative_path": "docs/LOCKED.md"
+   },
+   "sourceClass": "untrusted_repo_text"
+  },
+  {
+   "class": "repository_documents",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "repository_id": "git:83007666af9e6dc7397be87530bab4fefe996e47",
+    "relative_path": "ARCHITECTURE.md"
+   },
+   "sourceClass": "untrusted_repo_text"
+  }
+ ],
+ "counters1": {
+  "active": 0,
+  "adapter_refused": 0,
+  "admitted": 3,
+  "completed": 3,
+  "deadline": 0,
+  "decisions_anchored": 0,
+  "decisions_approval_refused": 0,
+  "decisions_cited": 0,
+  "decisions_descriptor_not_found": 0,
+  "decisions_head_unavailable": 0,
+  "decisions_publish_budget_expired": 0,
+  "decisions_source_capture_off": 0,
+  "decisions_source_id_unjoinable": 0,
+  "discarded": 0,
+  "documents_missing": 0,
+  "documents_not_regular": 0,
+  "documents_not_utf8": 0,
+  "documents_oversize": 0,
+  "documents_refused": 0,
+  "documents_retired": 0,
+  "documents_unchanged": 12,
+  "documents_unreadable": 0,
+  "draining": 0,
+  "expiry_retained": 0,
+  "expiry_retired": 0,
+  "kernel_error": 0,
+  "kernel_unavailable": 0,
+  "publish_ms_last": 17,
+  "publish_ms_max": 22,
+  "refused_queue_full": 0,
+  "refused_resident_short": 0,
+  "refused_shutting_down": 0,
+  "refused_window_too_large": 0,
+  "retained_bytes": 0,
+  "session_invalidated": 0,
+  "transient_failed_command": 0,
+  "transient_source_capture": 0,
+  "units_deferred": 0,
+  "units_identity_conflict": 0,
+  "units_memo_skipped": 1,
+  "units_published": 5,
+  "units_refused_retryable": 0,
+  "units_refused_terminal": 0,
+  "units_replayed": 16,
+  "units_superseded": 0,
+  "units_unit_too_large": 0,
+  "worker_panicked": 0
+ },
+ "fold2": {
+  "turns": 24,
+  "folded": false
+ },
+ "s3": "ses_d3d9a4288ffe9qq1Oty6avNumK",
+ "descriptors2": [
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655da10018VFvqvoOQ0QF1h",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c265578f001mL0M2tcLrAEbDX",
+    "block_index": "1"
+   },
+   "sourceClass": "model_inference"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2656157001xFo4PwV5emf3ZD",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2656022001aEgjUJb0Mps9xI",
+    "block_index": "1"
+   },
+   "sourceClass": "model_inference"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c26557760013zNY1gJiatLeZK",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655b0e001FVuHAKnGiuIUVf",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655b71001KO8c3Q8Cdvynpw",
+    "block_index": "1"
+   },
+   "sourceClass": "model_inference"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c265615d001aZWFPth8tCyz0g",
+    "block_index": "1"
+   },
+   "sourceClass": "model_inference"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655aae001qGLQwGxDjm8Lel",
+    "block_index": "1"
+   },
+   "sourceClass": "model_inference"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655cdb001JPlMg4cs58li2W",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2656295001i6Xx6TCV1iOazQ",
+    "block_index": "1"
+   },
+   "sourceClass": "model_inference"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c265628f00185Yy0RBwYgNVDL",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655da6001AkscjUvax5mXdi",
+    "block_index": "1"
+   },
+   "sourceClass": "model_inference"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655bc0001tnUL7kzqqM0SKR",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655d3a001GOY9FUbJ4gR6sj",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655aa8001u97DrjJZwoFyhp",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9a9bc8ffehAl1tlHlzusUkx",
+    "message_id": "msg_2c265643b0017f2A9ftis5witM",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c265601d001zJu3zSqeI4g9UJ",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655d46001XjHoSPqnb0FnhD",
+    "block_index": "1"
+   },
+   "sourceClass": "model_inference"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655ee1001PqNHTIq85tM4aR",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655ce7001vnSVhJ03G17zzs",
+    "block_index": "1"
+   },
+   "sourceClass": "model_inference"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655c780014AN9dHlEzlQvUG",
+    "block_index": "1"
+   },
+   "sourceClass": "model_inference"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9a9bc8ffehAl1tlHlzusUkx",
+    "message_id": "msg_2c2656440001N5wd7ba3ZdIqH2",
+    "block_index": "1"
+   },
+   "sourceClass": "model_inference"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2655ee6001fNgFG6qXouQsV1",
+    "block_index": "1"
+   },
+   "sourceClass": "model_inference"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c2656379001ZTipTQgGfKMqMH",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c26562e9001YXXnx5AAfjgbll",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "message_id": "msg_2c26562ee001mX2Cjz5RWArdeM",
+    "block_index": "1"
+   },
+   "sourceClass": "model_inference"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9a9bc8ffehAl1tlHlzusUkx",
+    "message_id": "msg_2c265649f001KVM2W3DDcypvzQ",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "raw_tool_spans",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9aaa25ffeEnAWKCUOVGMu3X",
+    "parent_message_id": "msg_2c2655b14001bIYzVlMvfPwE24",
+    "tool_call_id": "toolu_h264_1",
+    "result_revision": "1798557752146",
+    "block_index": "0"
+   },
+   "sourceClass": "trusted_tool_result"
+  },
+  {
+   "class": "repository_documents",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "repository_id": "git:83007666af9e6dc7397be87530bab4fefe996e47",
+    "relative_path": "STRUCTURE.md"
+   },
+   "sourceClass": "untrusted_repo_text"
+  },
+  {
+   "class": "repository_documents",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "repository_id": "git:83007666af9e6dc7397be87530bab4fefe996e47",
+    "relative_path": "docs/GUIDE.md"
+   },
+   "sourceClass": "untrusted_repo_text"
+  },
+  {
+   "class": "repository_documents",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "repository_id": "git:83007666af9e6dc7397be87530bab4fefe996e47",
+    "relative_path": "docs/LOCKED.md"
+   },
+   "sourceClass": "untrusted_repo_text"
+  },
+  {
+   "class": "repository_documents",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "repository_id": "git:83007666af9e6dc7397be87530bab4fefe996e47",
+    "relative_path": "ARCHITECTURE.md"
+   },
+   "sourceClass": "untrusted_repo_text"
+  }
+ ],
+ "counters2": {
+  "active": 0,
+  "adapter_refused": 0,
+  "admitted": 0,
+  "completed": 0,
+  "deadline": 0,
+  "decisions_anchored": 0,
+  "decisions_approval_refused": 0,
+  "decisions_cited": 0,
+  "decisions_descriptor_not_found": 0,
+  "decisions_head_unavailable": 0,
+  "decisions_publish_budget_expired": 0,
+  "decisions_source_capture_off": 0,
+  "decisions_source_id_unjoinable": 0,
+  "discarded": 0,
+  "documents_missing": 0,
+  "documents_not_regular": 0,
+  "documents_not_utf8": 0,
+  "documents_oversize": 0,
+  "documents_refused": 0,
+  "documents_retired": 0,
+  "documents_unchanged": 0,
+  "documents_unreadable": 0,
+  "draining": 0,
+  "expiry_retained": 0,
+  "expiry_retired": 0,
+  "kernel_error": 0,
+  "kernel_unavailable": 0,
+  "publish_ms_last": 0,
+  "publish_ms_max": 0,
+  "refused_queue_full": 0,
+  "refused_resident_short": 0,
+  "refused_shutting_down": 0,
+  "refused_window_too_large": 0,
+  "retained_bytes": 0,
+  "session_invalidated": 0,
+  "transient_failed_command": 0,
+  "transient_source_capture": 0,
+  "units_deferred": 0,
+  "units_identity_conflict": 0,
+  "units_memo_skipped": 0,
+  "units_published": 0,
+  "units_refused_retryable": 0,
+  "units_refused_terminal": 0,
+  "units_replayed": 0,
+  "units_superseded": 0,
+  "units_unit_too_large": 0,
+  "worker_panicked": 0
+ },
+ "deleted": "{\"data\":true,\"request\":{\"timeout\":false},\"response\":{}}",
+ "descriptors3": [
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9a9bc8ffehAl1tlHlzusUkx",
+    "message_id": "msg_2c265643b0017f2A9ftis5witM",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9a9bc8ffehAl1tlHlzusUkx",
+    "message_id": "msg_2c2656440001N5wd7ba3ZdIqH2",
+    "block_index": "1"
+   },
+   "sourceClass": "model_inference"
+  },
+  {
+   "class": "messages",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "harness": "opencode",
+    "session_id": "ses_d3d9a9bc8ffehAl1tlHlzusUkx",
+    "message_id": "msg_2c265649f001KVM2W3DDcypvzQ",
+    "block_index": "0"
+   },
+   "sourceClass": "explicit_user"
+  },
+  {
+   "class": "repository_documents",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "repository_id": "git:83007666af9e6dc7397be87530bab4fefe996e47",
+    "relative_path": "STRUCTURE.md"
+   },
+   "sourceClass": "untrusted_repo_text"
+  },
+  {
+   "class": "repository_documents",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "repository_id": "git:83007666af9e6dc7397be87530bab4fefe996e47",
+    "relative_path": "docs/GUIDE.md"
+   },
+   "sourceClass": "untrusted_repo_text"
+  },
+  {
+   "class": "repository_documents",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "repository_id": "git:83007666af9e6dc7397be87530bab4fefe996e47",
+    "relative_path": "docs/LOCKED.md"
+   },
+   "sourceClass": "untrusted_repo_text"
+  },
+  {
+   "class": "repository_documents",
+   "identity": {
+    "project_id": "cb78de732cc39c7c6cbd73da8b3d469d68f244b7745e0c48a43620c367a98693",
+    "repository_id": "git:83007666af9e6dc7397be87530bab4fefe996e47",
+    "relative_path": "ARCHITECTURE.md"
+   },
+   "sourceClass": "untrusted_repo_text"
+  }
+ ],
+ "hostLogTail": "le\n2026-12-29T15:22:59Z daemon: memory_reviewer activation gate closed: no activation record\n2026-12-29T15:23:05Z eidnara-pass-timing session=ses_d3d9a4288ffe9qq1Oty6avNumK total=18.5 handler_total=96.6 request_observed_to_handler=6.0 pass_state_load=0.5 side_channel_drain=0.2 trace_received=0.0 projection_cache_lookup=0.0 projection_cache_store=0.0 native_attach=0.4 trace_complete=0.0 response_observation=0.0 retained_size=0.1 snapshot_store=0.0 projection=1.2 projection_reused_messages=0 projection_projected_messages=22 store_cache_state=0.4 store_tags=0.3 store_temporal=0.1 store_user_hints=0.1 store_channel1=0.0 store_overlay_frontier=0.0 store_notes=0.0 store_memories=0.0 pending_drops=0.1 coverage_resolve=0.1 identity_enforce=0.1 state_clone=0.0 ingress_meta=0.0 user_hint=1.0 planning=0.8 state_evolution=3.6 finalize=9.2 tag_overlay=0.4 unit_mint=0.0 temporal=0.1 terse_text_compression=0.0 tail_hygiene=1.1 tokenize_calls=29 tokenize_cache_hits=5 tokenize_cache_misses=23 tokenize_cache_bypassed=1 tokenize_bytes=3750 tag_mint_candidates=22 tag_mint_new=2 tag_mint_tokenized_bytes=72 decide=0.0 seed_or_sync=1.1 compose_m0m1=0.0 selection=0.3 transition_detection=0.071 emergency_reasoning_exclusions=0 todo=0.0 blocks_by_mid=0.1 build_frozen_unit_index=0.0 full_drop_tool_ids=0.0 build_output=1.4 build_tail_loop=1.2 divergence=0.0 store_commit=9.1 trigger_ms=9.5 trigger_boundary_build=2.3 trigger_eval=1.3 trigger_cache_store=0.0 trigger_token_cache_hits=0 trigger_tokenized_blocks=56 emergency_wait=0.0 post_attach_ms=0.5 native_cache_reused_messages=0 native_cache_encoded_messages=23 native_cache_refused_store=0 native_cache_degraded_store=0 native_cache_evicted=0 response_encode=0.7 response_meta_encode=0.5 response_size_account=0.2 response_splice=0.0 frozen_units=2 tail_units_matched=0 projection_blocks=56 tail_messages_emitted=21\n2026-12-29T15:22:59Z daemon: the user's configuration file /data/tsw/tmp/h264.hmII3T/t/opencode-e2e-my8uudvfz87u/data/fixture-config/eidnara/eidnara.jsonc was read whole and leaves memory on\n2026-12-29T15:22:59Z daemon: use-outcome lifecycle write: delete_kernel_unavailable\n2026-12-29T15:22:59Z daemon: memory_reviewer activation gate closed: no activation record\n2026-12-29T15:23:05Z eidnara-pass-timing session=ses_d3d9a4288ffe9qq1Oty6avNumK total=18.5 handler_total=96.6 request_observed_to_handler=6.0 pass_state_load=0.5 side_channel_drain=0.2 trace_received=0.0 projection_cache_lookup=0.0 projection_cache_store=0.0 native_attach=0.4 trace_complete=0.0 response_observation=0.0 retained_size=0.1 snapshot_store=0.0 projection=1.2 projection_reused_messages=0 projection_projected_messages=22 store_cache_state=0.4 store_tags=0.3 store_temporal=0.1 store_user_hints=0.1 store_channel1=0.0 store_overlay_frontier=0.0 store_notes=0.0 store_memories=0.0 pending_drops=0.1 coverage_resolve=0.1 identity_enforce=0.1 state_clone=0.0 ingress_meta=0.0 user_hint=1.0 planning=0.8 state_evolution=3.6 finalize=9.2 tag_overlay=0.4 unit_mint=0.0 temporal=0.1 terse_text_compression=0.0 tail_hygiene=1.1 tokenize_calls=29 tokenize_cache_hits=5 tokenize_cache_misses=23 tokenize_cache_bypassed=1 tokenize_bytes=3750 tag_mint_candidates=22 tag_mint_new=2 tag_mint_tokenized_bytes=72 decide=0.0 seed_or_sync=1.1 compose_m0m1=0.0 selection=0.3 transition_detection=0.071 emergency_reasoning_exclusions=0 todo=0.0 blocks_by_mid=0.1 build_frozen_unit_index=0.0 full_drop_tool_ids=0.0 build_output=1.4 build_tail_loop=1.2 divergence=0.0 store_commit=9.1 trigger_ms=9.5 trigger_boundary_build=2.3 trigger_eval=1.3 trigger_cache_store=0.0 trigger_token_cache_hits=0 trigger_tokenized_blocks=56 emergency_wait=0.0 post_attach_ms=0.5 native_cache_reused_messages=0 native_cache_encoded_messages=23 native_cache_refused_store=0 native_cache_degraded_store=0 native_cache_evicted=0 response_encode=0.7 response_meta_encode=0.5 response_size_account=0.2 response_splice=0.0 frozen_units=2 tail_units_matched=0 projection_blocks=56 tail_messages_emitted=21\n",
+ "passes": [
+  "HARD",
+  "HARD",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "HARD",
+  "SOFT",
+  "SOFT+",
+  "SOFT+",
+  "HARD",
+  "HARD",
+  "HARD",
+  "HARD",
+  "HARD",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "HARD",
+  "HARD",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "HARD",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+",
+  "SOFT+"
+ ]
+}

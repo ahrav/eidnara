@@ -1,0 +1,49 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3m 19s
+     Running unittests src/lib.rs (target/debug/deps/daemon-ddfe3a6d250cf463)
+
+running 3 tests
+2026-12-29T14:56:29Z daemon: source capture adapter: adapter_refused (1)
+2026-12-29T14:56:29Z daemon: source capture adapter: adapter_refused (1)
+2026-12-29T14:56:29Z daemon: source capture adapter: adapter_refused (1)
+2026-12-29T14:56:29Z daemon: source capture adapter: adapter_refused (1)
+2026-12-29T14:56:29Z daemon: source capture adapter: adapter_refused (1)
+2026-12-29T14:56:29Z daemon: source capture adapter: adapter_refused (1)
+test tests::source_capture_tests::an_emptied_list_retires_every_captured_document ... FAILED
+test tests::source_capture_tests::a_missing_documents_evidence_retires_with_its_row ... FAILED
+test tests::source_capture_tests::a_document_taken_off_the_list_retires_with_its_evidence ... FAILED
+
+failures:
+
+---- tests::source_capture_tests::an_emptied_list_retires_every_captured_document stdout ----
+
+thread 'tests::source_capture_tests::an_emptied_list_retires_every_captured_document' (26608) panicked at crates/daemon/src/./source_capture_tests.rs:5792:5:
+assertion `left == right` failed
+  left: 2
+ right: 0
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::source_capture_tests::a_missing_documents_evidence_retires_with_its_row stdout ----
+
+thread 'tests::source_capture_tests::a_missing_documents_evidence_retires_with_its_row' (26607) panicked at crates/daemon/src/./source_capture_tests.rs:5809:5:
+assertion `left == right` failed
+  left: 1
+ right: 0
+
+---- tests::source_capture_tests::a_document_taken_off_the_list_retires_with_its_evidence stdout ----
+
+thread 'tests::source_capture_tests::a_document_taken_off_the_list_retires_with_its_evidence' (26606) panicked at crates/daemon/src/./source_capture_tests.rs:5764:5:
+assertion `left == right` failed: the row of a path off the list
+  left: [("1f22f758c2c94bd0273667c68c4117d1559a5e555c974338c7c225fc9e4317d7", "1")]
+ right: []
+
+
+failures:
+    tests::source_capture_tests::a_document_taken_off_the_list_retires_with_its_evidence
+    tests::source_capture_tests::a_missing_documents_evidence_retires_with_its_row
+    tests::source_capture_tests::an_emptied_list_retires_every_captured_document
+
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 4497 filtered out; finished in 0.33s
+
+error: test failed, to rerun pass `-p daemon --lib`
+exit=101

@@ -1,0 +1,11 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 08s
+     Running tests/portable_gateway.rs (target/debug/deps/portable_gateway-e24b07833a793feb)
+
+running 1 test
+h264: 14 files, 1915335 bytes under the two roots; 90 candidate results in 40 Finds; hits []
+test host_records::a_finds_candidates_leave_no_byte_under_the_data_root ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 338 filtered out; finished in 2.80s
+
+exit=0

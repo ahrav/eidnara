@@ -1,0 +1,40 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.23s
+     Running unittests src/lib.rs (target/debug/deps/daemon-ddfe3a6d250cf463)
+
+running 12 tests
+test tests::blocking_unit_tests::host_tests::transform_panic_child ... ignored, subprocess role launched by the panic-redaction parent test
+test tests::blocking_unit_tests::host_tests::transform_panic_is_redacted_and_maps_to_wire_internal_error ... ok
+2026-12-29T15:06:22Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T15:06:22Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T15:06:22Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T15:06:22Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T15:06:22Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T15:06:22Z daemon: project memory withheld state=unavailable:store_starting verdict_seq=1 project=b00df5b195c45ea643d3ff6c922b4d923812a0712af759f9cf212495198a7578
+2026-12-29T15:06:22Z daemon: project memory withheld state=unavailable:store_starting verdict_seq=1 project=f17dfd0c99a14a86762ab4157cb9a991159ada819442ac34ec4bd20aea24b415
+2026-12-29T15:06:22Z daemon: project memory withheld state=unavailable:store_starting verdict_seq=1 project=d09f82f270e0b5bb17cfa0fe55fa45dc36d08111a45bc3b9ad1e3962cf1acca6
+2026-12-29T15:06:22Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test tests::blocking_unit_tests::host_tests::write_cancel_tests::cancelled_session_delete_still_finishes_after_its_gate_is_released ... ok
+2026-12-29T15:06:22Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T15:06:22Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T15:06:22Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T15:06:22Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test tests::blocking_unit_tests::host_tests::route_close_keeps_binding_and_scratch_until_transform_finishes ... ok
+test tests::blocking_unit_tests::host_tests::request_cancel_waits_for_committed_transform_and_releases_scratch ... ok
+test tests::blocking_unit_tests::host_tests::a_settled_direct_response_holds_its_decode_charges_until_it_publishes ... ok
+2026-12-29T15:06:22Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test tests::blocking_unit_tests::host_tests::the_host_starts_source_capture_after_the_response_settles ... ok
+2026-12-29T15:06:22Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T15:06:22Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T15:06:22Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test tests::blocking_unit_tests::host_tests::write_cancel_tests::cancelled_kernel_commit_leaves_the_writer_wait_without_a_receipt ... ok
+2026-12-29T15:06:22Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test tests::blocking_unit_tests::host_tests::write_cancel_tests::a_capture_that_is_cancelled_while_it_waits_is_stored_behind_the_wait ... ok
+test tests::blocking_unit_tests::host_tests::write_cancel_tests::cancelled_upload_page_joins_the_stopped_worker_and_releases_both_permits ... ok
+2026-12-29T15:06:22Z daemon: project memory withheld state=unavailable:store_starting verdict_seq=1 project=9d908e16387e22759796d4fe067174112510db82a858249d81002b4ccf20dc56
+2026-12-29T15:06:22Z daemon: history_summarizer claims session=ses outcome=not_requested kept=0 dropped=0 anchor_missing=0 failure=- model=-
+test tests::blocking_unit_tests::host_tests::a_run_that_waited_over_a_restart_asks_for_no_connection_ahead_of_a_pass ... ok
+test tests::blocking_unit_tests::host_tests::write_cancel_tests::kernel_commit_deadline_expires_while_sqlite_still_holds_the_writer_lock ... ok
+
+test result: ok. 11 passed; 0 failed; 1 ignored; 0 measured; 4488 filtered out; finished in 2.47s
+
+exit=0

@@ -135,6 +135,11 @@ it(`walks the OpenCode cell ${cell}`, async () => {
         for (const name of ["ARCHITECTURE.md", "STRUCTURE.md", "docs/GUIDE.md", "docs/LOCKED.md"])
             await say(s1, `c1.s1-quote ${name}`, `Quote ${name} once more. ${order({ verb: "quote", file: name })}`);
         facts.fold2 = await fold(s1, "c2", Number(process.env.H264_C2_FILLS ?? 6));
+        // Where no fold came: wait, and try again, to tell a rest of some seconds from a session that folds no more.
+        if (!(facts.fold2 as { folded: boolean }).folded && process.env.H264_C2_WAIT_MS) {
+            await Bun.sleep(Number(process.env.H264_C2_WAIT_MS));
+            facts.fold2late = await fold(s1, "c2late", 8);
+        }
         for (const name of ["ARCHITECTURE.md", "STRUCTURE.md", "docs/GUIDE.md", "docs/LOCKED.md"])
             await say(s1, `c2.s1-quote ${name}`, `Behind the second fold, quote ${name}. ${order({ verb: "quote", file: name })}`);
         flush("c1+c2");
