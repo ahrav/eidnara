@@ -54,9 +54,9 @@ Host wire and application:
   `executeEidnaraSearch` from the OpenCode package, which calls
   `searchThroughRoute` (`packages/opencode-plugin/src/tools/eidnara-search/execute.ts#searchPass`). One application path serves both
   hosts.
-- `packages/pi-plugin/src/tools/eidnara-search.test.ts:143` asserts
+- `packages/pi-plugin/src/tools/eidnara-search.test.ts:146` asserts
   `match=fused lanes=dense provenance=unknown` from a scripted route reply; the reply names the
-  lexical lane only as `{ status: "complete" }` (`:123`).
+  lexical lane only as `{ status: "complete" }` (`:126`).
 - `route-search.test.ts:71`, beside `route-search.ts`, scripts a fused reply
   whose third entry carries the `lexical` lane alone (`:94`) and runs it
   through `searchThroughRoute`. It asserts that entry's decision second in
@@ -139,7 +139,7 @@ is unset.
 - Sources examined: `payload-fused-search.test.ts:18`, `:32`, `:38`, `:44`,
   `:50`, `:51`, `:169-180`; `payload-gateway-memory.test.ts:54-57`;
   `route-search.test.ts:71`, `:94`, `:101`, `:103`, `:105`;
-  `eidnara-search.test.ts:123`, `:143`; `wire.test.ts:576`;
+  `eidnara-search.test.ts:126`, `:146`; `wire.test.ts:576`;
   `query_route_handler.rs:317`.
 - Findings: the payload suite asserts `lanes=dense` for the queries whose
   words are disjoint from their memories (`payload-fused-search.test.ts:32`),
