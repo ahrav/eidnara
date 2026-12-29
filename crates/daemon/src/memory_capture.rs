@@ -19731,12 +19731,15 @@ mod tests {
         // A statement kept for search as typed before the target is a request
         // of the user's with no link; a plan that says another thing of it is
         // refused whole.
-        for (role, lifetime, linked, commits) in [
-            ("user", Some(Lifetime::Lasting), false, false),
-            ("user", None, false, false),
-            ("user", Some(Lifetime::Request), true, false),
-            ("assistant", Some(Lifetime::Request), false, false),
-            ("user", Some(Lifetime::Request), false, true),
+        for (role, lifetime, link, commits) in [
+            ("user", Some(Lifetime::Lasting), "", false),
+            ("user", None, "", false),
+            ("user", Some(Lifetime::Request), "replaces", false),
+            ("user", Some(Lifetime::Request), "also_replaces", false),
+            ("user", Some(Lifetime::Request), "contests", false),
+            ("user", Some(Lifetime::Request), "duplicate_of", false),
+            ("assistant", Some(Lifetime::Request), "", false),
+            ("user", Some(Lifetime::Request), "", true),
         ] {
             let late = "The staging cluster alias is harbor-north.".to_string();
             let (mut source, mut output) = stated_job("job-late", std::slice::from_ref(&late));
@@ -19744,7 +19747,13 @@ mod tests {
             output.existing = serde_json::from_value(json!([target])).unwrap();
             output.memories[0].typed_before = Some(id.clone());
             output.memories[0].lifetime = lifetime;
-            output.memories[0].duplicate_of = linked.then(|| id.clone());
+            match link {
+                "replaces" => output.memories[0].replaces = Some(id.clone()),
+                "also_replaces" => output.memories[0].also_replaces = vec![id.clone()],
+                "contests" => output.memories[0].contests = vec![id.clone()],
+                "duplicate_of" => output.memories[0].duplicate_of = Some(id.clone()),
+                _ => {}
+            }
             let published = publish_now(
                 &kernel,
                 &project,
@@ -19754,8 +19763,13 @@ mod tests {
                 SettlementOutcome::Settled,
                 &mut Vec::new(),
             );
-            let case = (role, lifetime, linked);
-            assert_eq!(published.is_ok(), commits, "{case:?}");
+            let case = (role, lifetime, link);
+            let refused = matches!(published, Err(kernel::KernelError::InvalidInput));
+            assert_eq!(
+                (published.is_ok(), refused),
+                (commits, !commits),
+                "{case:?}"
+            );
             assert_eq!(kernel.tip().unwrap() > tip, commits, "{case:?}");
         }
         let after = served();
