@@ -212,6 +212,18 @@ describe("compare", () => {
         ];
         for (const [change, named] of refused)
             await expect(compare({ ...sound, ...change })).rejects.toThrow(named);
+        // A rule file above the run's directory would stand in every request of a harness that reads up the tree.
+        const above = mkdtempSync(join(tmpdir(), "compare-"));
+        try {
+            writeFileSync(join(above, "AGENTS.md"), "");
+            const under = compare({ ...sound, dir: join(above, "nested", "run") });
+            await expect(under).rejects.toThrow(
+                `above the run's directory: ${join(above, "AGENTS.md")}`,
+            );
+            expect(existsSync(join(above, "nested"))).toBe(false);
+        } finally {
+            rmSync(above, { recursive: true, force: true });
+        }
         expect(asked).toEqual([]);
     });
 });

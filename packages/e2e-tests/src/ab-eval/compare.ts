@@ -4,8 +4,8 @@
  * form of a record is that of `crates/eval-core/src/compare.rs`. The driver reads no label and knows no right answer.
  */
 import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
 import { canonicalJson } from "../canonical-json";
 import { waitFor } from "../harness-primitives";
@@ -831,6 +831,23 @@ function checkHarness(comparison: Comparison, harness: HarnessFile): void {
         throw new Error(`the harness ${name} calls the model by another interface than ${API}`);
 }
 
+/** The rule files that a harness can read from the directories above its working directory. */
+const RULE_FILES = ["AGENTS.md", "CLAUDE.md"];
+
+/**
+ * Throws where a rule file stands in a directory above the run's. Pi reads such a file from every directory above an
+ * arm's project, so it would stand in each of that harness's requests as a part of the project, and in none of
+ * OpenCode's. A project's own rule file is one of the workflow's files and is not looked at here.
+ */
+function checkAbove(dir: string): void {
+    for (let at = dirname(resolve(dir)); ; at = dirname(at)) {
+        const found = RULE_FILES.find((name) => existsSync(join(at, name)));
+        if (found)
+            throw new Error(`a rule file stands above the run's directory: ${join(at, found)}`);
+        if (at === dirname(at)) return;
+    }
+}
+
 /**
  * Lives the workflow once for each harness, age and means, one arm after another. It leaves `records/`, which holds the
  * manifest and a record an arm, and `work.json` beside it, which holds the reports of the arms that have ended. It
@@ -840,6 +857,7 @@ function checkHarness(comparison: Comparison, harness: HarnessFile): void {
 export async function compare(given: Comparison): Promise<ArmReport[]> {
     const comparison = taken(given);
     const { workflow, harnesses, fixtureBin, dir } = comparison;
+    checkAbove(dir);
     await checkModel(comparison);
     claimRunDir(dir);
     const ages: Age[] = ["fresh", "aged"];
