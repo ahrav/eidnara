@@ -846,7 +846,7 @@ fn one_find_over_the_six_scopes_passes_through_the_library() {
 }
 
 /// A case's restart of the store starts another daemon in place of the first. Rejects a provider that takes the step and
-/// leaves its daemon in place, which passes every case file but the one that restarts the store under a bound gateway.
+/// leaves its daemon in place, which passes every case file but the two of a return from an outage.
 #[test]
 fn a_restart_of_the_store_starts_another_daemon() {
     let mut library = Library::new();

@@ -230,6 +230,7 @@ fn each_case_of_a_return_from_an_outage_fails_a_provider_whose_return_leaves_ano
     let (loss, restart) = ("return-behind-a-loss.json", "restart-under-a-binding.json");
     for (fault, file, step) in [
         (Fault::IgnoresTheReturn, loss, 12),
+        (Fault::IgnoresTheReturn, restart, 9),
         (Fault::RefusesANewBind, loss, 12),
         (Fault::RefusesANewBind, restart, 7),
         (Fault::OldBindingServes, loss, 9),

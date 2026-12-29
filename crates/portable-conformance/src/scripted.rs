@@ -427,10 +427,6 @@ impl ScriptedProvider {
             }
             aliases.insert(entry.source.clone(), owner);
         }
-        if binding.lost {
-            let refusal = Refusal::DaemonUnreachable;
-            return Err(ReachBody::Refused { refusal });
-        }
         Ok(aliases)
     }
 
@@ -1404,16 +1400,15 @@ mod tests {
         provider
             .set_store(&StoreState::Unavailable)
             .expect("a state");
-        let lost = offered(&mut provider, "g", &handle, &kite);
-        assert_eq!(
-            lost,
-            CaptureBody::Answered {
-                outcome: CaptureOutcome::Unavailable
-            }
-        );
+        let outcome = CaptureOutcome::Unavailable;
+        let lost = CaptureBody::Answered { outcome };
+        assert_eq!(offered(&mut provider, "g", &handle, &kite), lost);
         assert_eq!(held(&provider), kept);
-        provider.store.unavailable = false;
-        assert_eq!(offered(&mut provider, "g", &handle, &kite), ACCEPTED);
+        provider.set_store(&StoreState::Restarted).expect("a state");
+        assert_eq!(offered(&mut provider, "g", &handle, &kite), lost);
+        assert_eq!(held(&provider), kept);
+        let handle = bound(&mut provider, "new", own, "capture infer");
+        assert_eq!(offered(&mut provider, "new", &handle, &kite), ACCEPTED);
         assert_eq!(
             held(&provider),
             HashSet::from(["w p s e user lamp", "w p s k user kite"].map(str::to_owned))

@@ -150,7 +150,7 @@ pub struct BuildProvider {
 #[derive(Default)]
 struct Store {
     scan_bound: Option<u32>,
-    /// Whether a store state stopped the daemon and none started it again.
+    /// Whether a store state stopped the running daemon and none started it again.
     is_lost: bool,
     gateways: HashMap<String, Gateway>,
     workspaces: HashMap<String, Value>,
@@ -839,7 +839,7 @@ impl Provider for BuildProvider {
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
         match state {
             StoreState::Unavailable => {
-                self.store.is_lost |= !self.stop_daemon()?.is_null();
+                self.store.is_lost |= self.stop_daemon()?["reason"] == "stopped";
                 Ok(())
             }
             StoreState::Restarted => {

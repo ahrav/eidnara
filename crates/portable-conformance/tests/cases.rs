@@ -2661,7 +2661,8 @@ fn l11_l12_a_build_serves_one_set_of_versions_and_no_write_follows_the_loss() {
 /// A restart of the store loads behind a loss, with a gateway bound, and with both. A gateway bound ahead of it is held
 /// to what a lost store answers until its close, and one bound behind it to what a standing store does. Rejects a loader
 /// that refuses the step; one that takes it and leaves an old gateway's result, content, `changed` or `missing` open; one
-/// that holds the loss for a new gateway too, or ends it for every one; and one that forgets it with a second restart.
+/// that holds the loss for a new gateway too, or ends it for every one; one that marks the last gateway alone, or forgets
+/// a mark at a second restart; and one that takes a Bind on an old gateway which may have ended at its last call.
 #[test]
 fn l20_a_restart_ends_a_loss_and_leaves_the_store_lost_to_each_gateway_bound_ahead_of_it() {
     const RESTARTED: &str = r#", {"store": "restarted"}"#;
@@ -2697,7 +2698,7 @@ fn l20_a_restart_ends_a_loss_and_leaves_the_store_lost_to_each_gateway_bound_ahe
     let unavailable = report(r#""outcome": "unavailable""#);
     let current = report(r#""outcome": "complete", "freshness": "current""#);
     let mut rows_of = Vec::new();
-    for ahead in [String::new(), LOST.to_owned(), format!("{bound}{h}{LOST}")] {
+    for ahead in ["", LOST] {
         let mut row = |steps: String, reason| {
             rows_of.push((base("", &format!("{ahead}{RESTARTED}{steps}")), reason));
         };
@@ -2718,19 +2719,22 @@ fn l20_a_restart_ends_a_loss_and_leaves_the_store_lost_to_each_gateway_bound_ahe
         ] {
             row(steps.replace('%', "g"), Some(old));
             row(format!("{bound}{}", steps.replace('%', "h")), None);
-            row(
-                format!("{bound}{RESTARTED}{}", steps.replace('%', "h")),
-                Some(old),
-            );
+            for gateway in ["g", "h"] {
+                let steps = steps.replace('%', gateway);
+                row(format!("{bound}{RESTARTED}{steps}"), Some(old));
+            }
         }
-        row(find("g", &unavailable), None);
-        row(read("g", latest, r#"{"outcome": "unavailable"}"#), None);
+        let refused = bind("g", "[1]", r#""expect": {"refused": "already_bound"}"#);
+        row(refused.clone(), None);
+        for call in [
+            find("g", &unavailable),
+            read("g", latest, r#"{"outcome": "unavailable"}"#),
+        ] {
+            row(call.clone(), None);
+            row(format!("{call}{refused}"), Some("may have ended"));
+        }
         let again = bind("g", "[1]", expect_bound);
         row(again.clone(), Some("holds a binding already"));
-        row(
-            bind("g", "[1]", r#""expect": {"refused": "already_bound"}"#),
-            None,
-        );
         row(format!("{g}{again}{}", read("g", latest, content)), None);
         row(format!("{bound}{OTHER}{retired}{LOST}"), None);
         row(format!("{LOST}{bound}"), Some("daemon_unreachable"));
@@ -2743,24 +2747,24 @@ fn l20_a_restart_ends_a_loss_and_leaves_the_store_lost_to_each_gateway_bound_ahe
                 "text": "a kite"}]}}, "expect": "denied"}"#,
         ] {
             row(format!(", {{{call}}}"), Some(HELD));
-            let (new, call) = (
-                bind("h", "[1]", expect_bound),
-                call.replace("\"g\"", "\"h\""),
-            );
-            row(format!("{new}, {{{call}}}"), None);
+            let call = call.replace("\"g\"", "\"h\"");
+            row(format!("{bound}, {{{call}}}"), None);
         }
     }
-    let named = read_on(
-        "g",
-        "memory",
-        latest,
-        &format!(r#""name": "held", "expect": {content}"#),
-    );
+    let named = |expect: &str| {
+        let rest = format!(r#""name": "held", "expect": {expect}"#);
+        read_on("g", "memory", latest, &rest)
+    };
+    let (open, named) = (named("{}"), named(content));
     let equal = |gateway: &str| read(gateway, latest, r#"{"equal_to": "held"}"#);
     rows_of.extend([
         (
             base("", &format!("{named}{RESTARTED}{}", equal("g"))),
             Some(NO_CONTENT),
+        ),
+        (
+            base("", &format!("{open}{RESTARTED}{}", equal("g"))),
+            Some("one ahead of it does not"),
         ),
         (
             base(

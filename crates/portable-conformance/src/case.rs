@@ -1146,7 +1146,7 @@ impl Declared {
     }
 
     /// Refuses a call that a gateway which has ended answers with no word: an `end`, a `write`, a `capture`, and
-    /// a Bind where the last listed `end`.
+    /// a Bind where the last listed `end` or was bound ahead of a restart.
     fn stands(&self, gateway: &str) -> Result<(), String> {
         match self.gateways.get(gateway) {
             Some(true) => Err(format!(
@@ -2469,7 +2469,8 @@ impl BindCall {
         }
         let holds = declared.bound.contains_key(&self.gateway);
         let gateway = &self.gateway;
-        if (declared.bound.get(gateway)).is_some_and(|grant| grant.is_over() || grant.takes_end()) {
+        let ends = |grant: &Grant| grant.is_over() || grant.takes_end() || grant.lost;
+        if declared.bound.get(gateway).is_some_and(ends) {
             declared.stands(gateway)?;
         }
         match &self.expect {

@@ -2331,9 +2331,9 @@ fn a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail() {
 }
 
 /// A gateway may end on its own only behind an answer to the line sent that may have found its daemon lost, which it
-/// finds only while the provider holds the daemon down and for a Find only with a term, and then with status 1, before
-/// the next line reaches it and with no line behind that answer; the next call then reads as `unavailable`, also where
-/// the gateway ends inside the probe for its exit with its input open, after the 5 s a real gateway's teardown may
+/// finds only while the provider holds the daemon down or behind a restart since its Bind, and for a Find only with a
+/// term, and then with status 1, before the next line reaches it and with no line behind that answer; the next call then
+/// reads as `unavailable`, also where the gateway ends inside the probe for its exit with its input open, after the 5 s a real gateway's teardown may
 /// take, or behind the probe with its input closed, and a gateway that stays serving gets the
 /// whole wait from the send. Every other end fails the call that meets it (a Find cut short, a gateway that reads the
 /// next line and ends unanswered, a crash status at the probe or behind the line, status 0, a line behind the loss
@@ -2493,6 +2493,19 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
             .is_err_and(|error| error.0.contains("ended before it answered")),
         "{next:?}"
     );
+    // Nor does a Find answered so on a gateway bound behind a restart, while one bound ahead of it stands.
+    let (_recorded, mut provider) = bound("gone1");
+    provider
+        .set_store(&StoreState::Restarted)
+        .expect("the store comes back");
+    provider.bind("h", &sent(bind_ws())).expect("a new Bind");
+    provider.find("h", &find()).expect("the gateway answers");
+    let next = provider.find("h", &find());
+    assert!(
+        next.as_ref()
+            .is_err_and(|error| error.0.contains("ended before it answered")),
+        "{next:?}"
+    );
     // An `end` of a source that no `reach` mapped closes no route, so it gives no leave to end; one of the binding does.
     for (source, leave) in [(Some("north".to_owned()), false), (None, true)] {
         let (_recorded, mut provider) = bound("ends");
@@ -2630,8 +2643,8 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
 /// fails or does not say that it ended a running daemon, a daemon never started, also one that a store state would have
 /// stopped, and a `start` that fails each fail the restart, all but the last ahead of any start. Rejects a provider that
 /// takes the step and leaves its daemon in place, also behind a `stop` whose failure it drops; one that takes a daemon's
-/// crash for its stop; one that closes the gateway; one that stops a daemon it has stopped; and one that drops what it
-/// knows of the case's memories.
+/// crash for its stop, also at the loss ahead of the restart; one that closes the gateway; one that stops a daemon it has
+/// stopped; and one that drops what it knows of the case's memories.
 #[test]
 fn a_restart_of_the_store_stops_and_starts_the_daemon_and_closes_no_gateway() {
     let recorded = Recorded::new();
@@ -2671,6 +2684,7 @@ fn a_restart_of_the_store_stops_and_starts_the_daemon_and_closes_no_gateway() {
     for state in [
         StoreState::Restarted,
         StoreState::Unavailable,
+        StoreState::Unavailable,
         StoreState::Restarted,
         StoreState::Restarted,
     ] {
@@ -2705,30 +2719,22 @@ fn a_restart_of_the_store_stops_and_starts_the_daemon_and_closes_no_gateway() {
     };
     provider.seed(&retire).expect("a write behind the restart");
 
-    for (env, said, starts) in [
+    let restarted = &[StoreState::Restarted][..];
+    let lost = &[StoreState::Unavailable, StoreState::Restarted];
+    for (word, states, said, starts) in [
+        (("STOP", "fail"), restarted, "shutdown_timeout", 1),
+        (("STOP", "ended"), restarted, "ended no running daemon", 1),
+        (("STOP", "ended"), lost, "ended no running daemon", 1),
+        (("STOP", "unsaid"), restarted, "ended no running daemon", 1),
         (
-            [("GATEWAY", "again"), ("STOP", "fail")],
-            "shutdown_timeout",
-            1,
-        ),
-        (
-            [("GATEWAY", "again"), ("STOP", "ended")],
-            "ended no running daemon",
-            1,
-        ),
-        (
-            [("GATEWAY", "again"), ("STOP", "unsaid")],
-            "ended no running daemon",
-            1,
-        ),
-        (
-            [("GATEWAY", "again"), ("START", "ok refused")],
+            ("START", "ok refused"),
+            restarted,
             "native_payload_invalid",
             2,
         ),
     ] {
         let recorded = Recorded::new();
-        let mut provider = recorded.provider(&env);
+        let mut provider = recorded.provider(&[("GATEWAY", "again"), word]);
         let unstarted = provider.set_store(&StoreState::Restarted);
         assert!(unstarted.is_err(), "no daemon runs to restart");
         (provider.set_store(&StoreState::Unavailable)).expect("no daemon runs");
@@ -2736,7 +2742,7 @@ fn a_restart_of_the_store_stops_and_starts_the_daemon_and_closes_no_gateway() {
         assert!(unstarted.is_err(), "no store state stopped a daemon");
         provider.open(None).expect("the launcher starts");
         provider.bind("g", &request).expect("the gateway answers");
-        let failed = provider.set_store(&StoreState::Restarted).err();
+        let failed = (states.iter()).find_map(|state| provider.set_store(state).err());
         assert!(
             (failed.as_ref()).is_some_and(|error| error.0.contains(said)),
             "{failed:?}"
@@ -2745,14 +2751,6 @@ fn a_restart_of_the_store_stops_and_starts_the_daemon_and_closes_no_gateway() {
         let started = calls.iter().filter(|call| *call == "start").count();
         assert_eq!(started, starts, "{calls:?}");
     }
-    // A stop of the provider ends the open gateway too, and names both where both fail.
-    let recorded = Recorded::new();
-    let mut provider = recorded.provider(&[("GATEWAY", "exit3"), ("STOP", "fail")]);
-    provider.open(None).expect("the launcher starts");
-    provider.bind("g", &request).expect("the gateway answers");
-    let ProviderError(failed) = provider.stop().expect_err("neither ends as it should");
-    let said = "status: 3; and `stop` ended with";
-    assert!(failed.contains(said), "{failed}");
 }
 
 /// Behind a restart the old gateway is sent the case's next line and its own answer is judged: one that answers

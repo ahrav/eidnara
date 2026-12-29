@@ -338,7 +338,7 @@ fn an_end_of_the_binding_drops_what_the_provider_held_of_it() {
 /// Built without its mode the provider lists no `write`, for a binding of either version, and denies one that the binding
 /// allows; in the mode it lists `write` for both and serves it on one of version 2, whichever versions it served ahead of
 /// it, and stores an assistant's statement. A binding made ahead of the mode does not outlive it. Behind the loss of the
-/// store a served `write` answers `unavailable`.
+/// store, and behind the restart that ends it, a served `write` on the old binding answers `unavailable`.
 #[test]
 fn a_write_is_listed_and_served_in_its_mode_alone() {
     let both = ScriptedProvider::both_versions;
@@ -392,11 +392,11 @@ fn a_write_is_listed_and_served_in_its_mode_alone() {
             }
             body => assert_eq!((body, serves), (denied(), false)),
         }
-        provider
-            .set_store(&StoreState::Unavailable)
-            .expect("the store is lost");
         let lost = [WriteOutcome::Denied, WriteOutcome::Unavailable][usize::from(serves)].clone();
-        assert_eq!(answered(&mut provider), WriteBody::Answered(lost));
+        for state in [StoreState::Unavailable, StoreState::Restarted] {
+            provider.set_store(&state).expect("the store state applies");
+            assert_eq!(answered(&mut provider), WriteBody::Answered(lost.clone()));
+        }
         let mut anew = provider.with_write();
         assert_eq!(answered(&mut anew), denied());
     }
@@ -653,20 +653,7 @@ fn a_restart_of_the_store_leaves_it_lost_to_the_binding_and_each_answer_as_it_wa
     let answers = |provider: &mut ScriptedProvider, handle: &str| {
         sources.map(|source| found_on(provider, handle, source, "kilo", 5))
     };
-    let bound = |provider: &mut ScriptedProvider| match bind_on(
-        provider,
-        "g",
-        "bind",
-        &sources,
-        &["find", "read"],
-        vec![1],
-    )
-    .body
-    {
-        BindBody::Bound { handle, .. } => handle,
-        refused => panic!("{refused:?}"),
-    };
-    let mut old = bound(&mut provider);
+    let mut old = handle_on(&mut provider, &sources);
     let before = answers(&mut provider, &old);
     let [(memory, _), (_, derived)] = &before;
     assert_eq!((memory.len(), memory[0].label), (1, Some(Label::Disputed)));
@@ -694,7 +681,7 @@ fn a_restart_of_the_store_leaves_it_lost_to_the_binding_and_each_answer_as_it_wa
         };
         assert_eq!(bind(&mut provider, &["find"], vec![1]), refused);
         provider.close("g").expect("the gateway closes");
-        old = bound(&mut provider);
+        old = handle_on(&mut provider, &sources);
         assert_eq!(answers(&mut provider, &old), before);
     }
 }
@@ -1179,9 +1166,9 @@ fn found_on(
     }
 }
 
-/// A binding on gateway `g` of workspace `a` that allows Find on these sources.
+/// A binding on gateway `g` of workspace `a` that allows Find and Read on these sources.
 fn handle_on(provider: &mut dyn Provider, sources: &[&str]) -> String {
-    match bind_on(provider, "g", "bind", sources, &["find"], vec![1]).body {
+    match bind_on(provider, "g", "bind", sources, &["find", "read"], vec![1]).body {
         BindBody::Bound { handle, .. } => handle,
         refused => panic!("{refused:?}"),
     }
