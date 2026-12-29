@@ -43,6 +43,14 @@
             ]
         },
         {
+            "path": "tests/compare-scripted.test.ts",
+            "tier": "rust-only",
+            "rationale": "comparison of memory means (#2056): an invented workflow lived by OpenCode on a fresh and an aged project alone, with the keyed tools and with Eidnara against a scripted model leaves six records and a manifest that compare-score grades as worked out ahead of the run; memory turned off answers and calls the model as the harness alone; a turn at its deadline is censored and counted",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/compression-fidelity-forwarding.test.ts",
             "tier": "rust-only",
             "rationale": "record-and-forward through OpenCode: the mock forwards each request byte for byte to an in-process HTTPS provider double under frozen call, output, timeout, and spend limits; the double's tool call runs through OpenCode's registered read tool, the tool-result turn is forwarded and captured, the final answer reaches the session, and the canary credential appears only on outbound requests",

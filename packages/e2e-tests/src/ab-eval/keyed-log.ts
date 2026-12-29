@@ -2,10 +2,18 @@
  * The plain log of a keyed arm: one row for each turn the arm lived, oldest first. A lookup gives the row of one id,
  * and a search the rows that hold every word it asks for. It ranks nothing, retires nothing and stems nothing.
  */
-import { accessSync, appendFileSync, closeSync, constants, openSync, readFileSync } from "node:fs";
+import {
+    accessSync,
+    appendFileSync,
+    closeSync,
+    constants,
+    fstatSync,
+    openSync,
+    readFileSync,
+} from "node:fs";
 import type { ToolExchange } from "./gateway";
 import { readJsonl } from "./results";
-import { standalone } from "./world";
+import { standalone, textOf } from "./world";
 
 /** The two files under a keyed arm's `keyed/` directory: the driver writes the first, the server the second. */
 export const TURNS_FILE = "turns.jsonl";
@@ -39,8 +47,9 @@ function cut(text: string): string {
 
 /** Runs `use` on a descriptor of a file that stands and is no symbolic link; `flags` say what for. */
 function opened<T>(path: string, flags: number, use: (file: number) => T): T {
-    const file = openSync(path, flags | constants.O_NOFOLLOW);
+    const file = openSync(path, flags | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
+        if (!fstatSync(file).isFile()) throw new Error(`${path} is no regular file`);
         return use(file);
     } finally {
         closeSync(file);
@@ -74,10 +83,10 @@ export function lookup(path: string, { id }: { id: string }): KeyedRow | undefin
     return rows(path).find((row) => row.id === id);
 }
 
-/** The names and values a tool input holds, as text; its JSON form would join an escaped line break to the word behind it. */
-function textOf(value: unknown): string {
-    if (value === null || typeof value !== "object") return String(value);
-    return (Array.isArray(value) ? value : Object.entries(value).flat()).map(textOf).join("\n");
+/** What the turn of a row said and did, as the text that a search reads. */
+export function rowText({ user, tools, answer }: KeyedRow): string {
+    const used = tools.flatMap((tool) => [tool.name, textOf(tool.input), tool.output]);
+    return [user, ...used, answer].join("\n");
 }
 
 /**
@@ -104,8 +113,7 @@ export function search(
     if (words.length === 0) return hits;
     for (const row of rows(path).reverse()) {
         if (hits.length >= limit) break;
-        const used = row.tools.flatMap((tool) => [tool.name, textOf(tool.input), tool.output]);
-        const text = [row.user, ...used, row.answer].join("\n");
+        const text = rowText(row);
         const places = words.map((word) => text.search(word));
         if (places.includes(-1)) continue;
         const from = Math.min(Math.max(...places) - SNIPPET / 2, text.length - SNIPPET);
