@@ -5528,9 +5528,9 @@ async fn a_repeat_behind_two_failures_contests_no_row_it_is_marked_a_duplicate_o
     assert!(plan["memories"][0].get("contests").is_none(), "{plan}");
 }
 
-/// A change reading names the user's words as an exception to a kept rule, a
-/// statement reading calls them lasting, and work in progress has the same words.
-/// The change takes the lasting class when it joins, so it is no copy of the plan.
+/// A change reading names the user's words as an exception to a kept rule, and a
+/// statement reading calls them lasting. The change takes the lasting class when it
+/// joins: it is no copy of work in progress in the same words, and one of a rule.
 #[tokio::test]
 async fn a_change_a_reading_names_behind_two_failures_is_marked_by_the_class_it_is_stored_in() {
     let config = DaemonConfig {
@@ -5541,43 +5541,44 @@ async fn a_change_a_reading_names_behind_two_failures_is_marked_by_the_class_it_
         },
         ..capture_config()
     };
-    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
-    for (id, text, class) in [
-        ("m1", LIMIT_300, "lasting"),
-        ("m2", LIMIT_500, "current_work"),
-    ] {
-        capture(&handler, FIRST, "s1", &[(id, "user", text)], |_, _| {
-            vec![classed(text, class)]
-        })
-        .await;
+    for (copy_class, is_marked) in [("current_work", false), ("lasting", true)] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        for (id, text, class) in [("m1", LIMIT_300, "lasting"), ("m2", LIMIT_500, copy_class)] {
+            capture(&handler, FIRST, "s1", &[(id, "user", text)], |_, _| {
+                vec![classed(text, class)]
+            })
+            .await;
+        }
+        let limit = memory_id(&handler, &project, &stated(LIMIT_300));
+        let copy = memory_id(&handler, &project, &stated(LIMIT_500));
+        bind(&handler, SECOND, &project, "s2", config.clone());
+        let (route, message) = ((SECOND, "s2"), ("m3", "user", LIMIT_500));
+        let job = enqueue_after_failures(&handler, &store, &project, route, message, 2).await;
+        waits(&handler, Duration::ZERO, Duration::ZERO);
+
+        let (work, _) = issue(&handler, SECOND, "s2").await;
+        let said = json!({"quote": LIMIT_500, "holds": "lasting", "speaker": "user", "category": "PROJECT_RULES"});
+        let output = json!({"statements": [said]}).to_string();
+        submit_capture(&handler, SECOND, "s2", &work, output).await;
+        let (work, prompt) = issue(&handler, SECOND, "s2").await;
+        let shown = prompt["delivered"].as_array().unwrap();
+        let row = (shown.iter()).find(|row| row.to_string().contains("at most 300"));
+        let change = json!({"quote": LIMIT_500, "changes": row.unwrap()["id"], "how": "narrows", "speaker": "user"});
+        let output = json!({"changes": [change]}).to_string();
+        submit_capture(&handler, SECOND, "s2", &work, output).await;
+        let (work, prompt) = issue(&handler, SECOND, "s2").await;
+        assert_eq!(prompt_memories(&prompt).len(), 2);
+        let output = json!({"version": 1, "decisions": [{"message_id": prompt["messages"][0]["id"], "memories": []}]});
+        submit_capture(&handler, SECOND, "s2", &work, output.to_string()).await;
+
+        let frozen: Value = serde_json::from_str(&queue_row(&store, &job).5.unwrap()).unwrap();
+        let memories = frozen["memories"].as_array().unwrap();
+        assert_eq!(memories.len(), 1, "{frozen}");
+        assert_eq!(memories[0]["lifetime"], "lasting");
+        assert_eq!(memories[0]["contests"], json!([limit]));
+        let marked = memories[0]["duplicate_of"].as_str();
+        assert_eq!(marked, is_marked.then_some(copy.as_str()), "{copy_class}");
     }
-    let limit = memory_id(&handler, &project, &stated(LIMIT_300));
-    bind(&handler, SECOND, &project, "s2", config);
-    let (route, message) = ((SECOND, "s2"), ("m3", "user", LIMIT_500));
-    let job = enqueue_after_failures(&handler, &store, &project, route, message, 2).await;
-    waits(&handler, Duration::ZERO, Duration::ZERO);
-
-    let (work, _) = issue(&handler, SECOND, "s2").await;
-    let said = json!({"quote": LIMIT_500, "holds": "lasting", "speaker": "user", "category": "PROJECT_RULES"});
-    let output = json!({"statements": [said]}).to_string();
-    submit_capture(&handler, SECOND, "s2", &work, output).await;
-    let (work, prompt) = issue(&handler, SECOND, "s2").await;
-    let shown = prompt["delivered"].as_array().unwrap();
-    let row = (shown.iter()).find(|row| row.to_string().contains("at most 300"));
-    let change = json!({"quote": LIMIT_500, "changes": row.unwrap()["id"], "how": "narrows", "speaker": "user"});
-    let output = json!({"changes": [change]}).to_string();
-    submit_capture(&handler, SECOND, "s2", &work, output).await;
-    let (work, prompt) = issue(&handler, SECOND, "s2").await;
-    assert_eq!(prompt_memories(&prompt).len(), 2);
-    let output = json!({"version": 1, "decisions": [{"message_id": prompt["messages"][0]["id"], "memories": []}]});
-    submit_capture(&handler, SECOND, "s2", &work, output.to_string()).await;
-
-    let frozen: Value = serde_json::from_str(&queue_row(&store, &job).5.unwrap()).unwrap();
-    let memories = frozen["memories"].as_array().unwrap();
-    assert_eq!(memories.len(), 1, "{frozen}");
-    assert_eq!(memories[0]["lifetime"], "lasting");
-    assert_eq!(memories[0]["contests"], json!([limit]));
-    assert!(memories[0]["duplicate_of"].is_null(), "{frozen}");
 }
 
 /// The approved copy of a repeat has no place in the request: two statements ahead
