@@ -295,13 +295,13 @@ async fn a_rebuild_and_a_copy_behind_an_expiry_hold_nothing_of_its_text() {
     opened_with_kept(copy.path(), &scene.kept);
 }
 
-/// Behind the delete of a session and a rebuild, no family holds the session's captured text, cited or not, and the
-/// capture that a live memory cites is read in a later copy. It rejects a rebuild that reads an ended row, and a delete
-/// that leaves the descriptor of a cited capture.
+/// Behind the delete of a session and a rebuild, no family holds the session's captured text, cited or not, and a later
+/// copy refuses the uncited capture by its evidence id and reads the one that a live memory cites. Behind the
+/// collector's run the copy holds no byte of the uncited text. It rejects a rebuild that reads an ended row, a delete
+/// that leaves the descriptor of a cited capture, and one that leaves the evidence of an uncited capture.
 ///
-/// What stands today: the delete ends the captures' descriptors and not their evidence, so the copy still reads the
-/// text. The ticket "A deleted session's captured evidence ends with the session" (#2026) turns the last assertion:
-/// then the text is in no file of the copy.
+/// The object outlives the delete here: the source hold of the family that was selected at the delete pins it, and the
+/// rebuild that releases the hold asks for no object. So the collector's own run takes it, past the capture's deadline.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_rebuild_behind_a_session_delete_holds_nothing_of_its_text() {
     let ended = prose("deleted", 12);
@@ -315,11 +315,44 @@ async fn a_rebuild_behind_a_session_delete_holds_nothing_of_its_text() {
 
     assert_cells_without(scene.daemon.data_home(), &ended);
     let home = scene.daemon.shutdown_keeping_data().await;
+    let past_deadlines = scene.observed_at + PAST_DEADLINES_MS;
+    let collected = opened(home.path()).run_staging_maintenance(past_deadlines);
+    assert_eq!(collected.unwrap().artifact_gc.reclaimed_objects, 1);
     let copy = copied(home.path());
     assert_family_without(copy.path(), &ended);
     assert_family_without(copy.path(), &prose(KEPT, 12));
-    let read = opened_with_kept(copy.path(), &scene.kept).read_artifact(&evidence);
-    assert_eq!(read.expect("today's answer"), ended.as_bytes());
+    assert_nowhere(copy.path(), &ended);
+    let read = opened(copy.path()).read_artifact(&evidence);
+    let refused = read.map_err(|error| error.kind());
+    assert_eq!(refused, Err(ArtifactErrorKind::ReferenceUnavailable));
+    opened_with_kept(copy.path(), &scene.kept);
+}
+
+/// Beside a current projection the delete of a session ends the captured evidence, and the object stands under the source
+/// hold that the projection's family keeps: an asked reclaim leaves it, and takes it once a rebuild has let go of the
+/// hold. It rejects a delete that leaves the evidence of what a hold pins, and a reclaim that passes over a hold.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_deleted_sessions_object_stands_under_the_hold_of_a_current_projection() {
+    let ended = prose("deleted", 12);
+    let scene = Scene::with(&ended, async |daemon, at| {
+        capture(&daemon.store(), daemon.project(), "msg-ended", &ended, at)
+    });
+    let (scene, evidence) = scene.await;
+    let store = scene.daemon.store();
+    let reclaimed = || {
+        let wait = Instant::now() + Duration::from_secs(5);
+        store.reclaim_artifact(&evidence.digest, now_ms(), wait)
+    };
+    delete_session(&scene.daemon).await;
+    let read = store.read_artifact(&evidence).map_err(|error| error.kind());
+    assert_eq!(read, Err(ArtifactErrorKind::ReferenceUnavailable));
+    assert_eq!(reclaimed(), Ok(false));
+    assert!(published(&scene.daemon, &ended));
+
+    materialize(&store);
+    rebuild(&scene.daemon).await;
+    assert_eq!(reclaimed(), Ok(true));
+    assert!(!published(&scene.daemon, &ended));
 }
 
 async fn delete_session(daemon: &KernelDaemon) {
@@ -504,9 +537,8 @@ async fn an_expiry_in_one_workspace_leaves_the_others_capture_of_equal_bytes() {
 }
 
 /// One workspace deletes its session, and the other's session of the same id and with a capture of equal bytes keeps
-/// its descriptor and its evidence. It rejects a delete that ends
-/// what shares the session's id or its digest. What the deleted session's own evidence answers is the case of the delete
-/// above.
+/// its descriptor and its evidence, while the deleted one's own evidence reads nothing. It rejects a delete that ends
+/// what shares the session's id or its digest, and a read that serves an ended grant by a shared digest.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_session_delete_in_one_workspace_leaves_the_others_capture_of_equal_bytes() {
     let twins = Twins::with(async |daemon, text, at| {
@@ -519,4 +551,5 @@ async fn a_session_delete_in_one_workspace_leaves_the_others_capture_of_equal_by
     assert_eq!(descriptor_of(&store, &twins.ours), None);
     materialize(&store);
     twins.assert_theirs_whole();
+    twins.assert_ours_reads_nothing();
 }

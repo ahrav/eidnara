@@ -176,7 +176,7 @@ pub use slice::{
     DecisionSpec, DecisionWriteOutcome, EvidenceStanding, LINKED_EVENT_WINDOW, LinkedEvidence,
     OPERATOR_REMEDIATION_KIND, ObservationDependencySpec, ObservationPayload, ObservationRow,
     ObservationSpec, ObservationWriteOutcome, PagedDecision, PayloadScan, RetirementOutcome,
-    SliceSnapshot,
+    SliceSnapshot, StoredDecision,
 };
 pub use snapshot_read::SnapshotRead;
 pub use source_descriptor::{

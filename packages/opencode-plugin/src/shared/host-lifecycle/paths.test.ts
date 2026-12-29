@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
     lstatSync,
     mkdirSync,
@@ -66,6 +66,47 @@ describe("data-root resolution (U3 scenario 1)", () => {
             ok: false,
             reason: "no_data_dir",
         });
+    });
+
+    // Rejects a program in which each start of a harness makes a store in a new temporary directory, and a daemon for it
+    // that no command finds. OpenCode, a program of Bun, loads the terminal plugin as source; Pi runs a build under Node.
+    test("a shell or a build with NODE_ENV=test keeps the user's root outside `bun test`", () => {
+        const base = mkdtempSync(path.join(os.tmpdir(), "eidnara-shell-says-test-"));
+        try {
+            const entry = path.join(base, "entry.ts");
+            const asks = [
+                `import { getEidnaraStorageDir } from ${JSON.stringify(path.join(import.meta.dir, "../data-path.ts"))};`,
+                `import { resolveLifecycleDataRoot } from ${JSON.stringify(path.join(import.meta.dir, "paths.ts"))};`,
+                "console.log(JSON.stringify([resolveLifecycleDataRoot().root, getEidnaraStorageDir()]));",
+            ];
+            writeFileSync(entry, asks.join("\n"));
+            const says = { NODE_ENV: "test" };
+            // A `node` of a version manager is a script that reads HOME, so the program itself is named.
+            const ask = ["-p", "process.execPath"];
+            const node = execFileSync("node", ask, { encoding: "utf8" }).trim();
+            const run = (program: string, args: string[], shell = {}) => {
+                const env = { PATH: process.env.PATH, HOME: base, TMPDIR: base, ...shell };
+                const done = spawnSync(program, args, { cwd: base, env, encoding: "utf8" });
+                expect(done.status, done.stderr).toBe(0);
+                return done.stdout;
+            };
+            const build = (name: string, shell = {}) => {
+                const built = path.join(base, name);
+                const form = ["--target", "node", "--format", "esm"];
+                run(process.execPath, ["build", entry, "--outfile", built, ...form], shell);
+                return built;
+            };
+            const answers = {
+                source: run(process.execPath, [entry], says),
+                built: run(node, [build("built.mjs")], says),
+                builtInTest: run(node, [build("built-in-test.mjs", says)]),
+            };
+            const root = path.join(realpathSync(base), ".local", "share");
+            const kept = `${JSON.stringify([root, path.join(base, ".local", "share", "eidnara", "context")])}\n`;
+            expect(answers).toEqual({ source: kept, built: kept, builtInTest: kept });
+        } finally {
+            rmSync(base, { recursive: true, force: true });
+        }
     });
 
     test("NODE_ENV=test backstops the root instead of reaching the real HOME", () => {

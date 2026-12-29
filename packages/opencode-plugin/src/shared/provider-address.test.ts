@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import productionInputs from "../../../../release/production-inputs.lock.json";
+import { _resetProcessAwsSourceForTesting, processAwsSource } from "./host-client/aws-source";
 import {
     _resetAddressesForTesting,
     askAddresses,
@@ -423,7 +424,11 @@ describe("what a route states of the addresses of its harness", () => {
             [own({}), { ...listed, anthropic: NOT_MOVED }],
             // A firm's gateway can serve the models of a provider under any name, and that provider is switched off for it.
             [beside({ npm: "@ai-sdk/openai", options: { baseURL: GATEWAY } }), listed],
-            [own({ options: { baseURL: GATEWAY } }), listed],
+            // One that is switched off itself serves nobody's, whether by name or by not being named.
+            [own({ options: { baseURL: GATEWAY } }), { ...listed, anthropic: NOT_MOVED }],
+            [{ ...beside({ npm: "@ai-sdk/openai" }), enabled_providers: ["mistral"] }, both],
+            [{ ...beside({ npm: "@ai-sdk/openai" }), disabled_providers: ["corp"] }, both],
+            [{ disabled_providers: ["openai"], provider: { corp: { api: GATEWAY } } }, listed],
             [beside({ npm: "@ai-sdk/openai" }), listed],
             [beside({ api: GATEWAY }), listed],
             [beside({ options: { endpoint: GATEWAY } }), listed],
@@ -488,9 +493,12 @@ describe("what a route states of the addresses of its harness", () => {
         ]);
         // Before OpenCode has said its configuration, nobody knows what that names.
         expect(statedBy({})).toEqual([]);
-        expect(statedBy({}, { provider: { openai: { options: {} } } })).toEqual(
-            all.filter((name) => name !== "openai"),
-        );
+        // An entry of its own that names no way says nothing either.
+        const own = (entry: unknown) => statedBy({}, { provider: { openai: entry } });
+        for (const entry of [{}, { options: { timeout: 1 }, models: { "gpt-6": {} } }])
+            expect([entry, own(entry)]).toEqual([entry, all]);
+        for (const entry of [{ options: { baseURL: GATEWAY } }, { npm: "@corp/openai" }, "odd"])
+            expect([entry, own(entry)]).toEqual([entry, all.filter((name) => name !== "openai")]);
         // The daemon calls none of these for a session without a claim, so a local model's address beside them says nothing.
         const local = { npm: "@ai-sdk/openai-compatible", options: { baseURL: GATEWAY } };
         const beside = { enabled_providers: ["ollama"], provider: { ollama: local } };
@@ -503,6 +511,36 @@ describe("what a route states of the addresses of its harness", () => {
         expect(statedBy({}, {}, signedIn)).not.toContain("openai");
         expect(statedBy({}, {}, [{ id: "openai", settings: {} }])).not.toContain("openai");
         expect(statedBy({ OPENAI_BASE_URL: GATEWAY }, {})).not.toContain("openai");
+    });
+
+    // A route claims the source that the process selected once: `processAwsSource`.
+    it("goes for Bedrock by the profile that the process claims, whatever the environment has since", () => {
+        const names = ["AWS_PROFILE", "AWS_REGION", "HOME", "AWS_ACCESS_KEY_ID"] as const;
+        const before = names.map((name) => [name, process.env[name]] as const);
+        const isStated = (selected: string, now: string) => {
+            process.env.AWS_PROFILE = selected;
+            _resetProcessAwsSourceForTesting();
+            processAwsSource();
+            process.env.AWS_PROFILE = now;
+            const source = openCodeAddressSource(async () => {});
+            source.configuredBy({});
+            source.found([{ id: "gateway" }], 1);
+            return "amazon-bedrock" in stated("/a", source);
+        };
+        try {
+            Object.assign(process.env, REGION, { HOME: "/home/made-up" });
+            delete process.env.AWS_ACCESS_KEY_ID;
+            expect([isStated("a", "a"), isStated("a", ""), isStated("", "a")]).toEqual([
+                false,
+                false,
+                true,
+            ]);
+        } finally {
+            for (const [name, value] of before)
+                if (value === undefined) delete process.env[name];
+                else process.env[name] = value;
+            _resetProcessAwsSourceForTesting();
+        }
     });
 
     it("is each provider of which Pi's list has a model at an address", () => {

@@ -26,34 +26,42 @@ afterEach(() => {
 const noticeFile = (harness: string) =>
     join(getEidnaraStorageDir(), "notices", `summarizer-off-${harness}`);
 
+const WAY_OUT =
+    "To have the summarizer back, take `history_summarizer.disable` out of your eidnara.jsonc and restart OpenCode. " +
+    "Earlier releases ignored it. Now Eidnara summarizes no session and takes no memory from new messages.";
+const COMPACTION =
+    "Setup can have turned OpenCode's own compaction off: run `eidnara setup --harness opencode` and answer `Keep the " +
+    "existing summarizer`, or type /compact in a long session.";
+const WAITS =
+    "What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you take the " +
+    "key out. To keep none of it, set memory.auto_capture to false.";
+
 describe("the notice of a summarizer that the user's file turns off", () => {
     it("says what the key ends, and what compacts then", () => {
         const history_summarizer = { model, disable: true };
-        expect(summarizerOffNotice({ history_summarizer })).toBe(
-            "history_summarizer.disable is true in your eidnara.jsonc. Earlier releases did not read that key, and " +
-                "this one does: Eidnara summarizes no session and takes no memory from new messages. OpenCode's own " +
-                "compaction stays off where setup turned it off: run `eidnara setup --harness opencode` and answer `Keep the existing summarizer`, or type " +
-                "/compact in a long session. " +
-                "What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you take the key out. To keep none of it, set memory.auto_capture to false. " +
-                "To have the summarizer back, take the key out and restart OpenCode.",
-        );
+        expect(summarizerOffNotice({ history_summarizer })).toEqual({
+            shown: `${WAY_OUT} ${WAITS} Eidnara's log has the rest.`,
+            whole: `${WAY_OUT} ${COMPACTION} ${WAITS}`,
+        });
         setHarness("pi");
-        const inPi = summarizerOffNotice({ history_summarizer });
+        const inPi = summarizerOffNotice({ history_summarizer })?.whole;
         expect(inPi).toContain(
             "Pi compacts by itself unless you turned that off in its own settings.",
         );
-        expect(inPi).toEndWith("take the key out and restart Pi.");
+        expect(inPi).toStartWith(
+            "To have the summarizer back, take `history_summarizer.disable` out of your eidnara.jsonc and restart Pi. ",
+        );
     });
 
     it("names what was on alone, and says nothing where the key ends nothing", () => {
         const history_summarizer = { model, disable: true };
         const off = (config: Parameters<typeof summarizerOffNotice>[0]) =>
-            summarizerOffNotice({ history_summarizer, ...config })?.match(
-                /does: Eidnara ([^.]*)\./,
+            summarizerOffNotice({ history_summarizer, ...config })?.shown.match(
+                /Now Eidnara ([^.]*)\./,
             )?.[1];
         expect(off({ memory: { auto_capture: false } })).toBe("summarizes no session");
         expect(
-            summarizerOffNotice({ history_summarizer, memory: { auto_capture: false } }),
+            summarizerOffNotice({ history_summarizer, memory: { auto_capture: false } })?.whole,
         ).not.toContain("still waits");
         expect(off({ compaction: { enabled: false } })).toBe("takes no memory from new messages");
         const memory_reviewer = { enabled: true, model: "google/r" };
@@ -62,14 +70,17 @@ describe("the notice of a summarizer that the user's file turns off", () => {
         );
         const without = { memory_reviewer, history_summarizer: { disable: true } };
         expect(off(without)).toBe("reviews no memory");
-        expect(summarizerOffNotice(without)).toContain(
+        expect(summarizerOffNotice(without)?.whole).toContain(
             "is read once you take the key out and name a summarizer model. ",
         );
         const alone =
             "To have the review alone, take the summarizer's models out in place of the key.";
-        expect(summarizerOffNotice({ history_summarizer, memory_reviewer })).toEndWith(alone);
+        const all = summarizerOffNotice({ history_summarizer, memory_reviewer });
+        expect(all?.whole).toEndWith(alone);
+        expect(all?.shown).not.toContain(alone);
+        expect(all?.shown).toContain(WAITS);
         const byChain = { history_summarizer, memory_reviewer: { enabled: true } };
-        expect(summarizerOffNotice(byChain)).not.toContain(alone);
+        expect(summarizerOffNotice(byChain)?.whole).not.toContain(alone);
         for (const config of [
             { memory_reviewer: { enabled: true }, history_summarizer: { disable: true } },
             { memory: { auto_capture: false }, compaction: { enabled: false } },

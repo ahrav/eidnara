@@ -14,8 +14,8 @@ use daemon::memory_reviewer::broker::{
     RenderedBuffer, RunBinding,
 };
 use daemon::memory_reviewer::disclosure::{
-    Disclosure, DisclosureApproval, DisclosureRefusal, ModelProfile, PreparedBody, prepare_body,
-    signing_window_admits,
+    Admits, Disclosure, DisclosureApproval, DisclosureRefusal, ModelProfile, PreparedBody,
+    prepare_body, signing_window_admits,
 };
 use daemon::memory_reviewer::model_request::{
     ANTHROPIC_VERSION, Credential, MESSAGES_PATH, Provider, SIGNED_REQUEST_WINDOW_MS, SendError,
@@ -39,7 +39,7 @@ use sha2::{Digest, Sha256};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
-use support::tls_peer::{Peer, json_response, message, no_wait};
+use support::tls_peer::{Peer, Scripted, json_response, message, no_wait};
 
 const DOMAIN: &str = "domain";
 const SCOPE: &str = "project:a";
@@ -433,6 +433,11 @@ fn answer(model: &str) -> Vec<u8> {
     )
 }
 
+/// Open routes that let every call go.
+fn allows() -> Arc<Admits> {
+    Arc::new(|_| true)
+}
+
 /// One attempt against `peer` with the fixture's stores, broker, approval, and a clock that `advance` may move.
 async fn attempt(
     fixture: &Fixture,
@@ -453,6 +458,7 @@ async fn attempt(
         approval,
         claim_id: &fixture.claim,
         now_ms: now,
+        admits: Some(&allows()),
     }
     .disclose(prepared, cancel, deadline())
     .await
@@ -652,6 +658,7 @@ async fn nothing_is_sent_without_approval_under_cancellation_or_when_the_marker_
         approval: Some(&approved),
         claim_id: "claim-stale",
         now_ms: &clock,
+        admits: Some(&allows()),
     }
     .disclose(&prepared, &fresh, deadline())
     .await
@@ -1224,6 +1231,7 @@ async fn the_network_wait_begins_only_after_both_owners_release() {
         approval: Some(&fixture.approval()),
         claim_id: &fixture.claim,
         now_ms: &move || now,
+        admits: Some(&allows()),
     };
     let cancel = CancellationToken::new();
     let disclosing = disclosure.disclose(&prepared, &cancel, deadline());
@@ -1306,6 +1314,7 @@ async fn attempt_with_sender(
         approval: Some(&fixture.approval()),
         claim_id: &fixture.claim,
         now_ms: now,
+        admits: Some(&allows()),
     }
     .disclose(prepared, &CancellationToken::new(), deadline())
     .await
@@ -1372,17 +1381,20 @@ async fn the_attempt_is_charged_under_the_holds_job_while_another_job_is_live() 
 }
 
 #[test]
-fn a_nul_of_the_evidence_is_a_space_in_what_is_checked_digested_and_sent() {
+fn a_control_character_of_the_evidence_is_a_space_in_what_is_checked_digested_and_sent() {
     let fixture = Fixture::open();
     let (broker, _) = fixture.broker();
     let prepared = |text: &str| {
         let evidence = broker.render_host_text(text).unwrap();
         fixture.prepared(&broker, vec![evidence])
     };
-    let (held, spaced) = (prepared("a\0b\u{1b}[31m"), prepared("a b\u{1b}[31m"));
+    let (held, spaced) = (
+        prepared("a\0b\u{1b}[31m\u{7f}\t\n"),
+        prepared("a b [31m \t\n"),
+    );
     assert_eq!(held.body_digest(), spaced.body_digest());
     assert_eq!(held.tags(), spaced.tags());
-    assert_ne!(held.body_digest(), prepared("a b [31m").body_digest());
+    assert_ne!(held.body_digest(), prepared("a b [31m   ").body_digest());
 }
 
 #[test]
@@ -1670,4 +1682,58 @@ async fn a_signature_outside_the_commit_window_is_dropped_unwritten() {
         10,
         11 + SIGNED_REQUEST_WINDOW_MS
     ));
+}
+
+/// On the sender's own connection the open routes are asked once the connection stands or has failed: a refusal is neither sent nor charged, nor a failure of the provider's. Without anything to ask, no connection is made.
+#[tokio::test]
+async fn a_call_that_the_open_routes_refuse_is_withdrawn_whether_the_provider_answers_or_not() {
+    let fixture = Fixture::open();
+    let (broker, turn) = fixture.broker();
+    let prepared = fixture.prepared(&broker, turn);
+    let approved = fixture.approval();
+    let cancel = CancellationToken::new();
+    let refuses: Arc<Admits> = Arc::new(|project| {
+        assert_eq!(project, PROJECT);
+        false
+    });
+    let stop = cancel.clone();
+    let stops: Arc<Admits> = Arc::new(move |_| {
+        stop.cancel();
+        true
+    });
+    let now = || fixture.now;
+    let answers = || Scripted::Respond(answer(MODEL));
+    for (turn, admits, refused, connected) in [
+        (answers(), Some(&refuses), DisclosureRefusal::Withdrawn, 1),
+        (
+            Scripted::Refuse,
+            Some(&refuses),
+            DisclosureRefusal::Withdrawn,
+            1,
+        ),
+        (answers(), None, DisclosureRefusal::Unavailable, 0),
+        // A stop that comes while they are asked is read behind the answer. It is the last case: it stops each call behind it.
+        (answers(), Some(&stops), DisclosureRefusal::Cancelled, 1),
+    ] {
+        let mut peer = Peer::start().await;
+        let connections = Arc::clone(&peer.connections);
+        let _server = peer.serve_turns(vec![turn], |_| Box::pin(async {}));
+        let outcome = Disclosure {
+            store: &fixture.store,
+            ledger: &fixture.ledger,
+            project: PROJECT,
+            broker: &broker,
+            sender: &peer.sender_with_credential(CREDENTIAL_ID),
+            approval: Some(&approved),
+            claim_id: &fixture.claim,
+            now_ms: &now,
+            admits,
+        }
+        .disclose(&prepared, &cancel, deadline())
+        .await;
+        assert_eq!(outcome.unwrap_err(), refused);
+        assert!(!refused.left_host());
+        assert_eq!(connections.load(Ordering::SeqCst), connected, "{refused:?}");
+        assert!(fixture.attempts().is_empty(), "{refused:?}");
+    }
 }
