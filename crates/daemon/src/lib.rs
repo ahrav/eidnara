@@ -41011,6 +41011,14 @@ mod tests {
         }
     }
 
+    /// Routes 17 and 18 under the id `fork`, at the first root and at the second.
+    fn bind_fork(handler: &Handler, roots: &[PathBuf; 2]) {
+        for (channel, root) in [(17, &roots[0]), (18, &roots[1])] {
+            let fork = binding_with_harness(root.to_str().unwrap(), OPENCODE_HARNESS, "fork");
+            handler.bind_route(test_route(channel), fork);
+        }
+    }
+
     /// A pass that names `prior` as the conversation it goes on from, under the id `fork`, by one edge or by two.
     fn fork_of(prior: &str, constituents: Value) -> Value {
         let mut pass = request(vec![
@@ -41205,14 +41213,7 @@ mod tests {
         let shown = (1..=5).map(|ordinal| ck(&format!("m{ordinal}"), ordinal, "a"));
         let whole = call_transform_request(&handler, request(shown.collect())).await;
         assert_eq!(whole["committed"], json!(true), "{whole}");
-        let bind = |handler: &Handler| {
-            for (channel, root) in [(17, &roots[0]), (18, &roots[1])] {
-                let root = root.to_str().unwrap();
-                let fork = binding_with_harness(root, OPENCODE_HARNESS, "fork");
-                handler.bind_route(test_route(channel), fork);
-            }
-        };
-        bind(&handler);
+        bind_fork(&handler, &roots);
         let beside = hold_store_writer(dir.path());
         beside.execute_batch("ROLLBACK").unwrap();
         // The descent inserts the row and the pass's own commit updates it.
@@ -41226,7 +41227,7 @@ mod tests {
         assert!(store.has_history_segments("fork").unwrap());
 
         let handler = restarted(&store, &roots);
-        bind(&handler);
+        bind_fork(&handler, &roots);
         let status = json!({ "method": "session.status", "session_id": "fork" });
         let mut delete = delete_ses();
         delete["session_id"] = json!("fork");
@@ -41239,6 +41240,70 @@ mod tests {
         for request in [&status, &fork, &delete] {
             let own = answer_on(&handler, 17, request.clone()).await;
             assert!(own.starts_with('{'), "{request}: {own}");
+        }
+    }
+
+    /// A descent proves its session on the root of its copy, also where another root holds the session's one accepted transform and the pass that carried the descent fails: the copy and the root's row stand, and behind a restart the status is served on both roots and the delete on the copy's, which has no accepted pass of the session. It rejects a copy that commits without its root's row, by which the copy's root is refused its own copy. A window that proves the session proves nothing of the prior conversation: at a third root the same pass is refused and copies nothing, which rejects a rule that ends at the window's proof.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_copy_that_a_failed_pass_leaves_proves_its_root_beside_another_roots_transform() {
+        let (handler, store, dir, roots) = session_routed_at_a_second_root().await;
+        let shown = (1..=5).map(|ordinal| ck(&format!("m{ordinal}"), ordinal, "a"));
+        let whole = call_transform_request(&handler, request(shown.collect())).await;
+        assert_eq!(whole["committed"], json!(true), "{whole}");
+        bind_fork(&handler, &roots);
+        let mut unfolded = request(vec![ck("f1", 1, "a")]);
+        unfolded["session_id"] = json!("fork");
+        let unfolded = call_transform_request_on_channel(&handler, 18, unfolded).await;
+        assert_eq!(unfolded["committed"], json!(true), "{unfolded}");
+        let [copys_root, other_root] = roots.each_ref().map(|root| {
+            let root = canonical_root(root);
+            root.to_str().unwrap().to_string()
+        });
+        assert_eq!(rows_of(&store, "fork").1, 0);
+        assert_eq!(rows_of(&store, "fork").2, [other_root.as_str()]);
+        let mut fork = fork_of("ses", json!([["ses", "fork", 3]]));
+        let messages = fork["messages"].as_array_mut().unwrap();
+        messages.push(json!(ck("f1", 3, "a")));
+        let third = dir.path().join("third-project");
+        std::fs::create_dir_all(&third).unwrap();
+        let third = binding_with_harness(third.to_str().unwrap(), OPENCODE_HARNESS, "fork");
+        handler.bind_route(test_route(22), third);
+        let refused = answer_on(&handler, 22, fork.clone()).await;
+        assert_eq!(refused, ANOTHER_ROOTS_SESSION);
+        assert_eq!(rows_of(&store, "fork").1, 0);
+        let beside = hold_store_writer(dir.path());
+        beside.execute_batch("ROLLBACK").unwrap();
+        // The descent updates the session's row ahead of its root's row, and the pass's own commit updates it behind.
+        let fails = format!(
+            "CREATE TRIGGER fails BEFORE UPDATE ON cache_state WHEN NEW.session_id = 'fork'
+                AND EXISTS (SELECT 1 FROM transform_session_roots
+                    WHERE session_id = 'fork' AND project_root = '{copys_root}')
+            BEGIN SELECT RAISE(ABORT, 'the pass fails'); END"
+        );
+        beside.execute_batch(&fails).unwrap();
+        let failed = answer_on(&handler, 17, fork).await;
+        assert!(
+            failed.contains("the pass fails"),
+            "the descent left no row of its root for the pass's commit to fail at: {failed}"
+        );
+        beside.execute_batch("DROP TRIGGER fails").unwrap();
+        let copied = store.load_history_segments("fork").unwrap();
+        assert_eq!(copied[0].content, "the first segment");
+        let mut both = [copys_root, other_root];
+        both.sort();
+        assert_eq!(rows_of(&store, "fork").2, both);
+
+        let handler = restarted(&store, &roots);
+        bind_fork(&handler, &roots);
+        let status = json!({ "method": "session.status", "session_id": "fork" });
+        let mut delete = delete_ses();
+        delete["session_id"] = json!("fork");
+        for (route, request) in [(17, &status), (18, &status), (17, &delete)] {
+            let served = answer_on(&handler, route, request.clone()).await;
+            assert!(
+                served.contains("\"ok\":true"),
+                "{route}, {request}: {served}"
+            );
         }
     }
 
