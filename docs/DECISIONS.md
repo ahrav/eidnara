@@ -1549,6 +1549,13 @@ repository.
   since the daemon cannot tell a rejected text from a fault of the account. A wrapup in OpenCode or Pi writes no such
   note: it asks the model again once the minute behind the last failure is over. Without the note a part that no model
   can summarize would end all folding of the session.
+  A run whose end has no cause that the daemon knows by name is not counted on the part, and it can have been paid in
+  full, as where the answer came and the cleanup behind it failed. So its wait grows instead: a minute behind each of
+  the first three failures in a row, then two, four and eight, and fifteen at the most. A run counts once, however many
+  models it asked. At 40 seconds a run that is at most 36 paid calls in eight hours in place of 288. A summary ends it,
+  another chain of models does, and a request at 95 percent of the hard limit waits the minute alone. What the provider
+  or the host has said by name, as an outage, a key or a model that it does not know, keeps the minute. A provider that
+  breaks off without a word for half an hour can cost up to a quarter of an hour of waiting behind its end.
 - What an edit does to the summaries: a summary stands for its messages by their numbers, and an undo, a deleted
   message or a compaction by the harness moves the messages under them. So a request that shows the messages which a
   summary stands for is asked whether they are still those. Where the last of them is not under its number, or where

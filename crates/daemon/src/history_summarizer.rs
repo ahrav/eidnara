@@ -79,6 +79,45 @@ pub(crate) fn paused_backoff_until(
         .filter(|until| *until > now_ms)
 }
 
+/// What a pass waits beyond the stored cooldown where runs end one after another and the last end has no cause with a name. Such a run can be paid in full, and nothing else bounds how often it comes again: a fault of the chunk is counted on the chunk, and the named causes that are no fault of it are refused ahead of an answer. The first [`UNEXPLAINED_AT_A_MINUTE`] keep the minute, since most causes pass; then the wait doubles, up to the quarter of an hour that [`EXHAUSTED_CHUNK_PAUSE_MS`] gives. A summary ends it, and so does another chain of models.
+///
+/// [`EXHAUSTED_CHUNK_PAUSE_MS`]: crate::history_summarizer_chunk::EXHAUSTED_CHUNK_PAUSE_MS
+pub(crate) fn unexplained_pause_ms(
+    summarizer: &HistorySummarizerDurableState,
+    model_chain: &[String],
+) -> i64 {
+    // A provider can end an answer by a word that nobody knows. It is paid and counts for nothing, where an answer that
+    // validation refused, or that a content filter ended, counts on the chunk.
+    let is_refused = summarizer.recent_firings.last().is_some_and(|firing| {
+        matches!(
+            firing.outcome,
+            Some(FiringOutcome::Abandoned {
+                class: AbandonClass::ValidationRejected
+            })
+        )
+    });
+    let is_unnamed_stop = |model: &ModelFailure| {
+        model.cause == ModelFailureCause::UnusableAnswer && !model.content_filter && !is_refused
+    };
+    let Some(ended) = summarizer.model_failures.as_ref() else {
+        return 0;
+    };
+    let is_unexplained = ended.models.iter().any(|model| {
+        (model.cause.is_unexplained() && !model.over_host_bound) || is_unnamed_stop(model)
+    });
+    if !is_unexplained || ended.model_chain_digest != model_chain_digest(model_chain) {
+        return 0;
+    }
+    let doublings = ended.runs.saturating_sub(UNEXPLAINED_AT_A_MINUTE);
+    let wait =
+        HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS.saturating_mul(2_i64.saturating_pow(doublings));
+    let longer = wait - HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS;
+    longer.min(crate::history_summarizer_chunk::EXHAUSTED_CHUNK_PAUSE_MS)
+}
+
+/// The failed firings in a row behind which [`unexplained_pause_ms`] adds nothing yet.
+const UNEXPLAINED_AT_A_MINUTE: u32 = 3;
+
 const CHAIN_EXHAUSTED_PERMANENT_PREFIX: &str = "chain-exhausted-permanent:";
 const AUTH_REQUIRED_PREFIX: &str = "auth-required:";
 const UNKNOWN_ERROR_CLASS_PREFIX: &str = "unknown-error-class:";
@@ -2250,10 +2289,15 @@ impl FailedAttempts {
         }
     }
 
-    fn record(&self) -> ModelFailures {
+    /// What the end of this firing leaves in the row that held `before`.
+    fn record(&self, before: Option<&ModelFailures>) -> ModelFailures {
+        let runs = before
+            .filter(|before| before.model_chain_digest == self.model_chain_digest)
+            .map_or(0, |before| before.runs);
         ModelFailures {
             model_chain_digest: self.model_chain_digest.clone(),
             models: self.models.iter().map(|(_, model)| model.clone()).collect(),
+            runs: runs.saturating_add(1),
         }
     }
 
@@ -2285,7 +2329,7 @@ fn with_model_failures(
 ) -> HistorySummarizerDurableState {
     let mut next = state.clone();
     if ends {
-        next.model_failures = Some(failures.record());
+        next.model_failures = Some(failures.record(state.model_failures.as_ref()));
     }
     next
 }
@@ -2896,13 +2940,15 @@ where
         let falls_back = has_eligible_model(&request.model_chain[index + 1..], &blocked_providers)
             && !behind.is_message_gone;
         passes_behind = Some(behind);
+        let failures_if_refused = (by_a_model && !falls_back)
+            .then(|| model_failures.record(awaiting.model_failures.as_ref()));
         let publish_result = publish_output_from_awaiting(PublishOutputRequest {
             store: request.store,
             session_id: request.session_id,
             project_path: request.project_path,
             awaiting,
             output,
-            failures_if_refused: (by_a_model && !falls_back).then(|| model_failures.record()),
+            failures_if_refused,
             falls_back,
             observed_chunk_fingerprint: request.observed_chunk_fingerprint,
             validation_chunk: request.validation_chunk,
@@ -4592,6 +4638,7 @@ mod tests {
                 .zip(causes)
                 .map(|(model, cause)| ModelFailure::new(model, *cause))
                 .collect(),
+            runs: 1,
         }
     }
 
@@ -7519,15 +7566,16 @@ mod tests {
             Some(10_000 + 120_000),
             "the re-drained source failure holds its typed retry-after"
         );
-        let first_failed = |cause| {
+        let first_failed = |cause, runs| {
             Some(ModelFailures {
                 model_chain_digest: model_chain_digest(&models),
                 models: vec![ModelFailure::new(&models[0], cause)],
+                runs,
             })
         };
         assert_eq!(
             state.model_failures,
-            first_failed(ModelFailureCause::AwsCredentials),
+            first_failed(ModelFailureCause::AwsCredentials, 1),
             "the second look knows more than that the first one timed out"
         );
 
@@ -7544,7 +7592,7 @@ mod tests {
         let state = store.load("ses").unwrap().meta.history_summarizer;
         assert_eq!(
             state.model_failures,
-            first_failed(ModelFailureCause::Unavailable)
+            first_failed(ModelFailureCause::Unavailable, 2)
         );
     }
 
@@ -7609,6 +7657,48 @@ mod tests {
         let hour = now + MAX_BACKOFF_MS;
         assert_eq!(until(hour, 50), Some(hour + 50));
         assert_eq!(until(hour + 1, 50), None);
+    }
+
+    /// A cause that nobody has named is bounded like one that has a name, and an outage that the provider answers itself waits no longer than before.
+    #[test]
+    fn runs_that_end_without_a_named_cause_come_again_less_and_less() {
+        let chain = ["prov/model-a".to_string(), "prov/model-b".to_string()];
+        let minutes = |runs: u32, causes: &[ModelFailureCause], chain: &[String]| {
+            let state = HistorySummarizerDurableState {
+                model_failures: Some(ModelFailures {
+                    runs,
+                    ..failed_models(&["prov/model-a", "prov/model-b"], causes)
+                }),
+                ..Default::default()
+            };
+            (HISTORY_SUMMARIZER_FAILURE_BACKOFF_MS + unexplained_pause_ms(&state, chain)) / 60_000
+        };
+        let unknown = [ModelFailureCause::Unknown];
+        let waits: Vec<i64> = (1..=10).map(|n| minutes(n, &unknown, &chain)).collect();
+        assert_eq!(waits, [1, 1, 1, 2, 4, 8, 15, 15, 15, 15]);
+        assert_eq!(minutes(0, &unknown, &chain), 1, "an earlier release's row");
+        assert_eq!(minutes(u32::MAX, &unknown, &chain), 15);
+
+        let busy = [ModelFailureCause::Unavailable; 2];
+        assert_eq!(minutes(10, &busy, &chain), 1, "the provider said it");
+        let one_of_two = [ModelFailureCause::Unknown, ModelFailureCause::Unavailable];
+        assert_eq!(minutes(10, &one_of_two, &chain), 15, "one was not told");
+        assert_eq!(minutes(10, &unknown, &chain[..1]), 1, "another chain");
+
+        // Nothing counts a stop without a known word. The two that a chunk counts keep their own rule.
+        let last = |class: AbandonClass, content_filter: bool| {
+            let mut state = HistorySummarizerDurableState::default();
+            state.record_fire(FiringTrigger::default(), 0, None);
+            state.record_outcome(FiringOutcome::Abandoned { class });
+            let mut ended = failed_models(&["prov/model-a"], &[ModelFailureCause::UnusableAnswer]);
+            ended.runs = 8;
+            ended.models[0].content_filter = content_filter;
+            state.model_failures = Some(ended);
+            unexplained_pause_ms(&state, &chain[..1]) > 0
+        };
+        assert!(last(AbandonClass::ProducerFailed, false), "a stop");
+        assert!(!last(AbandonClass::ProducerFailed, true), "a filter's");
+        assert!(!last(AbandonClass::ValidationRejected, false), "refused");
     }
 
     /// `retry_after_secs` is a floor input: a short value cannot shorten the
@@ -8026,24 +8116,31 @@ mod tests {
             ))
         };
 
-        let mut producer = ScriptedProducer::default()
-            .with_start(refused_key())
-            .with_start(Ok(run_handle("run-2")))
-            .with_output(Ok(producer_output(flat_history_summarizer_xml("flat"))));
-        run_history_summarizer_firing(
-            &mut producer,
-            fire_request(&store, "placeholder prompt", &models, &chunk, &prior),
-        )
-        .await
-        .expect_err("no model gave a summary");
-        let both = Some(failed_models(
-            &["openai/model-a", "prov/model-b"],
-            &[
-                ModelFailureCause::CredentialRefused,
-                ModelFailureCause::UnusableAnswer,
-            ],
-        ));
-        assert_eq!(failures(), both);
+        let both = |runs| {
+            Some(ModelFailures {
+                runs,
+                ..failed_models(
+                    &["openai/model-a", "prov/model-b"],
+                    &[
+                        ModelFailureCause::CredentialRefused,
+                        ModelFailureCause::UnusableAnswer,
+                    ],
+                )
+            })
+        };
+        for runs in 1..=2 {
+            let mut producer = ScriptedProducer::default()
+                .with_start(refused_key())
+                .with_start(Ok(run_handle("run-2")))
+                .with_output(Ok(producer_output(flat_history_summarizer_xml("flat"))));
+            run_history_summarizer_firing(
+                &mut producer,
+                fire_request(&store, "placeholder prompt", &models, &chunk, &prior),
+            )
+            .await
+            .expect_err("no model gave a summary");
+            assert_eq!(failures(), both(runs), "two models, and one more run");
+        }
 
         // The first model fails again. While the second one runs, the last firing's failures stand.
         let seen = std::sync::Arc::new(std::sync::Mutex::new(None));
@@ -8062,7 +8159,7 @@ mod tests {
         )
         .await
         .expect("the second model answers");
-        assert_eq!(*seen.lock().unwrap(), both);
+        assert_eq!(*seen.lock().unwrap(), both(2));
         assert_eq!(failures(), None, "a model that answers clears them");
     }
 

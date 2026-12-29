@@ -7145,8 +7145,10 @@ impl HandlerCore {
         let note_due = at_emergency_wall || (is_exhausted && !usage_known);
         let pause = if is_exhausted && parsed.keeps_unsummarized() && !note_due {
             history_summarizer_chunk::EXHAUSTED_CHUNK_PAUSE_MS
-        } else {
+        } else if at_emergency_wall {
             0
+        } else {
+            history_summarizer::unexplained_pause_ms(summarizer, &cfg.model_chain)
         };
         let placeholder_allowed = !parsed.keeps_unsummarized() || note_due;
         // The note calls no model, so a live model cooldown does not hold it up.
@@ -49386,6 +49388,7 @@ mod tests {
                 first.clone(),
                 ModelFailure::new("test/second", ModelFailureCause::Unavailable),
             ],
+            runs: 1,
         });
         store
             .commit("ses", loaded.row_version, &loaded.core, &meta)
@@ -49472,6 +49475,7 @@ mod tests {
                 "test/model",
                 ModelFailureCause::Unavailable,
             )],
+            runs: 1,
         };
         meta.history_summarizer.model_failures = Some(failures.clone());
         store
@@ -49538,6 +49542,7 @@ mod tests {
                 "test/model",
                 ModelFailureCause::Unavailable,
             )],
+            runs: 1,
         });
         store
             .commit("ses", loaded.row_version, &loaded.core, &meta)
@@ -56975,6 +56980,49 @@ mod tests {
         request
     }
 
+    /// A run that is paid and whose answer is lost for a reason of the host's says nothing of the chunk, so no count of the chunk ends it.
+    #[tokio::test(flavor = "current_thread")]
+    async fn runs_that_are_lost_without_a_named_cause_wait_longer_until_the_request_is_full() {
+        let producer = Arc::new(ProducerState::default());
+        *producer.refused_chunk.lock().unwrap() = Some((
+            1,
+            "run completed (stop) but sensitive temp cleanup failed (remove); success withheld",
+        ));
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let calls = || producer.prompts.lock().unwrap().len();
+        for number in 1..=4 {
+            fire_request_and_settle(&handler, &store, &kept_request(big_messages(), 45_000)).await;
+            assert_eq!(calls(), number, "each try calls a model");
+        }
+
+        expire_history_summarizer_backoff(&store);
+        let waiting = call_transform_request(&handler, kept_request(big_messages(), 45_000)).await;
+        assert_eq!(waiting["history_summarizer"]["no_fire"], "backoff");
+        assert_eq!(
+            calls(),
+            4,
+            "the usual minute is over, and the longer wait is not"
+        );
+
+        store_history_summarizer_backoff(&store, now_ms() - 60_001);
+        let again = call_transform_request(&handler, kept_request(big_messages(), 45_000)).await;
+        assert_eq!(again["history_summarizer"]["fired"], true, "{again}");
+        wait_for_history_summarizer_state(&store, |state| {
+            state.state == HistorySummarizerPhase::Idle
+                && state.recent_firings.len() == 5
+                && state
+                    .recent_firings
+                    .iter()
+                    .all(|firing| firing.outcome.is_some())
+        })
+        .await;
+
+        // A full request waits the usual minute alone.
+        fire_request_and_settle(&handler, &store, &kept_request(big_messages(), 48_000)).await;
+        assert_eq!(calls(), 6);
+    }
+
     /// Where the consumer keeps what no summary covers, the note takes messages out of the request, so it waits until the request is full.
     #[tokio::test(flavor = "current_thread")]
     async fn a_chunk_that_always_fails_stays_in_the_request_until_the_request_is_full() {
@@ -57312,6 +57360,7 @@ mod tests {
         let failures = Some(ModelFailures {
             model_chain_digest: history_summarizer::model_chain_digest(&["test/old".to_string()]),
             models: vec![ModelFailure::new("test/old", ModelFailureCause::Refused)],
+            runs: 1,
         });
         let write = |phase: HistorySummarizerPhase| {
             let loaded = store.load("ses").unwrap();

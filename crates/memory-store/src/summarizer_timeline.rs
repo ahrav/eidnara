@@ -167,6 +167,25 @@ pub enum ModelFailureCause {
     Unknown,
 }
 
+impl ModelFailureCause {
+    /// Whether nothing tells why the run ended, so nothing tells either that it cost nothing or that another one ends in a better way. Every cause stands here by its name: one that is added has to be sorted.
+    pub fn is_unexplained(self) -> bool {
+        match self {
+            Self::Unknown => true,
+            Self::CredentialMissing
+            | Self::CredentialRefused
+            | Self::AwsLogin
+            | Self::AwsCredentials
+            | Self::ProviderUnsupported
+            | Self::Unavailable
+            | Self::Refused
+            | Self::HarnessUnavailable
+            | Self::TooLong
+            | Self::UnusableAnswer => false,
+        }
+    }
+}
+
 /// The most models a session's failures name.
 pub const MODEL_FAILURES_CAPACITY: usize = 4;
 
@@ -204,6 +223,9 @@ pub struct ModelFailures {
     /// The digest of the whole model chain that the firing ran under, by which a pass knows a chain that the configuration has replaced.
     pub model_chain_digest: String,
     pub models: Vec<ModelFailure>,
+    /// How many firings of that chain in a row left such a record, each once whatever number of its models it asked. A model's summary ends the row. An earlier release wrote no count.
+    #[serde(default)]
+    pub runs: u32,
 }
 
 /// One firing's durable record.

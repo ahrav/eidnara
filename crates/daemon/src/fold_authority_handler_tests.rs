@@ -339,6 +339,7 @@ async fn status_names_the_failed_models_by_the_applied_authority() {
                 "test/model",
                 ModelFailureCause::Unavailable,
             )],
+            runs: 1,
         });
         store
             .commit("ses", loaded.row_version, &loaded.core, &meta)
