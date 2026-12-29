@@ -910,6 +910,57 @@ async fn a_launch_of_version_2_logs_the_retention_classes() {
     assert_eq!(launched["capabilities"], served_under_version_2(), "{log}");
 }
 
+/// The binding is the launch's for the server's life, also under a launch of version 2 whose Bind lists an alias, `reach`
+/// and `end`. No tool sends either: each as a tool's name is an unknown tool, and the contract's own line of each is no
+/// request of the protocol, where a mode that hands the line on to the gateway answers the contract's word. Behind them
+/// the alias still answers `denied`, and the Find of the bound workspace the same results and reports. A mode that takes
+/// `reach` or `end` for a tool, with the handle it holds itself, serves the alias or ends the binding.
+#[tokio::test]
+async fn no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it() {
+    let daemon = Daemon::start().await;
+    place_marker(&daemon);
+    seeded(&daemon, &put("ws-bound", "mine", "a lantern of mine")).await;
+    let mut bind: Value = serde_json::from_str(&launch("ws-bound")).expect("the launch's Bind");
+    bind["versions"] = json!([2]);
+    bind["sources"] = json!(["memory", "team"]);
+    bind["operations"] = json!(["find", "read", "reach", "end"]);
+    let mut server = started(&daemon, &["--tools", &bind.to_string()]).await;
+    let search = |server: &mut Process, source: &str| {
+        let arguments = json!({"query": "lantern", "sources": [source], "limit": 8});
+        let line = call(1, "memory_find", &arguments.to_string());
+        result(server, &line)["structuredContent"].take()
+    };
+    let ahead = search(&mut server, "memory");
+    assert_eq!(
+        ahead["results"].as_array().map(Vec::len),
+        Some(1),
+        "{ahead}"
+    );
+
+    let reach = json!({"sources": [{"source": "team", "workspace": "ws-further"}]});
+    for (operation, arguments) in [("reach", reach), ("end", json!({}))] {
+        for name in [operation.to_owned(), format!("memory_{operation}")] {
+            server.send(call(2, &name, &arguments.to_string()).as_bytes());
+            let error = json!({"code": -32602, "message": "Unknown tool"});
+            assert_eq!(server.answer()["error"], error, "{name}");
+        }
+        let mut line = json!({operation: arguments});
+        line[operation]["request_id"] = json!("mine");
+        line[operation]["handle"] = json!("h");
+        server.send(line.to_string().as_bytes());
+        assert_eq!(server.answer()["error"]["code"], -32600, "{operation}");
+    }
+
+    let alias = search(&mut server, "team");
+    assert_eq!(alias["sources"][0]["outcome"], "denied", "{alias}");
+    let behind = search(&mut server, "memory");
+    assert_eq!(
+        (&behind["results"], &behind["sources"]),
+        (&ahead["results"], &ahead["sources"])
+    );
+    assert_eq!(server.finish().0, 0);
+}
+
 /// ID6: the binding is the launch's alone. The same Find answers the same line from another working directory, with a
 /// harness's project variable set and under another client's name.
 #[tokio::test]
