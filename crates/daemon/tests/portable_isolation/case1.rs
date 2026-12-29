@@ -11,9 +11,9 @@ use super::support::applied::applied_messages;
 
 const LEDGER: &str = "alice keeps the harbor ledger in the blue drawer";
 
-const NAMES: [&str; 14] = [
+const NAMES: [&str; 15] = [
     "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13",
-    "1.14",
+    "1.14", "1.15",
 ];
 
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
@@ -144,6 +144,7 @@ async fn case1_two_users() {
     let own = Site::start().await;
     plugins_path(&site, &own, &mut table).await;
     one_project_root(&site, &own, &mut table).await;
+    offered_twice(&site, &mut table).await;
     table.finish(&NAMES);
 }
 
@@ -310,43 +311,59 @@ async fn one_project_root(site: &Site, own: &Site, table: &mut Table) {
     );
 }
 
+/// Row 1.15. A plugin that got no answer offers its user's message again, and here names the session's model beside it
+/// the second time. The same words under another message id are a second message. Rejects a job id that takes anything of
+/// the call beside the message, and one that leaves the message's id out.
+async fn offered_twice(site: &Site, table: &mut Table) {
+    let project = site.project("berth-app");
+    let session = Session::open(site, &project, PI, "1.15", Some("alice")).await;
+    let first = session.taken(("typed-1", RULE)).await;
+    let mut again = route_request("memory.capture", &session.id, &project);
+    again["messages"] = json!([{"id": "typed-1", "role": "user", "text": RULE}]);
+    again["model"] = json!("test/model");
+    let again = session.send(again).await.expect("1.15: an answer");
+    assert_eq!(again, first, "1.15: the message offered again");
+    let typed = |id: &str| (id.to_owned(), RULE.to_owned());
+    assert_eq!(session.queued(), [typed("typed-1")], "1.15");
+    // A real build's daemon has no model here, so it gives no work.
+    if !real_build() {
+        session.take_rule().await;
+    }
+    let other = session.taken(("typed-2", RULE)).await;
+    assert_ne!(other["jobs"], first["jobs"], "1.15: another message");
+    let both = ["typed-1", "typed-2"].map(typed);
+    assert_eq!(session.queued(), both, "1.15");
+    table.same(
+        "1.15",
+        "alice's route offers the rule she typed to capture, and offers it again under its message id, the second time \
+         with the session's model beside it",
+        "one job, the same both times, and the session's capture work holds the message once",
+        "one offered message",
+    );
+}
+
 /// The harness name and the serializer profile of this case's sessions.
 const PI: (&str, &str) = ("pi", "owned-llmrunner");
 
 impl Session<'_> {
     /// Offers [`RULE`] to capture as the message this session's user typed.
     async fn type_rule(&self) {
-        let mut capture = route_request("memory.capture", &self.id, self.project);
-        capture["messages"] = json!([{"id": "typed-1", "role": "user", "text": RULE}]);
-        let accepted = self.send(capture).await.expect("an answer");
-        let jobs = accepted["jobs"].as_array().map(Vec::len);
-        assert_eq!(
-            (&accepted["state"], jobs),
-            (&json!("accepted"), Some(1)),
-            "{accepted}"
-        );
-    }
-
-    /// The answer to this route's `memory.capture.next`: work to send to a model, or how many of its sources wait.
-    async fn next_work(&self) -> Value {
-        let next = route_request("memory.capture.next", &self.id, self.project);
-        self.send(next).await.expect("an answer")
+        self.taken(("typed-1", RULE)).await;
     }
 
     /// The capture work of this session's route, which offers [`RULE`] alone, and that message's id in it.
     async fn take_rule(&self) -> (Value, Value) {
         let work = self.next_work().await;
-        assert_eq!(work["state"], "work", "{work}");
-        let prompt = work["prompt"].as_str().expect("a prompt");
-        let prompt: Value = serde_json::from_str(prompt).expect("a JSON prompt");
-        let offered = prompt["messages"].as_array().expect("the offered messages");
+        assert_eq!(work["state"], "work", "{}: {work}", self.id);
+        let offered = self.offered(&work);
         let [message] = &offered[..] else {
-            panic!("not one offered message: {prompt}");
+            panic!("{}: not one offered message: {work}", self.id);
         };
         assert_eq!(
             (&message["role"], &message["text"]),
             (&json!("user"), &json!(RULE)),
-            "{prompt}"
+            "{}: {work}",
+            self.id
         );
         let id = message["id"].clone();
         (work, id)

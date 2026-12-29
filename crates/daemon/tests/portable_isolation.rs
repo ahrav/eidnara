@@ -4,18 +4,19 @@
 //!
 //! Each test builds its case as far as a host can express it today: through the members of Bind (`workspace`,
 //! `principal`, `host_session`, `directory` with and without `existing_project`), through a data root of its own for a
-//! daemon and, in 1.8 to 1.14 and 6.11 to 6.21, through the sessions of a plugin's route. A reader is an `eidnara-host
-//! gateway` process that is sent request lines, as a host sends them. Probes 1.8 to 1.14, 5.6, 6.4, 6.8 and 6.11 to 6.21
+//! daemon and, in 1.8 to 1.15 and 6.11 to 6.25, through the sessions of a plugin's route. A reader is an `eidnara-host
+//! gateway` process that is sent request lines, as a host sends them. Probes 1.8 to 1.15, 5.6, 6.4, 6.8 and 6.11 to 6.25
 //! read through a route of the test's own daemon client, as a plugin reads. Probe 5.10 reads through the contract crate's
 //! client over the gateway library, which serves in the test's process on the site's daemon, a real build's with
-//! `PORTABLE_ISOLATION_DAEMON=build`. Probes 1.4, 1.7, 1.9, 1.12, 1.14, 5.3, 5.6,
-//! 5.7, 5.8, 5.9, 6.2, 6.3, 6.4, 6.8 and 6.11 to 6.21 also look into a store or the files under the data root, which no
+//! `PORTABLE_ISOLATION_DAEMON=build`. Probes 1.4, 1.7, 1.9, 1.12, 1.14, 1.15, 5.3, 5.6,
+//! 5.7, 5.8, 5.9, 6.2, 6.3, 6.4, 6.8 and 6.11 to 6.25 also look into a store or the files under the data root, which no
 //! host is given. A writer is the gateway library's `seed_as`, bound as the writing principal, named as the note's author
 //! and the commit's actor, for a note to the workspace or for one of its own, a route with the harness `opencode` at a
 //! project's root, in 2.5, 3.5, 4.8, 5.8 and 6.5 at an unmapped workspace's and in 6.4 at two absent paths, as a
 //! plugin's memory tool writes, or, in 1.8, 1.10, 1.11 and 1.13, a route with the harness `pi` that captures what its
 //! user typed, as a plugin does. Version 1 of the contract defines no write, so these three are the ways a host writes a
-//! memory. The plugin's routes of 1.12, 1.14 and 6.11 to 6.21 also write, import and delete the state of sessions.
+//! memory. The plugin's routes of 1.12, 1.14 and 6.11 to 6.25 also write, import and delete the state of sessions, and
+//! those of 1.15 and 6.22 to 6.25 hand in typed messages, which wait in capture's queue and become no memory here.
 //!
 //! A probe is one named row of its case's test. It asserts the answer the build gives today, so a changed answer
 //! fails there, and it reports itself as `same` or as registered. It is `same` where isolation requires that answer,
@@ -59,11 +60,12 @@
 //! `start` answers `unsupported_platform`, and off Linux a case fails before it starts a daemon. Both daemons print
 //! the same rows but for 1.8, 1.9, 1.10, 1.11 and 1.13, which do not run on a real build's daemon: it gets no user
 //! configuration here, and capture issues no lease until one names a model; and but for 6.20, whose cell `answered
-//! today` says there that the wrap-up and the drop do not act. Four probes differ. With no model a real
+//! today` says there that the wrap-up and the drop do not act. Six probes differ. With no model a real
 //! build's daemon folds no session: behind the switch the first's session of 6.13 holds no history segment and the
 //! second's pass leaves out the last message, and in the control 6.20 the
 //! daemon fails the wrap-up, answers `bad_request` to the drop of a message with no number, and changes no row for
-//! either. A real build's daemon also publishes source descriptors of the memories it serves, with copies of their text,
+//! either. For the want of a model 1.15 and 6.23 look there at the queue's rows and ask for no capture work. A real
+//! build's daemon also publishes source descriptors of the memories it serves, with copies of their text,
 //! which the fixture daemon does
 //! not, and serves a plugin's route the descriptors. So behind the switch alone 5.6 waits for them and expects its own
 //! note's and no other team's, and 5.8 sees the note's copies ahead of the erase and repeats the erase until it is

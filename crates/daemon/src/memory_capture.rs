@@ -2283,6 +2283,16 @@ fn capture_project(binding: &SessionBinding) -> String {
     binding.reader().reader_key()
 }
 
+/// The queues that hold what the route's session captured: [`capture_project`], and for a root that was gone at its bind
+/// the queue of the directory's own name, which took the messages while the directory stood.
+pub(crate) fn capture_queues(binding: &SessionBinding) -> Vec<String> {
+    let named = binding.kernel_project.named.as_deref().cloned();
+    let named = named.map(|named| named.read_by(binding.principal.as_deref()).reader_key());
+    let mut queues = vec![capture_project(binding)];
+    queues.extend(named);
+    queues
+}
+
 /// How long a user's drop waits for the truncation behind it, for the connection and for a reader of another process
 /// together. The plugins give the whole call 15 seconds.
 const DROP_TRUNCATION_WAIT: Duration = Duration::from_secs(5);
@@ -2314,6 +2324,7 @@ pub(crate) struct CaptureCheckpoint {
     store: Arc<MemoryStore>,
     commit_gate: Arc<CommitGate>,
     project: String,
+    queues: Vec<String>,
     harness: String,
     pin: MemoPin,
     fragments: Vec<PendingFragment>,
@@ -2328,6 +2339,7 @@ impl CaptureCheckpoint {
             store,
             commit_gate,
             project,
+            queues,
             harness,
             pin,
             fragments,
@@ -2347,7 +2359,7 @@ impl CaptureCheckpoint {
             let deleted = commit_gate.lock().unwrap_or_else(PoisonError::into_inner);
             // The epoch ends what was handed off ahead of a deletion, and the id what a session that stayed open sends
             // behind it. Its passes offer the same again, at the price of their copies.
-            if deleted.contains(&session)
+            if deleted.contains_in(&session, &queues)
                 || !memo
                     .lock()
                     .expect("capture memo mutex")
@@ -2522,6 +2534,7 @@ impl HandlerCore {
             store,
             commit_gate: Arc::clone(&self.capture_commit_gate),
             project: project.clone(),
+            queues: capture_queues(binding),
             harness: binding.harness.clone(),
             pin: MemoPin {
                 memo: Arc::clone(&self.capture_memo),
@@ -2640,13 +2653,14 @@ impl HandlerCore {
             return store_unavailable_error();
         };
         let project = capture_project(&binding);
+        let queues = capture_queues(&binding);
         let harness = binding.harness.clone();
         let gate = Arc::clone(&self.capture_commit_gate);
         let consent = self
             .capture_consent
             .for_session(&binding.config.session_keys);
-        // Session deletion sweeps under the same gate and leaves the session's id there. So none
-        // comes between two messages of a batch, and a batch behind one stores nothing.
+        // Session deletion sweeps under the same gate and leaves the session's id there, with the projects it was for. So
+        // none comes between two messages of a batch, and a batch behind one of the route's project stores nothing.
         //
         // No cancellation ends this work. A harness that ends while the gate or the store is held
         // cancels what it has just handed in, and nobody hands that in again unless its session is
@@ -2658,7 +2672,7 @@ impl HandlerCore {
             // A look can last, so it stands ahead of the gate that a deletion waits for.
             let word = word_for_a_hand_in(&consent);
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
-            if deleted.contains(&session) {
+            if deleted.contains_in(&session, &queues) {
                 return respond(json!({"state":"accepted","jobs":[]}));
             }
             let read_from = match word {
@@ -2827,8 +2841,9 @@ impl HandlerCore {
         .unwrap_or_else(|_| respond(json!({"state":"store_failed"})))
     }
 
-    /// What the user's file says of capture now, for a status that they asked for. Capture takes nothing of a session that
-    /// was deleted, whatever the file says, so there is no word then. The look can wait for a disk, and the gate for a
+    /// What the user's file says of capture now, for a status that they asked for. There is no word for a session whose id
+    /// was deleted, for whichever project, whatever the file says: capture takes nothing of it there, and the status does
+    /// not tell a session of another project apart, which is captured. The look can wait for a disk, and the gate for a
     /// writer, so both run off the workers.
     pub(crate) async fn look_for_a_status(&self, request: &Value) -> Option<CaptureWord> {
         let session = request.get("session_id").and_then(Value::as_str);

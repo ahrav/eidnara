@@ -13,7 +13,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
-use daemon::kernel_route_fixtures::{commit_request, read_request, route_identity, sha256_hex};
+use daemon::kernel_route_fixtures::{
+    commit_request, read_request, route_identity, route_request, sha256_hex,
+};
 use eval_core::{
     IsolationClass, IsolationDaemon, IsolationRecord, ProbeReport, parse_isolation_record,
 };
@@ -101,7 +103,7 @@ async fn open_route(
     let mut identity = route_identity(root, harness, session);
     identity.principal = person.map(str::to_owned);
     let route = client.open_route(target, identity).await;
-    route.expect("route opens")
+    route.unwrap_or_else(|error| panic!("{session}: no route opens: {error}"))
 }
 
 /// The values of a session's rows, by their table.
@@ -135,11 +137,17 @@ impl<'a> Session<'a> {
         }
     }
 
+    /// Closes the session's route, as a plugin does at its end.
+    pub async fn close(self) {
+        let closed = self.site.client.close_route(self.route).await;
+        closed.unwrap_or_else(|error| panic!("{}: no route closes: {error}", self.id));
+    }
+
     /// The daemon's answer to `body`, or its refusal. An error of the client's own, such as a timeout, fails.
     pub async fn send(&self, body: Value) -> Result<Value, CallError> {
         let answer = try_request_json(&self.site.client, self.route, body).await;
         if let Err(error) = &answer {
-            assert!(error.code().starts_with("host."), "{error}");
+            assert!(error.code().starts_with("host."), "{}: {error}", self.id);
         }
         answer
     }
@@ -149,6 +157,59 @@ impl<'a> Session<'a> {
         body["method"] = json!(method);
         body["session_id"] = json!(self.id);
         self.send(body).await
+    }
+
+    /// The daemon's answer to the message `text` that this session's user typed, offered to capture under the id `id`.
+    pub async fn offer(&self, id: &str, text: &str) -> Value {
+        let mut capture = route_request("memory.capture", &self.id, self.project);
+        capture["messages"] = json!([{"id": id, "role": "user", "text": text}]);
+        let answer = self.send(capture).await;
+        answer.unwrap_or_else(|error| panic!("{}: an offer was refused: {error}", self.id))
+    }
+
+    /// [`Self::offer`] of a message that the daemon takes as one job, and its answer.
+    pub async fn taken(&self, (id, text): (&str, &str)) -> Value {
+        let answer = self.offer(id, text).await;
+        let jobs = answer["jobs"].as_array().map(Vec::len);
+        assert_eq!(
+            (&answer["state"], jobs),
+            (&json!("accepted"), Some(1)),
+            "{}: {id}: {answer}",
+            self.id
+        );
+        answer
+    }
+
+    /// The answer to this route's `memory.capture.next`: work to send to a model, or how many of its sources wait.
+    pub async fn next_work(&self) -> Value {
+        let next = route_request("memory.capture.next", &self.id, self.project);
+        let answer = self.send(next).await;
+        answer.unwrap_or_else(|error| panic!("{}: no answer on work: {error}", self.id))
+    }
+
+    /// The messages that `work`, an answer of [`Self::next_work`], offers a model.
+    pub fn offered(&self, work: &Value) -> Vec<Value> {
+        let prompt = work["prompt"].as_str().unwrap_or_default();
+        let prompt: Value = serde_json::from_str(prompt)
+            .unwrap_or_else(|error| panic!("{}: no work, {error}: {work}", self.id));
+        let messages = prompt["messages"].as_array();
+        messages
+            .unwrap_or_else(|| panic!("{}: no messages: {prompt}", self.id))
+            .clone()
+    }
+
+    /// The messages that capture's queue holds under the session's id, whichever project handed them in: the message id
+    /// and the text of each, in their order.
+    pub fn queued(&self) -> Vec<(String, String)> {
+        let store = self.site.store(MEMORY_STORE);
+        let read = || {
+            let sql = "SELECT message_id, text FROM memory_capture_jobs WHERE session_id = ?1 \
+                       ORDER BY message_id, text";
+            let mut statement = store.prepare(sql)?;
+            let rows = statement.query_map([&self.id], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            rows.collect::<rusqlite::Result<_>>()
+        };
+        read().unwrap_or_else(|error| panic!("{}: the queue is not read: {error}", self.id))
     }
 
     /// A pass's request, in the form that the session's profile reads. Its window is one user message for each of
@@ -222,7 +283,8 @@ impl<'a> Session<'a> {
         let tables = tables.expect("the tables' names");
         assert!(
             tables.contains("cache_state"),
-            "no store of sessions: {tables:?}"
+            "{}: no store of sessions: {tables:?}",
+            self.id
         );
         let mut held = SessionRows::new();
         for table in tables {
