@@ -462,7 +462,10 @@ fn flood(queues: u64) -> usize {
             for queue in 0..neighbour {
                 let (person, session) = (format!("flood-{queue}"), format!("flood-session-{queue}"));
                 let root = &dirs.projects[1];
-                let route = open_route(client, root, "pi", &session, Some(&person)).await;
+                // With `NEIGHBOUR_FLOOD_NAMES=none` every queue's route names no principal, and the sessions alone differ.
+                let unnamed = std::env::var("NEIGHBOUR_FLOOD_NAMES").is_ok_and(|word| word == "none");
+                let person = (!unnamed).then_some(person.as_str());
+                let route = open_route(client, root, "pi", &session, person).await;
                 let (mut taken, mut last) = (0, Value::Null);
                 for batch in 0..1100 {
                     let text = format!("harbor rule {queue}-{batch}: moor the boat at pier {batch}");
