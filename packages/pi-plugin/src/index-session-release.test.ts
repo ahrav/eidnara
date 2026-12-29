@@ -1626,6 +1626,8 @@ describe("Pi daemon transport across runtime teardown", () => {
                 hasUI?: boolean;
                 submitted?: object;
                 claimed?: object;
+                /** Pi goes on to a new session ahead of it, for which it loads the plugin again in the same process. */
+                isAnew?: boolean;
             }[],
         ) {
             let turn = turns[0];
@@ -1662,8 +1664,13 @@ describe("Pi daemon transport across runtime teardown", () => {
             const ctx = { ...captureContext({ setStatus }), modelRegistry };
             const told: unknown[][] = [];
             try {
-                const { agentEnd } = await agentEndHandler();
+                let { agentEnd, registrations } = await agentEndHandler();
                 for (turn of turns) {
+                    if (turn.isAnew) {
+                        const shutdown = registrations.handlers.get("session_shutdown");
+                        await (shutdown as SessionHandler)({ reason: "new" }, ctx as never);
+                        ({ agentEnd, registrations } = await agentEndHandler());
+                    }
                     ctx.hasUI = turn.hasUI ?? true;
                     ctx.ui.notify.mockClear();
                     await agentEnd({}, ctx);
@@ -1711,6 +1718,39 @@ describe("Pi daemon transport across runtime teardown", () => {
             const errorMessage = "529 Overloaded";
             const { told } = await failedDrains([{ errorMessage, hasUI: false }, { errorMessage }]);
             expect(told).toEqual([[], [said(NO_ANSWER)]]);
+        });
+
+        it.each([
+            [
+                "that no screen showed",
+                [{ hasUI: false, submitted: true }, {}],
+                [[], [said(NO_ANSWER)]],
+            ],
+            [
+                "of a plugin that has started anew since",
+                [{ submitted: true }, { submitted: true }, { submitted: true, isAnew: true }],
+                [
+                    [[expect.stringContaining("has waited 5 days"), "warning"]],
+                    [],
+                    [said(NO_ANSWER)],
+                ],
+            ],
+        ])("is told behind the notice of text that waits for days %s", async (_name, turns, expected) => {
+            const UNREAD = Symbol.for("eidnara.unread-notice-shown");
+            delete kept[UNREAD];
+            const old = { oldest_unread_at_ms: Date.now() - 5 * DAY_MS };
+            try {
+                const { told } = await failedDrains(
+                    turns.map(({ submitted, ...turn }) => ({
+                        errorMessage: "529 Overloaded",
+                        ...turn,
+                        ...(submitted ? { submitted: old } : {}),
+                    })),
+                );
+                expect(told).toEqual(expected);
+            } finally {
+                delete kept[UNREAD];
+            }
         });
 
         it("is not told beside the notice of text that waits for days, which says more", async () => {

@@ -4136,6 +4136,105 @@ describe("eidnara hook", () => {
             expect(told).toEqual([0, 0, 0, 0, 1, 1, 1]);
         });
 
+        describe("behind the notice of text that waits for days", () => {
+            const UNREAD_NOTICE_SHOWN = Symbol.for("eidnara.unread-notice-shown");
+            const kept = globalThis as Record<symbol, unknown>;
+            const AGE = expect.stringContaining("has waited 5 days");
+            const fiveDays = () => ({ oldest_unread_at_ms: Date.now() - 5 * DAY_MS });
+            beforeEach(() => {
+                delete kept[UNREAD_NOTICE_SHOWN];
+            });
+            afterEach(() => {
+                delete kept[UNREAD_NOTICE_SHOWN];
+            });
+
+            it("tells of no failed extraction until a drain has ended with no work left, and then at the third", async () => {
+                useTempDataHome("capture-behind-the-age-");
+                let turn: "young" | "old" | "ready" = "young";
+                const fake = createFakeModuleClient(({ method }) => {
+                    if (method === "memory.capture.next")
+                        return turn === "ready" ? { state: "ready" } : extractionWork;
+                    if (method === "memory.capture") return { state: "accepted" };
+                    return { state: "pending", ...(turn === "old" ? fiveDays() : {}) };
+                });
+                const { hook, client } = createCaptureHook(fake, [
+                    assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+                ]);
+                const showToast = client.tui.showToast as unknown as ReturnType<typeof mock>;
+                const told: string[][] = [];
+                for (turn of [
+                    "young",
+                    "young",
+                    "old",
+                    "old",
+                    "ready",
+                    "young",
+                    "young",
+                    "young",
+                ] as const) {
+                    await hook.event({
+                        event: { type: "session.idle", properties: { sessionID: SESSION } },
+                    });
+                    await hook.memoryCaptureDrain.settle();
+                    told.push(showToast.mock.calls.map(([toast]) => toast.body.message));
+                }
+                expect(told).toEqual([[], [], ...Array(5).fill([AGE]), [AGE, EXTRACTION_FAILED]]);
+            });
+
+            it("tells of the third failed extraction of another project", async () => {
+                useTempDataHome("capture-behind-the-age-elsewhere-");
+                const fake = createFakeModuleClient(({ method, projectRoot }) => {
+                    if (method === "memory.capture.next") return extractionWork;
+                    if (method === "memory.capture") return { state: "accepted" };
+                    return { state: "pending", ...(projectRoot === "/a" ? fiveDays() : {}) };
+                });
+                const client = createClientMock();
+                client.session.get = mock(async ({ path }: { path: { id: string } }) => ({
+                    data: hostSession(path.id, path.id === "session-a" ? "/a" : "/b"),
+                })) as never;
+                client.session.messages = mock(async () => ({
+                    data: [
+                        assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+                    ],
+                })) as never;
+                const hook = requireHook(
+                    createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+                );
+                const showToast = client.tui.showToast as unknown as ReturnType<typeof mock>;
+                const told: string[][] = [];
+                for (const [sessionID, times] of [
+                    ["session-a", 4],
+                    ["session-b", 2],
+                    ["session-b", 1],
+                ] as const) {
+                    for (let turn = 0; turn < times; turn++) {
+                        await hook.event({
+                            event: { type: "session.idle", properties: { sessionID } },
+                        });
+                        await hook.memoryCaptureDrain.settle();
+                    }
+                    told.push(showToast.mock.calls.map(([toast]) => toast.body.message));
+                }
+                // The first project has failed four times, and the third failure of the second one is told.
+                expect(told).toEqual([[AGE], [AGE], [AGE, EXTRACTION_FAILED]]);
+            });
+
+            it("names a model that OpenCode does not list all the same", async () => {
+                useTempDataHome("capture-behind-the-age-unlisted-");
+                delete kept[UNLISTED_TOLD];
+                const { asked, client, showToast, read } = unlisting({ submitted: fiveDays });
+                client.session.prompt = (async () => {
+                    throw new Error("the endpoint is gone");
+                }) as never;
+                const [listed, unlisted] = ["provider/listed", "provider/model"];
+                for (asked.model of [listed, unlisted, listed, listed, listed]) await read();
+                expect(showToast.mock.calls.map(([toast]) => toast.body.message)).toEqual([
+                    AGE,
+                    expect.stringMatching(/^A message of yours .* by provider\/model\. /),
+                ]);
+            });
+        });
+
         it("tells of a failed extraction where the notice of four days was not shown and does not come again", async () => {
             useTempDataHome("capture-refused-once-");
             const shown = globalThis as Record<symbol, unknown>;
@@ -4171,13 +4270,21 @@ describe("eidnara hook", () => {
         const TOLD = "A message of yours was to be read for memory by ";
         /** An instance whose OpenCode lists the model `provider/listed` alone, which answers. `turn` gives how often a toast
          * told of another one so far, and which one the status names behind it. */
-        function unlisting(options: { processArgv?: string[] } = {}) {
+        function unlisting({
+            submitted,
+            ...options
+        }: {
+            processArgv?: string[];
+            submitted?: () => object;
+        } = {}) {
             const asked = { model: "provider/model" };
             const fake = createFakeModuleClient(({ method }) => {
                 if (method === "memory.capture.next")
                     return { ...extractionWork, model: asked.model };
                 if (method === "session.status") return { result: {} };
-                return { state: method === "memory.capture.submit" ? "pending" : "accepted" };
+                if (method === "memory.capture.submit")
+                    return { state: "pending", ...submitted?.() };
+                return { state: "accepted" };
             });
             const transcript = [
                 assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
