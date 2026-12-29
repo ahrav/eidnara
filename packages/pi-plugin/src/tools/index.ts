@@ -114,6 +114,7 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
                 createEidnaraNoteTool({
                     resolveProjectPath,
                     rustToolBackends: opts.rustToolBackends,
+                    kernelClient: opts.kernelClient,
                 }),
             ),
         );

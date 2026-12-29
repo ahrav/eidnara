@@ -1,5 +1,7 @@
 import { type ToolDefinition, tool } from "@opencode-ai/plugin";
 import { wakePlaneStatus } from "../../features/context/conditional-notes/wake-plane";
+import { resolveProjectRootDirectory } from "../../features/context/project-identity";
+import type { SessionDirectoryResolver } from "../../hooks/context/session-directory";
 import type { RustNoteToolRequest, RustToolBackends } from "../../plugin/rust-tool-backends";
 import {
     boundedCommandId,
@@ -7,7 +9,9 @@ import {
     isRustToolSessionDeletedError,
     toolCallIdFromContext,
 } from "../../plugin/rust-tool-backends";
+import type { KernelClientResolver } from "../../shared/kernel-client";
 import { unwrapImitatedReducedArgs } from "../unwrap-imitated-reduced-args";
+import { citedMemoryLines } from "./cited-memories";
 import { EIDNARA_NOTE_DESCRIPTION } from "./constants";
 import type { EidnaraNoteArgs } from "./types";
 
@@ -15,6 +19,10 @@ export { EIDNARA_NOTE_LIGHT_DESCRIPTION } from "../light-descriptions";
 
 export interface EidnaraNoteToolDeps {
     rustToolBackends: RustToolBackends;
+    /** With it, a `read` says which memories its notes cite are no longer served as cited; the project is the one `eidnara_memory` binds. */
+    kernelClient?: KernelClientResolver;
+    /** Pins the route root of the session, as the memory tool's does. */
+    resolveSessionDirectory?: SessionDirectoryResolver;
 }
 
 /**
@@ -205,6 +213,16 @@ function createEidnaraNoteTool(deps: EidnaraNoteToolDeps): ToolDefinition {
                 if (text.startsWith("Error:")) return text;
                 if (wakePlaneActive) {
                     return `${text}\nwake plane active — create a scheduled wake instead; stored as a plain note.`;
+                }
+                if (action === "read" && deps.kernelClient) {
+                    const directory = deps.resolveSessionDirectory
+                        ? await deps.resolveSessionDirectory(sessionId, toolContext.directory)
+                        : toolContext.directory;
+                    const client = deps.kernelClient({
+                        sessionId,
+                        projectRoot: resolveProjectRootDirectory(directory),
+                    });
+                    return `${text}${await citedMemoryLines(client, text, sessionId, toolContext.abort)}`;
                 }
                 return text;
             } catch (error) {

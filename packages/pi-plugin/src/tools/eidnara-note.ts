@@ -3,6 +3,8 @@ import { wakePlaneStatus } from "@eidnara/opencode/features/context/conditional-
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import type { RustNoteToolRequest } from "@eidnara/opencode/plugin/rust-tool-backends";
 import { isRustAuthorityDrainingError } from "@eidnara/opencode/plugin/rust-tool-backends";
+import type { KernelClientResolver } from "@eidnara/opencode/shared/kernel-client";
+import { citedMemoryLines } from "@eidnara/opencode/tools/eidnara-note/cited-memories";
 import { EIDNARA_NOTE_DESCRIPTION } from "@eidnara/opencode/tools/eidnara-note/constants";
 import type { EidnaraNoteArgs } from "@eidnara/opencode/tools/eidnara-note/types";
 import { unwrapImitatedReducedArgs } from "@eidnara/opencode/tools/unwrap-imitated-reduced-args";
@@ -83,6 +85,8 @@ export interface EidnaraNoteToolDeps {
      */
     resolveProjectPath?: (directory: string) => string | undefined;
     rustToolBackends: PiRustToolBackends;
+    /** With it, a `read` says which memories its notes cite are no longer served as cited. */
+    kernelClient?: KernelClientResolver;
 }
 
 function noteAuthorityRefusal(
@@ -218,6 +222,12 @@ export function createEidnaraNoteTool(
                 if (wakePlaneActive) {
                     return ok(
                         `${text}\nwake plane active — create a scheduled wake instead; stored as a plain note.`,
+                    );
+                }
+                if (action === "read" && deps.kernelClient) {
+                    const client = deps.kernelClient({ sessionId, projectRoot });
+                    return ok(
+                        `${text}${await citedMemoryLines(client, text, sessionId, signal ?? undefined)}`,
                     );
                 }
                 return ok(text);

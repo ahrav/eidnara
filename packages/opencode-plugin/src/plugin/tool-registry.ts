@@ -45,7 +45,11 @@ export function createToolRegistry(args: {
     const kernelClient = kernelClientResolver(pluginConfig, args.lifetime);
     const allTools: Record<string, ToolDefinition> = {
         ...(compactionOff ? {} : createEidnaraReduceTools({ rustToolBackends })),
-        ...createEidnaraNoteTools({ rustToolBackends }),
+        ...createEidnaraNoteTools({
+            rustToolBackends,
+            kernelClient,
+            resolveSessionDirectory: args.resolveSessionDirectory,
+        }),
         ...createEidnaraSearchTools({
             kernelClient,
             resolveProjectPath,
