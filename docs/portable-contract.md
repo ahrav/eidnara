@@ -912,6 +912,8 @@ Read gives:
 - **An erase** is an operator's act, not an operation of this contract; see [Deployment](#deployment). It replaces
   the stored summary and rationale of every revision of the record and retires the record. It removes the stored
   `author` and `applies_to` of every revision with them.
+  An erase of one record reaches a record of scope `principal` only where the operator names the principal that the
+  record is kept for.
   An erased record takes
   no later correction, merge or fold. Under the usual Find and Read rules, Find leaves it out and Read of its key
   answers `missing`, before and after a restart, unless an existing merge or fold leads to a survivor that Read
@@ -1525,7 +1527,10 @@ says so.
   rule that it passes over no memory of another: it tests no text and counts no record outside those scopes. Its time
   can grow with the whole store, so in a large store it can meet its deadline sooner, and a caller may tell from it
   roughly how many entries the store holds and that others were written, and neither whose they are nor what they
-  hold. A Find for a principal with no such record, and one under version 1, scans as the section above states.
+  hold. A Find for a principal with no such record, and one under version 1, scans as the section above states. Where
+  records of their own were ever written for more than 511 principals of one workspace, or for two or more and no shared
+  record ever was, a page of such a Find too can pass over entries of the whole store, with the same effects on its time
+  and on what a caller may tell from it.
 - The host command's `start` and `restart` name on standard error the cause of each refusal with the reason
   `native_payload_invalid`. Where they name no payload and, for `start`, no daemon runs, under a data root whose
   current payload is whole and was staged by a build whose `release/host-release.json` or locked inputs are not the
@@ -1620,22 +1625,24 @@ says so.
   [Erasing one memory](../README.md#erasing-one-memory) describes. It is not an operation of this contract and works
   even where memory is turned off. Both `done` and `pending` mean the erase committed: it replaces the record's stored
   summary and rationale in every revision and retires the record. It removes the stored `author` and `applies_to` of
-  every revision with them. `eidnara-host workspace erase-record` does not reach a note that a principal wrote for
-  itself: the command's route names no principal, so it answers that no memory has that key, while the text stands and
-  its principal reads it.
+  every revision with them. The command reaches the records of scope `workspace`, and where `--principal` names a
+  principal, as its host names it in Bind, the records kept for that principal too. For the key of a record kept for a
+  principal that the command does not name, it answers as for a key that no record has, and the text stands.
   `done` means that this call's checkpoint was not
   held back, the Kernel's write-ahead log is empty, and every search projection family file under the data root
   belongs to a family the daemon can tell was built from Kernel state at or after the erase commit, and no artifact
   that the daemon published from the record still stands, unless other live evidence names the same bytes. An applied
   erase that does not pass those checks answers `pending`, with `search_projection` if the projection check fails,
   `claim_artifacts` if the artifact check fails, and `write_ahead_log` otherwise. A repeat of the same request under
-  the same operation key makes no further commit of the request and checks again.
+  the same operation key, on a route that names the same principal or, as before, none, makes no further commit of the
+  request and checks again.
 
   Neither answer certifies that the text is absent from every file. The erase does not reach copies in store pages
   freed by earlier builds or in gaps left by moved rows, the Memory Store's capture queue and write-ahead log, stored
   histories or prompts of sessions that were shown the record, cited source messages, staged review facts, review
   proposals that wrote no revision of the record, or host copies such as backups. The store keeps object ids, source
-  kind, source id, decision kind and links, and each commit's operation key, `request_digest`, `actor` and `cause`. A
+  kind, source id, decision kind and links, its scope, which for a record kept for one principal holds a digest of that
+  principal's name, and each commit's operation key, `request_digest`, `actor` and `cause`. A
   party that holds the store's file or the daemon's key can confirm a guess of an erased text by that digest, where
   the writer made it over the text, or by a write repeated under the operation key; the id of a captured memory is a
   digest too, over the text it was taken from among other members.
