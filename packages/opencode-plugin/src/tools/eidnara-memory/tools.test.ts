@@ -2495,12 +2495,12 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
             rmSync(root, { recursive: true, force: true });
         });
 
-        /** Writes the no to capture into the settings file of `tier`, and returns the file. */
-        function turnOffIn(tier: "user" | "project"): string {
+        /** Writes a no to capture, or a yes, into the settings file of `tier`, and returns the file. */
+        function writeCapture(tier: "user" | "project", auto_capture = false): string {
             const directory = join(root, tier === "user" ? "config/eidnara" : "project/.eidnara");
             mkdirSync(directory, { recursive: true });
             const file = join(directory, "eidnara.jsonc");
-            writeFileSync(file, JSON.stringify({ memory: { auto_capture: false } }));
+            writeFileSync(file, JSON.stringify({ memory: { auto_capture } }));
             return file;
         }
 
@@ -2537,7 +2537,7 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
         ] as const)("a_refused_rewrite_with_capture_off_names_the_file_and_the_one_way_and_writes_nothing: %j", async (tiers) => {
             const named = tiers.map(
                 (tier) =>
-                    `in ${tier === "user" ? "your own file" : "the project's file"} ${turnOffIn(tier)}`,
+                    `in ${tier === "user" ? "your own file" : "the project's file"} ${writeCapture(tier)}`,
             );
             const cause = `memory.auto_capture = false ${named.join(" and ")}`;
             const { kernel, transport, refused } = registered();
@@ -2556,13 +2556,14 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
             expect(held()).not.toEqual(before);
         });
 
-        // Rejects new words for every refusal, and for an archive, which asks for no new rule.
+        // Rejects new words for every refusal, for a file that says yes, and for an archive, which asks for no new rule.
         test("with no such file, and for an archive also with one, the refusal keeps its words", async () => {
+            writeCapture("user", true);
             const { refused } = registered();
             expect(await refused(revise)).toBe(ONE_RULE("mem_a"));
             expect(await refused(merge)).toBe(SEVERAL_RULES("mem_a and --id=my%20rule"));
             expect(await refused(archive)).toBe(ARCHIVED_RULE("mem_a"));
-            turnOffIn("user");
+            writeCapture("user");
             expect(await registered().refused(archive)).toBe(ARCHIVED_RULE("mem_a"));
         });
 

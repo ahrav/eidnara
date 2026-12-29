@@ -888,6 +888,7 @@ describe("Pi eidnara_memory on a refused rewrite of the user's own rule", () => 
         it("goes by the settings of the project that the session is in at the call", async () => {
             const [off, on] = [project("off"), project("on")];
             const file = settings(join(off, ".eidnara"), { auto_capture: false });
+            settings(join(on, ".eidnara"), { auto_capture: true });
             const cause = `memory.auto_capture = false in the project's file ${file}`;
             for (const started of [off, on]) {
                 __test.clearPiEidnaraActive();
