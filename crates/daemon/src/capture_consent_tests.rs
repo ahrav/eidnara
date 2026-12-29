@@ -549,6 +549,42 @@ async fn what_was_said_while_capture_was_off_is_not_taken_once_it_is_on_again() 
     assert_eq!(status.pending, 5);
 }
 
+/// The directory of the configuration goes up from `up`, which goes away. The file is edited while it is away, and `up`
+/// comes back without a mark on the file. Rejects a daemon that reads from the edit on: what was said between the edit
+/// and the look that found the file again was said while nobody could know what the user wants.
+#[tokio::test]
+async fn what_was_said_while_the_directory_was_away_is_not_taken_once_it_is_back() {
+    let (mut handler, _store, _dir, _project) = capturing().await;
+    let home = tempfile::tempdir().unwrap();
+    let up = home.path().join("up");
+    std::fs::create_dir(&up).unwrap();
+    let file = home.path().join("cfg/eidnara/eidnara.jsonc");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let named = r#"{"history_summarizer":{"model":"test/model"}}"#;
+    std::fs::write(&file, named).unwrap();
+    asks_the_file_under(&mut handler, &up.join("../cfg"));
+    let accepted = |taken| ("accepted".to_owned(), taken);
+    let a_moment = || tokio::time::sleep(Duration::from_millis(40));
+
+    std::fs::remove_dir(&up).unwrap();
+    let first = [said("first", Some(now_ms()))];
+    assert_eq!(offer(&handler, &first).await, ("disabled".to_owned(), 0));
+    a_moment().await;
+    std::fs::write(&file, format!("{named}\n")).unwrap();
+    a_moment().await;
+    let away = said("away", Some(now_ms()));
+    a_moment().await;
+
+    std::fs::create_dir(&up).unwrap();
+    assert_eq!(
+        offer(&handler, std::slice::from_ref(&away)).await,
+        accepted(0)
+    );
+    a_moment().await;
+    let behind = said("behind", Some(now_ms()));
+    assert_eq!(offer(&handler, &[away, behind]).await, accepted(1));
+}
+
 /// A file that says yes and is older than the no, as one that a disk brought back into its place. Nobody knows when that
 /// was, so the time of the look that found it stands, for this session and for each later one: the first message of a new
 /// session comes ahead of that session's own first look.

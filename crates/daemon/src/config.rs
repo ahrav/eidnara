@@ -642,7 +642,7 @@ pub struct TierConfig {
     /// True when the read file kept that stamp of `path` and its ctime preceded the read by [`RECENT_CHANGE_MARGIN`], and `missed` is not set.
     settled: bool,
     value: Option<Value>,
-    /// Records an unreadable file or malformed JSONC. A missing file records nothing.
+    /// Records an unreadable file, malformed JSONC or a [`home_fault`]. A missing file records nothing.
     warning: Option<String>,
     /// A warning for each key that `value` held more than once, up to [`TOLD_REPEATS`].
     repeated_keys: Vec<String>,
@@ -1758,15 +1758,20 @@ pub enum CaptureSetting {
         changed: Changed,
         models: CaptureModels,
     },
-    /// `unread` says that the file gives no object, or holds a key that nobody knows where a no would stand, so that nobody
-    /// can know what the user wants.
+    /// `unread` says that the file gives no object, holds a key that nobody knows where a no would stand, or stands under a
+    /// configuration home with a [`home_fault`], so that nobody can know what the user wants.
     No { in_jsonc: bool, unread: bool },
 }
 
 /// The last change of what was read at `path`: of the file, whose `stamp` it is, or of a link on the way to it, whichever
 /// is the later. A file that is renamed gets a new time by that. What shows nothing: a file that is gone, a directory or
-/// a disk that takes the place of another, and a link that another link leads through.
+/// a disk that takes the place of another, and a link that another link leads through. Nor does the return of a directory
+/// from which `path` goes up with `..`, and the file can be edited while that is away. So such a path shows no time, and
+/// what comes on there came on at the look.
 fn last_change(path: &Path, stamp: Option<&FileStamp>) -> Changed {
+    if (path.components()).any(|part| part == std::path::Component::ParentDir) {
+        return Changed::NEVER;
+    }
     let links = path.ancestors().filter_map(|entry| {
         let found = fs::symlink_metadata(entry).ok()?;
         found.is_symlink().then(|| FileStamp::of(&found).ctime)
@@ -1865,8 +1870,8 @@ impl CaptureConsent {
 /// each case.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum SummaryWord {
-    /// The file gives no object or none in time, or holds a key that Eidnara does not know, so nobody can know what the user
-    /// wants. A later request asks again.
+    /// The file gives no object or none in time, holds a key that Eidnara does not know, or stands under a configuration home
+    /// with a [`home_fault`], so nobody can know what the user wants. A later request asks again.
     #[default]
     Unread,
     /// `enabled` at the top is no literal true.
@@ -2129,6 +2134,10 @@ fn read_discovered(
                 Arc::make_mut(&mut read.1).value = Some(off);
             }
         }
+    }
+    // The directory from which the home goes up can go away behind the look at it, and then neither name is found.
+    if project_root.is_none() && read.1.is_absent() && home_fault(&read.0.path).is_some() {
+        read = read_source(None, read.0, held);
     }
     read
 }
@@ -9734,6 +9743,60 @@ mod memory_switch {
         );
     }
 
+    /// The warnings of a route's load under each fault of a home, with a file that turns memory on where the name or the folded path leads. Rejects a sign without its cause and cure, a dangling link that is no sign, and a sign that takes the place of the cause that the open gives where something else than a directory stands ahead of the `..`.
+    #[test]
+    fn a_home_that_is_not_followed_is_told_with_its_cause() {
+        const NOT_DECODED: &str = "was not read: the name of the configuration home is not UTF-8; memory is off until it is";
+        const NOT_RESOLVED: &str = "was not read: the path of the configuration home goes up with `..` from a directory that is not there; memory is off until that directory exists or the `..` is gone, unless an earlier version of the file that this daemon accepted stands in for it";
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("plain"), "").unwrap();
+        std::os::unix::fs::symlink("gone", dir.path().join("dead")).unwrap();
+        for home in ["home-\u{fffd}", "cfg"] {
+            write_tier(dir.path().join(home).join("eidnara"), Some(ON), 1_000);
+        }
+        for (home, cause) in [
+            ("home-\u{fffd}", NOT_DECODED),
+            ("missing/../cfg", NOT_RESOLVED),
+            ("dead/../cfg", NOT_RESOLVED),
+            (
+                "plain/../cfg",
+                "could not be read (Not a directory (os error 20))",
+            ),
+        ] {
+            let home = dir.path().join(home);
+            let (config, warnings) =
+                ConfigCache::default().effective_for_env(home.to_str(), None, dir.path());
+            assert!(!config.memory_enabled, "{home:?}");
+            let file = home.join("eidnara/eidnara.jsonc");
+            let told = format!("config file {} {cause}", file.display());
+            let is_told = |warning: &String| warning.starts_with(&told);
+            assert!(warnings.iter().any(is_told), "{told}: {warnings:#?}");
+        }
+    }
+
+    /// The directory from which the home goes up goes away once, at some moment of a look, and stays away. Rejects a look that asks for it ahead of the open alone: the open then finds no file, which is a yes to memory and to capture.
+    #[test]
+    fn a_directory_that_goes_away_during_a_look_leaves_the_file_unread() {
+        let dir = tempfile::tempdir().unwrap();
+        let up = dir.path().join("up");
+        write_tier(dir.path().join("cfg/eidnara"), Some(OFF), 1_000);
+        let base = up.join("../cfg/eidnara/eidnara");
+        for spins in (0..400).cycle().take(8_000) {
+            std::fs::create_dir(&up).unwrap();
+            let start = std::sync::Barrier::new(2);
+            let (_, tier) = std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    start.wait();
+                    (0..spins * 8).for_each(|_| std::hint::spin_loop());
+                    std::fs::remove_dir(&up).unwrap();
+                });
+                start.wait();
+                read_discovered(None, discover_user_tier(base.clone()), &Arc::default())
+            });
+            assert!(tier.warning.is_some() || tier.turns_memory_off(), "{spins}");
+        }
+    }
+
     /// Each file follows one that said yes, and is the first that another one reads. What the user's file says of capture holds at the next question, also where the file is rejected for another key. One that gives no object says no.
     #[test]
     fn consent_to_capture_is_what_the_users_file_says_now() {
@@ -9838,7 +9901,11 @@ mod memory_switch {
         std::fs::remove_dir(&up).unwrap();
         assert_eq!(says(), unread);
         std::fs::create_dir(&up).unwrap();
-        assert!(matches!(says(), CaptureSetting::Yes { .. }));
+        // The file can have been edited meanwhile, and nothing shows when the directory came back.
+        let CaptureSetting::Yes { changed, .. } = says() else {
+            panic!("the file says yes");
+        };
+        assert_eq!(changed, Changed::NEVER);
     }
 
     /// The plugins admit a file with a key that they have removed, so capture goes on for it.
