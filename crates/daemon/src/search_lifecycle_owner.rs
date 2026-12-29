@@ -196,6 +196,8 @@ pub struct SearchLifecycleOwner {
     last_grace: Mutex<Option<(ProjectionIdentity, Duration)>>,
     /// Where the canonical-claim source runner stands; a restart begins its bootstrap again.
     claims: Mutex<ClaimProgress>,
+    /// Where the message-index cleanup resumes in the selected family (a prototype of outside seat h227).
+    cleanup_cursor: Mutex<Option<String>>,
     /// Set by a test that drives the materializer itself; no slice runs while it holds.
     claims_paused: Arc<std::sync::atomic::AtomicBool>,
     /// The batch size of the next claim-source slice, at most `CLAIM_SLICE_BOUNDS.batch`.
@@ -319,6 +321,7 @@ impl SearchLifecycleOwner {
             slice_tap: Mutex::new(None),
             last_grace: Mutex::new(None),
             claims: Mutex::new(ClaimProgress::default()),
+            cleanup_cursor: Mutex::new(None),
             claims_paused: Arc::default(),
             claim_batch: std::sync::atomic::AtomicUsize::new(CLAIM_SLICE_BOUNDS.batch.get()),
             preparation_refused: Mutex::new(None),
@@ -1443,6 +1446,7 @@ impl SearchLifecycleOwner {
                 .outbox_consumer_checkpoint_within_budget(budget, consumer_id)?
                 .is_some_and(|acknowledged| acknowledged >= local)
         {
+            self.clean_messages(selection, identity, local, budget);
             return Ok(None);
         }
         let reader = selection.pin(&self.kernel, self.admission.gate(), budget)?;
@@ -1483,6 +1487,41 @@ impl SearchLifecycleOwner {
                 }
             })?;
         Ok(Some(report))
+    }
+
+    /// A prototype of outside seat h227: one bounded slice of the message-index cleanup on the selected family, run
+    /// where the family stands at the Kernel's tip and the consumer has acknowledged it. It takes the occurrences of
+    /// ended `messages` captures with their vectors and their payload rows, which hold the captures' text and which
+    /// no other caller removes short of a rebuild. The gate decides as for every hook; a refusal, a quarantine or a
+    /// failed pin leaves the family as it is, and the next slice begins where this one stopped.
+    fn clean_messages(
+        &self,
+        selection: &SearchSelection,
+        identity: &ProjectionIdentity,
+        acknowledged: i64,
+        budget: &EvalBudget,
+    ) {
+        let Ok(reader) = selection.pin(&self.kernel, self.admission.gate(), budget) else {
+            return;
+        };
+        let mut cursor = self
+            .cleanup_cursor
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        let bounds = crate::message_cleanup::CleanupBounds {
+            page_rows: NonZeroUsize::new(64).expect("nonzero"),
+            max_pages: NonZeroUsize::new(4).expect("nonzero"),
+            max_reclaimed: NonZeroUsize::new(256).expect("nonzero"),
+        };
+        let mut cleanup = crate::message_cleanup::MessageCleanup::new(
+            reader.projection(),
+            identity.kernel_incarnation_id.clone(),
+            acknowledged,
+        )
+        .resuming(cursor.take());
+        if let Ok(report) = cleanup.run_slice(self.admission.gate(), bounds, budget) {
+            *cursor = report.cursor;
+        }
     }
 
     /// Keeps one supervisor maintaining the selected family for the current tenant. A running tenant within its tenure and still on the roster is left alone; one past its tenure or off the roster, whose episode grant has expired, or whose bounds the manifest no longer yields is handed back for joining; with none running, the next roster project in sorted order after the last tenant starts through [`SearchSelection::start_maintenance`], which admits and charges it. No roster means no maintenance.

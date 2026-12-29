@@ -722,7 +722,15 @@ async fn a_family_that_applied_a_session_delete_holds_nothing_of_its_text() {
     materialize(&scene.daemon.store());
     caught_up(&scene.daemon).await;
 
-    let mut families = databases(root);
-    families.retain(|database| database.starts_with(FAMILIES));
-    assert_eq!(cells(root, families, &ended), []);
+    let held = || {
+        let mut families = databases(root);
+        families.retain(|database| database.starts_with(FAMILIES));
+        cells(root, families, &ended)
+    };
+    // The slice that finds the family level comes within the owner's idle interval; 30 s cover several.
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !held().is_empty() && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    assert_eq!(held(), []);
 }
