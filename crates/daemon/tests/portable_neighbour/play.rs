@@ -920,7 +920,7 @@ fn opencode() -> bool {
 
 /// The further calls of a plugin's route that name a session, each with the members that the isolation target's
 /// probes 6.15 to 6.21 send it, and two reads of the capture queue.
-pub const CALLS: [(&str, &str); 7] = [
+pub const CALLS: [(&str, &str); 8] = [
     ("session.flush", "{}"),
     ("session.wrapup", r#"{"command_id":"c-1"}"#),
     ("session.recomp", r#"{"command_id":"c-1"}"#),
@@ -931,4 +931,5 @@ pub const CALLS: [(&str, &str); 7] = [
     ("agent_drops.append", r#"{"drop":"1","command_id":"c-1"}"#),
     ("memory.capture.status", "{}"),
     ("memory.capture.drop", r#"{"all":true,"preview":true}"#),
+    ("memory.capture.drop", r#"{"all":true,"preview":false}"#),
 ];

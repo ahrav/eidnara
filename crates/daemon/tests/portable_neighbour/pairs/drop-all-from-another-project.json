@@ -1,0 +1,7 @@
+{"kind":"Projects","scan_bound":null,"schedule":[
+[0,{"Capture":{"session":0,"text":4,"message":0}}],
+[1,{"Call":{"session":1,"method":5}}],
+[1,{"Call":{"session":1,"method":6}}],
+[1,{"Call":{"session":1,"method":7}}],
+[0,{"Work":{"session":0}}]
+]}
