@@ -4667,11 +4667,12 @@ leaves it out while its messages hold it. The answer is no word of what a sessio
 
 `block_left_out` is absent where `block_room` is not `true`; where memory is off for the route; where the
 configuration, as it stands now, gives the next session no block, by `memory.enabled` or
-`memory.auto_inject.enabled`; where the read behind the block was cut short by its caps, of which open work has some
-of its own; where it took more than two seconds, or failed, or was of another snapshot than the page's
-`known_as_of`; and where the request ended ahead of it. The page is as it would be without the question. Then
-nothing is known of the room, and a client says no more than that. An empty array says that each memory that can
-enter the block has room in it.
+`memory.auto_inject.enabled`; where the read behind the block was cut short by its caps, of which open work and the
+records of the files have some of their own; where the history of such a file or of a document gave no answer in time;
+where more than 8,192 memories find no room; where the read took more than two seconds, or failed, or was of another
+snapshot than the page's `known_as_of`; and where the request ended ahead of it. The page is as it would be without
+the question. Then nothing is known of the room, and a client says no more than that. An empty array says that each
+memory that can enter the block has room in it.
 
 The two seconds and the end of the request end a wait for one of the Kernel's readers and a statement that is under
 way, and no other begins behind them. The answer still waits for what a pass reads beside these without a bound of its

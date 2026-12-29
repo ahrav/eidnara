@@ -257,6 +257,7 @@ export async function readListedMemory(
     client: KernelClient,
     objectId: string,
     signal?: AbortSignal,
+    withoutRoom?: ReadonlySet<string>,
 ): Promise<{ state: MemoryState; memory?: ListedMemory }> {
     const connection = client.connectionIdentity();
     const { read, row } = await readMemoryRow(client, objectId, signal);
@@ -272,7 +273,7 @@ export async function readListedMemory(
     await resolveContests({ client, results, rows: read.rows, asOf, ...lifetime });
     if (client.connectionIdentity() !== connection) return { state };
     const kept = keptForSearchByTool(client, [row], stale);
-    const listed = listedRow(row, result, isStale, kept);
+    const listed = listedRow(row, result, isStale, kept, withoutRoom);
     const marks = { isStale, isDisputed: disputed.has(objectId), unread: stale === undefined };
     return { state, memory: { row, result, ...marks, keptForSearch: kept.has(row), listed } };
 }
@@ -291,11 +292,12 @@ export async function listedNewest(
     client: KernelClient,
     objectId: string,
     signal?: AbortSignal,
+    withoutRoom?: ReadonlySet<string>,
 ): Promise<(ListedMemory & { newestId: string; sentence: string }) | undefined> {
     const connection = client.connectionIdentity();
     const newestId = (await newestVersions(client, [objectId], { signal })).get(objectId);
     if (newestId === undefined) return undefined;
-    const { memory } = await readListedMemory(client, newestId, signal);
+    const { memory } = await readListedMemory(client, newestId, signal, withoutRoom);
     if (memory === undefined || client.connectionIdentity() !== connection) return undefined;
     return { ...memory, newestId, sentence: earlierVersionText(objectId, newestId) };
 }
@@ -402,11 +404,24 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const project = shownFilePath(input.projectRoot);
     const words = shownPlainText(request.words.join(" "), MAX_SHOWN_WORDS_CHARS);
     const found = stored.filter((row) => holdsWords(row, request.words));
+    const withoutRoom = new Set(read.block_left_out);
+    // What explains the room of the rows that are shown.
+    const roomLines = (rows: readonly ReadRow[]) => [
+        ...(!read.block_left_out && rows.some(entersBlock)
+            ? ["Whether each of these finds room in the block cannot be told now."]
+            : []),
+        ...(rows.some((row) => placeOf(row, withoutRoom) === "no room in block")
+            ? [
+                  '"no room in block": it can enter the block and finds no room there, so your next session here starts without it and the agent has to search for it. Open work has a quarter of the block at most. To make room, mark one stale that you no longer need, or set a larger memory.injection_budget_tokens in your own configuration file. To shorten a long rule, mark it stale first and then state it in fewer words: what memory still holds is not stored a second time.',
+              ]
+            : []),
+    ];
     const [word, ...more] = request.words;
     if (found.length === 0 && word !== undefined && more.length === 0) {
-        const newest = await listedNewest(client, word, input.signal);
+        const newest = await listedNewest(client, word, input.signal, withoutRoom);
         if (input.signal?.aborted) return undefined;
-        if (newest !== undefined) return `${newest.sentence}\n${newest.listed}`;
+        if (newest !== undefined)
+            return [newest.sentence, newest.listed, ...roomLines([newest.row])].join("\n");
     }
     if (found.length === 0 && read.truncated) {
         // The rows read are the newest of every kind, so an older memory may exist.
@@ -431,7 +446,6 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     if (found.length === 0) return noMemoryText(input.projectRoot, request.words.join(" "));
 
     // The daemon serves the newest row first, and each part keeps that order.
-    const withoutRoom = new Set(read.block_left_out);
     const ordered = ["block", "no room in block", "not in block"].flatMap((place) =>
         found.filter((row) => placeOf(row, withoutRoom) === place),
     );
@@ -452,7 +466,6 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const keptForSearch = keptForSearchByTool(client, shown, stale);
 
     const command = `/${MEMORY_MARK_COMMAND}`;
-    const isOff = input.autoInject === false && read.block_left_out === undefined;
     const memories = stored.length === 1 && !read.truncated ? "memory" : "memories";
     const total = `${stored.length}${read.truncated ? "+" : ""}`;
     const count = `${total} ${memories} of ${project}`;
@@ -480,17 +493,10 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         "",
         ...ownProjectLines(client.projectRoot, blockMemoryCount(stored)),
         ...(paged && page < pages ? ["Next page:", `${command} ${LIST_WORD} ${page + 1}`] : []),
-        isOff
+        input.autoInject === false
             ? `"block": it can enter the block${BLOCK_OFF}`
             : '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
-        ...(!isOff && !read.block_left_out && shown.some(entersBlock)
-            ? ["Whether each of these finds room in the block cannot be told now."]
-            : []),
-        ...(shown.some((row) => placeOf(row, withoutRoom) === "no room in block")
-            ? [
-                  '"no room in block": it can enter the block and finds no room there, so your next session here starts without it and the agent has to search for it. Open work has a quarter of the block at most. To make room, mark one stale that you no longer need, or set a larger memory.injection_budget_tokens in your own configuration file. To shorten a long rule, mark it stale first and then state it in fewer words: what memory still holds is not stored a second time.',
-              ]
-            : []),
+        ...roomLines(shown),
         ...(stale?.size
             ? ['"stale": you marked it so. To have it back, state the rule again.']
             : []),

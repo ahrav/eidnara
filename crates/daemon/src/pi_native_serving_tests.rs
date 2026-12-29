@@ -3212,3 +3212,84 @@ async fn the_room_of_a_block_is_told_where_there_is_one_and_all_of_it_was_read()
         );
     }
 }
+
+/// The ids that a block of one token leaves out: each that the store holds, or none where that is not told.
+fn left_out_of_the_least_block(
+    s: &NativeMemory,
+    handle: crate::memory_render::RowHandle,
+) -> Option<Vec<String>> {
+    let (kernel, project) = (&s.handler.kernel, &s.bound.kernel_project);
+    canonical_memory::without_room(kernel, project, 1.0, handle).map(|(_, ids)| ids)
+}
+
+/// The files and the documents of a project take a part of its block. Where their records were cut short, or the history
+/// of a document gives no answer, nobody is told of the room.
+#[tokio::test(flavor = "current_thread")]
+async fn the_room_of_a_block_is_told_where_its_files_and_documents_were_read_whole() {
+    use named_files::change_fixtures::repository_at;
+    use rustix::fs::{CWD, Mode, mkfifoat};
+
+    let s = NativeMemory::new(default_test_config()).await;
+    s.write("mem-a", "Use tabs.");
+    let (project, root) = (&s.bound.kernel_project, s.bound.kernel_project.root());
+    for path in ["a.rs", "b.rs"] {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        named_files::record(&s.kernel, project, "s1", path, 1, deadline).unwrap();
+    }
+    let handle = crate::memory_render::RowHandle::ObjectId;
+    let told = || left_out_of_the_least_block(&s, handle);
+    let whole = Some(vec!["mem-a".to_owned()]);
+    let files = canonical_memory::Capped::NamedFiles;
+    for (rows, expected) in [(2, &whole), (1, &None)] {
+        canonical_memory::cap_for_test(files, project, (rows, 1 << 20));
+        assert_eq!(&told(), expected, "{rows}");
+    }
+    canonical_memory::cap_for_test(files, project, (2, 1 << 20));
+
+    std::fs::write(root.join("NOTES.md"), "Notes.\n").unwrap();
+    repository_at(root);
+    std::fs::write(root.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    // A read of the history that a loaded host delays past its time is asked again.
+    assert_eq!((0..20).find_map(|_| told()), whole.clone());
+    // The branch is a pipe that nobody writes, so the read of the history ends with its time.
+    let branch = root.join(".git/refs/heads/main");
+    mkfifoat(CWD, branch, Mode::RUSR | Mode::WUSR).unwrap();
+    assert_eq!(told(), None);
+}
+
+/// The ids are told whole or not at all. Open work has caps of its own, so there can be more memories than a page has rows.
+#[tokio::test(flavor = "current_thread")]
+async fn more_memories_without_room_than_a_page_has_rows_are_not_told() {
+    let s = OwnSession::new().await;
+    let handle = crate::memory_render::RowHandle::ObjectId;
+    let told = || left_out_of_the_least_block(&s.0, handle).map(|ids| ids.len());
+    canonical_memory::cap_reads_for_test(&s.0.bound.kernel_project, (4, 1 << 20));
+    (1..=4).for_each(|turn| s.state(turn, OwnSession::said_in(turn)));
+    assert_eq!(told(), Some(4));
+    let mut work = OwnSession::said_in(5);
+    work["lifetime"] = json!("current_work");
+    s.state(5, work);
+    assert_eq!(told(), None);
+}
+
+/// A numbered block serves 512 KiB of ids at most. The memories whose ids it passes over find no room in it either.
+#[tokio::test(flavor = "current_thread")]
+async fn the_ids_that_a_numbered_block_cannot_serve_are_among_those_without_room() {
+    let s = NativeMemory::new(default_test_config()).await;
+    s.write("mem-a", "Use tabs.");
+    let scope = s.bound.kernel_project.scope_id();
+    let ids: Vec<String> = (0..1_100).map(|n| format!("mem-{n:0508}")).collect();
+    for ids in ids.chunks(100) {
+        s.change(&ids[0][500..], |envelope| {
+            ids.iter().try_for_each(|id| {
+                let revision = 1_000 + id[4..].parse::<i64>().unwrap();
+                envelope.insert_decision(statement(&scope, id, revision))?;
+                verify_on(envelope, id, ("assistant", "memory_capture", revision))
+            })
+        });
+    }
+    let handle = crate::memory_render::RowHandle::Number;
+    let mut told = left_out_of_the_least_block(&s, handle).unwrap();
+    told.sort();
+    assert_eq!(told, [ids, vec!["mem-a".to_owned()]].concat());
+}

@@ -209,8 +209,6 @@ describe("what the loaded configuration says to the memory list and to eidnara_m
             labeled: false,
             source_id: "memory_capture",
         });
-        // A daemon that reads the same files tells of no room where the switch is off.
-        if (!given) kernel.blockLeftOut = undefined;
         const answered = spyOn(registrations.pi, "appendEntry");
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (request) =>

@@ -44,6 +44,8 @@ function quotedAsItself(): string {
 /** A record of a change with every member that the daemon writes beside the memory's id. */
 const WHOLE_CHANGE = { effect: "replaced", session: "s2", message: "m2" };
 
+const CANNOT_TELL = "Whether each of these finds room in the block cannot be told now.";
+
 type ListInput = Parameters<typeof renderMemoryList>[0];
 
 function harness(enabled = true, projectRoot = PROJECT) {
@@ -579,21 +581,38 @@ describe("renderMemoryList", () => {
         expect(found).not.toContain('"no room in block"');
         // What memory still holds is not stored again, so the shorter form comes behind the mark.
         expect(page).toContain("To shorten a long rule, mark it stale first and then state it");
-        // The switch that the plugin loaded can be an old one: a daemon that tells of the room has found it on.
-        expect(await list("", undefined, { autoInject: false })).toBe(page);
         kernel.blockLeftOut = undefined;
-        const off = await list("", undefined, { autoInject: false });
         const untold = await list();
-        for (const silent of [off, untold]) expect(silent).not.toContain("no room");
-        const cannotTell = "Whether each of these finds room in the block cannot be told now.";
-        expect([page, off, untold].map((text) => text.includes(cannotTell))).toEqual([
-            false,
-            false,
-            true,
-        ]);
+        expect(untold).not.toContain("no room");
+        expect([page, untold].map((text) => text.includes(CANNOT_TELL))).toEqual([false, true]);
         const asked = transport.calls.map(({ body }) => (body as { block_room?: true }).block_room);
-        expect(asked).toStrictEqual([true, true, true, true, true]);
+        expect(asked).toStrictEqual([true, true, true]);
         expect(ids(await list("list 2"))).toEqual([id(4)]);
+    });
+
+    test("says of a memory asked for by its former id what the list says of its room", async () => {
+        const { kernel, capture, list } = harness();
+        capture(1, "User stated: Use spaces.", false);
+        kernel.seedCorrection(id(1), {
+            object_id: id(2),
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Use tabs.",
+            labeled: false,
+        });
+        const legend = '"no room in block": it can enter the block and finds no room there';
+        for (const [blockLeftOut, place, explained] of [
+            [[], "block", []],
+            [[id(2)], "no room in block", [legend]],
+            [undefined, "block", [CANNOT_TELL]],
+        ] as const) {
+            kernel.blockLeftOut = blockLeftOut && [...blockLeftOut];
+            const row = `- ${id(2)}\n  ${place}: User stated: Use tabs.`;
+            for (const text of [await list(), await list(`list ${id(1)}`)]) {
+                expect(text).toContain(row);
+                const said = [legend, CANNOT_TELL].filter((line) => text.includes(line));
+                expect(said).toEqual([...explained]);
+            }
+        }
     });
 
     test("the_list_says_why_a_tool_written_row_is_not_in_the_block", async () => {
@@ -709,15 +728,19 @@ describe("renderMemoryList", () => {
             '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.';
         expect(page).toContain(on);
         expect(await h.list("", undefined, { autoInject: true })).toBe(page);
-        // So answers a daemon that finds it off as well.
-        h.kernel.blockLeftOut = undefined;
+        const isOff =
+            '"block": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.';
         const off = await h.list("", undefined, { autoInject: false });
-        expect(off).toBe(
-            page.replace(
-                on,
-                '"block": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.',
-            ),
-        );
+        expect(off).toBe(page.replace(on, isOff));
+        // An answer that says nothing of the room can have many causes, so it changes neither sentence.
+        h.kernel.blockLeftOut = undefined;
+        for (const [autoInject, sentence] of [
+            [true, on],
+            [false, isOff],
+        ] as const) {
+            const untold = await h.list("", undefined, { autoInject });
+            expect(untold).toBe(page.replace(on, `${sentence}\n${CANNOT_TELL}`));
+        }
     });
 
     test("calls a root whose .git entry is a file a project of its own, first behind the rows of a page", async () => {

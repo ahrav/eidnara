@@ -10293,8 +10293,6 @@ describe("eidnara hook", () => {
             labeled: false,
             source_id: "memory_capture",
         });
-        // A daemon that reads the same files tells of no room where the switch is off.
-        if (!given) kernel.blockLeftOut = undefined;
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (request) => kernel.reply(request),
         );
