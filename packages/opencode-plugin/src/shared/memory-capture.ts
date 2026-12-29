@@ -223,7 +223,8 @@ export function memoryAutoCaptureEnabled(config: {
 
 const EXTRACTION_WAITS = "Memory extraction waits for a summarizer model.";
 /** When the store can drop a queued text that no model has read: past seven days (`CAPTURE_UNPREPARED_MAX_AGE_MS`) once its
- * project and harness have asked for work for an hour, and past thirty (`CAPTURE_UNASKED_MAX_AGE_MS`) in any case. */
+ * queue, that of its project, harness and principal, has been asked for work for an hour, and past thirty
+ * (`CAPTURE_UNASKED_MAX_AGE_MS`) in any case. */
 const WAITING_CAN_BE_DROPPED =
     "can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case";
 export const WAITING_MESSAGES_EXPIRE = `A message that waits ${WAITING_CAN_BE_DROPPED}; memories already saved are unaffected.`;
@@ -1229,7 +1230,7 @@ function givenUpParts(
             ? `No model reads them, because ${SUMMARIZER_DISABLED} in your eidnara.jsonc. Take that key out, and what you say next is read.`
             : cause !== undefined
               ? "Run `eidnara setup` to choose the model that reads them."
-              : "Check the key or sign-in of the summarizer model, and that its account has credit left; for another model, run `eidnara setup`.";
+              : "Check the key or sign-in of the summarizer model, and that its account has credit; for another model, run `eidnara setup`.";
     const parts: [text: string, rank: number, isSaid?: boolean][] = [
         [
             `Eidnara gave up on ${count} ${count === 1 ? "message or part of a long one" : "messages or parts of long ones"}: ` +

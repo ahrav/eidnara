@@ -44,11 +44,12 @@ describe("the notice of a summarizer that the user's file turns off", () => {
             whole: `${WAY_OUT} ${COMPACTION} ${WAITS}`,
         });
         setHarness("pi");
-        const inPi = summarizerOffNotice({ history_summarizer })?.whole;
-        expect(inPi).toContain(
+        const inPi = summarizerOffNotice({ history_summarizer });
+        expect(inPi?.shown).toContain(WAITS);
+        expect(inPi?.whole).toContain(
             "Pi compacts by itself unless you turned that off in its own settings.",
         );
-        expect(inPi).toStartWith(
+        expect(inPi?.whole).toStartWith(
             "To have the summarizer back, take `history_summarizer.disable` out of your eidnara.jsonc and restart Pi. ",
         );
     });
@@ -70,8 +71,8 @@ describe("the notice of a summarizer that the user's file turns off", () => {
         );
         const without = { memory_reviewer, history_summarizer: { disable: true } };
         expect(off(without)).toBe("reviews no memory");
-        expect(summarizerOffNotice(without)?.whole).toContain(
-            "is read once you take the key out and name a summarizer model; ",
+        expect(summarizerOffNotice(without)?.shown).toContain(
+            WAITS.replace("key out;", "key out and name a summarizer model;"),
         );
         const alone =
             "To have the review alone, take the summarizer's models out in place of the key.";

@@ -14,6 +14,7 @@ import {
     captureStatusText,
     createMemoryCaptureCheckpoint,
     givenUpNotice,
+    givenUpToast,
     MEMORY_EXTRACTION_WAITS_NOTICE,
     MEMORY_EXTRACTION_WAITS_STATUS,
     markOpenCodeCommandParts,
@@ -489,7 +490,7 @@ describe("the notice of text that no model reads", () => {
     const canDrop =
         "Eidnara can drop one after more than seven days once you have worked here with this harness for an hour, and after 30 in any case.";
 
-    // The store keeps a message of 21 days, and one of 31, until a later turn meets the rule: neither is gone by its age.
+    // One of 21 days is kept while its queue had no hour of work, and one of 31 until the next prune.
     it.each([5, 21, 31])("says of a message of %i days when it can be dropped", (days) => {
         const notices: string[] = [];
         const oldestAtMs = Date.now() - days * DAY_MS;
@@ -587,12 +588,17 @@ describe("what is told of messages that were given up", () => {
 
     it("names those that waited elsewhere with what has the rest read, and the model's key ahead of setup only where no model answered", () => {
         const setup =
-            " Check the key or sign-in of the summarizer model, and that its account has credit left; for another model, run `eidnara setup`.";
+            " Check the key or sign-in of the summarizer model, and that its account has credit; for another model, run `eidnara setup`.";
         const isRead =
             "Anything that still waits is read once you open its project in its harness, under the same `principal` or none, and send a message. ";
         expect(givenUpNotice(2)).toBe(`${lost}${unsaved}${setup}`);
         expect(givenUpNotice(2, 0, 1)).toBe(`${lost}${elsewhereOf2(1)}${isRead}${unsaved}${setup}`);
         expect(givenUpNotice(2, 0, 2)).toBe(`${lost}${elsewhereOf2(2)}${isRead}${unsaved}`);
+        // Within its 75 words a notice that comes by itself keeps the step, and leaves to the log how the rest is read.
+        expect(givenUpToast(2, 0, 1)).toBe(
+            `${lost}${elsewhereOf2(1)}${unsaved}${setup} Eidnara's log has the rest.`,
+        );
+        expect(givenUpToast(2, 1)).toBe(givenUpNotice(2, 1));
         for (const [unopened, others] of [
             [2, 0],
             [1, 1],
