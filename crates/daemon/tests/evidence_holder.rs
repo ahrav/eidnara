@@ -461,7 +461,8 @@ async fn every_production_writer_leaves_a_row_whose_holder_is_read_back() {
     assert_eq!(digests, 1);
 }
 
-/// Rejects a read by whichever row cites the evidence.
+/// Rejects a read by whichever row cites the evidence. The citing row is written in the store itself, as a build ahead
+/// of issue #2162 took it: a route cites no evidence that another project holds.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_citing_row_of_another_project_names_no_holder() {
     let fixture = Fixture::start().await;
@@ -476,24 +477,17 @@ async fn a_citing_row_of_another_project_names_no_holder() {
         ("evidence-unheld", None),
     ] {
         let object = format!("cites-{evidence}");
-        let spec = json!({
-            "decision_id": format!("decision-{object}"),
-            "object_id": object,
-            "domain_id": "memory",
-            "decision_kind": "DECISION",
-            "payload": {"summary": "The lights are on.", "rationale": ""},
-            "source_id": "eidnara_memory",
-            "source_revision": 1,
-            "evidence_id": evidence,
+        let key = format!("{}:commit:{object}", second.digest);
+        let cited = store.commit(fixtures::intent(&key), |envelope| {
+            let (_, scope) = fixtures::ensure_route_scope(envelope, &second.root)?;
+            fixtures::ensure_domain(envelope, fixtures::MEMORY_DOMAIN)?;
+            let summary = "The lights are on.";
+            let mut spec = fixtures::memory_decision_spec(&object, &scope, "DECISION", summary);
+            spec.evidence_id = Some(evidence.to_owned());
+            envelope.insert_decision(spec)?;
+            Ok(String::new())
         });
-        let request = fixtures::commit_request(
-            &second.root,
-            &session(second.channel),
-            &object,
-            vec![json!({"op": "insert_decision", "spec": spec})],
-            Vec::new(),
-        );
-        fixture.call(route(second), request).await;
+        cited.unwrap();
         let rows = fixture.rows_behind(0);
         let row = rows.iter().find(|row| row.evidence_id == evidence).unwrap();
         let citing = row.citers.iter().find(|citer| citer.kind == "decision");

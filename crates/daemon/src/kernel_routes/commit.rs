@@ -880,9 +880,8 @@ const NEVER_WRITTEN: &str = "";
 
 /// Puts [`NEVER_WRITTEN`] in the place of the evidence and the anchor of a new row that the route may not cite, so
 /// the kernel refuses the row as it refuses one that cites an id never written, at the same point among its own
-/// checks. The route may cite evidence that a live row it reads cites, or that no live row with a scope cites: a
-/// first citing row is how a project comes to hold evidence it ingested. It may name an anchor that a live decision
-/// or observation it reads names.
+/// checks. The route may cite no evidence that another project holds, and any other where a live row it reads cites it
+/// or no live row with a scope does. It may name an anchor that a live decision or observation it reads names.
 fn hide_citations_outside(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,
@@ -890,12 +889,13 @@ fn hide_citations_outside(
 ) -> Result<(), KernelError> {
     if let Some(id) = evidence_id {
         let mut elsewhere = false;
-        let own = envelope.evidence_cited_in(id, |scope_id| {
-            let own = filter.matches_in(envelope, Some(scope_id))?;
-            elsewhere |= !own;
-            Ok(own)
-        })?;
-        if elsewhere && !own {
+        let hidden = envelope.evidence_held_elsewhere(id, filter.project())?
+            || (!envelope.evidence_cited_in(id, |scope_id| {
+                let own = filter.matches_in(envelope, Some(scope_id))?;
+                elsewhere |= !own;
+                Ok(own)
+            })? && elsewhere);
+        if hidden {
             *id = NEVER_WRITTEN.to_owned();
         }
     }

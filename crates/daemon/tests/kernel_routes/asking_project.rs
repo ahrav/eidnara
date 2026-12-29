@@ -144,3 +144,88 @@ async fn bytes_the_project_does_not_hold_are_bytes_nobody_holds() {
     assert_eq!(recorder.requests(), 0);
     daemon.handler.shutdown().await.unwrap();
 }
+
+/// A new decision, a successor and an observation that cite evidence which another project ingested answer as ones that
+/// cite an id never written, and write nothing: where no row cites it, where the holder's own record cites it, behind
+/// that record's retirement, and where a live record of the project itself cites it, as an earlier build took one. The
+/// project cites its own evidence, and evidence whose row names no holder, as before. It rejects a check of the live
+/// citing rows alone, and one that lets such a row speak ahead of the holder.
+#[tokio::test]
+async fn a_record_cites_a_reference_of_its_own_holder_alone() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    let (their_route, their_root) = daemon.bind_project("project-b").await;
+    let (ours, theirs) = (
+        digest_of(&daemon, daemon.route),
+        digest_of(&daemon, their_route),
+    );
+    let normal = ("normal", Sensitivity::Normal, ProviderEgress::RemoteAllowed);
+    for (holder, key) in [
+        (&theirs, "uncited"),
+        (&theirs, "cited"),
+        (&theirs, "retired"),
+        (&theirs, "cited-here"),
+        (&ours, "own"),
+    ] {
+        let payload = format!("made-up bytes, {key}");
+        ingest_for(&daemon, holder, key, &payload, normal);
+    }
+    let unnamed = ingest_request("unnamed", b"made-up bytes, unnamed", Sensitivity::Normal);
+    store.ingest_artifact(unnamed).unwrap();
+    // The first seven are superseded below, one for each evidence id. The observations implement the eighth, and the
+    // ninth cites the other project's evidence.
+    let own = (1..=9).map(insert_decision).collect();
+    let own = daemon.commit("own", own, vec![]).await;
+    assert_state(&own, "available", None);
+    cite_by_hand(&store, 9, "evidence-cited-here");
+    let rows = vec![
+        citing_decision(20, "evidence-cited"),
+        citing_decision(21, "evidence-retired"),
+    ];
+    let retire = json!({"op": "retire_decision", "object_id": "decision-object-21"});
+    for (key, operations) in [("rows", rows), ("retire", vec![retire])] {
+        let answer = commit_b(&daemon, their_route, &their_root, key, operations).await;
+        assert_state(&answer, "available", None);
+    }
+
+    let citing = |index: i64, evidence: &str| {
+        let evidence = format!("evidence-{evidence}");
+        let mut successor = decision_spec(40 + index);
+        successor["evidence_id"] = json!(evidence);
+        let mut observation = observation_implementing(50 + index, "decision-object-8");
+        observation["spec"]["evidence_id"] = json!(evidence);
+        [
+            ("decision", citing_decision(30 + index, &evidence)),
+            ("successor", supersede_decision(index, successor)),
+            ("observation", observation),
+        ]
+    };
+    let before = write_counts(&daemon);
+    let mut report = String::new();
+    for (index, evidence) in [
+        (1, "never-written"),
+        (2, "uncited"),
+        (3, "cited"),
+        (4, "retired"),
+        (5, "cited-here"),
+    ] {
+        for (form, operation) in citing(index, evidence) {
+            let key = format!("{evidence}, {form}");
+            let answer = daemon.commit(&key, vec![operation], vec![]).await;
+            if answer != json!({"state": {"kind": "invalid", "reason": "not_found"}}) {
+                report += &format!("{key}: {}\n", answer["state"]);
+            }
+        }
+    }
+    assert!(report.is_empty(), "{report}");
+    assert_eq!(write_counts(&daemon), before);
+    for (index, evidence) in [(6, "own"), (7, "unnamed")] {
+        for (form, operation) in citing(index, evidence) {
+            let key = format!("{evidence}, {form}");
+            let taken = daemon.commit(&key, vec![operation], vec![]).await;
+            assert_state(&taken, "available", None);
+        }
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
