@@ -1112,13 +1112,19 @@ fn a_lone_kept_scope_of_another_project_has_no_decision_tested() {
     ));
 }
 
-/// A walk judges no scope the statement does not keep, and reads no id it passes over, here by the rows of two scopes: a
+/// A walk by the commit index judges no scope the statement does not keep, and reads no id it passes over: a
 /// `beta` scope whose terms do not load, a `beta` decision whose scope id is not UTF-8, and another whose object
 /// id is not UTF-8, leave the walk's candidates as they are.
 #[test]
 fn a_walk_reads_nothing_of_the_decisions_it_passes_over() {
     let root = tempfile::tempdir().unwrap();
     let (store, written) = store(root.path(), true);
+    // A third scope of the project, with no decision: three admitted scopes are walked by the commit index.
+    let third = store.commit(intent("third-scope"), |envelope| {
+        envelope.insert_scope(project_scope("scope-a3", ALPHA_DIGEST))?;
+        Ok(String::new())
+    });
+    third.unwrap();
     let tip = store.tip().unwrap();
     let connection = connection(root.path());
     connection.execute_batch("PRAGMA foreign_keys=OFF").unwrap();
@@ -1145,7 +1151,7 @@ fn a_walk_reads_nothing_of_the_decisions_it_passes_over() {
         .unwrap();
     assert_eq!(changed, 1);
     let (found, _) = walk(&store, tip, None, None, usize::MAX).unwrap();
-    assert!(found.by_scope);
+    assert!(!found.by_scope);
     assert_eq!(ids(&found), expected(&written, tip));
 }
 
