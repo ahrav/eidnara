@@ -4767,10 +4767,15 @@ names in `block_left_out` (`kernel.read` with `block_room`,
 `docs/host-wire-protocol.md`), asked once that work is finished. The daemon fits
 a new session's block for the answer and keeps no record of what a pass's read
 left out, so a memory that was stored or changed in between is judged as it
-stands then. Where the answer holds no `block_left_out`, the writer asks up to
+stands then. A memory that has room in that fit and is missing from the
+request's block, for whatever cause, stands in neither text and counts at
+`retrieval`. Where the answer holds no `block_left_out`, the writer asks up to
 20 times in all and then states `unseen` with that reason and the count of its
-asks, and never an empty text. The stage speaks of the block and not of what
-`eidnara_search` returned.
+asks, and never an empty text. Where the task's request was not seen,
+`retrieval` holds the reason of `selection`. The stage speaks of the block and
+not of what `eidnara_search` returned. The driver's asks for `retrieval` count
+in the daemon's `processor_ms`: up to 20 behind a task of `eidnara`, and 20
+behind each task of `eidnara_off`, whose answers never hold `block_left_out`.
 
 A null `answer`, `censored`, or token figure is written out, and an optional
 member that has no value is left out: a line whose members and values are not
