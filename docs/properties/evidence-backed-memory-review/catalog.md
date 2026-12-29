@@ -304,7 +304,7 @@ Reachability: default-production
 Status: active
 Exercised: yes - `packages/cli/src/commands/review.test.ts` asserts every counter prints under its own name with no total, ratio, or success line and that the command binds no route and names no project
 Guarantee: Status prints the sampler's counters as the overlapping populations they are, and the three counts of the session review as events since the daemon started, over the whole data home, with no synthetic total, success ratio, or per-project attribution.
-Check: `always` - the renderer emits one line per counter and no derived value; asserted on every status
+Check: `always` - the renderer emits one line per counter, one line that repeats the three counts of the session review over a ready block, and no derived value; asserted on every status
 Fault/timing angle: none
 Required faults and enabling state: a `ready` block with several populated counters
 Confidence: high - [evidence](evidence/status-counts-preserve-overlapping-ledger-populations.md). Verified the output has no derived line and no route open

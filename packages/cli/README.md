@@ -429,8 +429,9 @@ document lists. `--json` prints the daemon's block alone.
 A counter prints as `unavailable` when the store is not ready or the value is
 missing or outside its domain, never as zero; a store or activation state the
 host did not report prints as `unreported`, which is not a state the wire
-defines. The other counters are overlapping
-populations over the whole data home; no total or ratio is derived. An `open`
+defines. The counters other than the three of the session review, which count
+events since the daemon started, are overlapping populations over the whole data
+home; no total or ratio is derived. An `open`
 activation state means model disclosure for review is admitted, by the
 deployment owner's activation record or by the user's `memory_reviewer.enabled`
 switch; it is not compaction status, and it applies nothing. Its line "Session

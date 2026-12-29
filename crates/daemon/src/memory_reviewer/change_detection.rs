@@ -136,7 +136,7 @@ struct Frontier {
 /// The failed attempts at one frontier and when the next may run.
 #[derive(Default)]
 struct Retry {
-    /// Failures that count toward [`MAX_ATTEMPTS`]: a request reached the model, or a verdict or the delivered block could not be read.
+    /// Failures that count toward [`MAX_ATTEMPTS`]: a request left the daemon for a run, or a verdict or the delivered block could not be read.
     counted: u32,
     /// Failures of any kind, which set the wait.
     failures: u32,
@@ -2124,7 +2124,7 @@ pub async fn pass(
     let settled = outcome.rejection.is_none() && !cancel.is_cancelled();
     let mut gave_up = false;
     if settled && !complete && !exhausted && !answered_before {
-        // A failure counts toward the bound when a request reached the model or a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting.
+        // A failure counts toward the bound when a request left the daemon for a run or a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting.
         let counted = memory.note_failure(&frontier, sent_any || unjudged, crate::now_ms());
         gave_up = counted >= MAX_ATTEMPTS;
     }
