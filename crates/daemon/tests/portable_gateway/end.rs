@@ -19,6 +19,7 @@ use super::reach::{
 };
 use super::scripted::{json_lines, read_request};
 use super::support::gateway_process;
+use super::writes::writes;
 use super::{Daemon, ScriptedHost, handle_of, start};
 
 /// [`bind_of`] whose `operations` list `end` as well.
@@ -395,6 +396,7 @@ async fn an_end_that_waited_past_every_deadline_is_worked() {
     let lines = [
         read(&bound.handle, "memory", "k"),
         end(&bound.handle, Some("a")),
+        writes(&bound.handle, "memory", "k")[0].clone(),
     ];
     let arrivals = lines.map(|line| {
         Ok(Arrival {
@@ -408,6 +410,7 @@ async fn an_end_that_waited_past_every_deadline_is_worked() {
     let answers = json_lines(output);
     assert_eq!(answers[0]["outcome"], "unavailable");
     assert_eq!(answers[1], answered("ended"));
+    assert_eq!(answers[2]["outcome"], "denied");
     assert_eq!(json_lines(log)[1]["wait_us"], 3_600_000_000_u64);
     assert_eq!(open(&double), roots(&["ws-own"]));
 }
