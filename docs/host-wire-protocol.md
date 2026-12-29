@@ -2660,8 +2660,8 @@ record and the admission that rests on it (the refusal rule below covers the oth
 statement up, by its text without its label, edge whitespace, and closing end marks, among the project's statement
 records under the route's principal, or under none where it names none. An approved fact of the same text, lead and delivery class makes it write no fact. A fact of that kind the user
 rejected or quarantined makes it a fact that is stored `rejected` in turn, with no statement record, and that no surface
-serves. Where the words have both an approved fact of that kind and one that was rejected or quarantined, the approved one
-answers. Where the lookup does not read these records within one second, finds more than 1,024 of the texts the
+serves. If the lookup finds both an approved match and a rejected or quarantined match, the statement writes no fact.
+Where the lookup does not read these records within one second, finds more than 1,024 of the texts the
 message states, or finds one whose fact later facts replaced more than 16 times over, and has met neither, the statement
 is stored as a labeled memory for explicit search with no statement record, it contests nothing, and
 `decisions_approval_refused` leaves it uncounted; the same words stated again are looked up anew. The bounds of that
@@ -2669,16 +2669,15 @@ lookup are these. A statement whose stored plan names `replaces` or `also_replac
 the words of a fact that was rejected or quarantined can be approved; the session review looks up the sentence that it
 would write in every case. A statement without a `lead` matches the words under any `lead`, and one with a `lead`
 matches that one alone. What cannot be approved, such as a `request`, a `status` or an assistant's report, is looked up
-as well and matches both delivery classes, so in the words of such a fact it is stored `rejected` and not for explicit
-search. A quotation under `Assistant reported:` or `Relayed text:` is looked up among the project's memories too, under
+as well and matches both delivery classes. A quotation under `Assistant reported:` or `Relayed text:` is looked up among the project's memories too, under
 the route's principal, or under none where it names none, within what the statement records leave of one second and
 1,024 matches on each read, so in the words of a memory that was rejected or quarantined any fact written for the
-quotation is stored `rejected`, also where that memory holds no statement record. `rejected_repeats` names no memory for
-a report or a relayed text that is stored so. A fact that capture stored `rejected` because it repeated such a memory is
-not itself one, unless a person quarantines it. A quotation stored under
+quotation is stored `rejected`, also where that memory holds no statement record. A fact rejected in the commit that
+created it is not a rejected match, but a quarantine on it still counts. `rejected_repeats` names no memory for
+a report or a relayed text that is stored so. A quotation stored under
 `User stated:` is looked up among the statement records alone, so the user's own statement in the words of a report
-that was rejected is stored as any other statement of theirs. The mark counts as the store holds it, whoever had the
-right to set it. A user's statement whose `lifetime` is
+that was rejected is stored as any other statement of theirs. The lookup reads the memory's own mark as the store
+holds it, whoever had the right to set it. A user's statement whose `lifetime` is
 `request` or `status` is stored as a labeled memory for explicit search under the rules of every labeled memory; it has
 no statement record, and `decisions_approval_refused` leaves it uncounted: the turn a request was made in answers it,
 and the user's next message says so when it did not. An approved statement whose `lifetime` is `current_work` is live

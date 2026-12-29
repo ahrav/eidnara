@@ -7596,8 +7596,8 @@ fn restated(
         };
         // Both marks take the memory out of normal reads. A contradiction can come from the agent's memory tool, and a
         // statement made after it is the user's newer word, so it holds nothing back. A repeat that capture stored
-        // rejected was taken out by nobody, unless a person quarantines it, and no mark lifts it: the memory that it
-        // repeats answers alone.
+        // rejected was taken out by nobody, unless it is quarantined, and no mark lifts it: the memory that it repeats
+        // answers alone.
         if matches!(
             disposition,
             Some(kernel::Disposition::Rejected | kernel::Disposition::Quarantined)
@@ -18440,6 +18440,89 @@ mod tests {
             assert_eq!(rule.superseded_by.is_some(), contests, "{case}");
             let repeat = published_id(&source, 0);
             assert!(object_state(&kernel, &repeat).is_none(), "{case}");
+        }
+    }
+
+    /// A statement of the user's in `lifetime`, in a session of its own. Returns its
+    /// row's id, how many facts the commit wrote and the rejected memories it names.
+    fn state_in(
+        kernel: &kernel::KernelStore,
+        project: &ProjectBinding,
+        key: &str,
+        lifetime: Lifetime,
+    ) -> (String, String, Vec<String>) {
+        let (mut source, mut plan) = stated_job(key, &[REPORTED.to_string()]);
+        source.session_id = key.into();
+        plan.memories[0].lifetime = Some(lifetime);
+        let frozen = serde_json::to_string(&plan).unwrap();
+        let time = PublicationTime {
+            deadline: Instant::now() + COMMIT_WAIT,
+            statement_scan: STATEMENT_SCAN,
+        };
+        let settled = SettlementOutcome::Settled;
+        let reasons = &mut Vec::new();
+        let (receipt, repeated) = publish_captured_memories(
+            kernel, project, &source, plan, &frozen, settled, false, time, reasons,
+        )
+        .unwrap();
+        let repeated = repeated.into_iter().map(|rule| rule.memory).collect();
+        (published_id(&source, 0), receipt.result, repeated)
+    }
+
+    /// A lasting rule was quarantined, and work in progress of the same words is
+    /// approved. A report matches both delivery classes, so the approved match has
+    /// it write nothing. The user's lasting statement matches its own class alone
+    /// and is kept out. Neither memory's mark changes.
+    #[test]
+    fn beside_approved_work_a_quarantined_rule_keeps_the_rule_out_and_no_report_is_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let (rule, ..) = state_in(&kernel, &project, "job-rule", Lifetime::Lasting);
+        let kind = kernel::EventKind::Quarantine;
+        dispose(&kernel, &project, &rule, "quarantine", kind);
+        let (work, written, _) = state_in(&kernel, &project, "job-work", Lifetime::CurrentWork);
+        assert_eq!(written, "1");
+        let marks = [
+            Some(kernel::Disposition::Quarantined),
+            Some(kernel::Disposition::Active),
+        ];
+        assert_eq!(dispositions(&kernel, &[&rule, &work]), marks);
+
+        let (report, receipt) = publish_report(&kernel, &project, "job-report", STATEMENT_SCAN);
+        assert_eq!(receipt.result, "0");
+        assert!(object_state(&kernel, &report).is_none());
+        let (again, _, named) = state_in(&kernel, &project, "job-again", Lifetime::Lasting);
+        assert_eq!(
+            dispositions(&kernel, &[&again]),
+            [Some(kernel::Disposition::Rejected)]
+        );
+        assert_eq!(named, std::slice::from_ref(&rule));
+        assert_eq!(dispositions(&kernel, &[&rule, &work]), marks);
+    }
+
+    /// Two sessions can each have stored a rule as approved. Where one of the two is
+    /// rejected, the other answers for the rule stated again: no fact is written and
+    /// no rejected memory is named.
+    #[test]
+    fn of_two_approved_copies_the_standing_one_answers_for_the_rejected_one() {
+        for is_first in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let project = ProjectBinding::new(dir.path());
+            let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+            // The first one's record is out of the lookup's sight while the second is stated.
+            let first = state_with_record(&dir, &kernel, &project, ("nightly", "weekly"));
+            let (second, written, _) = state_in(&kernel, &project, "job-second", Lifetime::Lasting);
+            assert_eq!(written, "1");
+            let record = format!("stm_{}", &first[4..]);
+            rewrite_stored(&dir, &record, ("weekly", "nightly"));
+            assert_eq!(delivered_rows(&kernel, &project).len(), 2);
+            let rejected = if is_first { &first } else { &second };
+            reject_report(&kernel, &project, rejected);
+            let (again, written, named) =
+                state_in(&kernel, &project, "job-again", Lifetime::Lasting);
+            assert_eq!((written.as_str(), named), ("0", vec![]));
+            assert!(object_state(&kernel, &again).is_none());
         }
     }
 

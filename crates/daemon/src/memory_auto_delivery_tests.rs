@@ -3649,6 +3649,83 @@ async fn a_report_behind_the_way_back_is_stored_beside_the_rejected_repeats() {
     }
 }
 
+/// A client can insert a memory and reject it in one commit. That is no memory that was taken out, so a report of its
+/// words is stored for search. Rejected in a later commit, the same memory keeps the report out.
+#[tokio::test]
+async fn a_report_of_a_memory_that_was_written_rejected_is_stored() {
+    for (in_one_commit, expected) in [(true, "active"), (false, "rejected")] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        let insert = json!({"op": "insert_decision", "spec": {
+            "decision_id": "dec-client", "object_id": "mem-client", "domain_id": "memory",
+            "decision_kind": "PROJECT_RULES", "payload": {"summary": REPORTED_LINE, "rationale": ""},
+            "source_id": "eidnara_memory", "source_revision": 1,
+        }});
+        let reject = disposition_of("mem-client", "explicit_reject");
+        let commits = if in_one_commit {
+            vec![vec![insert, reject]]
+        } else {
+            vec![vec![insert], vec![reject]]
+        };
+        for (index, operations) in commits.into_iter().enumerate() {
+            let request = kernel_route_fixtures::commit_request(
+                &project,
+                "s2",
+                &format!("client-{index}"),
+                operations,
+                Vec::new(),
+            );
+            let route = test_route(SECOND);
+            let answer = body(handler.dispatch_value_for_test(route, request).await);
+            assert_eq!(answer["state"]["kind"], "available", "{answer}");
+        }
+        let client = "mem-client".to_owned();
+        assert_eq!(own_dispositions(&handler, &[&client]), ["rejected"]);
+
+        let reader = (31, "pi", "reads");
+        let report = said_by(&handler, &project, reader, AGENT, REPORTED_LINE).await;
+        assert_eq!(own_dispositions(&handler, &[&report]), [expected]);
+        let served = found_by(&handler, &project, 41, "looks").await;
+        let row = row_of(AGENT, REPORTED_LINE, "labeled");
+        assert_eq!(served, Vec::from_iter(in_one_commit.then_some(row)));
+    }
+}
+
+/// The memory that was taken out answers, and no repeat of it. Once the user erases a rejected rule, its rejected
+/// repeat stays as it is and hidden, and a report of the words is stored for search.
+#[tokio::test]
+async fn a_report_behind_the_erase_of_the_rejected_rule_is_stored() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    let rule = said_by(
+        &handler,
+        &project,
+        (31, "pi", "states"),
+        TYPED,
+        REPORTED_LINE,
+    )
+    .await;
+    mark(&handler, &project, &rule, "explicit_reject").await;
+    let repeat = said_by(&handler, &project, (32, "pi", "says"), TYPED, REPORTED_LINE).await;
+    assert_eq!(own_dispositions(&handler, &[&repeat]), ["rejected"]);
+    let erase = json!({"op": "erase_decision", "object_id": rule, "operator_id": "operator"});
+    let answer = commit_operation(&handler, &project, "erase", erase).await;
+    assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    assert!(is_overwritten(&handler, &project, &rule));
+
+    said_by(
+        &handler,
+        &project,
+        (33, "pi", "reads"),
+        AGENT,
+        REPORTED_LINE,
+    )
+    .await;
+    assert_eq!(
+        found_by(&handler, &project, 41, "looks").await,
+        [row_of(AGENT, REPORTED_LINE, "labeled")]
+    );
+    assert_eq!(own_dispositions(&handler, &[&repeat]), ["rejected"]);
+}
+
 /// A report in the words of a rule that a correction replaced is stored, also where the correction was taken out: no
 /// memory of those words was. The replaced rule and its correction stay as they are.
 #[tokio::test]
