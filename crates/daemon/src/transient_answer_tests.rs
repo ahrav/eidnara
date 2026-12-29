@@ -784,22 +784,20 @@ async fn a_fold_over_a_transient_answer_is_shown_its_size_and_its_tools_alone() 
 async fn a_task_list_of_a_transient_answer_is_not_taken_from_the_harness() {
     let (handler, store, _dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
     let rows = turn("opencode");
-    let set = |call: &str| {
+    let set = async |call: &str| {
         let state =
             json!([{ "id": "1", "content": TODO, "status": "in_progress", "priority": "high" }]);
         let request = json!({ "method": "todo_state.set", "session_id": SESSION,
             "state_json": state.to_string(), "owner_message_id": call });
-        assert_eq!(
-            tool_body(handler.handle_todo_state_set_value(test_route(7), &request))["ok"],
-            true
-        );
+        let answer = handler.handle_todo_state_set_value(test_route(7), &request);
+        assert_eq!(tool_body(answer.await)["ok"], true);
         store.load(SESSION).unwrap().meta.last_todo_state
     };
     pass(&handler, request("opencode", &rows[..2], 0, 1_000)).await;
-    assert_eq!(set("c2"), None);
+    assert_eq!(set("c2").await, None);
     pass(&handler, request("opencode", &rows, 0, 1_000)).await;
-    assert_eq!(set("c2"), None);
-    assert!(set("c9").is_some_and(|state| state.contains(TODO)));
+    assert_eq!(set("c2").await, None);
+    assert!(set("c9").await.is_some_and(|state| state.contains(TODO)));
 }
 
 /// Pi's window door: with a transient tool on the list, an assistant's message is a source once a pass that holds it has
@@ -1139,10 +1137,32 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
     let erase = json!({ "op": "erase_decision", "object_id": "mem-kept", "operator_id": "made" });
     let erased = commit("erase", "user", erase).await;
     assert_eq!(erased["state"]["kind"], "available", "{erased}");
+    let erase = json!({ "op": "erase_project", "operator_id": "made" });
+    let erased = commit("erase-all", "user", erase).await;
+    assert_eq!(erased["state"]["kind"], "available", "{erased}");
 
     pass(&handler, window(&shown)).await;
     let taken = commit("one", "assistant", create("one", "plain words")).await;
     assert_eq!(taken["state"]["kind"], "available", "{taken}");
     let taken = note(json!({ "action": "write", "content": "plain words" })).await;
     assert_eq!(taken["isError"], false, "{taken}");
+
+    // A state that cannot be read may hide a result that waits, where a tool is listed.
+    rusqlite::Connection::open(dir.path().join("data/eidnara/context/store.db"))
+        .unwrap()
+        .execute(
+            "UPDATE cache_state SET meta='[', row_version=row_version+1",
+            [],
+        )
+        .unwrap();
+    assert_eq!(
+        commit("one", "assistant", create("one", "plain words")).await,
+        refusal
+    );
+    bind(&handler, 8, Path::new(&project), "pi", &[]);
+    let unlisted = json!({ "method": "kernel.commit", "session_id": SESSION, "project_root": project,
+        "intent": { "producer": "plugin", "operation_key": "seven", "request_digest": "7".repeat(64), "actor": "assistant", "cause": "made" },
+        "tokens": [], "operations": [create("seven", "plain words")], "source_kind": "assistant" });
+    let taken = tool_body(handler.dispatch_value(test_route(8), unlisted).await);
+    assert_eq!(taken["state"]["kind"], "available", "{taken}");
 }

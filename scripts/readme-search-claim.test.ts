@@ -153,9 +153,9 @@ describe("README kept-text claim", () => {
         );
     });
 
-    test("says what a correction replaces and keeps, directly behind the sentence on a stale rule stated again", () => {
+    test("says what a correction replaces and keeps, directly behind the sentences on a stale rule stated again and on where it is named", () => {
         expect(bullet(read("README.md"), "Scope and lifetime")).toContain(
-            "stating it again can store it as a new rule. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. To have a value out of the block, mark the rule that holds it stale and state the new rule without the value. The text of a replaced rule stays in the store. ",
+            "stating it again can store it as a new rule. The list and the status dialog name it stale. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. To have a value out of the block, mark the rule that holds it stale and state the new rule without the value. The text of a replaced rule stays in the store. ",
         );
     });
 

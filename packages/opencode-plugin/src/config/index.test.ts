@@ -2840,4 +2840,17 @@ describe("transient-tools fixture", () => {
         );
         expect(config.configWarnings?.[0]).toContain("every tool's result is transient");
     });
+
+    it("a project's list draws the project's warning alone, also where it cannot be read", () => {
+        for (const list of ['["vault"]', '"vault"']) {
+            const project = `{ "retention": { "transient_tools": ${list} } }`;
+            const { config } = loadDetailedWithTierFiles(
+                { "eidnara.jsonc": "{}" },
+                { "eidnara.jsonc": project },
+            );
+            expect(config.configWarnings, list).toEqual([
+                "[project config] Ignoring retention from project config (security: which tools' results Eidnara keeps is a user-level choice).",
+            ]);
+        }
+    });
 });

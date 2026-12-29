@@ -477,12 +477,16 @@ describe("loadPiConfig", () => {
 
         const result = loadPiConfig({ cwd });
 
+        const unread = [
+            { tier: "project" as const, shownPath: projectPath, unread: true as const },
+        ];
         // The unreadable tier leaves the configuration unresolved, which withdraws fold authority, and may turn memory off.
         expect(result.config).toEqual({
             ...EidnaraConfigSchema.parse({}),
             memory: MEMORY_OFF,
             compaction: { enabled: false },
-            memoryOffSources: [{ tier: "project", shownPath: projectPath, unread: true }],
+            memoryOffSources: unread,
+            captureOffSources: unread,
         });
         expect(result.loadedFromPaths).toEqual([projectPath]);
         expect(result.warnings.join("\n")).toContain("failed to load config");
@@ -1552,14 +1556,17 @@ describe("loadPiConfig", () => {
         const result = loadPiConfigDetailed({ cwd });
 
         expect(result.admission.status).toBe("unresolved");
+        const unread = [
+            { tier: "user" as const, shownPath: userPath, unread: true as const },
+            { tier: "project" as const, shownPath: projectPath, unread: true as const },
+        ];
         expect(result.config).toEqual({
             ...EidnaraConfigSchema.parse({}),
             memory: MEMORY_OFF,
             compaction: { enabled: false },
-            memoryOffSources: [
-                { tier: "user", shownPath: userPath, unread: true },
-                { tier: "project", shownPath: projectPath, unread: true },
-            ],
+            memoryOffSources: unread,
+            captureOffSources: unread,
+            isOffByUser: true,
         });
         expect(result.sources.userConfig).toBe("project-file-parse-error");
         expect(result.sources.projectConfig).toBe("project-file-parse-error");
@@ -2905,6 +2912,17 @@ describe("transient-tools fixture", () => {
                 row.cause === undefined ? [] : [`[user config] ${line}`],
             );
             if (row.cause !== undefined) expect(warnings[0], row.name).toBe(named[0] as string);
+        }
+    });
+
+    it("a project's list draws the project's warning alone, also where it cannot be read", () => {
+        for (const list of ['["vault"]', '"vault"']) {
+            const cwd = makeTempRoot("eidnara-pi-cwd-");
+            withHome(makeTempRoot("eidnara-pi-home-"));
+            writeProjectConfig(cwd, `{ "retention": { "transient_tools": ${list} } }`);
+            expect(loadPiConfigDetailed({ cwd }).warnings, list).toEqual([
+                "[project config] Ignoring retention from project config (security: which tools' results Eidnara keeps is a user-level choice).",
+            ]);
         }
     });
 });

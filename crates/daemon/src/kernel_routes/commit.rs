@@ -49,7 +49,7 @@
 //! `cause`.
 //!
 //! Refusals: a dispute with neither field, an empty value, a malformed reference, evidence on another
-//! event, a capped or secret-bearing reason, or an inserted row id under a verifier prefix answers
+//! event, a capped or secret-bearing reason, or a reserved id for a new row answers
 //! `invalid_input`; a nonexistent, retired, uncited, or foreign evidence id answers `not_found`; an
 //! asserted class above the derivation answers `class_over_declared`; a Kernel admission refusal, a
 //! reporter taint other than `user_inferred` on a decision the user stated or approved, or a route
@@ -1533,7 +1533,7 @@ impl HandlerCore {
             Err(outcome) => return outcome,
         };
         // Ahead of each check of what the commit holds, and of the receipt, so the answer tells nothing of either.
-        if parsed.is_the_models_own() && self.transient_result_waits(&session_id) {
+        if parsed.is_the_models_own() && self.transient_result_waits(channel) {
             return state_only(KernelOutcome::invalid(InvalidReason::UnsupportedRetention));
         }
         if parsed.operations.len() > MAX_OPERATIONS {
@@ -1875,9 +1875,10 @@ mod tests {
 // Placed after the test module so the cited lines above keep their numbers.
 #[allow(clippy::items_after_test_module)]
 impl Operation {
-    /// The per-operation checks that run before any transaction: the row ids
-    /// must lie outside the ids the daemon's own writers derive, and a
-    /// disposition's reason must compose.
+    /// The per-operation checks that run before any transaction and before the
+    /// look-up of a receipt: the row ids must lie outside the ids the daemon
+    /// derives for rows of its own, so the answer to one of those ids does not
+    /// say whether a row holds it, and a disposition's reason must compose.
     fn validate(&mut self, reporter_taint: TaintClass) -> Result<(), InvalidReason> {
         if self.names_verifier_ids() {
             return Err(InvalidReason::InvalidInput);
@@ -1885,9 +1886,9 @@ impl Operation {
         self.compose_reason(reporter_taint)
     }
 
-    /// Whether the operation writes a row under an id one of the daemon's own
-    /// writers derives ([`super::is_writer_reserved_id`]). A row a caller
-    /// placed under one would occupy the writer's id for good.
+    /// Whether the operation writes a row under an id the daemon derives for a
+    /// row of its own ([`super::is_writer_reserved_id`]). A row a caller
+    /// placed under one would occupy that id for good.
     fn names_verifier_ids(&self) -> bool {
         let reserved = super::is_writer_reserved_id;
         match self {

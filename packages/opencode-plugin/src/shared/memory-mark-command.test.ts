@@ -153,7 +153,7 @@ describe("parseMemoryMarkArgs", () => {
         });
         // The daemon's ranked route returns no memory marked stale, and a disputed one it does.
         const stale =
-            "mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others.";
+            "mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.";
         const disputed = "stays listed, and a search can still find it.";
         const hidden = "No list and no search shows it";
         for (const [mark, effect] of [
@@ -627,7 +627,7 @@ describe("runMemoryMarkCommand", () => {
         expect(reply.split("\n")[0]).toBe("## Eidnara Memory: Applied");
         // The Kernel's admission word for a stale memory is `deny`; under "Applied" a user reads it as the verdict on the command just confirmed.
         expect(reply).not.toMatch(/\bdeny\b/i);
-        expect(reply).toContain("active -> stale, by mark_stale on mem_verified\nReceipt #");
+        expect(reply).toContain("by mark_stale on mem_verified\nTo have it back, ");
     });
 
     test.each([
@@ -658,7 +658,7 @@ describe("runMemoryMarkCommand", () => {
                     args: args("mark_stale", objectId),
                 });
                 // The admission word, here `outcome`, is no part of the answer.
-                expect(reply.split("\n")[2]).toBe(
+                expect(reply.split("\n")[3]).toBe(
                     `Disposition active -> ${disposition}, by ${event} on ${markableId(objectId)}`,
                 );
                 expect(reply).toContain(
@@ -1996,4 +1996,90 @@ describe("runMemoryMarkCommand while an earlier send of the mark has no verdict"
         expect(await give(h)).toMatchObject({ kind: "unchanged" });
         expect(h.kernel.receipts.size).toBe(1);
     });
+});
+
+test("a_stale_mark_says_what_the_rule_now_is_and_how_it_comes_back", async () => {
+    const h = harness();
+    const stale = args("mark_stale", "mem_verified", true);
+    const became = [
+        "",
+        "mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.",
+        "Disposition active -> stale, by mark_stale on mem_verified",
+        "To have it back, state the rule again. A rule stored again has a new id.",
+    ];
+    const applied = await run(h, stale);
+    expect(formatMemoryMarkOutcome(applied, stale).split("\n")).toEqual([
+        "## Eidnara Memory: Applied",
+        ...became,
+        "Receipt #3.",
+    ]);
+    expect(formatMemoryMarkOutcome(await run(h, stale), stale).split("\n")).toEqual([
+        "## Eidnara Memory: Recorded Before",
+        ...became,
+        "Receipt #3. It was recorded before this answer, so the memory may have changed since.",
+    ]);
+    const again = await runMemoryMarkCommand({
+        client: h.client,
+        operationId: memoryMarkOperationId(SESSION, stale),
+        repeats: true,
+        actor: "user:test",
+        args: stale,
+    });
+    expect(formatMemoryMarkOutcome(again, stale).split("\n")).toEqual([
+        "## Eidnara Memory: Unchanged",
+        "",
+        "mem_verified is stale already, so mark_stale changes nothing. Nothing was written.",
+        "To have it back, state the rule again. A rule stored again has a new id.",
+    ]);
+    expect(h.kernel.receipts.size).toBe(1);
+});
+
+test("the answer to any applied mark says what that mark did, in the usage's own line", async () => {
+    for (const event of ["mark_disputed", "explicit_reject", "contradict", "quarantine"] as const) {
+        const mark = args(event, "mem_labeled", true);
+        const reply = formatMemoryMarkOutcome(await run(harness(), mark), mark);
+        const [title, , meaning = ""] = reply.split("\n");
+        expect(title).toBe("## Eidnara Memory: Applied");
+        expect(meaning).toStartWith(`${event}: `);
+        expect(MEMORY_MARK_USAGE.split("\n")).toContain(meaning);
+        // The way back by stating the rule again is a stale rule's alone: each of these is found or hidden otherwise.
+        expect(reply).not.toContain("To have it back");
+    }
+});
+
+test("the answer to a mark that brought a memory back to the list says that, and not what the mark takes from a listed one", () => {
+    const first = (event: Parameters<typeof args>[0], before: string, disposition: string) => {
+        const result = {
+            object_id: "mem_verified",
+            event,
+            outcome: "allow",
+            previous_disposition: before,
+            disposition,
+            denied: false,
+        };
+        const applied = { kind: "applied", result, commitSeq: 7, replayed: false } as const;
+        return formatMemoryMarkOutcome(applied, args(event, "mem_verified", true)).split("\n")[2];
+    };
+    const back =
+        "no list showed this memory, and the mark brings it back to the list, but not into the block.";
+    for (const before of ["rejected", "contradicted", "quarantined"]) {
+        expect(first("mark_stale", before, "stale")).toBe(
+            `mark_stale: ${back} The plugin's own scan can find it again, and ranked search cannot.`,
+        );
+        expect(first("mark_disputed", before, "disputed")).toBe(
+            `mark_disputed: ${back} Every search can find it again.`,
+        );
+    }
+    // A mark on a listed memory, and one that brings none back to a list, keep the usage's line.
+    const usage = MEMORY_MARK_USAGE.split("\n");
+    for (const [event, before, disposition] of [
+        ["mark_stale", "active", "stale"],
+        ["mark_stale", "disputed", "stale"],
+        ["mark_disputed", "stale", "disputed"],
+        ["explicit_reject", "quarantined", "rejected"],
+    ] as const) {
+        const line = first(event, before, disposition);
+        expect(line).toStartWith(`${event}: `);
+        expect(usage).toContain(line);
+    }
 });

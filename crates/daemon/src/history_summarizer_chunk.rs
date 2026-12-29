@@ -1955,16 +1955,17 @@ mod tests {
         );
     }
 
-    /// The fingerprint counts bytes. It is stored, so it counts none of a transient result.
+    /// The fingerprint counts bytes. It is stored, so it counts none of a transient result, also of one that the provider
+    /// ran itself.
     #[test]
     fn the_fingerprint_of_a_chunk_counts_nothing_of_a_transient_result() {
         use crate::transient::TransientTools;
-        let fingerprint = |words: &str, tools: &TransientTools| {
+        let fingerprint = |words: &str, tools: &TransientTools, provider_executed: bool| {
             let call = BlockKind::ToolCall {
                 id: "c".to_owned(),
                 name: "vault".to_owned(),
                 input: json!({}),
-                provider_executed: false,
+                provider_executed,
             };
             let output = memory_store::OutputKind::Text {
                 text: words.to_owned(),
@@ -1973,7 +1974,7 @@ mod tests {
                 id: "c".to_owned(),
                 tool_name: "vault".to_owned(),
                 output: memory_store::ToolOutput::bare(output),
-                provider_executed: false,
+                provider_executed,
             };
             let messages = vec![msg("a", 1, "assistant", vec![call, result])];
             let window = crate::wire::MessageProjection::new(&messages);
@@ -1984,8 +1985,11 @@ mod tests {
         };
         let (short, long) = ("amber maps", "amber lantern folds seven quiet maps");
         let (every, none) = (TransientTools::every(), TransientTools::none());
-        assert_eq!(fingerprint(short, &every), fingerprint(long, &every));
-        assert_ne!(fingerprint(short, none), fingerprint(long, none));
+        for by_provider in [false, true] {
+            let of = |words, tools| fingerprint(words, tools, by_provider);
+            assert_eq!(of(short, &every), of(long, &every), "{by_provider}");
+            assert_ne!(of(short, none), of(long, none), "{by_provider}");
+        }
     }
 
     #[test]

@@ -900,10 +900,13 @@ describe("Pi status dialog", () => {
             const uncounted = await rowsAt(tree.first, 78, undefined, undefined, fake);
             expect(uncounted).toContain("Counts: 0 history_segments · memories 0");
             expect(uncounted.join(" ")).not.toContain("This checkout was made");
-            for (const outside of [{ labeled: true }, { disposition: "stale" }] as const) {
+            for (const [outside, count] of [
+                [{ labeled: true }, "1 by search alone"],
+                [{ disposition: "stale" }, "1 (1 marked stale)"],
+            ] as const) {
                 fake.kernel.seedDecision({ ...row, ...outside });
                 const rows = await rowsAt(tree.first, 78, undefined, undefined, fake);
-                expect(rows).toContain("Counts: 0 history_segments · memories 1 by search alone");
+                expect(rows).toContain(`Counts: 0 history_segments · memories ${count}`);
                 expect(rows.join(" ")).not.toContain("This checkout was made");
             }
             fake.kernel.seedDecision(row);

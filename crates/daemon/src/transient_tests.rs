@@ -543,11 +543,13 @@ async fn keep(turn: &Turn, transient_tools: TransientTools) -> Kept {
         .collect();
 
     if let Some(tag) = tags.first() {
-        let dropped = handler.handle_agent_drops_value(
-            test_route(7),
-            json!({ "method": "agent_drops.append", "session_id": SESSION,
+        let dropped = handler
+            .handle_agent_drops_value(
+                test_route(7),
+                json!({ "method": "agent_drops.append", "session_id": SESSION,
                     "drop": tag.tag_number.to_string(), "command_id": "made-drop" }),
-        );
+            )
+            .await;
         assert_eq!(tool_body(dropped)["queued"], 1);
         // Another rendering takes what is queued and stands behind the protected tags.
         let mut request = turn.request(1, 1_000);
@@ -1580,11 +1582,21 @@ async fn a_handoff_is_charged_nothing_of_a_transient_result() {
         handler_with_store_and_kernel(Arc::default(), keeping(listed(&[]))).await;
     let charged = |turn: &Turn, size: usize, tools: TransientTools| {
         let mut rows = turn.rows.clone();
+        let big = json!("a".repeat(size));
+        // Each place where a harness keeps something of a result.
         match turn.profile {
             SerializerProfile::Pi => {
-                rows[2]["message"]["content"][0]["text"] = json!("a".repeat(size))
+                rows[2]["message"]["content"][0]["text"] = big.clone();
+                rows[2]["message"]["details"] = json!({ "diff": big });
             }
-            _ => rows[1]["parts"][1]["state"]["output"] = json!("a".repeat(size)),
+            _ => {
+                let state = &mut rows[1]["parts"][1]["state"];
+                for place in ["output", "error", "title"] {
+                    state[place] = big.clone();
+                }
+                state["metadata"] = json!({ "preview": big });
+                state["attachments"] = json!([{ "url": big }]);
+            }
         }
         let held = handler.source_capture.offer(source_capture::Offer {
             profile: turn.profile,
@@ -1643,6 +1655,10 @@ async fn a_message_without_an_id_is_named_by_nothing_of_a_transient_result() {
             .filter(|(mid, _)| mid.starts_with("opencode-hash-"))
             .collect();
         assert_eq!(named.len(), 2, "{served}");
+        // The answer names each as the store does, so each is the row that came and none that was made of it.
+        for (mid, _) in &named {
+            assert!(served.to_string().contains(mid.as_str()), "{mid}: {served}");
+        }
         named.sort_by(|a, b| a.0.cmp(&b.0));
         named
     };
@@ -1681,6 +1697,8 @@ async fn the_log_names_each_path_once_for_a_route() {
             "history_summarizer": { "model": "made/up" },
         });
         std::fs::write(home.join("eidnara/eidnara.jsonc"), user.to_string()).unwrap();
+        // A file that has stood for this long is merged once, and each open is served that one configuration.
+        std::thread::sleep(config::RECENT_CHANGE_MARGIN + Duration::from_millis(100));
         let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
         core.fixed_config = None;
         core.tier_reader = config::tiers_with_the_users_in(&home);

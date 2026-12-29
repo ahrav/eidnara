@@ -1639,24 +1639,6 @@ describe("createEidnaraCommandHandler", () => {
             }
         });
 
-        it("keeps a page of the list to three memories, for the pages and for a word alike", async () => {
-            const { answer, kernel } = marked();
-            for (let n = 1; n <= 4; n += 1)
-                kernel.seedDecision({
-                    object_id: `mem_${n}`,
-                    decision_kind: "PROJECT_RULES",
-                    summary: `User stated: Rule ${n}.`,
-                    labeled: false,
-                    source_id: "memory_capture",
-                });
-            const page = await answer("list");
-            expect(page).toContain("page 1 of 2");
-            expect(page.match(/^- /gm)).toHaveLength(3);
-            const found = await answer("list rule");
-            expect(found).toContain('4 of 5 memories of /repo/project with "rule".');
-            expect(found.match(/^- \S+$/gm)).toEqual(["- mem_4", "- mem_3", "- mem_2"]);
-        });
-
         it("applies a tightening on a labeled memory without asking and reports the receipt", async () => {
             const { answer, kernel } = marked({ labeled: true });
             const text = await answer(`mark_stale ${RULE}`);
@@ -1775,8 +1757,17 @@ describe("createEidnaraCommandHandler", () => {
             expect(await answer(`mark_stale ${id} --yes`)).toContain("active -> stale");
             expect(kernel.objects.get(odd)?.disposition).toBe("stale");
             expect(await answer("list tabs")).toContain(
-                `- ${id}\n  not in block: User stated: Use tabs.`,
+                `- ${id}\n  stale, not in block: User stated: Use tabs.`,
             );
+            // So does the question ahead of a mark on the rule that is stale by now, and it writes nothing.
+            const receipts = kernel.receipts.size;
+            const asked = await answer(`explicit_reject ${id}`);
+            expect(asked).toContain("Confirmation Needed");
+            expect(asked).toContain(
+                `\nThe memory, as the list shows it:\n- ${id}\n  stale, not in block: User stated: Use tabs.\n`,
+            );
+            expect(kernel.objects.get(odd)?.disposition).toBe("stale");
+            expect(kernel.receipts.size).toBe(receipts);
         });
 
         it("drops what waits for a model behind --yes, on the route of the session", async () => {
@@ -1831,6 +1822,59 @@ describe("createEidnaraCommandHandler", () => {
             );
         });
 
+        it("says how many messages wait where the list is empty, by a status on the list's own route", async () => {
+            const waiting_messages = { count: 3, oldest_at_ms: Date.UTC(2026, 11, 23, 12, 5) };
+            const asked: unknown[] = [];
+            const extra = {
+                kernelClient: kernelResolver(new FakeKernel()),
+                resolveProjectRoot: () => "/launch",
+                namedProjectRoot: async () => "/repo/project",
+            };
+            const { run } = setup(undefined, extra, {
+                call: async (request) => {
+                    asked.push(request);
+                    return { result: { waiting_messages } };
+                },
+            });
+            const listed = await answerOf(run(COMMAND, "ses-mark", "list"));
+            expect(listed).toStartWith(
+                "Eidnara Memory\n\n/repo/project has no memory to list yet: 3 messages wait to be read for memory, the oldest since ",
+            );
+            expect(listed).not.toContain("may read memory as off");
+            // The whole request: the route is the session's own, and without `looks` it brings no look at the user's file
+            // for capture, and no write of what one found.
+            expect(asked).toEqual([
+                {
+                    sessionId: "ses-mark",
+                    projectRoot: "/repo/project",
+                    method: "session.status",
+                    body: { method: "session.status", session_id: "ses-mark" },
+                    timeoutMs: 2_000,
+                    signal: expect.any(AbortSignal),
+                },
+            ]);
+        });
+
+        it("ends the status that an empty list asks for with its session", async () => {
+            const lifetimes = createCommandLifetimes();
+            const extra = {
+                kernelClient: kernelResolver(new FakeKernel()),
+                namedProjectRoot: async () => "/repo/project",
+                lifetimes,
+            };
+            let isEnded: boolean | undefined;
+            const { run } = setup(undefined, extra, {
+                call: async ({ signal }) => {
+                    lifetimes.end("ses-ended");
+                    isEnded = signal?.aborted;
+                },
+            });
+            const received = connectTui("ses-ended");
+            await expectSentinel(run(COMMAND, "ses-ended", "list"), COMMAND);
+            expect(isEnded).toBe(true);
+            expect(received).toEqual([]);
+        });
+
         it("names the rejected memories whose rules the session stated again ahead of the list", async () => {
             const named = [`mem_${"a".repeat(32)}`, `mem_${"b".repeat(32)}`];
             const { run } = setup(undefined, {
@@ -1856,10 +1900,19 @@ describe("createEidnaraCommandHandler", () => {
             kernel.seedApproval("approval-1", "/repo/project");
             const rule = kernel.objects.get(RULE);
             if (rule) rule.approval_object_id = "approval-1";
-            await answer(`mark_stale ${RULE} --yes`);
+            const first = (text: string) => text.split("\n")[2];
+            // The first mark took the rule out of the block, and its answer says so in the usage's line.
+            expect(first(await answer(`mark_stale ${RULE} --yes`))).toStartWith(
+                "mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed.",
+            );
             const reply = await answer(`explicit_reject ${RULE} --yes`);
             const [, back = ""] = reply.match(/^\/eidnara-memory-mark (.+)$/m) ?? [];
-            expect(await answer(back)).toContain("rejected -> stale");
+            const taken = await answer(back);
+            expect(taken).toContain("rejected -> stale");
+            // The second one brought a rule back that no list showed: it left no block and no search.
+            expect(first(taken)).toBe(
+                "mark_stale: no list showed this memory, and the mark brings it back to the list, but not into the block. The plugin's own scan can find it again, and ranked search cannot.",
+            );
             expect(kernel.objects.get(RULE)?.disposition).toBe("stale");
         });
 

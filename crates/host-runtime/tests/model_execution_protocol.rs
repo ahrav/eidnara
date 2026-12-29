@@ -1543,6 +1543,8 @@ async fn a_model_call_is_made_only_for_a_route_whose_address_agrees_and_is_not_m
                 ("own", Some(GATEWAY), "anthropic/m", Some(ADDRESS)),
                 ("own", None, "anthropic/m", Some(ADDRESS)),
                 ("own", None, "openai/m", None),
+                // Pi's second name for OpenAI is the same provider, with the same entry.
+                ("own", None, "openai-codex/m", None),
                 ("zeros", Some("not_moved"), "anthropic/m", Some(CLAIM)),
                 ("none", Some("not_moved"), "anthropic/m", Some(CLAIM)),
                 ("another", Some("not_moved"), "anthropic/m", Some(CLAIM)),
