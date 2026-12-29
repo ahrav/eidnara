@@ -5301,27 +5301,9 @@ async fn the_request_behind_two_failures_keeps_eight_replaceable_rows_in_their_o
     assert_eq!(third, expected);
 }
 
-/// A row of a source that no correction replaces leaves from between two that stay.
-#[tokio::test]
-async fn the_request_behind_two_failures_keeps_no_row_that_cannot_be_replaced() {
-    let row = |id, source, text: &str| (id, source, text.to_owned());
-    let rows = [
-        row("mem-1", "eidnara_memory", "Archive sample 1 is kept."),
-        row("mem-2", "operator", "Archive sample 2 is kept."),
-        row("mem-3", "eidnara_memory", "Archive sample 3 is kept."),
-    ];
-    let [mut second, third] = rows_behind_one_and_two_failures(&rows, PNPM).await;
-    assert_eq!(
-        second,
-        [&rows[2].2, &rows[1].2, &rows[0].2].map(String::clone)
-    );
-    second.remove(1);
-    assert_eq!(third, second);
-}
-
-/// Two rows leave 48 bytes. A row of 49 leaves, the one of 48 behind it fills
-/// the bound to the byte, and a row of one byte finds no room. A row that cannot
-/// be replaced takes none of it.
+/// Two rows leave 48 bytes. A row of 49 leaves and takes no place, and six of 8
+/// behind it fill both bounds, so that a row of one byte finds no room. A row that
+/// cannot be replaced takes neither a place nor a byte.
 #[tokio::test]
 async fn the_request_behind_two_failures_keeps_each_row_that_fits_what_is_left_of_4096_bytes() {
     let row = |id, text: String| (id, "eidnara_memory", text);
@@ -5330,12 +5312,17 @@ async fn the_request_behind_two_failures_keeps_each_row_that_fits_what_is_left_o
         row("mem-5", "é".repeat(1024)),
         row("mem-4", format!("{}ab", "ab ".repeat(666))),
         row("mem-3", format!("{}o", "go ".repeat(16))),
-        row("mem-2", format!("{}non", "no ".repeat(15))),
-        row("mem-1", "x".to_owned()),
+        row("mem-2", "sample 6".to_owned()),
+        row("mem-1", "sample 5".to_owned()),
+        row("mem-0", "sample 4".to_owned()),
+        row("mem-a", "sample 3".to_owned()),
+        row("mem-b", "sample 2".to_owned()),
+        row("mem-c", "sample 1".to_owned()),
+        row("mem-d", "x".to_owned()),
     ];
     assert_eq!(
         newest_first.each_ref().map(|row| row.2.len()),
-        [24, 2048, 2000, 49, 48, 1]
+        [24, 2048, 2000, 49, 8, 8, 8, 8, 8, 8, 1]
     );
     let mut rows = newest_first.clone();
     rows.reverse();
@@ -5365,8 +5352,11 @@ async fn two_ends_without_an_answer_keep_the_rows_and_the_mark_of_two_failures()
         approve_each(&handler, &project, [THURSDAY]).await;
         write_row(&handler, &project, "mem-1", "operator", REPORTED_THURSDAY).await;
         let jobs = enqueue(&handler, SECOND, "s2", &[("m2", "user", THURSDAY)]).await;
-        for end in ends {
-            let (work, _) = issue(&handler, SECOND, "s2").await;
+        let both = [stated(THURSDAY), REPORTED_THURSDAY.to_owned()];
+        for (at, end) in ends.iter().enumerate() {
+            let (work, prompt) = issue(&handler, SECOND, "s2").await;
+            let sent = if at == 2 { &both[..1] } else { &both };
+            assert_eq!(prompt_memories(&prompt), sent, "{ends:?}, {at}");
             end_without_answer(&handler, SECOND, "s2", &work, end).await;
             store
                 .execute_tag_sql_for_test(
@@ -5375,9 +5365,8 @@ async fn two_ends_without_an_answer_keep_the_rows_and_the_mark_of_two_failures()
                 .unwrap();
         }
         let (work, prompt) = issue(&handler, SECOND, "s2").await;
-        let mut expected = vec![stated(THURSDAY)];
-        expected.extend((!at_two).then(|| REPORTED_THURSDAY.to_owned()));
-        assert_eq!(prompt_memories(&prompt), expected, "{ends:?}");
+        let sent = if at_two { &both[..1] } else { &both };
+        assert_eq!(prompt_memories(&prompt), sent, "{ends:?}");
         waits(&handler, Duration::ZERO, Duration::ZERO);
         answer_alone(&handler, SECOND, "s2", &work, THURSDAY).await;
         let frozen: Value = serde_json::from_str(&queue_row(&store, &jobs[0]).5.unwrap()).unwrap();
@@ -5531,6 +5520,8 @@ async fn a_repeat_behind_two_failures_contests_no_row_it_is_marked_a_duplicate_o
 /// A change reading names the user's words as an exception to a kept rule, and a
 /// statement reading calls them lasting. The change takes the lasting class when it
 /// joins: it is no copy of work in progress in the same words, and one of a rule.
+/// A change in the words of the rule it names is that rule's copy and contests
+/// nothing.
 #[tokio::test]
 async fn a_change_a_reading_names_behind_two_failures_is_marked_by_the_class_it_is_stored_in() {
     let config = DaemonConfig {
@@ -5541,7 +5532,11 @@ async fn a_change_a_reading_names_behind_two_failures_is_marked_by_the_class_it_
         },
         ..capture_config()
     };
-    for (copy_class, is_marked) in [("current_work", false), ("lasting", true)] {
+    for (said, copy_class, is_marked) in [
+        (LIMIT_500, "current_work", false),
+        (LIMIT_500, "lasting", true),
+        (LIMIT_300, "lasting", true),
+    ] {
         let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
         for (id, text, class) in [("m1", LIMIT_300, "lasting"), ("m2", LIMIT_500, copy_class)] {
             capture(&handler, FIRST, "s1", &[(id, "user", text)], |_, _| {
@@ -5550,20 +5545,20 @@ async fn a_change_a_reading_names_behind_two_failures_is_marked_by_the_class_it_
             .await;
         }
         let limit = memory_id(&handler, &project, &stated(LIMIT_300));
-        let copy = memory_id(&handler, &project, &stated(LIMIT_500));
+        let copy = memory_id(&handler, &project, &stated(said));
         bind(&handler, SECOND, &project, "s2", config.clone());
-        let (route, message) = ((SECOND, "s2"), ("m3", "user", LIMIT_500));
+        let (route, message) = ((SECOND, "s2"), ("m3", "user", said));
         let job = enqueue_after_failures(&handler, &store, &project, route, message, 2).await;
         waits(&handler, Duration::ZERO, Duration::ZERO);
 
         let (work, _) = issue(&handler, SECOND, "s2").await;
-        let said = json!({"quote": LIMIT_500, "holds": "lasting", "speaker": "user", "category": "PROJECT_RULES"});
-        let output = json!({"statements": [said]}).to_string();
+        let statement = json!({"quote": said, "holds": "lasting", "speaker": "user", "category": "PROJECT_RULES"});
+        let output = json!({"statements": [statement]}).to_string();
         submit_capture(&handler, SECOND, "s2", &work, output).await;
         let (work, prompt) = issue(&handler, SECOND, "s2").await;
         let shown = prompt["delivered"].as_array().unwrap();
         let row = (shown.iter()).find(|row| row.to_string().contains("at most 300"));
-        let change = json!({"quote": LIMIT_500, "changes": row.unwrap()["id"], "how": "narrows", "speaker": "user"});
+        let change = json!({"quote": said, "changes": row.unwrap()["id"], "how": "narrows", "speaker": "user"});
         let output = json!({"changes": [change]}).to_string();
         submit_capture(&handler, SECOND, "s2", &work, output).await;
         let (work, prompt) = issue(&handler, SECOND, "s2").await;
@@ -5575,9 +5570,14 @@ async fn a_change_a_reading_names_behind_two_failures_is_marked_by_the_class_it_
         let memories = frozen["memories"].as_array().unwrap();
         assert_eq!(memories.len(), 1, "{frozen}");
         assert_eq!(memories[0]["lifetime"], "lasting");
-        assert_eq!(memories[0]["contests"], json!([limit]));
+        let contests = (said != LIMIT_300).then(|| json!([limit]));
+        assert_eq!(memories[0].get("contests"), contests.as_ref(), "{frozen}");
         let marked = memories[0]["duplicate_of"].as_str();
-        assert_eq!(marked, is_marked.then_some(copy.as_str()), "{copy_class}");
+        assert_eq!(
+            marked,
+            is_marked.then_some(copy.as_str()),
+            "{said}, {copy_class}"
+        );
     }
 }
 
@@ -5656,6 +5656,7 @@ async fn a_correction_behind_two_failures_of_a_row_left_out_is_stored_beside_it(
     })
     .await;
     assert!(plan["memories"][0]["replaces"].is_null(), "{plan}");
+    assert!(plan["memories"][0].get("contests").is_none(), "{plan}");
     let rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
     for text in [OLD_PORT, NEW_PORT] {
         assert!(

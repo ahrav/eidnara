@@ -2887,7 +2887,9 @@ impl CaptureWork {
 /// Joins the statements a reading named to the memories the extractor's
 /// proposals of the same message settled into. It runs once every link and
 /// class of those memories is final and they hold their failure lines and
-/// selected copies, so each is read here as publication writes it.
+/// selected copies, so each is read here as publication writes it. A change a
+/// reading named is not: it takes its lead and class here, and its copy is
+/// looked up behind the join.
 ///
 /// `read` holds the statements in message order, `memories` the settled
 /// memories of the source, and `text` the message. For each statement, the
