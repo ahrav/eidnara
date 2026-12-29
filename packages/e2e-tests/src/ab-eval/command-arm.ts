@@ -9,7 +9,7 @@ import {
     type PromptResult,
 } from "./arms";
 import { settleWithin, within } from "./deadline";
-import { fill, type HarnessCommand, type HarnessFile } from "./harness-file";
+import { fill, type HarnessCommand, type HarnessFile, programOf } from "./harness-file";
 import { stopOwnedTree } from "./procs";
 import { ensureSandboxScript, programDirs, sandboxKeep } from "./sandbox";
 
@@ -128,10 +128,10 @@ export class CommandArm extends Arm {
     /** The words that start the harness, in the arm's sandbox where it has one. */
     private launch(argv: string[]): string[] {
         const { sandboxDir, root } = this.ctx;
-        const { executable } = this.command;
-        if (!sandboxDir) return [executable, ...argv];
-        const keep = sandboxKeep(this.spec, root, programDirs(executable));
-        return [ensureSandboxScript(sandboxDir), ...keep, "--", executable, ...argv];
+        const program = programOf(this.command);
+        if (!sandboxDir) return [program, ...argv];
+        const keep = sandboxKeep(this.spec, root, programDirs(program));
+        return [ensureSandboxScript(sandboxDir), ...keep, "--", program, ...argv];
     }
 
     /** Runs the harness to its end or to its stop at `timeoutMs`, and ends what is left of its process group. */

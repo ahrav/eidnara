@@ -104,9 +104,9 @@ const INPUTS: Check<GivenInputs> = form({
     ),
 });
 
-/** The fixed inputs of the file at `path`. */
-export function readInputs(path: string): GivenInputs {
-    return INPUTS(JSON.parse(readFileSync(path, "utf8")), "inputs file: $");
+/** The fixed inputs that `source` states. */
+export function parseInputs(source: string): GivenInputs {
+    return INPUTS(JSON.parse(source), "inputs file: $");
 }
 
 const capability = form({ state: oneOf("yes", "no", "waits") }, { reason: text, default: text });
@@ -220,4 +220,12 @@ export function readHarness(path: string): HarnessFile {
 /** `line` with its places filled. */
 export function fill(line: string, places: Record<string, string>): string {
     return line.replace(PLACE, (place, name) => places[name] ?? place);
+}
+
+/** The file that a harness's executable names on the PATH of the harness's own environment. */
+export function programOf({ executable, env }: HarnessCommand): string {
+    const path = fill(env.PATH ?? "", { path: process.env.PATH ?? "" });
+    const program = Bun.which(executable, { PATH: path });
+    if (!program) throw new Error(`${executable} is not on the PATH of its harness`);
+    return program;
 }

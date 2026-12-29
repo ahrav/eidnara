@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { armRoot } from "./arms";
 
 /** The case tests in the order of the cases' numbers, the first of which is 1. */
-export const CASES = [
+const CASES = [
     "case1_two_users",
     "case2_two_overlapping_teams",
     "case3_two_organizations",
@@ -27,7 +27,7 @@ export interface Start {
 export type Starter = (start: Start) => number;
 
 /** The target's own command over `cases` on a real build's daemon or on the fixture daemon. */
-export function isolationStart(
+function isolationStart(
     records: string,
     daemon: "build" | "fixture",
     cases: readonly string[] = CASES,
@@ -46,7 +46,7 @@ export function isolationStart(
 }
 
 /** The cases of which a record of the real build in `records` says that a probe did not run. */
-export function openCases(records: string): string[] {
+function openCases(records: string): string[] {
     const texts = readdirSync(records)
         .filter((name) => name.endsWith(".json"))
         .map((name) => readFileSync(join(records, name), "utf8"));
@@ -63,11 +63,12 @@ export function openCases(records: string): string[] {
  */
 export function runIsolation(dir: string, start: Starter): string[] {
     const records = armRoot(dir, "isolation");
-    const failed = (daemon: "build" | "fixture", cases?: string[]) => {
+    const runOn = (daemon: "build" | "fixture", cases?: string[]) => {
         const status = start(isolationStart(records, daemon, cases));
         return status === 0 ? [] : [`the isolation target ended with ${status} on ${daemon}`];
     };
-    const onBuild = failed("build");
+    const lines = runOn("build");
     const open = openCases(records);
-    return [...onBuild, ...(open.length > 0 ? failed("fixture", open) : [])];
+    if (open.length > 0) lines.push(...runOn("fixture", open));
+    return lines;
 }

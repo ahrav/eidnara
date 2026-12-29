@@ -14,6 +14,8 @@ interface Flag {
     fallback: string;
     /** What the usage says in the place of an empty `fallback`. */
     unset?: string;
+    /** The command refuses its absence. */
+    isNeeded?: true;
 }
 
 /** The flags of `eval:ab` that take a value. `parseArgs` reads no other one, so none is missing from the usage. */
@@ -74,11 +76,8 @@ export const REPORT_USAGE =
 
 export const SWEEP_USAGE = "eval:ab:sweep <run dir>... prints one table over the runs it is given.";
 
-const needed = (values: string) => ({
-    values,
-    fallback: "",
-    unset: "none, and it has to be given",
-});
+const needed = (values: string) =>
+    ({ values, fallback: "", unset: "none, and it has to be given", isNeeded: true }) as const;
 const optional = (values: Flag["values"], unset: string) => ({ values, fallback: "", unset });
 
 /** The flags of `eval:compare` that take a value. */
@@ -92,14 +91,8 @@ export const COMPARE_FLAGS = {
     thresholds: optional("a thresholds file", "no verdicts"),
     kind: optional(KINDS, "a trial"),
     "payload-manifest": optional("a built payload's manifest", "the fixture's scan answers"),
-    "release-fixture": optional(
-        "an earlier release's direct_host_fixture, with --release-pi-plugin",
-        "the older-store test does not run",
-    ),
-    "release-pi-plugin": optional(
-        "an earlier release's packages/pi-plugin, with --release-fixture",
-        "the older-store test does not run",
-    ),
+    "release-fixture": optional("a path, with --release-pi-plugin", "no earlier release"),
+    "release-pi-plugin": optional("a directory, with --release-fixture", "no earlier release"),
     "host-revision": optional("a text, with --contract-version", "not stated"),
     "contract-version": optional("a whole number, with --host-revision", "not stated"),
     "fixture-bin": FLAGS["fixture-bin"],
@@ -152,17 +145,17 @@ export interface ArmEnd {
     arm: string;
     probes: number;
     unanswered: number;
-    /** What stands behind their count: each of those with its reason, from a run whose records hold them. */
-    reasons?: string;
+    /** Each of those with its reason, from a run whose records hold them. */
+    failures?: readonly string[];
     /** Whether Eidnara held a statement behind the last session, or null for an arm without its daemon. */
     stored: boolean | null;
 }
 
 /** A line for each thing that keeps one of `ends` from being whole. */
 export function endLines(ends: readonly ArmEnd[]): string[] {
-    return ends.flatMap(({ arm, probes, unanswered, reasons = "", stored }) => [
+    return ends.flatMap(({ arm, probes, unanswered, failures = [], stored }) => [
         ...(unanswered > 0
-            ? [`${arm}: ${unanswered} of ${probes} probes got no answer${reasons}`]
+            ? [[`${arm}: ${unanswered} of ${probes} probes got no answer`, ...failures].join("; ")]
             : []),
         ...(stored === false ? [`${arm}: Eidnara stored no memory`] : []),
     ]);

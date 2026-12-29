@@ -61,26 +61,30 @@ function realRunRoot(out: string): string {
 }
 
 /**
- * Throws where the sandbox cannot hide the run root `out` from the arms of `specs`, or cannot name a path. It checks
- * the root before it exists, so a refused location leaves nothing behind.
+ * Throws where the sandbox cannot hide the run root `out` from arms that keep `keep`, or cannot name a path. It
+ * checks the root before it exists, so a refused location leaves nothing behind.
  */
-export function checkRunRoot(
-    out: string,
-    specs: readonly ArmSpec[],
-    own?: readonly string[],
-): void {
+export function checkRunRoot(out: string, keep: readonly string[]): void {
     const runRoot = realRunRoot(out);
-    const keep = sharedKeep(specs, own);
     assertRunRootMaskable(runRoot, keep);
     // The launcher takes every path as one plain word; a path it cannot name fails here.
     for (const path of [...keep, resolve(out), runRoot]) plainPath(path);
+}
+
+/** Whether the sandbox hides the file at `path`, which stands outside a run's root, from arms that keep `keep`. */
+export function isHidden(path: string, keep: readonly string[]): boolean {
+    const real = realpathSync(path);
+    const holds = (dir: string) => within(real, dir);
+    return maskedPaths("/tmp").some(holds) && !keep.some(holds);
 }
 
 /**
  * The namespace's procfs exposes processes in the arm's PID namespace. Namespace PID 1 accepts
  * SIGTERM from an ancestor PID namespace only if PID 1 has installed a SIGTERM handler. dash runs
  * the last command of a `-c` script through `exec`, so the trailing `exit 0` keeps `setpriv` a
- * child of the shell. Exec preserves ignored signal dispositions, so `env --default-signal`
+ * child of the shell. A sudoers file can set `HOME` as it sets `PATH`, so the script restores both. The
+ * directory it was started in lies on the mounts from before the masks, where `..` reaches the other
+ * arms, so it enters that directory again. Exec preserves ignored signal dispositions, so `env --default-signal`
  * restores SIGINT and SIGTERM defaults for the harness. With a non-root invoking UID,
  * `--no-new-privs` keeps `sudo` unprivileged across exec.
  */
@@ -89,7 +93,7 @@ function sandboxScript(hidden: readonly string[]): string {
         .map((dir) => `mount -t tmpfs -o mode=1777 tmpfs ${plainPath(dir)}`)
         .join("\n");
     return `#!/bin/sh
-AB_PATH="$PATH" exec sudo -n --preserve-env unshare ${UNSHARE_ARGS.join(" ")} /bin/sh -c '
+AB_PATH="$PATH" AB_HOME="$HOME" exec sudo -n --preserve-env unshare ${UNSHARE_ARGS.join(" ")} /bin/sh -c '
 set -e
 keep=""
 while [ "$1" != "--" ]; do keep="$keep $1"; shift; done
@@ -98,9 +102,11 @@ st=$(mktemp -d /dev/shm/abst.XXXXXX)
 for p in $keep; do mkdir -p "$st$p"; mount --rbind "$p" "$st$p"; done
 ${mounts}
 for p in $keep; do mkdir -p "$p"; mount --rbind "$st$p" "$p"; done
+cd "$PWD" || cd /
 for p in $keep; do umount -R "$st$p" || true; done
 find "$st" -depth -type d -empty -delete || true
 export PATH="$AB_PATH"
+[ -z "$AB_HOME" ] || export HOME="$AB_HOME"
 setpriv --reuid=${process.getuid?.() ?? 0} --regid=${process.getgid?.() ?? 0} --init-groups --no-new-privs --inh-caps=-all --bounding-set=-all -- env --default-signal=INT,TERM "$@"
 exit 0' sh "$@"
 `;
@@ -172,10 +178,8 @@ export function sandboxKeep(spec: ArmSpec, armRoot: string, own?: readonly strin
     return [...sharedKeep([spec], own), armRoot].map(plainPath);
 }
 
-/** The directory of a program on PATH, and the one of the file that a link there names. */
-export function programDirs(executable: string): string[] {
-    const program = Bun.which(executable);
-    if (!program) throw new Error(`${executable} is not on PATH`);
+/** The directory of `program`, and the one of the file that a link there names. */
+export function programDirs(program: string): string[] {
     return [dirname(program), dirname(realpathSync(program))];
 }
 

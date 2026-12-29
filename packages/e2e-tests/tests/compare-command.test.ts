@@ -368,7 +368,7 @@ describe("a harness from outside the tree", () => {
             const heard = join(root, "heard");
             const env = { ...inMode("quit").env, INVENTED_HEARD: heard };
             let given = 0;
-            await lived("quitting", {
+            const reports = await lived("quitting", {
                 harnesses: [parseHarness(JSON.stringify(stated({ env })))],
                 means: ["none"],
                 workflow: workflowOf(ALONE),
@@ -386,6 +386,8 @@ describe("a harness from outside the tree", () => {
             });
             // One in each age, so the run went on behind the first.
             expect(given).toBe(2);
+            const told = { unanswered: 1, failures: ["task-1: ended with 1: "] };
+            expect(reports).toMatchObject([told, told]);
             expect(record("quitting", "none").rows).toMatchObject([
                 {
                     answer: null,

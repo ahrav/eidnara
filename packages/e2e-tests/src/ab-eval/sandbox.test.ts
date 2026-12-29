@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { ensurePiInstall, pinnedOpencodeOnPath } from "../bedrock-peer/harness-runtime";
 import { armSpec } from "./arms";
 import { stopOwnedTree } from "./procs";
@@ -220,6 +220,24 @@ echo tmp=$(ls -A /tmp | wc -l)
             tmp: "0",
             home: "hidden",
         });
+    });
+
+    it("starts in a directory from which no relative path leads behind the masks", () => {
+        const run = spawnSync(
+            ensureSandboxScript(runRoot),
+            [
+                armRoot,
+                "--",
+                "/bin/sh",
+                "-c",
+                'cat arm.txt; ls -A "$1"',
+                "sh",
+                relative(armRoot, runRoot),
+            ],
+            { cwd: armRoot, encoding: "utf8", timeout: 30_000 },
+        );
+        expect(run.stdout).toStartWith("own arm");
+        expect(run.stdout).not.toContain("world.json");
     });
 
     it("hides processes outside the arm, so their environment and root stay unreadable", () => {

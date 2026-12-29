@@ -116,6 +116,13 @@ const WORKFLOW: Comparison["workflow"] = {
     tasks: [{ id: "task-1", prompt: "What is the invented port?" }],
 };
 
+const RECORD: Comparison["stated"] = {
+    kind: "held_out",
+    started_at: "2026-01-02T03:04:05Z",
+    binaries: [],
+    checkout: { commit: "0".repeat(40), clean: true },
+};
+
 const HARNESSES = resolve(import.meta.dir, "../../harnesses");
 const OPENCODE = readHarness(join(HARNESSES, "opencode.json"));
 
@@ -200,6 +207,12 @@ describe("compare", () => {
             [{ means: ["../none" as "none"] }, "distinct"],
             [{ inputs: { ...inputs, time: { ...inputs.time, pace_ms: 0.5 } } }, "pace_ms"],
             [{ harnesses: [] }, "one or more"],
+            // A caller of the driver makes no run of record without its sandbox or its route.
+            [{ sandbox: true, stated: RECORD }, "a run of record has the sandbox"],
+            [
+                { productionSearchManifest: "/invented", stated: RECORD },
+                "and the production search",
+            ],
             [{ harnesses: [OPENCODE, { ...OPENCODE, version: "0.0.0" }] }, "distinct names"],
             [{ harnesses: [{ ...OPENCODE, extra: 1 } as HarnessFile] }, "$.extra"],
             [{ harnesses: [{ ...OPENCODE, memory: ["keyed"] }] }, "opencode runs none"],

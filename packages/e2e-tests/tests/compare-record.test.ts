@@ -2,7 +2,8 @@
  * The command `eval:compare` from its arguments to a run's whole directory, scored and reported by `eval_runner`. The
  * harness is a program that this test writes, with its file, in a checkout of the test's own; the workflow, the labels,
  * the isolation target's records and every figure are invented. No model call leaves the loopback and no credential is
- * set. An arm with Eidnara stands here for its daemon's command line alone: no daemon of this build runs.
+ * set. An arm with Eidnara stands here for its daemon's command line alone: no daemon of this build runs. A host that has
+ * no copy of the pinned Pi yet installs one through npm, as each file with a daemon does.
  */
 import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import {
@@ -17,13 +18,15 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main } from "../scripts/eval-compare";
-import { type ArmContext, armRoot, makeArm } from "../src/ab-eval/arms";
-import { armOf, livedRun } from "../src/ab-eval/compare";
+import type { Arm } from "../src/ab-eval/arms";
+import { armOf, compare, livedRun } from "../src/ab-eval/compare";
 import { readHarness } from "../src/ab-eval/harness-file";
 import {
     inventedArguments,
     inventedFile,
+    inventedInputs,
     model,
+    WORKFLOW,
     withoutNamespaces,
 } from "../src/ab-eval/invented-harness";
 import type { Start } from "../src/ab-eval/isolation-run";
@@ -38,11 +41,14 @@ const sources = detectHarnessRuntimeSources();
 describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
     let root = "";
     let given: ReturnType<typeof inventedArguments>;
+    let whole: Awaited<ReturnType<typeof run>>;
 
     beforeAll(async () => {
-        root = realpathSync(mkdtempSync(join(tmpdir(), "compare-record-")));
+        // The sandbox hides this directory on every host, so a run of record takes the labels that stand in it.
+        root = realpathSync(mkdtempSync("/tmp/compare-record-"));
         given = inventedArguments(root);
         await buildDaemonExample(EVAL_RUNNER);
+        whole = await run("whole");
     }, WINDOW_MS);
     afterAll(() => rmSync(root, { recursive: true, force: true }));
 
@@ -57,7 +63,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
 
     /** Runs the command into `name`. The steps that score and report are `eval_runner`'s own. */
     async function run(name: string, { more = [], plant = planted, change }: Asked = {}) {
-        const out = join(root, name);
+        const out = join(root, "runs", name);
         const printed: string[] = [];
         const heard: string[] = [];
         const start = ({ argv, env = {} }: Start): number => {
@@ -111,7 +117,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
     it(
         "leaves the manifest, the records, the case records, the registry's copy, the scores and the report",
         async () => {
-            const { status, out, heard, printed } = await run("whole");
+            const { status, out, heard, printed } = whole;
             expect({ status, heard, printed: printed.length }, printed.join()).toEqual({
                 status: 0,
                 heard: [],
@@ -146,7 +152,7 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
     );
 
     /** The arguments of a run of record. No arm of this harness starts a daemon, so no payload is read. */
-    const ofRecord = () => ["--kind", "held_out", "--payload-manifest", given.files.labels];
+    const ofRecord = () => ["--kind", "held_out", "--payload-manifest", given.files.payload];
 
     it(
         "leaves the gate's object of a run of record, and none where an input is absent or a case is short",
@@ -164,11 +170,11 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
                 });
                 expect(gate.cases.length).toBe(6);
                 const lacking: [string, string, Asked["plant"]][] = [
-                    ["absent", "", () => {}],
+                    ["absent", '"records":[]', () => {}],
                     // Only the fixture daemon's records stand, a whole set of them.
                     [
                         "fixture",
-                        "",
+                        '"records":["fixture"]',
                         (records) => {
                             for (let number = 1; number <= 6; number++)
                                 record(records, number, "fixture", { [`${number}.1`]: "same" });
@@ -222,10 +228,9 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
     it(
         "keeps the results outside every arm's root, and ends where a link stands in a keyed arm's file",
         async () => {
-            const whole = join(root, "whole");
-            for (const arm of readdirSync(join(whole, "arms")))
-                expect(readdirSync(join(whole, "arms", arm))).not.toContain("results");
-            expect(readdirSync(join(whole, "results")).length).toBe(4);
+            for (const arm of readdirSync(join(whole.out, "arms")))
+                expect(readdirSync(join(whole.out, "arms", arm))).not.toContain("results");
+            expect(readdirSync(join(whole.out, "results")).length).toBe(4);
             const { env } = inventedFile(given.program).command;
             const linking = { env: { ...env, INVENTED_MODE: "link" } };
             writeFileSync(
@@ -256,38 +261,39 @@ describe.skipIf(!sources.ok)("the daemon of an arm with Eidnara", () => {
                 writeFileSync(fixtureBin, `#!/bin/sh\nprintf '%s\\n' "$@" > ${line}\nexit 1\n`);
                 chmodSync(fixtureBin, 0o755);
                 const pi = readHarness(join(import.meta.dir, "../harnesses/pi.json"));
+                const inputs = inventedInputs(WINDOW_MS);
+                inputs.permissions.tools = { pi: { eidnara: ["bash"] } };
+                // The driver starts the arm, and its daemon's end ends the run.
                 const started = async (name: string, productionSearchManifest?: string) => {
-                    const ctx: ArmContext = {
-                        root: armRoot(root, name),
-                        resultsDir: root,
-                        workdir: root,
-                        sandboxDir: "",
-                        enforceWindow: false,
-                        onCall: () => undefined,
-                        fixtureBin,
-                        productionSearchManifest,
-                        upstream: model,
+                    const run = compare({
+                        ...{ workflow: WORKFLOW, harnesses: [pi], means: ["eidnara"], inputs },
+                        ...{ upstream: model, fixtureBin, productionSearchManifest },
+                        dir: join(root, name),
+                    });
+                    await expect(run).rejects.toThrow("the arm pi-fresh-eidnara");
+                    return readFileSync(line, "utf8").trim().split("\n");
+                };
+                const routeOf = (productionSearchManifest?: string) => {
+                    const arm = {
+                        spec: armOf(pi, "eidnara", "pi"),
+                        ctx: { productionSearchManifest },
                     };
-                    const arm = makeArm(armOf(pi, "eidnara", name), ctx);
-                    await expect(arm.start()).rejects.toThrow();
-                    await arm.stop();
                     const told = { searchAdmission: null, fusedSearches: [], workTurns: [] };
-                    const words = readFileSync(line, "utf8").trim().split("\n");
-                    return { words, route: livedRun(arm, { storedCount: 0, told }).search_route };
+                    return livedRun(arm as Arm, { storedCount: 0, told }).search_route;
                 };
                 const manifest = join(root, "payload-manifest.json");
                 const production = await started("p", manifest);
-                expect(production.words.slice(-4)).toEqual([
+                expect(production.slice(-4)).toEqual([
                     "--query-route",
                     "production",
                     "--local-embeddings-manifest",
                     manifest,
                 ]);
-                expect(production.route).toBe("production");
+                expect(routeOf(manifest)).toBe("production");
                 const scan = await started("s");
-                expect(scan.words).not.toContain("--query-route");
-                expect(scan.words).not.toContain("--local-embeddings-manifest");
-                expect(scan.route).toBe("fixture_scan");
+                expect(scan).not.toContain("--query-route");
+                expect(scan).not.toContain("--local-embeddings-manifest");
+                expect(routeOf()).toBe("fixture_scan");
             } finally {
                 rmSync(root, { recursive: true, force: true });
             }

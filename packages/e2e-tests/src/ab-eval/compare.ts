@@ -23,11 +23,11 @@ import {
     turnExchanges,
     type Upstream,
 } from "./gateway";
-import { type HarnessFile, MEANS, parseHarness } from "./harness-file";
+import { type HarnessFile, MEANS, parseHarness, parseInputs, programOf } from "./harness-file";
 import { type KeyedRow, rowText } from "./keyed-log";
 import { procStats } from "./procs";
 import { claimRunDir } from "./run-dir";
-import { checkRunRoot, programDirs, runsEidnara } from "./sandbox";
+import { checkRunRoot, programDirs, runsEidnara, sharedKeep } from "./sandbox";
 import { digestsOf, readWorkflow, sha256, type Workflow, type WorkflowTurn } from "./workflow";
 import { initRepo, type Turn, writeRepo } from "./world";
 
@@ -640,6 +640,21 @@ export function meansOf({ means }: Pick<Comparison, "means">, { memory }: Harnes
     return means.filter((kind) => memory.includes(kind));
 }
 
+/** The arms of a run, one for each harness and means. */
+export function specsOf(of: Pick<Comparison, "harnesses" | "means">): ArmSpec[] {
+    return of.harnesses.flatMap((harness) =>
+        meansOf(of, harness).map((memory) => armOf(harness, memory, harness.name)),
+    );
+}
+
+/** The paths that the sandbox leaves readable to some arm of a run, the arms' own roots aside. */
+export function keepOf(of: Pick<Comparison, "harnesses" | "means">): string[] {
+    const own = of.harnesses.flatMap(({ command }) =>
+        command ? programDirs(programOf(command)) : [],
+    );
+    return sharedKeep(specsOf(of), own);
+}
+
 /** Lives one means in one cell, writes its record once the arm has stopped, and says what it did. */
 async function runArm(
     comparison: Comparison,
@@ -758,15 +773,15 @@ export const binaryDigest = (path: string): BinaryDigest => ({
     sha256: createHash("sha256").update(readFileSync(path)).digest("hex"),
 });
 
-/** The caller's values as they stand at the start, held to what the forms of the run's files can state. */
+/**
+ * The caller's values as they stand at the start, held to what the forms of the run's files can state. A run of record
+ * is held to its sandbox and its route too, and a sandboxed run's root to what the arms can read.
+ */
 function taken(given: Comparison): Comparison {
     const { means } = given;
-    const inputs = structuredClone(given.inputs);
+    const inputs = parseInputs(JSON.stringify(given.inputs));
     if (new Set(means).size !== means.length || !means.every((kind) => MEANS.includes(kind))) {
         throw new Error(`the means are not distinct ones of ${MEANS}`);
-    }
-    for (const [name, value] of Object.entries({ ...inputs.budget, ...inputs.time })) {
-        if (!Number.isSafeInteger(value) || value < 0) throw new Error(`${name} is not a count`);
     }
     const workflow = readWorkflow(JSON.stringify(given.workflow));
     const harnesses = given.harnesses.map((file) => parseHarness(JSON.stringify(file)));
@@ -776,15 +791,7 @@ function taken(given: Comparison): Comparison {
     for (const harness of harnesses) checkHarness(comparison, harness);
     if (given.stated?.kind && !(given.sandbox && given.productionSearchManifest))
         throw new Error("a run of record has the sandbox and the production search route");
-    if (given.sandbox) {
-        const specs = harnesses.flatMap((harness) =>
-            meansOf(comparison, harness).map((kind) => armOf(harness, kind, harness.name)),
-        );
-        const own = harnesses.flatMap(({ command }) =>
-            command ? programDirs(command.executable) : [],
-        );
-        checkRunRoot(given.dir, specs, own);
-    }
+    if (given.sandbox) checkRunRoot(given.dir, keepOf(comparison));
     return comparison;
 }
 

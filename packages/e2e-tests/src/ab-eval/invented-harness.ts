@@ -212,66 +212,93 @@ const LABELS: Labels = {
     },
 };
 
-/** A checkout of the test's own with the harness's file in it, and beside it all that `eval:compare` takes. */
-export function inventedArguments(root: string, change: object = {}) {
+/**
+ * A checkout of the test's own with the harness's file in it, and beside it all that `eval:compare` takes. For a run of
+ * record `root` has to stand where the sandbox hides the labels, under `/tmp`.
+ */
+export function inventedArguments(root: string) {
     const repo = join(root, "checkout");
     const program = join(root, "bin/invented-harness");
+    const fixture = join(root, "fixture");
     const files = {
         harness: join(repo, "outside.json"),
         workflow: join(root, "workflow.json"),
         inputs: join(root, "inputs.json"),
         labels: join(root, "labels.json"),
+        payload: join(root, "payload-manifest.json"),
     };
     mkdirSync(join(root, "bin"));
     mkdirSync(join(repo, "crates/eval-core"), { recursive: true });
     writeFileSync(program, INVENTED_PROGRAM);
     chmodSync(program, 0o755);
+    writeFileSync(fixture, "#!/bin/sh\nexit 1\n");
+    chmodSync(fixture, 0o755);
+    writeFileSync(files.payload, JSON.stringify({ schema: "eidnara.payload-manifest/v1" }));
     writeFileSync(join(repo, "crates/eval-core/fault-cases.tsv"), "# An invented registry.\n");
-    writeFileSync(files.harness, JSON.stringify(inventedFile(program, change)));
+    writeFileSync(files.harness, JSON.stringify(inventedFile(program)));
     writeFileSync(files.workflow, JSON.stringify(WORKFLOW));
     writeFileSync(files.inputs, JSON.stringify(inventedInputs(120_000)));
     writeFileSync(files.labels, JSON.stringify(LABELS));
     const git = (...words: string[]) => {
         const own = ["-c", "user.name=invented", "-c", "user.email=invented@example.invalid"];
-        const done = Bun.spawnSync(["git", "-C", repo, ...own, ...words]);
+        const env = {
+            PATH: process.env.PATH,
+            GIT_CONFIG_GLOBAL: "/dev/null",
+            GIT_CONFIG_NOSYSTEM: "1",
+        };
+        const done = Bun.spawnSync(["git", "-C", repo, ...own, ...words], { env });
         if (done.exitCode !== 0) throw new Error(done.stderr.toString());
         return done.stdout.toString().trim();
     };
     git("init", "--quiet");
     git("add", ".");
-    git("commit", "--quiet", "--no-gpg-sign", "--no-verify", "-m", "An invented checkout");
+    git("commit", "--quiet", "-m", "An invented checkout");
     const { harness, workflow, inputs, labels } = files;
     const argv = ["--harnesses", harness, "--workflow", workflow, "--inputs", inputs]
         .concat("--labels", labels, "--means", "none,keyed")
         // No arm of this harness starts a daemon, so the build that the manifest states is a file of the test.
-        .concat("--fixture-bin", program);
-    return { repo, program, files, git, argv };
+        .concat("--fixture-bin", fixture);
+    return { repo, program, fixture, files, git, argv };
 }
 
+/** A program for each command that the sandbox's script starts as root. None makes a namespace or a mount. */
+const STAND_INS = {
+    // `sudo` can set both variables for the user that it runs as.
+    sudo: `while [ "$1" != /bin/sh ]; do shift; done
+HOME=/root PATH="$(dirname "$0"):/usr/bin:/bin" exec "$@"`,
+    // The script first binds each kept path into a staging directory of its own.
+    mount: `case "$3" in /dev/shm/*) echo "$3" >> "$(dirname "$0")/binds";; esac`,
+    umount: "exit 0",
+    setpriv: `while [ "$1" != "--" ]; do shift; done
+shift
+exec "$@"`,
+};
+
 /**
- * Runs `use` with a program in the place of `sudo` that makes no namespace: it writes down each path that the sandbox
- * is asked to keep, and starts the harness. It returns those paths.
+ * Runs `use` with stand-ins for the commands of the sandbox's script that need root, so that the script itself runs and
+ * starts the harness. Returns what each launch was asked to keep, in the order of the launches.
  */
-export async function withoutNamespaces(root: string, use: () => Promise<unknown>) {
-    const log = join(root, "kept");
-    const sudo = join(root, "bin/sudo");
-    writeFileSync(
-        sudo,
-        `#!/bin/sh
-while [ "$1" != sh ]; do shift; done
-shift
-while [ "$1" != "--" ]; do echo "$1" >> ${log}; shift; done
-shift
-exec "$@"
-`,
-    );
-    chmodSync(sudo, 0o755);
+export async function withoutNamespaces(
+    root: string,
+    use: () => Promise<unknown>,
+): Promise<string[][]> {
+    const dir = join(root, "stand-ins");
+    mkdirSync(dir, { recursive: true });
+    for (const [name, script] of Object.entries(STAND_INS)) {
+        writeFileSync(join(dir, name), `#!/bin/sh\n${script}\n`);
+        chmodSync(join(dir, name), 0o755);
+    }
     const path = process.env.PATH;
-    process.env.PATH = `${join(root, "bin")}:${path}`;
+    process.env.PATH = `${dir}:${path}`;
     try {
         await use();
     } finally {
         process.env.PATH = path;
     }
-    return new Set(readFileSync(log, "utf8").trim().split("\n"));
+    const launches = new Map<string, string[]>();
+    for (const line of readFileSync(join(dir, "binds"), "utf8").trim().split("\n")) {
+        const [, stage = "", kept = ""] = /^(\/dev\/shm\/[^/]+)(.*)$/.exec(line) ?? [];
+        launches.set(stage, [...(launches.get(stage) ?? []), kept]);
+    }
+    return [...launches.values()];
 }

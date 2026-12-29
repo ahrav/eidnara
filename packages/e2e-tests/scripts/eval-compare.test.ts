@@ -10,17 +10,22 @@ import {
     existsSync,
     mkdirSync,
     mkdtempSync,
-    readdirSync,
     readFileSync,
     realpathSync,
     rmSync,
     writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ArmReport, Comparison, RecordHead } from "../src/ab-eval/compare";
 import type { Upstream } from "../src/ab-eval/gateway";
-import { inventedArguments, model, withoutNamespaces } from "../src/ab-eval/invented-harness";
+import {
+    inventedArguments,
+    model,
+    PROJECT,
+    turn,
+    WORKFLOW,
+    withoutNamespaces,
+} from "../src/ab-eval/invented-harness";
 import type { Start } from "../src/ab-eval/isolation-run";
 import { readJsonl } from "../src/ab-eval/results";
 import { COMPARE_FLAGS } from "../src/ab-eval/usage";
@@ -42,6 +47,7 @@ const digestOf = (path: string) => createHash("sha256").update(readFileSync(path
 describe("eval:compare", () => {
     let root = "";
     let out = "";
+    let runner = "";
     let given: ReturnType<typeof inventedArguments>;
     let started: Start[] = [];
     let asked = 0;
@@ -82,18 +88,21 @@ describe("eval:compare", () => {
             repo: given.repo,
             upstream: counted,
             start: planting,
-            runner: async () => given.program,
+            runner: async () => runner,
             platform: () => ({ ok: true, target: "linux-x64-gnu" }),
             isSandboxed: () => true,
             ...change,
         });
     /** The arguments of a run of record. */
-    const ofRecord = () => ["--kind", "development", "--payload-manifest", given.files.labels];
+    const ofRecord = () => ["--kind", "development", "--payload-manifest", given.files.payload];
 
     beforeEach(() => {
-        root = realpathSync(mkdtempSync(join(tmpdir(), "eval-compare-")));
+        // The sandbox hides this directory on every host, so a run of record takes the labels that stand in it.
+        root = realpathSync(mkdtempSync("/tmp/eval-compare-"));
+        runner = join(root, "runner");
         out = join(root, "runs/one");
         given = inventedArguments(root);
+        writeFileSync(runner, "An invented runner.");
         started = [];
         asked = 0;
         heard.length = 0;
@@ -127,14 +136,19 @@ describe("eval:compare", () => {
         const bound = ["--host-revision", "invented-host-7", "--contract-version", "2"];
         expect(await command(bound, { upstream })).toBe(0);
         const manifest = JSON.parse(atFirstArm);
-        expect(manifest.binaries).toEqual([
-            {
-                name: "direct_host_fixture",
-                digest: { kind: "present", sha256: digestOf(given.program) },
-            },
-            { name: "eval_runner", digest: { kind: "present", sha256: digestOf(given.program) } },
-            { name: "outside", digest: { kind: "present", sha256: digestOf(given.program) } },
-        ]);
+        const digests = Object.fromEntries(
+            manifest.binaries.map(({ name, digest }: { name: string; digest: object }) => [
+                name,
+                digest,
+            ]),
+        );
+        const present = (path: string) => ({ kind: "present", sha256: digestOf(path) });
+        expect(digests).toEqual({
+            direct_host_fixture: present(given.fixture),
+            eval_runner: present(runner),
+            bun: present(process.execPath),
+            outside: present(given.program),
+        });
         expect(manifest.checkout).toEqual({ commit: given.git("rev-parse", "HEAD"), clean: true });
         expect(manifest).toMatchObject({ host_revision: "invented-host-7", contract_version: 2 });
         const at = Date.parse(manifest.started_at);
@@ -179,7 +193,7 @@ describe("eval:compare", () => {
         const { labels } = given.files;
         const scores = join(out, "scores.json");
         expect(score?.argv).toEqual(
-            [given.program, "compare-score", "--run", join(out, "records")].concat(
+            [runner, "compare-score", "--run", join(out, "records")].concat(
                 "--labels",
                 labels,
                 "--out",
@@ -187,7 +201,7 @@ describe("eval:compare", () => {
             ),
         );
         expect(report?.argv).toEqual(
-            [given.program, "compare-report", "--run", out].concat(
+            [runner, "compare-report", "--run", out].concat(
                 "--scores",
                 scores,
                 "--out",
@@ -218,6 +232,21 @@ describe("eval:compare", () => {
             expect(heard).toEqual([`eval:compare: ${line}. Nothing was started.`]);
             expectUntouched();
         };
+        // A `sudo` that refuses is what a host without the right has.
+        const sudo = join(root, "bin/sudo");
+        writeFileSync(sudo, "#!/bin/sh\nexit 1\n");
+        chmodSync(sudo, 0o755);
+        const path = process.env.PATH;
+        process.env.PATH = `${join(root, "bin")}:${path}`;
+        try {
+            await refusal(
+                "a run of record needs the sandbox (passwordless `sudo` that can create mount and PID namespaces)",
+                ofRecord(),
+                { isSandboxed: undefined },
+            );
+        } finally {
+            process.env.PATH = path;
+        }
         await refusal(
             "a run of record needs the sandbox (passwordless `sudo` that can create mount and PID namespaces)",
             ofRecord(),
@@ -257,12 +286,44 @@ describe("eval:compare", () => {
         const file = readFileSync(join(harnesses, `${name}.json`), "utf8");
         const { version } = JSON.parse(file);
         writeFileSync(harness, file.replace(`"version": "${version}"`, '"version": "0.0.0"'));
-        given.git("commit", "--quiet", "--no-gpg-sign", "-am", "An invented release");
+        // The file as it stands is taken, and the one behind it is named.
+        const pinned = join(given.repo, "pinned.json");
+        writeFileSync(pinned, file);
+        given.git("add", ".");
+        given.git("commit", "--quiet", "-m", "An invented release");
+        given.argv[1] = `${pinned},${harness}`;
         expect(await command(ofRecord())).toBe(1);
         expect(heard).toEqual([
             `eval:compare: a run of record needs harness files of the pinned releases; ${harness} states 0.0.0 and the pinned release is ${version}. Nothing was started.`,
         ]);
         expectUntouched();
+    });
+
+    it("refuses a run of record whose labels or workflow an arm could read, ahead of its claim", async () => {
+        const place = (path: string) =>
+            `eval:compare: a run of record needs ${path} in a place that the sandbox hides (\`/tmp\` or the home directory, and outside the checkout). Nothing was started.`;
+        // The program's own directory is kept for the arms, and /dev/shm is no place that the sandbox hides.
+        const beside = mkdtempSync("/dev/shm/eval-compare-");
+        try {
+            for (const [flag, name] of [
+                ["--labels", "labels"],
+                ["--workflow", "workflow"],
+            ] as const)
+                for (const dir of [join(root, "bin"), beside]) {
+                    const moved = join(dir, `${name}.json`);
+                    writeFileSync(moved, readFileSync(given.files[name]));
+                    const at = given.argv.indexOf(flag) + 1;
+                    const own = given.argv[at] as string;
+                    given.argv[at] = moved;
+                    heard.length = 0;
+                    expect(await command(ofRecord())).toBe(1);
+                    expect(heard).toEqual([place(moved)]);
+                    expectUntouched();
+                    given.argv[at] = own;
+                }
+        } finally {
+            rmSync(beside, { recursive: true, force: true });
+        }
     });
 
     it("refuses a run of record in a place that each sandboxed arm can read, ahead of its claim", async () => {
@@ -278,17 +339,34 @@ describe("eval:compare", () => {
     });
 
     it("launches each arm of a run of record in the sandbox and states that it did", async () => {
-        const kept = await withoutNamespaces(root, async () => {
+        const launches = await withoutNamespaces(root, async () => {
             // The planted report's step writes no gate's object, which a run of record is held to.
             expect(await command(ofRecord())).toBe(1);
         });
         expect(heard).toEqual(["the run has no gate object"]);
-        const arms = readdirSync(join(out, "arms")).map((arm) => join(out, "arms", arm));
-        expect(arms.length).toBe(4);
-        for (const arm of arms) expect(kept.has(arm)).toBe(true);
-        expect(kept.has(join(root, "bin"))).toBe(true);
-        for (const dir of [out, join(out, "results"), join(out, "records"), root])
-            expect(kept.has(dir)).toBe(false);
+        // Each launch keeps of the run its own arm's root alone.
+        const inRun = launches.map((kept) =>
+            kept.filter((path) => path.startsWith(`${root}/runs`)),
+        );
+        // The version, then the two turns and the task; a keyed arm registers its tool server too.
+        const arm = (place: string, count: number) =>
+            Array.from({ length: count }, () => [join(out, "arms", place)]);
+        expect(inRun).toEqual([
+            ...arm("0-fresh-none", 4),
+            ...arm("0-fresh-keyed", 5),
+            ...arm("0-aged-none", 4),
+            ...arm("0-aged-keyed", 5),
+        ]);
+        for (const kept of launches) {
+            expect(kept).toContain(join(root, "bin"));
+            for (const hidden of ["/tmp", root, given.repo, given.files.labels])
+                expect(kept).not.toContain(hidden);
+        }
+        // The script stands in the run's root, which it masks with the user's home and /tmp.
+        expect(existsSync(join(out, "sandbox.sh"))).toBe(true);
+        // The stand-in for `sudo` set another home, and the harness was given the one of its file.
+        const env = JSON.parse(readFileSync(join(out, "arms/0-fresh-none/home/env.json"), "utf8"));
+        expect(env.HOME).toBe(join(out, "arms/0-fresh-none/home"));
         const manifest = JSON.parse(readFileSync(join(out, "records/manifest.json"), "utf8"));
         expect(manifest.kind).toBe("development");
         expect(manifest.fixed.permissions.value.sandbox).toBe("on");
@@ -328,7 +406,7 @@ describe("eval:compare", () => {
         };
         expect(await command([], { live })).toBe(1);
         expect(heard).toEqual([
-            "outside-aged-none: 1 of 1 probes got no answer: task-1: the invented stream ended without a stop reason",
+            "outside-aged-none: 1 of 1 probes got no answer; task-1: the invented stream ended without a stop reason",
             "outside-aged-eidnara: Eidnara stored no memory",
         ]);
         expect(existsSync(join(out, "report/report.md"))).toBe(true);
@@ -341,18 +419,18 @@ describe("eval:compare", () => {
             handed.push([of.stated?.kind, of.sandbox, of.productionSearchManifest]);
             return [];
         };
-        const { labels } = given.files;
+        const { payload } = given.files;
         for (const [name, more] of [
             ["record", ofRecord()],
-            ["trial", ["--payload-manifest", labels]],
+            ["trial", ["--payload-manifest", payload]],
             ["scan", []],
         ] as const) {
             out = join(root, name);
             await command([...more], { live });
         }
         expect(handed).toEqual([
-            ["development", true, labels],
-            [undefined, false, labels],
+            ["development", true, payload],
+            [undefined, false, payload],
             [undefined, false, undefined],
         ]);
     });
@@ -385,6 +463,7 @@ describe("eval:compare", () => {
                 EIDNARA_E2E_RELEASE_FIXTURE: release,
                 EIDNARA_E2E_RELEASE_PI_PLUGIN: plugin,
                 EIDNARA_E2E_REQUIRE_RELEASE: "1",
+                EIDNARA_E2E_DIRECT_HOST_FIXTURE_BIN: given.fixture,
             },
             cwd: join(REPO_ROOT, "packages/e2e-tests"),
         });
@@ -394,6 +473,21 @@ describe("eval:compare", () => {
             digest: { kind: "present", sha256: digestOf(release) },
         });
         expect(existsSync(join(out, "report/report.md"))).toBe(true);
+    });
+
+    it("says that the checkout changed while the run was made", async () => {
+        const start = (of: Start) => {
+            if (of.argv[0] === "cargo") writeFileSync(join(given.repo, "an edit"), "");
+            return planting(of);
+        };
+        expect(await command([], { start })).toBe(1);
+        expect(heard).toEqual(["the checkout changed while the run was made"]);
+        expect(existsSync(join(out, "report/report.md"))).toBe(true);
+    });
+
+    it("ends with the status of a report's step that failed", async () => {
+        const start = (of: Start) => planting(of) || (of.argv[1] === "compare-report" ? 3 : 0);
+        expect(await command([], { start })).toBe(3);
     });
 
     it("ends at the scoring step's refusal with its status, and starts no report", async () => {
@@ -422,13 +516,21 @@ describe("eval:compare", () => {
             throw new Error("a plan starts nothing");
         };
         const change = { start: none, live: none, isSandboxed: none, platform: none, runner: none };
+        const { projects, ...rest } = WORKFLOW;
+        const longer = {
+            ...PROJECT,
+            sessions: [[turn("Hello."), turn("Go on.")], ...PROJECT.sessions],
+        };
+        const workflow = { ...rest, projects: { ...projects, aged: longer } };
+        writeFileSync(given.files.workflow, JSON.stringify(workflow));
         expect(await command(["--plan", ...ofRecord()], change)).toBe(0);
-        // By hand from the invented workflow: a session of one turn, then one of a turn and the task.
+        // By hand from the invented workflow: a session of one turn, then one of a turn and the task; the aged project
+        // has one of two turns ahead of them.
         expect(heard.join("\n").split("\n")).toEqual([
             "cell outside, fresh: none, keyed",
             "cell outside, aged: none, keyed",
             "fresh: 2 sessions, 3 turns an arm, 1 of them probes",
-            "aged: 2 sessions, 3 turns an arm, 1 of them probes",
+            "aged: 3 sessions, 5 turns an arm, 1 of them probes",
         ]);
         expectUntouched();
     });
@@ -446,14 +548,24 @@ describe("eval:compare", () => {
         await refused('--kind "held-out"; accepted: development, held_out', ["--kind", "held-out"]);
         await refused("--contract-version", ["--host-revision", "invented"]);
         await refused("--release-pi-plugin go together", ["--release-fixture", given.program]);
+        given.argv.splice(given.argv.indexOf("--means"), 2);
+        await refused('--means "keyd"; accepted: none, keyed, eidnara, eidnara_off', [
+            "--means",
+            "none,keyd",
+        ]);
         await refused("whole number", ["--host-revision", "invented", "--contract-version", "2a"]);
         await refused("unexpected arguments: --bogus", ["--bogus"]);
         await refused("unexpected arguments: stray", ["stray"]);
+        await refused("unexpected arguments: --plan=true", ["--plan=true"]);
+        await refused("--kind needs a value", ["--kind", ""]);
         await refused("--kind needs a value", ["--kind"]);
+        await refused("is no payload manifest", ["--payload-manifest", given.files.labels]);
         await refused("--kind needs a value", ["--kind", "--plan"]);
         await refused("--kind given twice", ["--kind", "held_out", "--kind", "held_out"]);
         await refused("is absent", ["--thresholds", join(root, "absent.json")]);
         const { budget: _, ...short } = inputs;
+        writeFileSync(given.files.inputs, "{");
+        await refused(given.files.inputs, []);
         writeFileSync(given.files.inputs, JSON.stringify(short));
         await refused("inputs file: $.budget is absent", []);
         writeFileSync(
