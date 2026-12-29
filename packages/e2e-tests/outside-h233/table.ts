@@ -92,6 +92,8 @@ function outcome(run: RunRecord, index: number): Outcome {
     const memories = rows.filter((row) => row.object.domain_id === "memory");
     const others = rows.filter((row) => row.object.domain_id !== "memory");
     const blockLine = run.block.split("\n").find((line) => line.includes(token));
+    // A tool's result opens with the tag the plugin puts ahead of it.
+    const said = (run.toolSaid?.[token] ?? "").replace(/^§\d+§ /, "");
     const found = (run.search[token] ?? "").split("\n");
     // A hit is its header line, its text line and, for a capture row, the line of its record.
     const hits: string[] = [];
@@ -100,7 +102,8 @@ function outcome(run: RunRecord, index: number): Outcome {
         const trust = /trust=\[[^\]]*\]/.exec(line)?.[0] ?? "no trust mark";
         const text = found[at + 1] ?? "";
         const record = (found[at + 2] ?? "").startsWith("{") ? "with record" : "no record";
-        hits.push(`${plain(text, index)} (${trust}, ${record})`);
+        const writer = / (source=\S+)/.exec(line)?.[1];
+        hits.push(`${plain(text, index)} (${writer ? `${writer}, ` : ""}${trust}, ${record})`);
     });
     if (hits.length === 0 && found.some((line) => /No results/.test(line))) hits.push("no results");
     // The list was asked once for each token, in the tokens' order; a row is its id's line and the line behind it.
@@ -111,8 +114,8 @@ function outcome(run: RunRecord, index: number): Outcome {
         offered: roles.length ? roles.join("+") : "not offered",
         brought:
             token in run.toolBrought
-                ? (run.toolSaid?.[token] ?? "").startsWith("Error:")
-                    ? `no, the tool answered: ${plain((run.toolSaid?.[token] ?? "").split(". ")[0] ?? "", index)}`
+                ? said.startsWith("Error:")
+                    ? `no, the tool answered: ${plain(said.split(", from what")[0] ?? "", index)}`
                     : run.toolBrought[token]
                       ? "yes"
                       : "no"
