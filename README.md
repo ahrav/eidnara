@@ -1447,7 +1447,8 @@ says. A second worktree and a folder that was moved are projects of their own, a
 prints `done` as well. The delete also removes the messages that it finds waiting to be read for new memories. Close the
 project's harness sessions first: a session that runs goes on saving. `--operator` is stored with each memory that the
 delete takes, so put no text of a memory there. A workspace for which nothing was ever stored prints `done` as a rule,
-so check the id: a mistyped one prints `done` too.
+so read the workspace first with `eidnara-host workspace show`, which prints how many memories it holds: a mistyped id
+reads zero there and prints `done` here.
 
 Where the delete has begun, the command prints one JSON line on standard output and one line on standard error that
 says what a delete leaves; that line is no error. Where it prints nothing on standard output, standard error says why,

@@ -1143,7 +1143,7 @@ fn help_exits_0_with_the_usage_in_lines() {
         ),
         (
             &["workspace", "--help"],
-            "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id>, or delete-memory --workspace <id> [--directory <dir>] --operator <id>",
+            "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id>, delete-memory --workspace <id> [--directory <dir>] --operator <id>, or show --workspace <id> [--directory <dir>]",
         ),
     ] {
         let refused = format!("eidnara-host: {reason}\n{usage}");

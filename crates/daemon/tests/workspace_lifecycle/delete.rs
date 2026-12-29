@@ -41,7 +41,7 @@ use super::support::kernel_daemon::{
 use super::workspaces::{OF_THE_STORE, answers, missing, parsed, rows};
 
 /// The Memory Store, by its path below the data root.
-const MEMORY_STORE: &str = "eidnara/context/store.db";
+pub const MEMORY_STORE: &str = "eidnara/context/store.db";
 /// The producer of the daemon's own commits behind the request's.
 const DAEMON: &str = "eidnara-daemon/kernel-erase";
 
@@ -127,7 +127,7 @@ async fn fill(daemon: &KernelDaemon, rows: std::ops::Range<usize>) {
 }
 
 /// Binds a route of `session` that names `principal`.
-async fn bind_as(
+pub async fn bind_as(
     daemon: &KernelDaemon,
     root: &Path,
     harness: &str,
@@ -1029,7 +1029,7 @@ async fn a_delete_under_the_key_of_an_erased_write_is_applied() {
     assert_eq!(deleted["receipt"]["replayed"], false, "{deleted}");
 }
 
-async fn put(daemon: &FixtureProcess, to: &Path, key: &str, operations: Vec<Value>) {
+pub async fn put(daemon: &FixtureProcess, to: &Path, key: &str, operations: Vec<Value>) {
     let answer = send(daemon, to, commit(to, key, operations)).await;
     assert_eq!(answer["state"]["kind"], "available", "{answer}");
 }

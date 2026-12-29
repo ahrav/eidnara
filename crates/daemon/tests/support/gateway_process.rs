@@ -294,7 +294,13 @@ pub fn delete_command(data_root: &Path, args: &[&str]) -> Command {
     workspace_command(data_root, "delete-memory", args)
 }
 
-fn workspace_command(data_root: &Path, act: &str, args: &[&str]) -> Command {
+/// `eidnara-host workspace show`, as [`erase_command`].
+pub fn show_command(data_root: &Path, args: &[&str]) -> Command {
+    workspace_command(data_root, "show", args)
+}
+
+/// `eidnara-host workspace <act>` with `args` under `data_root`, in an environment that holds nothing else.
+pub fn workspace_command(data_root: &Path, act: &str, args: &[&str]) -> Command {
     let mut command = Command::new(BIN);
     command
         .args(["workspace", act])

@@ -37,5 +37,7 @@ mod projection;
 mod route;
 #[path = "workspace_lifecycle/scene.rs"]
 mod scene;
+#[path = "workspace_lifecycle/show.rs"]
+mod show;
 #[path = "workspace_lifecycle/workspaces.rs"]
 mod workspaces;
