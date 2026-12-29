@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import {
+    coveredPart,
     type OwnEntry,
     renderOwnMessages,
     searchOwnMessages,
@@ -66,6 +67,46 @@ describe("the search of a session's own file", () => {
         expect(
             searchOwnMessages(branch, "alpha beta gamma", 1).map(({ entryId }) => entryId),
         ).toEqual(["b"]);
+    });
+
+    it("leaves out the messages that a stored summary stands for, where the daemon names the summaries' ends", () => {
+        // The stored summaries end on m1 and m2, so they stand for both messages that Pi no longer sends: the file is
+        // asked for nothing, and the summaries answer. A search of every unsent message would give m1 a second time.
+        expect(coveredPart(BRANCH, ["m2", "m1"])).toEqual({ from: 0, to: 1 });
+        expect(unsentMessages(BRANCH, ["m2", "m1"])).toEqual([]);
+        expect(searchOwnMessages(BRANCH, "uploader retry policy", 3, ["m2", "m1"])).toEqual([]);
+        // No end is on this branch, as in a fork or where the summaries are another writer's: each unsent message.
+        expect(coveredPart(BRANCH, ["elsewhere"])).toBeUndefined();
+        expect(unsentMessages(BRANCH, ["elsewhere"]).map(({ entryId }) => entryId)).toEqual([
+            "m1",
+            "m2",
+        ]);
+        // The daemon holds no summary at all.
+        expect(unsentMessages(BRANCH, []).map(({ entryId }) => entryId)).toEqual(["m1", "m2"]);
+    });
+
+    it("takes what stands ahead of the row that the daemon numbers anew from for under no summary", () => {
+        // Behind a reset the daemon's first message is Pi's row r1, and its one summary stands for r1 and m3. So m1
+        // and m2, which stand ahead of r1, are under no stored summary, and m3 is. A part that began at the branch's
+        // first entry would hide m1 and m2 from the search for good.
+        const branch: OwnEntry[] = [
+            message("m1", "user", "The gateway rate limit is 7340 requests per minute."),
+            message("m2", "assistant", "Noted."),
+            { type: "compaction", id: "r1", firstKeptEntryId: "m2" },
+            message("m3", "user", "Now the gateway dashboards."),
+            message("m4", "assistant", "Done."),
+            { type: "compaction", id: "r2", firstKeptEntryId: "m4" },
+        ];
+        expect(coveredPart(branch, ["m3"])).toEqual({ from: 2, to: 3 });
+        expect(unsentMessages(branch, ["m3"]).map(({ entryId }) => entryId)).toEqual(["m1", "m2"]);
+        expect(
+            searchOwnMessages(branch, "gateway rate limit", 3, ["m3"]).map(
+                ({ entryId }) => entryId,
+            ),
+        ).toEqual(["m1"]);
+        // The daemon names a row of Pi by an id with its kind ahead of it. A summary that ends on the row stands for
+        // the row alone, and for nothing ahead of it.
+        expect(coveredPart(branch, ["eidnara:compactionSummary:r1"])).toEqual({ from: 2, to: 2 });
     });
 
     it("renders nothing for no hit, and each hit with its writer and its entry", () => {

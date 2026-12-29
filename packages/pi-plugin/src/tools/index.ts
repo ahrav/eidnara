@@ -84,14 +84,17 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
 
     pi.registerTool(
         surfaceTool(
-            createEidnaraSearchTool({
-                kernelClient: opts.kernelClient,
-                resolveProjectPath,
-                summaries: whereItFolds(
-                    opts.rustToolBackends.summaries,
-                    opts.foldsIn ?? (() => true),
-                ),
-            }),
+            createEidnaraSearchTool(
+                {
+                    kernelClient: opts.kernelClient,
+                    resolveProjectPath,
+                    summaries: whereItFolds(
+                        opts.rustToolBackends.summaries,
+                        opts.foldsIn ?? (() => true),
+                    ),
+                },
+                opts.rustToolBackends.summaryEnds,
+            ),
         ),
     );
 
