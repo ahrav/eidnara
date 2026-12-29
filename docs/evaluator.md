@@ -4770,8 +4770,9 @@ Beside the form of each line, a record is refused by its row and member for
   This catches a counter that was seen to fall, and neither every restart of the
   daemon nor every wrong order of the lines;
 - a `product_calls` that is not the count of the row's `model_calls` with the owner
-  `product`. A row whose upkeep is `none` or `log` has no such count, and a call of
-  the product in it is in no score;
+  `product`. A row whose upkeep is `none` or `log` has no such count; the tokens of
+  a product call in a `log` row are summed into `upkeep_tokens`, and no other score
+  holds them;
 - `tasks`, at row 0, where the count of rows differs. The reader takes one row
   past the count at most, and a fault of a row that it takes is named first.
 
@@ -4795,10 +4796,11 @@ at `u64::MAX`, which is then a lower bound:
   was held. A sum past `u64` makes it true as well.
 - **Index upkeep** (`upkeep_cost`): the last row's store bytes and processor
   time, or the last row's log bytes, because the sizes are of that moment and the
-  time is a running total; and the sum of the rows' `product_calls`. Work that
-  ends after the last reading is in no score. The harness alone reads `none`,
-  which is not a zero. A record with no rows has no upkeep score, which is not
-  `none` either.
+  time is a running total; and the sum of the rows' `product_calls`. The tokens of
+  those calls are `upkeep_tokens_cost`, summed as `tokens_cost` sums the harness's
+  and a lower bound under the same two conditions. Work that ends after the last
+  reading is in no score. The harness alone reads `none`, which is not a zero. A
+  record with no rows has no upkeep score, which is not `none` either.
 
 ### The scoring of a run
 
@@ -4846,7 +4848,7 @@ reader checks:
 
 | Member | Holds |
 | --- | --- |
-| `score` | `correctness`, `missed_evidence`, `stale_answers`, `duplicate_actions`, `latency`, `calls`, `tokens`, or `index_upkeep`. |
+| `score` | `correctness`, `missed_evidence`, `stale_answers`, `duplicate_actions`, `latency`, `calls`, `tokens`, `index_upkeep`, or `upkeep_tokens`. |
 | `means`, `age` | The means and the project age that the bound is on. |
 | `against` | Optional: another means. The bound is then on the difference, the figure of `means` less that of `against` in the same cell. |
 | `direction` | `at_least` or `at_most`. |
@@ -4894,6 +4896,7 @@ The output (`eval-compare-scores/v1`) names its `workflow` and holds in `scores`
 entry a record of that workflow: its `harness`, `age`, and `means`, the eight scores
 by the names above, `unseen_inputs`, `lost`, and `replaced_entered`. `calls` holds
 `model_calls` and `tool_calls`, and `index_upkeep` has the form of a row's `upkeep`.
+`upkeep_tokens` has the form of `tokens` and is `null` for an upkeep of `none`.
 A means that was asked for and left no record has no entry. With a thresholds file
 the output holds `verdicts`, with a word under each section and key; without one it
 holds figures alone. The ids of the workflow and the harnesses and the keys of the
@@ -4910,10 +4913,12 @@ not a figure a task. The store's bytes are those on disk at the last row's readi
 the write-ahead log with them, so a checkpoint ahead of that reading can move the
 figure. Up to half of a record's tasks can have been stopped at the deadline while
 the median keeps an `at_most` value: `latency.censored` counts them, and none is
-correct. No bound is on the product's own model calls or its processor time, which
-the output holds for an `index` upkeep alone; their absence from `none` and `log` is
-no zero. A bound covers every cell of the scored workflow and of its age that the
-manifest asked for its means:
+correct. No bound is on the count of the product's own model calls or on its
+processor time, which the output holds for an `index` upkeep alone; their absence
+from `none` and `log` is no zero. A bound on `upkeep_tokens` is on the tokens in and
+out of the product's calls together; it has no figure for an upkeep of `none`, and a
+log whose record holds no such call reads 0. A bound covers every cell of the scored
+workflow and of its age that the manifest asked for its means:
 
 - `not_met`: the figure of one such cell is past the bound.
 - `not_measured`: none is, and there is no such cell, or one lacks a record or a

@@ -549,13 +549,23 @@ pub fn calls_cost(rows: &[ComparisonRow]) -> CallsCost {
 /// A sum past `u64` stays at `u64::MAX`, and a null figure adds nothing to one; either makes the
 /// cost a lower bound.
 pub fn tokens_cost(rows: &[ComparisonRow]) -> TokensCost {
+    tokens_of(rows, CallOwner::Harness)
+}
+
+/// What the product's own calls read and wrote, summed as [`tokens_cost`] sums the harness's. It
+/// reads no row's upkeep: [`score_comparison`] leaves the figure out for an upkeep of `none`.
+pub fn upkeep_tokens_cost(rows: &[ComparisonRow]) -> TokensCost {
+    tokens_of(rows, CallOwner::Product)
+}
+
+fn tokens_of(rows: &[ComparisonRow], owner: CallOwner) -> TokensCost {
     let (mut tokens_in, mut tokens_out, mut lower_bound) = (0_u64, 0, false);
     let mut add = |sum: &mut u64, figure: Option<u64>| {
         let total = figure.and_then(|figure| sum.checked_add(figure));
         lower_bound |= total.is_none();
         *sum = sum.saturating_add(figure.unwrap_or_default());
     };
-    for call in calls_of(rows, CallOwner::Harness) {
+    for call in calls_of(rows, owner) {
         for figure in [call.tokens_in, call.cache_read, call.cache_write] {
             add(&mut tokens_in, figure);
         }
@@ -572,7 +582,8 @@ pub fn tokens_cost(rows: &[ComparisonRow]) -> TokensCost {
 /// readings, each of which stands for the rows before it too, and the sum of the product's
 /// calls. `None` where there is no row to read.
 /// The rows are ones that [`parse_comparison_record`] has read: it holds each `product_calls` to
-/// the calls listed, and a call of the product in a row of another kind is in no score.
+/// the calls listed. A call of the product in a `log` row is not counted here, and its tokens are
+/// in [`upkeep_tokens_cost`]; one in a `none` row is in no score.
 /// The `product_calls` sum saturates at `u64::MAX` on overflow, yielding a lower bound.
 pub fn upkeep_cost(rows: &[ComparisonRow]) -> Option<Upkeep> {
     let mut last = rows.last()?.upkeep.clone();
@@ -661,6 +672,7 @@ pub enum ComparisonScore {
     Calls,
     Tokens,
     IndexUpkeep,
+    UpkeepTokens,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -920,6 +932,9 @@ pub struct MeansScores {
     pub latency: LatencySummary,
     pub calls: CallsCost,
     pub tokens: TokensCost,
+    /// The tokens of the product's own calls. `None` for an upkeep of `none`, where a zero would
+    /// state a measurement that nobody made.
+    pub upkeep_tokens: Option<TokensCost>,
     pub index_upkeep: Upkeep,
 }
 
@@ -975,8 +990,12 @@ impl MeansScores {
     /// lower-bound figure supplies only the lower endpoint. A tally over no task and an upkeep of
     /// `none` have no figure.
     fn figure(&self, score: ComparisonScore) -> Option<(Option<Exact>, Option<Exact>)> {
-        let (quality, calls, tokens) = (&self.quality, &self.calls, &self.tokens);
-        let (mut unseen, mut lower) = (0, score == ComparisonScore::Tokens && tokens.lower_bound);
+        let (quality, calls) = (&self.quality, &self.calls);
+        let (mut unseen, mut lower) = (0, false);
+        let mut both = |tokens: &TokensCost| {
+            lower = tokens.lower_bound;
+            (tokens.tokens_in as i128 + tokens.tokens_out as i128, 1)
+        };
         let share = |tally: Tally| (tally.numerator as i128, tally.denominator as i128);
         let (numerator, denominator) = match score {
             ComparisonScore::Correctness => share(quality.correctness),
@@ -992,7 +1011,8 @@ impl MeansScores {
                 (median.value.into(), 1)
             }
             ComparisonScore::Calls => (calls.model_calls as i128 + calls.tool_calls as i128, 1),
-            ComparisonScore::Tokens => (tokens.tokens_in as i128 + tokens.tokens_out as i128, 1),
+            ComparisonScore::Tokens => both(&self.tokens),
+            ComparisonScore::UpkeepTokens => both(self.upkeep_tokens.as_ref()?),
             ComparisonScore::IndexUpkeep => match &self.index_upkeep {
                 Upkeep::None => return None,
                 Upkeep::Log { bytes } => ((*bytes).into(), 1),
@@ -1060,13 +1080,15 @@ pub fn score_comparison(
         let held: Vec<ComparisonRecord> = held.collect();
         cell_agreement(&held).map_err(ScoreRefused::Cell)?;
         for ComparisonRecord { head, rows } in held.iter().filter(|at| at.head.workflow == *id) {
+            let index_upkeep = upkeep_cost(rows).ok_or_else(other_tasks)?;
             scores.push(MeansScores {
                 scored: of(head),
                 quality: quality_scores(rows, head.age, labels, abstain).ok_or_else(other_tasks)?,
                 latency: latency_cost(rows),
                 calls: calls_cost(rows),
                 tokens: tokens_cost(rows),
-                index_upkeep: upkeep_cost(rows).ok_or_else(other_tasks)?,
+                upkeep_tokens: (index_upkeep != Upkeep::None).then(|| upkeep_tokens_cost(rows)),
+                index_upkeep,
             });
         }
     }

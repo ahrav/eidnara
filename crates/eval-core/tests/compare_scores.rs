@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use eval_core::{
-    BoundDirection, CellDisagreement, CensorReason, ComparedStages, ComparedToolCall,
+    BoundDirection, CallOwner, CellDisagreement, CensorReason, ComparedStages, ComparedToolCall,
     ComparisonFault, ComparisonLabels, ComparisonLabelsSchema, ComparisonManifest,
     ComparisonRecord, ComparisonRefused, ComparisonRow, ComparisonScore, ComparisonScores,
     ComparisonStage, ComparisonThresholds, MemoryMeans, ProjectAge, QualityScores, Ratio,
@@ -642,6 +642,7 @@ fn the_output_holds_every_score_and_no_value_of_a_label_or_a_threshold() {
             ]},
             "calls": {"model_calls": 5, "tool_calls": 1},
             "tokens": {"tokens_in": 6175, "tokens_out": 65, "lower_bound": true},
+            "upkeep_tokens": {"tokens_in": 310, "tokens_out": 22, "lower_bound": false},
             "index_upkeep": {"index": {
                 "store": {"file": 8192, "wal": 0, "shm": 0},
                 "processor_ms": 21,
@@ -889,6 +890,70 @@ fn tokens_that_are_a_lower_bound_give_the_word_that_they_prove() {
         let judged = run.verdict(ComparisonScore::Tokens, keyed, direction, ratio(value, 1));
         assert_eq!(judged, word, "6,240 less 6,240 or more: 0 or less");
     }
+}
+
+/// Rejects a verdict read from `tokens`, a missing figure read as zero, a zero for the harness
+/// alone, and a figure left out by the means in place of the upkeep.
+#[test]
+fn a_bound_on_upkeep_tokens_is_on_the_products_own_calls() {
+    use BoundDirection::{AtLeast, AtMost};
+    use MemoryMeans::{Eidnara, Keyed};
+    use ThresholdVerdict::{Met, NotMeasured, NotMet};
+    let named = |score: &str| {
+        let score = format!(r#""score": "{score}""#);
+        let text = THRESHOLDS.replacen(r#""score": "tokens""#, &score, 1);
+        parse_comparison_thresholds(&text).map(|bounds| bounds.cost["tokens"].score)
+    };
+    let score = ComparisonScore::UpkeepTokens;
+    assert_eq!(named("upkeep_tokens"), Ok(score));
+    let tenth = refusal("score", ComparisonFault::Value);
+    assert_eq!(named("product_calls"), Err(tenth));
+
+    let mut run = Run::of(&[Eidnara, Keyed, MemoryMeans::None, MemoryMeans::EidnaraOff]);
+    // The manifest asks for Eidnara with its memory off in the aged project alone.
+    run.records[3].head.age = ProjectAge::Aged;
+    let entries = serde_json::to_value(run.score(None).unwrap().scores).unwrap();
+    let whole = json!({"tokens_in": 310, "tokens_out": 22, "lower_bound": false});
+    assert_eq!(entries[1]["upkeep_tokens"], whole);
+    // The member is written for an upkeep of `none` as well, and holds no figure.
+    for entry in [&entries[2], &entries[3]] {
+        assert_eq!(entry.get("upkeep_tokens"), Some(&Value::Null));
+    }
+
+    let harness_alone = |run: &Run, direction, value| {
+        let bound = ThresholdBound {
+            score,
+            means: MemoryMeans::None,
+            age: ProjectAge::Fresh,
+            against: None,
+            direction,
+            value: ratio(value, 1),
+        };
+        run.score(Some(bound)).unwrap().verdicts.unwrap().cost["bound"]
+    };
+    let judged = |run: &Run, against, direction, value| {
+        run.verdict(score, against, direction, ratio(value, 1))
+    };
+    for (direction, value) in [(AtMost, 1_000_000), (AtLeast, 0)] {
+        assert_eq!(harness_alone(&run, direction, value), NotMeasured);
+        let against = Some(MemoryMeans::None);
+        assert_eq!(judged(&run, against, direction, value), NotMeasured);
+    }
+    for row in &mut run.records[1].rows {
+        row.model_calls
+            .retain(|call| call.owner == CallOwner::Harness);
+    }
+    // 310 in and 22 out are 332, and a keyed record with no product call reads 0.
+    for against in [None, Some(Keyed)] {
+        assert_eq!(judged(&run, against, AtMost, 332), Met);
+        assert_eq!(judged(&run, against, AtMost, 331), NotMet);
+    }
+    // Without the first call's 10 out the two sums are 322 or more.
+    run.records[0].rows[0].model_calls[1].tokens_out = None;
+    assert_eq!(judged(&run, None, AtMost, 321), NotMet);
+    assert_eq!(judged(&run, None, AtMost, 322), NotMeasured);
+    assert_eq!(judged(&run, None, AtLeast, 322), Met);
+    assert_eq!(judged(&run, None, AtLeast, 323), NotMeasured);
 }
 
 #[test]
