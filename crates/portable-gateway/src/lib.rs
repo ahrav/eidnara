@@ -1,9 +1,9 @@
 //! The gateway of the portable contract: it connects to a daemon that already runs, answers Bind with a binding
 //! of one workspace or with one refusal word, gives a binding of version 2 the memory of further workspaces by one
 //! `reach`, answers Find and Read over the memory the binding reaches and Find over the records its host sends with it,
-//! ends the binding or one source of it by an `end`,
+//! ends the binding or one source of it by an `end`, denies every `write` and every `capture`,
 //! and seeds test memory, and erases one memory or deletes a workspace's for an operator, through the daemon's commit.
-//! [`serve`] frames the five as
+//! [`serve`] frames the seven as
 //! a process does, one line in and one line out; [`serve_arrivals`] does the same over the lines an [`Ingress`] reads
 //! ahead, and sheds a line its client gave up. [`serve_tools`] binds once from its launch and serves Find and Read as
 //! two tools of the Model Context Protocol.
@@ -15,16 +15,17 @@
 //! every route it opens is on the module `context` with harness `cli`, which takes no part in the daemon's
 //! background work.
 //!
-//! Bind, `reach`, `end`, Find, Read and [`seed`] take a request the contract crate's `decode_request` accepted, or one
-//! built in code that it would accept; Bind, `reach`, `end` and [`seed`] refuse a request built in code outside those
+//! Bind, `reach`, `end`, Find, Read, `write`, `capture` and [`seed`] take a request the contract crate's `decode_request`
+//! accepted, or one built in code that it would accept; Bind, `reach`, `end` and [`seed`] refuse a request built in code outside those
 //! rules with `malformed_request`.
 //!
 //! The serving path reaches the daemon through the seam [`Daemon`] alone: a route's open at Bind and one for each entry
 //! of a `reach`, with the close of those where the `reach` is refused behind one, and behind an `end` the close of each
 //! route it ended; for Find, on the route of each source
 //! it searches, the
-//! pages of `kernel.read`, the chain lookups of `kernel.chain`, a first for every result it keeps and then one for
-//! the ids the lookup before left `unresolved` behind its first id, so at most one lookup for each kept result, and
+//! pages of `kernel.read`, the chain lookups of `kernel.chain`, a first for every result it keeps, on version 2
+//! with the memories equal to the last of them, and then one for
+//! the results the lookup before left `unresolved` behind its first id, so at most one lookup for each kept result, and
 //! the reads of the results' heads; for Read a
 //! `kernel.chain` of the key and the read of its head by id, and where a head's read returns a complete page with
 //! no row a further `kernel.chain` and the read of a head that moved, then a last `kernel.chain`: at most three
@@ -202,10 +203,11 @@ use std::sync::atomic::Ordering;
 
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
-    Capability, Coverage, EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody,
-    FindRequest, HOST_RECORDS_SOURCE, Malformed, Operation, ReachAnswer, ReachBody, ReachOutcome,
-    ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, Retention,
-    SERVED_VERSIONS, SourceReport, choose_version,
+    Capability, CaptureAnswer, CaptureBody, CaptureOutcome, CaptureRequest, Coverage, EndAnswer,
+    EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, HOST_RECORDS_SOURCE,
+    Malformed, Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody,
+    ReadOutcome, ReadRequest, Refusal, Request, Retention, SERVED_VERSIONS, SourceReport,
+    WriteAnswer, WriteBody, WriteOutcome, WriteRequest, choose_version,
 };
 use subtle::ConstantTimeEq as _;
 
@@ -481,8 +483,8 @@ impl<D: Daemon> Binding<D> {
     }
 }
 
-/// The word a refusal, a coverage, the outcome of a `reach` or an `end`, or a Read's outcome other than its content
-/// carries on the line.
+/// The word a refusal, a coverage, the outcome of a `reach`, an `end`, a `write` or a `capture`, or a Read's outcome
+/// other than its content carries on the line.
 pub(crate) fn word(value: &impl serde::Serialize) -> String {
     match serde_json::to_value(value) {
         Ok(serde_json::Value::String(word)) => word,
@@ -493,7 +495,8 @@ pub(crate) fn word(value: &impl serde::Serialize) -> String {
 
 /// What the build serves by a source's name on a binding of `version`, whatever a request allowed: [`MEMORY_SOURCE`]
 /// with Find and Read, and [`HOST_RECORDS_SOURCE`] with Find over the candidates a request carries. No capability lists
-/// an alias, `reach` or `end`. Under version 2 each capability names its retention class, a constant of the build; version 1 has
+/// an alias, `reach` or `end`, nor `write` or `capture`, which this build does not serve. Under version 2 each capability
+/// names its retention class, a constant of the build; version 1 has
 /// no such member. The two versions list the same sources, operations and `candidates`.
 pub(crate) fn capabilities(version: u32) -> Vec<Capability> {
     let class = |class| (version == CONTRACT_VERSION_2).then_some(class);
@@ -711,6 +714,7 @@ impl<D: Daemon> Gateway<D> {
                 version,
                 handle,
                 capabilities: capabilities(version),
+                unsupported: Vec::new(),
                 scope,
             },
         }
@@ -845,6 +849,29 @@ impl<D: Daemon> Gateway<D> {
         EndAnswer { request_id, body }
     }
 
+    /// Answers a `write` `denied`, whatever it names and whatever the binding allows, since this build serves none. The
+    /// answer is made from the request alone, with no call to the daemon and no read of a record, and nothing of the
+    /// request is kept but its id in the answer.
+    #[must_use = "the answer is the only output of a `write`"]
+    pub fn write(&self, request: &WriteRequest) -> WriteAnswer {
+        WriteAnswer {
+            request_id: Some(request.request_id.clone()),
+            body: WriteBody::Answered(WriteOutcome::Denied),
+        }
+    }
+
+    /// Answers a `capture` `denied`, whatever it holds and whatever the binding allows, since this build serves none. The
+    /// answer is made as a `write`'s is, and nothing of the request is kept but its id in the answer.
+    #[must_use = "the answer is the only output of a `capture`"]
+    pub fn capture(&self, request: &CaptureRequest) -> CaptureAnswer {
+        CaptureAnswer {
+            request_id: Some(request.request_id.clone()),
+            body: CaptureBody::Answered {
+                outcome: CaptureOutcome::Denied,
+            },
+        }
+    }
+
     /// Closes each route that an `end` ended, once its answer is sent. A close that finds or causes the end of the
     /// connection marks the gateway lost, as a Find that finds it does. Where the caller drops this, the routes whose
     /// close had not begun wait for the next call. The one whose close had begun is not awaited again: the client keeps its
@@ -897,7 +924,8 @@ impl<D: Daemon> Gateway<D> {
     /// their source reports `complete`, or `unavailable` where the budget ends before they are ranked. Their results
     /// and those of every source of memory are one list, cut once at the limit: more distinct terms first, then a memory
     /// ahead of a candidate, the newer memory first, and of two memories of one commit the one whose source stands earlier
-    /// in the request's `sources`. A memory within the cut that the search leaves out leaves its place empty; a source
+    /// in the request's `sources`, or on version 2, of two of one source, the one of the lesser key. A memory within the cut
+    /// that the search leaves out leaves its place empty; a source
     /// whose scan the deadline ends ranks no memory, and the memories of a source are results only where their rows were
     /// confirmed by then, so where the deadline ends a scan the candidates within the cut stand alone. Where a first page
     /// fails or the daemon refuses the source's root with time left, the other sources' results stand beside its
@@ -913,13 +941,18 @@ impl<D: Daemon> Gateway<D> {
     /// snapshot, of which it reads at least each page's best `limit`, leaving out of the count those whose revision, source
     /// kind, lineage or served text is past its bound, keeps those that have not expired at
     /// `received` and whose summary or answered rationale (the section "What Read serves") holds one of them, ranks them by
-    /// those terms in the reference function's order, cuts at the limit, ahead of any test of a key, with equal ranks of
-    /// two sources in the order of the request's `sources`, reads no further page of a source
+    /// those terms in the reference function's order, cuts at the limit, with equal ranks of
+    /// two sources in the order of the request's `sources`, on version 1 ahead of any test of a key and on version 2 with
+    /// those of one source in the order of their keys, reads no further page of a source
     /// once it holds `limit` rows that each hold every one of the terms, in those two texts together, and the
     /// position to read on from is of an
     /// older commit than each of them, takes each result's
-    /// key and label from a chain lookup, asking again for the ids a lookup leaves `unresolved` behind its first id,
-    /// and leaves out a result whose chain names another object as its head, or whose row no read by id serves, or
+    /// key and label from a chain lookup, which on version 2 also names the equal memories of the last one's source just
+    /// behind the limit, so that their keys tell which are within it, asking again for the ids of the results alone that a
+    /// lookup leaves `unresolved` behind its first id,
+    /// leaves out on version 2 every one of those equal memories where their keys do not tell which are within the limit,
+    /// and leaves out a result whose stored author or applicability is out of an answer's bounds on version 2, whose chain
+    /// names another object as its head, or whose row no read by id serves, or
     /// whose row that read serves with the labeled mark where the lookup gave no caution, so no record hidden before
     /// the first read by id is returned and none is answered with no label for want of a word. The whole Find has
     /// one budget, `deadline_ms` from `received`, and each call to the daemon gets what is left of it as its time
@@ -951,13 +984,14 @@ impl<D: Daemon> Gateway<D> {
             .collect();
         let has_candidates = request.sources.iter().any(|it| it == HOST_RECORDS_SOURCE)
             && binding.is_some_and(|it| it.allows(HOST_RECORDS_SOURCE, Operation::Find));
+        let orders_by_key = binding.is_some_and(|it| it.version == CONTRACT_VERSION_2);
         let searched = find::search(
             &self.daemon,
             &memories,
             has_candidates,
             &self.clock,
             &self.met,
-            &find::Query::new(request, received),
+            &find::Query::new(request, received, orders_by_key),
             self.scan_bound,
         )
         .await;

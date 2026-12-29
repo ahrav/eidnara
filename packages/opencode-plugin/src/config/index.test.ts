@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
 import * as nodeFs from "node:fs";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -126,7 +126,7 @@ function loadDetailedWithUserAndProjectConfig(
 }
 
 function loadDetailedWithTierFiles(
-    userFiles: Record<string, string>,
+    userFiles: Record<string, string | Buffer>,
     projectFiles: Record<string, string>,
     extraEnv: Record<string, string> = {},
 ) {
@@ -137,7 +137,7 @@ function loadDetailedWithTierFiles(
     fs.mkdirSync(configDir, { recursive: true });
     fs.mkdirSync(join(projectDir, ".eidnara"), { recursive: true });
     for (const [name, text] of Object.entries(userFiles)) {
-        writeFileSync(join(configDir, name), text, "utf-8");
+        writeFileSync(join(configDir, name), text);
     }
     for (const [name, text] of Object.entries(projectFiles)) {
         writeFileSync(join(projectDir, ".eidnara", name), text, "utf-8");
@@ -1222,14 +1222,18 @@ describe("tier readers name the refused file and key path", () => {
         });
     });
 
-    // Rejects a load that drops a comment that nothing closes, with whatever stands in it, and reads the rest.
-    it("a text with a block comment that nothing closes gives no object, and a closed one is dropped", () => {
+    // Rejects a load that drops a comment that nothing closes, with whatever stands in it, and reads the rest, and one that
+    // reads the switches behind the replacement of a token.
+    it("a text with a block comment that nothing closes, or a token in a switch's place, gives no object, and a closed comment is dropped", () => {
         withTierDir((dir) => {
             const path = join(dir, "eidnara.jsonc");
+            writeFileSync(join(dir, "on"), "true");
             for (const [text, on] of [
                 ['{ "memory": { "enabled": true } } /* "memory": { "enabled": false }', false],
                 ['{ "memory": { "enabled": true /* "/*" } } */ } }', true],
                 ['{ "memory": { "enabled": true } } // "/*', true],
+                // The daemon replaces no token, so it reads no object in what parses behind the replacement alone.
+                ['{ "memory": { "enabled": {file:./on} } }', false],
             ] as const) {
                 writeFileSync(path, text);
                 for (const { config, admission } of [
@@ -2784,6 +2788,73 @@ describe("project-docs parity fixture", () => {
                 files: row.expected_files,
                 warned: row.expected_project_warning ? 1 : 0,
             });
+        }
+    });
+});
+
+describe("transient-tools fixture", () => {
+    interface TransientToolsRow {
+        name: string;
+        user: string;
+        cause?: string;
+        plugins_refuse?: true;
+    }
+    const fixture = JSON.parse(
+        readFileSync(join(import.meta.dir, "__fixtures__", "transient-tools.json"), "utf-8"),
+    ) as { line: string; rows: TransientToolsRow[] };
+
+    beforeEach(() => {
+        process.env.MADE_UP_TOOL = "bash";
+    });
+    afterEach(() => {
+        delete process.env.MADE_UP_TOOL;
+    });
+
+    it("a list that cannot be read gives the daemon's line first, and no other one names the key", () => {
+        expect(fixture.rows.length).toBeGreaterThan(0);
+        for (const row of fixture.rows) {
+            const load = () => loadDetailedWithTierFiles({ "eidnara.jsonc": row.user }, {});
+            if (row.plugins_refuse) {
+                expect(load, row.name).toThrow(/transient_tool/);
+                continue;
+            }
+            const { config } = load();
+            const warnings = config.configWarnings ?? [];
+            // No reference in the list is replaced, so none takes another setting with it or has a file read.
+            expect(config.enabled, row.name).toBe(!row.user.includes('"enabled":false'));
+            expect(warnings.join(), row.name).not.toContain("tool.txt");
+            const line = fixture.line.replace("{cause}", row.cause ?? "").split("{path}")[1];
+            const named = warnings.filter((warning) => /retention|transient/.test(warning));
+            expect(named, row.name).toEqual(
+                row.cause === undefined
+                    ? []
+                    : [expect.stringMatching(/^\[user config\] \/.*\/eidnara\/eidnara\.jsonc: /)],
+            );
+            if (row.cause === undefined) continue;
+            expect(warnings[0], row.name).toBe(named[0]);
+            expect(named[0], row.name).toEndWith(`/eidnara.jsonc${line}`);
+        }
+    });
+
+    it("a file that parses and is not UTF-8 is none that the daemon reads", () => {
+        const text = '{ "language": "fr" } // r\u00e9glages';
+        const { config } = loadDetailedWithTierFiles(
+            { "eidnara.jsonc": Buffer.from(text, "latin1") },
+            {},
+        );
+        expect(config.configWarnings?.[0]).toContain("every tool's result is transient");
+    });
+
+    it("a project's list draws the project's warning alone, also where it cannot be read", () => {
+        for (const list of ['["vault"]', '"vault"']) {
+            const project = `{ "retention": { "transient_tools": ${list} } }`;
+            const { config } = loadDetailedWithTierFiles(
+                { "eidnara.jsonc": "{}" },
+                { "eidnara.jsonc": project },
+            );
+            expect(config.configWarnings, list).toEqual([
+                "[project config] Ignoring retention from project config (security: which tools' results Eidnara keeps is a user-level choice).",
+            ]);
         }
     });
 });

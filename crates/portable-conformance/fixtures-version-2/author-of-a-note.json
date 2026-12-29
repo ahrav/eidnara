@@ -2,7 +2,7 @@
   "name": "a note to the workspace answers the principal that wrote it, and a host's own record answers no provenance",
   "steps": [
     {"workspace": {"name": "a"}},
-    {"put": {"memory": "named", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "written in alice's name", "writer": "assistant", "lineage": "named", "author": "alice"}},
+    {"put": {"memory": "named", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "written in alice's name", "writer": "assistant", "lineage": "eidnara_memory", "author": "alice"}},
     {"put": {"memory": "unnamed", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "written in nobody's name", "writer": "assistant", "lineage": "unnamed"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory", "host_records"], "operations": ["find", "read"], "expect": {"bound": {}}}},
     {"find": {"gateway": "g", "query": "delta", "sources": ["memory", "host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [{"source": "host_records", "key": "ticket-7", "revision": 3, "fields": ["delta"]}], "expect": {"count": 3, "includes": ["named", "unnamed"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}, {"source": "host_records", "outcome": "complete", "freshness": "current"}]}}},

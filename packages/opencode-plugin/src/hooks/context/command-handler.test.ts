@@ -544,6 +544,49 @@ describe("createEidnaraCommandHandler", () => {
             );
         });
 
+        it("chooses what it says behind a refusal by the last failed run", async () => {
+            const nothing = "Eidnara Flush: Nothing Pending\n\nNo pending operations to flush.\n\n";
+            const goOn =
+                'The model refused a recent request as too long. Your message is still in the session, so send a short one, such as "go on": Eidnara tries to make room ahead of it. If that is refused as well, send another. If none helps, /eidnara-status says whether summaries fail here, and why.';
+            const compact =
+                'The model refused a recent request as too long, and Eidnara can make no summary in this session. Type /compact, and OpenCode makes one, in place of any that Eidnara made. Your message is still in the session: send a short one behind that, such as "go on".';
+            const noAnswer =
+                'The model refused a recent request as too long, and the last try to summarize gave no answer from its provider. Send a short message, such as "go on", once the provider answers again. Or try /compact: where it succeeds, OpenCode\'s own summary takes the place of those that Eidnara made of this session.';
+            for (const [causes, folds, said] of [
+                [[], true, goOn],
+                [["refused"], true, goOn],
+                [["unavailable"], true, noAnswer],
+                [["credential_refused"], true, compact],
+                [["unavailable", "credential_refused"], true, compact],
+                [["unavailable"], false, compact],
+            ] as const) {
+                const model_failures = causes.map((cause) => ({ model: "openai/gpt-6", cause }));
+                let flush = (): unknown => ({ armed: true });
+                const { run, calls } = setup(
+                    ({ method }) =>
+                        method === "session.flush"
+                            ? flush()
+                            : { pending_drop_count: 0, history_summarizer: { model_failures } },
+                    {
+                        refusedForLength: (sessionId) => sessionId === "ses-refused",
+                        foldsNothing: () => !folds,
+                    },
+                );
+                expect(await answerOf(run("eidnara-flush", "ses-refused"))).toBe(nothing + said);
+                expect(calls.map(({ method }) => method)).toEqual([
+                    "session.status",
+                    "session.flush",
+                ]);
+                expect(await answerOf(run("eidnara-flush", "ses-answered"))).toBe(nothing.trim());
+                flush = () => {
+                    throw new Error("socket closed");
+                };
+                expect(await answerOf(run("eidnara-flush", "ses-refused"))).toBe(
+                    `Eidnara Flush: Failed\n\nError: Failed to flush context operations. socket closed\n\n${said}`,
+                );
+            }
+        });
+
         it("reports the not-armed wording and unwraps a `result` envelope", async () => {
             const { run } = setup(() => ({ result: { armed: false } }));
 
@@ -576,7 +619,9 @@ describe("createEidnaraCommandHandler", () => {
             expect(refused).toStartWith(
                 `${failed}\n\nThe model refused a recent request as too long`,
             );
-            expect(refused).toContain("Type /compact, and OpenCode makes one.");
+            expect(refused).toContain(
+                "Type /compact, and OpenCode makes one, in place of any that Eidnara made.",
+            );
         });
     });
 
@@ -730,6 +775,37 @@ describe("createEidnaraCommandHandler", () => {
             const text = await answerOf(run("eidnara-status", "ses-status-waiting"));
 
             expect(text).toContain("2 messages wait to be read for memory, the oldest since");
+            expect(text).toContain(
+                " One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
+            );
+        });
+
+        it("says what Eidnara's own calls took, and nothing where the daemon does not count them", async () => {
+            const tokens = { input: 5_000, output: 900, cache_read: 0, cache_write: 0 };
+            const row = { kind: "summary", calls: 2, ...tokens };
+            const project = [{ ...row, kind: "sorting" }];
+            const model_usage = { since_ms: 1, session: [row], project };
+            const lines = (scope: string) =>
+                `\n- ${scope}: 2 calls, 5,000 tokens read, 900 output tokens, with the model's reasoning.\n`;
+            const ofProject = lines("Sorting of memories, for the whole project");
+            // The project's own row stands only where OpenCode named the folder that the daemon was asked for.
+            for (const [named, isShown] of [
+                ["/launch", true],
+                ["/repo/other", false],
+                [undefined, false],
+            ] as const) {
+                const { run } = setup(() => ({ ...STATUS_RESPONSE, model_usage }), {
+                    resolveProjectRoot: () => "/launch",
+                    namedProjectRoot: async () => named,
+                });
+                const text = await answerOf(run("eidnara-status", `ses-status-usage-${named}`));
+                expect(text).toContain(lines("Summaries of this session"));
+                expect(text.includes(ofProject)).toBe(isShown);
+            }
+            const older = setup(() => STATUS_RESPONSE);
+            expect(await answerOf(older.run("eidnara-status", "ses-status-older"))).not.toContain(
+                "Model calls of",
+            );
         });
 
         it("says that capture is on with nothing that waits, and not in a subagent's session", async () => {
@@ -1392,16 +1468,16 @@ describe("createEidnaraCommandHandler", () => {
             ].join("\n");
             const asked = expect.stringMatching(
                 new RegExp(
-                    `^Nothing was written\\. To apply it, run:\\n/eidnara-memory-mark explicit_reject ${RULE} --yes\\nOr, from a shell in this project's directory:\\nopencode run --command eidnara-memory-mark -- explicit_reject ${RULE} --yes\\n\\nThe memory, as the list shows it:\\n- ${RULE}\\n  block: User stated: Always run clippy\\.\\n\\nexplicit_reject on `,
+                    `^Nothing was written\\. To apply it, run:\\n/eidnara-memory-mark explicit_reject ${RULE} --yes\\nOr, from a shell in this project's directory:\\nopencode run --command eidnara-memory-mark -- explicit_reject ${RULE} --yes\\n\\nThe memory, as the list shows it:\\n- ${RULE}\\n  block: User stated: Always run clippy\\.\\n\\nexplicit_reject on [\\s\\S]*\\n\\nThis cannot be taken back: the memory has no valid approval, so no mark brings it back\\.$`,
                 ),
             );
-            const back = expect.stringContaining(
-                `\nTo take it back, run:\n/eidnara-memory-mark mark_stale ${RULE}\nOnce that is applied, `,
+            const final = expect.stringContaining(
+                "hidden from every read.\nThis cannot be taken back: the memory has no valid approval, so no mark brings it back.\n",
             );
             for (const [args, title, message] of [
                 ["list", "Eidnara Memory", page],
                 [`explicit_reject ${RULE}`, "Eidnara Memory: Confirmation Needed", asked],
-                [`explicit_reject ${RULE} --yes`, "Eidnara Memory: Applied", back],
+                [`explicit_reject ${RULE} --yes`, "Eidnara Memory: Applied", final],
             ] as const) {
                 const text = await answer(args);
                 expect(text).toStartWith(`${title}\n\n`);
@@ -1524,13 +1600,15 @@ describe("createEidnaraCommandHandler", () => {
 
             // The way back from a rejection has no `--yes`, and an id that no word can hold has a flag's form.
             const { answer, kernel } = marked();
-            kernel.seedDecision({
+            kernel.seedApproval("approval-1", "/repo/project");
+            const note = kernel.seedDecision({
                 object_id: "note one",
                 decision_kind: "PROJECT_RULES",
                 summary: "User stated: Use tabs.",
                 labeled: false,
                 source_id: "memory_capture",
             });
+            note.approval_object_id = "approval-1";
             const back = "mark_stale --id=note%20one";
             expect(await answer("explicit_reject --id=note%20one --yes")).toContain(
                 `\nTo take it back, run:\n/${COMMAND} ${back}\nOr, from a shell in this project's directory:\nopencode run --command ${COMMAND} -- ${back}\n`,
@@ -1770,6 +1848,60 @@ describe("createEidnaraCommandHandler", () => {
             expect(kernel.receipts.size).toBe(receipts);
         });
 
+        /** What capture stored of the sentence, whose session is not the one that asks. */
+        const SOURCE = {
+            rationale: JSON.stringify({
+                source: "memory_capture",
+                session: "ses-source",
+                message: "msg-source",
+                quote: "Always run clippy.",
+                speaker: "user",
+            }),
+        };
+
+        it("says where a memory came from, under the list's title and guards", async () => {
+            const { answer, kernel, scopes } = marked(SOURCE);
+            const shown = await answer(`show ${RULE}`);
+            expect(shown).toStartWith(
+                `Eidnara Memory\n\n- ${RULE}\n  block: User stated: Always run clippy.\n\nSource, `,
+            );
+            for (const said of ["session: ses-source", "message: msg-source", '"Always run'])
+                expect(shown).toContain(said);
+            expect(scopes).toEqual([{ sessionId: "ses-mark", projectRoot: "/repo/project" }]);
+            expect(kernel.receipts.size).toBe(0);
+            // The block's sentence follows what the plugin loaded of memory.auto_inject.enabled, as the list's does.
+            expect(shown).toContain("\nIt can enter the block.\n");
+            const blockOff = marked(SOURCE, { autoInject: false });
+            expect(await blockOff.answer(`show ${RULE}`)).toContain(
+                "\nIt can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.\n",
+            );
+
+            const usage = await answer("show");
+            expect(usage).toStartWith("Eidnara Memory: Invalid Arguments\n\nUsage: ");
+            expect(usage).toContain(
+                ", or /eidnara-memory-mark show <object_id>\nshow: says where the memory came from and what replaced it. It changes nothing.\nOr ",
+            );
+            for (const wrong of [`show ${RULE} --yes`, `show ${RULE} ${RULE}`])
+                expect(await answer(wrong)).toBe(usage);
+            // The answers that carry a usage end as one another do.
+            const shell = (await answer("stale")).split("\n").at(-1);
+            expect(usage.split("\n").at(-1)).toBe(shell as string);
+            expect(scopes).toHaveLength(1);
+
+            const off = setup();
+            const nowhere = setup(undefined, {
+                kernelClient: kernelResolver(kernel),
+                namedProjectRoot: async () => undefined,
+            });
+            for (const [{ run }, says] of [
+                [off, "Memory is disabled"],
+                [nowhere, "OpenCode did not say for certain which project"],
+            ] as const) {
+                const refused = await answerOf(run(COMMAND, "ses-mark", `show ${RULE}`));
+                expect(refused).toStartWith(`Eidnara Memory: Unavailable\n\n${says}`);
+            }
+        });
+
         it("drops what waits for a model behind --yes, on the route of the session", async () => {
             const { run, calls } = setup(
                 ({ body }) => ({
@@ -1893,6 +2025,9 @@ describe("createEidnaraCommandHandler", () => {
                 "/eidnara-memory-mark mark_stale ID",
             ].join("\n");
             expect(await list("ses-mark")).toBe(other.replace("\n\n", `\n\n${lead}\n\n`));
+            // They are the list's: the answer on one memory begins with that memory.
+            const shown = await answerOf(run(COMMAND, "ses-mark", `show ${RULE}`));
+            expect(shown).toStartWith("Eidnara Memory\n\nNo memory of /repo/project has ");
         });
 
         it("takes a rejection back with the mark its reply names, also after an earlier mark of that kind", async () => {
@@ -1985,6 +2120,14 @@ describe("createEidnaraCommandHandler", () => {
             });
         }
 
+        it("looks for no newest version and answers nothing where a session ends while a memory is shown", async () => {
+            const received = connectTui("ses-mark");
+            const h = watched(new FakeKernel(), (_replies, end) => end());
+            await expectSentinel(h.run(COMMAND, "ses-mark", `show ${RULE}`), COMMAND);
+            expect(h.transport.methods()).toEqual(["kernel.read"]);
+            expect(received).toEqual([]);
+        });
+
         it.each([
             2, 3, 4, 0,
         ])("the mark preview asks and answers nothing after routes go in reply %i", async (endsAt) => {
@@ -2052,7 +2195,10 @@ describe("createEidnaraCommandHandler", () => {
             expect(await answerOf(stale())).toContain("is stale already");
         });
 
-        it("answers nowhere when the session is deleted while the list is read", async () => {
+        it.each([
+            "list",
+            `show ${RULE}`,
+        ])("answers nowhere when the session is deleted while the memories are read: %s", async (line) => {
             const received = connectTui("ses-mark");
             let deleted = false;
             const resolve = kernelResolver(new FakeKernel());
@@ -2064,13 +2210,13 @@ describe("createEidnaraCommandHandler", () => {
                 namedProjectRoot: async () => "/repo/project",
                 isSessionDeleted: () => deleted,
             });
-            await expectSentinel(run(COMMAND, "ses-mark", "list"), COMMAND);
+            await expectSentinel(run(COMMAND, "ses-mark", line), COMMAND);
             expect(received).toEqual([]);
         });
 
         it("answers nowhere when the session's routes go while OpenCode is asked for its project, and names none", async () => {
             // The check for a session that ended stands ahead of the answer that no project is named.
-            for (const args of ["list", `mark_stale ${RULE}`]) {
+            for (const args of ["list", `show ${RULE}`, `mark_stale ${RULE}`]) {
                 const received = connectTui("ses-mark");
                 const lifetimes = createCommandLifetimes();
                 let ends = true;

@@ -85,7 +85,7 @@ Check semantics: 31 `always`, 1 `always-or-unreached`, 2 `always(!X)`. No record
 | [`uo-disposition-events-append-rows-and-newest-by-commit-seq-wins`](#uo-disposition-events-append-rows-and-newest-by-commit-seq-wins) | existing | safety | `always` | default-production | yes | active |
 | [`uo-capture-expiry-retires-at-most-a-page-per-call-under-reserved-receipts`](#uo-capture-expiry-retires-at-most-a-page-per-call-under-reserved-receipts) | existing | safety | `always` | default-production | yes | active |
 | [`uo-expiry-keeps-pinned-and-cited-evidence`](#uo-expiry-keeps-pinned-and-cited-evidence) | existing | safety | `always` | default-production | yes | active |
-| [`uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate`](#uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate) | existing | safety | `always` | default-production | yes | active |
+| [`uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate`](#uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate) | existing | safety | `always` | default-production | partial | active |
 | [`uo-route-teardown-purges-process-state-but-deletes-no-durable-row`](#uo-route-teardown-purges-process-state-but-deletes-no-durable-row) | existing | safety | `always` | default-production | partial | active |
 | [`uo-per-session-pass-timestamps-die-with-the-session`](#uo-per-session-pass-timestamps-die-with-the-session) | existing | safety | `always` | default-production | yes | active |
 | [`uo-kernel-opens-only-at-the-compiled-baseline-identity`](#uo-kernel-opens-only-at-the-compiled-baseline-identity) | existing | safety | `always` | default-production | yes | active |
@@ -578,24 +578,47 @@ Open questions:
 Type: safety
 Reachability: default-production
 Status: active
-Exercised: yes - three source-capture tests cover the order, a Kernel that is
-starting, and a stop between the stores; the use-outcome step runs in the same
-Kernel step
+Exercised: partial - six source-capture tests cover the order, a Kernel that
+is starting, a stop between the stores and between two pages, a failed and a
+slow hand-over, a hand-in of another session during a hand-over, and the size
+of a page, three of them with the evidence of the session's captures; the
+use-outcome step runs in the same Kernel step. Unexercised: a stop between a
+page's commit and the hand-over, a hand-over behind a lock of another process,
+and a panic: under the gate it makes no hand-over, and behind the gated block
+the hand-over is made already
 Guarantee: `session.delete` holds the capture commit gate, retires the session's
-Kernel sources in pages, then deletes the Memory Store rows; a Kernel failure
-returns before the Memory Store is touched.
+Kernel sources in pages, each source with its evidence where no other live row
+cites it, then the uncited evidence of sources that ended earlier, then deletes
+the Memory Store rows; a failed inventory read, page commit or use-outcome mark
+returns before the Memory Store is touched. Each artifact's hand-over to the
+collector comes behind the release of the gate and ahead of the answer, on the
+way that completes and on each early return, and not in a panic; it is best
+effort and changes no answer.
 Check: `always` - after `ok` the Kernel step and the memory delete both ran in
-that order; after `kernel_unavailable` the memory rows are intact.
-Fault/timing angle: A stop between the stores, then a retry; a Kernel that is
-starting.
-Required faults and enabling state: A session with captured sources; the
-`stop_after_retirement` hook.
+that order, and evidence that a live or a retired descriptor of the session
+names was retired unless, as its page's commit or the last inventory read it, a
+live row outside the session's sources cited it; after `kernel_unavailable` the
+memory rows are intact. Evidence whose descriptor's commit failed has none and
+stays until its retention ends.
+Fault/timing angle: A stop between the stores or between two pages, then a
+retry; a Kernel that is starting. A stop between a page's commit and the
+hand-over leaves the artifacts to the collector's own run,
+since a retry lists no retired evidence. A capture of another session that
+waits for the gate while the deletion hands over.
+Required faults and enabling state: A session with captured sources, a tool call
+of it that ran again, and one capture that a live memory cites; the
+`stop_after_retirement` hook. For the hand-over: a registered consumer that has
+passed the descriptors, an unlink that is refused, slowed or held
+(`ArtifactStorageStep::Unlink`), and a bound route of another session.
 Confidence: high -
 [evidence](evidence/uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate.md).
 handler `handle_session_delete_value` (`crates/daemon/src/lib.rs#handle_session_delete_value`); gate
 `capture_commit_gate`, taken there; Kernel step `retire_captured_sources`
-(`crates/daemon/src/lib.rs#retire_captured_sources`); the memory
-delete follows it in the same handler.
+(`crates/daemon/src/lib.rs#retire_captured_sources`), one page of it
+`crates/daemon/src/source_capture.rs#retire_page`; the memory
+delete follows it in the same handler. The hand-over is
+`crates/daemon/src/source_capture.rs#hand_over`, which the drop of
+`crates/daemon/src/lib.rs#ArtifactHandOver` makes where the gated block ends.
 Existing check:
 `session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`
 (`crates/daemon/src/source_capture_tests.rs#session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`);
@@ -603,10 +626,24 @@ Existing check:
 (`crates/daemon/src/source_capture_tests.rs#session_delete_with_the_kernel_starting_deletes_nothing`);
 `session_delete_retires_only_its_own_captures_and_recovers_a_stop_between_pages`
 (`crates/daemon/src/source_capture_tests.rs#session_delete_retires_only_its_own_captures_and_recovers_a_stop_between_pages`);
+`a_failed_or_a_slow_hand_over_fails_nothing_of_a_session_delete`
+(`crates/daemon/src/source_capture_tests.rs#a_failed_or_a_slow_hand_over_fails_nothing_of_a_session_delete`);
+`a_hand_in_of_another_session_is_answered_while_a_session_delete_hands_over`
+(`crates/daemon/src/source_capture_tests.rs#a_hand_in_of_another_session_is_answered_while_a_session_delete_hands_over`);
+`a_session_delete_ends_at_most_128_descriptors_in_one_commit`
+(`crates/daemon/src/source_capture_tests.rs#a_session_delete_ends_at_most_128_descriptors_in_one_commit`);
+`session_retirement_crosses_inventory_snapshots_and_stops_at_its_page_bound`
+(`crates/daemon/src/source_capture_tests.rs#session_retirement_crosses_inventory_snapshots_and_stops_at_its_page_bound`);
+`session_retirement_pages_are_keyed_by_session_and_ids`
+(`crates/daemon/src/source_capture_tests.rs#session_retirement_pages_are_keyed_by_session_and_ids`);
 `session_delete_waits_for_the_capture_gate_off_the_runtime_worker`
 (`crates/daemon/src/lib.rs#session_delete_waits_for_the_capture_gate_off_the_runtime_worker`);
 `a_delete_marks_the_records_before_the_memory_rows_go_and_a_retry_keeps_the_first_time`
-(`crates/daemon/src/use_outcome_lifecycle_tests.rs:41`). Status: unaudited.
+(`crates/daemon/src/use_outcome_lifecycle_tests.rs:41`);
+`a_rebuild_behind_a_session_delete_holds_nothing_of_its_text` and
+`a_deleted_sessions_object_stands_under_the_hold_of_a_current_projection`
+(`crates/daemon/tests/workspace_lifecycle/evidence.rs`), beside a search
+projection. Status: unaudited.
 Impact: #1156 places the `deleted_at` write in this Kernel step; a reordering
 would let the record miss the delete.
 Open questions: None.
@@ -1103,8 +1140,8 @@ Existing check: `a_hard_fold_records_its_frozen_composition_once_per_served_set`
 (`crates/daemon/src/use_outcome_writer_tests.rs#every_kernel_error_maps_to_a_closed_outcome`);
 `an_emergency_pass_that_reruns_records_one_serve`
 (`crates/daemon/src/use_outcome_writer_tests.rs#an_emergency_pass_that_reruns_records_one_serve`);
-`only_an_unready_kernel_leaves_the_pass_to_retry_its_serve`
-(`crates/daemon/src/use_outcome_writer_tests.rs#only_an_unready_kernel_leaves_the_pass_to_retry_its_serve`);
+`a_pass_that_reruns_hands_its_serve_to_the_kernel_once`
+(`crates/daemon/src/use_outcome_writer_tests.rs#a_pass_that_reruns_hands_its_serve_to_the_kernel_once`);
 `a_hard_fold_answers_while_another_writer_holds_the_kernel_writer`
 (`crates/daemon/src/use_outcome_writer_tests.rs#a_hard_fold_answers_while_another_writer_holds_the_kernel_writer`);
 `a_fold_past_the_writes_in_flight_counts_a_deadline_and_a_later_fold_repairs_it`
@@ -1123,10 +1160,9 @@ Open questions:
   session id served under two harnesses at one served set is a lasting conflict;
   the design takes session ids as unique within a project (needs human input).
 - A deadline, an unready Kernel, or a lost fence leaves the serve for a later
-  write at its digest: a rerun in the same pass when the Kernel was not Ready at
-  the hand-off and no write was handed off (a write handed to a Ready Kernel
-  settles the pass whatever its outcome), or a later HARD fold that another
-  input requests over the same served set, such as context pressure. The pass
+  write at its digest: a later HARD fold that another input requests over the
+  same served set, such as context pressure. A pass hands its serve over once,
+  as it ends, that of the block in its answer: a rerun does not retry it. The pass
   hands the write to a tracked blocking job and answers while the job waits for
   the Kernel writer; when every write slot is taken, the write is counted
   `deadline` and repaired the same way. A session whose composition never folds

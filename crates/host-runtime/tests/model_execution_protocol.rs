@@ -387,35 +387,45 @@ fn the_512kib_boundary_admits_exactly_and_rejects_one_byte_over() {
 #[test]
 fn error_unit_stays_within_terminal_headroom_after_json_escaping() {
     use host_runtime::model_execution::backend::{BackendError, ErrorClass};
+    use host_runtime::model_execution::supervisor::USAGE_META_HEADROOM_BYTES;
+    use host_runtime::model_execution::usage::{MAX_TOKEN_COUNT, TokenUsage};
 
-    // Admission headroom must accommodate the worst-case encoding of two diagnostic fields plus the `run_started`, `harness_dispatch`, and `answering_model` units that share the reserved slice.
     let hostile = "\u{1}".repeat(4096);
     let run_id = "r".repeat(protocol::MAX_RUN_ID_BYTES);
-    let unit = protocol::error_unit(
+    let expected = serde_json::json!({"input": MAX_TOKEN_COUNT / 3, "output": MAX_TOKEN_COUNT,
+        "cache_read": MAX_TOKEN_COUNT / 3, "cache_write": MAX_TOKEN_COUNT / 3});
+    let usage = TokenUsage::from_wire(&expected).unwrap();
+    let error = BackendError {
+        class: ErrorClass::Transient,
+        message: hostile.clone(),
+        retry_after_secs: Some(u64::MAX),
+        provider_code: Some(hostile),
+    };
+    let unit = protocol::error_unit(&run_id, &error, protocol::ErrorScope::Model, Some(usage));
+    let encoded: serde_json::Value = serde_json::from_slice(&unit).unwrap();
+    assert_eq!(encoded.pointer("/unit/usage"), Some(&expected));
+    let credential = protocol::error_unit(
         &run_id,
-        &BackendError {
-            class: ErrorClass::Transient,
-            message: hostile.clone(),
-            retry_after_secs: Some(u64::MAX),
-            provider_code: Some(hostile),
-        },
+        &error,
         protocol::ErrorScope::CredentialSource,
+        Some(usage),
     );
+    let encoded: serde_json::Value = serde_json::from_slice(&credential).unwrap();
+    assert!(encoded.pointer("/unit/usage").is_none());
     let started = protocol::run_started_unit(&run_id);
     let dispatch = protocol::harness_dispatch_unit(&run_id, Harness::OpenCode);
     let answering = protocol::answering_model_unit(
         &run_id,
         &"\u{1}".repeat(protocol::MAX_ANSWERING_MODEL_BYTES),
     );
+    let reserved = unit.len().max(credential.len())
+        + started.len()
+        + dispatch.len()
+        + answering.len()
+        + USAGE_META_HEADROOM_BYTES;
     assert!(
-        unit.len() + started.len() + dispatch.len() + answering.len()
-            <= config::TERMINAL_HEADROOM_BYTES,
-        "terminal ({}), run_started ({}), harness_dispatch ({}), and answering_model ({}) must fit the {}-byte headroom",
-        unit.len(),
-        started.len(),
-        dispatch.len(),
-        answering.len(),
-        config::TERMINAL_HEADROOM_BYTES
+        reserved <= config::TERMINAL_HEADROOM_BYTES,
+        "reserved {reserved} bytes"
     );
 }
 
@@ -1543,6 +1553,8 @@ async fn a_model_call_is_made_only_for_a_route_whose_address_agrees_and_is_not_m
                 ("own", Some(GATEWAY), "anthropic/m", Some(ADDRESS)),
                 ("own", None, "anthropic/m", Some(ADDRESS)),
                 ("own", None, "openai/m", None),
+                // Pi's second name for OpenAI is the same provider, with the same entry.
+                ("own", None, "openai-codex/m", None),
                 ("zeros", Some("not_moved"), "anthropic/m", Some(CLAIM)),
                 ("none", Some("not_moved"), "anthropic/m", Some(CLAIM)),
                 ("another", Some("not_moved"), "anthropic/m", Some(CLAIM)),

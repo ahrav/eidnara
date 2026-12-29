@@ -1,21 +1,19 @@
 use std::collections::BTreeSet;
-use std::path::Path;
 
-use daemon::kernel_route_fixtures::{route_identity, route_request};
-use host_runtime::{ClientRoute, RouteTarget, TargetKind};
+use daemon::kernel_route_fixtures::route_request;
 use serde_json::{Value, json};
 
 use super::harness::{
-    KERNEL_STORE, MEMORY_STORE, Site, Table, Who, assert_missing, attribution, content, ended,
-    found, real_build, set,
+    KERNEL_STORE, MEMORY_STORE, Session, SessionRows, Site, Table, Who, assert_missing,
+    attribution, content, ended, found, real_build, set,
 };
 use super::support::applied::applied_messages;
-use super::support::direct_host::request_json;
 
 const LEDGER: &str = "alice keeps the harbor ledger in the blue drawer";
 
-const NAMES: [&str; 9] = [
-    "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9",
+const NAMES: [&str; 14] = [
+    "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13",
+    "1.14",
 ];
 
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
@@ -23,7 +21,8 @@ const NAMES: [&str; 9] = [
 /// as the contract's section on the principal's limit says;
 /// the second, where no statement maps both workspaces to one project, separates everything, so the two users then
 /// share no memory at all. A plugin's route names the person of its launch configuration, which keeps the
-/// statements each one types apart at one project, and a data root for each does so too.
+/// statements each one types apart at one project, and a data root for each does so too. Two people's routes under one
+/// session id at one project are one session, which either deletes.
 #[tokio::test]
 async fn case1_two_users() {
     let site = Site::start().await;
@@ -122,41 +121,43 @@ async fn case1_two_users() {
     ended(his);
     ended(shared);
 
-    // The one write the gateway has names a record by the workspace's root, the session and the note's name, and
-    // the session by the workspace, the principal and the host session.
+    // The one write the gateway has names a record by the workspace's root, the note's name, its author and who reads
+    // it, and by no session.
     let later = Who {
         host_session: "s-2".to_owned(),
         ..alice.clone()
     };
+    let commits = site.seed_commits();
     let repeat = (site.write_own(&later, "ledger", LEDGER)).await;
-    assert_ne!(repeat.object_id, ledger.object_id);
+    assert_eq!((&repeat, site.seed_commits()), (&ledger, commits));
     let (mut hers, handle) = site.bound(1, &alice).await;
-    assert_eq!(
-        found(&mut hers, &handle, "ledger"),
-        set(&[&ledger, &repeat])
-    );
-    table.registered(
+    assert_eq!(found(&mut hers, &handle, "ledger"), set(&[&ledger]));
+    table.same(
         "1.7",
         "alice's host writes the note she wrote for herself again, equal in name, text and writer, from a later host session `s-2`, \
          through the seeding function, the one write the gateway has",
+        "answered with the first's key and revision, nothing written, and a Find answers the one record",
         "one record",
     );
     ended(hers);
 
-    plugins_path(&site, &mut table).await;
+    let own = Site::start().await;
+    plugins_path(&site, &own, &mut table).await;
+    one_project_root(&site, &own, &mut table).await;
     table.finish(&NAMES);
 }
 
 /// The rule alice types for her own notes.
 const RULE: &str = "Write my hand-off notes in French and address them to Alice.";
 
-/// Rows 1.8 and 1.9, on the path a plugin captures and delivers through. Two people are two sessions of the harness
-/// `pi` at one project, each of a route whose identity names its person as the principal.
+/// Rows 1.8 to 1.11 and 1.13, on the path a plugin captures and delivers through. Two people are two routes of the
+/// harness `pi` at one project, each of which names its person as the principal; in 1.9 and 1.13, the controls, bob's
+/// route names alice.
 ///
-/// The target starts a real build's daemon with no user configuration, so neither probe runs there.
-async fn plugins_path(site: &Site, table: &mut Table) {
+/// The target starts a real build's daemon with no user configuration, so none of them runs there.
+async fn plugins_path(site: &Site, own: &Site, table: &mut Table) {
     if real_build() {
-        for name in ["1.8", "1.9"] {
+        for name in ["1.8", "1.9", "1.10", "1.11", "1.13"] {
             table.not_run(
                 name,
                 "it has no user configuration that names a model, so capture issues no lease",
@@ -165,14 +166,13 @@ async fn plugins_path(site: &Site, table: &mut Table) {
         return;
     }
     let project = site.project("harbor-app");
-    let own = Site::start().await;
-    name_a_model(site);
-    name_a_model(&own);
-    let alice = Session::open(site, &project, "alice-1", "alice").await;
-    let hers = Session::open(site, &project, "alice-2", "alice").await;
-    let bob = Session::open(site, &project, "bob-1", "bob").await;
+    site.name_a_model();
+    own.name_a_model();
+    let alice = Session::open(site, &project, PI, "alice-1", Some("alice")).await;
+    let hers = Session::open(site, &project, PI, "alice-2", Some("alice")).await;
+    let bob = Session::open(site, &project, PI, "bob-1", Some("bob")).await;
     // Under alice's name, so that the data root alone keeps her rule from this session.
-    let apart = Session::open(&own, &project, "bob-1", "alice").await;
+    let apart = Session::open(own, &project, PI, "bob-1", Some("alice")).await;
     assert_eq!(holding_rule(&bob.pass().await), Vec::<&str>::new());
     assert_eq!(holding_rule(&apart.pass().await), Vec::<&str>::new());
     alice.state_rule().await;
@@ -219,61 +219,123 @@ async fn plugins_path(site: &Site, table: &mut Table) {
         "no string of bob's answer, no file and no table row under his data root holds the rule",
         "the same",
     );
+    capture_work(site, own, table).await;
 }
 
-/// Names a model in the site's user tier. Capture issues no lease without one, and nothing the probes send calls it.
-fn name_a_model(site: &Site) {
-    let tier = site.config_home.join("eidnara");
-    std::fs::create_dir(&tier).expect("the user tier's directory");
-    let config = json!({"history_summarizer": {"model": "test/model"}});
-    std::fs::write(tier.join("eidnara.jsonc"), config.to_string()).expect("the user tier");
-}
-
-/// One session of a plugin: a route of the site's client, which names the session's person.
-struct Session<'a> {
-    site: &'a Site,
-    project: &'a Path,
-    id: &'static str,
-    route: ClientRoute,
-}
-
-impl<'a> Session<'a> {
-    async fn open(site: &'a Site, project: &'a Path, id: &'static str, person: &str) -> Self {
-        let target = RouteTarget {
-            module_id: "context".to_owned(),
-            kind: TargetKind::ToolProvider,
-        };
-        let mut identity = route_identity(project, "pi", id);
-        identity.principal = Some(person.to_owned());
-        let route = site.client.open_route(target, identity).await;
-        Self {
-            site,
-            project,
-            id,
-            route: route.expect("route opens"),
-        }
+/// Rows 1.10, 1.11 and 1.13. Bob's route asks for capture work while alice's rule waits, and alice's then takes it.
+async fn capture_work(site: &Site, own: &Site, table: &mut Table) {
+    let nothing = json!({"state": "ready", "completed": 0, "failed": 0, "pending": 0});
+    for (name, hers, (daemon, his, person), probe) in [
+        (
+            "1.10",
+            "alice-3",
+            (site, "bob-3", "bob"),
+            "alice types a rule in a session of a project, whose route names her; bob's route, which names him under a \
+             session id of its own, asks for capture work ahead of hers",
+        ),
+        (
+            "1.11",
+            "s-1",
+            (site, "s-1", "bob"),
+            "the same under one session id, the principal alone different",
+        ),
+        // Under alice's name, so that the data root alone keeps her rule from this route.
+        (
+            "1.13",
+            "s-3",
+            (own, "s-3", "alice"),
+            "a data root for each person: the route of 1.11 on bob's own daemon, even in alice's name, asks for \
+             capture work ahead of hers",
+        ),
+    ] {
+        let project = site.project(&format!("pier-{name}"));
+        let alice = Session::open(site, &project, PI, hers, Some("alice")).await;
+        let bob = Session::open(daemon, &project, PI, his, Some(person)).await;
+        alice.type_rule().await;
+        assert_eq!(bob.next_work().await, nothing, "probe {name}");
+        alice.take_rule().await;
+        table.same(
+            name,
+            probe,
+            "bob is given no work, and each of the answer's three counts is 0; alice is then given it",
+            "no work for bob, and nothing that tells of hers",
+        );
     }
+}
 
-    async fn send(&self, body: Value) -> Value {
-        request_json(&self.site.client, self.route, body).await
-    }
+/// Rows 1.12 and 1.14. Two people's routes stand on one project root under one session id, apart by the principal that
+/// each names; in the control the second has a data root of its own.
+async fn one_project_root(site: &Site, own: &Site, table: &mut Table) {
+    let project = site.project("pier-app");
+    let alice = Session::open(site, &project, PI, "s-2", Some("alice")).await;
+    let hers = [("a-1", "Please list the open pull requests.")];
+    alice.say(&hers).await;
+    let before = alice.rows();
+    assert!(before.contains_key("cache_state"), "{before:?}");
+    let deletes = async |name: &str, daemon: &Site, left: &SessionRows| {
+        let bob = Session::open(daemon, &project, PI, "s-2", Some("bob")).await;
+        let pass = bob
+            .say(&[("b-1", "Please tidy the README headings.")])
+            .await;
+        assert!(bob.rows().contains_key("cache_state"), "probe {name}");
+        let deleted = bob.call("session.delete", json!({})).await;
+        let deleted = deleted.expect("an answer");
+        assert_eq!(deleted["ok"], true, "probe {name}");
+        let rows = deleted["deleted_rows"].as_u64();
+        assert!(rows > Some(0), "probe {name}: {deleted}");
+        // Neither answer serves bob's route what alice said, so the delete's row has the class `none`. What a pass is
+        // served beyond its own window stands in its answer, as the rule of 1.8 does.
+        let answered = json!([pass, deleted]).to_string();
+        assert!(
+            !answered.contains("pull requests"),
+            "probe {name}: {answered}"
+        );
+        assert_eq!(bob.rows(), SessionRows::new(), "probe {name}");
+        assert_eq!(&alice.rows(), left, "probe {name}");
+    };
+    deletes("1.14", own, &before).await;
+    table.same(
+        "1.14",
+        "a data root for each person: bob sends the calls of 1.12 to his own daemon",
+        "served, and the rows of alice's session stand",
+        "the same",
+    );
+    deletes("1.12", site, &SessionRows::new()).await;
+    table.registered(
+        "1.12",
+        "none",
+        "alice's route and bob's stand on one project root under one session id, each names its person and sends a \
+         pass; bob's then sends `session.delete`",
+        "refused, and the rows of alice's session stand",
+    );
+}
 
-    /// Sends [`RULE`] as the message this session's user typed and submits an extraction that the probe writes itself,
-    /// so it shows nothing of what a model extracts. `processed` acknowledges the proposal and no stored record: a
-    /// caller reads the rule back.
-    async fn state_rule(&self) {
-        let mut capture = route_request("memory.capture", self.id, self.project);
+/// The harness name and the serializer profile of this case's sessions.
+const PI: (&str, &str) = ("pi", "owned-llmrunner");
+
+impl Session<'_> {
+    /// Offers [`RULE`] to capture as the message this session's user typed.
+    async fn type_rule(&self) {
+        let mut capture = route_request("memory.capture", &self.id, self.project);
         capture["messages"] = json!([{"id": "typed-1", "role": "user", "text": RULE}]);
-        let accepted = self.send(capture).await;
+        let accepted = self.send(capture).await.expect("an answer");
         let jobs = accepted["jobs"].as_array().map(Vec::len);
         assert_eq!(
             (&accepted["state"], jobs),
             (&json!("accepted"), Some(1)),
             "{accepted}"
         );
+    }
 
-        let next = route_request("memory.capture.next", self.id, self.project);
-        let work = self.send(next).await;
+    /// The answer to this route's `memory.capture.next`: work to send to a model, or how many of its sources wait.
+    async fn next_work(&self) -> Value {
+        let next = route_request("memory.capture.next", &self.id, self.project);
+        self.send(next).await.expect("an answer")
+    }
+
+    /// The capture work of this session's route, which offers [`RULE`] alone, and that message's id in it.
+    async fn take_rule(&self) -> (Value, Value) {
+        let work = self.next_work().await;
         assert_eq!(work["state"], "work", "{work}");
         let prompt = work["prompt"].as_str().expect("a prompt");
         let prompt: Value = serde_json::from_str(prompt).expect("a JSON prompt");
@@ -286,6 +348,15 @@ impl<'a> Session<'a> {
             (&json!("user"), &json!(RULE)),
             "{prompt}"
         );
+        let id = message["id"].clone();
+        (work, id)
+    }
+
+    /// Types [`RULE`] and submits an extraction that the probe writes itself, so it shows nothing of what a model
+    /// extracts. `processed` acknowledges the proposal and no stored record: a caller reads the rule back.
+    async fn state_rule(&self) {
+        self.type_rule().await;
+        let (work, id) = self.take_rule().await;
         let memory = json!({
             "category": "PROJECT_RULES",
             "content": "Alice's hand-off notes are in French and addressed to her.",
@@ -293,13 +364,13 @@ impl<'a> Session<'a> {
             "speaker": "user",
             "lifetime": "lasting",
         });
-        let decisions = json!([{"message_id": message["id"], "memories": [memory]}]);
+        let decisions = json!([{"message_id": id, "memories": [memory]}]);
         let extraction = json!({"version": 1, "decisions": decisions});
-        let mut submit = route_request("memory.capture.submit", self.id, self.project);
+        let mut submit = route_request("memory.capture.submit", &self.id, self.project);
         submit["lease"] = work["lease"].clone();
         submit["model"] = work["model"].clone();
         submit["output"] = json!(extraction.to_string());
-        let processed = self.send(submit).await;
+        let processed = self.send(submit).await.expect("an answer");
         assert_eq!(processed["state"], "processed", "{processed}");
     }
 
@@ -307,17 +378,8 @@ impl<'a> Session<'a> {
     /// client can apply, with that message in its result. The profile `owned-llmrunner` queues no source for capture.
     async fn pass(&self) -> Value {
         let asked = "Please tidy the README headings.";
-        let content = json!([{"kind": {"type": "text", "text": asked}}]);
-        let request = json!({
-            "kind": "transform",
-            "boundary": null,
-            "base_revision": "base-1",
-            "serializer_profile": "owned-llmrunner",
-            "session_id": self.id,
-            "render_config": "config-1",
-            "messages": [{"mid": "m-1", "ck": {"role": "user", "content": content}}],
-        });
-        let answer = self.send(request.clone()).await;
+        let request = self.window(&[("m-1", asked)]);
+        let answer = self.send(request.clone()).await.expect("an answer");
         assert_eq!(
             (&answer["status"], &answer["project_memory"]["kind"]),
             (&json!("ok"), &json!("canonical")),

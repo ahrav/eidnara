@@ -62,6 +62,8 @@ function doorsOf(
     return {
         // The heading's mark is Pi's.
         command: async (words) => {
+            // A command that shows nothing would pass with what the one ahead of it showed.
+            answer = "";
             await command.handler(words, ctx);
             return answer.replace(/^## /, "");
         },

@@ -56,7 +56,7 @@ import {
     reportFoldAuthority,
     withDiskAuthority,
 } from "../shared/fold-authority-status";
-import { unconfirmedDaemonOf } from "../shared/host-lifecycle/unconfirmed-daemon";
+import { SESSION_OUTDATED, unconfirmedDaemonOf } from "../shared/host-lifecycle/unconfirmed-daemon";
 import {
     disabled,
     type KernelMemorySnapshot,
@@ -75,6 +75,7 @@ import {
 } from "../shared/memory-capture";
 import { beginsWithMemories, blockMemoryCount, countMemories } from "../shared/memory-list";
 import { memoryRoots, shownRootEnd, youngCheckoutNotice } from "../shared/memory-project";
+import { modelUsageLines } from "../shared/model-usage";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import type { SidebarSnapshot, StatusDetail } from "../shared/rpc-types";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../shared/source-health";
@@ -760,6 +761,9 @@ export function buildStatusDetail(
         summarizeCompactionTiming(sessionId, directory, moduleStatus),
     );
     if (compactionTiming.length > 0) detail.compactionTiming = compactionTiming;
+    const isRootKnown = memory !== undefined && !memory.blockRootUnknown;
+    const modelUsage = modelUsageLines(moduleStatus, isRootKnown);
+    if (modelUsage.length > 0) detail.modelUsage = modelUsage;
     if (ownership.foldAuthority) {
         detail.foldAuthorityLines = formatFoldAuthorityLines(ownership.foldAuthority);
     }
@@ -1030,6 +1034,7 @@ export function registerRpcHandlers(
         if (!sessionId) return { error: "unavailable" };
         const { dir, owner } = await locate(sessionId, params.directory);
         const inputs = await loadPollInputs(sessionId, dir, owner, true);
+        if (inputs === SESSION_OUTDATED) return { error: inputs };
         if (typeof inputs === "string") return { error: "sidebar snapshot unavailable" };
         return buildSidebarSnapshotRpcResponse(
             sessionId,

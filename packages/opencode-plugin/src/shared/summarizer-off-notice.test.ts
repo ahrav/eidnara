@@ -33,22 +33,25 @@ const COMPACTION =
     "Setup can have turned OpenCode's own compaction off: run `eidnara setup --harness opencode` and answer `Keep the " +
     "existing summarizer`, or type /compact in a long session.";
 const WAITS =
-    "What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you take the " +
-    "key out. To keep none of it, set memory.auto_capture to false.";
+    "What you say still waits and is read once you take the key out; it can be dropped after seven days, or 30 where nobody " +
+    "works. To keep none of it, set memory.auto_capture to false.";
+const LOGGED_WAITS =
+    "What you say still waits and is read once you take the key out; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case. To keep none of it, set memory.auto_capture to false.";
 
 describe("the notice of a summarizer that the user's file turns off", () => {
     it("says what the key ends, and what compacts then", () => {
         const history_summarizer = { model, disable: true };
         expect(summarizerOffNotice({ history_summarizer })).toEqual({
             shown: `${WAY_OUT} ${WAITS} Eidnara's log has the rest.`,
-            whole: `${WAY_OUT} ${COMPACTION} ${WAITS}`,
+            whole: `${WAY_OUT} ${COMPACTION} ${LOGGED_WAITS}`,
         });
         setHarness("pi");
-        const inPi = summarizerOffNotice({ history_summarizer })?.whole;
-        expect(inPi).toContain(
-            "Pi compacts by itself unless you turned that off in its own settings.",
+        const inPi = summarizerOffNotice({ history_summarizer });
+        expect(inPi?.shown).toContain(WAITS);
+        expect(inPi?.whole).toContain(
+            `Pi compacts by itself unless you turned that off in its own settings. ${LOGGED_WAITS}`,
         );
-        expect(inPi).toStartWith(
+        expect(inPi?.whole).toStartWith(
             "To have the summarizer back, take `history_summarizer.disable` out of your eidnara.jsonc and restart Pi. ",
         );
     });
@@ -70,8 +73,8 @@ describe("the notice of a summarizer that the user's file turns off", () => {
         );
         const without = { memory_reviewer, history_summarizer: { disable: true } };
         expect(off(without)).toBe("reviews no memory");
-        expect(summarizerOffNotice(without)?.whole).toContain(
-            "is read once you take the key out and name a summarizer model. ",
+        expect(summarizerOffNotice(without)?.shown).toContain(
+            WAITS.replace("key out;", "key out and name a summarizer model;"),
         );
         const alone =
             "To have the review alone, take the summarizer's models out in place of the key.";
