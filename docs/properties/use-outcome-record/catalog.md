@@ -578,28 +578,39 @@ Open questions:
 Type: safety
 Reachability: default-production
 Status: active
-Exercised: partial - six source-capture tests cover the order, a Kernel that
+Exercised: partial - seven source-capture tests cover the order, a Kernel that
 is starting, a stop between the stores and between two pages, a failed and a
-slow hand-over, a hand-in of another session during a hand-over, and the size
-of a page, three of them with the evidence of the session's captures; the
-use-outcome step runs in the same Kernel step. Unexercised: a stop between a
-page's commit and the hand-over, a hand-over behind a lock of another process,
-and a panic: under the gate it makes no hand-over, and behind the gated block
-the hand-over is made already
-Guarantee: `session.delete` holds the capture commit gate, retires the session's
-Kernel sources in pages, each source with its evidence where no other live row
-cites it, then the uncited evidence of sources that ended earlier, then deletes
-the Memory Store rows; a failed inventory read, page commit or use-outcome mark
-returns before the Memory Store is touched. Each artifact's hand-over to the
-collector comes behind the release of the gate and ahead of the answer, on the
-way that completes and on each early return, and not in a panic; it is best
-effort and changes no answer.
+slow hand-over, a hand-in of another session during a hand-over, the size of a
+page, and the session's waiting messages at a refusal, at a stop between the
+stores, at a refused later page and at a failed first write, three of them with
+the evidence of the session's captures; the use-outcome step runs in the same
+Kernel step. Unexercised: a waiting message where a page's commit or a later
+inventory read fails transiently, and one behind a daemon that was killed inside
+the delete and started again; a stop between a page's commit and the hand-over,
+a hand-over behind a lock of another process, and a panic: under the gate it
+makes no hand-over, and behind the gated block the hand-over is made already
+Guarantee: `session.delete` holds the capture commit gate, ends the session's
+waiting messages in the Memory Store ahead of whatever the Kernel step commits
+first, retires the session's Kernel sources in pages, each source with its
+evidence where no other live row cites it, then the uncited evidence of sources
+that ended earlier, then marks the use-outcome records, then deletes the Memory
+Store rows. A Kernel that is not Ready and an inventory read that fails, each
+ahead of the first page and of the mark, return before the Memory Store is
+touched; a page commit, a later inventory read or a mark that fails does so
+behind the write that ended the waiting messages, with every other row of the
+session in place; and where that write itself fails, nothing is retired. Each
+artifact's hand-over to the collector comes behind the release of the gate and
+ahead of the answer, on the way that completes and on each early return, and not
+in a panic; it is best effort and changes no answer.
 Check: `always` - after `ok` the Kernel step and the memory delete both ran in
 that order, and evidence that a live or a retired descriptor of the session
 names was retired unless, as its page's commit or the last inventory read it, a
 live row outside the session's sources cited it; after `kernel_unavailable` the
-memory rows are intact. Evidence whose descriptor's commit failed has none and
-stays until its retention ends.
+session's memory rows are in place, those of its waiting messages untouched where
+the refusal came ahead of the first page and of the mark, and else ended with no
+text and no prepared answer. After a stop between the stores no other session is
+handed a message that waited when the delete began. Evidence whose descriptor's
+commit failed has none and stays until its retention ends.
 Fault/timing angle: A stop between the stores or between two pages, then a
 retry; a Kernel that is starting. A stop between a page's commit and the
 hand-over leaves the artifacts to the collector's own run,
@@ -607,7 +618,9 @@ since a retry lists no retired evidence. A capture of another session that
 waits for the gate while the deletion hands over.
 Required faults and enabling state: A session with captured sources, a tool call
 of it that ran again, and one capture that a live memory cites; the
-`stop_after_retirement` hook. For the hand-over: a registered consumer that has
+`stop_after_retirement` hook. For the waiting messages: a typed one, one with a
+prepared answer, one of another session of the project and harness, and a refused
+update of the queue. For the hand-over: a registered consumer that has
 passed the descriptors, an unlink that is refused, slowed or held
 (`ArtifactStorageStep::Unlink`), and a bound route of another session.
 Confidence: high -
@@ -622,6 +635,8 @@ delete follows it in the same handler. The hand-over is
 Existing check:
 `session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`
 (`crates/daemon/src/source_capture_tests.rs#session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`);
+`a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_its_session`
+(`crates/daemon/src/source_capture_tests.rs#a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_its_session`);
 `session_delete_with_the_kernel_starting_deletes_nothing`
 (`crates/daemon/src/source_capture_tests.rs#session_delete_with_the_kernel_starting_deletes_nothing`);
 `session_delete_retires_only_its_own_captures_and_recovers_a_stop_between_pages`
@@ -638,6 +653,12 @@ Existing check:
 (`crates/daemon/src/source_capture_tests.rs#session_retirement_pages_are_keyed_by_session_and_ids`);
 `session_delete_waits_for_the_capture_gate_off_the_runtime_worker`
 (`crates/daemon/src/lib.rs#session_delete_waits_for_the_capture_gate_off_the_runtime_worker`);
+`a_delete_step_with_an_unknown_outcome_converges_on_retry`
+(`crates/daemon/src/use_outcome_lifecycle_tests.rs#a_delete_step_with_an_unknown_outcome_converges_on_retry`),
+whose waiting message has ended ahead of the mark;
+`gateways_and_integrations_are_served_behind_a_moment_with_no_new_thread`
+(`crates/daemon/tests/portable_gateway_thread_shortage.rs#gateways_and_integrations_are_served_behind_a_moment_with_no_new_thread`),
+whose waiting messages stand behind a listing that did not start;
 `a_delete_marks_the_records_before_the_memory_rows_go_and_a_retry_keeps_the_first_time`
 (`crates/daemon/src/use_outcome_lifecycle_tests.rs:41`);
 `a_rebuild_behind_a_session_delete_holds_nothing_of_its_text` and
@@ -1342,10 +1363,11 @@ Check: `always` - after `ok` every record the Kernel step selected as live has
 the delete keeps its state with `deleted_at` null, and a serve whose job lands
 after the step is live until the next delete (OQ3-10); after teardown it is
 null; after
-`kernel_unavailable` the memory rows are intact, and `deleted_at` is null when
-the Kernel was not Ready and set when the step's commit ran and its answer was
-an error; one repeat with the Kernel Ready completes `ok` and keeps the first
-timestamp (R9).
+`kernel_unavailable` the memory rows are in place, those of the session's waiting
+messages untouched when the Kernel was not Ready and ended when the step had
+begun to commit, and `deleted_at` is null when the Kernel was not Ready and set
+when the step's commit ran and its answer was an error; one repeat with the
+Kernel Ready completes `ok` and keeps the first timestamp (R9).
 Fault/timing angle: A stop between the stores, then a retry.
 Required faults and enabling state: A delete with the Kernel available; one with
 it starting; a route close without delete.
