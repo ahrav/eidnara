@@ -572,6 +572,7 @@ With `--kind` the run is a run of record. The command then refuses to start with
 for the production search route, on a checkout that is not clean, and with a harness file that the checkout does not track; it
 launches each arm in the sandbox and on the production search route. Without `--kind` it runs the same cells as a trial and
 writes no gate object.
+Ahead of a run of record, build the release `direct_host_fixture` at the commit that the manifest will name.
 
 The command ends nonzero, and names the state, where a task got no answer or an arm with Eidnara stored no memory; the report
 is written all the same. It writes no gate object where an input is absent, where the isolation records are of the fixture
