@@ -4745,7 +4745,7 @@ kept nowhere: the read, the order and the token budget are those of a pass, for 
 the memories. So a rule that the asking session has stated itself is judged as any other, though its own block
 leaves it out while its messages hold it. The answer is no word of what a session that is open now was given.
 
-`block_left_out` is absent where `block_room` is not `true`; where memory is off for the route; where the
+`block_left_out` is absent where `block_room` is not `true`; where memory is off for the route and the read carries no `user_list` as `true`; where the
 configuration, as it stands now, gives the next session no block, by `memory.enabled` or
 `memory.auto_inject.enabled`; where the read behind the block was cut short by its caps, of which open work and the
 records of the files have some of their own; where the history of such a file or of a document gave no answer in time;
