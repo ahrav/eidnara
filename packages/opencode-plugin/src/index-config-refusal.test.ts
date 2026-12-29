@@ -261,6 +261,55 @@ describe("plugin factory with a config file that holds an unknown key", () => {
         }
     });
 
+    test.each([
+        ["stops an open session where the line stood as the server opened the project", true],
+        ["stops none where it was out by then, though it stood as the server started", false],
+    ])("a capture line that is written again %s", async (_, atOpening) => {
+        const line = join(directory, ".eidnara", "eidnara.jsonc");
+        writeConfig(line, { memory: { auto_capture: false } });
+        const other = join(directory, "other");
+        mkdirSync(join(other, ".git"), { recursive: true });
+        const offered: string[] = [];
+        const callSpy = spyOn(
+            moduleTransport.HostModuleTransport.prototype,
+            "call",
+        ).mockImplementation(async ({ method, body }) => {
+            if (method !== "memory.capture") return { state: "ready" };
+            for (const { id } of (body as { messages: { id: string }[] }).messages)
+                offered.push(id);
+            return { state: "accepted" };
+        });
+        const sessionID = "ses_switch";
+        const time = { created: 1, updated: 1 };
+        const info = { id: sessionID, projectID: "project", directory, title: "A session", time };
+        // The server runs, and has opened another project, while the line stands.
+        const server = await freshPluginServer();
+        const elsewhere = await server({ directory: other, client: fakeClient().client });
+        if (!atOpening) rmSync(line);
+        const hooks = await server({ directory, client: fakeClient().client });
+        const say = async (id: string) => {
+            const parts = [{ type: "text", text: "Always indent with tabs." }];
+            await (hooks["chat.message"] as (input: unknown, output: unknown) => Promise<void>)(
+                { sessionID },
+                { message: { id, role: "user", sessionID }, parts },
+            );
+            for (let turn = 0; turn < 20; turn++) await Bun.sleep(0);
+        };
+        try {
+            rmSync(line, { force: true });
+            const event = { type: "session.created", properties: { sessionID, info } };
+            await (hooks.event as (input: unknown) => Promise<void>)({ event });
+            await say("msg_one");
+            writeConfig(line, { memory: { auto_capture: false } });
+            await say("msg_two");
+            expect(offered).toEqual(atOpening ? ["msg_one"] : ["msg_one", "msg_two"]);
+        } finally {
+            await disposeInstance(hooks, directory);
+            await disposeInstance(elsewhere, other);
+            callSpy.mockRestore();
+        }
+    });
+
     test("the timer recorder sees a timer that is set while it runs", async () => {
         const [, delays] = await withRecordedTimers(async () => void setTimeout(() => {}, 7));
         expect(delays).toEqual([7]);
