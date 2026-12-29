@@ -6,6 +6,7 @@ import { basename, isAbsolute } from "node:path";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
+    homeFault,
 } from "@eidnara/opencode/config/config-paths";
 import {
     checkNesting,
@@ -426,6 +427,9 @@ async function runHealthChecks(options: {
 
     // Both `.jsonc` and `.json` are loadable config files, and `.jsonc` wins
     // when both exist, so a default `.jsonc` must not be written next to a `.json`.
+    // A link can come or go while the path is made, which then names the folded place, so a fault on either side of that
+    // counts, as for the loaders.
+    const before = homeFault();
     const userConfigBase = eidnaraUserConfigBasePath();
     if (userConfigBase === undefined) {
         // No absolute `HOME` or `XDG_CONFIG_HOME`: there is no user tier to check or create.
@@ -435,8 +439,10 @@ async function runHealthChecks(options: {
             "No user Eidnara config path: HOME and XDG_CONFIG_HOME are unset or not absolute",
         );
     }
+    // Under a home that no reader reads there is no user's file to check or create, and the load's warning says why.
+    const fault = before ?? homeFault();
     for (const [label, base, required] of [
-        ...(userConfigBase === undefined ? [] : [["user", userConfigBase, true] as const]),
+        ...(userConfigBase === undefined || fault ? [] : [["user", userConfigBase, true] as const]),
         ["project", eidnaraProjectConfigBasePath(options.cwd), false] as const,
     ]) {
         const path = findTierFile(base);
@@ -488,6 +494,8 @@ async function runHealthChecks(options: {
             "fail",
             `Pi Eidnara config does not load: ${refusal instanceof Error ? refusal.message : String(refusal)}`,
         );
+        // The load that failed gave no warning.
+        if (fault) add(results, "warn", fault.sentence);
     } else if (loadedConfig.warnings.length > 0) {
         for (const warning of loadedConfig.warnings.slice(0, 4)) add(results, "warn", warning);
         if (loadedConfig.warnings.length > 4) {
@@ -657,7 +665,8 @@ function repair(plan: RepairPlan, prompts: PromptIO): RepairOutcome {
     if (plan.writeUserConfig) {
         const userConfigBase = eidnaraUserConfigBasePath();
         const standing = userConfigBase === undefined ? undefined : findTierFile(userConfigBase);
-        if (userConfigBase !== undefined && standing === undefined) {
+        // The directory from which the home goes up can have gone since the checks, and nobody would read the file then.
+        if (userConfigBase !== undefined && standing === undefined && !homeFault()) {
             const path = `${userConfigBase}.jsonc`;
             try {
                 writeEmptyUserConfig(path);

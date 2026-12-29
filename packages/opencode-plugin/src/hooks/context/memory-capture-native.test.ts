@@ -216,6 +216,12 @@ const streamError = (code: string) => ({
     },
 });
 
+/** An error event of a stream that OpenCode 1.19.6 has no name for: its message is the event's JSON text. */
+const unnamed = (event: unknown) => ({
+    name: "UnknownError",
+    data: { message: JSON.stringify(event) },
+});
+
 const answerOf = (info: object, more: object[] = []) => ({
     data: {
         info: { modelID: "m", providerID: "custom", finish: "stop", ...info },
@@ -322,6 +328,27 @@ describe("OpenCode native memory capture executor", () => {
         [streamError("usage_not_included"), "provider_unavailable"],
         [streamError("invalid_prompt"), "model_failed"],
         [{ name: "UnknownError", data: { message: "boom" } }, "model_failed"],
+        [unnamed({ type: "overloaded_error", message: "Overloaded" }), "provider_unavailable"],
+        [unnamed({ type: "api_error", message: "" }), "provider_unavailable"],
+        [unnamed({ type: "invalid_request_error", message: OVERFLOW }), "provider_unavailable"],
+        [
+            unnamed({ type: "overloaded_error", message: "Overloaded", help: OVERFLOW }),
+            "provider_unavailable",
+        ],
+        [{ name: "UnknownError", data: { message: OVERFLOW } }, "model_failed"],
+        [
+            { name: "UnknownError", data: { message: ['{"type":"api_error","message":"no"}'] } },
+            "model_failed",
+        ],
+        [unnamed({ message: "Overloaded" }), "model_failed"],
+        [unnamed({ type: 529, message: "Overloaded" }), "model_failed"],
+        [unnamed({ type: "overloaded_error" }), "model_failed"],
+        [unnamed("overloaded_error"), "model_failed"],
+        [unnamed(null), "model_failed"],
+        [
+            { ...unnamed({ type: "overloaded_error", message: "Overloaded" }), name: "NewError" },
+            "model_failed",
+        ],
     ] as const)("maps recorded error %j to %s", async (error, outcome) => {
         const h = harness({ error });
         lastClient = h.client;
@@ -1172,10 +1199,21 @@ describe("OpenCode native memory capture executor at an endpoint at fault", () =
         data: { message, statusCode, isRetryable, metadata: { url: "http://127.0.0.1/messages" } },
     });
 
-    it("reports a refused key as provider_unavailable", async () => {
-        expect(await reported({ error: apiError(401, "invalid x-api-key", false) })).toBe(
-            "provider_unavailable",
-        );
+    it.each([
+        [apiError(401, "invalid x-api-key", false), true],
+        [apiError(403, "forbidden", false), true],
+        [{ name: "ProviderAuthError", data: { providerID: "custom", message: "no key" } }, true],
+        [apiError(529, "overloaded", true), false],
+        [unnamed({ type: "authentication_error", message: "invalid x-api-key" }), false],
+    ])("reports %j as provider_unavailable, and as a refused key: %p", async (error, isKeyRefused) => {
+        const h = harness({ error });
+        lastClient = h.client;
+        const capture = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+        await expect(capture(work, new AbortController().signal)).rejects.toMatchObject({
+            code: "provider_unavailable",
+            isKeyRefused,
+        });
+        expect(h.calls).toContain("prompt native-child-1");
     });
 
     // OpenCode records a 400 as not retryable, whatever it says.

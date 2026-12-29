@@ -22,6 +22,12 @@
     {"bind": {"gateway": "fresh", "workspace": "authorized", "principal": "alice", "host_session": "fresh-run", "versions": [1], "sources": ["memory", "cautioned"], "operations": ["find", "read"], "expect": {"bound": {}}}},
     {"find": {"gateway": "fresh", "query": "pump", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "without"}}},
     {"read": {"gateway": "fresh", "source": "memory", "key": {"first": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}},
-    {"read": {"gateway": "fresh", "source": "memory", "key": {"latest": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}}
+    {"read": {"gateway": "fresh", "source": "memory", "key": {"latest": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}},
+    {"find": {"gateway": "fresh", "query": "pump", "sources": ["memory"], "limit": 1, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["filter"],
+      "excludes": ["pump"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}}
   ]
 }

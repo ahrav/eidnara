@@ -1167,16 +1167,14 @@ pub(crate) fn user_statements(response: &kernel_routes::read::ReadResponse) -> V
         })
         .filter_map(|row| {
             let decision = response.decisions.get(&row.object.object_id)?;
-            decision
-                .payload
-                .summary
-                .strip_prefix(crate::memory_capture::USER_STATED)
-                .is_some_and(|rest| rest.starts_with(": "))
+            let summary = &decision.payload.summary;
+            crate::memory_capture::after_label(summary, crate::memory_capture::USER_STATED)
+                .is_some()
                 .then(|| UserStatement {
                     id: decision.object_id.clone(),
                     stated_seq: crate::memory_capture::stated_commit(decision),
                     row_seq: row.object.created_commit_seq,
-                    stored_len: decision.payload.summary.len(),
+                    stored_len: summary.len(),
                 })
         })
         .collect()

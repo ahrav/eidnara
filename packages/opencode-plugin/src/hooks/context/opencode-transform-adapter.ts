@@ -862,6 +862,11 @@ export function createRustModeTransform(
                 if (messageId(value) !== undefined || !Array.isArray(parts)) return undefined;
                 return parts.map((part) => readOwnDataProperty(part, "text") ?? "").join("");
             },
+            withTextAhead(value, text) {
+                const message = value as MessageLike;
+                const [part, ...others] = message.parts as object[];
+                return others.length > 0 ? undefined : { ...message, parts: [{ ...part, text }] };
+            },
             isRefused: () => refusal !== undefined,
             liveWindow: (start, end, hostLength) =>
                 readOwnDataProperty(output, "messages") === target &&

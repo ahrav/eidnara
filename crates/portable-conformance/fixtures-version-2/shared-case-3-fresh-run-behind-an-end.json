@@ -31,6 +31,7 @@
     {"read": {"gateway": "fresh", "source": "shared", "key": {"latest": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "denied"}}},
     {"read": {"gateway": "fresh", "source": "memory", "key": {"latest": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
     {"read": {"gateway": "granted", "source": "shared", "key": {"first": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "changed", "memory": "pump"}}},
-    {"read": {"gateway": "granted", "source": "shared", "key": {"latest": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "pump"}}}
+    {"read": {"gateway": "granted", "source": "shared", "key": {"latest": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "pump"}}},
+    {"read": {"gateway": "run", "source": "shared", "key": {"latest": "pump"}, "deadline_ms": 1000, "expect": {"outcome": "denied", "equal_to": "denied"}}}
   ]
 }

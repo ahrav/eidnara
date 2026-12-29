@@ -16,7 +16,7 @@ pub struct RetirementReceipt<'a> {
     pub through: i64,
 }
 
-/// Exact rows, not matching counts, establish completeness against the supplied authority. A receipt for the same retirement through an earlier commit is superseded rather than conflicting: it answers `false`, and [`record_receipt`] replaces it with the later certification.
+/// Exact rows, not matching counts, establish completeness against the supplied authority. A receipt for the same retirement through an earlier commit is superseded rather than conflicting: it answers `false`, and [`record_receipt`] replaces it with the later certification. A row confirms its fact as [`ConsumerObligation::confirms`] says.
 pub fn verify_receipt(
     conn: &GuardedConn<'_>,
     receipt: &RetirementReceipt<'_>,
@@ -84,7 +84,7 @@ pub fn verify_receipt(
             commit_seq: row.get(3)?,
             invalidated_commit_seq: row.get(4)?,
         };
-        if &found != expected || row.get::<_, String>(5)? != "removed" {
+        if !expected.confirms(found) || row.get::<_, String>(5)? != "removed" {
             return Err(ProjectionError::CorruptRow);
         }
     }
