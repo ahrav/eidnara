@@ -40661,6 +40661,21 @@ mod tests {
         assert_served_both_segments(&handler, 8).await;
     }
 
+    /// The rule refuses nothing of a session that no root's lineage names, so its pass runs as before the rule was asked of a transform: behind a restart a session whose lineage rows the store pruned takes a pass of another conversation on either root (limit (g) of the rule's ticket, #2160). It rejects a rule that asks a proof of every session with a cache row.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_session_whose_lineage_rows_were_pruned_takes_a_pass_on_either_root() {
+        for (route, root) in [(7, 0), (8, 1)] {
+            let (_, store, _dir, roots) = session_routed_at_a_second_root().await;
+            drop_lineage_rows(&store, None);
+            let handler = restarted(&store, &roots);
+            let other = request(vec![ck("x1", 1, "another conversation")]);
+            let passed = call_transform_request_on_channel(&handler, route, other).await;
+            assert_eq!(passed["committed"], json!(true), "route {route}: {passed}");
+            let root = canonical_root(&roots[root]);
+            assert_eq!(rows_of(&store, "ses").2, [root.to_str().unwrap()]);
+        }
+    }
+
     /// The request is refused on route 8 with the one message and changes nothing that `held` reads, also by a task that it left behind, and neither lineage map of the process holds the route's root.
     async fn assert_refused_at_the_second_root(
         handler: &Handler,
@@ -40688,7 +40703,7 @@ mod tests {
         assert!(!routes.values().any(|(_, observed)| observed == root));
     }
 
-    /// It rejects a transform that asks no rule, by which the pass commits, takes both segments and joins its root, and one that asks behind the freeze of the prompt surface, the registration of the root or the commit. `transform.boundary` answers there as on the session's own root, and gives the root no lineage. The refusal's message tells nothing of what stands elsewhere.
+    /// It rejects a transform that asks no rule, by which the pass commits, takes both segments and joins its root, and one that asks behind the freeze of the prompt surface, the registration of the root or the commit. A subagent's pass, one that names a descent and no edge, and one that is both descend from nothing and are passes of the session all the same, and so is one with no message: it rejects a rule that passes any of them by. `transform.boundary` answers there as on the session's own root, and gives the root no lineage. The refusal's message tells nothing of what stands elsewhere.
     #[tokio::test(flavor = "current_thread")]
     async fn a_pass_of_another_conversation_at_a_second_root_is_refused_and_changes_nothing() {
         let (handler, store, _dir, roots) = session_routed_at_a_second_root().await;
@@ -40707,7 +40722,23 @@ mod tests {
         assert_eq!(answer_on(&handler, 8, boundary()).await, anchors);
         let mut pass = request(vec![ck("x1", 1, "another conversation")]);
         pass["prompt_surface_preset"] = json!("light");
-        for request in [pass.clone(), pass, status_with_segments(), delete_ses()] {
+        let with = |members: &[&str]| {
+            let mut pass = pass.clone();
+            for member in members {
+                pass[*member] = json!(true);
+            }
+            pass
+        };
+        for request in [
+            pass.clone(),
+            with(&["is_subagent"]),
+            with(&["lineage_switched"]),
+            with(&["is_subagent", "lineage_switched"]),
+            request(Vec::new()),
+            pass,
+            status_with_segments(),
+            delete_ses(),
+        ] {
             assert_refused_at_the_second_root(&handler, &store, request).await;
         }
         assert_eq!(rows_of(&store, "ses"), rows);
@@ -40860,7 +40891,7 @@ mod tests {
         assert_eq!(joined["status"], "ok", "{joined}");
     }
 
-    /// A session under the harness's own folds holds no block identity. A pass on a second root joins it where it shows each message that the cache row names, the first live one and the newest, and one that shows the one alone does not. A row that names none proves nothing, and neither does a session that holds a history segment. The joined pass is today's answer for two conversations whose hosts give their messages equal ids (limit (c) of this rule's ticket, #2160): the second root is then served the session's status. A change that cures it turns that case.
+    /// A session under the harness's own folds holds no block identity. A pass on a second root joins it where it shows each message that the cache row names, the first live one and the newest, and one that shows the one alone does not. A row that names none proves nothing, and neither does a session that holds a history segment. A row whose `meta` cannot be read is no such row: its pass is answered for the store. The joined pass is today's answer for two conversations whose hosts give their messages equal ids (limit (c) of this rule's ticket, #2160): the second root is then served the session's status. A change that cures it turns that case.
     #[tokio::test(flavor = "current_thread")]
     async fn a_session_without_block_identities_is_proven_by_the_ids_of_its_cache_row() {
         let harness_folds = DaemonConfig {
@@ -40963,6 +40994,21 @@ mod tests {
         name(None, Some("m3#0"));
         let shown = request(vec![ck("x1", 1, "x1"), todo("m3", 2)]);
         assert_refused_at_the_second_root(&handler, &store, shown).await;
+        // A row whose `meta` cannot be read is not a row that names no id: the pass is answered for the store.
+        let meta_is = |meta: &str| {
+            let set = "UPDATE cache_state SET meta = ?1 WHERE session_id = 'ses'";
+            let set = store.with_fenced_conn_for_test(|conn| conn.execute(set, [meta]));
+            assert_eq!(set.unwrap(), 1);
+        };
+        let read = "SELECT meta FROM cache_state WHERE session_id = 'ses'";
+        let intact: String = store
+            .with_fenced_conn_for_test(|conn| conn.query_row(read, [], |row| row.get(0)))
+            .unwrap();
+        meta_is("\"no meta\"");
+        let unread = answer_on(&handler, 8, window(&["x1", "m3"])).await;
+        assert!(unread.starts_with("store_unavailable: "), "{unread}");
+        meta_is(&intact);
+        assert_refused_at_the_second_root(&handler, &store, window(&["x1"])).await;
         // Both named ids beside one more message, with a role or an id of `bytes`.
         let beside = |bytes: usize| {
             let mut role = ck("m2", 2, "m2");
@@ -41094,7 +41140,7 @@ mod tests {
         }
     }
 
-    /// A descent copies the prior conversation, so it asks the rule of each key that the copy can come from. On the prior's own root it descends. A subagent's pass and one with a malformed edge descend from nothing: each is passed through and copies nothing.
+    /// A descent copies the prior conversation, so it asks the rule of each key that the copy can come from. On the prior's own root it descends. A subagent's pass and one with a malformed edge descend from nothing: each is passed through and copies nothing. A descent onto the first root's session itself, from a conversation of the second root's own, is a pass of that session and is refused as one. A descent whose look at a prior conversation's lineage fails is answered for the store.
     #[tokio::test(flavor = "current_thread")]
     async fn a_descent_from_a_session_of_another_root_copies_nothing() {
         let two_edges = json!([["unrooted", "ses", 2], ["ses", "fork", 3]]);
@@ -41103,7 +41149,7 @@ mod tests {
             ("ses", json!([])),
             ("unrooted", two_edges),
         ] {
-            let (handler, store, _dir, roots) = session_routed_at_a_second_root().await;
+            let (handler, store, dir, roots) = session_routed_at_a_second_root().await;
             let shown = (1..=5).map(|ordinal| ck(&format!("m{ordinal}"), ordinal, "a"));
             let whole = call_transform_request(&handler, request(shown.collect())).await;
             assert_eq!(whole["committed"], json!(true), "{whole}");
@@ -41181,6 +41227,9 @@ mod tests {
             let joined = handler.facade_binding(test_route(19)).unwrap();
             let joined = joined.kernel_project.root();
             assert!(handler.process_proves_session("child", joined, false));
+            // A descent onto the first root's session from a conversation of this root's own: the session's own rule refuses it.
+            let mut onto_the_session = fork_of("child", json!([["child", "ses", 3]]));
+            onto_the_session["session_id"] = json!("ses");
             for (route, refused) in [
                 (18, &fork),
                 (18, &fork),
@@ -41189,12 +41238,26 @@ mod tests {
                 (18, &from_the_long_id),
                 (19, &child),
                 (20, &fork),
+                (8, &onto_the_session),
             ] {
                 let answer = answer_on(&handler, route, refused.clone()).await;
                 assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{route}, {prior}");
                 passes_settled(&handler).await;
                 assert!(rows_of_each_table(&store) == rows, "{route}, {prior}");
             }
+            // A look at a prior conversation's lineage that fails is no leave to copy from it: the descent is answered for the store.
+            let beside = hold_store_writer(dir.path());
+            let set_aside = "ROLLBACK; ALTER TABLE transform_session_roots RENAME TO set_aside";
+            beside.execute_batch(set_aside).unwrap();
+            let unread = answer_on(&handler, 19, child.clone()).await;
+            assert!(
+                unread.starts_with("store_unavailable: "),
+                "{prior}: {unread}"
+            );
+            let back = "ALTER TABLE set_aside RENAME TO transform_session_roots";
+            beside.execute_batch(back).unwrap();
+            passes_settled(&handler).await;
+            assert!(rows_of_each_table(&store) == rows, "{prior}");
             let descended = answer_on(&handler, 17, fork).await;
             let descended: Value = serde_json::from_str(&descended).expect(&descended);
             assert_eq!(
