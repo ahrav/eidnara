@@ -1,0 +1,8 @@
+memories 60, questions 24
+pairs of two different memories: 3540; taken for a restatement: 2
+highest share among them: 0.50
+  note:      Feature flags are read from LaunchDarkly at startup and refreshed every 60 seconds.
+  statement: Analytics events are batched and flushed every 5 seconds.
+questions taken for a restatement of their memory: 1 of 24
+shares of the questions: 0.36 0.00 0.22 0.33 0.09 0.13 0.00 0.27 0.00 0.22 0.00 0.25 0.08 0.25 0.25 0.00 0.10 0.08 0.07 0.25 0.50 0.18 0.30 0.27
+memories taken for a restatement of themselves: 60 of 60

@@ -1,0 +1,4 @@
+words of 3+ letters, share 0.5: fixture pairs kept 2 of 3540 (28->45 47->31), questions 1 of 24; the seat's notes kept: as typed 10, close 10, loose 1, facts 0
+words of 3+ letters, share 0.6: fixture pairs kept 0 of 3540 (), questions 0 of 24; the seat's notes kept: as typed 10, close 9, loose 0, facts 0
+words of 4+ letters, share 0.5: fixture pairs kept 0 of 3540 (), questions 0 of 24; the seat's notes kept: as typed 10, close 10, loose 2, facts 0
+words of 4+ letters, share 0.6: fixture pairs kept 0 of 3540 (), questions 0 of 24; the seat's notes kept: as typed 10, close 10, loose 1, facts 0
