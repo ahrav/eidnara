@@ -408,7 +408,10 @@ fn summary(lines: &[Value]) -> (Value, usize) {
 /// Plays the schedule that `file` holds, a line of an earlier run or its `shortest` member with a `kind` beside it,
 /// and prints each held answer of the life alone beside the one of the whole schedule.
 fn replay(file: &std::ffi::OsStr) -> usize {
-    let text = std::fs::read_to_string(file).expect("the schedule's file");
+    // A path that does not stand from the test's directory, the crate's, is taken from the workspace's root.
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let text = std::fs::read_to_string(file).or_else(|_| std::fs::read_to_string(root.join(file)));
+    let text = text.expect("the schedule's file");
     let line: Value = serde_json::from_str(&text).expect("a JSON object");
     let kind: Kind = serde_json::from_value(line["kind"].clone()).expect("a kind");
     let steps: Vec<Step> = serde_json::from_value(line["schedule"].clone()).expect("a schedule");
