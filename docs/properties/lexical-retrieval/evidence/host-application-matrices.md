@@ -83,9 +83,9 @@ End-to-end host matrix that exists:
   (`:1`, `crates/daemon/examples/search_admission_records/records.rs:3`) calls them test-only fixture evidence with no qualification
   measurement.
 - CI runs the suite with `EIDNARA_E2E_PAYLOAD_DIR` set
-  (`.github/workflows/ci.yml:1153`); `mode-manifest.json:178` registers it
+  (`.github/workflows/ci.yml:1163`); `packages/e2e-tests/mode-manifest.json:234` registers it
   in the `pi-rust` tier with a rationale that names the dense and the exact
-  lane. Both citations were checked against the tree of #1353.
+  lane. Both citations were checked against the tree of #2291.
 
 ## Failure scenario
 

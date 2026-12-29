@@ -138,8 +138,9 @@ sessions, and a long session keeps working inside its context window.
   A rule marked stale leaves the block. On a standard installation, where no search is ranked, the
   tool reads the stored rows and can still return it, behind the rules that are not stale; a search by words then says
   that it is stale. Where ranked search is available it leaves the ranked results, and a question of more than 16 words
-  can still return it. On a standard installation ranked search is not set up, so every search reads the stored rows; the
-  answer to a question of 16 words or fewer says so in a line ahead of its results. A
+  can still return it. On a standard installation ranked search is not set up, so every search of the memories reads the
+  stored rows; the answer to a question of 16 words or fewer says so in a line ahead of its results, and each part of a
+  path counts as a word here. A
   statement stored under a name that you set is not in the ranked results, as [Configuration](#configuration) says. The list
   of named files is not searchable. On Pi the tool searches the session's project, the one its block and capture use. On
   OpenCode it searches the project of the Git worktree root that holds the session's directory, or of that directory
@@ -161,10 +162,12 @@ sessions, and a long session keeps working inside its context window.
   Setting `compaction.enabled` to `false` stops Eidnara's folding and leaves the memory layer on; the harness's own
   compaction then runs as its settings stand, and [Turning Eidnara off](#turning-eidnara-off) lists the settings
   Eidnara changes. In OpenCode, setup turned that compaction off while Eidnara folded: run
-  `eidnara setup --harness opencode` again, which turns it back on, or nothing compacts the session.
+  `eidnara setup --harness opencode` again, answer its question on conflict fixes with yes and restart OpenCode, which
+  turns it back on, or nothing compacts the session by itself. The same goes where you take the summarizer's model out
+  by hand. Run it once more when you turn folding on again: while both are on, Eidnara is off in OpenCode.
   The summaries have a limit of their own: 15 percent of what a session may fill before Eidnara folds it, counted
   behind the room that is kept for the model's answer. With a window of 200,000 and 50,000 kept for the answer that is
-  some 14,600 tokens (`history_budget_percentage`, a fraction: 0.15). A first summary comes well before a session has
+  some 14,600 tokens (`history_budget_percentage`, a fraction: 0.15). A first summary can start well before a session has
   filled what it may fill: Eidnara summarizes earlier turns once enough of them stand ahead of the newest ones.
   In a very long session the older ones get shorter, and
   then the oldest leave the request, the one of your first task among them. They stay in the store, and the
@@ -303,7 +306,8 @@ which is a project's memory only where the launch names the project's directory 
 `existing_project`), when the agent calls the two tools,
 and that is all: nothing of its sessions is captured, no `<project-memory>` block opens a session, no history is folded,
 and the agent writes and marks no memory. A memory for such a harness is added in Pi or OpenCode on the same project, and
-its Find and Read then serve it.
+its Find and Read then serve it; where your configuration names a `principal`,
+[the tool mode](#the-gateways-tool-mode) says which launch reads what you type.
 
 The native payload targets Linux x64 with glibc 2.28 or newer and kernel 4.18 or newer. The plugins and the `eidnara`
 command require Node.js 24.15 or newer.
@@ -563,8 +567,8 @@ The plugin starts the daemon when a session first needs it, and `eidnara daemon 
 stays up after the last session has ended; `eidnara daemon stop` ends it. It loads the embedding model when it finds
 the two admission records of the search index, or when a client asks for the model itself. A standard installation has
 neither, and `eidnara daemon status` then shows `local_embeddings` as `idle`, which is healthy. The agent's
-search then reads the stored rows, and the answer to a question of 16 words or fewer says so, which is how a standard
-installation runs.
+search of the memories then reads the stored rows, and the answer to a question of 16 words or fewer says so, which is
+how a standard installation runs.
 The daemon keeps about
 1 GB under `$XDG_DATA_HOME/eidnara`: its own binary, the embedding model, and a verified copy of each release of a
 harness that it has run model calls with, until a release of Eidnara pins others. That is the sum of the sizes of these
@@ -628,7 +632,7 @@ the names that two organizations choose must differ there.
 
 What a fresh install does:
 
-- Memory is on once a summarizer model is named.
+- Memory of what you type is on once a summarizer model is named.
   A later session can receive a statement once background capture has saved it, if its block
   [takes it](#what-it-does). With capture on and a summarizer configured, opening a Pi TUI or RPC session, a new
   session in OpenCode or one that you open again in its terminal, or an `opencode run` of its own that goes on with a
@@ -1579,13 +1583,13 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 | Key | Default | Effect |
 |---|---|---|
 | `memory.enabled` | `true` | cross-session memory as a whole; with `false` no stored memory goes to the memory reviewer either |
-| `memory.auto_capture` | `true` | extraction and sorting of the user's statements, with the summarizer chain; with `false` in your own file nothing that you type from then on becomes a rule of a later session's block, since what the agent writes with `eidnara_memory` is kept for search alone. Rules that it stored before stay in the block, and a correction that you type while it is off is not read: mark the old rule stale with `/eidnara-memory-mark mark_stale <object_id>`. The agent's `eidnara_memory` still writes. The harness's own switch takes the tool out: `pi --exclude-tools eidnara_memory`, and in `opencode.jsonc` `"tools": {"eidnara_memory": false}` (run on OpenCode 1.19.6) |
-| `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session; with `false` the stored memories still go to the models that summarize and that read your messages, to compare, and `memory.enabled` ends that too |
+| `memory.auto_capture` | `true` | extraction and sorting of the user's statements, with the summarizer chain; with `false` in your own file, and in [the daemon's](#configuration) where that is another one, nothing that you type from then on becomes a rule of a later session's block, since what the agent writes with `eidnara_memory` is kept for search alone. Rules that capture stored before stay in the block, and capture does not read a correction that you type while it is off: mark the old rule stale with `/eidnara-memory-mark mark_stale <object_id>`. The agent's `eidnara_memory` still writes. The harness's own switch takes the tool out: `pi --exclude-tools eidnara_memory`, and in `opencode.jsonc` `"tools": {"eidnara_memory": false}` (run on OpenCode 1.19.6), which a `permission` of yours that allows every tool undoes |
+| `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session; with `false` the stored memories still go to the models that summarize and that read your messages, to compare, and `memory.enabled` ends that too; a rule that you typed in a session which Eidnara folds is then gone from the session behind the fold, unless the summary repeats it, and `eidnara_search` finds it |
 | `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default |
 | `memory.auto_search.enabled` | `true` | while Eidnara manages the context window, a search hint that can stand beside an eligible user message that matches this session's own folded history; there is none before the first fold |
-| `compaction.enabled` | `true` | Eidnara's management of the context window; with `false` an open session gets no new summary from then on, and the window goes back when the harness starts anew; `false` also takes `eidnara_reduce` from the agent's tools. In OpenCode, run `eidnara setup --harness opencode` again behind this change, or nothing compacts the session |
+| `compaction.enabled` | `true` | Eidnara's management of the context window; with `false` an open session gets no new summary from then on, and the window goes back when the harness starts anew; `false` then takes `eidnara_reduce` from the agent's tools too. In OpenCode, run `eidnara setup --harness opencode` again behind this change, answer its question on conflict fixes with yes and restart OpenCode, or nothing compacts the session by itself |
 | `history_summarizer.model` | unset | the model `eidnara setup` asks for; the effective chain is used for history folding, extraction and sorting, with `history_summarizer.module_model` taking precedence when set; while no model is named, no history is folded and no memory is taken from what you type, and the messages wait for one |
-| `history_summarizer.disable` | unset | `true` turns the summarizer off, whatever models are named: no history is folded and no memory is taken from new messages, and the harness's own compaction may be off as well. In OpenCode, run `eidnara setup --harness opencode` again, which turns it back on. The statement reading and the memory reviewer, both off by default, stop as well, also with a model of their own. To have the review without summaries, take the summarizer's models out in place of setting this key |
+| `history_summarizer.disable` | unset | `true` turns the summarizer off, whatever models are named: no history is folded and no memory is taken from new messages, which wait in the store; `eidnara_reduce` leaves the agent's tools when the harness starts anew, and the harness's own compaction may be off as well. In OpenCode, run `eidnara setup --harness opencode` again, keep the summarizer settings, answer its question on conflict fixes with yes and restart OpenCode, which turns OpenCode's own compaction back on. The statement reading and the memory reviewer, both off by default, stop as well, also with a model of their own. To have the review without summaries, take the summarizer's models out in place of setting this key |
 | `retention.transient_tools` | `[]` | tools whose results Eidnara does not keep or summarize; user file only |
 
 Keys marked user-only in the schema are read from the user file alone. Dotted names in this table are paths through
