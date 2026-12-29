@@ -4962,3 +4962,38 @@ The step refuses labels of a `workflow` that the manifest lacks or lists twice, 
 or not, it refuses one that the manifest did not ask for, a second one of the same means
 in a cell, and two of one cell that disagree (`cell_agreement`): by the input's name, or
 by the task whose prompt differs or that one of them lacks.
+
+### The report of a run
+
+`eval_runner compare-report --run <dir> --scores <file> --out <dir>` writes a run's
+report and, for a run of record, the gate's report object, from the run's directory
+alone. The directory holds `records/` with the manifest and the records,
+`isolation/` with the isolation target's case records, and `fault-cases.tsv`, a copy
+of the fault registry; the last two may be absent. The step reads no file of a
+checkout and refuses a file that stands in `--out`.
+
+The report (`report.md`) says what the run was, from the manifest's members, and
+prints "not stated" for one that the manifest lacks. A manifest that states a host
+revision and no contract version is refused by that member's name. It reports the
+one workflow of the scores, so a run of several workflows takes one call for each.
+It lists each cell asked for as run, or as not run with the reason; says of each arm
+what its head's `run` holds; prints each share (`correctness`, `missed_evidence`,
+`stale_answers`) as numerator over denominator and each other score as the count,
+the sum or the reading that the scores hold; and prints the misses by stage as the
+scores count them, the fault registry's rows, the verdicts and the three counts. It
+holds no answer, no stage text, no label and no value of a bound.
+
+The isolation target writes one record a case where `PORTABLE_ISOLATION_RECORD`
+names a directory: the case, the daemon (`build` or `fixture`), and each probe with
+its report (`same`, `registered` with its class, or `not_run` with its reason).
+
+The gate's object (`gate.json`) holds `kind` (`development` or `held-out`),
+`combinations`, `cases`, and the counts `unauthorized_disclosures`,
+`prohibited_retention` and `duplicate_effects`. A case stands where its record of
+the real build stands and each probe not run there has a report in a record of the
+fixture daemon; a count is the number of probes that those records report as
+registered in its class, each read from the build's record, or from the fixture's
+where the build did not run it. A pair of harness and workflow stands in
+`combinations` where every cell asked for of it ran. No object is written where the
+manifest states no kind, the checkout was not clean or is not stated, a case is
+short, or no pair is whole; the step's line names the cause.
