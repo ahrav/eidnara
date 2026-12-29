@@ -659,6 +659,9 @@ export const CASES: Record<string, Case> = {
     "off-control": (world) => offWalk(world, 0),
     /** The same, and the clock set back a day once capture is on again. */
     "off-then-back1d": (world) => offWalk(world, -DAY),
+    /** The store's open prunes session roots that were idle for thirty days: two starts of the daemon under a moved clock. */
+    "roots-control": (world) => rootsWalk(world, 0),
+    "roots-fwd40d": (world) => rootsWalk(world, 40 * DAY),
     "offer-control": (world) => offerWalk(world, {}),
     /** Three days pass between the typing and the session's next start: a sleep. */
     "offer-sleep3d": (world) => offerWalk(world, { between: 3 * DAY }),
@@ -954,6 +957,40 @@ async function offWalk(world: World, moveBehindTheYes: number): Promise<void> {
     );
     await block(world, "N4", "pi");
     await observe(world, "N5 end");
+}
+
+/**
+ * Two sessions of a first day; the clock moves; the daemon is started anew, the second session has a turn, and the
+ * daemon is started anew once more. What each open of the store says of the session roots is in the daemon's log.
+ */
+async function rootsWalk(world: World, move: number): Promise<void> {
+    note({ act: "plan", plan: { move } });
+    await openPi(world);
+    const first = world.piSession?.file;
+    await sayPi(world, TEXTS.a1);
+    await openPi(world);
+    await sayPi(world, TEXTS.a2);
+    say(`settled: ${await settle(world)}`);
+    await observe(world, "R1 two sessions of the first day, a1 and a2 read");
+    stepAll(move);
+    await restartDaemon(world);
+    await Bun.sleep(3_000);
+    await observe(world, "R2 the move, and the daemon started anew");
+    await sayPi(world, TEXTS.d1);
+    say(`settled: ${await settle(world, 60_000)}`);
+    await restartDaemon(world);
+    await Bun.sleep(3_000);
+    await observe(
+        world,
+        "R3 a turn of the second session under the moved clock, and the daemon started anew once more",
+    );
+    stepAll(-move);
+    await openPi(world, { file: first });
+    await sayPi(world, TEXTS.d3);
+    say(`settled: ${await settle(world, 60_000)}`);
+    await observe(world, "R4 the clock put right, the first session opened again, d3 typed");
+    await block(world, "R5", "pi");
+    await observe(world, "R6 end");
 }
 
 if (import.meta.main) {
