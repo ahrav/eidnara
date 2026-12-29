@@ -3489,9 +3489,9 @@ Otherwise, when it names a contested fact under `duplicate_of`, it is stored as
 its own fact and the contest stays. A whole user statement of another text that names an uncontested fact served on `auto_inject` under `duplicate_of` is stored as its own fact too when its `lifetime` is `lasting`, `unsettled`, or absent. The lifetime check applies when the extractor matched the whole quotation. Where only a part was matched, or a statement reading independently named the quotation, the quotation keeps its own lifetime. A statement is not written beside the named fact when a still-queued source of the batch names that fact under `replaces` or `also_replaces`.
 This check applies to widened, joined and collapsed quotations, except those kept under the rule for a later statement
 (above), and a statement reading cannot store the same suppressed quotation under another category.
-A word-for-word repeat under `duplicate_of` of a contested fact settles no contest and writes no fact when that fact is
-a later statement (above). A statement of another text may be written beside a later statement under the same duplicate
-rules as any other statement.
+A word-for-word repeat under `duplicate_of` of a contested fact settles no contest when that fact is a later statement
+(above), and writes no fact while the Kernel serves that fact as approved. A statement of another text may be written
+beside a later statement under the same duplicate rules as any other statement.
 The frozen plan lists an uncontested fact a new statement is written beside under `beside`; where it moved since the claim read it the commit is a conflict and the source is extracted again. A statement classed `current_work`, `request`, or
 `status` settles no contest: its word-for-word repeat that names the contested fact under `duplicate_of` writes no fact while the Kernel serves that fact as approved and otherwise follows the duplicate rule (above), and its
 statement of another text is stored under the class its frozen plan gives it; a `current_work` repeat extracted without reference memories takes that link only to live work in progress of the same words among the reference memories selected for its request (above), and with none there it is stored as its own fact beside a contested fact of another class; the contest stays in either case. A statement of any
