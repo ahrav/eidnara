@@ -2353,9 +2353,17 @@ describe("eidnara_memory on what an archive did", () => {
             });
         }
 
-        // The other two actions that take an id refuse it.
+        // The deliveries retire the memory and take no text from it.
+        const retire = [{ op: "retire_decision", object_id: archived }];
+        const commits = tool.transport.calls.filter(({ method }) => method === "kernel.commit");
+        expect(
+            commits.slice(2).map(({ body }) => (body as { operations: unknown }).operations),
+        ).toEqual([retire, retire]);
+
+        // A new archive, a revise and a merge refuse it.
         const rewrite = { category: "ARCHITECTURE", content: "Indent all with tabs." };
         for (const args of [
+            { action: "archive", objectId: archived },
             { action: "revise", objectId: archived },
             { action: "merge", objectIds: [archived, kept] },
         ])
@@ -2364,9 +2372,6 @@ describe("eidnara_memory on what an archive did", () => {
             );
         const one = [false, true];
         expect(await servedBy()).toEqual({ get: one, list: one, search: one, missing: [archived] });
-        expect(tool.kernel.objects.get(archived)?.decision?.payload.summary).toBe(
-            "Indent Go with tabs.",
-        );
     });
 });
 
