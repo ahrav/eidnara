@@ -11348,8 +11348,10 @@ impl HandlerCore {
         };
         let mut pass = transform_with_projection_cached(store, parsed, &producer_ctx)?;
         self.promote_derived_state(store, env, &mut pass);
-        if pass.response.committed && pass.froze_composition.is_some() {
-            *env.composed.lock().expect("composed set mutex") = pass.froze_composition.take();
+        if pass.response.committed
+            && let Some(served) = pass.froze_composition.take()
+        {
+            *env.composed.lock().expect("composed set mutex") = served;
         }
         // A boundary read failure fails the pass after its commit froze the composition, so the serve is recorded here; a successful pass records it as it ends.
         if pass.boundary_read_error.is_some() {

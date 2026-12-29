@@ -2686,13 +2686,21 @@ exception and no precedent.
 - Their room: a quarter of the block's budget at most, inside it. The budget is a bound that somebody chose. Work in
   progress gives way first and then the last statements, which is the order in which a full block pays for any new
   line.
+- They join where m0 is shorter than 256 KiB with them, half of what the store keeps in one text. A copy of the session
+  scans m0 with all that stands beside it, escaped as JSON. From there on the pass goes as for a session without such
+  statements, so a summary that can stand behind the m0 of before does, and the request is served.
 - Only what is to last comes back. A block heads open work as work from earlier sessions, and the agent would begin
   anew what this session has done.
 - A statement that is stored behind the summary of its message comes with the next one, since each summary asks for
   all that is not sent.
-- A failed question leaves in the block what stood there. A failed look at the ids does not prove that a statement
-  still stands, so the pass goes as with any read of the memory that fails: m0 has no memory in it for that request,
-  and has it again with the next that can read.
+- The walk tests no visibility, so what it finds is read by pieces of 64 ids until 64 statements that a block may hold
+  are in hand. A session records much that is for the search alone, and with one piece a rule fell out of the block once
+  64 of those were newer.
+- Where the walk fails, the statements that stood are read by their ids and judged by the messages that are sent, for
+  250 ms more at most. Where that fails too, or the reads of what the walk found, the block keeps what stood there. A
+  failed look at the ids at the head of a pass does not prove that a statement still stands, so the pass goes as with
+  any read of the memory that fails: m0 has no memory in it for that request, and has it again with the next that can
+  read.
 - Rejected: to read these statements at the head of the pass, with the common read. That was built, and it came back
   from review more than once. The end of the summary and the messages that are sent are not known there, so the read
   had to guess which statements would join, keep room for both guesses and carry both through a wait for a summary.
@@ -2700,8 +2708,9 @@ exception and no precedent.
 - Rejected: to hide a rule whose message the user undid. Undo changes the conversation, and the memory of the project
   keeps the rule and shows it to every other session. README says what ends it.
 - Cost: a summary that takes the message of such a rule writes m0 into the cache once more. The question walks the
-  decisions of the project's scope, newest first, 8,192 of them and 250 ms at most. The walk's own statement took 5 to
-  8 ms at the median over 4,000 decisions, in SQLite alone and on an ARM host. No measurement in the daemon exists.
+  decisions of the project's scope, newest first, 8,192 of them, and takes 250 ms at most with the reads behind it. The
+  walk's own statement took 5 to 8 ms at the median over 4,000 decisions, in SQLite alone and on an ARM host. No
+  measurement in the daemon exists.
 - An earlier release that goes on with such a store reads no own statement. Its first pass in a session that Eidnara
   folds sees another revision than the stored one, and composes m0 without them.
 - Behind a compaction by the harness itself (`/compact` in OpenCode, or where Pi compacts by itself) Eidnara's
@@ -2720,10 +2729,16 @@ exception and no precedent.
 - Evidence: `a_sessions_own_statements_come_into_the_block_with_the_fold_that_takes_their_messages`,
   `a_statement_is_left_out_until_a_fold_finds_its_message_gone`,
   `a_rule_that_was_corrected_in_its_session_comes_back_in_its_new_words_alone`,
-  `more_own_statements_than_a_quarter_of_the_budget_bring_the_newest_and_move_nothing_later` and
+  `more_own_statements_than_a_quarter_of_the_budget_bring_the_newest_and_move_nothing_later`,
+  `an_own_statement_keeps_its_line_behind_many_that_are_for_the_search_alone`,
+  `a_look_that_fails_goes_on_with_the_own_statements_that_stood`,
+  `the_reads_behind_a_look_for_own_statements_end_by_its_time`,
+  `an_own_statement_that_the_store_has_no_room_for_fails_no_fold`,
+  `a_summary_behind_a_long_m0_goes_the_way_it_goes_without_an_own_statement` and
   `work_in_progress_and_the_parts_of_a_message_stay_out_of_their_own_session` in
   `crates/daemon/src/pi_native_serving_tests.rs`;
   `a_failed_question_for_own_statements_keeps_what_stood_and_a_failed_look_at_those_withholds_the_read` in
   `crates/daemon/src/transform.rs`; `a_sessions_own_statements_take_the_place_of_work_and_then_of_the_last_statements`
-  in `crates/daemon/src/canonical_memory.rs`; `an_emergency_pass_records_the_set_that_its_answer_has_and_no_other` in
+  in `crates/daemon/src/canonical_memory.rs`; `an_emergency_pass_records_the_set_that_its_answer_has_and_no_other` and
+  `an_emergency_pass_whose_rerun_has_no_block_records_none` in
   `crates/daemon/src/use_outcome_writer_tests.rs`.

@@ -1677,13 +1677,13 @@ async fn a_lineage_mark_behind_the_pinned_block_read_changes_only_the_next_read(
     });
     assert!(
         s.kernel
-            .contest_marked_ids_as_of(marked_at, &future)
+            .contest_marked_ids_as_of(marked_at, &future, None)
             .unwrap()
             .is_empty()
     );
     assert_eq!(
         s.kernel
-            .contest_marked_ids_as_of(s.kernel.tip().unwrap(), &future)
+            .contest_marked_ids_as_of(s.kernel.tip().unwrap(), &future, None)
             .unwrap()
             .as_slice(),
         &future
@@ -2551,6 +2551,12 @@ impl OwnSession {
         self.0.pass().await
     }
 
+    /// The memory that a pass reads for the session, without its own statements.
+    fn common(&self) -> canonical_memory::CanonicalMemoryRead {
+        let (kernel, project) = (&self.0.handler.kernel, &self.0.bound.kernel_project);
+        canonical_memory::read_project_memory(kernel, project, "ses", 4_000.0)
+    }
+
     /// Asks that the summaries be served with the next pass.
     async fn flush(&self) {
         let flush = json!({ "method": "session.flush", "session_id": "ses" });
@@ -2929,11 +2935,11 @@ async fn more_own_statements_than_a_quarter_of_the_budget_bring_the_newest_and_m
     assert_eq!(next["native_messages"], folded["native_messages"]);
 }
 
-/// The store keeps an m0 of 512 KiB. Where the statements of the session's own would take the last 16 KiB of that, the fold is
-/// served without them, and the passes behind it compose nothing anew.
+/// An m0 with statements of the session's own is shorter than 256 KiB. Where it would not be, the fold is served without them,
+/// and the passes behind it compose nothing anew.
 #[tokio::test(flavor = "current_thread")]
 async fn an_own_statement_that_the_store_has_no_room_for_fails_no_fold() {
-    const MOST: usize = memory_store::MAX_DURABLE_TEXT_BYTES - 16 * 1024;
+    const MOST: usize = 256 * 1024 - 1;
     let budget = || json!({ "history_budget_tokens": 1e9 });
     let folded = async |says: bool, length: usize| {
         let mut s = OwnSession::new().await;
@@ -2958,12 +2964,179 @@ async fn an_own_statement_that_the_store_has_no_room_for_fails_no_fold() {
     let fits = MOST - around - block;
     let (_, pass, bytes) = folded(true, fits).await;
     assert_eq!((OwnSession::shown(&pass, 1), bytes), (IN_BLOCK, MOST));
-    for length in [fits + 1, MOST + 16_000 - around] {
+    for length in [fits + 1, 512 * 1024 - around] {
         let (s, pass, bytes) = folded(true, length).await;
         assert_eq!(OwnSession::shown(&pass, 1), NOWHERE, "{length}");
         assert_eq!(bytes, around + length, "{length}");
         let next = s.pass_of(0..8, budget()).await;
         assert_ne!(next["action"], "HARD", "{length}");
         assert_eq!(next["native_messages"], pass["native_messages"], "{length}");
+    }
+}
+
+/// A summary that takes the message of a rule, behind an m0 of these lengths. Where m0 stays shorter than 256 KiB with the
+/// rule, it is composed anew and has it. Where it does not, the answer is that of the session whose rule nobody stored, m0
+/// keeps its bytes, and the summary goes behind it, also where the two are longer in one than the store keeps.
+#[tokio::test(flavor = "current_thread")]
+async fn a_summary_behind_a_long_m0_goes_the_way_it_goes_without_an_own_statement() {
+    let folded = async |is_stored: bool, length: usize| {
+        let mut s = OwnSession::new().await;
+        for turn in 1..=6 {
+            s.say(turn, turn == 3);
+        }
+        if is_stored {
+            s.state(3, OwnSession::said_in(3));
+        }
+        let told = "The helpers were renamed. ".chars().cycle();
+        let told: String = told.take(length - 1).chain(['.']).collect();
+        let fields = || json!({ "history_budget_tokens": 1e9 });
+        let m0 = |s: &OwnSession| {
+            let core = s.0.store.load("ses").unwrap().core;
+            let m0 = core.frozen_units.iter().find(|unit| unit.key == "m0");
+            m0.unwrap().frozen_payload.clone()
+        };
+        s.publish(1, (1, 4), "00000004", &told);
+        s.pass_of(0..12, fields()).await;
+        let before = m0(&s);
+        s.summarize(2, (5, 8));
+        s.flush().await;
+        let pass = s.pass_of(0..12, fields()).await;
+        assert_eq!(pass["boundary"]["mid"], "00000008", "{length}");
+        (pass, m0(&s) == before, before.len())
+    };
+    let (short, is_kept, _) = folded(true, 250_000).await;
+    assert_eq!((OwnSession::shown(&short, 3), is_kept), (IN_BLOCK, false));
+    for length in [262_000, 524_000] {
+        let (pass, is_kept, bytes) = folded(true, length).await;
+        let (without, ..) = folded(false, length).await;
+        assert_eq!(pass["action"], "SOFT", "{length}");
+        assert_eq!(OwnSession::shown(&pass, 3), NOWHERE, "{length}");
+        assert_eq!(pass["native_messages"], without["native_messages"]);
+        assert!(is_kept, "{length}");
+        let in_one = bytes + OwnSession::summary().len();
+        let is_too_long = in_one > memory_store::MAX_DURABLE_TEXT_BYTES;
+        assert_eq!(is_too_long, length == 524_000, "{in_one}");
+    }
+}
+
+/// What the session said and capture keeps for the search alone takes no place of a rule that has a line in the block: neither
+/// what no rule of the store lets into a block, nor what stands under a heading that a block does not have. There are 70 of
+/// each here, all newer than the rule, and a read by ids names 64.
+#[tokio::test(flavor = "current_thread")]
+async fn an_own_statement_keeps_its_line_behind_many_that_are_for_the_search_alone() {
+    let mut s = OwnSession::new().await;
+    for turn in 1..=6 {
+        s.turn(turn, turn == 1).await;
+    }
+    s.summarize(1, (1, 4));
+    assert_eq!(OwnSession::shown(&s.flushed().await, 1), IN_BLOCK);
+    let scope = s.0.bound.kernel_project.scope_id();
+    for turn in 101..=240 {
+        let (id, revision) = (OwnSession::id(turn), 1_000 + turn as i64);
+        s.0.change(&id, |envelope| {
+            let mut spec = statement(&scope, &id, revision);
+            spec.payload.summary = format!("User stated: {}", OwnSession::rule(turn));
+            spec.payload.rationale = OwnSession::said_in(1).to_string();
+            let is_rejected = turn % 2 == 0;
+            if is_rejected {
+                spec.decision_kind = "REJECTED_APPROACH".to_owned();
+            }
+            envelope.insert_decision(spec)?;
+            let of = ("assistant", "memory_capture", revision);
+            if is_rejected {
+                verify_on(envelope, &id, of)
+            } else {
+                Ok(())
+            }
+        });
+    }
+    s.summarize(2, (5, 8));
+    let folded = s.flushed().await;
+    assert_eq!(folded["boundary"]["mid"], "00000008", "{folded}");
+    assert_eq!(OwnSession::shown(&folded, 1), IN_BLOCK);
+    assert!((101..=240).all(|turn| OwnSession::shown(&folded, turn) == NOWHERE));
+}
+
+/// Holds every pooled reader of `kernel` until the answer is called, and for ten seconds at most.
+fn hold_readers(kernel: &Arc<kernel::KernelStore>) -> impl FnOnce() + 'static + use<> {
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let (entered, held) = std::sync::mpsc::channel();
+    let kernel = Arc::clone(kernel);
+    let holder = std::thread::spawn(move || {
+        kernel.with_readers_held_for_test(|| {
+            entered.send(()).unwrap();
+            let _ = released.recv_timeout(std::time::Duration::from_secs(10));
+        });
+    });
+    held.recv().unwrap();
+    move || {
+        drop(release);
+        holder.join().unwrap();
+    }
+}
+
+/// The turns whose rules a block of `common` has behind the look of a fold that sends the message of turn 2, where the rules of
+/// the turns `stood` had a line; or the failure of that look.
+fn look_for_a_fold(
+    s: &OwnSession,
+    common: &canonical_memory::CanonicalMemoryRead,
+    stood: &[usize],
+) -> Result<Vec<usize>, kernel_routes::KernelOutcome> {
+    let canonical_memory::CanonicalMemoryRead::Available(common) = common else {
+        panic!("{common:?}");
+    };
+    let stood: Vec<_> = stood.iter().map(|turn| OwnSession::id(*turn)).collect();
+    let sent = OwnSession::said_in(2)["message"].clone();
+    let found = canonical_memory::with_own_statements(
+        &s.0.handler.kernel,
+        &s.0.bound.kernel_project,
+        "ses",
+        4_000.0,
+        common,
+        &stood,
+        Some(&|_, message| sent != message),
+    )?;
+    let has = |turn: &usize| {
+        let id = OwnSession::id(*turn);
+        found.rows().iter().any(|row| row.object_id == id)
+    };
+    Ok((1..=9).filter(has).collect())
+}
+
+/// The look of a fold gets no reader of the store in its time. The rules that stood are read by their ids then, and one whose
+/// message is sent goes, as where the look does not fail. With none that stood the look has failed.
+#[tokio::test(flavor = "current_thread")]
+async fn a_look_that_fails_goes_on_with_the_own_statements_that_stood() {
+    let s = OwnSession::new().await;
+    (1..=3).for_each(|turn| s.state(turn, OwnSession::said_in(turn)));
+    let common = s.common();
+    assert_eq!(look_for_a_fold(&s, &common, &[1, 2]), Ok(vec![1, 3]));
+    let late = kernel_routes::KernelOutcome::from(kernel::KernelError::Deadline);
+    for (stood, found) in [(&[1, 2][..], Ok(vec![1])), (&[], Err(late))] {
+        let give_back = hold_readers(&s.0.kernel);
+        canonical_memory::cut_read_for_test("walked", give_back);
+        assert_eq!(look_for_a_fold(&s, &common, stood), found);
+    }
+}
+
+/// The reads of what the look found end by its time as well: those by the ids, and the one of a fact that contests a rule.
+#[tokio::test(flavor = "current_thread")]
+async fn the_reads_behind_a_look_for_own_statements_end_by_its_time() {
+    let s = OwnSession::new().await;
+    s.state(9, json!({ "session": "another", "message": "m1" }));
+    let mut said = OwnSession::said_in(1);
+    said["contested_by"] = json!({ "memory": OwnSession::id(9), "stated_seq": 1 });
+    s.state(1, said);
+    let common = s.common();
+    assert_eq!(look_for_a_fold(&s, &common, &[]), Ok(vec![1, 9]));
+    let late = kernel_routes::KernelOutcome::from(kernel::KernelError::Deadline);
+    for point in ["walked", "own rows"] {
+        let (kernel, (held, is_held)) = (Arc::clone(&s.0.kernel), std::sync::mpsc::channel());
+        canonical_memory::cut_read_for_test(point, move || {
+            held.send(hold_readers(&kernel)).unwrap();
+        });
+        let found = look_for_a_fold(&s, &common, &[]);
+        assert_eq!(found, Err(late.clone()), "{point}");
+        is_held.recv().unwrap()();
     }
 }

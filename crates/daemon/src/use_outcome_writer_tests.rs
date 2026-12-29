@@ -1087,6 +1087,21 @@ async fn an_emergency_pass_that_reruns_records_one_serve() {
     assert_eq!(counts(&handler), [("written", 1)]);
 }
 
+/// Stores `rule` as the statement `mem-own` that capture took from message `m1` of the session `ses`.
+fn state_own_rule(kernel: &kernel::KernelStore, project: &Path, rule: &str) {
+    let scope = bound(project).kernel_project.scope_id();
+    let stated = kernel.commit(intent("own-rule"), |envelope| {
+        let mut own = super::pi_native_serving_tests::statement(&scope, "mem-own", 1);
+        own.payload.summary = format!("User stated: {rule}");
+        own.payload.rationale = json!({ "session": "ses", "message": "m1" }).to_string();
+        envelope.insert_decision(own)?;
+        let of = ("assistant", "memory_capture", 1);
+        super::pi_native_serving_tests::verify_on(envelope, "mem-own", of)?;
+        Ok(String::new())
+    });
+    stated.unwrap();
+}
+
 /// The first run of an emergency pass is a HARD while a rule of the session's own stands in the tail. The summary that it
 /// waits for takes the message away, so the block of the rerun has the rule. That one is served, and it alone is on record.
 #[tokio::test(flavor = "current_thread")]
@@ -1099,17 +1114,7 @@ async fn an_emergency_pass_records_the_set_that_its_answer_has_and_no_other() {
     const RULE: &str = "Tag each release from the main branch alone.";
     let mut messages = big_messages();
     messages[0] = ck("m1", 1, &format!("{RULE} {}", "word ".repeat(800)));
-    let scope = bound(&project).kernel_project.scope_id();
-    let stated = kernel.commit(intent("own-rule"), |envelope| {
-        let mut own = super::pi_native_serving_tests::statement(&scope, "mem-own", 1);
-        own.payload.summary = format!("User stated: {RULE}");
-        own.payload.rationale = json!({ "session": "ses", "message": "m1" }).to_string();
-        envelope.insert_decision(own)?;
-        let of = ("assistant", "memory_capture", 1);
-        super::pi_native_serving_tests::verify_on(envelope, "mem-own", of)?;
-        Ok(String::new())
-    });
-    stated.unwrap();
+    state_own_rule(&kernel, &project, RULE);
     let emergency = call_transform_with_usage(&handler, messages, 48_000, 50_000).await;
     assert_eq!(
         emergency["history_summarizer"]["fired"], true,
@@ -1123,6 +1128,47 @@ async fn an_emergency_pass_records_the_set_that_its_answer_has_and_no_other() {
         .collect();
     assert_eq!(sets, ["mem-a mem-own"]);
     assert_eq!(counts(&handler), [("written", 1)]);
+}
+
+/// The first run of an emergency pass composes a block with a rule of the session's own. While the pass waits for its summary
+/// the store loses what the rule says, so the rerun cannot tell that it stands and composes m0 without a memory. The answer has
+/// no block, and none is on record.
+#[tokio::test(flavor = "current_thread")]
+async fn an_emergency_pass_whose_rerun_has_no_block_records_none() {
+    let producer = Arc::new(ProducerState::default());
+    let (handler, store, dir, project) =
+        handler_with_store_and_kernel(Arc::clone(&producer), default_test_config()).await;
+    let kernel = handler.kernel.kernel_store().unwrap();
+    seed_memories(&kernel, &project, &[("mem-a", "Rule a.")]);
+    state_own_rule(
+        &kernel,
+        &project,
+        "Tag each release from the main branch alone.",
+    );
+    let first = stored_comp(1, 1, 2, "m2", "The release was tagged.");
+    store.append_history_segments("ses", &[first]).unwrap();
+    let served_first = Arc::new(Mutex::new(None));
+    let (seen, reads) = (Arc::clone(&served_first), Arc::clone(&store));
+    let path = dir.path().join("kernel").join("kernel.sqlite");
+    *producer.on_start.lock().unwrap() = Some(Box::new(move || {
+        *seen.lock().unwrap() =
+            Some(serde_json::to_string(&reads.load("ses").unwrap().core).unwrap());
+        let lose = "UPDATE decisions SET decision_payload=x'7b' WHERE object_id='mem-own'";
+        let lost = rusqlite::Connection::open(path).unwrap().execute(lose, []);
+        assert_eq!(lost, Ok(1));
+    }));
+    let emergency = call_transform_with_usage(&handler, big_messages(), 48_000, 50_000).await;
+    assert_eq!(
+        emergency["history_summarizer"]["fired"], true,
+        "{emergency}"
+    );
+    let first = served_first.lock().unwrap().take().unwrap();
+    assert!(first.contains("Tag each release") && first.contains("Rule a."));
+    let text = emergency.to_string();
+    assert!(!text.contains("<project-memory>"), "{text}");
+    assert_eq!(emergency["project_memory"]["kind"], "withheld", "{text}");
+    assert_eq!(served(&handler, &project), []);
+    assert_eq!(counts(&handler), []);
 }
 
 /// A pass hands its serve to the Kernel once, however often it runs, and counts what came of that: one writer wait per pass at most.

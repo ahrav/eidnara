@@ -652,9 +652,9 @@ pub struct ProducerContext<'a> {
 pub(crate) type OwnStatements<'a> =
     dyn Fn(&CanonicalMemorySnapshot, &[String], Option<&MayJoin<'_>>) -> CanonicalMemoryRead + 'a;
 
-/// The longest m0 that holds statements of its own session. The rest of the store's bound is for the list of them, which
-/// stands beside m0 and counts with it where a session is copied.
-const MAX_M0_WITH_OWN_STATEMENTS_BYTES: usize = memory_store::MAX_DURABLE_TEXT_BYTES - 16 * 1024;
+/// The bound that an m0 with statements of its own session stays under. The rest of the store's bound is for what counts
+/// with m0 where a session is copied: the list of them, the other units, and the escapes of their JSON.
+const M0_WITH_OWN_STATEMENTS_BYTES: usize = memory_store::MAX_DURABLE_TEXT_BYTES / 2;
 
 impl ProducerContext<'_> {
     fn injects_memory(&self) -> bool {
@@ -718,8 +718,8 @@ impl ProducerContext<'_> {
 
     /// The context for an m0 whose history ends at message `end`. An own statement joins where the request does not send
     /// its message behind that history. A window that a suffix follows does not show all that is sent: there it joins
-    /// only if its message is seen ahead of the end, or if it stood in m0 already. Where that cannot be asked, m0 keeps
-    /// what `standing` has, the context of [`Self::as_stored`].
+    /// only if its message is seen ahead of the end, or if it stood in m0 already. Where those that stood cannot be read
+    /// for it either, m0 keeps what `standing` has, the context of [`Self::as_stored`].
     fn as_folded(
         &self,
         standing: &Self,
@@ -2050,7 +2050,8 @@ pub struct TransformWithProjection {
     pub(crate) derived: Option<ProposedDerivedState>,
     pub(crate) boundary_read_error: Option<TransformError>,
     /// Whether this attempt assigned the pinned read's composition at a HARD or while writing or rebuilding a folding child's block. It is durable only with `response.committed`.
-    pub(crate) froze_composition: Option<ServedSet>,
+    /// Within it stands what the block then holds, or `None` where the read was withheld.
+    pub(crate) froze_composition: Option<Option<ServedSet>>,
     /// The messages that this run saw edited.
     pub(crate) edited_mids: BTreeSet<String>,
 }
@@ -2290,8 +2291,8 @@ fn revision_signal_for_context(
     )
 }
 
-/// m0 of a fold. Where it is longer than [`MAX_M0_WITH_OWN_STATEMENTS_BYTES`] with the statements of its own session,
-/// `folded` becomes `common`, which has none of them: they cost no session its m0.
+/// m0 of a fold. Where it reaches [`M0_WITH_OWN_STATEMENTS_BYTES`] with the statements of its own session, `folded`
+/// becomes `common`, which has none of them: they cost no session its m0.
 fn compose_fold<'a>(
     store: &MemoryStore,
     inputs: &crate::m0_compose::M0ComposeInputs<'_>,
@@ -2301,7 +2302,7 @@ fn compose_fold<'a>(
 ) -> Result<crate::m0_compose::M0Composition, MemoryStoreError> {
     let comp = compose_m0_for_context(store, inputs, estimate_tokens, folded)?;
     if !folded.has_own_statements()
-        || comp.m0_bytes.len() <= MAX_M0_WITH_OWN_STATEMENTS_BYTES
+        || comp.m0_bytes.len() < M0_WITH_OWN_STATEMENTS_BYTES
             && crate::m0_compose::has_room_in_the_store(&comp.m0_bytes)
     {
         return Ok(comp);
@@ -4094,7 +4095,7 @@ fn apply_additive_only(
             meta.coverage_history_segment_seq = Some(applied_m1_signal.max_history_segment_seq);
             // When compaction is off, record the current maximum sequence so pre-existing rows do not appear in `m1` as new history.
             meta.folded_history_segment_seq = applied_m1_signal.max_history_segment_seq;
-            froze_composition = freeze_project_memory(&mut meta, ctx);
+            froze_composition = Some(freeze_project_memory(&mut meta, ctx));
             meta.expiry_cutoff_ms = ctx.now_ms;
             meta.memory_disabled = !ctx.memory_enabled;
             meta.m1_revision = applied_m1_signal.revision;
@@ -5761,7 +5762,7 @@ fn apply_once(
             if !block.is_empty() {
                 rendered_units.push(synth_region("m0", block));
                 rendered_units.push(m0_inventory_unit(ctx, true));
-                froze_composition = freeze_project_memory(&mut meta, ctx);
+                froze_composition = Some(freeze_project_memory(&mut meta, ctx));
             }
         }
         let applies = !matches!(scheduler_outcome.pass, scheduler::PassDecision::Defer);
@@ -6104,7 +6105,7 @@ fn apply_once(
                 meta.coverage_history_segment_seq = Some(comp.folded_history_segment_seq);
                 meta.folded_history_segment_seq = comp.folded_history_segment_seq;
                 meta.legacy_history_segment_seqs = Some(comp.legacy_history_segment_seqs);
-                froze_composition = freeze_project_memory(&mut meta, ctx);
+                froze_composition = Some(freeze_project_memory(&mut meta, ctx));
                 meta.expiry_cutoff_ms = ctx.now_ms; // FROZEN here, atomic with the m0 bytes
                 let applied_m1_signal = revision_signal_for_context(
                     store,
@@ -6140,7 +6141,7 @@ fn apply_once(
                 // A summary that takes the message of an own statement brings the statement into m0 with it.
                 let end = m1.new_coverage.as_ref().map(|(_, end)| *end);
                 let folded = end.map(|_| common.as_folded(ctx, req, &loaded.core, end));
-                let takes_own = folded.as_ref().is_some_and(|folded| {
+                let mut takes_own = folded.as_ref().is_some_and(|folded| {
                     folded.project_memory_revision() != ctx.project_memory_revision()
                 });
                 // Rows past m1's row cap are never dropped: the pass folds them into m0,
@@ -6155,15 +6156,16 @@ fn apply_once(
                 });
                 // An unserved body folds; the empty default is never rendered.
                 let m1_body = served_m1_body.unwrap_or_default();
-                if served_m1_body.is_none() || takes_own {
+                let refold = if served_m1_body.is_none() || takes_own {
                     let coverage_bounds = stored_coverage_bounds(
                         store,
                         &req.session_id,
                         &mut meta.history_segments_ordered,
                         &mut meta.legacy_history_segment_seqs,
                     )?;
+                    let mut systems = covered_systems.clone();
                     let covered_system_messages = record_covered_systems(
-                        &mut covered_systems,
+                        &mut systems,
                         req,
                         coverage_bounds.map(|(_, end)| end),
                         coverage_bounds.map(|(start, _)| start),
@@ -6174,6 +6176,7 @@ fn apply_once(
                         let end = coverage_bounds.map(|(_, end)| end);
                         common.as_folded(ctx, req, &loaded.core, end)
                     });
+                    let had_own = folded.has_own_statements();
                     let comp = compose_fold(
                         store,
                         &crate::m0_compose::M0ComposeInputs {
@@ -6198,7 +6201,16 @@ fn apply_once(
                         common,
                         &mut folded,
                     )?;
+                    // Where m0 has no room for them, they are no reason to compose it.
+                    takes_own &= folded.has_own_statements() == had_own;
+                    Some((comp, folded, systems))
+                } else {
+                    None
+                };
+                let refold = refold.filter(|_| served_m1_body.is_none() || takes_own);
+                if let Some((comp, folded, systems)) = refold {
                     let ctx = &folded;
+                    covered_systems = systems;
 
                     if let Some(stray) = first_uncovered_live_block(
                         store,
@@ -6282,7 +6294,7 @@ fn apply_once(
                     meta.coverage_history_segment_seq = Some(comp.folded_history_segment_seq);
                     meta.folded_history_segment_seq = comp.folded_history_segment_seq;
                     meta.legacy_history_segment_seqs = Some(comp.legacy_history_segment_seqs);
-                    froze_composition = freeze_project_memory(&mut meta, ctx);
+                    froze_composition = Some(freeze_project_memory(&mut meta, ctx));
                     meta.expiry_cutoff_ms = ctx.now_ms;
                     let applied_m1_signal = revision_signal_for_context(
                         store,

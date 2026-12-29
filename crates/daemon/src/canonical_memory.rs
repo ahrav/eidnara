@@ -8,12 +8,13 @@
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
+use kernel::applicability::EvalBudget;
 use kernel::{Surface, SurfaceVisibility};
 use memory_store::ProjectMemoryComposition;
 
 use crate::kernel_routes::read::{
     MAX_READ_OBJECT_IDS, MAX_READ_ROW_BYTES, MAX_READ_ROWS, MAX_WALK_BYTES, ReadResponse,
-    RowSelection, read_visible,
+    RowSelection, read_visible_page,
 };
 use crate::kernel_routes::{KernelOpenCoordinator, KernelOutcome, ProjectBinding};
 use crate::m0_compose::trim_block_charging;
@@ -723,7 +724,7 @@ fn read_at_tip(
         } else {
             Vec::new()
         };
-        show_contests(&store, project, &mut response)?;
+        show_contests(&store, project, &mut response, None)?;
         crate::named_files::date_statements(&store, &mut response, &statements)?;
         let marks = crate::block_order::marks(&store, project, response.known_as_of)?;
         #[cfg(test)]
@@ -757,13 +758,15 @@ pub(crate) type MayJoin<'a> = dyn Fn(bool, &str) -> bool + 'a;
 /// and the lines that tell of more, each of them has room.
 const OWN_STATEMENTS_SHARE: f64 = 0.25;
 
-/// How long the look for a session's own statements goes on.
+/// How long the look for a session's own statements goes on, with the reads of what it finds. Where the look fails, those
+/// that stood are read for as long once more.
 const OWN_STATEMENTS_TIME: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// `common`, the read of a pass, with lasting statements that its session `session_id` recorded itself, read at the same
 /// commit. Without `joins` those are the ones that `stood` in the stored block, read by their ids. With it, the project's
 /// decisions are asked as well, and each one that it admits has a line while there is room, the newest first. One that was
-/// withdrawn is served by neither. A failure proves nothing of any of them.
+/// withdrawn is served by neither. Where the decisions cannot be asked, `joins` judges those that stood alone. Any other
+/// failure proves nothing of any of them.
 pub(crate) fn with_own_statements(
     kernel: &KernelOpenCoordinator,
     project: &ProjectBinding,
@@ -780,9 +783,13 @@ pub(crate) fn with_own_statements(
         own_message(rationale, session_id)
             .is_some_and(|message| joins.is_none_or(|joins| joins(is_standing, &message)))
     };
+    let limit =
+        || EvalBudget::unbounded().bounded_by(std::time::Instant::now() + OWN_STATEMENTS_TIME);
+    // Without `joins` the reads wait as the common read does.
+    let mut time = joins.map(|_| limit());
+    let lists = kernel::ScopeListSlot::default();
     let mut ids: Vec<String> = Vec::new();
-    if joins.is_some() {
-        let end = std::time::Instant::now() + OWN_STATEMENTS_TIME;
+    if let Some(time_of_walk) = &time {
         let bounds = kernel::WalkBounds {
             decisions: MAX_READ_ROWS,
             payload_bytes: MAX_WALK_BYTES,
@@ -794,31 +801,70 @@ pub(crate) fn with_own_statements(
             project.scope_term(),
             project.scope(),
             Some(&project.scope_id()),
-            &kernel::ScopeListSlot::default(),
+            &lists,
             bounds,
             &mut |id, payload| {
                 kernel::StoredDecision::decode(payload)
                     .is_ok_and(|texts| admits(id, &texts.rationale))
             },
-            &kernel::applicability::EvalBudget::unbounded().bounded_by(end),
-        )?;
-        ids.extend(found.candidates.into_iter().map(|found| found.object_id));
+            time_of_walk,
+        );
+        #[cfg(test)]
+        run_read_cut("walked");
+        match found {
+            Ok(found) => ids.extend(found.candidates.into_iter().map(|found| found.object_id)),
+            Err(_) if !stood.is_empty() => time = Some(limit()),
+            Err(error) => return Err(error.into()),
+        }
     }
     // What the walk did not come to stands by its id.
     let unmet = stood.iter().filter(|id| !ids.contains(id));
     let unmet: Vec<String> = unmet.cloned().collect();
     ids.extend(unmet);
-    ids.truncate(MAX_READ_OBJECT_IDS);
-    let selection = RowSelection::Objects(&ids);
-    let mut own = read_visible(&store, project, Surface::AutoInject, Some(as_of), selection)?;
-    // The walk hands on a payload that is too long to be tested, so each is asked again.
-    own.rows.retain(|row| {
-        let decision = own.decisions.get(&row.object.object_id);
-        crate::memory_capture::is_capture_memory(&row.object)
-            && decision.is_some_and(|own| admits(&own.object_id, &own.payload.rationale))
-    });
+    let mut own = ReadResponse {
+        known_as_of: as_of,
+        tip: as_of,
+        rows: Vec::new(),
+        truncated: false,
+        decisions: std::collections::HashMap::new(),
+    };
+    // The walk tests no visibility and no category: one that is for search alone takes no place here.
+    for ids in ids.chunks(MAX_READ_OBJECT_IDS) {
+        let mut read = read_visible_page(
+            &store,
+            project,
+            Surface::AutoInject,
+            Some(as_of),
+            RowSelection::Objects(ids),
+            None,
+            (MAX_READ_ROWS, MAX_READ_ROW_BYTES),
+            false,
+            time.as_ref(),
+            Some(&lists),
+        )?;
+        // The walk hands on a payload that is too long to be tested, so each is asked again.
+        read.rows.retain(|row| {
+            let decision = read.decisions.get(&row.object.object_id);
+            crate::memory_capture::is_capture_memory(&row.object)
+                && decision.is_some_and(|own| {
+                    is_positive_memory_category(&own.decision_kind)
+                        && admits(&own.object_id, &own.payload.rationale)
+                })
+        });
+        read.rows.truncate(MAX_READ_OBJECT_IDS - own.rows.len());
+        for row in read.rows {
+            let id = &row.object.object_id;
+            own.decisions.extend(read.decisions.remove_entry(id));
+            own.rows.push(row);
+        }
+        if own.rows.len() == MAX_READ_OBJECT_IDS {
+            break;
+        }
+    }
     show_leads(&mut own);
-    show_contests(&store, project, &mut own)?;
+    #[cfg(test)]
+    run_read_cut("own rows");
+    show_contests(&store, project, &mut own, time.as_ref())?;
     let own = injectable_snapshot_with(
         own,
         Vec::new(),
@@ -875,7 +921,7 @@ pub(crate) fn delivered_rows(
     )?;
     let stored = response.decisions.clone();
     show_leads(&mut response);
-    show_contests(store, project, &mut response)?;
+    show_contests(store, project, &mut response, None)?;
     // The block orders its rows by the project's marks, so the rows the budget keeps are the ones a session's read keeps.
     let marks = crate::block_order::marks(store, project, response.known_as_of)?;
     let snapshot = injectable_snapshot_with(
@@ -908,7 +954,7 @@ pub(crate) fn lasting_rows(
     )?;
     show_leads(&mut response);
     let statements = crate::named_files::user_statements(&response);
-    show_contests(store, project, &mut response)?;
+    show_contests(store, project, &mut response, None)?;
     crate::named_files::date_statements(store, &mut response, &statements)?;
     let snapshot = injectable_snapshot_with(
         response,
@@ -1325,11 +1371,12 @@ fn marked_line(
 /// search at the response's snapshot, so a contest shows the text of a
 /// memory that is live, belongs to the project, is not hidden, stale or disputed,
 /// and has normal sensitivity there. An active labeled observation, such as an
-/// assistant's report, can still be quoted. A failed read fails the pass.
+/// assistant's report, can still be quoted. A failed read fails the pass, and so does one that `budget` ends.
 fn show_contests(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
     response: &mut ReadResponse,
+    budget: Option<&EvalBudget>,
 ) -> Result<(), kernel::KernelError> {
     let marked = marked_statements(response);
     let mut ids: Vec<String> = marked
@@ -1338,7 +1385,7 @@ fn show_contests(
         .collect();
     ids.sort_unstable();
     ids.dedup();
-    let observations = quotable_observations(store, project, response.known_as_of, &ids)?;
+    let observations = quotable_observations(store, project, response.known_as_of, &ids, budget)?;
     let observation = |mark: &Marked| {
         let contest = mark.contest.as_ref()?;
         observations.get(&contest.memory).map(String::as_str)
@@ -1348,7 +1395,10 @@ fn show_contests(
         .filter_map(|mark| dated_commits(mark, observation(mark).is_some()))
         .flat_map(|(stated_seq, other_seq)| [stated_seq, other_seq])
         .collect();
-    let times = store.commits_recorded_at(&seqs)?;
+    let times = match budget {
+        Some(budget) => store.commits_recorded_at_within_budget(&seqs, budget)?,
+        None => store.commits_recorded_at(&seqs)?,
+    };
     for mark in marked {
         let Some(decision) = response.decisions.get_mut(&mark.statement) else {
             continue;
@@ -1368,10 +1418,13 @@ fn quotable_observations(
     project: &ProjectBinding,
     as_of: i64,
     ids: &[String],
+    budget: Option<&EvalBudget>,
 ) -> Result<std::collections::HashMap<String, String>, kernel::KernelError> {
     let mut observations = std::collections::HashMap::new();
     let mut labeled = Vec::new();
-    for (row, decision) in served_objects(store, project, Surface::ExplicitSearch, as_of, ids)? {
+    for (row, decision) in
+        served_objects(store, project, Surface::ExplicitSearch, as_of, ids, budget)?
+    {
         if row.visibility != SurfaceVisibility::Hidden
             && row.object.sensitivity == kernel::Sensitivity::Normal
             && crate::memory_capture::is_memory_decision(&row.object)
@@ -1386,7 +1439,7 @@ fn quotable_observations(
     }
     // Explicit search can still serve a marked observation. Withhold its quote using the same
     // historical cut as the visibility read.
-    for marked in store.contest_marked_ids_as_of(as_of, &labeled)? {
+    for marked in store.contest_marked_ids_as_of(as_of, &labeled, budget)? {
         observations.remove(&marked);
     }
     Ok(observations)
@@ -1402,19 +1455,24 @@ fn served_objects(
     surface: Surface,
     as_of: i64,
     ids: &[String],
+    budget: Option<&EvalBudget>,
 ) -> Result<Vec<(kernel::VisibleRow, Option<kernel::DecisionRow>)>, kernel::KernelError> {
     let mut served = Vec::new();
     let mut pending: Vec<&[String]> = ids
         .chunks(crate::kernel_routes::read::MAX_READ_OBJECT_IDS)
         .collect();
     while let Some(chunk) = pending.pop() {
-        let mut read = crate::kernel_routes::read::read_visible_within(
+        let mut read = read_visible_page(
             store,
             project,
             surface,
             Some(as_of),
-            crate::kernel_routes::read::RowSelection::Objects(chunk),
+            RowSelection::Objects(chunk),
+            None,
             (MAX_READ_ROWS, MAX_READ_ROW_BYTES),
+            false,
+            budget,
+            None,
         )?;
         if read.truncated {
             if chunk.len() > 1 {
@@ -2467,7 +2525,7 @@ mod tests {
         .unzip();
         let mut read = response(rows, decisions);
         let project = project("/work/app");
-        show_contests(&store, &project, &mut read).unwrap();
+        show_contests(&store, &project, &mut read, None).unwrap();
         let shown = |object_id: &str| read.decisions[object_id].payload.summary.as_str();
         assert_eq!(
             shown("stated-held"),
@@ -2493,7 +2551,7 @@ mod tests {
         let returned = std::thread::scope(|scope| {
             store.with_readers_held_for_test(|| {
                 scope.spawn(|| {
-                    done.send(show_contests(&store, &project, &mut unmarked).is_ok())
+                    done.send(show_contests(&store, &project, &mut unmarked, None).is_ok())
                         .unwrap()
                 });
                 wait.recv_timeout(std::time::Duration::from_secs(3))
@@ -2565,7 +2623,7 @@ mod tests {
                 .unzip();
             let mut read = response(rows, decisions);
             let statements = crate::named_files::user_statements(&read);
-            show_contests(&store, &project, &mut read).unwrap();
+            show_contests(&store, &project, &mut read, None).unwrap();
             crate::named_files::date_statements(&store, &mut read, &statements).unwrap();
             read.decisions
                 .into_iter()
@@ -2620,7 +2678,7 @@ mod tests {
         log.execute_batch("ALTER TABLE commit_log RENAME TO commit_log_unavailable")
             .unwrap();
         assert!(matches!(
-            show_contests(&store, &project, &mut read),
+            show_contests(&store, &project, &mut read, None),
             Err(kernel::KernelError::Io)
         ));
         assert_eq!(
@@ -2629,7 +2687,7 @@ mod tests {
         );
         log.execute_batch("ALTER TABLE commit_log_unavailable RENAME TO commit_log")
             .unwrap();
-        show_contests(&store, &project, &mut read).unwrap();
+        show_contests(&store, &project, &mut read, None).unwrap();
         assert_eq!(
             read.decisions["replaced"].payload.summary,
             replaced_line("User stated: S.", None, None)
