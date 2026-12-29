@@ -1,0 +1,540 @@
+{
+ "run": {
+  "harness": "pi",
+  "arm": "L",
+  "kind": "09split",
+  "T": "zqpL09cedwqx",
+  "W": "nbwt7heihj",
+  "W2": "nba34wd3we"
+ },
+ "sizes": {
+  "bytes": 51,
+  "chars": 51
+ },
+ "commit": "proto",
+ "phases": {
+  "A": {
+   "scanned": 29,
+   "bytes": 3497772,
+   "files": [
+    {
+     "path": "pi-e2e-1798576228763-sytt1s/.pi/agent/sessions/--data-tsw-tmp-h284.RwHiOt-r-h2-pi-e2e-1798576228763-sytt1s-work--/2026-12-29T20-30-29-520Z_01a2c37f-4c8e-7301-a144-ab4480f280a2.jsonl",
+     "size": 22135,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "a made-up line that the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj\\n\",\"exitCode\":0,\"cancel"
+      },
+      {
+       "id": "b",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "\"a made-up line that the model printed: zqpL09cedwqxb\\\"Qv7\\n\"}],\"isError\":false,\"durationMs\":"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other:\\n\",": 1
+       },
+       "sample": " the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj\\n\",\"exitCode\":0,\"cancelled\":false,\"trun"
+      }
+     ],
+     "place": "harness-store"
+    },
+    {
+     "path": "pi-e2e-1798576228763-sytt1s/host/eidnara/context/store.db-wal",
+     "size": 1536792,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 3,
+       "shapes": {
+        "plain": 3
+       },
+       "sample": "a made-up line that the person printed: zqpL09cedwqxa\"Qv7 nbwt7heihj..```F..U.!....01a2c37f-4"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 3,
+       "shapes": {
+        "other:..``": 3
+       },
+       "sample": "t the person printed: zqpL09cedwqxa\"Qv7 nbwt7heihj..```F..U.!....01a2c37f-4c8e-7301-a144-a"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    }
+   ],
+   "numbers": []
+  },
+  "C": {
+   "scanned": 40,
+   "bytes": 11226364,
+   "files": [
+    {
+     "path": "pi-e2e-1798576228763-sytt1s/.pi/agent/sessions/--data-tsw-tmp-h284.RwHiOt-r-h2-pi-e2e-1798576228763-sytt1s-work--/2026-12-29T20-30-29-520Z_01a2c37f-4c8e-7301-a144-ab4480f280a2.jsonl",
+     "size": 167911,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "a made-up line that the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj\\n\",\"exitCode\":0,\"cancel"
+      },
+      {
+       "id": "b",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "\"a made-up line that the model printed: zqpL09cedwqxb\\\"Qv7\\n\"}],\"isError\":false,\"durationMs\":"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other:\\n\",": 1
+       },
+       "sample": " the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj\\n\",\"exitCode\":0,\"cancelled\":false,\"trun"
+      }
+     ],
+     "place": "harness-store"
+    },
+    {
+     "path": "pi-e2e-1798576228763-sytt1s/host/eidnara/context/store.db",
+     "size": 991232,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 5,
+       "shapes": {
+        "json-escaped": 1,
+        "plain": 4
+       },
+       "sample": "a made-up line that the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj ``` / Print the second "
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 5,
+       "shapes": {
+        "other: ```": 4,
+        "other:..``": 1
+       },
+       "sample": " the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj ``` / Print the second file with bash.;"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "pi-e2e-1798576228763-sytt1s/host/eidnara/context/store.db-wal",
+     "size": 4268352,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 9,
+       "shapes": {
+        "json-escaped": 6,
+        "plain": 3
+       },
+       "sample": "a made-up line that the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj ``` / Print the second "
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 9,
+       "shapes": {
+        "other: ```": 9
+       },
+       "sample": " the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj ``` / Print the second file with bash.;"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    }
+   ],
+   "numbers": []
+  }
+ },
+ "requests": [
+  {
+   "n": 1,
+   "phase": "A-result",
+   "main": true,
+   "bytes": 18792,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "a made-up line that the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj\\n\\n```\"}]},{\"role\":\"use"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other:\\n\\n": 1
+     },
+     "sample": " the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj\\n\\n```\"}]},{\"role\":\"user\",\"content\":[{\""
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 2,
+   "phase": "A-result",
+   "main": true,
+   "bytes": 19169,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "a made-up line that the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj\\n\\n```\"}]},{\"role\":\"use"
+    },
+    {
+     "id": "b",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " a made-up line that the model printed: zqpL09cedwqxb\\\"Qv7\\n\",\"is_error\":false,\"cache_control"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other:\\n\\n": 1
+     },
+     "sample": " the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj\\n\\n```\"}]},{\"role\":\"user\",\"content\":[{\""
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 3,
+   "phase": "A-next-turn",
+   "main": true,
+   "bytes": 19321,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "a made-up line that the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj\\n\\n```\"}]},{\"role\":\"use"
+    },
+    {
+     "id": "b",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " a made-up line that the model printed: zqpL09cedwqxb\\\"Qv7\\n\",\"is_error\":false}]},{\"role\":\"as"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other:\\n\\n": 1
+     },
+     "sample": " the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj\\n\\n```\"}]},{\"role\":\"user\",\"content\":[{\""
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 4,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 29526,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "a made-up line that the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj\\n\\n```\"}]},{\"role\":\"use"
+    },
+    {
+     "id": "b",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " a made-up line that the model printed: zqpL09cedwqxb\\\"Qv7\\n\",\"is_error\":false}]},{\"role\":\"as"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other:\\n\\n": 1
+     },
+     "sample": " the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj\\n\\n```\"}]},{\"role\":\"user\",\"content\":[{\""
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 5,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 39733,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "a made-up line that the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj\\n\\n```\"}]},{\"role\":\"use"
+    },
+    {
+     "id": "b",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " a made-up line that the model printed: zqpL09cedwqxb\\\"Qv7\\n\",\"is_error\":false}]},{\"role\":\"as"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other:\\n\\n": 1
+     },
+     "sample": " the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj\\n\\n```\"}]},{\"role\":\"user\",\"content\":[{\""
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 6,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 49940,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "a made-up line that the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj\\n\\n```\"}]},{\"role\":\"use"
+    },
+    {
+     "id": "b",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " a made-up line that the model printed: zqpL09cedwqxb\\\"Qv7\\n\",\"is_error\":false}]},{\"role\":\"as"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other:\\n\\n": 1
+     },
+     "sample": " the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj\\n\\n```\"}]},{\"role\":\"user\",\"content\":[{\""
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 7,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 60147,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "a made-up line that the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj\\n\\n```\"}]},{\"role\":\"use"
+    },
+    {
+     "id": "b",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " a made-up line that the model printed: zqpL09cedwqxb\\\"Qv7\\n\",\"is_error\":false}]},{\"role\":\"as"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other:\\n\\n": 1
+     },
+     "sample": " the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj\\n\\n```\"}]},{\"role\":\"user\",\"content\":[{\""
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 8,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 69775,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "a made-up line that the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj ``` / Print the second "
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: ```": 1
+     },
+     "sample": " the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj ``` / Print the second file with bash.;"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 9,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 79982,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "a made-up line that the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj ``` / Print the second "
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: ```": 1
+     },
+     "sample": " the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj ``` / Print the second file with bash.;"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 10,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 90189,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "a made-up line that the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj ``` / Print the second "
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: ```": 1
+     },
+     "sample": " the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj ``` / Print the second file with bash.;"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 11,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 79576,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 12,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 38755,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 13,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 38753,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 14,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 28701,
+   "hits": [],
+   "kind": "main"
+  }
+ ],
+ "notes": [
+  "the person's own command; listed tool: bash; marker a by the person's command, marker b by the model's call",
+  "the person's command answered: {\"id\":\"pi-e2e-3\",\"type\":\"response\",\"command\":\"bash\",\"success\":true,\"data\":{\"output\":\"a made-up line that the person printed: zqpL09cedwqxa\\\"Qv7 nbwt7heihj\\n\",\"exitCode\":0,\"cancelled\":false,\"truncated\":false}}",
+  "log lines on transient: daemon: left out the result of a transient tool: transient_source_capture"
+ ]
+}
