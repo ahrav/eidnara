@@ -133,6 +133,14 @@ describe("a create asked again under another call id", () => {
         ) as CommitReply;
         expect(other).toMatchObject({ outcome: "already stored", objectId: first });
         expect(kernel.liveRows()).toHaveLength(1);
+        // The look compares the project's rows and keeps no token of them: the cache holds the one of this client's own commit.
+        kernel.seedDecision({
+            object_id: "mem_other",
+            decision_kind: "NAMING",
+            summary: "Another.",
+        });
+        await run(client, "create", args, "call-create-3");
+        expect(client.tokens.size(PROJECT)).toBe(1);
     });
 
     test("stores a memory of its own where the words, the category or the reason differ", async () => {
