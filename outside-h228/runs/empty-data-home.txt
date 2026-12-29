@@ -1,0 +1,38 @@
+# h228: XDG_DATA_HOME unset, empty and relative, in one shell; the tip's release build; HOME=/data/tsw/tmp/h228.Oz1fgm/f/home
+## no daemon runs under $HOME/.local/share, which holds the records of an earlier start and stop (on the fresh root the same command said "Daemon status: stopped (not_running)")
+XDG_DATA_HOME='' eidnara daemon status:
+Daemon status: wedged (native_probe_unavailable)
+Remediation: run_daemon_restart
+Versions: release=0.1.0
+XDG_DATA_HOME='data' eidnara daemon status:
+Daemon status: wedged (native_probe_unavailable)
+Remediation: run_daemon_restart
+Versions: release=0.1.0
+## a daemon started under $HOME/.local/share, as the plugins' launcher hands the root over
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":n
+XDG_DATA_HOME unset, eidnara-host status:
+{"schema":"eidnara.daemon/v1","command":"status","ok":true,"state":"running","reason":"healthy","remediation":
+XDG_DATA_HOME='' eidnara daemon status:
+Daemon status: wedged (native_probe_unavailable)
+Remediation: run_daemon_restart
+Versions: release=0.1.0
+XDG_DATA_HOME='' eidnara-host status:
+eidnara-host: XDG_DATA_HOME="" is not an absolute path
+{"schema":"eidnara.daemon/v1","command":"status","ok":false,"state":"unavailable","reason":"no_data_dir","remediation":"set_data_directory","effects":null,"checks":[{"id":"lifecycle.fences","status":"
+XDG_DATA_HOME='' eidnara-host stop:
+eidnara-host: XDG_DATA_HOME="" is not an absolute path
+{"schema":"eidnara.daemon/v1","command":"stop","ok":false,"state":"unavailable","reason":"no_data_dir","remediation":"set_data_directory","effects":null,"checks":[{"id":"lifecycle.fences","status":"sk
+XDG_DATA_HOME='data' eidnara daemon status:
+Daemon status: wedged (native_probe_unavailable)
+Remediation: run_daemon_restart
+Versions: release=0.1.0
+XDG_DATA_HOME='data' eidnara-host status:
+eidnara-host: XDG_DATA_HOME="data" is not an absolute path
+{"schema":"eidnara.daemon/v1","command":"status","ok":false,"state":"unavailable","reason":"no_data_dir","remediation":"set_data_directory","effects":null,"checks":[{"id":"lifecycle.fences","status":"
+XDG_DATA_HOME='data' eidnara-host stop:
+eidnara-host: XDG_DATA_HOME="data" is not an absolute path
+{"schema":"eidnara.daemon/v1","command":"stop","ok":false,"state":"unavailable","reason":"no_data_dir","remediation":"set_data_directory","effects":null,"checks":[{"id":"lifecycle.fences","status":"sk
+XDG_DATA_HOME unset, eidnara-host status behind those stops:
+{"schema":"eidnara.daemon/v1","command":"status","ok":true,"state":"running","reason":"healthy","remediation":
+XDG_DATA_HOME unset, eidnara-host stop:
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":nu

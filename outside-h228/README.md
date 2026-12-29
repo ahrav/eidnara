@@ -33,7 +33,8 @@ plugins' own reading of a name, `workspace erase-record` and `workspace delete-m
   and `rows-route-reserved.tsv` (6, a route at an unmapped workspace's reserved spelling) of the tip; `rows-principal-proto.tsv` (63), `rows-principal-loader-proto.txt` and `rows-route-after.tsv` (12) of the
   prototypes; `e2e-lines.txt`, the end-to-end drivers' lines with the plugins of the tip and of the branch head;
   `data-root-spellings.txt`, one data root under eight spellings at `eidnara-host status` (the tip's build and the
-  third prototype's) and at the plugins' lifecycle.
+  third prototype's) and at the plugins' lifecycle; `empty-data-home.txt`, `XDG_DATA_HOME` unset, empty and relative
+  at `eidnara daemon status` and at `eidnara-host status` and `stop`.
 
 The scripts name the seat's scratch directory (`/data/tsw/tmp/h228.Oz1fgm`) where they ran; to repeat a run, put
 another directory in its place, 84 bytes or fewer with `/a/data` behind it.
