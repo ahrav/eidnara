@@ -1,0 +1,15 @@
+# The three arms of the kernel's read of a domain's decisions by a scope's commits (scoped_domain_commits_sql,
+# crates/kernel/src/admission.rs), timed apart with the sqlite3 shell (3.40, `.timer on`, second and third run, file
+# cached) on the Kernel store of the snapshot o4-03-bulkbig: B beside A's 9,986 records, tip 205b64e83, the domain
+# `memory`, B's two scopes, as of the tip commit 10316.
+arm a (decisions of B's two scopes): rows|20                      Run Time: real 0.002
+arm b (decisions of no scope): rows|0                             Run Time: real 0.000
+arm c (every evidence row of the store): rows|0                   Run Time: real 0.035      (first run, file cold: 1.123)
+# the counts by which domain_scope_rows_are_few chooses that read over the domain's index (bound, objects of the
+# domain counted to twice the bound, rows the commit list visits counted to one past it for each kind):
+the rule's counts at the bound 64|128|90                          Run Time: real 0.002
+at the bound 4096|8192|4122                                       Run Time: real 0.001
+at the bound 16384|32768|16410                                    Run Time: real 0.005
+at the bound 65536|50198|20177                                    Run Time: real 0.004      (2 x 20177 <= 50198: the commits are read)
+objects of kind decision that have an evidence row (what the third arm is for)|0
+the read through the domain's index would visit|50198
