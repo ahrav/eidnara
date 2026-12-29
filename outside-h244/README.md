@@ -39,8 +39,9 @@ One directory a run, `pi-*` and `oc-*`: `meter.jsonl` (the supplier's ledger), `
   and the supplier refuses once, faults three times, refuses for 100 s, fails behind half an answer, states no usage,
   or answers what the parser cannot use.
 - `*-abort-mid-fold`, `*-close-mid-fold`, `*-kill-mid-fold`, `oc-delete-mid-fold`, `*-stop-mid-fold`,
-  `*-restart-mid-fold`, `*-stall-long`: the fold stands at the supplier while the turn is cancelled, the harness
-  closed or killed, the session deleted, the daemon asked to end or killed, or nothing at all is done.
+  `*-restart-mid-fold`, `*-stall-long`, `pi-stall-always`: the fold stands at the supplier while the turn is
+  cancelled, the harness closed or killed, the session deleted, the daemon asked to end or killed, or nothing at all
+  is done (`stall-always`: every request of the fold goes silent, on the prototype's build).
   The Pi runs of this group are the ones whose name ends in `2`: the first ones ran on the meter before its
   HTTP/2 correction and are not kept.
 - `*-aug-hold`, `*-extraction-hold`, `*-day-sorting-hold`: `/eidnara-aug`, the harness's extraction and the first

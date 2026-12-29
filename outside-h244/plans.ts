@@ -188,6 +188,15 @@ const plans: Record<string, Step[]> = {
         { op: "sleep", ms: 420_000 },
         { op: "read", label: "end" },
     ],
+    // Every fold request goes silent behind half its answer: how often one run of the daemon sends it.
+    "stall-always": [
+        ...upToFold(),
+        { op: "control", extra: { stallMidStream: { [FOLD]: { ms: 1_500_000, times: 100 } } } },
+        trigger(true),
+        { op: "waitMeter", purpose: FOLD, outcome: "cut_by_caller_mid_stream", count: 3, ms: 720_000 },
+        { op: "sleep", ms: 20_000 },
+        { op: "read", label: "end" },
+    ],
     // The fold stalls in its middle for longer than any deadline the daemon may hold: what ends it, and what follows.
     "stall-long": [
         ...upToFold(),
