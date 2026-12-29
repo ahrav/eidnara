@@ -2759,7 +2759,7 @@ fn l20_a_restart_ends_a_loss_and_leaves_the_store_lost_to_each_gateway_bound_ahe
     let equal = |gateway: &str| read(gateway, latest, r#"{"equal_to": "held"}"#);
     rows_of.extend([
         (
-            base("", &format!("{named}{RESTARTED}{}", equal("g"))),
+            base("", &format!("{named}{bound}{RESTARTED}{}", equal("g"))),
             Some(NO_CONTENT),
         ),
         (

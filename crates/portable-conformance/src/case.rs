@@ -2591,8 +2591,7 @@ impl BindCall {
                 declared.first_version = decided.or(open.then_some(CONTRACT_VERSION_2));
             }
         }
-        let lost = declared.lost_to(&self.gateway);
-        (declared.gateways).insert(self.gateway.clone(), lost);
+        (declared.gateways).insert(self.gateway.clone(), declared.unavailable);
         Ok(())
     }
 
