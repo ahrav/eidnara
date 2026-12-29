@@ -3378,7 +3378,8 @@ a statement whose rationale holds a `lead` as
 two; the stored summary is `User stated: <quotation>`, and the contest,
 replacement, and recorded-time marks stand behind the line's handle,
 ahead of the two-span text. The `<project-memory>` block renders the line of a contested statement as
-`<handle> (stated <date>; contested <date> by <fact id>: "<excerpt>"): <statement>`,
+`<handle> (stated <date>; contested <date> by <fact id>: "<excerpt>"): <statement>`
+(where the excerpt and the statement behind it read together as a secret, the mark names the fact's id alone),
 the dates being the UTC days on which the statement's first commit and the
 newest contest's commit were recorded, `unknown date` when the commit log
 holds none or the record names a commit later than the row's own. The fact id
