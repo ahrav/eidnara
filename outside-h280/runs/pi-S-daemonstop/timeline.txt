@@ -1,0 +1,9 @@
+19:26:52.394 cell pi-S-daemonstop up; data root /data/tsw/tmp/h280-d-HcNrZn
+19:26:59.089 the sorting's request stands at the supplier
+19:27:04.809 harness pids: 280229 ; sessions: ["01a2c345-0453-701f-a21e-510b7442f4d1"]
+19:27:04.810 ACT daemonstop
+19:27:04.873 the daemon is asked to end (SIGTERM), as eidnara daemon stop asks it: terminated
+19:28:22.954 settled, 75 s behind the act
+19:28:53.651 the daemon is started again: restarted
+19:29:39.099 later read; cell ends
+down pi-S-daemonstop

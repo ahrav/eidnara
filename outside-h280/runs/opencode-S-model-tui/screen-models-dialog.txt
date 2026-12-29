@@ -1,0 +1,40 @@
+     ▣  Build · Claude Haiku 4.5 (US) · 67ms                                                                  Seat h244 scripted session
+  ┃                                                                                                           Context
+  ┃  Standing rule 3: Keep every migration reversible, and name every file of that work with the prefix       3,007 tokens
+  ┃  zq3 so that a later reader of the tree can tell at a glance which rule a file was written under.         10% used
+  ┃                                                                                                           $0.02 spent
+     Scripted answer 7: noted.
+                                                                                                                ▼ Eidnara                   v0.1.0
+     ▣  Build · Claude Haiku 4.5 (US) · 69ms
+                                                                                                               ⚠ configuration root mismatch: run
+  ┃                                              Select model                                     esc          `eidnara daemon restart`
+  ┃  Standing rule 4: Write one test for ever
+  ┃  the prefix zq4 so that a later reader of    Search                                                        13.3% / 25%                3K / 23K
+  ┃  under.
+  ┃                                              Recent                                                        HistorySegments              9 (0%)
+                                                 Claude Sonnet 5.6 (US) Amazon Bedrock                         Everything else*          3K (100%)
+     Scripted answer 9: noted.                 ● Claude Haiku 4.5 (US) Amazon Bedrock                          * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+     ▣  Build · Claude Haiku 4.5 (US) · 40ms     OpenCode                                                      Hygiene excludes reasoning.
+                                                 DeepSeek V4.1 Flash 1214 Free                   Free          Hygiene        53.9% · 55 / 102 tok
+  ┃                                              Muse Ember 1.1 Free                             Free
+  ┃  Standing rule 5: Keep module boundaries     Flint 1.1 Free                                  Free          HistorySummarizer              idle
+  ┃  the prefix zq5 so that a later reader of    Hy4.1 flash Free                                Free          HistorySegments                   0
+  ┃  under.                                      Iceman Free                                     Free
+  ┃                                              Nemotron 3.5 Super VL Free                      Free          Memory
+                                                 MiMo-V2.6-Flash Free                            Free          Memories      5 (unavailable:
+     Scripted answer 11: noted.                  Nemotron 3.5 Lightning Free                     Free                        no_required_consumer)
+                                                 Big Pickle                                      Free          Count of  …de-e2e-my93knqoni8f/work
+     ▣  Build · Claude Haiku 4.5 (US) · 55ms
+                                                 Amazon Bedrock                                                Stats
+  ┃                                                                                                            Total tokens                     3K
+  ┃  while the sorting runs: go on.              Connect provider ctrl+a  Favorite ctrl+f
+  ┃
+                                                                                                              LSP
+     ▣  Build · Claude Haiku 4.5 (US)                                                                         LSPs are disabled
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my93knqoni8f/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   ⬝⬝⬝⬝⬝⬝⬝⬝  esc interrupt                                             3.0K (10%) · $0.02  ctrl+p commands    • OpenCode 1.19.6

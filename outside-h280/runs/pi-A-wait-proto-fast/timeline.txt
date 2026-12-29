@@ -1,0 +1,7 @@
+19:19:49.577 cell pi-A-wait-proto-fast up; data root /data/tsw/tmp/h280-d-cWjmIF
+19:19:52.688 the researcher's request stands at the supplier
+19:19:57.737 harness pids: 273874 ; sessions: ["01a2c33e-90b8-760a-9681-1fc0679d668e"]
+19:19:57.739 ACT wait
+19:22:15.839 settled, 135 s behind the act
+19:22:46.288 later read; cell ends
+down pi-A-wait-proto-fast

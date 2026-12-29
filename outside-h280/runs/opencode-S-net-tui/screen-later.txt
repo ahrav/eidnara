@@ -1,0 +1,40 @@
+     ▣  Build · Claude Haiku 4.5 (US) · 42ms
+                                                                                                              Seat h244 scripted session
+  ┃
+  ┃  Standing rule 4: Write one test for every bug that is fixed, and name every file of that work with       Context
+  ┃  the prefix zq4 so that a later reader of the tree can tell at a glance which rule a file was written     507 tokens
+  ┃  under.                                                                                                   2% used
+  ┃                                                                                                           $0.02 spent
+     Scripted answer 9: noted.
+                                                                                                                ▼ Eidnara                   v0.1.0
+     ▣  Build · Claude Haiku 4.5 (US) · 46ms
+                                                                                                               ⚠ configuration root mismatch: run
+  ┃                                                                                                            `eidnara daemon restart`
+  ┃  Standing rule 5: Keep module boundaries free of global state, and name every file of that work with
+  ┃  the prefix zq5 so that a later reader of the tree can tell at a glance which rule a file was written      2.2% / 25%                500 / 23K
+  ┃  under.
+  ┃                                                                                                            HistorySegments              9 (2%)
+                                                                                                               Everything else*          491 (98%)
+     Scripted answer 11: noted.                                                                                * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+     ▣  Build · Claude Haiku 4.5 (US) · 43ms                                                                   Hygiene excludes reasoning.
+                                                                                                               Hygiene        53.9% · 55 / 102 tok
+  ┃
+  ┃  while the sorting runs: go on.                                                                            HistorySummarizer              idle
+  ┃                                                                                                            HistorySegments                   0
+     Scripted answer 15: noted.                                                                                Memory
+                                                                                                               Memories      5 (unavailable:
+     ▣  Build · Claude Haiku 4.5 (US) · 2m 7s                                                                                no_required_consumer)
+                                                                                                               Count of  …de-e2e-my93kozp5hn6/work
+  ┃
+  ┃  after that: go on.                                                                                        Stats
+  ┃                                                                                                            Total tokens                     4K
+     Scripted answer 18: noted.
+                                                                                                              LSP
+     ▣  Build · Claude Haiku 4.5 (US) · 61ms                                                                  LSPs are disabled
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my93kozp5hn6/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/opencode-e2e-my93kozp5hn6/work                          507 (2%) · $0.02  ctrl+p commands    • OpenCode 1.19.6

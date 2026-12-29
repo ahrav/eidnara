@@ -26,7 +26,8 @@ supplier.
   `eidnara setup` does, so that its terminal plugin (the sidebar, the dialogs) is there.
 - `cell-up.sh`, `cell-down.sh`: a cell's start, and its end with its data cleared.
 - `cell.sh <pi|opencode> <F|X|A|R> <act> <base-port> [nap-seconds] [name-suffix]`: one cell from its lead-up to
-  its end. Moments: F a fold's summary, X capture's extraction, A `/eidnara-aug`, R a session review. Acts: `wait`
+  its end. Moments: F a fold's summary, X capture's extraction, A `/eidnara-aug`, R a session review, S the
+  standing-or-remark sorting. Acts: `wait`
   (nothing), `esc`, `ctrlc`, `close`, `kill`, `kill9`, `new`, `model`, `sleep`, `net`, `daemonstop`, `late-esc`,
   `late-kill`, and `none` (set up and leave standing for the hand).
 - `h.sh`: the helpers for a cell driven by hand. `digest.sh <cell>...`: a cell in a few lines. `summ.sh <cell>`: the
@@ -47,3 +48,15 @@ settled, when the harness was opened again, and at the next thing the person did
 - `-fast`: `/eidnara-aug` with a researcher that answers in 12 s.
 - `-hand3`, `-status`, `-tui` with `none`: cells driven on by hand (26 more turns behind a fold; `/eidnara-status`
   during and behind a fold; the sidebar during a fold).
+- `-proto`, `-proto-fast`: Pi with `pi-aug-escape.patch` built in (see below).
+- `agree.sh`: the second and third runs held against the first (135 pairs, the same calls and outcomes, every end
+  time within 2 s). `tui.sh <cell>...`: what OpenCode's sidebar and toasts said at each shot of a cell.
+
+A screen is kept without the filler words of the lead-up turns and without trailing blanks, so in OpenCode's
+screens the sidebar stands further left than on the terminal.
+
+## The prototype (`pi-aug-escape.patch`)
+
+A patch against the default branch at `11970e18a`, not applied on this branch: while `/eidnara-aug` waits for its
+researcher in Pi, an overlay of the command's own takes Escape, ends the researcher and keeps the prompt back. The
+request `OUTSIDE-use-aug-stop-key-prototype` says what it was run on and what it does not do.

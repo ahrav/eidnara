@@ -1,0 +1,8 @@
+19:26:55.839 cell opencode-S-close-tui up; data root /data/tsw/tmp/opencode-e2e-my93kmtih3rm/data
+19:27:06.244 the sorting's request stands at the supplier
+19:27:11.978 harness pids: 279161 ; sessions: ["ses_d3cbae2fbffeQApZNlherxYHJP"]
+19:27:11.979 ACT close
+19:28:30.109 settled, 75 s behind the act
+19:28:30.124 the harness opened again with -c (continue the last session)
+19:29:15.578 later read; cell ends
+down opencode-S-close-tui

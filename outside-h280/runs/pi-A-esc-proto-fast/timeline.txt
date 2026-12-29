@@ -1,0 +1,7 @@
+19:19:49.580 cell pi-A-esc-proto-fast up; data root /data/tsw/tmp/h280-d-mSIbaW
+19:19:52.688 the researcher's request stands at the supplier
+19:19:57.738 harness pids: 273894 ; sessions: ["01a2c33e-90b1-717a-8cc7-7c33e3c597d7"]
+19:19:57.739 ACT esc
+19:22:16.848 settled, 135 s behind the act
+19:22:47.299 later read; cell ends
+down pi-A-esc-proto-fast

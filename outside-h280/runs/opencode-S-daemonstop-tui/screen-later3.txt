@@ -1,0 +1,42 @@
+     Scripted answer 9: noted.
+                                                                                                              Seat h244 scripted session
+     ▣  Build · Claude Haiku 4.5 (US) · 46ms
+                                                                                                              Context
+  ┃                                                                                                           507 tokens
+  ┃  Standing rule 5: Keep module boundaries free of global state, and name every file of that work with      2% used
+  ┃  the prefix zq5 so that a later reader of the tree can tell at a glance which rule a file was written     $0.02 spent
+  ┃  under.
+  ┃
+                                                                                                                ▼ Eidnara                   v0.1.0
+     Scripted answer 11: noted.
+                                                                                                               ⚠ configuration root mismatch: run
+     ▣  Build · Claude Haiku 4.5 (US) · 42ms                                                                   `eidnara daemon restart`
+  ┃                                                                                                            2.2% / 25%                500 / 23K
+  ┃  while the sorting runs: go on.
+  ┃                                                                                                            HistorySegments              9 (2%)
+                                                                                                               Everything else*          491 (98%)
+     Scripted answer 14: noted.                                                                                * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+     ▣  Build · Claude Haiku 4.5 (US) · 20.0s                                                                  Hygiene excludes reasoning.
+                                                                                                               Hygiene 53.9% · 55 / 102 tok ·
+  ┃                                                                                                                    held until baseline refresh
+  ┃  after that: go on.
+  ┃                                                                                                            HistorySummarizer              idle
+                                                                                                               HistorySegments                   0
+     Scripted answer 15: noted.
+                                                                                                               Memory
+     ▣  Build · Claude Haiku 4.5 (US) · 34ms                                                                   Memories      5 (unavailable:
+                                                                                                                             no_required_consumer)
+  ┃                                                                                                            Count of  …de-e2e-my93ko24v1g9/work
+  ┃  after the restart: go on.
+  ┃                                                                                                            Stats
+                                                                                                               Total tokens                     4K
+     Scripted answer 17: noted.
+     ▣  Build · Claude Haiku 4.5 (US) · 45ms                                                                  LSP
+                                                                                                              LSPs are disabled
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my93ko24v1g9/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/opencode-e2e-my93ko24v1g9/work                          507 (2%) · $0.02  ctrl+p commands    • OpenCode 1.19.6

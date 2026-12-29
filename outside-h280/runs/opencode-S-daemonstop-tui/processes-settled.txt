@@ -1,0 +1,1 @@
+ 280233  280230 Sl+        01:42 opencode --port 25708 -m amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0

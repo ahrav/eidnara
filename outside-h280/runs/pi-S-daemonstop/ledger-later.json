@@ -1,0 +1,16 @@
+{
+  "label": "later",
+  "at": "2026-12-29T19:28:53.394Z",
+  "harness": "pi",
+  "summarizerLive": "Error: direct host fixture control is unavailable",
+  "sessions": {
+    "01a2c345-0453-701f-a21e-510b7442f4d1": {
+      "history_segment_count": null,
+      "model_usage": null,
+      "statusLines": [],
+      "captureStatus": {
+        "h280_error": "ConnectionFileError: connection file /data/tsw/tmp/h280-d-HcNrZn/eidnara/run/connection.json does not exist"
+      }
+    }
+  }
+}

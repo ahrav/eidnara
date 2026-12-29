@@ -1,0 +1,8 @@
+19:26:53.609 cell pi-S-net up; data root /data/tsw/tmp/h280-d-Vo4TX5
+19:27:00.302 the sorting's request stands at the supplier
+19:27:06.025 harness pids: 280950 ; sessions: ["01a2c345-091a-77e3-ba83-83b5087fba81"]
+19:27:06.026 ACT net
+19:29:06.044 the supplier is reachable again after 120 s
+19:30:24.138 settled, 75 s behind the act
+19:30:54.591 later read; cell ends
+down pi-S-net

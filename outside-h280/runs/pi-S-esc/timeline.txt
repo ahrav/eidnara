@@ -1,0 +1,7 @@
+19:26:49.978 cell pi-S-esc up; data root /data/tsw/tmp/h280-d-LS9Bhq
+19:26:56.672 the sorting's request stands at the supplier
+19:27:02.394 harness pids: 278657 ; sessions: ["01a2c344-fae6-762d-a600-bbcdd6239f33"]
+19:27:02.396 ACT esc
+19:28:21.531 settled, 75 s behind the act
+19:28:51.983 later read; cell ends
+down pi-S-esc

@@ -1,0 +1,78 @@
+diff --git a/packages/pi-plugin/src/commands/eidnara-aug.ts b/packages/pi-plugin/src/commands/eidnara-aug.ts
+index 1016ec44c..980749c67 100644
+--- a/packages/pi-plugin/src/commands/eidnara-aug.ts
++++ b/packages/pi-plugin/src/commands/eidnara-aug.ts
+@@ -15,6 +15,7 @@
+  */
+ 
+ import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
++import { matchesKey } from "@earendil-works/pi-tui";
+ import { withContentLanguageDirective } from "@eidnara/opencode/agents/language-directive";
+ import {
+     CONTEXT_RESEARCHER_SYSTEM_PROMPT,
+@@ -146,22 +147,49 @@ export function registerCtxAugCommand(
+             }
+             sessionLog(sessionLabel, "/eidnara-aug: project identity", projectIdentity);
+ 
+-            const result = await runner.run({
+-                agent: "context-researcher",
+-                systemPrompt: withContentLanguageDirective(
+-                    currentConfig.systemPrompt ?? CONTEXT_RESEARCHER_SYSTEM_PROMPT,
+-                    currentConfig.language,
+-                ),
+-                userMessage: prompt,
+-                model: currentConfig.model,
+-                fallbackModels: currentConfig.fallbackModels,
+-                timeoutMs: currentConfig.timeoutMs ?? 30_000,
+-                cwd: ctx.cwd,
+-                signal: ctx.signal,
+-                thinkingLevel: currentConfig.thinking_level,
+-                accountingSessionId: sessionLabel,
+-                accountingSubagent: "context-researcher",
+-            });
++            // Pi hears its stop key for an agent's turn, and a command is none: while the researcher runs, an
++            // overlay of the command's own takes Escape, ends the researcher and keeps the prompt back.
++            const taken = new AbortController();
++            const signal = ctx.signal ? AbortSignal.any([ctx.signal, taken.signal]) : taken.signal;
++            let endWait: (() => void) | undefined;
++            const wait = ctx.hasUI
++                ? ctx.ui.custom<void>(
++                      (_tui, _theme, _keybindings, done) => {
++                          endWait = () => done();
++                          return {
++                              render: () => [
++                                  " /eidnara-aug asks the researcher. Escape takes your prompt back. ",
++                              ],
++                              handleInput: (data: string) => {
++                                  if (!matchesKey(data, "escape")) return;
++                                  taken.abort();
++                                  done();
++                              },
++                              invalidate: () => undefined,
++                          };
++                      },
++                      { overlay: true, overlayOptions: { anchor: "center", width: 68 } },
++                  )
++                : undefined;
++            const result = await runner
++                .run({
++                    agent: "context-researcher",
++                    systemPrompt: withContentLanguageDirective(
++                        currentConfig.systemPrompt ?? CONTEXT_RESEARCHER_SYSTEM_PROMPT,
++                        currentConfig.language,
++                    ),
++                    userMessage: prompt,
++                    model: currentConfig.model,
++                    fallbackModels: currentConfig.fallbackModels,
++                    timeoutMs: currentConfig.timeoutMs ?? 30_000,
++                    cwd: ctx.cwd,
++                    signal,
++                    thinkingLevel: currentConfig.thinking_level,
++                    accountingSessionId: sessionLabel,
++                    accountingSubagent: "context-researcher",
++                })
++                .finally(() => endWait?.());
++            await wait?.catch(() => undefined);
+ 
+             if (!result.ok) {
+                 if (result.reason === "abort") {

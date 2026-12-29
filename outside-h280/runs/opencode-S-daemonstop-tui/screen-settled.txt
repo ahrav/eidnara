@@ -1,0 +1,38 @@
+  ┃                                                                                                           Seat h244 scripted session
+  ┃  Standing rule 3: Keep every migration reversible, and name every file of that work with the prefix
+  ┃  zq3 so that a later reader of the tree can tell at a glance which rule a file was written under.         Context
+  ┃                                                                                                           3,007 tokens
+                                                                                                              10% used
+     Scripted answer 7: noted.                                                                                $0.02 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 41ms
+                                                                                                                ▼ Eidnara                   v0.1.0
+  ┃
+  ┃  Standing rule 4: Write one test for every bug that is fixed, and name every file of that work with        ⚠ configuration root mismatch: run
+  ┃  the prefix zq4 so that a later reader of the tree can tell at a glance which rule a file was written      `eidnara daemon restart`
+  ┃  under.
+  ┃                                                                                                            13.3% / 25%                3K / 23K
+     Scripted answer 9: noted.                                                                                 HistorySegments              9 (0%)
+                                                                                                               Everything else*          3K (100%)
+     ▣  Build · Claude Haiku 4.5 (US) · 46ms                                                                   * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+  ┃                                                                                                            Hygiene excludes reasoning.
+  ┃  Standing rule 5: Keep module boundaries free of global state, and name every file of that work with       Hygiene        53.9% · 55 / 102 tok
+  ┃  the prefix zq5 so that a later reader of the tree can tell at a glance which rule a file was written
+  ┃  under.                                                                                                    HistorySummarizer           unknown
+  ┃                                                                                                            HistorySegments                   0
+     Scripted answer 11: noted.                                                                                Memory
+                                                                                                               Memories      5 (unavailable:
+     ▣  Build · Claude Haiku 4.5 (US) · 42ms                                                                                 no_required_consumer)
+                                                                                                               Count of  …de-e2e-my93ko24v1g9/work
+  ┃
+  ┃  while the sorting runs: go on.                                                                            Stats
+  ┃                                                                                                            Total tokens                     3K
+     Scripted answer 14: noted.
+                                                                                                              LSP
+     ▣  Build · Claude Haiku 4.5 (US) · 20.0s                                                                 LSPs are disabled
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my93ko24v1g9/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/opencode-e2e-my93ko24v1g9/work                        3.0K (10%) · $0.02  ctrl+p commands    • OpenCode 1.19.6

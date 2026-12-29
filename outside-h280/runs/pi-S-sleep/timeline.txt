@@ -1,0 +1,9 @@
+19:26:53.605 cell pi-S-sleep up; data root /data/tsw/tmp/h280-d-C4t0uH
+19:27:00.300 the sorting's request stands at the supplier
+19:27:06.023 harness pids: 280940 ; sessions: ["01a2c345-0914-72f2-8086-b550c3cb1c5c"]
+19:27:06.024 ACT sleep
+19:27:06.058 stopped (SIGSTOP): 280301 285961 280940
+19:37:06.062 continued (SIGCONT) after 600 s
+19:38:24.156 settled, 75 s behind the act
+19:38:54.608 later read; cell ends
+down pi-S-sleep

@@ -1,0 +1,8 @@
+19:26:50.784 cell pi-S-close up; data root /data/tsw/tmp/h280-d-g5VBZh
+19:26:57.479 the sorting's request stands at the supplier
+19:27:03.201 harness pids: 279156 ; sessions: ["01a2c344-fe0f-7746-aafd-d3d40842ef1b"]
+19:27:03.203 ACT close
+19:28:21.335 settled, 75 s behind the act
+19:28:21.350 the harness opened again with -c (continue the last session)
+19:29:06.800 later read; cell ends
+down pi-S-close

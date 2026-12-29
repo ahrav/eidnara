@@ -1,0 +1,7 @@
+19:26:54.130 cell opencode-S-wait-tui up; data root /data/tsw/tmp/opencode-e2e-my93klw41sg1/data
+19:27:04.533 the sorting's request stands at the supplier
+19:27:10.265 harness pids: 278445 ; sessions: ["ses_d3cbae9a8ffemQh9uMphfP2zPf"]
+19:27:10.267 ACT wait
+19:28:28.391 settled, 75 s behind the act
+19:28:58.845 later read; cell ends
+down opencode-S-wait-tui

@@ -1,0 +1,22 @@
+ Standing rule 1: Keep every temporary file out of the repository, and name every file of that work with the prefix zq1 so that a later reader of the
+ tree can tell at a glance which rule a file was written under.
+ Scripted answer 1: noted.
+ Standing rule 2: Run the linter before every commit, and name every file of that work with the prefix zq2 so that a later reader of the tree can
+ tell at a glance which rule a file was written under.
+ Scripted answer 3: noted.
+ Standing rule 3: Keep every migration reversible, and name every file of that work with the prefix zq3 so that a later reader of the tree can tell
+ at a glance which rule a file was written under.
+ Scripted answer 5: noted.
+ Standing rule 4: Write one test for every bug that is fixed, and name every file of that work with the prefix zq4 so that a later reader of the tree
+ can tell at a glance which rule a file was written under.
+ Scripted answer 7: noted.
+ while the sorting runs: go on.
+ Scripted answer 10: noted.
+ Warning: Eidnara is off in this process: the file that host.connection_file names is not there, so messages go out without Eidnara. Start its
+ daemon, wait half a minute, and send the next one. Or take that setting out and open the harness again. The file:
+ /data/tsw/tmp/h280-d-HcNrZn/eidnara/run/connection.json
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work
+↑15k ↓35 $0.017 10.0%/30k                                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0
+eidnara: 3K (13%) · on Memory capture: daemon still starting

@@ -1,0 +1,7 @@
+19:26:50.381 cell pi-S-ctrlc up; data root /data/tsw/tmp/h280-d-K5rCSE
+19:26:57.076 the sorting's request stands at the supplier
+19:27:02.798 harness pids: 278895 ; sessions: ["01a2c344-fc79-76e3-bcf3-40baddc77751"]
+19:27:02.799 ACT ctrlc
+19:28:21.933 settled, 75 s behind the act
+19:28:52.387 later read; cell ends
+down pi-S-ctrlc

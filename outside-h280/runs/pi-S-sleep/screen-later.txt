@@ -1,0 +1,21 @@
+ Standing rule 1: Keep every temporary file out of the repository, and name every file of that work with the prefix zq1 so that a later reader of the
+ tree can tell at a glance which rule a file was written under.
+ Scripted answer 1: noted.
+ Standing rule 2: Run the linter before every commit, and name every file of that work with the prefix zq2 so that a later reader of the tree can
+ tell at a glance which rule a file was written under.
+ Scripted answer 3: noted.
+ Standing rule 3: Keep every migration reversible, and name every file of that work with the prefix zq3 so that a later reader of the tree can tell
+ at a glance which rule a file was written under.
+ Scripted answer 5: noted.
+ Standing rule 4: Write one test for every bug that is fixed, and name every file of that work with the prefix zq4 so that a later reader of the tree
+ can tell at a glance which rule a file was written under.
+ Scripted answer 7: noted.
+ while the sorting runs: go on.
+ Scripted answer 11: noted.
+ after that: go on.
+ Scripted answer 13: noted.
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work
+↑16k ↓42 $0.017 1.7%/30k                                                                                   us.anthropic.claude-haiku-4-5-20251001-v1:0
+eidnara: 507 (2%) · on

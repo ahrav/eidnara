@@ -1,0 +1,8 @@
+19:26:56.045 cell opencode-S-esc-tui up; data root /data/tsw/tmp/opencode-e2e-my93km703nkh/data
+19:27:06.450 the sorting's request stands at the supplier
+19:27:12.184 harness pids: 278661 ; sessions: ["ses_d3cbae22fffe9klJWq4ZoqU3pI"]
+19:27:12.185 ACT esc
+19:27:13.201 Escape pressed a second time, as the screen asked
+19:28:31.324 settled, 75 s behind the act
+19:29:01.778 later read; cell ends
+down opencode-S-esc-tui

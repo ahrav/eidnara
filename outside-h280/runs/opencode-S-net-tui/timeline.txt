@@ -1,0 +1,8 @@
+19:26:58.663 cell opencode-S-net-tui up; data root /data/tsw/tmp/opencode-e2e-my93kozp5hn6/data
+19:27:09.072 the sorting's request stands at the supplier
+19:27:14.805 harness pids: 280945 ; sessions: ["ses_d3cbad7f2ffeEkOZCCNfXgx4R1"]
+19:27:14.807 ACT net
+19:29:14.825 the supplier is reachable again after 120 s
+19:30:32.921 settled, 75 s behind the act
+19:31:03.377 later read; cell ends
+down opencode-S-net-tui

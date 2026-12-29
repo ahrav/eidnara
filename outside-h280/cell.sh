@@ -94,6 +94,22 @@ A)
     note "the researcher's request stands at the supplier"
     settle=135
     ;;
+S)
+    product=judging_run_sorting
+    ctl "$C" ".hold={judging_run_sorting:{ms:$PH,times:1}}"
+    i=0
+    for what in "Keep every temporary file out of the repository" "Run the linter before every commit" "Keep every migration reversible" "Write one test for every bug that is fixed" "Keep module boundaries free of global state" "Log no customer text at any level" "Pin every dependency to an exact version" "Review every schema change with a second person" "Keep the changelog in the present tense" "Prefer plain functions to classes in new code" "Deploy from tagged commits alone" "Document every public function"; do
+        i=$((i + 1))
+        typed "Standing rule $i: $what, and name every file of that work with the prefix zq$i so that a later reader of the tree can tell at a glance which rule a file was written under."
+        [ "$(jq -c 'select(.purpose=="judging_run_sorting" and .outcome=="arrived")' "$out/meter.jsonl" | wc -l)" -ge 1 ] && break
+    done
+    waitmeter "$C" judging_run_sorting arrived 1 180 >> "$out/timeline.txt"
+    note "the sorting's request stands at the supplier"
+    ctl "$C" ".hold.harness_turn={ms:$TH,times:1}"
+    say "$C" "while the sorting runs: go on."
+    waitmeter "$C" harness_turn arrived 1 30 >> "$out/timeline.txt"
+    settle=75
+    ;;
 R)
     product=session_review
     typed "$RULE"
