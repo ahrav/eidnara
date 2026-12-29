@@ -25,7 +25,15 @@ import {
 import { join, relative } from "node:path";
 import { Arm } from "../src/ab-eval/arms";
 import { type Comparison, compare, type GivenInputs, type Means } from "../src/ab-eval/compare";
-import { BedrockGateway, type ConverseBody, classify, type Upstream } from "../src/ab-eval/gateway";
+import {
+    BedrockGateway,
+    type ConverseBody,
+    classify,
+    toolUseEvents,
+    turnExchanges,
+    turnStart,
+    type Upstream,
+} from "../src/ab-eval/gateway";
 import { readHarness } from "../src/ab-eval/harness-file";
 import { type ScriptedTruth, scriptedModel } from "../src/ab-eval/scripted-model";
 import { readWorkflow, splitPair, type Workflow } from "../src/ab-eval/workflow";
@@ -438,6 +446,47 @@ arm.stop = async function (this: Arm) {
     return stop.call(this);
 };
 
+/**
+ * With `--call-tools`, the model calls the product's memory tool once in the first task and its search once in the
+ * last, where the request offers them, so that the recorder holds what each answers.
+ */
+function productCall(
+    body: ConverseBody,
+): { stream: AsyncIterable<Record<string, unknown>> } | undefined {
+    if (!argv.includes("--call-tools")) return undefined;
+    const messages = body.messages ?? [];
+    const offered = (body.toolConfig?.tools ?? []).map(({ toolSpec }) => toolSpec?.name);
+    const at = turnStart(messages);
+    const typed = (messages[at]?.content ?? [])
+        .map(({ text }) => (typeof text === "string" ? text : ""))
+        .join("\n");
+    const used = turnExchanges(messages, at).map(({ name }) => name);
+    const [first, , , last] = WORKFLOW.tasks as [Task, Task, Task, Task];
+    const calls: [string, string, unknown][] = [
+        [
+            first.prompt,
+            "eidnara_memory",
+            {
+                action: "create",
+                category: "CONFIG_VALUES",
+                content: "The notifier region is teal-heron-7.",
+            },
+        ],
+        [last.prompt, "eidnara_search", { query: BATCH }],
+    ];
+    const call = calls.find(
+        ([prompt, tool]) =>
+            typed.includes(prompt) && offered.includes(tool) && !used.includes(tool),
+    );
+    if (!call) return undefined;
+    const events = toolUseEvents(`tooluse_h272${messages.length}`, call[1], call[2]);
+    async function* asked() {
+        for (const [type, member] of events) yield { [type]: member };
+        yield { metadata: { usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 } } };
+    }
+    return { stream: asked() };
+}
+
 /** The scripted model behind a recorder: what the gateway sent it, and what it answered. */
 let heardCalls = 0;
 const model = scriptedModel(TRUTH);
@@ -447,7 +496,8 @@ const upstream: Upstream = async (command, sent) => {
     const caller = classify({ ...input } as ConverseBody);
     const began = Date.now();
     if (planted(name) && PLANT === "slow-model" && caller === "main") await Bun.sleep(SLOW_MS);
-    const { stream } = (await model(command, sent)) as {
+    const called = caller === "main" ? productCall({ ...input } as ConverseBody) : undefined;
+    const { stream } = (called ?? (await model(command, sent))) as {
         stream: AsyncIterable<Record<string, unknown>>;
     };
     const n = ++heardCalls;
