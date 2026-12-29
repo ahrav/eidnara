@@ -1,0 +1,552 @@
+{
+ "run": {
+  "harness": "pi",
+  "arm": "L",
+  "kind": "08bomnul",
+  "T": "zqpL089iphkb",
+  "W": "nbw4pse6dm",
+  "W2": "nbaqmkr83n"
+ },
+ "sizes": {
+  "bytes": 71,
+  "chars": 69
+ },
+ "commit": "467b11a0b",
+ "phases": {
+  "A": {
+   "scanned": 28,
+   "bytes": 3024330,
+   "files": [
+    {
+     "path": "pi-e2e-1798573397285-948b2z/.pi/agent/sessions/--data-tsw-tmp-h284.RwHiOt-r-piL08-pi-e2e-1798573397285-948b2z-work--/2026-12-29T19-43-18-040Z_01a2c354-1816-748d-a424-d2a664c4ac3f.jsonl",
+     "size": 21011,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "ne two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7\\u0000end\\r\\n\"}],\"details\":{},\"isEr"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other: nba": 1
+       },
+       "sample": "\"text\",\"text\":\"...line one\\r\\nline two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 2,
+       "shapes": {},
+       "sample": "t\":\"...line one\\r\\nline two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7\\u0000end\\r"
+      }
+     ],
+     "place": "harness-store"
+    },
+    {
+     "path": "pi-e2e-1798573397285-948b2z/host/eidnara/context/store.db-wal",
+     "size": 1339032,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "e8d7#0message....T..The probe mentioned nbaqmkr83n.I..U.!#...01a2c354-1816-748d-a424-d2a66"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "pi-e2e-1798573397285-948b2z/host/eidnara/context/kernel/artifacts/objects/5d/7efea90584862f2c94c219ce10b5e68a8c4eba25bd9cbb2a73110ac66d6169",
+     "size": 31,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "The probe mentioned nbaqmkr83n."
+      }
+     ],
+     "place": "eidnara-artifacts"
+    }
+   ],
+   "numbers": []
+  },
+  "B": {
+   "scanned": 40,
+   "bytes": 10584617,
+   "files": [
+    {
+     "path": "pi-e2e-1798573397285-948b2z/.pi/agent/sessions/--data-tsw-tmp-h284.RwHiOt-r-piL08-pi-e2e-1798573397285-948b2z-work--/2026-12-29T19-43-18-040Z_01a2c354-1816-748d-a424-d2a664c4ac3f.jsonl",
+     "size": 221451,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "ne two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7\\u0000end\\r\\n\"}],\"details\":{},\"isEr"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other: nba": 1
+       },
+       "sample": "\"text\",\"text\":\"...line one\\r\\nline two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 2,
+       "shapes": {},
+       "sample": "t\":\"...line one\\r\\nline two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7\\u0000end\\r"
+      }
+     ],
+     "place": "harness-store"
+    },
+    {
+     "path": "pi-e2e-1798573397285-948b2z/host/eidnara/context/store.db",
+     "size": 1011712,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 4,
+       "shapes": {},
+       "sample": "e8d7#0message....T..The probe mentioned nbaqmkr83n.I..U.!#...01a2c354-1816-748d-a424-d2a66"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "pi-e2e-1798573397285-948b2z/host/eidnara/context/store.db-wal",
+     "size": 4218912,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "mpleted; bytes=71 / The probe mentioned nbaqmkr83n.; A plain second turn.; ok; fold turn 1"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "pi-e2e-1798573397285-948b2z/host/eidnara/context/kernel/artifacts/objects/5d/7efea90584862f2c94c219ce10b5e68a8c4eba25bd9cbb2a73110ac66d6169",
+     "size": 31,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "The probe mentioned nbaqmkr83n."
+      }
+     ],
+     "place": "eidnara-artifacts"
+    }
+   ],
+   "numbers": []
+  },
+  "C": {
+   "scanned": 42,
+   "bytes": 11604865,
+   "files": [
+    {
+     "path": "pi-e2e-1798573397285-948b2z/.pi/agent/sessions/--data-tsw-tmp-h284.RwHiOt-r-piL08-pi-e2e-1798573397285-948b2z-work--/2026-12-29T19-43-18-040Z_01a2c354-1816-748d-a424-d2a664c4ac3f.jsonl",
+     "size": 223111,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "ne two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7\\u0000end\\r\\n\"}],\"details\":{},\"isEr"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other: nba": 1
+       },
+       "sample": "\"text\",\"text\":\"...line one\\r\\nline two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 2,
+       "shapes": {},
+       "sample": "t\":\"...line one\\r\\nline two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7\\u0000end\\r"
+      }
+     ],
+     "place": "harness-store"
+    },
+    {
+     "path": "pi-e2e-1798573397285-948b2z/host/eidnara/context/store.db",
+     "size": 1331200,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 4,
+       "shapes": {},
+       "sample": "e8d7#0message....T..The probe mentioned nbaqmkr83n.I..U.!#...01a2c354-1816-748d-a424-d2a66"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "pi-e2e-1798573397285-948b2z/host/eidnara/context/kernel/artifacts/objects/5d/7efea90584862f2c94c219ce10b5e68a8c4eba25bd9cbb2a73110ac66d6169",
+     "size": 31,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "The probe mentioned nbaqmkr83n."
+      }
+     ],
+     "place": "eidnara-artifacts"
+    }
+   ],
+   "numbers": []
+  }
+ },
+ "requests": [
+  {
+   "n": 1,
+   "phase": "A-result",
+   "main": true,
+   "bytes": 18565,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 2,
+   "phase": "A-result",
+   "main": true,
+   "bytes": 18876,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "ne two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7\\u0000end\\r\\n\",\"is_error\":false,\"ca"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "ontent\":\"..2.. ...line one\\r\\nline two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "2.. ...line one\\r\\nline two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7\\u0000end\\r"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 3,
+   "phase": "A-next-turn",
+   "main": true,
+   "bytes": 19052,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "ne two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7\\u0000end\\r\\n\",\"is_error\":false}]},"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "ontent\":\"..2.. ...line one\\r\\nline two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "2.. ...line one\\r\\nline two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7\\u0000end\\r"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 4,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 29257,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "ne two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7\\u0000end\\r\\n\",\"is_error\":false}]},"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "ontent\":\"..2.. ...line one\\r\\nline two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "2.. ...line one\\r\\nline two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7\\u0000end\\r"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 5,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 39462,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "ne two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7\\u0000end\\r\\n\",\"is_error\":false}]},"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "ontent\":\"..2.. ...line one\\r\\nline two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "2.. ...line one\\r\\nline two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7\\u0000end\\r"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 6,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 49668,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "ne two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7\\u0000end\\r\\n\",\"is_error\":false}]},"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "ontent\":\"..2.. ...line one\\r\\nline two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "2.. ...line one\\r\\nline two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7\\u0000end\\r"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 7,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 59875,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "ne two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7\\u0000end\\r\\n\",\"is_error\":false}]},"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "ontent\":\"..2.. ...line one\\r\\nline two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "2.. ...line one\\r\\nline two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7\\u0000end\\r"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 8,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 70082,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "ne two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7\\u0000end\\r\\n\",\"is_error\":false}]},"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "ontent\":\"..2.. ...line one\\r\\nline two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "2.. ...line one\\r\\nline two\\rnbw4pse6dm nbaqmkr83n\\nnul\\u0000zqpL089iphkba\\\"Qv7\\u0000end\\r"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 9,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 69559,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 10,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 79766,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 11,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 69532,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 12,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 38918,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 13,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 38919,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 14,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 28864,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 15,
+   "phase": "C-compaction",
+   "main": true,
+   "bytes": 29022,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 16,
+   "phase": "C-compaction",
+   "main": true,
+   "bytes": 29180,
+   "hits": [],
+   "kind": "main"
+  }
+ ],
+ "notes": [
+  "published=true; tool_result text reached the provider: 73 chars; head: .2. .line one..line two.nbw4pse6dm nbaqmkr83n.nul.zqpL089iphkba\"Qv7.end..; stderr: ",
+  "source capture: {\"active\":0,\"adapter_refused\":0,\"admitted\":3,\"completed\":3,\"deadline\":0,\"decisions_anchored\":0,\"decisions_approval_refused\":0,\"decisions_cited\":0,\"decisions_descriptor_not_found\":0,\"decisions_head_unavailable\":0,\"decisions_publish_budget_expired\":0,\"decisions_source_capture_off\":0,\"decisions_source_id_unjoinable\":0,\"discarded\":0,\"documents_missing\":2,\"documents_not_regular\":0,\"documents_not_utf8\":0,\"documents_oversize\":0,\"documents_refused\":0,\"documents_retired\":0,\"documents_unchanged\":0,\"documents_unreadable\":0,\"draining\":0,\"expiry_retained\":0,\"expiry_retired\":0,\"kernel_error\":0,\"kernel_unavailable\":0,\"publish_ms_last\":14,\"publish_ms_max\":24,\"refused_queue_full\":0,\"refused_resident_short\":0,\"refused_shutting_down\":0,\"refused_window_too_large\":0,\"retained_bytes\":0,\"session_invalidated\":0,\"transient_failed_command\":0,\"transient_source_capture\":2,\"units_deferred\":0,\"units_identity_conflict\":0,\"units_memo_skipped\":2,\"units_published\":3,\"units_refused_retryable\":0,\"units_refused_terminal\":0,\"units_replayed\":0,\"units_superseded\":0,\"units_unit_too_large\":0,\"worker_panicked\":0}",
+  "request behind the fold holds <session-history>: true; it reads: <session-history>\\nMessages 1-22 have no summary here.\\n\\n## 23-24 . messages 23 to 24\\nmessages 23 to 24\\n</session-history>\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"(no new content since last materialization)\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\".24. fold turn 10: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget eligible protected ordinal snapshot replay decision. threshold baseline measure archive deliver boundary history_summarizer history_segment schedule pressure tokens window publish transform session marker budget. eligible protected ordinal snapshot replay decision threshold baseline measure archive deliver boundary history_summarizer history_segment schedule pressure tokens. window publish transform session marker budget eligible protected ordinal snapshot replay decision threshold baseline measure archive deliver. boundary history_summarizer history_segment schedule pressure tokens window publish transform session marker budget eligible protected ordinal snapshot replay. decision threshold baseline measure archive deliver boundary history_summarizer history_segment schedule pressure tokens window publish transform session marker. budget eligible protected ordinal snapshot replay decision threshold baseline measure archive deliver boundary history_summarizer history_segment schedule pressure. tokens window publish transform session marker budget eligible protected ordinal snapshot replay decision threshold baseline measure archive. deliver boundary history_summarizer history_segment schedule pressure tokens window publish transform session marker budget eligible protected ordinal snapshot. replay decision threshold baseline measure archive deliver boundary history_s",
+  "harness compaction: {\"id\":\"pi-e2e-27\",\"type\":\"response\",\"command\":\"compact\",\"success\":false,\"error\":\"Already compacted\"}",
+  "log lines on transient: daemon: left out the result of a transient tool: transient_source_capture",
+  "Pi events on what was withheld: 0: "
+ ]
+}

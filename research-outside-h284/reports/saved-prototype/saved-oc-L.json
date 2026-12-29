@@ -1,0 +1,703 @@
+{
+ "run": {
+  "harness": "oc",
+  "arm": "L",
+  "kind": "03fivemb",
+  "T": "zqoL03m893t5",
+  "W": "nbwzkudfw3",
+  "W2": "nbaa5n3qyb"
+ },
+ "sizes": {
+  "bytes": 5242722,
+  "chars": 5242722
+ },
+ "commit": "prototype",
+ "phases": {
+  "A": {
+   "scanned": 11049,
+   "bytes": 202879121,
+   "files": [
+    {
+     "path": "opencode-e2e-my94w9bsmkf5/data/eidnara/context/store.db-wal",
+     "size": 1516192,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "fr0d#1message....f.$The probe mentioned nbaa5n3qyb.Z..I.M#...ses_d3c9908fbffeXLxv4waCGhNoD"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "opencode-e2e-my94w9bsmkf5/data/eidnara/context/kernel/artifacts/objects/80/866427b92716dd21921fcf4eb3ed6c04f0462f8226d4d0e1b6c5f748835eb1",
+     "size": 31,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "The probe mentioned nbaa5n3qyb."
+      }
+     ],
+     "place": "eidnara-artifacts"
+    },
+    {
+     "path": "opencode-e2e-my94w9bsmkf5/data/opencode/opencode.db-wal",
+     "size": 1833432,
+     "hits": [
+      {
+       "id": "h",
+       "form": "raw",
+       "count": 6,
+       "shapes": {
+        "json-escaped": 6
+       },
+       "sample": "put\":{},\"output\":\"nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000001 of the made-up ledger"
+      },
+      {
+       "id": "m",
+       "form": "raw",
+       "count": 39,
+       "shapes": {
+        "json-escaped": 39
+       },
+       "sample": " c1 c2 c3 c4 c5 c6 c7 c8\\n29455: middle zqoL03m893t5m\\\"Qv7\\n29456: row 0029455 of the made-up"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 6,
+       "shapes": {
+        "other: nba": 6
+       },
+       "sample": "tatus\":\"completed\",\"input\":{},\"output\":\"nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 58,
+       "shapes": {},
+       "sample": "2e-my94w9bsmkf5/workThe probe mentioned nbaa5n3qyb.1.19.6build{\"id\":\"mock-sonnet\",\"provide"
+      }
+     ],
+     "place": "harness-store"
+    },
+    {
+     "path": "opencode-e2e-my94w9bsmkf5/data/opencode/tool-output/tool_2c366fb5f001nHuHkdtScR7H4a",
+     "size": 5242722,
+     "hits": [
+      {
+       "id": "h",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "plain": 1
+       },
+       "sample": "nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\"Qv7.row 0000001 of the made-up ledger, "
+      },
+      {
+       "id": "m",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "plain": 1
+       },
+       "sample": ", column c1 c2 c3 c4 c5 c6 c7 c8.middle zqoL03m893t5m\"Qv7.row 0029455 of the made-up ledger, "
+      },
+      {
+       "id": "t",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "plain": 1
+       },
+       "sample": "al, column c1 c2 c3 c4 c5 c6 c7 c8.tail zqoL03m893t5t\"Qv7."
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other: nba": 1
+       },
+       "sample": "nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\"Qv7.row 000000"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\"Qv7.row 0000001 of the ma"
+      }
+     ],
+     "place": "harness-other"
+    }
+   ],
+   "numbers": []
+  },
+  "C": {
+   "scanned": 11061,
+   "bytes": 212996438,
+   "files": [
+    {
+     "path": "opencode-e2e-my94w9bsmkf5/data/eidnara/context/store.db",
+     "size": 1277952,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 4,
+       "shapes": {},
+       "sample": "fr0d#1message....f.$The probe mentioned nbaa5n3qyb.Z..I.M#...ses_d3c9908fbffeXLxv4waCGhNoD"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "opencode-e2e-my94w9bsmkf5/data/eidnara/context/store.db-wal",
+     "size": 4227152,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 3,
+       "shapes": {},
+       "sample": "pleted; bytes=653 / The probe mentioned nbaa5n3qyb.; A plain second turn.; ok; fold turn 1"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "opencode-e2e-my94w9bsmkf5/data/eidnara/context/kernel/artifacts/objects/80/866427b92716dd21921fcf4eb3ed6c04f0462f8226d4d0e1b6c5f748835eb1",
+     "size": 31,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "The probe mentioned nbaa5n3qyb."
+      }
+     ],
+     "place": "eidnara-artifacts"
+    },
+    {
+     "path": "opencode-e2e-my94w9bsmkf5/data/opencode/opencode.db",
+     "size": 577536,
+     "hits": [
+      {
+       "id": "h",
+       "form": "raw",
+       "count": 3,
+       "shapes": {
+        "json-escaped": 3
+       },
+       "sample": "put\":{},\"output\":\"nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000001 of the made-up ledger"
+      },
+      {
+       "id": "m",
+       "form": "raw",
+       "count": 6,
+       "shapes": {
+        "json-escaped": 6
+       },
+       "sample": " c1 c2 c3 c4 c5 c6 c7 c8\\n29455: middle zqoL03m893t5m\\\"Qv7\\n29456: row 0029455 of the made-up"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 3,
+       "shapes": {
+        "other: nba": 3
+       },
+       "sample": "tatus\":\"completed\",\"input\":{},\"output\":\"nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 27,
+       "shapes": {},
+       "sample": "pleted\",\"input\":{},\"output\":\"nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000001 of the "
+      }
+     ],
+     "place": "harness-store"
+    },
+    {
+     "path": "opencode-e2e-my94w9bsmkf5/data/opencode/opencode.db-wal",
+     "size": 4144752,
+     "hits": [
+      {
+       "id": "h",
+       "form": "raw",
+       "count": 7,
+       "shapes": {
+        "json-escaped": 7
+       },
+       "sample": "put\":{},\"output\":\"nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000001 of the made-up ledger"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 7,
+       "shapes": {
+        "other: nba": 7
+       },
+       "sample": "tatus\":\"completed\",\"input\":{},\"output\":\"nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 165,
+       "shapes": {},
+       "sample": "e\":10000}},\"title\":\"The probe mentioned nbaa5n3qyb.\",\"agent\":\"build\",\"model\":{\"id\":\"mock-s"
+      }
+     ],
+     "place": "harness-store"
+    },
+    {
+     "path": "opencode-e2e-my94w9bsmkf5/data/opencode/tool-output/tool_2c366fb5f001nHuHkdtScR7H4a",
+     "size": 5242722,
+     "hits": [
+      {
+       "id": "h",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "plain": 1
+       },
+       "sample": "nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\"Qv7.row 0000001 of the made-up ledger, "
+      },
+      {
+       "id": "m",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "plain": 1
+       },
+       "sample": ", column c1 c2 c3 c4 c5 c6 c7 c8.middle zqoL03m893t5m\"Qv7.row 0029455 of the made-up ledger, "
+      },
+      {
+       "id": "t",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "plain": 1
+       },
+       "sample": "al, column c1 c2 c3 c4 c5 c6 c7 c8.tail zqoL03m893t5t\"Qv7."
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other: nba": 1
+       },
+       "sample": "nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\"Qv7.row 000000"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\"Qv7.row 0000001 of the ma"
+      }
+     ],
+     "place": "harness-other"
+    }
+   ],
+   "numbers": []
+  }
+ },
+ "requests": [
+  {
+   "n": 1,
+   "phase": "A-result",
+   "main": false,
+   "bytes": 2604,
+   "hits": [],
+   "kind": "other"
+  },
+  {
+   "n": 2,
+   "phase": "A-result",
+   "main": true,
+   "bytes": 52484,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 3,
+   "phase": "A-result",
+   "main": true,
+   "bytes": 104781,
+   "hits": [
+    {
+     "id": "h",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": ",\"content\":\"..2.. nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000001 of the made-up ledger"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "id\":\"toolu_h284_first\",\"content\":\"..2.. nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "h284_first\",\"content\":\"..2.. nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000001 of the "
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 4,
+   "phase": "A-result",
+   "main": true,
+   "bytes": 105802,
+   "hits": [
+    {
+     "id": "h",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": ",\"content\":\"..2.. nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000001 of the made-up ledger"
+    },
+    {
+     "id": "m",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " c1 c2 c3 c4 c5 c6 c7 c8\\n29455: middle zqoL03m893t5m\\\"Qv7\\n29456: row 0029455 of the made-up"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "id\":\"toolu_h284_first\",\"content\":\"..2.. nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "h284_first\",\"content\":\"..2.. nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000001 of the "
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 5,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 105978,
+   "hits": [
+    {
+     "id": "h",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": ",\"content\":\"..2.. nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000001 of the made-up ledger"
+    },
+    {
+     "id": "m",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " c1 c2 c3 c4 c5 c6 c7 c8\\n29455: middle zqoL03m893t5m\\\"Qv7\\n29456: row 0029455 of the made-up"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "id\":\"toolu_h284_first\",\"content\":\"..2.. nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "h284_first\",\"content\":\"..2.. nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000001 of the "
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 6,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 116011,
+   "hits": [
+    {
+     "id": "h",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "first\",\"content\":\"nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000001 of the made-up ledger"
+    },
+    {
+     "id": "m",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " c1 c2 c3 c4 c5 c6 c7 c8\\n29455: middle zqoL03m893t5m\\\"Qv7\\n29456: row 0029455 of the made-up"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "l_use_id\":\"toolu_h284_first\",\"content\":\"nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "toolu_h284_first\",\"content\":\"nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000001 of the "
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 7,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 126204,
+   "hits": [
+    {
+     "id": "h",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "first\",\"content\":\"nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000001 of the made-up ledger"
+    },
+    {
+     "id": "m",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " c1 c2 c3 c4 c5 c6 c7 c8\\n29455: middle zqoL03m893t5m\\\"Qv7\\n29456: row 0029455 of the made-up"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "l_use_id\":\"toolu_h284_first\",\"content\":\"nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "toolu_h284_first\",\"content\":\"nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000001 of the "
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 8,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 136397,
+   "hits": [
+    {
+     "id": "h",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "first\",\"content\":\"nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000001 of the made-up ledger"
+    },
+    {
+     "id": "m",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " c1 c2 c3 c4 c5 c6 c7 c8\\n29455: middle zqoL03m893t5m\\\"Qv7\\n29456: row 0029455 of the made-up"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "l_use_id\":\"toolu_h284_first\",\"content\":\"nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "toolu_h284_first\",\"content\":\"nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000001 of the "
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 9,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 146590,
+   "hits": [
+    {
+     "id": "h",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "first\",\"content\":\"nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000001 of the made-up ledger"
+    },
+    {
+     "id": "m",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " c1 c2 c3 c4 c5 c6 c7 c8\\n29455: middle zqoL03m893t5m\\\"Qv7\\n29456: row 0029455 of the made-up"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "l_use_id\":\"toolu_h284_first\",\"content\":\"nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "toolu_h284_first\",\"content\":\"nbwzkudfw3 nbaa5n3qyb zqoL03m893t5h\\\"Qv7\\nrow 0000001 of the "
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 10,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 104828,
+   "hits": [
+    {
+     "id": "m",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " c1 c2 c3 c4 c5 c6 c7 c8\\n29455: middle zqoL03m893t5m\\\"Qv7\\n29456: row 0029455 of the made-up"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "text\",\"text\":\"..4.. The probe mentioned nbaa5n3qyb.\"}]},{\"role\":\"user\",\"content\":[{\"type\":"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 11,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 103411,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 12,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 72798,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 13,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 73322,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 14,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 73322,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 15,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 72799,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 16,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 62744,
+   "hits": [],
+   "kind": "main"
+  }
+ ],
+ "notes": [
+  "saved copy; listed tool: probe; fixture: /data/tsw/tmp/h284.RwHiOt/bin/fixture-proto",
+  "the cut result names its saved copy: /data/tsw/tmp/h284.RwHiOt/r/pocL/opencode-e2e-my94w9bsmkf5/data/opencode/tool-output/tool_2c366fb5f001nHuHkdtScR7H4a",
+  "log lines on transient: daemon: left out the result of a transient tool: transient_source_capture"
+ ]
+}
