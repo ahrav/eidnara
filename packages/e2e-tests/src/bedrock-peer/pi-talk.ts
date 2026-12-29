@@ -9,7 +9,9 @@ export function piTalk(
     peers: Peers,
     env: PiIsolatedEnv,
     host: HermeticHostStack,
-): Talk & { close(): Promise<void> } {
+    /** `command` is a Pi that loads the extensions of `env` by itself. */
+    { command, principal }: { command?: string; principal?: string } = {},
+): Talk & { client(): PiRpcClient; close(): Promise<void> } {
     let rpc: PiRpcClient | undefined;
     const diagnostics = (): string =>
         `${peerDiagnostics(peers)}\npi stderr:\n${rpc?.getStderr().slice(-3_000)}\nhost log:\n${host.hostLog().slice(-6_000)}`;
@@ -17,7 +19,12 @@ export function piTalk(
         await rpc?.shutdown();
         rpc = undefined;
     };
+    const client = (): PiRpcClient => {
+        if (!rpc) throw new Error("no session is open");
+        return rpc;
+    };
     return {
+        client,
         host,
         peer: peers.live,
         diagnostics,
@@ -25,6 +32,7 @@ export function piTalk(
         async open() {
             await close();
             rpc = new PiRpcClient({
+                ...(command === undefined ? {} : { command }),
                 mockProviderURL: peers.sentinel.http1Url,
                 env,
                 modelContextLimit: 30_000,
@@ -35,6 +43,7 @@ export function piTalk(
                     anthropicSentinelUrl: peers.sentinel.http1Url,
                 },
                 eidnaraConfig: {
+                    ...(principal === undefined ? {} : { principal }),
                     host: { connection_file: host.connectionFile },
                     execute_threshold_percentage: 25,
                     history_summarizer: { model: MODEL_REF },
@@ -53,17 +62,21 @@ export function piTalk(
             return data.sessionId;
         },
         async prompt(text) {
-            if (!rpc) throw new Error("no session is open");
             const timeoutMs = 180_000;
-            const end = rpc.waitForEvent((event) => event.type === "agent_end", {
+            const end = client().waitForEvent((event) => event.type === "agent_end", {
                 timeoutMs,
                 label: "agent_end",
             });
-            const response = await rpc.sendCommand("prompt", { message: text }, { timeoutMs });
+            const response = await client().sendCommand("prompt", { message: text }, { timeoutMs });
             if (response.success === false)
                 throw new Error(`prompt failed: ${JSON.stringify(response)}\n${diagnostics()}`);
             await end;
         },
-        identity: (session) => ({ project_root: env.workdir, harness: "pi", session }),
+        identity: (session) => ({
+            project_root: env.workdir,
+            harness: "pi",
+            session,
+            ...(principal === undefined ? {} : { principal }),
+        }),
     };
 }

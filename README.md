@@ -1374,10 +1374,12 @@ alone; a correction of another person's rule does not reach that person. A recei
 commits of the whole store, everybody's among them.
 
 OpenCode reads the name each time its server starts Eidnara for a directory, and every session whose route is opened
-from then on goes by the name that was read last: restart the server after you add, change or remove it. Statements
-captured before keep the name, or none, that they were captured under. A name that cannot be read turns Eidnara off in
-that harness until you correct the file and, in OpenCode, restart its server, and it says so. A session that was
-captured under one name, or under none, is not captured under another while what was captured of it is kept.
+from then on goes by the name that was read last: restart the server after you add, change or remove it. Pi reads the
+name when it starts, and again at `/new` and at `/reload`: until then an open session keeps the name it has, for what
+it is given and for what it captures. Statements captured before keep the name, or none, that they were captured under.
+A name that cannot be read turns Eidnara off in that harness until you correct the file and, in OpenCode, restart its
+server, and it says so. A session that was captured under one name, or under none, is not captured under another while
+what was captured of it is kept.
 
 Named statements are not indexed for ranked `eidnara_search`, but its direct reads may still find them. So a statement
 that is kept for search alone, such as a rule in a list, is mostly not found. Eligible statements can appear in a later
