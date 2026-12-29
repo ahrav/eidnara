@@ -222,6 +222,7 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
         const abort = () => controller.abort();
         signal.addEventListener("abort", abort, { once: true });
         let asked: Model<Api> | undefined;
+        let status: number | undefined;
         try {
             const model = await leasedModel(ctx, work.model, signal);
             // A capture that has ended by now asks for no credential, which Pi could refresh for it.
@@ -243,7 +244,6 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                 messages: [{ role: "user", content: work.prompt, timestamp: Date.now() }],
                 tools: [],
             };
-            let status: number | undefined;
             let refusedPrompt = false;
             const options: SimpleStreamOptions = {
                 signal: controller.signal,
@@ -320,7 +320,7 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                     throw new NativeCaptureError("model_failed");
                 // A stream can end with a message alone, and no `done` or `error` event.
                 if (result.stopReason !== "stop")
-                    throw new NativeCaptureError("provider_unavailable");
+                    throw notReached(result.errorMessage, model, work.model, status);
                 return { model: work.model, text };
             };
             return await withTimeout(read(), work.maxDurationMs, "native capture timed out");
@@ -332,7 +332,8 @@ export function piMemoryCaptureExecutor(ctx: ExtensionContext): NativeCaptureExe
                 throw error instanceof NativeCaptureError
                     ? error
                     : new NativeCaptureError("provider_unavailable");
-            throw notReached(error instanceof Error ? error.message : undefined, asked, work.model);
+            const text = error instanceof Error ? error.message : undefined;
+            throw notReached(text, asked, work.model, status);
         } finally {
             signal.removeEventListener("abort", abort);
         }

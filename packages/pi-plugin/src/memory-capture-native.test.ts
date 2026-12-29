@@ -1165,14 +1165,19 @@ it("names a missing credential by Pi's own words for it alone, under the name th
 });
 
 it.each([
-    ["403 Forbidden", undefined, false, true],
-    ["401 Unauthorized", undefined, true, true],
+    ["403 Forbidden", undefined, "event", true],
+    ["401 Unauthorized", undefined, "throw", true],
     // The adapters for Bedrock and Codex write no status, so what they report tells it alone.
-    ["AccessDeniedException: no access to the model", 403, false, true],
-    ["Your login has ended.", 401, false, true],
-    ["Your login has ended.", 503, false, false],
-    ["429 Too Many Requests", undefined, false, false],
-])("tells %j with the reported status %p, thrown: %p, for a refused key: %p", async (errorMessage, status, isThrown, isKeyRefused) => {
+    ["AccessDeniedException: no access to the model", 403, "event", true],
+    ["Your login has ended.", 401, "event", true],
+    ["Your login has ended.", 401, "throw", true],
+    ["Your login has ended.", 403, "message", true],
+    ["401 Unauthorized", undefined, "message", true],
+    ["Your login has ended.", 503, "event", false],
+    ["Your login has ended.", 503, "throw", false],
+    ["Your login has ended.", 503, "message", false],
+    ["429 Too Many Requests", undefined, "event", false],
+] as const)("tells %j with the reported status %p, by an %s, for a refused key: %p", async (errorMessage, status, end, isKeyRefused) => {
     const executor = piMemoryCaptureExecutor({
         modelRegistry: {
             find: () => captureModel,
@@ -1182,10 +1187,14 @@ it.each([
                 _context: unknown,
                 options: { onResponse(response: object): void },
             ) => {
-                if (isThrown) throw new Error(errorMessage);
                 if (status) options.onResponse({ status, headers: {} });
+                if (end === "throw") throw new Error(errorMessage);
                 const events = createAssistantMessageEventStream();
                 const error = { ...captureResult(""), stopReason: "error" as const, errorMessage };
+                if (end === "message") {
+                    events.end(error);
+                    return events;
+                }
                 events.push({ type: "error", reason: "error", error });
                 return events;
             },

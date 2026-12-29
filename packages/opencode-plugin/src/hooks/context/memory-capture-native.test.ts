@@ -330,7 +330,16 @@ describe("OpenCode native memory capture executor", () => {
         [{ name: "UnknownError", data: { message: "boom" } }, "model_failed"],
         [unnamed({ type: "overloaded_error", message: "Overloaded" }), "provider_unavailable"],
         [unnamed({ type: "api_error", message: "" }), "provider_unavailable"],
-        [unnamed({ type: "invalid_request_error", message: OVERFLOW }), "model_failed"],
+        [unnamed({ type: "invalid_request_error", message: OVERFLOW }), "provider_unavailable"],
+        [
+            unnamed({ type: "overloaded_error", message: "Overloaded", help: OVERFLOW }),
+            "provider_unavailable",
+        ],
+        [{ name: "UnknownError", data: { message: OVERFLOW } }, "model_failed"],
+        [
+            { name: "UnknownError", data: { message: ['{"type":"api_error","message":"no"}'] } },
+            "model_failed",
+        ],
         [unnamed({ message: "Overloaded" }), "model_failed"],
         [unnamed({ type: 529, message: "Overloaded" }), "model_failed"],
         [unnamed({ type: "overloaded_error" }), "model_failed"],
