@@ -39,6 +39,8 @@ const script = {
     ignore: new Set<string>(),
     /** Topics whose sentences a summary of the history leaves out. */
     lossy: new Set<string>(),
+    /** The most characters a summary keeps of one message, or 0 for the whole of it, as the tree's script has it. */
+    summaryChars: 0,
     /** Budget of the block and other user settings of the sessions this process opens. */
     config: JSON.parse(process.env.H230_CONFIG ?? "{}") as Record<string, unknown>,
 };
@@ -164,6 +166,18 @@ const summaries = (caller: Caller, request: ConverseRequest): string | undefined
     if (caller !== "history_summarizer") return undefined;
     let summary = scriptedSummary(request.messages);
     if (summary === undefined) return undefined;
+    // A summary that is shorter than what it covers, as a model's is: each message cut to its first characters.
+    if (script.summaryChars > 0) {
+        const cut = (joined: string): string =>
+            joined
+                .split("; ")
+                .map((piece) => piece.slice(0, script.summaryChars))
+                .join("; ");
+        summary = summary.replace(
+            /<p1>([\s\S]*?)<\/p1><p2>[\s\S]*?<\/p2>/g,
+            (_whole, first: string) => `<p1>${cut(first)}</p1><p2>${cut(first)}</p2>`,
+        );
+    }
     for (const topic of script.lossy)
         summary = summary.replace(new RegExp(`For ${topic}, [^.;<]*\\.`, "g"), "(a remark)");
     return summary;
@@ -362,6 +376,7 @@ async function run(name: string, command: Command): Promise<unknown> {
                 if (Array.isArray(command[key])) script[key] = new Set(command[key] as string[]);
             if (command.config) script.config = command.config as Record<string, unknown>;
             if (typeof command.pressure === "number") peer.conversationInputTokens = command.pressure;
+            if (typeof command.summaryChars === "number") script.summaryChars = command.summaryChars;
             return { drop: [...script.drop], noReplace: [...script.noReplace], ignore: [...script.ignore], lossy: [...script.lossy], config: script.config, pressure: peer.conversationInputTokens };
         }
         case "open": {
