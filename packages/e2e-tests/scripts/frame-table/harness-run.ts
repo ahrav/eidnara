@@ -12,12 +12,13 @@
  * road and harness behind `zq`: `p`/`o` typed in Pi/OpenCode, `t`/`u` written by the tool there, `n`/`m` a note there.
  */
 
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { type Disposable, disposeAll } from "../../src/harness-primitives";
 import type { MockProvider, MockResponse, MockUsage } from "../../src/mock-provider/server";
-import { MOCK_MODEL_ID } from "../../src/opencode-runner/spawn";
+import { MOCK_MODEL_ID, openCodeChildEnv, stopChild } from "../../src/opencode-runner/spawn";
 import { PiTestHarness } from "../../src/pi-harness";
 import { awaitStore, textOf } from "../../src/pi-runner/rust-fixture";
 import {
@@ -366,6 +367,56 @@ async function main(): Promise<void> {
             }
         }
         write("later.json", later);
+
+        // The commands a person runs, in a terminal of a real OpenCode: `opencode run --command` prints each answer
+        // to standard error. The bytes are kept as they were written.
+        const storedRows = (Array.isArray(read.rows) ? read.rows : []) as {
+            object: { object_id: string };
+            decision?: { payload: { summary: string } };
+        }[];
+        const idOf = (word: string) =>
+            storedRows.find((row) => row.decision?.payload.summary.includes(word))?.object
+                .object_id;
+        const commands: Json[] = [];
+        const run = async (name: string, ...args: string[]) => {
+            const child = spawn(
+                "opencode",
+                ["run", "--command", name, ...(args.length ? ["--", ...args] : [])],
+                {
+                    cwd: project,
+                    env: openCodeChildEnv(h.env, {
+                        fixtureKey: true,
+                        extraEnv: { EIDNARA_LOG_PATH: h.logPath, PWD: project },
+                    }),
+                    stdio: ["ignore", "pipe", "pipe"],
+                },
+            );
+            const chunks: Buffer[] = [];
+            child.stderr.on("data", (chunk: Buffer) => chunks.push(chunk));
+            child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
+            const exited = new Promise<void>((done) => child.once("exit", () => done()));
+            await Promise.race([exited, Bun.sleep(60_000)]);
+            await stopChild(child);
+            await Bun.sleep(100);
+            const output = Buffer.concat(chunks);
+            commands.push({
+                name,
+                args,
+                status: child.exitCode,
+                output: output.toString("base64"),
+            });
+        };
+        await run("eidnara-status");
+        for (const { id } of texts) {
+            const nn = id.slice(1);
+            if (!["06", "21", "28", "36", "37", "38", "39"].includes(nn)) continue;
+            await run("eidnara-memory-mark", "list", `zqu${nn}`);
+            const stored = idOf(`base-zqu${nn}`);
+            if (stored) await run("eidnara-memory-mark", "show", stored);
+            const typedId = idOf(`base-zqp${nn}`);
+            if (typedId) await run("eidnara-memory-mark", "show", typedId);
+        }
+        write("commands.json", commands);
         report.requests = {
             a: a.sent.length,
             b: b.sent.length,
