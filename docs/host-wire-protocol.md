@@ -2812,7 +2812,9 @@ keeps it, so anything a line shows rebuilds m0 when it changes: a correction, a 
 the report it quotes, and a kernel restore that changes the line. A statement's recorded minute is outside the proof: a
 read dates the user's statements only while it lists a file, so in a held m0 a statement's minute may be missing, or
 stand as it did, until the next `HARD`, and its value moves only with a restore. The proof leaves out each trailing
-minute of a statement, so a restore that changes only a minute that ends the statement's own text keeps m0. A file is
+minute of a statement, so a restore that changes only a minute that ends the statement's own text keeps m0. The digest
+takes a line's text with its mark behind it, so a restore that moves the words of a contest or of a replacement between
+the mark and the end of the statement's own text keeps m0 as well. A file is
 held by its path while its records are eligible, whatever its place among the eight lines a read lists: another
 session's record of it is unhidden at normal sensitivity within the read's caps, the path is among the 32 the read
 checks, and it names a regular file of the project. A newer use of a listed file therefore keeps m0, whose line keeps
