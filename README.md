@@ -193,7 +193,8 @@ sessions, and a long session keeps working inside its context window.
   and with the sign-in that it has itself; a reading that is under way as you sign in anew ends with the old one. Every other model call of Eidnara's, as for a summary, is the daemon's: it
   goes to the provider's own address, or for Bedrock to the one that your AWS variables name, with the credentials that
   the daemon was started with, and not for a session whose harness calls that provider elsewhere. One memory can be
-  erased by its object id, as [Erasing one memory](#erasing-one-memory) says, and every memory of one project by one
+  erased by its object id, and one kept for a principal by that and the principal's name, as
+  [Erasing one memory](#erasing-one-memory) says, and every memory of one project by one
   command, as [Deleting one project's memory](#deleting-one-projects-memory) says. A mark can take a memory out of the
   block and of search and leaves its text in the store. Deleting an OpenCode
   session where Eidnara's plugin is on removes its session rows from Eidnara's Memory Store but leaves saved project
@@ -1242,8 +1243,9 @@ Eidnara's files are removed. While the plugin is on, the next session begins to 
 
 ### Erasing one memory
 
-`eidnara-host workspace erase-record --workspace <id> --key <key> --operator <id>` erases one memory while the
-daemon runs: in one commit it replaces the memory's text in every revision in the store and retires the memory.
+`eidnara-host workspace erase-record --workspace <id> --key <key> --operator <id>`, with `--principal <name>` for a
+memory kept for one principal, erases one memory while the daemon runs: in one commit it replaces the memory's text in
+every revision in the store and retires the memory.
 There is no way back. `eidnara-host` is `payload/bin/eidnara-host` in the installed package
 `@eidnara/host-linux-x64-gnu`; run it with the `HOME` and `XDG_DATA_HOME` that the daemon was started with. The
 contract release's pinned build does not have the command. `--key` is the memory's object id, or the object id of
@@ -1255,7 +1257,10 @@ project, as in a Bind with `existing_project` set to `true`, so a project that h
 its old path. The project is the Git worktree root that holds the directory, or the directory itself outside a
 repository. So the command does not reach what OpenCode captured in a session started below a checkout's root, or
 the memory of a home directory. `--operator` names who ordered the erase, in 1 to 512 bytes; it is stored with the
-erase, nothing checks it and no erase removes it, so put no text of the memory there.
+erase, nothing checks it and no erase removes it, so put no text of the memory there. A memory kept for one principal
+needs `--principal` with the name that its host gives in Bind, or that you set as `principal` in the user
+configuration. Without `--principal`, or with another name, the command answers for such a memory as for an id never
+written, and its text stays.
 
 For a rule that you stated in a project of yours, with its id from the list and a harness open, from the directory in
 which you installed Eidnara:
@@ -1285,7 +1290,8 @@ the store holds the same words. With `"state":"pending"` it exits 1:
 
 Any other cause means that the text is replaced, and the same command is run again.
 
-The same command, with the same `--key` and `--operator`, does not erase a second time and answers anew. `joined`
+The same command, with the same `--key`, `--operator` and `--principal`, does not erase a second time and
+answers anew. `joined`
 lists the object ids of the memories that this one was merged into and that were merged into it. Each is another
 memory, and this erase left its text as it was.
 
@@ -1306,9 +1312,6 @@ and your backups are outside the store. The same words stated again are stored a
 rejected the erased one. In Pi that can happen without a word of yours: a fork of the session in which you typed them,
 closed and opened again within 48 hours of the message, offers the message once more. Look at the list behind it, or go
 on in a new session.
-
-A memory of one principal is erased under that principal's route: a route that names nobody answers it as an id
-never written, and its text stays.
 
 ### Deleting one project's memory
 
