@@ -77,7 +77,8 @@ sessions, and a long session keeps working inside its context window.
   arguments if they include a flag such as `--yes`, `--evidence` or `--path`:
   `opencode run --command eidnara-memory-mark -- mark_stale <object_id> --yes`.
   A stale rule leaves the block and stays listed, and stating it again can store it as a new rule. The list and the
-  status dialog name it stale. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
+  status dialog name it stale. Where memory is off the list does neither this nor the lookup of an earlier id.
+  Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
   rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. To
   have a value out of the block, mark the rule that holds it stale and state the new rule without the value. The text of
   a replaced rule stays in the store. A rule stays in memory where you undo the message in which you typed it, or go
@@ -1268,7 +1269,7 @@ session file holds the summaries.
    sessions. In each case nothing that you say is taken into memory, no new summary is made and no memory is reviewed,
    until the file is right. Once the setting loads, `eidnara doctor --harness opencode` prints `Eidnara is disabled
    (enabled: false)`; for Pi, `eidnara doctor` reports whether the user config parses and loads. The daemon reads this
-   switch too. Every route opened behind it, a gateway's as a plugin's, reaches no memory, and a gateway bound before it
+   switch too. Every route opened behind it, a gateway's as a plugin's, gives a session no memory, and a gateway bound before it
    keeps the project's memory until its host ends the binding with an `end` or the gateway ends, so end it as well. The
    pinned build of the contract's release 1 does not read this switch: for its gateways set `"memory": { "enabled":
    false }`. A host that is to have memory while the plugins are off needs a daemon of its own, started with an
@@ -1561,7 +1562,7 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 
 | Key | Default | Effect |
 |---|---|---|
-| `memory.enabled` | `true` | cross-session memory as a whole; with `false` no stored memory goes to the memory reviewer either; `/eidnara-memory-mark list` still shows you what is stored for the project, and `mark_stale`, `explicit_reject` and `quarantine` still apply |
+| `memory.enabled` | `true` | cross-session memory as a whole; with `false` no stored memory goes to the memory reviewer either; `/eidnara-memory-mark list` still shows you what is stored for the project where the harness has read this switch as off, and `mark_stale`, `explicit_reject` and `quarantine` still apply |
 | `memory.auto_capture` | `true` | extraction and sorting of the user's statements, with the summarizer chain |
 | `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session; with `false` the stored memories still go to the models that summarize and that read your messages, to compare, and `memory.enabled` ends that too |
 | `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default |

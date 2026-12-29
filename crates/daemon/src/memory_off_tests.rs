@@ -893,8 +893,8 @@ async fn a_route_whose_memory_is_off_hands_out_and_stores_nothing() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// The daemon refuses a plugin's commit over an emptied project file by itself, whatever the client read there, and
-/// writes nothing. The same request commits on the session's route that was opened over the whole file. Rejects a daemon
+/// The daemon refuses a plugin's write of a memory over an emptied project file by itself, whatever the client read there,
+/// and writes nothing. The same request commits on the session's route that was opened over the whole file. Rejects a daemon
 /// that leaves this refusal to its clients, or that takes the emptied file for none.
 #[tokio::test]
 async fn a_plugins_commit_over_an_emptied_file_is_refused() {
@@ -951,16 +951,16 @@ fn dispute(event: &str) -> Value {
 }
 
 impl Records {
-    /// `MAIN` opened under `harness` over a file that turns memory off, the project's own or the user's, and `OTHER` opened
-    /// ahead of that write, so its memory is on. Both answer while the file stands so.
-    async fn off_beside_on(harness: &str, by_user: bool) -> Self {
+    /// `MAIN` opened under `harness` over a file that turns memory off, the project's own with the text `project` or else
+    /// the user's, and `OTHER` opened ahead of that write, so its memory is on. Both answer while the file stands so.
+    async fn off_beside_on(harness: &str, project: Option<&str>) -> Self {
         let records = Self::seeded().await;
         records.bind_route(OTHER, harness).await;
-        if by_user {
+        if let Some(text) = project {
+            records.write_file(text);
+        } else {
             let user = records.dir.path().join("user/.eidnara/eidnara.jsonc");
             std::fs::write(user, USER_OFF).unwrap();
-        } else {
-            records.write_file(OFF);
         }
         records.bind_route(MAIN, harness).await;
         records
@@ -1014,13 +1014,7 @@ impl Records {
                     fixtures::memory_decision_spec(&approval, &scope, "adr_accepted", "Approved.");
                 accepted.source_kind = "user".to_owned();
                 envelope.insert_decision(accepted)?;
-                let by_user = (SourceClass::ExplicitUser, TaintClass::UserExplicit);
-                envelope.record_admission(fixtures::admission(
-                    &approval,
-                    EventKind::AcceptedAdr,
-                    None,
-                    by_user,
-                ))?;
+                kernel_routes::commit::accept_statement(envelope, &approval)?;
                 envelope.insert_decision(fixtures::memory_decision_spec(
                     object_id,
                     &scope,
@@ -1056,7 +1050,8 @@ fn listed(page: &str) -> Vec<String> {
         .collect()
 }
 
-/// Where a file turns memory off, the project's or the user's, a read that carries `user_list` as `true` is answered
+/// Where a file turns memory off, the project's or the user's, or an emptied one of the project's does, a read that
+/// carries `user_list` as `true` is answered
 /// byte for byte as on a route whose memory is on, whatever harness opened the route, and by the store's state where the
 /// store is not open. Every other read, in the forms of the memory tool and of the search tool too, gets the empty page
 /// there. A value that is no boolean is refused on both routes, and with memory on the member changes nothing. The room of
@@ -1064,15 +1059,16 @@ fn listed(page: &str) -> Vec<String> {
 /// the word, and one that serves the rows of another project.
 #[tokio::test]
 async fn the_users_list_alone_is_read_where_memory_is_off() {
-    for (harness, by_user) in [
-        ("pi", false),
-        ("pi", true),
-        ("opencode", false),
-        ("opencode", true),
-        ("cli", false),
+    for (harness, project) in [
+        ("pi", Some(OFF)),
+        ("pi", Some(EMPTIED)),
+        ("pi", None),
+        ("opencode", Some(OFF)),
+        ("opencode", None),
+        ("cli", Some(OFF)),
     ] {
-        let case = format!("{harness}, by the user's file: {by_user}");
-        let records = Records::off_beside_on(harness, by_user).await;
+        let case = format!("{harness}, over the project's file {project:?}");
+        let records = Records::off_beside_on(harness, project).await;
         let elsewhere = records.dir.path().join("elsewhere");
         std::fs::create_dir(&elsewhere).unwrap();
         let foreign = [("mem-foreign", "Rule f."), ("mem-foreign-2", "Rule g.")];
@@ -1094,7 +1090,9 @@ async fn the_users_list_alone_is_read_where_memory_is_off() {
             assert_eq!(records.bytes(OTHER, &asked).await, on, "{case}: {form}");
             asked["user_list"] = json!(false);
             for unasked in [&plain, &asked] {
+                let readers = records.readers();
                 let answer = records.bytes(MAIN, unasked).await;
+                assert_eq!(records.readers(), readers, "{case}: {unasked}");
                 assert_eq!(answer, EMPTY_PAGE, "{case}: {unasked}");
             }
             assert_eq!(records.bytes(OTHER, &asked).await, on, "{case}: {form}");
@@ -1150,6 +1148,8 @@ async fn the_users_list_and_marks_open_nothing_else_of_a_route_whose_memory_is_o
                 false,
                 "{harness}: {event}"
             );
+            let plain = records.bytes(MAIN, &records.read(json!({}))).await;
+            assert_eq!(plain, EMPTY_PAGE, "{harness}: {event}");
         }
 
         let wrong = records.withheld(Open::BothStores).await;
@@ -1185,24 +1185,29 @@ async fn the_users_list_and_marks_open_nothing_else_of_a_route_whose_memory_is_o
 }
 
 /// On a route of each harness but `cli` whose memory is off, a plugin's or another, each of the user's marks is judged by
-/// its preview, applied by its commit and answered from its receipt when it is sent again. An approval that is `null` is
+/// its preview, applied by its commit and answered from its receipt when it is sent again, over a route whose memory is
+/// on too, and the other way round. Two marks in one commit apply in their order. An approval that is `null` is
 /// none. `mark_stale` brings a rejected memory back under the approval that the memory's own admission holds and is denied
 /// without one, and a mark that cites evidence is refused as it is with memory on. Rejects a daemon that refuses every
 /// commit of a plugin there.
 #[tokio::test]
 async fn the_users_marks_apply_where_memory_is_off() {
-    for (harness, by_user) in [
-        ("pi", false),
-        ("opencode", false),
-        ("another-harness", false),
-        ("pi", true),
+    for (harness, project) in [
+        ("pi", Some(OFF)),
+        ("pi", Some(EMPTIED)),
+        ("opencode", Some(OFF)),
+        ("another-harness", Some(OFF)),
+        ("pi", None),
     ] {
-        let records = Records::off_beside_on(harness, by_user).await;
+        let records = Records::off_beside_on(harness, project).await;
+        let plain = records.bytes(MAIN, &records.read(json!({}))).await;
+        assert_eq!(plain, EMPTY_PAGE, "{harness}, {project:?}");
         records.approve("mem-b");
+        records.approve("mem-c");
         let memories = USERS_MARKS.map(|(event, _)| (event, "Rule."));
         seed_memories(&records.kernel, &records.project, &memories);
         for (event, disposition) in USERS_MARKS {
-            let case = format!("{harness}, by the user's file: {by_user}, {event}");
+            let case = format!("{harness}, over the project's file {project:?}, {event}");
             let tip = records.kernel.tip().unwrap();
             let previewed = records.ask(MAIN, records.preview(event, vec![mark(event, event)]));
             let previewed = previewed.await;
@@ -1218,12 +1223,26 @@ async fn the_users_marks_apply_where_memory_is_off() {
             assert_eq!(verdict["previous_disposition"], "active", "{case}");
             assert_eq!(verdict["disposition"], disposition, "{case}");
 
-            let replayed = records.ask(MAIN, request).await;
-            let receipt = json!({"commit_seq": tip + 1, "replayed": true});
-            assert_eq!(replayed["receipt"], receipt, "{case}: {replayed}");
-            assert_eq!(replayed["dispositions"], applied["dispositions"], "{case}");
+            for route in [MAIN, OTHER] {
+                let replayed = records.ask(route, request.clone()).await;
+                let receipt = json!({"commit_seq": tip + 1, "replayed": true});
+                assert_eq!(replayed["receipt"], receipt, "{case}: {replayed}");
+                assert_eq!(replayed["dispositions"], applied["dispositions"], "{case}");
+            }
             assert_eq!(records.kernel.tip().unwrap(), tip + 1, "{case}");
         }
+        let both = ["explicit_reject", "mark_stale"].map(|event| mark("mem-c", event));
+        let both = records.commit("both", both.to_vec());
+        let applied = records.ask(OTHER, both.clone()).await;
+        let tip = records.kernel.tip().unwrap();
+        let replayed = records.ask(MAIN, both).await;
+        let receipt = json!({"commit_seq": tip, "replayed": true});
+        assert_eq!(replayed["receipt"], receipt, "{harness}: {replayed}");
+        assert_eq!(
+            replayed["dispositions"], applied["dispositions"],
+            "{harness}"
+        );
+        assert_eq!(records.kernel.tip().unwrap(), tip, "{harness}");
         let mut unapproved = mark("mem-note", "mark_stale");
         unapproved["approval_object_id"] = Value::Null;
         let previewed = records.preview("null", vec![unapproved.clone()]);
@@ -1246,21 +1265,35 @@ async fn the_users_marks_apply_where_memory_is_off() {
         let way_back = records.preview("way back", both);
         let judged = records.ask(MAIN, way_back.clone()).await;
         assert_eq!(judged["previews"][1]["disposition"], "stale", "{judged}");
-        assert_eq!(judged, records.ask(OTHER, way_back).await, "{harness}");
-        for (memory, disposition, denied) in
-            [("mem-b", "stale", false), ("mem-a", "rejected", true)]
-        {
-            for (event, disposition, denied) in [
-                ("explicit_reject", "rejected", false),
-                ("mark_stale", disposition, denied),
-            ] {
-                let key = format!("{memory}-{event}");
-                let answer = records.ask(MAIN, records.commit(&key, vec![mark(memory, event)]));
-                let answer = answer.await;
-                let verdict = &answer["dispositions"][0];
-                assert_eq!(verdict["disposition"], disposition, "{harness}: {answer}");
-                assert_eq!(verdict["denied"], denied, "{harness}: {answer}");
-            }
+        assert_eq!(
+            judged,
+            records.ask(OTHER, way_back.clone()).await,
+            "{harness}"
+        );
+        let mut both = way_back;
+        both["preview"] = json!(false);
+        let applied = records.ask(MAIN, both).await;
+        let receipt = json!({"commit_seq": tip + 2, "replayed": false});
+        assert_eq!(applied["receipt"], receipt, "{harness}: {applied}");
+        let verdicts = applied["dispositions"].as_array().unwrap();
+        let steps = |verdict: &Value| {
+            ["previous_disposition", "disposition"].map(|member| verdict[member].clone())
+        };
+        let steps: Vec<_> = verdicts.iter().map(steps).collect();
+        let taken_back = json!([["active", "rejected"], ["rejected", "stale"]]);
+        assert_eq!(json!(steps), taken_back, "{harness}: {applied}");
+        for (memory, event, disposition, denied) in [
+            ("mem-b", "explicit_reject", "rejected", false),
+            ("mem-b", "mark_stale", "stale", false),
+            ("mem-a", "explicit_reject", "rejected", false),
+            ("mem-a", "mark_stale", "rejected", true),
+        ] {
+            let key = format!("{memory}-{event}");
+            let answer = records.ask(MAIN, records.commit(&key, vec![mark(memory, event)]));
+            let answer = answer.await;
+            let verdict = &answer["dispositions"][0];
+            assert_eq!(verdict["disposition"], disposition, "{harness}: {answer}");
+            assert_eq!(verdict["denied"], denied, "{harness}: {answer}");
         }
         let mut cited = dispute("mark_stale");
         cited["object_id"] = json!("mem-note");
@@ -1276,27 +1309,25 @@ async fn the_users_marks_apply_where_memory_is_off() {
 
 /// Every commit but one of the user's marks alone, and its preview, is refused on a route of a plugin whose memory is
 /// off, in the same bytes whatever is wrong with it, with nothing written, also where the store holds its receipt and
-/// where no store is open. Another project's root is refused ahead of that. A `cli` route answers as with memory on,
-/// where a body that does not parse is `invalid_params`.
+/// where no store is open, and no reader of the store is taken. Another project's root is refused ahead of that. A `cli`
+/// route answers as with memory on, where a body that does not parse is `invalid_params`.
 /// Rejects a daemon that reports a body that does not parse as `invalid_params` there, one that judges a commit by one of
 /// its operations, and one that takes a commit of no operation for one of marks alone.
 #[tokio::test]
 async fn every_other_commit_is_refused_where_memory_is_off() {
     const REFUSED: &str = r#"{"state":{"kind":"invalid","reason":"admission_policy"}}"#;
     for harness in ["pi", "opencode"] {
-        let records = Records::off_beside_on(harness, false).await;
+        let records = Records::off_beside_on(harness, Some(OFF)).await;
+        records.approve("mem-b");
         let earlier = records.commit("earlier", vec![insertion("mem-earlier")]);
         let applied = records.ask(OTHER, earlier.clone()).await;
         assert_eq!(applied["receipt"]["replayed"], false, "{applied}");
-        let mut approved = mark("mem-a", "mark_stale");
-        approved["approval_object_id"] = json!("mem-note");
         let beside = |other: Value| vec![mark("mem-a", "mark_stale"), other];
         let mut requests = vec![earlier];
         for (key, operations) in [
             ("none", vec![]),
             ("disputed", vec![dispute("mark_disputed")]),
             ("contradicts", vec![dispute("contradict")]),
-            ("approved", vec![approved]),
             ("inserts", beside(insertion("mem-new"))),
             (
                 "retires",
@@ -1310,6 +1341,12 @@ async fn every_other_commit_is_refused_where_memory_is_off() {
         ] {
             requests.push(records.commit(key, operations.clone()));
             requests.push(records.preview(key, operations));
+        }
+        for (event, _) in USERS_MARKS {
+            let mut approved = mark("mem-a", event);
+            approved["approval_object_id"] = json!("mem-b-approval");
+            requests.push(records.commit("approved", vec![approved.clone()]));
+            requests.push(records.preview("approved", vec![approved]));
         }
         let mut unknown = records.commit("unknown", vec![mark("mem-a", "mark_stale")]);
         unknown["unknown"] = json!(true);
@@ -1330,7 +1367,9 @@ async fn every_other_commit_is_refused_where_memory_is_off() {
         for open in [Open::BothStores, Open::Neither] {
             open.set(&records);
             for request in &requests {
+                let readers = records.readers();
                 let answer = records.bytes(MAIN, request).await;
+                assert_eq!(records.readers(), readers, "{harness}: {request}");
                 assert_eq!(answer, REFUSED, "{harness}, {open:?}: {request}");
                 let mut foreign = request.clone();
                 foreign["project_root"] = json!("/another-project");
@@ -1342,7 +1381,7 @@ async fn every_other_commit_is_refused_where_memory_is_off() {
         assert_eq!(records.registered(), registered, "{harness}");
     }
 
-    let records = Records::off_beside_on("cli", false).await;
+    let records = Records::off_beside_on("cli", Some(OFF)).await;
     let unparsed = records.request("kernel.commit", json!({}));
     assert_eq!(records.bytes(MAIN, &unparsed).await, "invalid_params");
     for (key, operation) in [

@@ -369,9 +369,9 @@ const MARKS_IF_OFF: readonly DispositionEvent[] = ["mark_stale", "explicit_rejec
 /** Whether a commit of `operations`, and its preview, is served where memory is off: each is such a mark and names no approval. */
 function isMarkIfOff(operations: readonly CommitOperation[]): boolean {
     const isServed = (sent: CommitOperation): boolean =>
-        sent.op === "disposition" &&
+        sent?.op === "disposition" &&
         MARKS_IF_OFF.includes(sent.event) &&
-        !("approval_object_id" in sent);
+        (sent.approval_object_id ?? null) === null;
     return operations.length > 0 && operations.every(isServed);
 }
 
@@ -441,7 +441,6 @@ export class KernelClient {
     }
 
     constructor(options: KernelClientOptions) {
-        this.options = options;
         this.transport = options.transport;
         this.enabled = options.enabled;
         this.memoryOffSources = options.memoryOffSources;
@@ -451,6 +450,7 @@ export class KernelClient {
         this.tokens = options.tokens ?? new TokenCache();
         this.defaultDeadlineMs = options.defaultDeadlineMs ?? DEFAULT_DEADLINE_MS;
         this.clock = options.clock;
+        this.options = { ...options, tokens: this.tokens };
     }
 
     /** What turned memory off, where the plugin reads it as off. */
@@ -671,7 +671,7 @@ export class KernelClient {
             { signal: args.signal, deadline, reissuable: true, ifOff: this.options.userList },
             parseReadResponse,
         );
-        if (isAvailable(result) && args.cacheTokens !== false) {
+        if (this.enabled && isAvailable(result) && args.cacheTokens !== false) {
             this.tokens.remember(
                 this.projectRoot,
                 result.rows,
@@ -823,7 +823,7 @@ export class KernelClient {
     /** Tokens the commit needs: one per object an operation replaces or retires. */
     private targetIds(operations: readonly CommitOperation[]): string[] {
         const ids = new Set<string>();
-        for (const operation of operations) {
+        for (const operation of operations.filter(Boolean)) {
             if (operation.op === "supersede_decision") ids.add(operation.replaced_object_id);
             if (operation.op === "retire_decision") ids.add(operation.object_id);
         }
@@ -833,7 +833,7 @@ export class KernelClient {
     private collectTokens(args: CommitArgs): { tokens: MutationToken[]; missing: string[] } {
         if (args.tokens !== undefined) return { tokens: [...args.tokens], missing: [] };
         // Reads name the transport's current identity so the store drops tokens minted under a previous connection before they can enter this body.
-        const connectionIdentity = this.connectionIdentity();
+        const connectionIdentity = this.transport.connectionIdentity?.();
         const tokens: MutationToken[] = [];
         const missing: string[] = [];
         for (const objectId of this.targetIds(args.operations)) {
@@ -890,6 +890,9 @@ export class KernelClient {
      * A connection that changed behind the refresh drops its tokens too, so nothing is known of the target then: `snapshot_diverged`, and `commit` reads once more.
      */
     private async commitOnce(args: CommitArgs, deadline: Deadline): Promise<CommitResult> {
+        const ifOff = isMarkIfOff(args.operations);
+        if (!this.enabled && !ifOff)
+            return { state: nonAvailable(disabled(this.memoryOffSources)) };
         const connection = this.connectionIdentity();
         let { tokens, missing } = this.collectTokens(args);
         if (missing.length > 0) {
@@ -901,14 +904,13 @@ export class KernelClient {
             ({ tokens, missing } = this.collectTokens(args));
             if (missing.length > 0) return { state: nonAvailable(conflict("retracted")) };
         }
-        const ifOff = isMarkIfOff(args.operations);
         const { result, connectionIdentity } = await this.call(
             "kernel.commit",
             () => this.commitBody(args, tokens, deadline),
             { signal: args.signal, deadline, reissuable: true, mutating: true, ifOff },
             parseCommitResponse,
         );
-        if (isAvailable(result) && args.cacheTokens !== false) {
+        if (this.enabled && isAvailable(result) && args.cacheTokens !== false) {
             this.tokens.rememberTokens(
                 this.projectRoot,
                 result.tokens,

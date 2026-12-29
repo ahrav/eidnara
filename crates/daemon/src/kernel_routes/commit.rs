@@ -54,11 +54,11 @@
 //! asserted class above the derivation answers `class_over_declared`; a Kernel admission refusal, a
 //! reporter taint other than `user_inferred` on a decision the user stated or approved or, from a
 //! route that names a principal, on any decision kept for the project, or a route of another harness
-//! than `cli` whose memory is off, but to `is_mark_where_off`, answers `admission_policy`; an identity reused with different bytes
-//! answers `operation_key_reused`, and so does, with any bytes, the identity of a commit that wrote a
-//! decision whose text was erased since, because a replay would confirm a guess of that text. Each
-//! refusal writes nothing, and a preview answers the same name its commit would. The refusal of a
-//! route whose memory is off comes ahead of the receipt lookup.
+//! than `cli` whose memory is off, but to a commit of `mark_stale`, `explicit_reject` and `quarantine` alone
+//! that names no approval, answers `admission_policy`; an identity reused with different bytes answers
+//! `operation_key_reused`, and so does, with any bytes, the identity of a commit that wrote a decision whose text was
+//! erased since, because a replay would confirm a guess of that text. Each refusal writes nothing, and a preview answers
+//! the same name its commit would. The refusal of a route whose memory is off comes ahead of the receipt lookup.
 //! `admission_policy` also answers a replace and a retirement of a decision the user stated or
 //! approved and, from a route that names a principal, of one kept for the project whose lineage is
 //! not the memory tool's.
@@ -1770,7 +1770,7 @@ impl HandlerCore {
 }
 
 /// Whether a plugin's route takes `operation` also where its memory is off: a `mark_stale`, an `explicit_reject` or a
-/// `quarantine` that names no approval.
+/// `quarantine` that names no approval. The commit's `source_kind` is not asked: it is the caller's own word.
 fn is_mark_where_off(operation: &Operation) -> bool {
     use DispositionEvent::{ExplicitReject, MarkStale, Quarantine};
     operation.disposition().is_some_and(|mark| {

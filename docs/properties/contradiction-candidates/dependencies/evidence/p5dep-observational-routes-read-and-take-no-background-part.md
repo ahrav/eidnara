@@ -21,7 +21,8 @@ boundaries; lifecycle.
 - `crates/daemon/src/lib.rs#OBSERVATIONAL_HARNESS`, `"cli"`; "`harness` is scoping
   metadata the client claims on `route.open`, never authority: the value
   selects observation, and that `kernel.commit` commits on a route whose memory
-  is off, where it refuses every other harness all but the user's marks."
+  is off, where it refuses every other harness all but the marks that section
+  7.12 of the wire document excepts."
 - `lib.rs:409-416`: when judging whether another route shares a session, an
   observational binding is excluded.
 - `lib.rs:443-449` `RouteBindings::participating`: "Observational bindings

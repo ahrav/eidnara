@@ -579,7 +579,7 @@ operations against the same tip with no intervening commit, each
 Every request, so `always`.
 Fault/timing angle: a commit landing between preview and commit changes
 the prior; an earlier operation in the same preview changing an approval
-chain is refused as malformed (`commit.rs:1670-1677`).
+chain is refused as malformed (`commit.rs:1670-1676`).
 Required faults and enabling state: subjects in each disposition; a
 preview with a recorded identity (replays, judges nothing).
 Confidence: high - [evidence](evidence/disposition-preview-writes-nothing-and-reports-the-commit-verdict.md).
@@ -626,8 +626,9 @@ tell whether the key is recorded
 (`crates/daemon/src/memory_off_tests.rs#every_other_commit_is_refused_where_memory_is_off`,
 and for a preview of a recorded key
 `crates/daemon/tests/kernel_routes.rs#a_route_whose_memory_is_off_reads_a_project_with_no_memory`),
-unless it holds an operation and each is a `mark_stale`, an `explicit_reject` or a
-`quarantine` that names no approval, which reaches it as with memory on
+unless its body parses, it holds an operation and each is a `mark_stale`, an
+`explicit_reject` or a `quarantine` that names no approval. Such a commit meets the
+checks ahead of the lookup, and the lookup, as with memory on
 (`crates/daemon/src/memory_off_tests.rs#the_users_marks_apply_where_memory_is_off`).
 The key belongs to one producer, project and principal of the route.
 Exception: where the commit under the key wrote a decision, or folded another
@@ -638,7 +639,7 @@ a guess of the erased text
 The key of the erase itself, of a retirement and of a commit of dispositions
 alone replays. Where the store cannot tell, the answer is its failure.
 Check: `always` - per identity `k`: `COUNT(commit_log WHERE producer,
-operation_key = k) <= 1`; a second request with equal digest returns
+operation_key = k) <= 1`; a second request that reaches the lookup with equal digest returns
 `receipt.replayed == true` and `receipt.commit_seq` equal to the first, a
 commit with `dispositions` byte-equal to the first and a preview with an empty
 `previews` and none (`stored_receipt`,
@@ -649,7 +650,7 @@ key of an erased write, or it returns the store's failure where the erase
 cannot be read. Every request, so `always`.
 Fault/timing angle: a lost response (`outcome_unknown`) followed by the
 client's single reissue under the same identity
-(`packages/opencode-plugin/src/shared/kernel-client/client.ts:358-359`, `:568-572`); a replay whose original `result` predates the
+(`packages/opencode-plugin/src/shared/kernel-client/client.ts:358-359`, `:569-573`); a replay whose original `result` predates the
 `dispositions` key.
 Required faults and enabling state: a committed disposition; a repeat with
 equal digest; a repeat with a different digest; a reissue after a dropped
@@ -963,7 +964,9 @@ harness other than the binding's; `source_kind: "user"` from a model
 tool; a `producer` naming another plugin.
 Confidence: high - [evidence](evidence/commit-actor-cause-and-source-kind-are-caller-asserted.md).
 Read `IntentRequest::into_intent` (`crates/daemon/src/kernel_routes/project.rs#into_intent`),
-`kernel_route_scope` (`crates/daemon/src/kernel_routes/mod.rs#kernel_route_scope`), the envelope keys stripped before
+the binding and the store that it works against (`crates/daemon/src/kernel_routes/commit.rs#commit_request`,
+`crates/daemon/src/kernel_routes/mod.rs#checked_binding`, `crates/daemon/src/kernel_routes/mod.rs#scope_of`; the
+harness selects there whether a route whose memory is off takes the commit), the envelope keys stripped before
 body parsing (`crates/daemon/src/kernel_routes/mod.rs#ENVELOPE_KEYS`), and every use of the bound
 scope in `handle_kernel_commit` (`crates/daemon/src/kernel_routes/commit.rs#handle_kernel_commit`, `commit.rs:1590`, `:1614`, `:1633-1637`, `:1640`).
 Existing check: `crates/daemon/tests/kernel_routes.rs#a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` for `actor` and `cause` stored as

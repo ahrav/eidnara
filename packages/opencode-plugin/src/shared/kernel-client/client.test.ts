@@ -5,6 +5,7 @@ import * as logger from "../logger";
 import {
     ConnectionIdentityChangedError,
     type DecisionSpecInput,
+    type DispositionOperation,
     deriveObjectId,
     deriveOperationKey,
     deriveRequestDigest,
@@ -19,7 +20,12 @@ import {
     StoreLifecycleError,
 } from "./client";
 import { readSearchMemorySnapshot, readStaleMarks } from "./snapshot-read";
-import { MAX_COMMIT_OPERATIONS, MAX_COMMIT_TOKENS, MAX_READ_OBJECT_IDS } from "./wire";
+import {
+    type DispositionEvent,
+    MAX_COMMIT_OPERATIONS,
+    MAX_COMMIT_TOKENS,
+    MAX_READ_OBJECT_IDS,
+} from "./wire";
 
 const PROJECT = "/repo/project";
 const SESSION = "session-a";
@@ -173,14 +179,16 @@ describe("KernelClient gating", () => {
         const off = client(transport, false);
         const mark = (event: DispositionEvent, more: Partial<DispositionOperation> = {}) =>
             ({ op: "disposition", object_id: "mem_a", event, ...more }) as const;
+        const events = ["mark_stale", "explicit_reject", "quarantine"] as const;
         const cited = { evidence_id: "evidence-1" };
         const read = { surface: "explicit_search", objectIds: ["mem_a"] } as const;
         const gated = [
             off.read(read),
-            off.create(spec, intent),
-            off.archive("mem_a", intent),
-            off.commit({ ...intent, operations: [] }),
             ...[off, off.forUserList()].flatMap((asked) => [
+                asked.create(spec, intent),
+                asked.revise("mem_a", spec, intent),
+                asked.archive("mem_a", intent),
+                asked.commit({ ...intent, operations: [] }),
                 asked.query({ query: "clippy", destination: "local" }),
                 asked.candidates({ decisionObjectId: "mem_a" }),
                 asked.chainHeads({ objectIds: ["mem_a"] }),
@@ -190,7 +198,8 @@ describe("KernelClient gating", () => {
             ...[
                 [mark("mark_disputed", cited)],
                 [mark("contradict", cited)],
-                [mark("mark_stale", { approval_object_id: "approval-1" })],
+                ...events.map((event) => [mark(event, { approval_object_id: "approval-1" })]),
+                Array(1) as DispositionOperation[],
                 [mark("mark_stale"), mark("mark_disputed", cited)],
                 [mark("mark_disputed", cited), mark("mark_stale")],
             ].flatMap((operations) => [
@@ -208,9 +217,8 @@ describe("KernelClient gating", () => {
         expect(off.connectionIdentity()).toBeUndefined();
         expect(transport.calls).toEqual([]);
 
-        const events = ["mark_stale", "explicit_reject", "quarantine"] as const;
         for (const event of events) {
-            const operations = [mark(event)];
+            const operations = [mark(event, { approval_object_id: null as never })];
             transport.queue(previewReply(4, "mem_a"), commitReply(5, false, "mem_a"));
             await off.previewDispositions({ ...intent, operations });
             const { state } = await off.commit({ ...intent, operations });
@@ -240,6 +248,51 @@ describe("KernelClient gating", () => {
             true,
             undefined,
             undefined,
+        ]);
+        expect([off.tokens.get(PROJECT, "mem_a"), on.tokens.size(PROJECT)]).toEqual([undefined, 1]);
+    });
+
+    test("a batch with a hole in it is refused by the daemon's word, and not by a throw", async () => {
+        const refusal = new HostCallError("terminal", "invalid type: null", "invalid_params");
+        const transport = new FakeTransport().queue(refusal, refusal, refusal);
+        const on = client(transport);
+        const batch = { ...intent, operations: Array(1) as DispositionOperation[] };
+        for (const { state } of [
+            await on.previewDispositions(batch),
+            await on.commit(batch),
+            await on.commit({ ...batch, tokens: [] }),
+        ]) {
+            expect(state).toEqual({ kind: "invalid", reason: "invalid_input" });
+        }
+    });
+
+    test("the client of the user's list keeps what its client was made with", async () => {
+        const transport = new FakeTransport().queue(readReply(4, "mem_a"));
+        const options: KernelClientOptions = {
+            transport,
+            enabled: false,
+            sessionId: SESSION,
+            projectRoot: PROJECT,
+        };
+        const off = new KernelClient(options);
+        Object.assign(options, {
+            transport: new FakeTransport(),
+            enabled: true,
+            sessionId: "another",
+            projectRoot: "/repo/another",
+            userList: true,
+        });
+        const read = { surface: "explicit_search" } as const;
+        expect((await off.read(read)).state).toEqual({ kind: "disabled" });
+        const asked = off.forUserList();
+        expect(asked.tokens).toBe(off.tokens);
+        expect((await asked.read(read)).state).toEqual({ kind: "available" });
+        expect(transport.bodies("kernel.read")).toEqual([
+            expect.objectContaining({
+                session_id: SESSION,
+                project_root: PROJECT,
+                user_list: true,
+            }),
         ]);
     });
 

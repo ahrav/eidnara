@@ -398,8 +398,10 @@ function isUsersMark(operations: unknown): boolean {
         Array.isArray(operations) &&
         operations.length > 0 &&
         (operations as Operation[]).every(
-            ({ op, event, approval_object_id }) =>
-                op === "disposition" && marks.includes(event) && approval_object_id === undefined,
+            (sent) =>
+                sent?.op === "disposition" &&
+                marks.includes(sent.event) &&
+                (sent.approval_object_id ?? null) === null,
         )
     );
 }
@@ -605,7 +607,9 @@ export class FakeKernel {
         if (body.user_list !== undefined && typeof body.user_list !== "boolean") {
             throw invalidParams("invalid kernel.read: `user_list` must be a boolean");
         }
+        if (!(SURFACES as readonly unknown[]).includes(surface)) return invalid("invalid_input");
         if (this.memoryOff && body.user_list !== true) {
+            if (typeof body.as_of === "number" && body.as_of < 0) return invalid("invalid_input");
             return {
                 state: { kind: "available" },
                 known_as_of: 0,
@@ -615,7 +619,6 @@ export class FakeKernel {
                 rows: [],
             };
         }
-        if (!(SURFACES as readonly unknown[]).includes(surface)) return invalid("invalid_input");
         const forced =
             this.surfaceStates.get(surface as Surface) ??
             (body.gated === true ? this.gatedSurfaceStates.get(surface as Surface) : undefined);
@@ -1004,7 +1007,7 @@ export class FakeKernel {
         ) {
             return { reply: invalid("admission_policy") };
         }
-        const cited = operation.approval_object_id;
+        const cited = operation.approval_object_id ?? undefined;
         if (cited !== undefined && typeof cited !== "string") {
             throw invalidParams("kernel.commit disposition approval is malformed");
         }

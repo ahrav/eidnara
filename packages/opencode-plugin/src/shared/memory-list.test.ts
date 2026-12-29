@@ -1390,15 +1390,18 @@ describe("renderMemoryList", () => {
                 "Which of these are marked stale could not be read.",
             );
 
+            off.kernel.readRowCap = 1;
+            off.transport.calls.length = 0;
             let daemon = 0;
             Object.assign(off.transport, { connectionIdentity: () => String(daemon) });
             const call = off.transport.call.bind(off.transport);
             off.transport.call = async (request) => {
                 const reply = await call(request);
-                daemon += 1;
+                if ((request.body as Record<string, unknown>).object_ids) daemon += 1;
                 return reply;
             };
             expect(await off.list()).toContain("(unavailable:snapshot_diverged)");
+            expect(reads(off)).toEqual([LIST_READ, contesting, LIST_READ, contesting]);
         });
     });
 
