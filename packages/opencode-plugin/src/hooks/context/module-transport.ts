@@ -56,6 +56,7 @@ import {
     bedrockEndpointObservation,
     withStartedSettings,
 } from "../../shared/host-lifecycle/managed-policy";
+import { connectionFileKey } from "../../shared/host-lifecycle/ownership";
 import {
     type ConnectionFileSelector,
     defaultConnectionFileSelector,
@@ -2335,6 +2336,7 @@ export function createHostModuleClient(
         ...(addresses ? { addresses } : {}),
     });
     return {
+        store: connectionFileKey(connectionFile),
         call: (args) => transport.call(args),
         deleteSession: (...args) => transport.deleteSession(...args),
         closeSession: (sessionId) => transport.closeSession(sessionId),

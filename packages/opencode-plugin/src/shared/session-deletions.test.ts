@@ -13,9 +13,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createHostModuleClient } from "../hooks/context/module-transport";
 import { getEidnaraStorageDir } from "./data-path";
 import { HostCallError } from "./host-client/errors";
-import { sessionLog } from "./logger";
+import { log, sessionLog } from "./logger";
 import { deleteDaemonSession, isDeletionOpen, resendDeletions } from "./session-deletions";
 
 const originalDataHome = process.env.XDG_DATA_HOME;
@@ -37,18 +38,21 @@ function noteFiles(): string[] {
     return existsSync(directory) ? readdirSync(directory).map((name) => join(directory, name)) : [];
 }
 
-/** A daemon that answers a deletion by `answer`, and the calls that reached it. */
-function daemon(answer: (sessionId: string) => Promise<void> = async () => undefined) {
+/** A daemon of `store` that answers a deletion by `answer`, and the calls that reached it. */
+function daemon(
+    answer: (sessionId: string) => Promise<void> = async () => undefined,
+    store?: string,
+) {
     const deleteSession = mock((sessionId: string, _projectRoot: string) => answer(sessionId));
     const closeSession = mock((_sessionId: string) => undefined);
     const deleted = () => deleteSession.mock.calls.map(([sessionId]) => sessionId);
-    return { deleteSession, closeSession, deleted };
+    return { deleteSession, closeSession, store, deleted };
 }
 
-const off = () =>
+const off = (store?: string) =>
     daemon(async () => {
         throw new Error("the daemon is off");
-    });
+    }, store);
 
 /** Notes the deletion of each session while the daemon is off, the first the oldest. */
 async function deleteWhileOff(...sessionIds: string[]): Promise<void> {
@@ -210,6 +214,74 @@ describe("deletions the daemon has not confirmed", () => {
         const client = daemon();
         await resendDeletions(client);
         expect(client.deleted()).toEqual(["whole"]);
+        expect(noteFiles()).toEqual([]);
+    });
+
+    it("goes to the store that it names alone, and through any client where it names none", async () => {
+        const [a, b] = [undefined, "/another/connection.json"].map(
+            (connectionFile) => createHostModuleClient(connectionFile).store,
+        );
+        for (const [store, sessionId] of [
+            [a, "of a"],
+            [undefined, "of none"],
+            [b, "of b"],
+        ] as const) {
+            const deletion = deleteDaemonSession(off(store), sessionId, project);
+            await expect(deletion).rejects.toThrow("off");
+        }
+        const [first, second] = [daemon(undefined, a), daemon(undefined, b)];
+        for (let turn = 0; turn < 2; turn++) await resendDeletions(second);
+        expect(second.deleted().sort()).toEqual(["of b", "of none"]);
+        expect(noteFiles()).toHaveLength(1);
+        const nameless = daemon();
+        await resendDeletions(nameless);
+        expect(nameless.deleted()).toEqual([]);
+        await resendDeletions(first);
+        expect(first.deleted()).toEqual(["of a"]);
+        expect(noteFiles()).toEqual([]);
+    });
+
+    it("is dropped as damaged, with nothing sent, where its file is named by another session", async () => {
+        await deleteWhileOff("named");
+        for (const file of noteFiles()) {
+            const note = JSON.parse(readFileSync(file, "utf8"));
+            writeFileSync(file, JSON.stringify({ ...note, sessionId: "another" }));
+        }
+        const client = daemon();
+        const warned = spyOn(log, "warn");
+        try {
+            await resendDeletions(client);
+            expect(client.deleted()).toEqual([]);
+            expect(noteFiles()).toEqual([]);
+            expect(warned.mock.calls).toEqual([
+                ["a noted deletion of a session is damaged and dropped"],
+            ]);
+        } finally {
+            warned.mockRestore();
+        }
+    });
+
+    it.each([
+        ["is confirmed", undefined],
+        ["is given up as another project's", "session_unresolved"],
+        ["is given up behind thirty days", "source_retirement_failed"],
+    ])("stays where it was noted anew while the older one %s", async (_end, code) => {
+        const clock = spyOn(Date, "now").mockReturnValue(Date.now() - 31 * 24 * 60 * 60 * 1_000);
+        await deleteWhileOff("twice");
+        clock.mockRestore();
+        const answer = Promise.withResolvers<void>();
+        const client = daemon(() => answer.promise);
+        const round = resendDeletions(client);
+        await deleteWhileOff("twice");
+        const newer = noteFiles().map((file) => readFileSync(file, "utf8"));
+        if (code) answer.reject(new HostCallError("terminal", code, code));
+        else answer.resolve();
+        await round;
+        expect(client.deleted()).toEqual(["twice"]);
+        expect(noteFiles().map((file) => readFileSync(file, "utf8"))).toEqual(newer);
+        const next = daemon();
+        await resendDeletions(next);
+        expect(next.deleted()).toEqual(["twice"]);
         expect(noteFiles()).toEqual([]);
     });
 

@@ -84,6 +84,11 @@ import { logTransformTiming } from "./transform-stage-logger";
 import { isAtCap, type TransformWindowSize } from "./window-cap";
 
 export interface RustModeModuleClient {
+    /**
+     * Names the store behind the client by its connection file, the same at each start of the daemon. A client without
+     * it can be one of any store.
+     */
+    readonly store?: string;
     call(args: {
         sessionId: string;
         projectRoot: string;

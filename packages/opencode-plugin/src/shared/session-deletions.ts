@@ -4,13 +4,15 @@
  * file under Eidnara's data directory ahead of its request, and sent again at the end of later turns,
  * as a session opens, and ahead of a checkpoint that memory capture makes again, of any project, until
  * the daemon has answered that the session is gone. One that the daemon itself refuses is given up: at once where the
- * session is another project's, and else behind thirty days. A note holds the session's id and its
- * project's directory, and none of its text.
+ * session is another project's, and else behind thirty days. A note holds the session's id, its
+ * project's directory, the time and the store that it is for, and none of the session's text. It is
+ * sent to that store alone, since the daemon of another one also answers for a session it never held.
  */
 
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync } from "node:fs";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { physicalIdentityPath } from "../features/context/project-identity";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { writeFileAtomicSync } from "./atomic-file";
@@ -38,9 +40,11 @@ interface Deletion {
     sessionId: string;
     projectRoot: string;
     notedAt: number;
+    /** The `store` of the client it was asked through. A note of an earlier build has none, and any client sends it. */
+    store: string | undefined;
 }
 
-type DeletingClient = Pick<RustModeModuleClient, "deleteSession" | "closeSession">;
+type DeletingClient = Pick<RustModeModuleClient, "deleteSession" | "closeSession" | "store">;
 
 /** The sessions whose request this process has under way. Those that send again pass over them. */
 const underWay = new Set<string>();
@@ -48,6 +52,12 @@ let round: Promise<void> | undefined;
 
 function notesDirectory(): string {
     return join(getEidnaraStorageDir(), "deletions");
+}
+
+/** One file for each session, which a later deletion of it writes over. */
+function noteFile(sessionId: string): string {
+    const name = createHash("sha256").update(sessionId).digest("hex");
+    return join(notesDirectory(), `${name}.json`);
 }
 
 /** The files of the notes, the one untouched for longest first. A directory that cannot be read stands for itself, as a
@@ -67,7 +77,8 @@ function noteFiles(): string[] {
         .map(({ file }) => file);
 }
 
-/** The deletion noted in `file`. A file that is gone or cannot be read now gives none, and one that holds no deletion goes. */
+/** The deletion noted in `file`. A file that is gone or cannot be read now gives none, and one that holds no deletion, or
+ * that of a session other than its name says, goes. */
 function readNote(file: string): Deletion | undefined {
     let text: string;
     try {
@@ -81,10 +92,12 @@ function readNote(file: string): Deletion | undefined {
             isRecord(note) &&
             typeof note.sessionId === "string" &&
             typeof note.projectRoot === "string" &&
-            typeof note.notedAt === "number"
+            typeof note.notedAt === "number" &&
+            (note.store === undefined || typeof note.store === "string") &&
+            file === noteFile(note.sessionId)
         ) {
-            const { sessionId, projectRoot, notedAt } = note;
-            return { sessionId, projectRoot, notedAt };
+            const { sessionId, projectRoot, notedAt, store } = note;
+            return { sessionId, projectRoot, notedAt, store };
         }
     } catch {
         // The line below says so.
@@ -105,13 +118,22 @@ export function isDeletionOpen(projectRoot: string): boolean {
     });
 }
 
+function isForStoreOf(client: DeletingClient, { store }: Deletion): boolean {
+    return store === undefined || store === client.store;
+}
+
+/** Drops the note of a deletion that is over. A newer one of the same session stands in the same file, and stays. */
+function dropNote(file: string, deletion: Deletion): void {
+    if (isDeepStrictEqual(readNote(file), deletion)) rmSync(file, { force: true });
+}
+
 /** Sends a deletion and drops its note once the daemon has answered that the session is gone. */
 async function send(client: DeletingClient, file: string, deletion: Deletion): Promise<void> {
     const { sessionId, projectRoot } = deletion;
     underWay.add(sessionId);
     try {
         await client.deleteSession?.(sessionId, projectRoot);
-        rmSync(file, { force: true });
+        dropNote(file, deletion);
     } finally {
         underWay.delete(sessionId);
         client.closeSession?.(sessionId);
@@ -128,9 +150,9 @@ export async function deleteDaemonSession(
     projectRoot: string,
 ): Promise<void> {
     if (!client.deleteSession) return;
-    const name = createHash("sha256").update(sessionId).digest("hex");
-    const file = join(notesDirectory(), `${name}.json`);
-    const deletion: Deletion = { sessionId, projectRoot, notedAt: Date.now() };
+    const file = noteFile(sessionId);
+    const { store } = client;
+    const deletion: Deletion = { sessionId, projectRoot, notedAt: Date.now(), store };
     try {
         mkdirSync(notesDirectory(), { recursive: true, mode: 0o700 });
         writeFileAtomicSync(file, JSON.stringify(deletion));
@@ -149,13 +171,14 @@ export async function deleteDaemonSession(
 async function sendNoted(client: DeletingClient): Promise<void> {
     for (const file of noteFiles()) {
         const deletion = readNote(file);
-        if (!deletion || underWay.has(deletion.sessionId)) continue;
+        if (!deletion || !isForStoreOf(client, deletion)) continue;
+        if (underWay.has(deletion.sessionId)) continue;
         try {
             await send(client, file, deletion);
         } catch (error) {
             if (isHostCallError(error) && error.code === ANOTHER_PROJECTS) {
                 sessionLog.warn(deletion.sessionId, "its deletion is given up: another project's");
-                rmSync(file, { force: true });
+                dropNote(file, deletion);
                 continue;
             }
             sessionLog.warn(deletion.sessionId, "its deletion waits for the daemon:", error);
@@ -163,7 +186,7 @@ async function sendNoted(client: DeletingClient): Promise<void> {
             const isRefused = isHostCallError(error) && error.code === REFUSED;
             if (isRefused && now.getTime() - deletion.notedAt > NOTE_MAX_AGE_MS) {
                 sessionLog.warn(deletion.sessionId, "its deletion is given up behind 30 days");
-                rmSync(file, { force: true });
+                dropNote(file, deletion);
                 continue;
             }
             if (statSync(file, { throwIfNoEntry: false })) utimesSync(file, now, now);
