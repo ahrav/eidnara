@@ -3310,7 +3310,9 @@ proposal that names `duplicate_of`, keeps a `contests` link under these rules,
 and writes no fact records
 the fact it duplicates as the contesting fact, so an observation the store
 already holds, such as a note the agent wrote in the same turn, contests what
-the message contradicts. A contest recorded through live work in progress
+the message contradicts. A quotation stored under `Assistant reported:` or
+`Relayed text:` whose words the lookup above finds taken out, or whose lookup
+does not end, records none. A contest recorded through live work in progress
 names that fact's id, so the rule below shows it no longer than until the work in progress is ended,
 contested, or settled, each of which supersedes the fact. The contests of a commit are recorded after its
 other writes, and a target the commit replaced, retired, or settled is passed
