@@ -1,0 +1,1246 @@
+{
+ "run": {
+  "harness": "pi",
+  "arm": "U",
+  "kind": "09split",
+  "T": "zqpU09kd4kvx",
+  "W": "nbwmkw5q89",
+  "W2": "nbap9n2ivi"
+ },
+ "sizes": {
+  "bytes": 51,
+  "chars": 51
+ },
+ "commit": "467b11a0b",
+ "phases": {
+  "A": {
+   "scanned": 31,
+   "bytes": 3312714,
+   "files": [
+    {
+     "path": "pi-e2e-1798576063730-yrh9r9/.pi/agent/sessions/--data-tsw-tmp-h284.RwHiOt-r-fU-pi-e2e-1798576063730-yrh9r9-work--/2026-12-29T20-27-44-483Z_01a2c37c-c7e0-742f-97ae-844626eda7af.jsonl",
+     "size": 21148,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "nt\":[{\"type\":\"text\",\"text\":\"first block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\"},{\"type\":\"t"
+      },
+      {
+       "id": "b",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "i\"},{\"type\":\"text\",\"text\":\"second block zqpU09kd4kvxb\\\"Qv7\"},{\"type\":\"text\",\"text\":\"third blo"
+      },
+      {
+       "id": "c",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "v7\"},{\"type\":\"text\",\"text\":\"third block zqpU09kd4kvxc\\\"Qv7\"}],\"details\":{\"note\":\"zqpU09kd4kvx"
+      },
+      {
+       "id": "d",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "qpU09kd4kvxc\\\"Qv7\"}],\"details\":{\"note\":\"zqpU09kd4kvxd\\\"Qv7\",\"nested\":{\"deep\":\"zqpU09kd4kvxx\\\""
+      },
+      {
+       "id": "x",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": ":\"zqpU09kd4kvxd\\\"Qv7\",\"nested\":{\"deep\":\"zqpU09kd4kvxx\\\"Qv7\"}},\"isError\":false,\"durationMs\":0,"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other: nba": 1
+       },
+       "sample": ",\"text\":\"first block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\"},{\"type\":\"text\",\"text\":\"sec"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 2,
+       "shapes": {},
+       "sample": "rst block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\"},{\"type\":\"text\",\"text\":\"second block z"
+      }
+     ],
+     "place": "harness-store"
+    },
+    {
+     "path": "pi-e2e-1798576063730-yrh9r9/host/eidnara/context/store.db-wal",
+     "size": 1339032,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 2,
+       "shapes": {
+        "plain": 2
+       },
+       "sample": "0596ba8c#0tool_result....|.\\first block zqpU09kd4kvxa\"Qv7 nbwmkw5q89 nbap9n2ivi\\..U.!...<01a2"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 2,
+       "shapes": {
+        "other: nba": 2
+       },
+       "sample": "ult....|.\\first block zqpU09kd4kvxa\"Qv7 nbwmkw5q89 nbap9n2ivi\\..U.!...<01a2c37c-c7e0-742f-"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 3,
+       "shapes": {},
+       "sample": "irst block zqpU09kd4kvxa\"Qv7 nbwmkw5q89 nbap9n2ivi\\..U.!...<01a2c37c-c7e0-742f-97ae-844626"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "pi-e2e-1798576063730-yrh9r9/host/eidnara/context/kernel/artifacts/objects/6c/b08923d6656b77fb31d919a2ba35f3738fc2177c66c5966abd133520fdaf96",
+     "size": 30,
+     "hits": [
+      {
+       "id": "b",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "plain": 1
+       },
+       "sample": "second block zqpU09kd4kvxb\"Qv7"
+      }
+     ],
+     "place": "eidnara-artifacts"
+    },
+    {
+     "path": "pi-e2e-1798576063730-yrh9r9/host/eidnara/context/kernel/artifacts/objects/c2/71b2c8b9bc6d673130d4338766e47d0be5dd1edd4c09df95ebe73566bf9ebe",
+     "size": 29,
+     "hits": [
+      {
+       "id": "c",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "plain": 1
+       },
+       "sample": "third block zqpU09kd4kvxc\"Qv7"
+      }
+     ],
+     "place": "eidnara-artifacts"
+    },
+    {
+     "path": "pi-e2e-1798576063730-yrh9r9/host/eidnara/context/kernel/artifacts/objects/fb/cb35f66b776fe35ae8a479d65b4cdaedbb52a67e5a7b648b4c2d5ee90a6487",
+     "size": 51,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "plain": 1
+       },
+       "sample": "first block zqpU09kd4kvxa\"Qv7 nbwmkw5q89 nbap9n2ivi"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other: nba": 1
+       },
+       "sample": "first block zqpU09kd4kvxa\"Qv7 nbwmkw5q89 nbap9n2ivi"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "irst block zqpU09kd4kvxa\"Qv7 nbwmkw5q89 nbap9n2ivi"
+      }
+     ],
+     "place": "eidnara-artifacts"
+    },
+    {
+     "path": "pi-e2e-1798576063730-yrh9r9/host/eidnara/context/kernel/artifacts/objects/ea/7624a5ed6bcf543fc83ba1dd3ee4291eb2829a2290ed8c8483284ecb910b17",
+     "size": 31,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "The probe mentioned nbap9n2ivi."
+      }
+     ],
+     "place": "eidnara-artifacts"
+    },
+    {
+     "path": "pi-e2e-1798576063730-yrh9r9/host/eidnara/context/kernel/kernel.sqlite-wal",
+     "size": 972352,
+     "hits": [
+      {
+       "id": "sha256",
+       "form": "hex",
+       "count": 13,
+       "shapes": {},
+       "sample": "96Live...|.h...|.h...........5..........fbcb35f66b776fe35ae8a479d65b4cdaedbb52a67e5a7b648b4c2d5ee90a6487-3420117345824145420fbcb35f66b776fe35ae8"
+      },
+      {
+       "id": "sha256",
+       "form": "hex",
+       "count": 13,
+       "shapes": {},
+       "sample": "beLive...|.h...|.h...........5..........6cb08923d6656b77fb31d919a2ba35f3738fc2177c66c5966abd133520fdaf96-34201173458241454216cb08923d6656b77fb31"
+      },
+      {
+       "id": "sha256",
+       "form": "hex",
+       "count": 13,
+       "shapes": {},
+       "sample": ".............................5..........c271b2c8b9bc6d673130d4338766e47d0be5dd1edd4c09df95ebe73566bf9ebe-3420117345824145422c271b2c8b9bc6d673130"
+      }
+     ],
+     "place": "eidnara-kernel-store"
+    }
+   ],
+   "numbers": []
+  },
+  "B": {
+   "scanned": 43,
+   "bytes": 11266368,
+   "files": [
+    {
+     "path": "pi-e2e-1798576063730-yrh9r9/.pi/agent/sessions/--data-tsw-tmp-h284.RwHiOt-r-fU-pi-e2e-1798576063730-yrh9r9-work--/2026-12-29T20-27-44-483Z_01a2c37c-c7e0-742f-97ae-844626eda7af.jsonl",
+     "size": 221573,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "nt\":[{\"type\":\"text\",\"text\":\"first block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\"},{\"type\":\"t"
+      },
+      {
+       "id": "b",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "i\"},{\"type\":\"text\",\"text\":\"second block zqpU09kd4kvxb\\\"Qv7\"},{\"type\":\"text\",\"text\":\"third blo"
+      },
+      {
+       "id": "c",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "v7\"},{\"type\":\"text\",\"text\":\"third block zqpU09kd4kvxc\\\"Qv7\"}],\"details\":{\"note\":\"zqpU09kd4kvx"
+      },
+      {
+       "id": "d",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "qpU09kd4kvxc\\\"Qv7\"}],\"details\":{\"note\":\"zqpU09kd4kvxd\\\"Qv7\",\"nested\":{\"deep\":\"zqpU09kd4kvxx\\\""
+      },
+      {
+       "id": "x",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": ":\"zqpU09kd4kvxd\\\"Qv7\",\"nested\":{\"deep\":\"zqpU09kd4kvxx\\\"Qv7\"}},\"isError\":false,\"durationMs\":0,"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other: nba": 1
+       },
+       "sample": ",\"text\":\"first block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\"},{\"type\":\"text\",\"text\":\"sec"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 2,
+       "shapes": {},
+       "sample": "rst block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\"},{\"type\":\"text\",\"text\":\"second block z"
+      }
+     ],
+     "place": "harness-store"
+    },
+    {
+     "path": "pi-e2e-1798576063730-yrh9r9/host/eidnara/context/store.db",
+     "size": 1011712,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 4,
+       "shapes": {
+        "plain": 1,
+        "other:'Qv7": 3
+       },
+       "sample": "0596ba8c#0tool_result....|.\\first block zqpU09kd4kvxa\"Qv7 nbwmkw5q89 nbap9n2ivi\\..U.!...<01a2"
+      },
+      {
+       "id": "b",
+       "form": "raw",
+       "count": 3,
+       "shapes": {
+        "other:'Qv7": 3
+       },
+       "sample": "'Qv7 nbwmkw5q89 nbap9n2ivi second block zqpU09kd4kvxb'Qv7 third block zqpU09kd4kvxc'Qv7\" / Th"
+      },
+      {
+       "id": "c",
+       "form": "raw",
+       "count": 3,
+       "shapes": {
+        "other:'Qv7": 3
+       },
+       "sample": "ond block zqpU09kd4kvxb'Qv7 third block zqpU09kd4kvxc'Qv7\" / The probe mentioned nbap9n2ivi.;"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 4,
+       "shapes": {
+        "other: nba": 4
+       },
+       "sample": "ult....|.\\first block zqpU09kd4kvxa\"Qv7 nbwmkw5q89 nbap9n2ivi\\..U.!...<01a2c37c-c7e0-742f-"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 8,
+       "shapes": {},
+       "sample": "f2a6#0message....|..The probe mentioned nbap9n2ivi.|..U.!#..r01a2c37c-c7e0-742f-97ae-84462"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "pi-e2e-1798576063730-yrh9r9/host/eidnara/context/store.db-wal",
+     "size": 4218912,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other:'Qv7": 1
+       },
+       "sample": "mpleted; bytes=112; output=\"first block zqpU09kd4kvxa'Qv7 nbwmkw5q89 nbap9n2ivi second block "
+      },
+      {
+       "id": "b",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other:'Qv7": 1
+       },
+       "sample": "'Qv7 nbwmkw5q89 nbap9n2ivi second block zqpU09kd4kvxb'Qv7 third block zqpU09kd4kvxc'Qv7\" / Th"
+      },
+      {
+       "id": "c",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other:'Qv7": 1
+       },
+       "sample": "ond block zqpU09kd4kvxb'Qv7 third block zqpU09kd4kvxc'Qv7\" / The probe mentioned nbap9n2ivi.;"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other: nba": 1
+       },
+       "sample": "; output=\"first block zqpU09kd4kvxa'Qv7 nbwmkw5q89 nbap9n2ivi second block zqpU09kd4kvxb'Q"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 2,
+       "shapes": {},
+       "sample": "irst block zqpU09kd4kvxa'Qv7 nbwmkw5q89 nbap9n2ivi second block zqpU09kd4kvxb'Qv7 third bl"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "pi-e2e-1798576063730-yrh9r9/host/eidnara/context/kernel/artifacts/objects/6c/b08923d6656b77fb31d919a2ba35f3738fc2177c66c5966abd133520fdaf96",
+     "size": 30,
+     "hits": [
+      {
+       "id": "b",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "plain": 1
+       },
+       "sample": "second block zqpU09kd4kvxb\"Qv7"
+      }
+     ],
+     "place": "eidnara-artifacts"
+    },
+    {
+     "path": "pi-e2e-1798576063730-yrh9r9/host/eidnara/context/kernel/artifacts/objects/c2/71b2c8b9bc6d673130d4338766e47d0be5dd1edd4c09df95ebe73566bf9ebe",
+     "size": 29,
+     "hits": [
+      {
+       "id": "c",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "plain": 1
+       },
+       "sample": "third block zqpU09kd4kvxc\"Qv7"
+      }
+     ],
+     "place": "eidnara-artifacts"
+    },
+    {
+     "path": "pi-e2e-1798576063730-yrh9r9/host/eidnara/context/kernel/artifacts/objects/fb/cb35f66b776fe35ae8a479d65b4cdaedbb52a67e5a7b648b4c2d5ee90a6487",
+     "size": 51,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "plain": 1
+       },
+       "sample": "first block zqpU09kd4kvxa\"Qv7 nbwmkw5q89 nbap9n2ivi"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other: nba": 1
+       },
+       "sample": "first block zqpU09kd4kvxa\"Qv7 nbwmkw5q89 nbap9n2ivi"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "irst block zqpU09kd4kvxa\"Qv7 nbwmkw5q89 nbap9n2ivi"
+      }
+     ],
+     "place": "eidnara-artifacts"
+    },
+    {
+     "path": "pi-e2e-1798576063730-yrh9r9/host/eidnara/context/kernel/artifacts/objects/ea/7624a5ed6bcf543fc83ba1dd3ee4291eb2829a2290ed8c8483284ecb910b17",
+     "size": 31,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "The probe mentioned nbap9n2ivi."
+      }
+     ],
+     "place": "eidnara-artifacts"
+    },
+    {
+     "path": "pi-e2e-1798576063730-yrh9r9/host/eidnara/context/kernel/kernel.sqlite",
+     "size": 1265664,
+     "hits": [
+      {
+       "id": "sha256",
+       "form": "hex",
+       "count": 4,
+       "shapes": {},
+       "sample": "6c47085fb5a7c03a13326141bc093fd.........fbcb35f66b776fe35ae8a479d65b4cdaedbb52a67e5a7b648b4c2d5ee90a6487srcev:4b1258fcf7c6a50b453d9da7e453527c3b"
+      },
+      {
+       "id": "sha256",
+       "form": "hex",
+       "count": 4,
+       "shapes": {},
+       "sample": "53e45791ede940c8c9f7b8703b118e9.........6cb08923d6656b77fb31d919a2ba35f3738fc2177c66c5966abd133520fdaf96srcev:6e3863229682d658edec9f42626180d166"
+      },
+      {
+       "id": "sha256",
+       "form": "hex",
+       "count": 4,
+       "shapes": {},
+       "sample": "3ea07930d2be4dc71369b0c06590e33.........c271b2c8b9bc6d673130d4338766e47d0be5dd1edd4c09df95ebe73566bf9ebesrcev:2d13d31ecb040f2793336d290f464afc65"
+      }
+     ],
+     "place": "eidnara-kernel-store"
+    },
+    {
+     "path": "pi-e2e-1798576063730-yrh9r9/host/eidnara/context/kernel/kernel.sqlite-wal",
+     "size": 4309552,
+     "hits": [
+      {
+       "id": "sha256",
+       "form": "hex",
+       "count": 26,
+       "shapes": {},
+       "sample": "96Live...|.h...|.h...........5..........fbcb35f66b776fe35ae8a479d65b4cdaedbb52a67e5a7b648b4c2d5ee90a6487-3420117345824145420fbcb35f66b776fe35ae8"
+      },
+      {
+       "id": "sha256",
+       "form": "hex",
+       "count": 26,
+       "shapes": {},
+       "sample": "beLive...|.h...|.h...........5..........6cb08923d6656b77fb31d919a2ba35f3738fc2177c66c5966abd133520fdaf96-34201173458241454216cb08923d6656b77fb31"
+      },
+      {
+       "id": "sha256",
+       "form": "hex",
+       "count": 26,
+       "shapes": {},
+       "sample": ".............................5..........c271b2c8b9bc6d673130d4338766e47d0be5dd1edd4c09df95ebe73566bf9ebe-3420117345824145422c271b2c8b9bc6d673130"
+      }
+     ],
+     "place": "eidnara-kernel-store"
+    }
+   ],
+   "numbers": []
+  },
+  "C": {
+   "scanned": 45,
+   "bytes": 11629405,
+   "files": [
+    {
+     "path": "pi-e2e-1798576063730-yrh9r9/.pi/agent/sessions/--data-tsw-tmp-h284.RwHiOt-r-fU-pi-e2e-1798576063730-yrh9r9-work--/2026-12-29T20-27-44-483Z_01a2c37c-c7e0-742f-97ae-844626eda7af.jsonl",
+     "size": 223233,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "nt\":[{\"type\":\"text\",\"text\":\"first block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\"},{\"type\":\"t"
+      },
+      {
+       "id": "b",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "i\"},{\"type\":\"text\",\"text\":\"second block zqpU09kd4kvxb\\\"Qv7\"},{\"type\":\"text\",\"text\":\"third blo"
+      },
+      {
+       "id": "c",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "v7\"},{\"type\":\"text\",\"text\":\"third block zqpU09kd4kvxc\\\"Qv7\"}],\"details\":{\"note\":\"zqpU09kd4kvx"
+      },
+      {
+       "id": "d",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "qpU09kd4kvxc\\\"Qv7\"}],\"details\":{\"note\":\"zqpU09kd4kvxd\\\"Qv7\",\"nested\":{\"deep\":\"zqpU09kd4kvxx\\\""
+      },
+      {
+       "id": "x",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": ":\"zqpU09kd4kvxd\\\"Qv7\",\"nested\":{\"deep\":\"zqpU09kd4kvxx\\\"Qv7\"}},\"isError\":false,\"durationMs\":0,"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other: nba": 1
+       },
+       "sample": ",\"text\":\"first block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\"},{\"type\":\"text\",\"text\":\"sec"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 2,
+       "shapes": {},
+       "sample": "rst block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\"},{\"type\":\"text\",\"text\":\"second block z"
+      }
+     ],
+     "place": "harness-store"
+    },
+    {
+     "path": "pi-e2e-1798576063730-yrh9r9/host/eidnara/context/store.db",
+     "size": 1331200,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 4,
+       "shapes": {
+        "plain": 1,
+        "other:'Qv7": 3
+       },
+       "sample": "0596ba8c#0tool_result....|.\\first block zqpU09kd4kvxa\"Qv7 nbwmkw5q89 nbap9n2ivi\\..U.!...<01a2"
+      },
+      {
+       "id": "b",
+       "form": "raw",
+       "count": 3,
+       "shapes": {
+        "other:'Qv7": 3
+       },
+       "sample": "'Qv7 nbwmkw5q89 nbap9n2ivi second block zqpU09kd4kvxb'Qv7 third block zqpU09kd4kvxc'Qv7\" / Th"
+      },
+      {
+       "id": "c",
+       "form": "raw",
+       "count": 3,
+       "shapes": {
+        "other:'Qv7": 3
+       },
+       "sample": "ond block zqpU09kd4kvxb'Qv7 third block zqpU09kd4kvxc'Qv7\" / The probe mentioned nbap9n2ivi.;"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 4,
+       "shapes": {
+        "other: nba": 4
+       },
+       "sample": "ult....|.\\first block zqpU09kd4kvxa\"Qv7 nbwmkw5q89 nbap9n2ivi\\..U.!...<01a2c37c-c7e0-742f-"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 8,
+       "shapes": {},
+       "sample": "f2a6#0message....|..The probe mentioned nbap9n2ivi.|..U.!#..r01a2c37c-c7e0-742f-97ae-84462"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "pi-e2e-1798576063730-yrh9r9/host/eidnara/context/kernel/artifacts/objects/6c/b08923d6656b77fb31d919a2ba35f3738fc2177c66c5966abd133520fdaf96",
+     "size": 30,
+     "hits": [
+      {
+       "id": "b",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "plain": 1
+       },
+       "sample": "second block zqpU09kd4kvxb\"Qv7"
+      }
+     ],
+     "place": "eidnara-artifacts"
+    },
+    {
+     "path": "pi-e2e-1798576063730-yrh9r9/host/eidnara/context/kernel/artifacts/objects/c2/71b2c8b9bc6d673130d4338766e47d0be5dd1edd4c09df95ebe73566bf9ebe",
+     "size": 29,
+     "hits": [
+      {
+       "id": "c",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "plain": 1
+       },
+       "sample": "third block zqpU09kd4kvxc\"Qv7"
+      }
+     ],
+     "place": "eidnara-artifacts"
+    },
+    {
+     "path": "pi-e2e-1798576063730-yrh9r9/host/eidnara/context/kernel/artifacts/objects/fb/cb35f66b776fe35ae8a479d65b4cdaedbb52a67e5a7b648b4c2d5ee90a6487",
+     "size": 51,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "plain": 1
+       },
+       "sample": "first block zqpU09kd4kvxa\"Qv7 nbwmkw5q89 nbap9n2ivi"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other: nba": 1
+       },
+       "sample": "first block zqpU09kd4kvxa\"Qv7 nbwmkw5q89 nbap9n2ivi"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "irst block zqpU09kd4kvxa\"Qv7 nbwmkw5q89 nbap9n2ivi"
+      }
+     ],
+     "place": "eidnara-artifacts"
+    },
+    {
+     "path": "pi-e2e-1798576063730-yrh9r9/host/eidnara/context/kernel/artifacts/objects/ea/7624a5ed6bcf543fc83ba1dd3ee4291eb2829a2290ed8c8483284ecb910b17",
+     "size": 31,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "The probe mentioned nbap9n2ivi."
+      }
+     ],
+     "place": "eidnara-artifacts"
+    },
+    {
+     "path": "pi-e2e-1798576063730-yrh9r9/host/eidnara/context/kernel/kernel.sqlite",
+     "size": 1265664,
+     "hits": [
+      {
+       "id": "sha256",
+       "form": "hex",
+       "count": 4,
+       "shapes": {},
+       "sample": "6c47085fb5a7c03a13326141bc093fd.........fbcb35f66b776fe35ae8a479d65b4cdaedbb52a67e5a7b648b4c2d5ee90a6487srcev:4b1258fcf7c6a50b453d9da7e453527c3b"
+      },
+      {
+       "id": "sha256",
+       "form": "hex",
+       "count": 4,
+       "shapes": {},
+       "sample": "53e45791ede940c8c9f7b8703b118e9.........6cb08923d6656b77fb31d919a2ba35f3738fc2177c66c5966abd133520fdaf96srcev:6e3863229682d658edec9f42626180d166"
+      },
+      {
+       "id": "sha256",
+       "form": "hex",
+       "count": 4,
+       "shapes": {},
+       "sample": "3ea07930d2be4dc71369b0c06590e33.........c271b2c8b9bc6d673130d4338766e47d0be5dd1edd4c09df95ebe73566bf9ebesrcev:2d13d31ecb040f2793336d290f464afc65"
+      }
+     ],
+     "place": "eidnara-kernel-store"
+    },
+    {
+     "path": "pi-e2e-1798576063730-yrh9r9/host/eidnara/context/kernel/kernel.sqlite-wal",
+     "size": 4309552,
+     "hits": [
+      {
+       "id": "sha256",
+       "form": "hex",
+       "count": 19,
+       "shapes": {},
+       "sample": "956675bdda193049d8a56ef6becdf7b.........fbcb35f66b776fe35ae8a479d65b4cdaedbb52a67e5a7b648b4c2d5ee90a6487srcev:4b1258fcf7c6a50b453d9da7e453527c3b"
+      },
+      {
+       "id": "sha256",
+       "form": "hex",
+       "count": 19,
+       "shapes": {},
+       "sample": "6f9f848c958fd4aee59832c4e01c4a9.........6cb08923d6656b77fb31d919a2ba35f3738fc2177c66c5966abd133520fdaf96srcev:6e3863229682d658edec9f42626180d166"
+      },
+      {
+       "id": "sha256",
+       "form": "hex",
+       "count": 19,
+       "shapes": {},
+       "sample": "41555b3a5659920ae5f2f5b984c514d.........c271b2c8b9bc6d673130d4338766e47d0be5dd1edd4c09df95ebe73566bf9ebesrcev:2d13d31ecb040f2793336d290f464afc65"
+      }
+     ],
+     "place": "eidnara-kernel-store"
+    }
+   ],
+   "numbers": []
+  }
+ },
+ "requests": [
+  {
+   "n": 1,
+   "phase": "A-result",
+   "main": true,
+   "bytes": 18562,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 2,
+   "phase": "A-result",
+   "main": true,
+   "bytes": 18902,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "284_probe\",\"content\":\"..2.. first block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond bloc"
+    },
+    {
+     "id": "b",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond block zqpU09kd4kvxb\\\"Qv7\\nthird block zqpU09kd4kvxc\\\"Qv7\",\""
+    },
+    {
+     "id": "c",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "d block zqpU09kd4kvxb\\\"Qv7\\nthird block zqpU09kd4kvxc\\\"Qv7\",\"is_error\":false,\"cache_control\":"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "\":\"..2.. first block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond block zqpU09kd4kvxb\\"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "rst block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond block zqpU09kd4kvxb\\\"Qv7\\nthird"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 3,
+   "phase": "A-next-turn",
+   "main": true,
+   "bytes": 19078,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "284_probe\",\"content\":\"..2.. first block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond bloc"
+    },
+    {
+     "id": "b",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond block zqpU09kd4kvxb\\\"Qv7\\nthird block zqpU09kd4kvxc\\\"Qv7\",\""
+    },
+    {
+     "id": "c",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "d block zqpU09kd4kvxb\\\"Qv7\\nthird block zqpU09kd4kvxc\\\"Qv7\",\"is_error\":false}]},{\"role\":\"assi"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "\":\"..2.. first block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond block zqpU09kd4kvxb\\"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "rst block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond block zqpU09kd4kvxb\\\"Qv7\\nthird"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 4,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 29283,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "284_probe\",\"content\":\"..2.. first block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond bloc"
+    },
+    {
+     "id": "b",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond block zqpU09kd4kvxb\\\"Qv7\\nthird block zqpU09kd4kvxc\\\"Qv7\",\""
+    },
+    {
+     "id": "c",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "d block zqpU09kd4kvxb\\\"Qv7\\nthird block zqpU09kd4kvxc\\\"Qv7\",\"is_error\":false}]},{\"role\":\"assi"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "\":\"..2.. first block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond block zqpU09kd4kvxb\\"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "rst block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond block zqpU09kd4kvxb\\\"Qv7\\nthird"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 5,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 39488,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "284_probe\",\"content\":\"..2.. first block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond bloc"
+    },
+    {
+     "id": "b",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond block zqpU09kd4kvxb\\\"Qv7\\nthird block zqpU09kd4kvxc\\\"Qv7\",\""
+    },
+    {
+     "id": "c",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "d block zqpU09kd4kvxb\\\"Qv7\\nthird block zqpU09kd4kvxc\\\"Qv7\",\"is_error\":false}]},{\"role\":\"assi"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "\":\"..2.. first block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond block zqpU09kd4kvxb\\"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "rst block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond block zqpU09kd4kvxb\\\"Qv7\\nthird"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 6,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 49694,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "284_probe\",\"content\":\"..2.. first block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond bloc"
+    },
+    {
+     "id": "b",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond block zqpU09kd4kvxb\\\"Qv7\\nthird block zqpU09kd4kvxc\\\"Qv7\",\""
+    },
+    {
+     "id": "c",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "d block zqpU09kd4kvxb\\\"Qv7\\nthird block zqpU09kd4kvxc\\\"Qv7\",\"is_error\":false}]},{\"role\":\"assi"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "\":\"..2.. first block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond block zqpU09kd4kvxb\\"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "rst block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond block zqpU09kd4kvxb\\\"Qv7\\nthird"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 7,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 59901,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "284_probe\",\"content\":\"..2.. first block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond bloc"
+    },
+    {
+     "id": "b",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond block zqpU09kd4kvxb\\\"Qv7\\nthird block zqpU09kd4kvxc\\\"Qv7\",\""
+    },
+    {
+     "id": "c",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "d block zqpU09kd4kvxb\\\"Qv7\\nthird block zqpU09kd4kvxc\\\"Qv7\",\"is_error\":false}]},{\"role\":\"assi"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "\":\"..2.. first block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond block zqpU09kd4kvxb\\"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "rst block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond block zqpU09kd4kvxb\\\"Qv7\\nthird"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 8,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 70108,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "284_probe\",\"content\":\"..2.. first block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond bloc"
+    },
+    {
+     "id": "b",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond block zqpU09kd4kvxb\\\"Qv7\\nthird block zqpU09kd4kvxc\\\"Qv7\",\""
+    },
+    {
+     "id": "c",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "d block zqpU09kd4kvxb\\\"Qv7\\nthird block zqpU09kd4kvxc\\\"Qv7\",\"is_error\":false}]},{\"role\":\"assi"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "\":\"..2.. first block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond block zqpU09kd4kvxb\\"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "rst block zqpU09kd4kvxa\\\"Qv7 nbwmkw5q89 nbap9n2ivi\\nsecond block zqpU09kd4kvxb\\\"Qv7\\nthird"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 9,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 69556,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 10,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 79763,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 11,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 69529,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 12,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 38915,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 13,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 38916,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 14,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 28861,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 15,
+   "phase": "C-compaction",
+   "main": true,
+   "bytes": 29019,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 16,
+   "phase": "C-compaction",
+   "main": true,
+   "bytes": 29177,
+   "hits": [],
+   "kind": "main"
+  }
+ ],
+ "notes": [
+  "published=true; tool_result text reached the provider: 116 chars; head: .2. first block zqpU09kd4kvxa\"Qv7 nbwmkw5q89 nbap9n2ivi.second block zqpU09kd4kvxb\"Qv7.third block zqpU09kd4kvxc\"Qv7; stderr: ",
+  "source capture: {\"active\":0,\"adapter_refused\":0,\"admitted\":3,\"completed\":3,\"deadline\":0,\"decisions_anchored\":0,\"decisions_approval_refused\":0,\"decisions_cited\":0,\"decisions_descriptor_not_found\":0,\"decisions_head_unavailable\":0,\"decisions_publish_budget_expired\":0,\"decisions_source_capture_off\":0,\"decisions_source_id_unjoinable\":0,\"discarded\":0,\"documents_missing\":2,\"documents_not_regular\":0,\"documents_not_utf8\":0,\"documents_oversize\":0,\"documents_refused\":0,\"documents_retired\":0,\"documents_unchanged\":0,\"documents_unreadable\":0,\"draining\":0,\"expiry_retained\":0,\"expiry_retired\":0,\"kernel_error\":0,\"kernel_unavailable\":0,\"publish_ms_last\":13,\"publish_ms_max\":14,\"refused_queue_full\":0,\"refused_resident_short\":0,\"refused_shutting_down\":0,\"refused_window_too_large\":0,\"retained_bytes\":0,\"session_invalidated\":0,\"transient_failed_command\":0,\"transient_source_capture\":0,\"units_deferred\":0,\"units_identity_conflict\":0,\"units_memo_skipped\":5,\"units_published\":6,\"units_refused_retryable\":0,\"units_refused_terminal\":0,\"units_replayed\":0,\"units_superseded\":0,\"units_unit_too_large\":0,\"worker_panicked\":0}",
+  "request behind the fold holds <session-history>: true; it reads: <session-history>\\nMessages 1-22 have no summary here.\\n\\n## 23-24 . messages 23 to 24\\nmessages 23 to 24\\n</session-history>\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"(no new content since last materialization)\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\".24. fold turn 10: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget eligible protected ordinal snapshot replay decision. threshold baseline measure archive deliver boundary history_summarizer history_segment schedule pressure tokens window publish transform session marker budget. eligible protected ordinal snapshot replay decision threshold baseline measure archive deliver boundary history_summarizer history_segment schedule pressure tokens. window publish transform session marker budget eligible protected ordinal snapshot replay decision threshold baseline measure archive deliver. boundary history_summarizer history_segment schedule pressure tokens window publish transform session marker budget eligible protected ordinal snapshot replay. decision threshold baseline measure archive deliver boundary history_summarizer history_segment schedule pressure tokens window publish transform session marker. budget eligible protected ordinal snapshot replay decision threshold baseline measure archive deliver boundary history_summarizer history_segment schedule pressure. tokens window publish transform session marker budget eligible protected ordinal snapshot replay decision threshold baseline measure archive. deliver boundary history_summarizer history_segment schedule pressure tokens window publish transform session marker budget eligible protected ordinal snapshot. replay decision threshold baseline measure archive deliver boundary history_s",
+  "harness compaction: {\"id\":\"pi-e2e-27\",\"type\":\"response\",\"command\":\"compact\",\"success\":false,\"error\":\"Already compacted\"}",
+  "log lines on transient: ",
+  "Pi events on what was withheld: 0: "
+ ]
+}

@@ -36,7 +36,7 @@ export default function (pi) {
         async execute() {
             const spec = JSON.parse(readFileSync(${JSON.stringify(join(caseDir, "case.json"))}, "utf8"));
             if (spec.error) throw new Error(spec.error);
-            return { content: spec.parts, details: spec.details ?? {} };
+            return { content: spec.parts, details: spec.details ?? {}, ...(process.env.H284_STRUCTURED === "1" && spec.details ? { structuredContent: spec.details } : {}) };
         },
     });
 }

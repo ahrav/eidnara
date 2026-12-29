@@ -54,3 +54,6 @@ the repository: the expected values are read by a person from the tables.
   the daemon write a failed-command fact. Reports: `reports/fail-tip`.
 - `packages/e2e-tests/tests/transient-saved-copy-opencode.test.ts` is the one file outside this directory that the seat
   added beside the prototype: the saved copy as a test, red on the tip's fixture and green on the prototype's.
+- `run-restart.ts`: the saved copy with the daemon ended and started again between the cut result and the read.
+  Reports: `reports/restart-tip`, `reports/restart-prototype`.
+- `H284_STRUCTURED=1` makes Pi's probe return its details as `structuredContent` too. Reports: `reports/structured-tip`.

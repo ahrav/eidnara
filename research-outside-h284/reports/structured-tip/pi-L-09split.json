@@ -1,0 +1,786 @@
+{
+ "run": {
+  "harness": "pi",
+  "arm": "L",
+  "kind": "09split",
+  "T": "zqpL098izfum",
+  "W": "nbwp6mmz6w",
+  "W2": "nbaer22z5y"
+ },
+ "sizes": {
+  "bytes": 51,
+  "chars": 51
+ },
+ "commit": "467b11a0b",
+ "phases": {
+  "A": {
+   "scanned": 28,
+   "bytes": 3024399,
+   "files": [
+    {
+     "path": "pi-e2e-1798576063728-gu1g9q/.pi/agent/sessions/--data-tsw-tmp-h284.RwHiOt-r-fL-pi-e2e-1798576063728-gu1g9q-work--/2026-12-29T20-27-44-487Z_01a2c37c-c7e7-758f-b0a4-71c1d470b1f9.jsonl",
+     "size": 21148,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "nt\":[{\"type\":\"text\",\"text\":\"first block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\"},{\"type\":\"t"
+      },
+      {
+       "id": "b",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "y\"},{\"type\":\"text\",\"text\":\"second block zqpL098izfumb\\\"Qv7\"},{\"type\":\"text\",\"text\":\"third blo"
+      },
+      {
+       "id": "c",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "v7\"},{\"type\":\"text\",\"text\":\"third block zqpL098izfumc\\\"Qv7\"}],\"details\":{\"note\":\"zqpL098izfum"
+      },
+      {
+       "id": "d",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "qpL098izfumc\\\"Qv7\"}],\"details\":{\"note\":\"zqpL098izfumd\\\"Qv7\",\"nested\":{\"deep\":\"zqpL098izfumx\\\""
+      },
+      {
+       "id": "x",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": ":\"zqpL098izfumd\\\"Qv7\",\"nested\":{\"deep\":\"zqpL098izfumx\\\"Qv7\"}},\"isError\":false,\"durationMs\":0,"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other: nba": 1
+       },
+       "sample": ",\"text\":\"first block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\"},{\"type\":\"text\",\"text\":\"sec"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 2,
+       "shapes": {},
+       "sample": "rst block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\"},{\"type\":\"text\",\"text\":\"second block z"
+      }
+     ],
+     "place": "harness-store"
+    },
+    {
+     "path": "pi-e2e-1798576063728-gu1g9q/host/eidnara/context/store.db-wal",
+     "size": 1339032,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "f6a2#0message....|..The probe mentioned nbaer22z5y.I..U.!#...01a2c37c-c7e7-758f-b0a4-71c1d"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "pi-e2e-1798576063728-gu1g9q/host/eidnara/context/kernel/artifacts/objects/45/ac3ad16f83ebc44b58ce2eb6df0592a08c6f02c46588172dd9fd50276896b2",
+     "size": 31,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "The probe mentioned nbaer22z5y."
+      }
+     ],
+     "place": "eidnara-artifacts"
+    }
+   ],
+   "numbers": []
+  },
+  "B": {
+   "scanned": 40,
+   "bytes": 10588788,
+   "files": [
+    {
+     "path": "pi-e2e-1798576063728-gu1g9q/.pi/agent/sessions/--data-tsw-tmp-h284.RwHiOt-r-fL-pi-e2e-1798576063728-gu1g9q-work--/2026-12-29T20-27-44-487Z_01a2c37c-c7e7-758f-b0a4-71c1d470b1f9.jsonl",
+     "size": 221573,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "nt\":[{\"type\":\"text\",\"text\":\"first block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\"},{\"type\":\"t"
+      },
+      {
+       "id": "b",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "y\"},{\"type\":\"text\",\"text\":\"second block zqpL098izfumb\\\"Qv7\"},{\"type\":\"text\",\"text\":\"third blo"
+      },
+      {
+       "id": "c",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "v7\"},{\"type\":\"text\",\"text\":\"third block zqpL098izfumc\\\"Qv7\"}],\"details\":{\"note\":\"zqpL098izfum"
+      },
+      {
+       "id": "d",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "qpL098izfumc\\\"Qv7\"}],\"details\":{\"note\":\"zqpL098izfumd\\\"Qv7\",\"nested\":{\"deep\":\"zqpL098izfumx\\\""
+      },
+      {
+       "id": "x",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": ":\"zqpL098izfumd\\\"Qv7\",\"nested\":{\"deep\":\"zqpL098izfumx\\\"Qv7\"}},\"isError\":false,\"durationMs\":0,"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other: nba": 1
+       },
+       "sample": ",\"text\":\"first block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\"},{\"type\":\"text\",\"text\":\"sec"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 2,
+       "shapes": {},
+       "sample": "rst block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\"},{\"type\":\"text\",\"text\":\"second block z"
+      }
+     ],
+     "place": "harness-store"
+    },
+    {
+     "path": "pi-e2e-1798576063728-gu1g9q/host/eidnara/context/store.db",
+     "size": 1011712,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 4,
+       "shapes": {},
+       "sample": "f6a2#0message....|..The probe mentioned nbaer22z5y.I..U.!#...01a2c37c-c7e7-758f-b0a4-71c1d"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "pi-e2e-1798576063728-gu1g9q/host/eidnara/context/store.db-wal",
+     "size": 4218912,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "pleted; bytes=112 / The probe mentioned nbaer22z5y.; A plain second turn.; ok; fold turn 1"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "pi-e2e-1798576063728-gu1g9q/host/eidnara/context/kernel/artifacts/objects/45/ac3ad16f83ebc44b58ce2eb6df0592a08c6f02c46588172dd9fd50276896b2",
+     "size": 31,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "The probe mentioned nbaer22z5y."
+      }
+     ],
+     "place": "eidnara-artifacts"
+    }
+   ],
+   "numbers": []
+  },
+  "C": {
+   "scanned": 42,
+   "bytes": 11613157,
+   "files": [
+    {
+     "path": "pi-e2e-1798576063728-gu1g9q/.pi/agent/sessions/--data-tsw-tmp-h284.RwHiOt-r-fL-pi-e2e-1798576063728-gu1g9q-work--/2026-12-29T20-27-44-487Z_01a2c37c-c7e7-758f-b0a4-71c1d470b1f9.jsonl",
+     "size": 223233,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "nt\":[{\"type\":\"text\",\"text\":\"first block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\"},{\"type\":\"t"
+      },
+      {
+       "id": "b",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "y\"},{\"type\":\"text\",\"text\":\"second block zqpL098izfumb\\\"Qv7\"},{\"type\":\"text\",\"text\":\"third blo"
+      },
+      {
+       "id": "c",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "v7\"},{\"type\":\"text\",\"text\":\"third block zqpL098izfumc\\\"Qv7\"}],\"details\":{\"note\":\"zqpL098izfum"
+      },
+      {
+       "id": "d",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "qpL098izfumc\\\"Qv7\"}],\"details\":{\"note\":\"zqpL098izfumd\\\"Qv7\",\"nested\":{\"deep\":\"zqpL098izfumx\\\""
+      },
+      {
+       "id": "x",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": ":\"zqpL098izfumd\\\"Qv7\",\"nested\":{\"deep\":\"zqpL098izfumx\\\"Qv7\"}},\"isError\":false,\"durationMs\":0,"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other: nba": 1
+       },
+       "sample": ",\"text\":\"first block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\"},{\"type\":\"text\",\"text\":\"sec"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 2,
+       "shapes": {},
+       "sample": "rst block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\"},{\"type\":\"text\",\"text\":\"second block z"
+      }
+     ],
+     "place": "harness-store"
+    },
+    {
+     "path": "pi-e2e-1798576063728-gu1g9q/host/eidnara/context/store.db",
+     "size": 1331200,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 4,
+       "shapes": {},
+       "sample": "f6a2#0message....|..The probe mentioned nbaer22z5y.I..U.!#...01a2c37c-c7e7-758f-b0a4-71c1d"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "pi-e2e-1798576063728-gu1g9q/host/eidnara/context/kernel/artifacts/objects/45/ac3ad16f83ebc44b58ce2eb6df0592a08c6f02c46588172dd9fd50276896b2",
+     "size": 31,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "The probe mentioned nbaer22z5y."
+      }
+     ],
+     "place": "eidnara-artifacts"
+    }
+   ],
+   "numbers": []
+  }
+ },
+ "requests": [
+  {
+   "n": 1,
+   "phase": "A-result",
+   "main": true,
+   "bytes": 18562,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 2,
+   "phase": "A-result",
+   "main": true,
+   "bytes": 18902,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "284_probe\",\"content\":\"..2.. first block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\\nsecond bloc"
+    },
+    {
+     "id": "b",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "Qv7 nbwp6mmz6w nbaer22z5y\\nsecond block zqpL098izfumb\\\"Qv7\\nthird block zqpL098izfumc\\\"Qv7\",\""
+    },
+    {
+     "id": "c",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "d block zqpL098izfumb\\\"Qv7\\nthird block zqpL098izfumc\\\"Qv7\",\"is_error\":false,\"cache_control\":"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "\":\"..2.. first block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\\nsecond block zqpL098izfumb\\"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "rst block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\\nsecond block zqpL098izfumb\\\"Qv7\\nthird"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 3,
+   "phase": "A-next-turn",
+   "main": true,
+   "bytes": 19078,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "284_probe\",\"content\":\"..2.. first block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\\nsecond bloc"
+    },
+    {
+     "id": "b",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "Qv7 nbwp6mmz6w nbaer22z5y\\nsecond block zqpL098izfumb\\\"Qv7\\nthird block zqpL098izfumc\\\"Qv7\",\""
+    },
+    {
+     "id": "c",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "d block zqpL098izfumb\\\"Qv7\\nthird block zqpL098izfumc\\\"Qv7\",\"is_error\":false}]},{\"role\":\"assi"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "\":\"..2.. first block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\\nsecond block zqpL098izfumb\\"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "rst block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\\nsecond block zqpL098izfumb\\\"Qv7\\nthird"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 4,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 29283,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "284_probe\",\"content\":\"..2.. first block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\\nsecond bloc"
+    },
+    {
+     "id": "b",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "Qv7 nbwp6mmz6w nbaer22z5y\\nsecond block zqpL098izfumb\\\"Qv7\\nthird block zqpL098izfumc\\\"Qv7\",\""
+    },
+    {
+     "id": "c",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "d block zqpL098izfumb\\\"Qv7\\nthird block zqpL098izfumc\\\"Qv7\",\"is_error\":false}]},{\"role\":\"assi"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "\":\"..2.. first block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\\nsecond block zqpL098izfumb\\"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "rst block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\\nsecond block zqpL098izfumb\\\"Qv7\\nthird"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 5,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 39488,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "284_probe\",\"content\":\"..2.. first block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\\nsecond bloc"
+    },
+    {
+     "id": "b",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "Qv7 nbwp6mmz6w nbaer22z5y\\nsecond block zqpL098izfumb\\\"Qv7\\nthird block zqpL098izfumc\\\"Qv7\",\""
+    },
+    {
+     "id": "c",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "d block zqpL098izfumb\\\"Qv7\\nthird block zqpL098izfumc\\\"Qv7\",\"is_error\":false}]},{\"role\":\"assi"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "\":\"..2.. first block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\\nsecond block zqpL098izfumb\\"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "rst block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\\nsecond block zqpL098izfumb\\\"Qv7\\nthird"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 6,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 49694,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "284_probe\",\"content\":\"..2.. first block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\\nsecond bloc"
+    },
+    {
+     "id": "b",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "Qv7 nbwp6mmz6w nbaer22z5y\\nsecond block zqpL098izfumb\\\"Qv7\\nthird block zqpL098izfumc\\\"Qv7\",\""
+    },
+    {
+     "id": "c",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "d block zqpL098izfumb\\\"Qv7\\nthird block zqpL098izfumc\\\"Qv7\",\"is_error\":false}]},{\"role\":\"assi"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "\":\"..2.. first block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\\nsecond block zqpL098izfumb\\"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "rst block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\\nsecond block zqpL098izfumb\\\"Qv7\\nthird"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 7,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 59901,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "284_probe\",\"content\":\"..2.. first block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\\nsecond bloc"
+    },
+    {
+     "id": "b",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "Qv7 nbwp6mmz6w nbaer22z5y\\nsecond block zqpL098izfumb\\\"Qv7\\nthird block zqpL098izfumc\\\"Qv7\",\""
+    },
+    {
+     "id": "c",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "d block zqpL098izfumb\\\"Qv7\\nthird block zqpL098izfumc\\\"Qv7\",\"is_error\":false}]},{\"role\":\"assi"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "\":\"..2.. first block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\\nsecond block zqpL098izfumb\\"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "rst block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\\nsecond block zqpL098izfumb\\\"Qv7\\nthird"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 8,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 70108,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "284_probe\",\"content\":\"..2.. first block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\\nsecond bloc"
+    },
+    {
+     "id": "b",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "Qv7 nbwp6mmz6w nbaer22z5y\\nsecond block zqpL098izfumb\\\"Qv7\\nthird block zqpL098izfumc\\\"Qv7\",\""
+    },
+    {
+     "id": "c",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "d block zqpL098izfumb\\\"Qv7\\nthird block zqpL098izfumc\\\"Qv7\",\"is_error\":false}]},{\"role\":\"assi"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "\":\"..2.. first block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\\nsecond block zqpL098izfumb\\"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "rst block zqpL098izfuma\\\"Qv7 nbwp6mmz6w nbaer22z5y\\nsecond block zqpL098izfumb\\\"Qv7\\nthird"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 9,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 69556,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 10,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 79763,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 11,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 69529,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 12,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 38915,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 13,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 38916,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 14,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 28861,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 15,
+   "phase": "C-compaction",
+   "main": true,
+   "bytes": 29019,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 16,
+   "phase": "C-compaction",
+   "main": true,
+   "bytes": 29177,
+   "hits": [],
+   "kind": "main"
+  }
+ ],
+ "notes": [
+  "published=true; tool_result text reached the provider: 116 chars; head: .2. first block zqpL098izfuma\"Qv7 nbwp6mmz6w nbaer22z5y.second block zqpL098izfumb\"Qv7.third block zqpL098izfumc\"Qv7; stderr: ",
+  "source capture: {\"active\":0,\"adapter_refused\":0,\"admitted\":3,\"completed\":3,\"deadline\":0,\"decisions_anchored\":0,\"decisions_approval_refused\":0,\"decisions_cited\":0,\"decisions_descriptor_not_found\":0,\"decisions_head_unavailable\":0,\"decisions_publish_budget_expired\":0,\"decisions_source_capture_off\":0,\"decisions_source_id_unjoinable\":0,\"discarded\":0,\"documents_missing\":2,\"documents_not_regular\":0,\"documents_not_utf8\":0,\"documents_oversize\":0,\"documents_refused\":0,\"documents_retired\":0,\"documents_unchanged\":0,\"documents_unreadable\":0,\"draining\":0,\"expiry_retained\":0,\"expiry_retired\":0,\"kernel_error\":0,\"kernel_unavailable\":0,\"publish_ms_last\":16,\"publish_ms_max\":16,\"refused_queue_full\":0,\"refused_resident_short\":0,\"refused_shutting_down\":0,\"refused_window_too_large\":0,\"retained_bytes\":0,\"session_invalidated\":0,\"transient_failed_command\":0,\"transient_source_capture\":2,\"units_deferred\":0,\"units_identity_conflict\":0,\"units_memo_skipped\":2,\"units_published\":3,\"units_refused_retryable\":0,\"units_refused_terminal\":0,\"units_replayed\":0,\"units_superseded\":0,\"units_unit_too_large\":0,\"worker_panicked\":0}",
+  "request behind the fold holds <session-history>: true; it reads: <session-history>\\nMessages 1-22 have no summary here.\\n\\n## 23-24 . messages 23 to 24\\nmessages 23 to 24\\n</session-history>\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"(no new content since last materialization)\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\".24. fold turn 10: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget eligible protected ordinal snapshot replay decision. threshold baseline measure archive deliver boundary history_summarizer history_segment schedule pressure tokens window publish transform session marker budget. eligible protected ordinal snapshot replay decision threshold baseline measure archive deliver boundary history_summarizer history_segment schedule pressure tokens. window publish transform session marker budget eligible protected ordinal snapshot replay decision threshold baseline measure archive deliver. boundary history_summarizer history_segment schedule pressure tokens window publish transform session marker budget eligible protected ordinal snapshot replay. decision threshold baseline measure archive deliver boundary history_summarizer history_segment schedule pressure tokens window publish transform session marker. budget eligible protected ordinal snapshot replay decision threshold baseline measure archive deliver boundary history_summarizer history_segment schedule pressure. tokens window publish transform session marker budget eligible protected ordinal snapshot replay decision threshold baseline measure archive. deliver boundary history_summarizer history_segment schedule pressure tokens window publish transform session marker budget eligible protected ordinal snapshot. replay decision threshold baseline measure archive deliver boundary history_s",
+  "harness compaction: {\"id\":\"pi-e2e-27\",\"type\":\"response\",\"command\":\"compact\",\"success\":false,\"error\":\"Already compacted\"}",
+  "log lines on transient: daemon: left out the result of a transient tool: transient_source_capture",
+  "Pi events on what was withheld: 0: "
+ ]
+}
