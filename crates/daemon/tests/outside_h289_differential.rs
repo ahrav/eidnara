@@ -632,6 +632,10 @@ struct Generator {
     scan_bound: Option<usize>,
     /// The seed is of the control profile that sets a scan bound and keeps neither rule of the bounded profile.
     loose: bool,
+    /// The seed is of the profile of the lost store that leaves the four known places out.
+    clean: bool,
+    /// The case has lost its store.
+    behind: bool,
 }
 
 impl Generator {
@@ -929,7 +933,14 @@ impl Generator {
             "deadline_ms": 5000, "expect": refused});
         let candidate = |source: &str| json!([{"source": source, "key": "hr-0", "revision": 1, "fields": [query]}]);
         let mut read = false;
-        match self.rng.below(12) {
+        // In the profile that leaves the four known places out, no candidate is drawn behind the loss.
+        let drawn = self.rng.below(12);
+        let drawn = if self.clean && self.behind && (drawn == 5 || drawn == 6) {
+            0
+        } else {
+            drawn
+        };
+        match drawn {
             0 => call["limit"] = json!(0),
             1 => call["limit"] = json!(33),
             2 => call["deadline_ms"] = json!(0),
@@ -1036,6 +1047,7 @@ impl Generator {
     /// first call, Binds of gateways that no call started, and calls out of their ranges.
     fn lost_deep(&mut self) {
         self.steps.push(json!({"store": "unavailable"}));
+        self.behind = true;
         // A gateway that a call named behind the loss may have ended with its daemon.
         let mut seen = vec![false; self.gateways.len()];
         let named = |steps: &[Value]| -> Option<usize> {
@@ -1145,6 +1157,8 @@ impl Generator {
             others[self.rng.below(others.len())]
         };
         let (workspace, refusal) = match self.rng.below(3) {
+            _ if self.clean && others.is_empty() => return,
+            _ if self.clean => (self.workspace(other), "daemon_unreachable"),
             0 if !others.is_empty() => (self.workspace(other), "daemon_unreachable"),
             1 => (format!("wu{UNIQUE}"), "directory_unresolved"),
             _ => (self.workspace(own), "malformed_request"),
@@ -1447,6 +1461,13 @@ impl Generator {
         if self.rng.chance(6) {
             sources.push("ghost".to_owned());
         }
+        if self.clean && self.behind {
+            // In the profile that leaves the four known places out, a Find behind the loss asks no records of the host's.
+            sources.retain(|source| source != "host_records");
+            if sources.is_empty() {
+                sources.push("memory".to_owned());
+            }
+        }
         let odd = self.kind.filter(|_| self.rng.chance(70));
         let common = self.words[0];
         let query = match self.rng.below(100) {
@@ -1456,6 +1477,8 @@ impl Generator {
             _ if self.scan_bound.is_some() && !self.loose => {
                 format!("{common} {}", self.text(1, 1))
             }
+            // In the profile that leaves the four known places out, a Find behind the loss holds a term.
+            _ if self.clean && self.behind => self.text(1, 2),
             0..=69 => self.text(1, 2),
             70..=79 => self.outside.to_owned(),
             80..=84 => String::new(),
@@ -1646,16 +1669,22 @@ fn generate(seed: u64) -> Value {
     let prefixes = (7_000_000..8_000_000).contains(&seed);
     // From 8,000,000: version 2 alone, two or three workspaces and principals, each binding with two aliases that it
     // maps at once, most memories written in a principal's name and half of those its own.
-    let dense = seed >= 8_000_000;
+    let dense = (8_000_000..11_000_000).contains(&seed);
     // From 9,000,000: the same under a scan bound of one to four rows, where every text and every query hold one word
     // in common and every Find asks for more results than the bound: the two places the documents name at which the
     // providers may differ under a bound are left out, as the tree's own lane leaves them out.
-    let scan_bound = (seed >= 9_000_000).then(|| 1 + rng.below(4));
+    let scan_bound = (9_000_000..11_000_000)
+        .contains(&seed)
+        .then(|| 1 + rng.below(4));
     // From 10,000,000: a scan bound with neither of the two rules, as a control: the two places that the documents
     // name are drawn, and the lane is to see them.
-    let loose = seed >= 10_000_000;
+    let loose = (10_000_000..11_000_000).contains(&seed);
+    // From 11,000,000: the profile of the lost store without the four places at which the two providers are known to
+    // part: behind the loss a Find holds a term and asks a source of memory, no candidate is out of its range, and a
+    // `reach` that its binding allows has no fault of its own.
+    let clean = seed >= 11_000_000;
     // From 5,000,000: the plain profile cut short by the loss of the store, with every kind of call behind it.
-    let lost = (5_000_000..6_000_000).contains(&seed);
+    let lost = (5_000_000..6_000_000).contains(&seed) || clean;
     // From 6,000,000: what the pinned build of release 1 serves, version 1 and `memory` alone, in four cases of ten with
     // one kind of text, and in one of ten with the loss of the store at its end.
     let release_1 = (6_000_000..7_000_000).contains(&seed);
@@ -1727,6 +1756,8 @@ fn generate(seed: u64) -> Value {
         dense,
         scan_bound,
         loose,
+        clean,
+        behind: false,
     };
     let puts = if crowded {
         12 + generator.rng.below(7)
