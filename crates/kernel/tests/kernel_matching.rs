@@ -285,8 +285,8 @@ fn tested_at(written: &[Row], as_of: i64) -> usize {
 }
 
 /// Under a term one scope can match, the walk reads that scope's rows alone and hands its test no payload of
-/// another scope; under a term two scopes can match, it reads by commits and tests the decisions of those two
-/// scopes alone. Either way it lists the decisions that hold the needle in serving order, each commit's sorted by
+/// another scope; under a term two scopes can match, it reads the rows of those two scopes, the newest first, and tests
+/// their decisions alone. Either way it lists the decisions that hold the needle in serving order, each commit's sorted by
 /// id against the order written, and a snapshot older than the tip leaves the later commits out.
 #[test]
 fn the_candidates_are_the_matching_scopes_decisions_that_hold_the_needle_in_serving_order() {
@@ -297,7 +297,10 @@ fn the_candidates_are_the_matching_scopes_decisions_that_hold_the_needle_in_serv
         let middle = written[5 * COMMIT_ROWS].created;
         for as_of in [tip, middle] {
             let (found, handed) = walk(&store, as_of, None, None, usize::MAX).unwrap();
-            assert_eq!(found.by_scope, !second, "one scope is read by its own rows");
+            assert!(
+                found.by_scope,
+                "each admitted scope is read by its own rows"
+            );
             assert_eq!(found.cut, None);
             assert_eq!(ids(&found), expected(&written, as_of));
             assert_eq!(handed.len(), tested_at(&written, as_of));
@@ -359,7 +362,7 @@ fn walks_that_go_on_behind_each_cut_list_each_candidate_once() {
                 let (found, handed) =
                     walk(&store, tip, after.map(|cut| (cut, "")), None, most).unwrap();
                 walks += 1;
-                assert_eq!(found.by_scope, !second);
+                assert!(found.by_scope);
                 let newest = after.unwrap_or(tip);
                 let commits: Vec<i64> = written
                     .iter()
@@ -736,7 +739,7 @@ fn a_decision_invalidated_after_the_snapshot_is_a_candidate_at_the_snapshot_alon
         assert!(retired.created < middle);
         at_tip.retain(|listed| listed.0 <= middle);
         let behind = walk(&store, tip, Some((middle, "")), None, usize::MAX).unwrap();
-        assert_eq!(behind.0.by_scope, !second);
+        assert!(behind.0.by_scope);
         assert_eq!(ids(&behind.0), at_tip, "behind a position");
     }
 }
@@ -910,7 +913,7 @@ fn a_kept_scope_is_judged_by_its_terms_before_its_decisions_are_tested() {
 }
 
 /// A scope that one principal alone reads takes no other reader's walk off the project's own scope. Its principal reads
-/// two scopes, by the commits.
+/// two scopes, each by its own rows.
 #[test]
 fn a_principals_scope_leaves_the_other_readers_walks_to_one_scope() {
     let root = tempfile::tempdir().unwrap();
@@ -921,10 +924,10 @@ fn a_principals_scope_leaves_the_other_readers_walks_to_one_scope() {
     let everyone = ProjectScope::new(ALPHA_DIGEST).unwrap();
     let [his, hers] =
         ["his", "hers"].map(|name| everyone.clone().with_entity(&format!("principal:{name}")));
-    for (reader, by_scope) in [(everyone, true), (his, true), (hers, false)] {
-        let rows = tested_at(&written, tip) + usize::from(!by_scope);
+    for (reader, own) in [(everyone, 0), (his, 0), (hers, 1)] {
+        let rows = tested_at(&written, tip) + own;
         let (form, candidates) = walk_of(&store, &reader);
-        assert_eq!((form, candidates.len()), (by_scope, rows));
+        assert_eq!((form, candidates.len()), (true, rows));
     }
 }
 
@@ -993,24 +996,32 @@ fn walk_of(store: &KernelStore, reader: &ProjectScope) -> (bool, Vec<String>) {
     (found.by_scope, candidates)
 }
 
-/// A principal's scope counts for the form of a walk also where its only row is retired: that of its own reader beside
-/// a shared scope, and that of another reader where two principals' rows were written and none is shared. Where one of the
-/// two rows stands, a listing that left out the scope of the other would find one scope and walk by it. With no shared
-/// scope the rows hold that the walk is not by one scope, and not that it reads a commit.
+/// A principal's scope counts for the form of a walk also where its only row is retired: its own reader beside a shared
+/// scope reads both scopes by their rows, and another reader, where two principals' rows were written and none is shared,
+/// reads the commit index, since no scope is its own. Where one of the two rows stands, a listing that left out the scope
+/// of the other would find one scope and walk by it.
 #[test]
 fn a_principals_scope_turns_a_walk_to_the_commits_behind_its_only_rows_retirement() {
     let everyone = ProjectScope::new(ALPHA_DIGEST).unwrap();
     let of = |name: &str| everyone.clone().with_entity(&format!("principal:{name}"));
-    for (shared, names, retired, reader, listed) in [
+    for (by_scopes, shared, names, retired, reader, listed) in [
         (
+            true,
             1,
             &["alice"][..],
             &["alice"][..],
             of("alice"),
             &["object-rows-scope-a-0"][..],
         ),
-        (0, &["alice", "bob"], &["alice", "bob"], of("carol"), &[]),
-        (0, &["alice", "bob"], &["bob"], of("carol"), &[]),
+        (
+            false,
+            0,
+            &["alice", "bob"],
+            &["alice", "bob"],
+            of("carol"),
+            &[],
+        ),
+        (false, 0, &["alice", "bob"], &["bob"], of("carol"), &[]),
     ] {
         let root = tempfile::tempdir().unwrap();
         let store = store_of_scopes(root.path(), shared);
@@ -1028,7 +1039,7 @@ fn a_principals_scope_turns_a_walk_to_the_commits_behind_its_only_rows_retiremen
         let listed = listed.iter().map(|id| (*id).to_string()).collect();
         assert_eq!(
             walk_of(&store, &reader),
-            (false, listed),
+            (by_scopes, listed),
             "{names:?} {retired:?}"
         );
     }
@@ -1101,7 +1112,7 @@ fn a_lone_kept_scope_of_another_project_has_no_decision_tested() {
     ));
 }
 
-/// A walk by the commit index judges no scope the statement does not keep, and reads no id it passes over: a
+/// A walk judges no scope the statement does not keep, and reads no id it passes over, here by the rows of two scopes: a
 /// `beta` scope whose terms do not load, a `beta` decision whose scope id is not UTF-8, and another whose object
 /// id is not UTF-8, leave the walk's candidates as they are.
 #[test]
@@ -1134,7 +1145,7 @@ fn a_walk_reads_nothing_of_the_decisions_it_passes_over() {
         .unwrap();
     assert_eq!(changed, 1);
     let (found, _) = walk(&store, tip, None, None, usize::MAX).unwrap();
-    assert!(!found.by_scope);
+    assert!(found.by_scope);
     assert_eq!(ids(&found), expected(&written, tip));
 }
 
@@ -1166,7 +1177,7 @@ fn a_decision_of_an_admitted_scope_whose_object_id_is_not_utf8_fails_the_walk_th
         ));
         let older = written[COMMIT_ROWS].created;
         let (found, _) = walk(&store, older, None, None, usize::MAX).unwrap();
-        assert_eq!(found.by_scope, !second);
+        assert!(found.by_scope);
         assert_eq!(ids(&found), expected(&written, older));
     }
 }
