@@ -1303,13 +1303,14 @@ export const givenUpToast = (...given: Parameters<typeof givenUpParts>): string 
 const LAST_LOSS_TOLD = Symbol.for("eidnara.last-loss-told");
 
 /** Notes that a terminal of this process was shown `loss`, so that the daemon's second word on it is not shown there. */
-export function noteLossTold({ lastAtMs }: GivenUp): void {
-    (globalThis as Record<symbol, unknown>)[LAST_LOSS_TOLD] = lastAtMs;
+export function noteLossTold(loss: GivenUp): void {
+    (globalThis as Record<symbol, unknown>)[LAST_LOSS_TOLD] = loss;
 }
 
-/** Whether the last loss that this process was shown is the last one of `loss`. */
-const isLossTold = ({ lastAtMs }: GivenUp): boolean =>
-    lastAtMs !== undefined && (globalThis as Record<symbol, unknown>)[LAST_LOSS_TOLD] === lastAtMs;
+function isLossTold({ count, lastAtMs }: GivenUp): boolean {
+    const told = (globalThis as Record<symbol, unknown>)[LAST_LOSS_TOLD] as GivenUp | undefined;
+    return lastAtMs !== undefined && told?.count === count && told.lastAtMs === lastAtMs;
+}
 
 /** The most rejected memories the daemon names in one answer. */
 const MAX_REJECTED_REPEATS = 64;
