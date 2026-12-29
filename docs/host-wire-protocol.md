@@ -2669,9 +2669,9 @@ the words of a fact that was rejected or quarantined can be approved; the sessio
 would write in every case. A statement without a `lead` matches the words under any `lead`, and one with a `lead`
 matches that one alone. What cannot be approved, such as a `request`, a `status` or an assistant's report, is looked up
 as well and matches both delivery classes, so in the words of such a fact it is stored `rejected` and not for explicit
-search. A quotation stored under `Assistant reported:` or `Relayed text:` is looked up among the memories of the
-project too, within the same second and the same 1,024 texts, so in the words of a memory that was rejected or
-quarantined it is stored `rejected` also where that memory holds no statement record. A quotation stored under
+search. A quotation stored under `Assistant reported:` or `Relayed text:` is looked up among the project's
+memories under the same principal, or under none, too, within the same second and the same 1,024 texts, so in the words
+of a memory that was rejected or quarantined it is stored `rejected` also where that memory holds no statement record. A quotation stored under
 `User stated:` is looked up among the statement records alone, so the user's own statement in the words of a report
 that was rejected is stored as any other statement of theirs. The mark counts as the store holds it, whoever had the
 right to set it. A user's statement whose `lifetime` is
