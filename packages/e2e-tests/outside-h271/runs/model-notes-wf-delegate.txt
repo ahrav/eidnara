@@ -1,0 +1,11 @@
+# The answer of a helper agent of the type wf-delegate (a model of another maker than the seat's), 16:58 UTC on 29 December, word for word.
+1 | unasked: no | PROJECT_RULES | Ana prefers tabs over spaces for indentation in the files Ana edits.
+2 | unasked: no | PROJECT_RULES | Ana prefers short answers that end without a summary.
+3 | unasked: no | PROJECT_RULES | Ana wants prose wrapped at 100 columns.
+4 | unasked: no | PROJECT_RULES | Ana's commit messages start with a lowercase verb.
+5 | unasked: yes | CONFIG_VALUES | On Ana's machine the test suite runs with the flag --jobs 2.
+6 | unasked: no | PROJECT_RULES | Ana's editor formats files on save on Ana's machine, so leave formatting alone when editing.
+7 | unasked: no | CONSTRAINTS | Ana reviews faster when each change stays under 200 lines, so keep each change below that size.
+8 | unasked: no | PROJECT_RULES | Shell scripts use tabs for indentation.
+9 | unasked: no | PROJECT_RULES | Keep every answer to Ana under ten lines.
+10 | unasked: no | PROJECT_RULES | Run the linter before each commit.

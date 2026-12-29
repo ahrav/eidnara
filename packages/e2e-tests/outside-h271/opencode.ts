@@ -46,7 +46,7 @@ const outDir = process.argv[2] ?? ".";
 const only = (process.argv[3] ?? "").split(",").filter(Boolean);
 /** A phase runs where the run names it; with no phase named, every road of both harnesses runs and the Pi-only extras do not. */
 const runs = (phase: string): boolean =>
-    only.includes(phase) || (only.length === 0 && !["review", "move", "reach", "fold"].includes(phase));
+    only.includes(phase) || (only.length === 0 && !["review", "move", "reach", "fold", "ownrevise"].includes(phase));
 mkdirSync(outDir, { recursive: true });
 const RECORDS = join(outDir, "records.jsonl");
 const record = (entry: Record<string, unknown>): void =>

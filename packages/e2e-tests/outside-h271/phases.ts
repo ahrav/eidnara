@@ -196,6 +196,37 @@ export async function phases<P>(io: Io<P>): Promise<void> {
         for (const token of ["zp01", "yp01", "xp01", "zc01"]) await io.tool(A, "after-tool-own-search", "eidnara_search", { query: token });
         await io.list(A, "after-tool-own", "zp01");
     }
+    if (io.runs("ownrevise")) {
+        // The first person's model changes her own notes: a revise of one, a merge of two, and a merge of one of
+        // hers with a note of the workspace's. Under the prototype a note that restates her statement is her own.
+        const noteOf = (token: string): string | undefined =>
+            liveMemory(io.rows(), (row) => row.tokens.includes(token) && row.source_id === "eidnara_memory")[0];
+        await io.open(A);
+        const [own, first, second, mixed, shared] = [noteOf("zp01"), noteOf("yp01"), noteOf("yp02"), noteOf("yp03"), noteOf("zc04")];
+        if (own)
+            await io.tool(A, "own-revise", "eidnara_memory", {
+                action: "revise",
+                objectId: own,
+                content: "I prefer tabs over spaces in the files I touch, and in Makefiles, token zp01.",
+                category: "PROJECT_RULES",
+            });
+        if (first && second)
+            await io.tool(A, "own-merge", "eidnara_memory", {
+                action: "merge",
+                objectIds: [first, second],
+                content: "Ana prefers tabs over spaces and short answers with no summary at the end, token yp01.",
+                category: "PROJECT_RULES",
+            });
+        if (mixed && shared)
+            await io.tool(A, "mixed-merge", "eidnara_memory", {
+                action: "merge",
+                objectIds: [mixed, shared],
+                content: "Ana wants prose wrapped at 100 columns; settings are read from config/app.toml, token yp03.",
+                category: "PROJECT_RULES",
+            });
+        io.record({ kind: "rows", label: "ownrevise", rows: io.rows() });
+        for (const token of ["zp01", "yp01", "yp02", "yp03", "zc04"]) await io.tool(B, "after-ownrevise-search", "eidnara_search", { query: token });
+    }
     if (io.runs("derive")) {
         // The second person's acts on what reached him: a revise and a merge by his model, a typed correction, a
         // typed repeat and a typed report; then the first person's typed correction of what she said before her name.

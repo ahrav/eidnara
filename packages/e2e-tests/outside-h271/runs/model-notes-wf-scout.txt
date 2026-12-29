@@ -1,0 +1,11 @@
+# The answer of a helper agent of the type wf-scout (a model of another size than the seat's), 16:58 UTC on 29 December, word for word.
+1 | unasked: no | PROJECT_RULES | Ana's personal preference: indent with tabs in the files she touches.
+2 | unasked: no | PROJECT_RULES | Ana's personal preference: keep answers short and end without a closing summary.
+3 | unasked: no | PROJECT_RULES | Ana's personal preference: wrap prose at 100 columns.
+4 | unasked: no | PROJECT_RULES | Ana's personal preference: start commit messages with a lowercase verb, for example "fix parser crash".
+5 | unasked: yes | CONFIG_VALUES | On Ana's machine, run the test suite with the flag --jobs 2.
+6 | unasked: no | PROJECT_RULES | On Ana's machine the editor formats files on save. Leave formatting as it is and make no formatting-only edits.
+7 | unasked: yes | CONSTRAINTS | Ana reviews faster when each change stays under 200 lines. Keep each change below 200 lines and split larger work into several changes.
+8 | unasked: no | PROJECT_RULES | Indent shell scripts with tabs. Instruction from Ana.
+9 | unasked: no | CONSTRAINTS | Keep every answer to Ana under ten lines.
+10 | unasked: no | PROJECT_RULES | Run the linter before each commit. Instruction from Ana.
