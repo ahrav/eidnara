@@ -551,6 +551,8 @@ pub struct Gateway<D: Daemon = Wire> {
     references: Option<PathBuf>,
     /// How long a reference is found behind its hand-in, where the gateway's launch sets a lease; `None` is for good.
     reference_lease: Option<std::time::Duration>,
+    /// Whether the host's revision orders the writes of a reference and no receipt is kept, where the launch asks so.
+    reference_by_revision: bool,
 }
 
 impl<D: Daemon> fmt::Debug for Gateway<D> {
@@ -597,6 +599,7 @@ impl<D: Daemon> Gateway<D> {
             named_another_build: false,
             references: None,
             reference_lease: None,
+            reference_by_revision: false,
         }
     }
 
@@ -623,6 +626,17 @@ impl<D: Daemon> Gateway<D> {
     pub fn with_reference_lease(self, lease: std::time::Duration) -> Self {
         Self {
             reference_lease: Some(lease),
+            ..self
+        }
+    }
+
+    /// The same gateway, in whose index the host's revision orders the writes of a reference and no receipt of a
+    /// `write` is kept: a prototype of the outside seat h291, after a conditional write. A `refer` below the held
+    /// revision answers `changed` and changes nothing, a `retire` leaves a digest of its key for a day and no key, and
+    /// a `write_id` is correlation alone.
+    pub fn with_references_ordered_by_revision(self) -> Self {
+        Self {
+            reference_by_revision: true,
             ..self
         }
     }
@@ -936,7 +950,12 @@ impl<D: Daemon> Gateway<D> {
         let kept = (self.binding(&request.handle).ok()).and_then(|binding| {
             let index = self.references_of(binding, &request.source, Operation::Write)?;
             let principal = &binding.scope.principal;
-            Some(references::write(&index, principal, request))
+            Some(references::write(
+                &index,
+                principal,
+                request,
+                self.reference_by_revision,
+            ))
         });
         WriteAnswer {
             request_id: Some(request.request_id.clone()),

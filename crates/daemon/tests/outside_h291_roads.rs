@@ -787,9 +787,27 @@ impl Session {
         keeps: bool,
         lease_ms: Option<u64>,
     ) -> Self {
+        let lease =
+            lease_ms.map(|lease_ms| ("EIDNARA_PROTOTYPE_REFERENCE_LEASE_MS", lease_ms.to_string()));
+        Self::launched(root, principal, name, keeps, lease)
+    }
+
+    /// [`Session::open`] of a gateway that keeps references and in whose index the host's revision orders the writes.
+    fn ordered(root: &Path, principal: &str, name: &str) -> Self {
+        let order = ("EIDNARA_PROTOTYPE_REFERENCE_ORDER", "revision".to_owned());
+        Self::launched(root, principal, name, true, Some(order))
+    }
+
+    fn launched(
+        root: &Path,
+        principal: &str,
+        name: &str,
+        keeps: bool,
+        variable: Option<(&str, String)>,
+    ) -> Self {
         let mut command = gateway_process::gateway_command(root, &[]);
-        if let Some(lease_ms) = lease_ms {
-            command.env("EIDNARA_PROTOTYPE_REFERENCE_LEASE_MS", lease_ms.to_string());
+        if let Some((name, value)) = variable {
+            command.env(name, value);
         }
         if keeps {
             command.env(KEEPS, "1");
@@ -813,6 +831,11 @@ impl Session {
     fn write(&mut self, form: &str, body: Value) -> Value {
         self.sent += 1;
         let write_id = format!("{}-{}", self.name, self.sent);
+        self.write_as(&write_id, form, body)
+    }
+
+    /// A `write` under a `write_id` that the caller names, so that one can be sent again.
+    fn write_as(&mut self, write_id: &str, form: &str, body: Value) -> Value {
         let line = json!({"write": {"request_id": "w", "handle": self.handle, "source": "host_references",
             "write_id": write_id, "deadline_ms": 5000, form: body}});
         self.gateway.exchange(&line)
@@ -1610,5 +1633,115 @@ fn a_lease_bounds_how_long_a_find_names_what_the_host_no_longer_shows() {
         ended(delete),
         index_counts(&root)
     );
+    build.provider.stop().expect("the daemon stops");
+}
+
+const INDEX_LISTS: [&str; 3] = ["references", "effects", "tombstones"];
+
+/// What the workspace's index holds for one principal: its references, its receipts and its tombstones, the bytes of
+/// those entries, and how many of them hold `key` as their key.
+fn held_for(root: &Path, principal: &str, key: &str) -> (usize, usize, usize, usize, usize) {
+    let mut held = (0, 0, 0, 0, 0);
+    let index = root.join("eidnara/portable-references");
+    for entry in std::fs::read_dir(index)
+        .expect("the index's directory")
+        .flatten()
+    {
+        let bytes = std::fs::read(entry.path()).expect("an index file");
+        let parsed: Value = serde_json::from_slice(&bytes).unwrap_or_default();
+        for (at, list) in INDEX_LISTS.iter().enumerate() {
+            let entries = parsed[*list].as_array().cloned().unwrap_or_default();
+            for entry in entries
+                .iter()
+                .filter(|entry| entry["principal"] == principal)
+            {
+                match at {
+                    0 => held.0 += 1,
+                    1 => held.1 += 1,
+                    _ => held.2 += 1,
+                }
+                held.3 += entry.to_string().len();
+                held.4 += usize::from(entry["key"] == key);
+            }
+        }
+    }
+    held
+}
+
+/// One sequence of writes for the principal of `session`, with a write that arrives late at three places, and what
+/// each was answered: the lines of the comparison between an index of receipts and one that the revision orders.
+fn out_of_order(root: &Path, session: &mut Session, desk: &Desk, principal: &str) -> Vec<String> {
+    let refer = |number: usize, revision: u64| {
+        let held = &desk.documents[&Desk::key(number)];
+        json!({"key": Desk::key(number), "revision": revision, "fields": [held.title, held.tags]})
+    };
+    let retire =
+        |number: usize, revision: u64| json!({"key": Desk::key(number), "revision": revision});
+    for number in 0..20 {
+        session.write("refer", refer(number, 3 + number as u64));
+    }
+    let mut said = Vec::new();
+    let sent = word(&session.write_as("again", "refer", refer(3, 6)));
+    let again = word(&session.write_as("again", "refer", refer(3, 6)));
+    said.push(format!(
+        "a `refer`, and the same sent again under its `write_id`: {sent}, {again}"
+    ));
+    let newer = word(&session.write("refer", refer(4, 8)));
+    let late = session.write("refer", refer(4, 7));
+    let named = session.referred(&marker("p", "title", 4), 32);
+    said.push(format!(
+        "revision 8 of a document handed in ({newer}), then revision 7 arriving late under a `write_id` of its own: {late}; a Find then names revision {}",
+        named[0]["revision"]
+    ));
+    let sent = word(&session.write_as("gone", "retire", retire(6, 9)));
+    let again = word(&session.write_as("gone", "retire", retire(6, 9)));
+    said.push(format!(
+        "a `retire`, and the same sent again under its `write_id`: {sent}, {again}"
+    ));
+    let late = word(&session.write("refer", refer(6, 9)));
+    let found = session.referred(&marker("p", "title", 6), 32).len();
+    said.push(format!(
+        "a `refer` of the retired pair arriving late under a `write_id` of its own: {late}; results of a Find for its title then: {found}"
+    ));
+    let back = word(&session.write("refer", refer(6, 10)));
+    said.push(format!(
+        "a `refer` of that key at a newer revision, the document having come back: {back}"
+    ));
+    session.write("retire", retire(7, 10));
+    for _ in 0..3 {
+        for number in (0..20).filter(|number| *number != 7) {
+            let revision = match number {
+                4 => 8,
+                6 => 10,
+                _ => 3 + number as u64,
+            };
+            session.write("refer", refer(number, revision));
+        }
+    }
+    said.push(format!(
+        "behind a `retire` of document 7 and three renewals of the nineteen others (references, receipts, tombstones, bytes of them, entries that hold document 7's key): {:?}",
+        held_for(root, principal, &Desk::key(7))
+    ));
+    said
+}
+
+/// The index of receipts against one in which the host's revision orders the writes of a key, after a conditional
+/// write: one sequence for a principal of each, over one workspace's index, with a write that arrives late.
+#[test]
+fn the_hosts_revision_orders_the_writes_of_a_reference_where_receipts_do_not() {
+    let mut build = Build::started();
+    let root = build.root();
+    let desk = Desk::stocked("ada");
+    let mut kept = Session::open(&root, "ada", "ada-receipts", true);
+    let mut ordered = Session::ordered(&root, "eve", "eve-ordered");
+    for (mode, session, principal) in [
+        ("receipts", &mut kept, "ada"),
+        ("revision", &mut ordered, "eve"),
+    ] {
+        for line in out_of_order(&root, session, &desk, principal) {
+            println!("h291 order by {mode}: {line}");
+        }
+    }
+    let _ = (kept.gateway.finish(), ordered.gateway.finish());
     build.provider.stop().expect("the daemon stops");
 }

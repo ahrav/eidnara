@@ -898,6 +898,11 @@ fn gateway_serve(scan_bound: usize, tools: Option<&portable_gateway::ToolLaunch>
         if let Some(lease) = lease.ok().and_then(|lease| lease.parse().ok()) {
             gateway = gateway.with_reference_lease(std::time::Duration::from_millis(lease));
         }
+        // A prototype of the outside seat h291: the host's revision orders the writes of a reference, and no receipt.
+        if std::env::var_os("EIDNARA_PROTOTYPE_REFERENCE_ORDER").is_some_and(|it| it == "revision")
+        {
+            gateway = gateway.with_references_ordered_by_revision();
+        }
     }
     let served = runtime.block_on(async {
         let output = std::io::stdout().lock();

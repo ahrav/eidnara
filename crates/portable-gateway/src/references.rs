@@ -57,6 +57,89 @@ struct Effect {
 struct Index {
     references: Vec<Held>,
     effects: Vec<Effect>,
+    /// The references that were retired under the order by revision, for [`TOMBSTONE_MS`] behind the retirement.
+    #[serde(default)]
+    tombstones: Vec<Tombstone>,
+}
+
+/// What is left of a retired reference where the host's revision orders the writes: no key, a digest of it, so that a
+/// `refer` of the retired pair that arrives late does not bring the reference back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Tombstone {
+    principal: String,
+    /// The SHA-256 of the host's key, in hexadecimal digits.
+    key_digest: String,
+    /// The revision that was retired.
+    revision: u64,
+    retired_ms: u64,
+}
+
+/// How long a tombstone stands: a day, behind which a late `refer` of a retired pair is a first write.
+const TOMBSTONE_MS: u64 = 24 * 60 * 60 * 1_000;
+
+/// A `refer` or a `retire` where the gateway's launch asks that the host's revision order the writes of a key and no
+/// receipt be kept: a prototype of the outside seat h291, after a conditional write. A `refer` below the revision that
+/// the principal's reference holds changes nothing and answers `changed` with that revision; one at or above it
+/// replaces the reference. A `retire` of the held pair removes it and leaves a tombstone, under which a `refer` at or
+/// below the retired revision answers `missing`; a `retire` of a key that is not held answers `missing`, so a `retire`
+/// sent again does. A `write_id` orders nothing here and is kept nowhere.
+fn ordered(
+    stored: &mut Index,
+    principal: &str,
+    key: &str,
+    revision: u64,
+    fields: Option<&Vec<String>>,
+) -> WriteOutcome {
+    let now = now_ms();
+    (stored.tombstones).retain(|buried| now.saturating_sub(buried.retired_ms) <= TOMBSTONE_MS);
+    let key_digest = format!("{:x}", Sha256::digest(key.as_bytes()));
+    let place =
+        (stored.references.iter()).position(|held| held.principal == principal && held.key == key);
+    let buried = (stored.tombstones.iter())
+        .position(|buried| buried.principal == principal && buried.key_digest == key_digest);
+    let held_at = place.map(|place| stored.references[place].revision);
+    let (key, principal) = (key.to_owned(), principal.to_owned());
+    match (fields, held_at) {
+        (Some(_), Some(held)) if held > revision => WriteOutcome::Changed {
+            key,
+            revision: held,
+        },
+        (Some(_), None) if buried.is_some_and(|at| stored.tombstones[at].revision >= revision) => {
+            WriteOutcome::Missing
+        }
+        (Some(fields), _) => {
+            let reference = Held {
+                principal,
+                key: key.clone(),
+                revision,
+                fields: fields.clone(),
+                handed_ms: now,
+            };
+            match place {
+                Some(place) => stored.references[place] = reference,
+                None => stored.references.push(reference),
+            }
+            if let Some(at) = buried {
+                stored.tombstones.remove(at);
+            }
+            WriteOutcome::Written { key, revision }
+        }
+        (None, None) => WriteOutcome::Missing,
+        (None, Some(held)) if held != revision => WriteOutcome::Changed {
+            key,
+            revision: held,
+        },
+        (None, Some(_)) => {
+            stored.references.remove(place.unwrap_or_default());
+            stored.tombstones.push(Tombstone {
+                principal,
+                key_digest,
+                revision,
+                retired_ms: now,
+            });
+            WriteOutcome::Written { key, revision }
+        }
+    }
 }
 
 /// The index file of the workspace whose root is `root`, under `directory`: its name is the SHA-256 of the root's
@@ -112,7 +195,12 @@ pub(crate) fn held(index: &Path, principal: &str, lease: Option<Duration>) -> Op
 /// one of its key, and a `retire` of the stored pair takes it back. A write sent again under its `write_id` takes no
 /// further effect, and another write under that `write_id` is refused. Where the index does not read or write, the
 /// answer is `unavailable`.
-pub(crate) fn write(index: &Path, principal: &str, request: &WriteRequest) -> WriteBody {
+pub(crate) fn write(
+    index: &Path,
+    principal: &str,
+    request: &WriteRequest,
+    by_revision: bool,
+) -> WriteBody {
     let (key, revision, fields) = match &request.form {
         WriteForm::Refer(refer) => (&refer.key, refer.revision, Some(&refer.fields)),
         WriteForm::Retire(retire) => (&retire.key, retire.revision, None),
@@ -135,6 +223,13 @@ pub(crate) fn write(index: &Path, principal: &str, request: &WriteRequest) -> Wr
             .open(index.with_extension("lock"))?;
         lock.lock()?;
         let mut stored = load(index)?;
+        if by_revision {
+            let outcome = ordered(&mut stored, principal, key, revision, fields);
+            if matches!(outcome, WriteOutcome::Written { .. }) {
+                store(index, &stored)?;
+            }
+            return Ok(WriteBody::Answered(outcome));
+        }
         let sent_before = (stored.effects.iter())
             .find(|effect| effect.principal == principal && effect.write_id == request.write_id);
         if let Some(effect) = sent_before {
