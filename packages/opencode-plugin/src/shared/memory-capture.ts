@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { unknownUserKeyRefusal } from "../config";
 import { resolveEidnaraUserConfigPath } from "../config/config-paths";
@@ -37,6 +37,30 @@ export interface CaptureMessage {
      * before capture was on again and a message that names no time.
      */
     created_at_ms?: number;
+    /**
+     * When this process saw the message typed, by the kernel's monotonic clock in milliseconds, with the id of the boot
+     * whose clock that is. Every process of one boot reads the same line, and no step of the wall clock moves it, so a
+     * daemon of the same boot can tell that the message was typed later than it last saw capture on, whatever
+     * `created_at_ms` says behind a clock that was set. Absent for a message that this process did not see typed.
+     */
+    typed_mono_ms?: number;
+    boot_id?: string;
+}
+
+/** The kernel's monotonic clock in whole milliseconds: `process.hrtime` reads `CLOCK_MONOTONIC`. */
+export const monotonicMs = (): number => Number(process.hrtime.bigint() / 1_000_000n);
+
+let knownBootId: string | null | undefined;
+/** The id of this boot, where the kernel gives one. */
+function bootId(): string | undefined {
+    if (knownBootId === undefined) {
+        try {
+            knownBootId = readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim() || null;
+        } catch {
+            knownBootId = null;
+        }
+    }
+    return knownBootId ?? undefined;
 }
 
 /** A message as it goes to the daemon. One with a side is a fragment, and the sides are the message's text
@@ -153,6 +177,8 @@ function typedText(value: unknown): string | null {
 export interface PiTyped {
     text: string | null;
     at?: number;
+    /** When this process took the input, by {@link monotonicMs}. Absent where it did not see it typed. */
+    mono?: number;
 }
 
 /** The data of a Pi record: the user entry it belongs to, its typed text, none for nothing, and its `at`. */
@@ -206,7 +232,8 @@ export function piUserOffer(
 ): PiTyped {
     const latest = [...recorded].reverse().find((typed) => typed.text !== stored);
     const { text } = paired ?? latest ?? { text: stored };
-    return { text, at: earliest([paired?.at, ...recorded.map((typed) => typed.at)]) };
+    const at = earliest([paired?.at, ...recorded.map((typed) => typed.at)]);
+    return paired?.mono === undefined ? { text, at } : { text, at, mono: paired.mono };
 }
 
 /** Absent flags enable capture; only an explicit `false` disables it. */
@@ -599,13 +626,15 @@ export function* piCaptureMessages(
         )
             continue;
         const stored = piMessageText(message);
-        const { text, at }: PiTyped =
+        const { text, at, mono }: PiTyped =
             message.role === "user"
                 ? piUserOffer(stored, options.typed?.(entry.id), records.get(entry.id) ?? [])
                 : { text: stored };
         // The message's own time ahead of its entry's: the entry of an answer is written at its end.
         const said = saidAt(createdAtMs(message.timestamp) ?? createdAtMs(entry.timestamp), at);
-        if (text?.trim()) yield { id: entry.id, role: message.role, text, ...said };
+        const boot = mono === undefined ? undefined : bootId();
+        const typed = boot === undefined ? {} : { typed_mono_ms: mono, boot_id: boot };
+        if (text?.trim()) yield { id: entry.id, role: message.role, text, ...said, ...typed };
     }
 }
 

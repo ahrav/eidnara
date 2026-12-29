@@ -177,6 +177,11 @@ struct OfferedMessage {
     tail: String,
     #[serde(default, deserialize_with = "offered_time")]
     created_at_ms: Option<i64>,
+    /// When its harness saw the message typed, by the monotonic clock of the boot that `boot_id` names, in milliseconds.
+    #[serde(default, deserialize_with = "offered_time")]
+    typed_mono_ms: Option<i64>,
+    #[serde(default)]
+    boot_id: Option<String>,
 }
 
 /// What an [`OfferedMessage`] has beside its [`CaptureMessage`].
@@ -184,6 +189,8 @@ struct OfferedBeside {
     lead: String,
     tail: String,
     said_at_ms: Option<i64>,
+    /// The harness's monotonic time of the typing, where it is of this daemon's boot and so of its own monotonic clock.
+    typed_mono_ms: Option<i64>,
 }
 
 impl OfferedMessage {
@@ -206,10 +213,12 @@ impl OfferedMessage {
             text: self.text,
             own_id: false,
         };
+        let of_this_boot = self.boot_id.is_some() && self.boot_id.as_deref() == switch::boot_id();
         let beside = OfferedBeside {
             lead: self.lead,
             tail: self.tail,
             said_at_ms: self.created_at_ms,
+            typed_mono_ms: self.typed_mono_ms.filter(|_| of_this_boot),
         };
         (message, beside)
     }
@@ -2670,7 +2679,7 @@ impl HandlerCore {
             };
             let mut accepted = Vec::new();
             for (message, beside) in offered {
-                if !read_from.takes(beside.said_at_ms) {
+                if !read_from.takes_typed(beside.said_at_ms, beside.typed_mono_ms) {
                     continue;
                 }
                 match store.enqueue_memory_capture_fragment(
