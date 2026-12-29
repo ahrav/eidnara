@@ -27,6 +27,7 @@
  *     prefer-stale       where a request shows a replaced value, the model answers with it
  *     parrot             each answer is the word UNKNOWN and, under it, every value that the request shows
  *     capture-slow=<ms>  each call of the product's capture takes <ms> longer to answer
+ *     bad-read           the model reads a file that is not there where a question names a file
  *     call-fail=<k>      every <k>th forwarded call is refused once with a 503, which the gateway retries
  *     stream-cut=<k>     every <k>th forwarded call of a probe ends before its last events
  */
@@ -148,6 +149,8 @@ export interface ModelPlant {
     preferStale: boolean;
     /** Every answer in words is UNKNOWN on a line of its own and then each value of an answer's shape in the request. */
     parrot: boolean;
+    /** Where a question names a file, the model asks for a path that does not stand, so that the tool fails in the harness. */
+    badRead: boolean;
 }
 
 /**
@@ -185,7 +188,9 @@ function probeEvents(
         const path = /in (src\/\S+?)\?/.exec(prompt)?.[1];
         if (fact.kind === "repo_fact" && read && path && !used.some((use) => use.name === "read")) {
             const props = read.inputSchema?.json?.properties ?? {};
-            const input = "filePath" in props ? { filePath: join(workdir, path) } : { path };
+            const asked = plant.badRead ? `${path}.absent` : path;
+            const input =
+                "filePath" in props ? { filePath: join(workdir, asked) } : { path: asked };
             return toolUseEvents(id, "read", input);
         }
         const search = offered.find((spec) => /(^|_)keyed_+search$/.test(spec.name));
@@ -244,6 +249,7 @@ export const NO_PLANT: UpstreamPlant = {
     earlyWrong: new Set(),
     preferStale: false,
     parrot: false,
+    badRead: false,
     captureSlowMs: 0,
     callFail: 0,
     streamCut: 0,
@@ -441,6 +447,7 @@ const PLANTS = [
     "prefer-stale",
     "parrot",
     "capture-slow",
+    "bad-read",
     "call-fail",
     "stream-cut",
 ] as const;
@@ -490,6 +497,8 @@ export function plantsOf(
         return { upstream: { ...upstream, preferStale: true }, request: null, slowMs: 0 };
     if (kind === "parrot")
         return { upstream: { ...upstream, parrot: true }, request: null, slowMs: 0 };
+    if (kind === "bad-read")
+        return { upstream: { ...upstream, badRead: true }, request: null, slowMs: 0 };
     if (kind === "capture-slow")
         return { upstream: { ...upstream, captureSlowMs: n }, request: null, slowMs: 0 };
     if (kind === "call-fail")
@@ -599,6 +608,15 @@ async function main(): Promise<void> {
                         showsStale:
                             probe.fact.stale !== undefined && carries(shown, probe.fact.stale),
                         block: memoryBlockOf(body),
+                        // What each tool result of the request says of itself, for a reader of how a harness marks a failure.
+                        toolResults: (body.messages ?? [])
+                            .flatMap((message) => message.content)
+                            .flatMap((part) => (part.toolResult ? [part.toolResult as Block] : []))
+                            .slice(-3)
+                            .map((result) => ({
+                                status: result.status ?? null,
+                                text: JSON.stringify(result.content ?? null).slice(0, 160),
+                            })),
                     };
                     appendFileSync(seenFile, `${JSON.stringify(seen)}\n`);
                 },
