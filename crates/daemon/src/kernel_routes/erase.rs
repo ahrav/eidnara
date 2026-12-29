@@ -595,7 +595,96 @@ mod tests {
     use tokio_util::sync::CancellationToken;
 
     use super::*;
+    use crate::kernel_route_fixtures::{ingest_request, intent, seed_domain};
     use crate::request_budget::RequestBudget;
+
+    /// Another writer that asks for the store once a millisecond, as each commit does, gets it between every two commits of
+    /// the overwrite. The store has no writer beside the two, so a turn passes that one by only where the machine kept it
+    /// from asking for as long as the turn lasts: a loaded machine excuses a turn and fails nothing within the two minutes
+    /// of the test. It rejects an overwrite that takes the writer again at once, and one that a commit of another writer
+    /// behind its look at the tip fails.
+    #[test]
+    fn the_overwrite_gives_another_writer_a_turn_between_its_commits() {
+        const TURN: Duration = Duration::from_millis(3);
+        let dir = tempfile::tempdir().unwrap();
+        let store = &KernelStore::open(dir.path()).unwrap();
+        seed_domain(store);
+        let until = Instant::now() + Duration::from_secs(120);
+        let retired = |key: &str| {
+            let text = format!("The text of {key}.");
+            let request = ingest_request(key, text.as_bytes(), kernel::Sensitivity::Normal);
+            let id = request.object_id.clone();
+            let digest = store.ingest_artifact(request).unwrap().digest;
+            let retired = store.commit(intent(&format!("retire-{key}")), |envelope| {
+                envelope.retire_evidence(&id)?;
+                Ok(String::new())
+            });
+            retired.unwrap();
+            let gone = store.reclaim_artifact(&digest, crate::now_ms(), until);
+            assert_eq!(gone, Ok(true));
+            id
+        };
+        let read = store.capture_commit_read_target().unwrap();
+        let forget = |evidence: &[String], stopped: &dyn Fn() -> bool| {
+            forget_addresses(store, evidence, Some(read.incarnation), 1, (until, stopped))
+        };
+        let is_beside = std::cell::Cell::new(false);
+        // The first look at a stop stands behind the look at the tip and ahead of the writer.
+        let overtaken = forget(&[retired("overtaken")], &|| {
+            if !is_beside.replace(true) {
+                store
+                    .commit(intent("beside"), |_| Ok(String::new()))
+                    .unwrap();
+            }
+            false
+        });
+        assert_eq!((overtaken, is_beside.get()), (Ok(()), true));
+        // The overwrite's own commit stands behind that one, under the key of the tip ahead of both.
+        let writer = rusqlite::Connection::open(dir.path().join("kernel.sqlite")).unwrap();
+        let newest = "SELECT operation_key FROM commit_log ORDER BY commit_seq DESC LIMIT 1";
+        let newest: String = writer.query_row(newest, [], |row| row.get(0)).unwrap();
+        let looked_at = store.tip().unwrap() - 2;
+        assert_eq!(newest, format!("addresses:1@{looked_at}"));
+
+        // Each part is one row, named over and over.
+        let part = |part: u32| vec![retired(&format!("part-{part}")); COMMIT_OBJECTS / 2];
+        let evidence: Vec<String> = (0..12).flat_map(part).collect();
+        let ahead = store.tip().unwrap();
+        writer.busy_timeout(Duration::ZERO).unwrap();
+        let mut asked = Instant::now();
+        std::thread::scope(|scope| {
+            scope.spawn(move || {
+                let (mut stood, mut away) = (0, Duration::ZERO);
+                while stood < 12 {
+                    assert!(asked < until, "{stood} commits");
+                    std::thread::sleep(Duration::from_millis(1));
+                    let before = std::mem::replace(&mut asked, Instant::now());
+                    let is_ours = store.writer_is_free_for_test()
+                        && writer.execute_batch("BEGIN IMMEDIATE").is_ok();
+                    // From the start of the last try to the end of this one: only such a span can hold a whole turn that
+                    // no try took, and one that holds several is as long as all of them.
+                    let span = before.elapsed();
+                    if span >= TURN {
+                        away += span;
+                    }
+                    if is_ours {
+                        let tip = "SELECT MAX(commit_seq) FROM commit_log";
+                        let tip: i64 = writer.query_row(tip, [], |row| row.get(0)).unwrap();
+                        writer.execute_batch("ROLLBACK").unwrap();
+                        let stand = u32::try_from(tip - ahead).unwrap();
+                        let missed = stand.saturating_sub(stood + 1);
+                        assert!(away >= TURN * missed, "{missed} turns in {away:?}");
+                        (stood, away) = (stand, Duration::ZERO);
+                    }
+                }
+            });
+            // A machine that stops the other writer inside its turn for five seconds makes the store busy.
+            while let Err(error) = forget(&evidence, &|| false) {
+                assert_eq!(error, KernelError::Busy);
+            }
+        });
+        assert_eq!(store.tip().unwrap(), ahead + 12);
+    }
 
     /// No route reaches a Kernel store without an open Memory Store; the arm answers that messages can be left. With
     /// one, a call that waits for the gate ends with its deadline or its cancel, and leaves the message and the gate.

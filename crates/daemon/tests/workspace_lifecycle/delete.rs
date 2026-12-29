@@ -359,54 +359,6 @@ async fn a_cancel_ends_the_overwrite_between_two_of_its_commits() {
     assert_eq!((&answer["erase"], overwritten(root)), (&done(), [840, 0]));
 }
 
-/// Another writer that waits for the store gets it between two commits of the overwrite: with a second thread that commits
-/// one after the other meanwhile, no more than a third of the overwrite's commits stand right behind another.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_waiting_writer_commits_between_the_overwrites() {
-    let daemon = KernelDaemon::start().await;
-    let (root, store) = (daemon.data_home(), daemon.store());
-    ClaimMaterializer::register(&store, NOW).unwrap();
-    fill(&daemon, 0..420).await;
-    materialize(&store);
-    write(&daemon, "delete", vec![delete()]).await;
-    materialize(&store);
-    let ended = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let writer = std::thread::spawn({
-        let ended = Arc::clone(&ended);
-        move || {
-            let deadline = Instant::now() + Duration::from_secs(30);
-            for at in 0.. {
-                if ended.load(std::sync::atomic::Ordering::SeqCst) {
-                    return;
-                }
-                let beside = intent(&format!("beside-{at}"));
-                let written = store.commit_before(deadline, beside, |_| Ok(String::new()));
-                written.unwrap();
-            }
-        }
-    });
-    let mut request = commit_request(daemon.project(), "delete", "delete", vec![delete()]);
-    request["deadline_ms"] = json!(30_000);
-    let answer = daemon.call(request).await;
-    ended.store(true, std::sync::atomic::Ordering::SeqCst);
-    writer.join().unwrap();
-    assert_eq!((erased(&answer), overwritten(root)), (&done(), [840, 0]));
-    let of = "a.operation_key GLOB 'addresses:*'";
-    let commits = count(
-        root,
-        &format!("SELECT COUNT(*) FROM commit_log a WHERE {of}"),
-    );
-    assert_eq!(commits, 7);
-    let back_to_back = count(
-        root,
-        &format!(
-            "SELECT COUNT(*) FROM commit_log a JOIN commit_log b ON b.commit_seq=a.commit_seq+1
-             WHERE {of} AND b.operation_key GLOB 'addresses:*'"
-        ),
-    );
-    assert!(back_to_back <= 2, "{back_to_back} of {commits} commits");
-}
-
 /// How many rows of evidence are overwritten, and how many hold an address and a length.
 fn overwritten(root: &Path) -> [i64; 2] {
     let forgotten = format!("GLOB '*{}'", "0".repeat(32));
