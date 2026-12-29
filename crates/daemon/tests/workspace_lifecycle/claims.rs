@@ -14,8 +14,8 @@ use daemon::harness_sources::SourcePublisher;
 use daemon::kernel_route_fixtures::{egress_request, ingest_request, intent, sha256_hex};
 use kernel::{
     ArtifactErrorKind, ArtifactIngestRequest, ArtifactStorageStep, BackupRequest, CommitIntent,
-    CommitPageBounds, DecisionEventPayload, DecisionEventSpec, KernelStore, ProviderEgress,
-    Sensitivity,
+    CommitPageBounds, DecisionEventPayload, DecisionEventSpec, KernelStore, ProjectScope,
+    ProviderEgress, Sensitivity,
 };
 use serde_json::json;
 
@@ -1098,4 +1098,56 @@ async fn an_object_file_that_cannot_be_read_is_pending() {
     assert_eq!(unread["erase"], pending("claim_artifacts"));
     let answer = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(answer["erase"], done());
+}
+
+/// The class at which a record's own text was published goes with what an erase overwrites, where no other evidence of
+/// the project had those bytes: the same bytes ingested as `normal` are `normal` again, and a record that cites them is
+/// served. Where the project had ingested them too, that evidence carries the class, ended or not, and hides the record.
+#[tokio::test]
+async fn an_erase_takes_the_class_of_a_records_own_text_where_no_other_evidence_has_it() {
+    for other_evidence in [false, true] {
+        let daemon = start().await;
+        let (root, store) = (daemon.data_home(), daemon.store());
+        let text = prose("note", 12);
+        let mut note = spec("note", 1, &text, "");
+        note["sensitivity"] = json!("secret");
+        let note = json!({"op": "insert_decision", "spec": note});
+        write(&daemon, "note", vec![note]).await;
+        materialize(&store);
+        let project = daemon.project_digest();
+        let holder = store.evidence_holder(&evidence_of(root, &text)).unwrap();
+        assert_eq!(holder, Some(project.clone()));
+        let project = ProjectScope::new(&project).unwrap();
+        let ingest = |key: &str| {
+            let mut request = ingest_request(key, text.as_bytes(), Sensitivity::Normal);
+            request.domain_id = "memory".to_string();
+            request.intent.operation_key = format!("{}:artifact_ingest:{key}", project.digest());
+            store.ingest_artifact_held_by(request, &project).unwrap();
+        };
+        let class_of = |key: &str| -> String {
+            let sql = "SELECT sensitivity_class FROM evidence_meta WHERE evidence_id=?1";
+            let id = format!("evidence-{key}");
+            let class = kernel(root).query_row(sql, [id], |row| row.get(0));
+            class.unwrap()
+        };
+        if other_evidence {
+            ingest("other");
+            assert_eq!(class_of("other"), "secret");
+            let ended = store.commit(intent("end-other"), |envelope| {
+                envelope.retire_evidence("evidence-object-other")?;
+                Ok(String::new())
+            });
+            ended.unwrap();
+        }
+        erased_record(&daemon, "note").await;
+        ingest("later");
+        let mut later = spec("later", 1, "cites the same bytes", "");
+        later["evidence_id"] = json!("evidence-later");
+        let later = json!({"op": "insert_decision", "spec": later});
+        write(&daemon, "later", vec![later]).await;
+        let class = if other_evidence { "secret" } else { "normal" };
+        assert_eq!(class_of("later"), class);
+        let read = daemon.read_text("explicit_search").await;
+        assert_eq!(read.contains("cites the same bytes"), !other_evidence);
+    }
 }
