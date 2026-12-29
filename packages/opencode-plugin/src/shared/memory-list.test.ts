@@ -1329,6 +1329,7 @@ describe("renderMemoryList", () => {
             );
             expect(reads(off)).toEqual([LIST_READ, LIST_READ]);
             expect(readStatus).not.toHaveBeenCalled();
+            expect(await off.answer("", undefined, { autoInject: false })).toEqual(page);
 
             // What the page says of the block with memory on is not so here, and every other line stands.
             const untold =
@@ -1376,6 +1377,16 @@ describe("renderMemoryList", () => {
                 { ...LIST_READ, object_ids: [id(2)] },
                 contesting,
             ]);
+
+            let daemon = 0;
+            Object.assign(off.transport, { connectionIdentity: () => String(daemon) });
+            const call = off.transport.call.bind(off.transport);
+            off.transport.call = async (request) => {
+                const reply = await call(request);
+                daemon += 1;
+                return reply;
+            };
+            expect(await off.list()).toContain("(unavailable:snapshot_diverged)");
         });
     });
 

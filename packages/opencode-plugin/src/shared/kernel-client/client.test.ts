@@ -180,9 +180,9 @@ describe("KernelClient gating", () => {
             off.create(spec, intent),
             off.archive("mem_a", intent),
             off.commit({ ...intent, operations: [] }),
-            off.query({ query: "clippy", destination: "local" }),
-            off.candidates({ decisionObjectId: "mem_a" }),
             ...[off, off.forUserList()].flatMap((asked) => [
+                asked.query({ query: "clippy", destination: "local" }),
+                asked.candidates({ decisionObjectId: "mem_a" }),
                 asked.chainHeads({ objectIds: ["mem_a"] }),
                 asked.staleMarks({ objectIds: ["mem_a"] }),
                 asked.contestMarks({ objectIds: ["mem_a"] }),
@@ -192,6 +192,7 @@ describe("KernelClient gating", () => {
                 [mark("contradict", cited)],
                 [mark("mark_stale", { approval_object_id: "approval-1" })],
                 [mark("mark_stale"), mark("mark_disputed", cited)],
+                [mark("mark_disputed", cited), mark("mark_stale")],
             ].flatMap((operations) => [
                 off.commit({ ...intent, operations }),
                 off.previewDispositions({ ...intent, operations }),

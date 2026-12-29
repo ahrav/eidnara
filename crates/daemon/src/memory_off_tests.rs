@@ -2,7 +2,7 @@
 //! one that turns memory off, and what each other call of such a route answers; there the route is opened as the host
 //! opens one, over the project's own file on disk. Behind them, what a pass does whose consumer reads memory as off.
 
-use super::source_capture_tests::{pass, pi_request, report, settle, transform_with};
+use super::source_capture_tests::{pass, pass_on, pi_request, report, settle, transform_with};
 use super::use_outcome_writer_tests::seed_memories;
 use super::*;
 use crate::canonical_memory::Observed;
@@ -1129,8 +1129,9 @@ async fn the_users_list_alone_is_read_where_memory_is_off() {
 }
 
 /// Behind the user's list and each of the user's marks the route is as closed as ahead of them: no row is added to the
-/// registry, no message waits for capture, no model is called, a pass carries no memory, and each call of the table above
-/// is withheld. Rejects a list or a mark that turns the switch of its route back on.
+/// registry, a message that is handed in is refused and none waits for capture, no model is called, `kernel.chain`
+/// finds nothing, a pass carries no memory, where the same pass on a route whose memory is on does, and each call of the
+/// table above is withheld. Rejects a list or a mark that turns the switch of its route back on.
 #[tokio::test]
 async fn the_users_list_and_marks_open_nothing_else_of_a_route_whose_memory_is_off() {
     for harness in ["pi", "opencode"] {
@@ -1150,20 +1151,35 @@ async fn the_users_list_and_marks_open_nothing_else_of_a_route_whose_memory_is_o
             );
         }
 
-        assert_eq!(records.stored(), (tip + 3, queued), "{harness}");
-        assert_eq!(records.registered(), registered, "{harness}");
         let wrong = records.withheld(Open::BothStores).await;
         assert!(wrong.is_empty(), "{harness}: {wrong:#?}");
-        let turns = [("a1b2c3d1", "user", "Run the suite.")];
-        let answer = pass(&records.handler, native_turns(harness, &turns, None)).await;
-        assert!(
-            !answer.to_string().contains("Rule n."),
-            "{harness}: {answer}"
+        let typed = json!([{"id": "u2", "role": "user", "text": "Use port 5432 for staging."}]);
+        let offered = records.request("memory.capture", json!({"messages": typed}));
+        assert_eq!(
+            records.ask(MAIN, offered).await["state"],
+            "disabled",
+            "{harness}"
         );
+        let chain = records.request("kernel.chain", json!({"ids": ["mem-note"]}));
+        let absent = json!({"state": {"kind": "available"}, "chains": [{"state": "absent"}]});
+        assert_eq!(records.ask(MAIN, chain).await, absent, "{harness}");
+        let turns = [("a1b2c3d1", "user", "Run the suite.")];
+        let carries = async |route| {
+            let turns = native_turns(harness, &turns, None);
+            let answer = pass_on(&records.handler, test_route(route), turns).await;
+            records.handler.tasks.close();
+            records.handler.tasks.wait().await;
+            records.handler.tasks.reopen();
+            answer.to_string().contains("Rule n.")
+        };
+        assert!(!carries(MAIN).await, "{harness}");
+        assert_eq!(records.stored(), (tip + 3, queued), "{harness}");
+        assert_eq!(records.registered(), registered, "{harness}");
         assert!(
             records.producer.prompts.lock().unwrap().is_empty(),
             "{harness}"
         );
+        assert!(carries(OTHER).await, "{harness}");
     }
 }
 
@@ -1201,6 +1217,14 @@ async fn the_users_marks_apply_where_memory_is_off() {
             assert_eq!(replayed["dispositions"], applied["dispositions"], "{case}");
             assert_eq!(records.kernel.tip().unwrap(), tip + 1, "{case}");
         }
+        let both = vec![
+            mark("mem-b", "explicit_reject"),
+            mark("mem-b", "mark_stale"),
+        ];
+        let way_back = records.preview("way back", both);
+        let judged = records.ask(MAIN, way_back.clone()).await;
+        assert_eq!(judged["previews"][1]["disposition"], "stale", "{judged}");
+        assert_eq!(judged, records.ask(OTHER, way_back).await, "{harness}");
         for (memory, disposition, denied) in
             [("mem-b", "stale", false), ("mem-a", "rejected", true)]
         {
@@ -1256,6 +1280,10 @@ async fn every_other_commit_is_refused_where_memory_is_off() {
                 beside(json!({"op": "retire_decision", "object_id": "mem-note"})),
             ),
             ("beside a dispute", beside(dispute("mark_disputed"))),
+            (
+                "behind a dispute",
+                vec![dispute("mark_disputed"), mark("mem-a", "mark_stale")],
+            ),
         ] {
             requests.push(records.commit(key, operations.clone()));
             requests.push(records.preview(key, operations));

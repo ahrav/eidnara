@@ -183,7 +183,7 @@ function connectionFileKey(connectionFile: string | undefined): string {
     return connectionFile === undefined ? "managed-default" : `explicit:${connectionFile}`;
 }
 
-/** The live state for a connection file, created if its previous state was evicted; a hit does not count as a resolution, so recency still tracks `createKernelClient`. */
+/** The live state for a connection file, created if its previous state was evicted, or for the first call of a client that reads memory as off; a hit does not count as a resolution, so recency still tracks `createKernelClient`. */
 function liveState(connectionFile: string | undefined): SharedKernelState {
     return (
         sharedByConnectionFile.get(connectionFileKey(connectionFile)) ?? sharedState(connectionFile)
@@ -440,7 +440,7 @@ export function sharedConnectionFilesForTest(): string[] {
     return [...sharedByConnectionFile.keys()];
 }
 
-/** Returns live shared state for `config`, or `undefined` when no enabled client has resolved it. */
+/** Returns live shared state for `config`, or `undefined` when no client has taken it. */
 export function sharedStateForTest(
     config: KernelClientConfig,
 ): Pick<SharedKernelState, "module" | "transport"> | undefined {

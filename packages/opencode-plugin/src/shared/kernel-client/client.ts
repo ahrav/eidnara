@@ -460,8 +460,9 @@ export class KernelClient {
 
     /**
      * The client for the list that a user asks for, and for the memory that a mark's question shows. Where the plugin reads
-     * memory as off, its reads go out and carry `user_list`, by which the daemon serves them there; every other call
-     * ends at the gate as before. No tool of a model and nothing that feeds one may take it.
+     * memory as off, its reads go out and carry `user_list`, by which the daemon serves them there; every call that is
+     * neither such a read nor one of the marks still ends at the gate. No tool of a model and nothing that feeds one may
+     * take it.
      */
     forUserList(): KernelClient {
         return this.enabled ? this : new KernelClient({ ...this.options, userList: true });
@@ -699,7 +700,7 @@ export class KernelClient {
         return await this.readAt(args, null, deadline);
     }
 
-    /** The daemon connection the next call would send on; a change between two calls means a different daemon may have answered them. A client whose calls end at the gate has none, and asks its transport for none. */
+    /** The daemon connection the next call would send on; a change between two calls means a different daemon may have answered them. Where the plugin reads memory as off, only the client of the user's list has one, since asking the shared transport takes one of its places; a mark goes out with an identity that its own call reads. */
     connectionIdentity(): string | undefined {
         if (!this.enabled && !this.options.userList) return undefined;
         return this.transport.connectionIdentity?.();

@@ -623,7 +623,7 @@ from a route whose memory is off, opened with another harness than `cli`, does
 not reach it: it is refused as `admission_policy`, writes nothing, and does not
 tell whether the key is recorded
 (`crates/daemon/src/memory_off_tests.rs#every_other_commit_is_refused_where_memory_is_off`),
-unless each of its operations is a `mark_stale`, an `explicit_reject` or a
+unless it holds an operation and each is a `mark_stale`, an `explicit_reject` or a
 `quarantine` that names no approval, which reaches it as with memory on
 (`crates/daemon/src/memory_off_tests.rs#the_users_marks_apply_where_memory_is_off`).
 The key belongs to one producer, project and principal of the route.
