@@ -373,19 +373,21 @@ mod tests {
 
     /// A sitting that no look met: the file said no by one of its keys, a message was said, and the file says yes since. The
     /// change of the file is at 100, and the look at 3,000. The message behind the change comes behind the second more of a
-    /// file system that keeps whole seconds alone.
+    /// file system that keeps whole seconds alone. The file bears either of its two names.
     #[test]
     fn nothing_said_ahead_of_the_files_change_is_read() {
         use std::os::unix::fs::MetadataExt as _;
-        for no in [
+        let nos = [
             r#"{"enabled":false}"#,
             r#"{"memory":{"enabled":false}}"#,
             r#"{"memory":{"auto_promote":false}}"#,
             r#"{"memory":{"auto_capture":false}}"#,
-        ] {
+        ];
+        let names = ["eidnara.jsonc", "eidnara.json"];
+        for (no, name) in nos.into_iter().flat_map(|no| names.map(|name| (no, name))) {
             let (switch, _store, _dir) = switch_of_a_store();
             let home = tempfile::tempdir().unwrap();
-            let file = home.path().join("eidnara/eidnara.jsonc");
+            let file = home.path().join("eidnara").join(name);
             std::fs::create_dir(file.parent().unwrap()).unwrap();
             let says = || {
                 CaptureConsent::default()
@@ -393,13 +395,13 @@ mod tests {
                     .unwrap()
             };
             std::fs::write(&file, no).unwrap();
-            assert!(matches!(says(), CaptureSetting::No { .. }), "{no}");
+            assert!(matches!(says(), CaptureSetting::No { .. }), "{no} {name}");
             std::fs::write(&file, no.replace("false", "true")).unwrap();
             let stamp = std::fs::metadata(&file).unwrap();
             let start = stamp.ctime() * 1_000 + stamp.ctime_nsec() / 1_000_000 - 100;
             let word = switch.found_at(says(), start + 2_990, start + 3_000);
             let takes = |at| read_from(&word).takes(Some(start + at));
-            assert_eq!([50, 2_000].map(takes), [false, true], "{no}");
+            assert_eq!([50, 2_000].map(takes), [false, true], "{no} {name}");
         }
     }
 

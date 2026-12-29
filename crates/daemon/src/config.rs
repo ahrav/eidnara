@@ -1818,7 +1818,13 @@ impl CaptureConsent {
         home: Option<&S>,
     ) -> Option<CaptureSetting> {
         let base = user_config_base_from(xdg_config_home, home);
-        (0..READINGS_UNTIL_STILL).find_map(|_| self.says_once(base.as_deref(), || {}))
+        self.says_until_still(base.as_deref(), || {})
+    }
+
+    /// What the first reading says that found the file still, of [`READINGS_UNTIL_STILL`] at the most, and no answer where
+    /// each of them met a change. `then` runs behind each reading.
+    fn says_until_still(&mut self, base: Option<&Path>, then: impl Fn()) -> Option<CaptureSetting> {
+        (0..READINGS_UNTIL_STILL).find_map(|_| self.says_once(base, &then))
     }
 
     /// What the file says by one reading, unless something on the way to it changed ahead of the end of it. A no that the
@@ -9916,15 +9922,19 @@ mod memory_switch {
     }
 
     /// The time of a yes is that of the last change of what says it, however much later it is asked: of the file, or of a
-    /// link on the way to it. The document that is read stays the same in each case but the first and the last. Another
+    /// link on the way to it, at whichever part of the way it stands, and the later of the two where the file was edited
+    /// behind a link. The document that is read stays the same in each case but the two edits and the last. Another
     /// file that comes or goes beside it is no change of it, and neither is a directory that takes the place of another
     /// or a file that is gone: nobody knows when that was.
     #[test]
     fn consent_to_capture_dates_from_the_last_change_on_the_way_to_the_users_file() {
         use std::os::unix::fs::symlink;
         type Change = fn(&Path, &Path);
-        let changes: [(&str, bool, Change); 8] = [
+        let changes: [(&str, bool, Change); 10] = [
             ("edit", true, |at, _| {
+                fs::write(at.join("eidnara.jsonc"), "{ }").unwrap()
+            }),
+            ("edit behind a link", true, |at, _| {
                 fs::write(at.join("eidnara.jsonc"), "{ }").unwrap()
             }),
             ("touch", true, |at, _| {
@@ -9942,6 +9952,11 @@ mod memory_switch {
                 fs::rename(at, at.with_extension("away")).unwrap();
                 symlink(other, at).unwrap();
             }),
+            ("link above the directory", true, |at, _| {
+                let home = at.parent().unwrap();
+                fs::rename(home, home.with_extension("away")).unwrap();
+                symlink(home.with_extension("away"), home).unwrap();
+            }),
             ("another file beside it", false, |at, _| {
                 fs::write(at.join("notes.txt"), "").unwrap()
             }),
@@ -9954,14 +9969,19 @@ mod memory_switch {
             }),
         ];
         for (name, is_dated, change) in changes {
-            let home = tempfile::tempdir().unwrap();
-            let (at, other) = (home.path().join("eidnara"), home.path().join("other"));
+            let top = tempfile::tempdir().unwrap();
+            let home = top.path().join("home");
+            let (at, other) = (home.join("eidnara"), home.join("other"));
             for directory in [&at, &other] {
-                fs::create_dir(directory).unwrap();
+                fs::create_dir_all(directory).unwrap();
                 fs::write(directory.join("eidnara.jsonc"), "{}").unwrap();
             }
+            if name == "edit behind a link" {
+                fs::rename(&at, at.with_extension("kept")).unwrap();
+                symlink(at.with_extension("kept"), &at).unwrap();
+            }
             let mut consent = CaptureConsent::default();
-            let mut changed = || match consent.says(home.path().to_str(), None).unwrap() {
+            let mut changed = || match consent.says(home.to_str(), None).unwrap() {
                 CaptureSetting::Yes { changed, .. } => changed.stamped_ms,
                 setting => panic!("{name}: {setting:?}"),
             };
@@ -9984,47 +10004,58 @@ mod memory_switch {
     }
 
     /// A yes or a no can come of a file that is changed while it is read, or of a name that is looked up ahead of a rename. No
-    /// such yes is given with the change time of another version: neither where the file is saved in place, nor where a link
-    /// is put on the way to it, nor where `eidnara.json` gets the other name.
+    /// such yes is given with the change time of another version: neither where the file is saved in place, also behind a link
+    /// that stands at its own name, nor where a link is put on the way to it, nor where `eidnara.json` gets the other name.
     #[test]
     fn no_yes_is_given_where_the_file_changed_during_its_reading() {
         use std::os::unix::fs::symlink;
         type Change = fn(&Path);
-        let changes: [(&str, Change); 4] = [
+        let changes: [(&str, Change); 6] = [
             ("nothing", |_| {}),
             ("a save", |at| {
                 fs::write(at.join("eidnara.json"), "{ }").unwrap()
             }),
+            ("a save behind the file's own link", |at| {
+                fs::write(at.with_extension("kept"), "{ }").unwrap()
+            }),
             ("a link", |at| {
                 fs::rename(at, at.with_extension("away")).unwrap();
                 symlink(at.with_extension("away"), at).unwrap();
+            }),
+            ("a link above its directory", |at| {
+                let home = at.parent().unwrap();
+                fs::rename(home, home.with_extension("away")).unwrap();
+                symlink(home.with_extension("away"), home).unwrap();
             }),
             ("a rename", |at| {
                 fs::rename(at.join("eidnara.json"), at.join("eidnara.jsonc")).unwrap();
             }),
         ];
         for (name, change) in changes {
-            let home = tempfile::tempdir().unwrap();
-            let at = home.path().join("eidnara");
-            fs::create_dir(&at).unwrap();
-            fs::write(at.join("eidnara.json"), "{}").unwrap();
+            let top = tempfile::tempdir().unwrap();
+            let home = top.path().join("home");
+            let at = home.join("eidnara");
+            fs::create_dir_all(&at).unwrap();
+            if name == "a save behind the file's own link" {
+                fs::write(at.with_extension("kept"), "{}").unwrap();
+                symlink(at.with_extension("kept"), at.join("eidnara.json")).unwrap();
+            } else {
+                fs::write(at.join("eidnara.json"), "{}").unwrap();
+            }
             let mut consent = CaptureConsent::default();
             let word = consent.says_once(Some(&at.join("eidnara")), || change(&at));
             assert_eq!(word.is_some(), name == "nothing", "{name}: {word:?}");
 
             // The next reading finds the file still, and dates the yes by what stands there now.
-            let entry = if name == "a link" {
-                at.clone()
-            } else {
-                at.join("eidnara.json")
-            };
-            let entry = if name == "a rename" {
-                at.join("eidnara.jsonc")
-            } else {
-                entry
+            let entry = match name {
+                "a link" => at.clone(),
+                "a link above its directory" => home.clone(),
+                "a rename" => at.join("eidnara.jsonc"),
+                "a save behind the file's own link" => at.with_extension("kept"),
+                _ => at.join("eidnara.json"),
             };
             let ctime = FileStamp::of(&fs::symlink_metadata(entry).unwrap()).ctime;
-            let word = consent.says(Some(home.path()), None);
+            let word = consent.says(Some(&home), None);
             let Some(CaptureSetting::Yes { changed, .. }) = word else {
                 panic!("{name}: {word:?}");
             };
@@ -10047,6 +10078,37 @@ mod memory_switch {
             });
             assert_eq!(word, None, "{name}");
         }
+    }
+
+    /// A look reads a file again that was changed behind its reading, three times at the most. Where each of the three readings
+    /// met a change it gives no answer, and not what the last one read. Where the file holds still from the second reading on,
+    /// that one answers, by the stamp that stands there.
+    #[test]
+    fn a_file_that_is_changed_at_each_of_three_readings_gives_no_answer() {
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("eidnara/eidnara.json");
+        fs::create_dir(file.parent().unwrap()).unwrap();
+        fs::write(&file, "{}").unwrap();
+        let base = file.with_extension("");
+        let mut consent = CaptureConsent::default();
+        // Each save has a length of its own, so it shows also within one tick of the clock.
+        let readings = std::cell::Cell::new(0);
+        let saved_behind = |the_first: usize| {
+            readings.set(readings.get() + 1);
+            if readings.get() <= the_first {
+                fs::write(&file, " ".repeat(readings.get()) + "{}").unwrap();
+            }
+        };
+        let word = consent.says_until_still(Some(&base), || saved_behind(usize::MAX));
+        assert_eq!((word, readings.get()), (None, 3));
+
+        readings.set(0);
+        let word = consent.says_until_still(Some(&base), || saved_behind(1));
+        let ctime = FileStamp::of(&fs::metadata(&file).unwrap()).ctime;
+        let Some(CaptureSetting::Yes { changed, .. }) = word else {
+            panic!("{word:?}");
+        };
+        assert_eq!((changed, readings.get()), (Changed::at(ctime), 2));
     }
 
     /// A part of the way that cannot be looked up can be a link of any change time, or one that leads to a no, so no change is
