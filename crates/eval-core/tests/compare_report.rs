@@ -214,10 +214,11 @@ fn the_report_says_what_the_run_was_and_what_ran() {
     );
 }
 
-/// Rejects the manifest's digests printed as a cell's, a cell of one record passed over, a budget
-/// called the manifest's where a head states another, and two ages called equal in an input in
-/// which their heads differ. The digests are those of the invented records' heads, each one byte
-/// repeated: `a1` for time, `b2` for permissions, `c3` for evidence and `d4` for the model.
+/// Rejects the manifest's digests printed as a cell's, a cell of one record passed over, "1
+/// tasks", a budget called the manifest's where a head states another, and two ages called equal
+/// in an input in which their heads differ. The digests are those of the invented records' heads,
+/// each one byte repeated: `a1` for time, `b2` for permissions, `c3` for evidence and `d4` for the
+/// model.
 #[test]
 fn the_report_says_what_the_records_of_a_cell_hold_equal_by_their_heads() {
     const TITLE: &str = "### What the records of a cell hold equal";
@@ -271,6 +272,27 @@ fn the_report_says_what_the_records_of_a_cell_hold_equal_by_their_heads() {
                   not equal in evidence, the prompts of the tasks";
     assert_eq!(lines[6], differ);
     assert_eq!(lines[7], expected[6]);
+
+    // Each record keeps its first task alone, and the scores are those of that task.
+    let single = text_of(|run| {
+        for record in &mut run.records {
+            record.rows.truncate(1);
+        }
+        let labels = include_str!("../testdata/compare/labels.json");
+        let mut labels = parse_comparison_labels(labels).unwrap();
+        labels.workflow = run.scores.workflow.clone();
+        let first = run.records[0].rows[0].task.clone();
+        labels.tasks.retain(|task, _| *task == first);
+        let scores = score_comparison(&run.manifest, run.records.clone(), &labels, None);
+        run.scores.scores = scores.unwrap().scores;
+    });
+    let lines = under(&single, TITLE);
+    let of_one = |name: &str, records: &str| format!("- {name}: {records}; time ");
+    let two = of_one("invented-harness, fresh", "2 records of 1 task each");
+    assert!(lines[1].starts_with(&two), "{single}");
+    let one = "1 record of 1 task, with no second one to hold it against";
+    let one = of_one("invented-second, fresh", one);
+    assert!(lines[3].starts_with(&one), "{single}");
 }
 
 /// Rejects a head that is silent on what its arm lived, an empty store read as memory that did not

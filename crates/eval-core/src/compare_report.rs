@@ -473,10 +473,14 @@ fn what_the_cells_hold_equal(cells: &[Cell], manifest: &ComparisonManifest) -> S
         .filter_map(|cell| Some((cell, cell.arms.first()?.0)));
     let held: Vec<(&Cell, &ComparisonRecord)> = held.collect();
     for (Cell { asked, arms, .. }, record) in &held {
-        let (fixed, tasks) = (&record.head.fixed, record.rows.len());
+        let fixed = &record.head.fixed;
+        let tasks = match record.rows.len() {
+            1 => "1 task".to_string(),
+            tasks => format!("{tasks} tasks"),
+        };
         let records = match arms.len() {
-            1 => format!("1 record of {tasks} tasks, with no second one to hold it against"),
-            records => format!("{records} records of {tasks} tasks each"),
+            1 => format!("1 record of {tasks}, with no second one to hold it against"),
+            records => format!("{records} records of {tasks} each"),
         };
         let budget = match fixed.budget == manifest.fixed.budget {
             true => "as the manifest states it".to_string(),
