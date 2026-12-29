@@ -223,6 +223,22 @@
             ]
         },
         {
+            "path": "tests/outside-h281-pi-worker.test.ts",
+            "tier": "pi-rust",
+            "rationale": "outside seat h281: one process of Pi of its own on a session file, which takes turns, searches and forks as files beside it tell it; it runs only where `H281_WORKER` names its work, for `outside-h281-two-pis-first-hours`",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/outside-h281-two-pis-first-hours.test.ts",
+            "tier": "pi-rust",
+            "rationale": "outside seat h281, a measurement that runs only where `H281_OUT` names its records: a long Pi session whose first summaries have left the request, five facts of its first tasks, and behind each turn where each fact stands (request, stored summary, Pi's row, search, session file) with the first process alone, a second process that takes one turn, two processes that take turns, a second process opened and ended, and a fork",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/pair-memory.test.ts",
             "tier": "pi-rust",
             "rationale": "two open Pi sessions of one project on one daemon, by `scripts/pair-memory.ts`, while B stores, corrects and retires rules, A stores one and A folds: the other session's next typed turn holds a stored rule, no later request of it holds a corrected or retired one, and none holds a rule twice",
