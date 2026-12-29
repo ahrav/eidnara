@@ -8236,6 +8236,10 @@ async fn a_contest_through_a_plan_is_not_shown_once_a_newer_plan_replaced_it() {
         })
         .await;
         let rows = memory_rows(&handler, &project);
+        assert!(
+            rows.iter().all(|row| !order.map(stated).contains(&row.1)),
+            "the newer plan replaced both: {rows:?}"
+        );
         let rule = rows.iter().find(|row| row.1 == stated(INTEGRATION_RULE));
         let rule = rule.expect("the rule keeps its row");
         assert_eq!(rule.3["contested_by"]["memory"], plan.as_str(), "{order:?}");
