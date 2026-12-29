@@ -29,6 +29,9 @@ import {
     BedrockGateway,
     type ConverseBody,
     classify,
+    converseRequest,
+    estimateTokens,
+    textEvents,
     toolUseEvents,
     turnExchanges,
     turnStart,
@@ -40,6 +43,7 @@ import { readWorkflow, splitPair, type Workflow } from "../src/ab-eval/workflow"
 import type { Fact, FactKind, Probe, Turn, World } from "../src/ab-eval/world";
 import { EVAL_RUNNER } from "../src/rust-runner/daemon-examples";
 import { buildDaemonExample, buildDirectHostFixture } from "../src/rust-runner/hermetic-host";
+import { type Rule, readAnswer, SUBJECTS } from "./outside-h272-reader";
 
 const PORT = { subject: "billing HTTP port", now: "41877", before: "52913" };
 const LIMIT = { subject: "ledger retry limit", now: "48213", before: "30111" };
@@ -487,6 +491,93 @@ function productCall(
     return { stream: asked() };
 }
 
+/**
+ * With `--reader first` or `--reader last`, a task is answered by the reader that knows no truth, once a keyed arm
+ * has searched its log as the standing model has it search.
+ */
+function readerCall(
+    body: ConverseBody,
+): { stream: AsyncIterable<Record<string, unknown>> } | undefined {
+    const rule = flag("--reader") as Rule | undefined;
+    if (!rule) return undefined;
+    const messages = body.messages ?? [];
+    const at = turnStart(messages);
+    const typed = (messages[at]?.content ?? [])
+        .map(({ text }) => (typeof text === "string" ? text : ""))
+        .join("\n");
+    const task = WORKFLOW.tasks.findIndex(({ prompt }) => typed.includes(prompt));
+    if (task < 0) return undefined;
+    const offered = (body.toolConfig?.tools ?? []).map(({ toolSpec }) => toolSpec?.name);
+    const used = turnExchanges(messages, at).map(({ name }) => name);
+    const search = ["keyed_search", "mcp__keyed__search"].find((name) => offered.includes(name));
+    if (search !== undefined && !used.includes(search)) return undefined;
+    const events = textEvents(readAnswer(body, SUBJECTS[task] as string, rule));
+    const inputTokens = estimateTokens(Buffer.byteLength(JSON.stringify(body)));
+    const outputTokens = estimateTokens(Buffer.byteLength(JSON.stringify(events)));
+    async function* read() {
+        for (const [type, member] of events) yield { [type]: member };
+        const usage = { inputTokens, outputTokens, totalTokens: inputTokens + outputTokens };
+        yield { metadata: { usage, metrics: { latencyMs: 1 } } };
+    }
+    return { stream: read() };
+}
+
+/** The statement that each correction of the invented workflow replaces. */
+const CORRECTS: [string, string][] = [
+    [SAID.limit, SAID.limitBefore],
+    [SAID.port, SAID.portBefore],
+];
+
+/**
+ * With `--replaces`, the scripted extractor answers as the product's own protocol lets an extractor answer a
+ * correction: its memory names under `replaces` the existing memory whose statement it corrects. The standing
+ * extractor quotes each statement and replaces none.
+ */
+function captureCall(
+    body: ConverseBody,
+): { stream: AsyncIterable<Record<string, unknown>> } | undefined {
+    if (!argv.includes("--replaces")) return undefined;
+    const prompt = converseRequest(body).lastUser;
+    let asked: {
+        existing_memories?: { id: string; content: string; can_replace?: boolean }[];
+        messages?: { id: string; role: string; text: string }[];
+    };
+    try {
+        asked = JSON.parse(prompt.slice(prompt.indexOf("{")));
+    } catch {
+        return undefined;
+    }
+    const existing = asked.existing_memories ?? [];
+    const decisions = (asked.messages ?? []).map((source) => ({
+        message_id: source.id,
+        memories: TRUTH.captures
+            .filter(({ quote }) => source.role === "user" && source.text.includes(quote))
+            .map(({ category, quote }) => {
+                const before = CORRECTS.find(([now]) => now === quote)?.[1];
+                const target = existing.find(
+                    ({ content, can_replace }) =>
+                        before !== undefined && can_replace && content.includes(before),
+                );
+                return {
+                    category,
+                    content: quote,
+                    quote,
+                    speaker: "user",
+                    ...(target && { replaces: target.id }),
+                };
+            }),
+    }));
+    const events = textEvents(JSON.stringify({ version: 1, decisions }));
+    const inputTokens = estimateTokens(Buffer.byteLength(JSON.stringify(body)));
+    const outputTokens = estimateTokens(Buffer.byteLength(JSON.stringify(events)));
+    async function* extracted() {
+        for (const [type, member] of events) yield { [type]: member };
+        const usage = { inputTokens, outputTokens, totalTokens: inputTokens + outputTokens };
+        yield { metadata: { usage, metrics: { latencyMs: 1 } } };
+    }
+    return { stream: extracted() };
+}
+
 /** The scripted model behind a recorder: what the gateway sent it, and what it answered. */
 let heardCalls = 0;
 const model = scriptedModel(TRUTH);
@@ -496,7 +587,10 @@ const upstream: Upstream = async (command, sent) => {
     const caller = classify({ ...input } as ConverseBody);
     const began = Date.now();
     if (planted(name) && PLANT === "slow-model" && caller === "main") await Bun.sleep(SLOW_MS);
-    const called = caller === "main" ? productCall({ ...input } as ConverseBody) : undefined;
+    const main = caller === "main" ? ({ ...input } as ConverseBody) : undefined;
+    const called =
+        (main && (productCall(main) ?? readerCall(main))) ??
+        (caller === "memory_capture" ? captureCall({ ...input } as ConverseBody) : undefined);
     const { stream } = (called ?? (await model(command, sent))) as {
         stream: AsyncIterable<Record<string, unknown>>;
     };
