@@ -508,8 +508,8 @@ fn a_native_row_is_told_by_the_id_that_its_codec_gives() {
 }
 
 /// Pi's codec gives two parallel calls one id where only the ends of their own ids differ, and a later turn can use an id
-/// again. A to-do result is withheld by the call that it answers: the listed answer's list, and neither the result of the
-/// call beside it nor the list of a later durable call. A mark that the first result takes leaves the list.
+/// again. A to-do result, and that of a tool named `question`, is withheld by the call that it answers: neither the result of
+/// the call beside it nor the list of a later durable call. A mark that the first result takes leaves the list.
 #[test]
 fn a_to_do_result_goes_with_its_own_call() {
     let call = |id: &str, name: &str| json!({ "type": "toolCall", "id": id, "name": name, "arguments": {} });
@@ -531,10 +531,15 @@ fn a_to_do_result_goes_with_its_own_call() {
         result("r1", "c1", VAULT),
         step(
             "a2",
-            json!([call("c2|one", "bash"), call("c2|two", "todowrite")]),
+            json!([
+                call("c2|one", "bash"),
+                call("c2|two", "todowrite"),
+                call("c3", "question")
+            ]),
         ),
         result("r2", "c2|one", "bash"),
         result("r3", "c2|two", "todowrite"),
+        result("q3", "c3", "question"),
         step("a3", json!([call("c2|two", "todowrite")])),
         result("r4", "c2|two", "todowrite"),
     ]
@@ -548,7 +553,8 @@ fn a_to_do_result_goes_with_its_own_call() {
         &BTreeMap::new(),
         LastWindow::default(),
     );
-    assert_eq!(withheld(&answers, &messages), ["a2#0", "a2#1", "r3#0"]);
+    let expected = ["a2#0", "a2#1", "a2#2", "r3#0", "q3#0"];
+    assert_eq!(withheld(&answers, &messages), expected);
 }
 
 const RESULT: &str = "amber lantern folds seven quiet maps";
@@ -1063,7 +1069,8 @@ async fn an_answer_without_a_text_is_shown_by_its_calls_alone() {
 
 /// The result of OpenCode's `question` call says again what it asked, so in a transient answer it is withheld with the call:
 /// no table and no source unit holds the question's words, and the summarizer is shown its size. What the person typed into
-/// it is the person's own, so the daemon still takes it for memory. Unlisted, each of these holds the question.
+/// it is the person's own, so the daemon still takes it for memory, unless `question` is on the list: then it goes with the
+/// result, and the next message is an answer too. Unlisted, each of these holds the question.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_result_of_a_question_in_an_answer_is_withheld_and_the_typed_reply_is_kept() {
     let typed = "a pale silver one";
@@ -1082,7 +1089,12 @@ async fn the_result_of_a_question_in_an_answer_is_withheld_and_the_typed_reply_i
             AT_MS,
             json!([{ "type": "step-start" }, asked]),
         ),
-        row("opencode", "a3", "step, say"),
+        opencode_row(
+            "a3",
+            "assistant",
+            AT_MS,
+            json!([{ "type": "step-start" }, { "type": "text", "text": TODO }]),
+        ),
     ];
     let digest = |text: &str| hex(&sha2::Sha256::digest(text)[1..16]).into_bytes();
     let planted = [
@@ -1090,16 +1102,17 @@ async fn the_result_of_a_question_in_an_answer_is_withheld_and_the_typed_reply_i
         ("its digest".to_owned(), digest(&output)),
     ];
     let reply = [("the reply".to_owned(), digest(typed))];
-    for is_listed in [true, false] {
+    let next = [("the next text".to_owned(), TODO.as_bytes().to_vec())];
+    for tools in [&[VAULT][..], &[VAULT, "question"], &[]] {
+        let (is_listed, takes_it) = (!tools.is_empty(), !tools.contains(&"question"));
         let producer = Arc::new(ProducerState::default());
-        let tools: &[&str] = if is_listed { &[VAULT] } else { &[] };
         let (handler, _store, dir, _project) =
             bound(Arc::clone(&producer), "opencode", tools).await;
         let served = pass(&handler, request("opencode", &rows, 0, 1_000)).await;
         assert!(served.to_string().contains(VALUE), "the model gets it");
         let offered =
             json!([{ "id": "opencode-question-answer#prt_1#0#0", "role": "user", "text": typed }]);
-        assert_eq!(offer(&handler, offered).await, 1);
+        assert_eq!(offer(&handler, offered).await, usize::from(takes_it));
         pass(&handler, request("opencode", &rows, 40, 48_000)).await;
         wait_for_count(&producer.starts, 1).await;
         let prompts = producer.prompts.lock().unwrap().concat();
@@ -1110,7 +1123,12 @@ async fn the_result_of_a_question_in_an_answer_is_withheld_and_the_typed_reply_i
         assert_eq!(found.is_empty(), is_listed, "{found:#?}");
         let kept = found_below(dir.path(), &reply);
         let is_source = |place: &String| place.contains("kernel.sqlite:evidence_meta");
-        assert!(kept.iter().any(is_source), "{kept:#?}");
+        assert_eq!(kept.iter().any(is_source), takes_it, "{kept:#?}");
+        assert_eq!(
+            found_below(dir.path(), &next).is_empty(),
+            !takes_it,
+            "{tools:?}"
+        );
     }
 }
 

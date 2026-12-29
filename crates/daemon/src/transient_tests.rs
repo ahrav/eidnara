@@ -1462,6 +1462,12 @@ async fn source_capture_publishes_no_unit_of_a_listed_tool() {
             .insert(1, opencode_row("a0", "assistant", AT_MS, call));
         turn
     };
+    let failed_in_an_answer = || {
+        let mut turn = asked_in_an_answer();
+        let state = &mut turn.rows[2]["parts"][1]["state"];
+        (state["status"], state["error"]) = (json!("error"), json!("nobody came"));
+        turn
+    };
     let mut with_image = pi_turn();
     (with_image.rows[4]["message"]["content"]
         .as_array_mut()
@@ -1495,6 +1501,14 @@ async fn source_capture_publishes_no_unit_of_a_listed_tool() {
             vaults(),
             2,
             (2, 0),
+        ),
+        // One that nobody answered ends in an error, which is a result of the call all the same.
+        (
+            "a failed question in an answer",
+            failed_in_an_answer(),
+            vaults(),
+            2,
+            (1, 0),
         ),
     ] {
         // The list is the bound route's alone.
