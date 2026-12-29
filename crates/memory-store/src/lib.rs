@@ -8876,7 +8876,7 @@ impl MemoryStore {
         ))?;
         log_transform_root_prune(store.transform_root_prune);
         store.ensure_memory_reviewer_store_identity(current_time_ms())?;
-        store.resume_memory_capture_after_open()?;
+        store.resume_memory_capture_after_open(current_time_ms())?;
         Ok(store)
     }
 

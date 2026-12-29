@@ -361,8 +361,8 @@ impl GivenUpCaptures {
             sources: kept.sources + more.sources,
             unopened: kept.unopened + more.unopened,
             elsewhere: kept.elsewhere + more.elsewhere,
-            first_at_ms: kept.first_at_ms,
-            last_at_ms: more.last_at_ms,
+            first_at_ms: kept.first_at_ms.min(more.first_at_ms),
+            last_at_ms: kept.last_at_ms.max(more.last_at_ms),
         }));
         self.answers_left = GIVEN_UP_ANSWERS;
     }
@@ -585,7 +585,7 @@ pub const GIVEN_UP_ERRORS: [&str; 8] = [
 fn given_up_sql() -> String {
     let codes = GIVEN_UP_ERRORS.join("','");
     format!(
-        "SELECT COUNT(*),COALESCE(MIN(abandoned_at_ms),0),COALESCE(MAX(abandoned_at_ms),0) FROM memory_capture_jobs INDEXED BY idx_memory_capture_project WHERE commit_seq IS NULL AND abandoned_at_ms IS NOT NULL AND last_error IN ('{codes}')"
+        "SELECT COUNT(*),COALESCE(MIN(abandoned_at_ms),0),COALESCE(MAX(abandoned_at_ms),0) FROM memory_capture_jobs INDEXED BY idx_memory_capture_project WHERE commit_seq IS NULL AND abandoned_at_ms>?1 AND last_error IN ('{codes}')"
     )
 }
 
@@ -781,21 +781,27 @@ pub(crate) fn retire_capture_scans_for_session(
 }
 
 impl MemoryStore {
-    pub(crate) fn resume_memory_capture_after_open(&self) -> Result<(), MemoryStoreError> {
-        PreparedWrite::new(DurableWriteFamily::MemoryCapture).execute(&self.inner, |tx| {
-            tx.tx().execute("UPDATE memory_capture_jobs SET paused_until_ms=0 WHERE commit_seq IS NULL AND prepared_json IS NULL AND abandoned_at_ms IS NULL AND paused_until_ms>0", [])?;
-            let highest = tx.tx().query_row(HIGHEST_ROWID_SQL, [], |row| row.get(0))?;
-            self.memory_capture_highest_rowid.store(highest, Ordering::Relaxed);
-            self.memory_capture_rowid_at_open.store(highest, Ordering::Relaxed);
-            let earlier = tx.tx().query_row(&given_up_sql(), [], |row| {
+    pub(crate) fn resume_memory_capture_after_open(
+        &self,
+        now_ms: i64,
+    ) -> Result<(), MemoryStoreError> {
+        let kept_since = now_ms.saturating_sub(GIVEN_UP_KEPT_MS);
+        let earlier = self.inner.with_conn(|conn| {
+            conn.query_row(&given_up_sql(), [kept_since], |row| {
                 Ok(ToldGivenUp {
                     sources: row.get::<_, i64>(0)? as usize,
                     first_at_ms: row.get(1)?,
                     last_at_ms: row.get(2)?,
                     ..ToldGivenUp::default()
                 })
-            })?;
-            self.given_up_captures().all = (earlier.sources > 0).then_some(earlier);
+            })
+        })?;
+        self.given_up_captures().all = (earlier.sources > 0).then_some(earlier);
+        PreparedWrite::new(DurableWriteFamily::MemoryCapture).execute(&self.inner, |tx| {
+            tx.tx().execute("UPDATE memory_capture_jobs SET paused_until_ms=0 WHERE commit_seq IS NULL AND prepared_json IS NULL AND abandoned_at_ms IS NULL AND paused_until_ms>0", [])?;
+            let highest = tx.tx().query_row(HIGHEST_ROWID_SQL, [], |row| row.get(0))?;
+            self.memory_capture_highest_rowid.store(highest, Ordering::Relaxed);
+            self.memory_capture_rowid_at_open.store(highest, Ordering::Relaxed);
             Ok(WriteDisposition::Applied(()))
         })
     }
@@ -803,7 +809,7 @@ impl MemoryStore {
     /// Takes each source that waits now for one of a daemon before this one, as a restart does.
     #[cfg(any(test, feature = "test-support"))]
     pub fn restart_memory_capture_for_test(&self) {
-        self.resume_memory_capture_after_open()
+        self.resume_memory_capture_after_open(crate::current_time_ms())
             .expect("the capture queue resumes");
         self.plan_counts().clear();
     }
@@ -1947,9 +1953,9 @@ impl MemoryStore {
                 };
                 *count += 1;
             }
-            overview.given_up = conn
-                .prepare_cached(&given_up_sql())?
-                .query_row([], |row| row.get::<_, i64>(0))? as u64;
+            overview.given_up =
+                conn.prepare_cached(&given_up_sql())?
+                    .query_row([i64::MIN], |row| row.get::<_, i64>(0))? as u64;
             // Behind the rows: a write that took a source out of them has committed ahead of this read.
             overview.stored_since_open = since_open.stored.load(Ordering::Relaxed);
             overview.ended_since_open = since_open.ended.load(Ordering::Relaxed);
@@ -4764,7 +4770,7 @@ mod tests {
             "the health report's states must read only pending rows"
         );
         assert_eq!(
-            plan(&given_up_sql(), &[]),
+            plan(&given_up_sql(), &[""]),
             ["SCAN memory_capture_jobs USING COVERING INDEX idx_memory_capture_project"],
             "the health report's count of what was given up must read no row"
         );
@@ -5825,39 +5831,41 @@ mod tests {
             kept.map(|kept| (kept.sources, kept.first_at_ms, kept.last_at_ms))
         };
         let kept = |store: &MemoryStore, now_ms| times(store.kept_given_up_captures(now_ms));
-        assert_eq!(kept(&store, 1), None);
-        fails(&store, "first", 1);
-        assert_eq!(kept(&store, 1), Some((1, 1, 1)));
-        assert!(store.take_given_up_captures(2, true).is_some());
-        let back = 20 * DAY_MS;
-        assert_eq!(kept(&store, back), Some((1, 1, 1)), "a log is no user");
-        assert_eq!(
-            times(store.take_given_up_captures(back, false)),
-            Some((1, 1, 1))
-        );
-        assert_eq!(kept(&store, back + WEEK_MS - 1), Some((1, 1, 1)));
-        assert_eq!(kept(&store, back + WEEK_MS), None);
+        // A store opens at the host's time, so each loss lies in the past.
+        let third = crate::current_time_ms() - HOUR_MS;
+        let second = third - DAY_MS;
+        let back = second - WEEK_MS;
+        let first = back - 20 * DAY_MS;
+        assert_eq!(kept(&store, first), None);
+        fails(&store, "first", first);
+        let one = Some((1, first, first));
+        assert_eq!(kept(&store, first), one);
+        assert!(store.take_given_up_captures(first + 1, true).is_some());
+        assert_eq!(kept(&store, back), one, "a log is no user");
+        assert_eq!(times(store.take_given_up_captures(back, false)), one);
+        assert_eq!(kept(&store, second - 1), one);
+        assert_eq!(kept(&store, second), None);
 
-        let later = back + 2 * WEEK_MS;
-        fails(&store, "second", later);
-        fails(&store, "third", later + DAY_MS);
-        let both = Some((2, later, later + DAY_MS));
-        assert_eq!(kept(&store, later + DAY_MS), both, "the first is over");
+        fails(&store, "second", second);
+        fails(&store, "third", third);
+        let both = Some((2, second, third));
+        assert_eq!(kept(&store, third), both, "the first is over");
 
-        store.prune_terminal_memory_captures(later).unwrap();
         drop(store);
         store = MemoryStore::open_for_test(dir.path(), "capture");
-        let last = later + DAY_MS + WEEK_MS;
-        assert_eq!(kept(&store, last - 1), both);
+        let end = third + WEEK_MS;
+        assert_eq!(kept(&store, end - 1), both, "it is over here too");
         for is_unattended in [false, true] {
-            let told = store.take_given_up_captures(last - 1, is_unattended);
+            let told = store.take_given_up_captures(end - 1, is_unattended);
             assert_eq!(told, None, "an earlier daemon may have told it");
         }
-        assert_eq!(kept(&store, last), None);
-        fails(&store, "fourth", last - 1);
+        assert_eq!(kept(&store, end), None);
+        let set_back = second - DAY_MS;
+        fails(&store, "fourth", set_back);
         assert_eq!(
-            times(store.take_given_up_captures(last - 1, false)),
-            Some((3, later, last - 1))
+            times(store.take_given_up_captures(set_back, false)),
+            Some((3, set_back, third)),
+            "the clock was set back: the smallest and the greatest time"
         );
     }
 

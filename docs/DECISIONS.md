@@ -2763,8 +2763,8 @@ exception and no precedent.
   OpenCode refused the toast, the user heard nothing. In a web page, the desktop or an editor no toast comes, so the log
   of the plugin alone had it.
 - The second answer is for the terminal that closed at the first. A process that has shown the count passes the second
-  one over, by the time of the last loss. So a user with one open terminal reads the notice once, and one who opens a
-  new terminal each day twice.
+  one over, by the count and the time of the last loss. So a user with one open terminal reads the notice once, and one
+  who opens a new terminal each day twice at most.
 - Rejected: to keep the count until a client says that a user saw it. That was built. No client knows it: a socket that
   took a frame, a toast call that ran out of time and a status that a dialog reads anew all counted as seen. Two
   terminals, a late word and one that comes twice each needed a rule of their own.
@@ -2773,9 +2773,10 @@ exception and no precedent.
 - Cost: the status names for some days what the user has read. The text has the days of the first and the last loss, so a
   new loss shows.
 - Known limits: the count is one for all projects, harnesses and principals of the account. The daemon that starts next
-  reads the count and its times from the rows of the queue. It does not know which answers carried it, so its status alone
-  names that count, and it cannot say how many waited for their own session or elsewhere. The rows of a session that the
-  user deletes leave that count.
+  reads the count and its times from the rows of the queue that were given up in the last seven days. It does not know
+  which answers carried it, so its status alone names that count, and it cannot say how many waited for their own session
+  or elsewhere. An older loss falls away at that start, also one that no user was told of. The rows of a session that
+  the user deletes leave that count.
 - Evidence: `what_was_given_up_is_kept_for_a_week_once_a_user_was_told_of_it` in
   `crates/memory-store/src/memory_capture.rs`, and the tests of "gave up on" and of "a loss" in
   `packages/opencode-plugin/src/shared/memory-capture-native.test.ts`,
