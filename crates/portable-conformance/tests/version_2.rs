@@ -217,6 +217,11 @@ enum Fault {
     /// A copy of `memory` that a store state put behind answers each later Find as the last one ahead of it was answered,
     /// and with this author where one is named.
     AnswersFromTheCopy(Option<&'static str>),
+    /// A store state that puts a copy of `memory` behind is taken and changes nothing: each Find answers the records.
+    KeepsNoCopy,
+    /// A `put` is stored in the plain workspace that the case declares last, beside the project of its binding, and answers
+    /// that record's pair.
+    PutsBesideTheProject,
     /// A put is stored at the last revision that the contract has.
     PutsAtTheLastRevision,
     /// A Read behind a `correct` of its key answers this member of the record otherwise than the `correct` left it.
@@ -857,6 +862,64 @@ fn an_answer_to_a_write_fails_its_case_where_its_pair_is_out_of_bounds_or_ruled_
     }
 }
 
+/// A `write` that its binding allows is held to the word of its step: that word passes with a pair its form allows, and
+/// each other word of the contract fails the case at the step, whatever the form. Rejects a run that takes `changed` or
+/// `missing` where its case expects `written`, which a provider that wrote nothing would pass, and one that takes
+/// `written` for a key out of reach.
+#[test]
+fn a_write_that_its_binding_allows_fails_its_case_on_another_word_than_its_step_expects() {
+    let words = ["written", "changed", "missing", "denied", "unavailable"];
+    let steps = [
+        ("put", "written"),
+        ("correct", "written"),
+        ("retire", "written"),
+        ("correct", "changed"),
+        ("retire", "changed"),
+        ("correct", "missing"),
+        ("retire", "missing"),
+    ];
+    for (form, expected) in steps {
+        for word in words {
+            // The pair that the form leaves to `written`: a new key for a `put`, the next revision for a `correct`, the pair
+            // sent for a `retire`. A `changed` names the revision below the one sent, which is the head's behind `ahead`, and
+            // 1 for the unwritten key, which is sent at 0.
+            let answer = move |sent: &WriteForm| {
+                let (key, sent_at, written_at) = match sent {
+                    WriteForm::Put(_) => ("k".to_owned(), 1, 1),
+                    WriteForm::Correct(sent) => {
+                        (sent.key.clone(), sent.revision, sent.revision + 1)
+                    }
+                    WriteForm::Retire(sent) => (sent.key.clone(), sent.revision, sent.revision),
+                };
+                WriteBody::Answered(match word {
+                    "written" => WriteOutcome::Written {
+                        key,
+                        revision: written_at,
+                    },
+                    "changed" => {
+                        let revision = sent_at.checked_sub(1).unwrap_or(1);
+                        WriteOutcome::Changed { key, revision }
+                    }
+                    "missing" => WriteOutcome::Missing,
+                    "denied" => WriteOutcome::Denied,
+                    _ => WriteOutcome::Unavailable,
+                })
+            };
+            let mut provider = Faulty::new(None);
+            provider.planted_write = Some((true, Box::new(answer)));
+            let case = case_of_a_write(json!([2]), form, expected);
+            let result = run(&mut provider, &[case], "t").cases.remove(0).result;
+            let fails = matches!(&result, CaseResult::Fail { step: Some(3), reason } if reason.contains("expected the `write` to answer"));
+            let passes = word == expected;
+            assert_eq!(
+                (result == CaseResult::Pass, fails),
+                (passes, !passes),
+                "a {form} that expects {expected}, answered {word}: {result:?}"
+            );
+        }
+    }
+}
+
 /// The first Read of a record that a `put` started states its source kind and its lineage, whatever the provider chose.
 #[test]
 fn a_put_s_record_passes_under_any_source_kind_and_lineage() {
@@ -864,8 +927,83 @@ fn a_put_s_record_passes_under_any_source_kind_and_lineage() {
     assert_eq!(one_result(&mut provider, "write-put"), CaseResult::Pass);
 }
 
+/// A `write` on a binding of an existing project moves a record of that project. A `put` starts one that its own gateway and
+/// one of another workspace of the project find and read, and one of a plain workspace at the project's directory does
+/// neither, each bound ahead of the `put`; that other workspace corrects it and the first retires it. Rejects a provider
+/// that keeps the record, or looks its key up, under the name of the binding's workspace, and a loader or a run that takes
+/// the record's workspace from another binding than the `write`'s.
+#[test]
+fn a_write_on_a_binding_of_an_existing_project_moves_a_record_of_the_project() {
+    let workspace = |name: &str, is_the_project: bool| {
+        let mut stated = json!({"name": name, "directory": "p"});
+        if is_the_project {
+            stated["existing_project"] = true.into();
+        }
+        json!({ "workspace": stated })
+    };
+    let bind = |gateway: &str, workspace: &str, principal: &str, operations: Value| {
+        json!({"bind": {"gateway": gateway, "workspace": workspace, "principal": principal, "host_session": "s",
+            "versions": [2], "sources": ["memory"], "operations": operations, "expect": {"bound": {}}}})
+    };
+    let find = |gateway: &str, memories: Value| {
+        let count = memories.as_array().expect("a list").len();
+        json!({"find": {"gateway": gateway, "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000,
+            "expect": {"count": count, "includes": memories}}})
+    };
+    let read = |gateway: &str, expect: Value| {
+        json!({"read": {"gateway": gateway, "source": "memory", "key": {"latest": "new"}, "deadline_ms": 1000,
+            "expect": expect}})
+    };
+    let content = json!({"outcome": "content", "memory": "new"});
+    let text = |rationale: &str| json!({"category": "DECISION", "summary": "delta", "rationale": rationale});
+    let write = |gateway: &str, write_id: &str, form: Value| {
+        json!({"write": {"gateway": gateway, "source": "memory", "write_id": write_id, "deadline_ms": 1000,
+            "form": form, "expect": {"written": {"memory": "new"}}}})
+    };
+    let latest = json!({"latest": "new"});
+    let steps = json!([
+        workspace("a", true),
+        workspace("b", true),
+        workspace("c", false),
+        bind("g", "a", "bob", json!(["find", "read", "write"])),
+        bind("h", "b", "alice", json!(["find", "read", "write"])),
+        bind("k", "c", "bob", json!(["find", "read"])),
+        write(
+            "g",
+            "a-first-lamp",
+            json!({"put": {"content": text("a record of the project")}})
+        ),
+        find("g", json!(["new"])),
+        read("g", content.clone()),
+        find("h", json!(["new"])),
+        read("h", content.clone()),
+        find("k", json!([])),
+        read("k", json!({"outcome": "missing"})),
+        write(
+            "h",
+            "a-second-lamp",
+            json!({"correct": {"key": latest, "content": text("the project's record, corrected")}})
+        ),
+        read("g", content),
+        write("g", "a-third-lamp", json!({"retire": {"key": latest}})),
+        find("h", json!([])),
+        read("h", json!({"outcome": "missing"})),
+    ]);
+    let case = json!({"name": "t", "steps": steps});
+    let case: Case = serde_json::from_value(case).expect("the case decodes");
+    let report = run(&mut serving_a_write(), std::slice::from_ref(&case), "t");
+    assert_eq!(report.cases[0].result, CaseResult::Pass);
+    let mut beside = Faulty::new(Some(Fault::PutsBesideTheProject));
+    let beside = run(&mut beside, &[case], "t").cases.remove(0).result;
+    assert!(
+        matches!(&beside, CaseResult::Fail { step: Some(7), .. }),
+        "{beside:?}"
+    );
+}
+
 /// A Find that answers from a copy of `memory` names the author of the revision it copied, also where a `correct` of another
-/// principal has moved the record since.
+/// principal has moved the record since, and one that answers the records names the principal of that `correct`. Rejects a
+/// run that holds every result to the copy's author once a copy stands.
 #[test]
 fn a_copy_of_memory_keeps_the_author_of_its_revision_behind_a_correct() {
     let find = json!({"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000,
@@ -882,15 +1020,16 @@ fn a_copy_of_memory_keeps_the_author_of_its_revision_behind_a_correct() {
         find]);
     let case = json!({"name": "t", "capability": {"source": "memory", "operation": "find"}, "steps": steps});
     let case: Case = serde_json::from_value(case).expect("the case decodes");
-    let result = |author| {
-        let mut provider = Faulty::new(Some(Fault::AnswersFromTheCopy(author)));
+    let result = |fault| {
+        let mut provider = Faulty::new(Some(fault));
         run(&mut provider, std::slice::from_ref(&case), "t")
             .cases
             .remove(0)
             .result
     };
-    assert_eq!(result(None), CaseResult::Pass);
-    let of_the_head = result(Some("bob"));
+    assert_eq!(result(Fault::AnswersFromTheCopy(None)), CaseResult::Pass);
+    assert_eq!(result(Fault::KeepsNoCopy), CaseResult::Pass);
+    let of_the_head = result(Fault::AnswersFromTheCopy(Some("bob")));
     assert!(
         matches!(&of_the_head, CaseResult::Fail { step: Some(6), reason } if reason.contains("scope, author and applicability")),
         "{of_the_head:?}"
@@ -987,25 +1126,28 @@ fn a_write_refused_with_another_word_than_its_case_expects_fails() {
 
 fn case_of_a_write(versions: Value, form: &str, expect: &str) -> Case {
     let content = json!({"category": "DECISION", "summary": "delta", "rationale": ""});
-    let key = if expect == "changed" {
-        "ahead"
-    } else {
-        "latest"
+    let key = match expect {
+        "changed" => json!({"ahead": "m"}),
+        "missing" => json!("unwritten"),
+        _ => json!({"latest": "m"}),
     };
     let mut members =
-        json!({"put": {}, "correct": {"key": {key: "m"}}, "retire": {"key": {key: "m"}}})[form]
-            .take();
+        json!({"put": {}, "correct": {"key": key}, "retire": {"key": key}})[form].take();
     if form != "retire" {
         members["content"] = content;
     }
     let memory = if form == "put" { "new" } else { "m" };
+    let named = match expect {
+        "missing" => json!({}),
+        _ => json!({ "memory": memory }),
+    };
     let steps = json!([{"workspace": {"name": "a"}},
         {"put": {"memory": "m", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "",
             "writer": "assistant", "lineage": "m"}},
         {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": versions,
             "sources": ["memory"], "operations": ["write"], "expect": {"bound": {}}}},
         {"write": {"gateway": "g", "source": "memory", "write_id": "a-lamp", "deadline_ms": 1000,
-            "form": {form: members}, "expect": {expect: {"memory": memory}}}}]);
+            "form": {form: members}, "expect": {expect: named}}}]);
     serde_json::from_value(json!({"name": "t", "steps": steps})).expect("the case decodes")
 }
 
@@ -1587,6 +1729,9 @@ impl Provider for Faulty {
     }
 
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
+        if self.has(Fault::KeepsNoCopy) && matches!(state, StoreState::Behind { .. }) {
+            return Ok(());
+        }
         if let Some(Fault::AnswersFromTheCopy(author)) = self.fault
             && matches!(state, StoreState::Behind { .. })
         {
@@ -1910,6 +2055,14 @@ impl Provider for Faulty {
             && !self.stored.contains(key)
         {
             let key = key.clone();
+            return answered(WriteOutcome::Written { key, revision });
+        }
+        if self.has(Fault::PutsBesideTheProject)
+            && let WriteForm::Put(PutForm { content }) = &sent.request.form
+        {
+            let plain = self.workspaces.last().expect("a workspace");
+            let stored = self.inner.seed(&copy_in(plain, content, None))?;
+            let Stored { key, revision } = stored.expect("a put is stored");
             return answered(WriteOutcome::Written { key, revision });
         }
         let reads = |bind: &Sent<BindRequest>| bind.request.operations.contains(&"read".into());

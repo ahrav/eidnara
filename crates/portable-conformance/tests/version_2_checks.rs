@@ -926,7 +926,8 @@ fn a_write_that_names_no_memory_or_names_one_beside_a_refusal_does_not_decode() 
 }
 
 /// The loader refuses a name that a `write` cannot give or move, and it holds each step behind a `write` that is `written`
-/// to the record as that `write` left it. Each row that loads passes on the provider that serves a `write`.
+/// to the record as that `write` left it, and no Find ahead of a `put` to the record it starts. Each row that loads passes
+/// on the provider that serves a `write`.
 #[test]
 fn a_write_moves_the_memory_it_names_for_each_step_behind_it() {
     let text = ["DECISION", "delta"];
@@ -979,6 +980,20 @@ fn a_write_moves_the_memory_it_names_for_each_step_behind_it() {
         find("memory", &expect.to_string())
     };
     let then = |write: Value, behind: Vec<Value>| [vec![write], behind].concat();
+    // A Find ahead of the `write`, one behind it that holds both memories, and one that equals the first and is a prefix of
+    // the second, so that the first holds what the second does.
+    let held_ahead = |write: Value| {
+        let both = r#"{"count": 2, "includes": ["in-a", "new"]}"#;
+        let joined = r#"{"equal_to": "x", "prefix_of": "all"}"#;
+        let [mut x, mut all, mut short] =
+            ["{}", both, joined].map(|expect| find("memory", expect).remove(0));
+        x["find"]["name"] = "x".into();
+        all["find"]["name"] = "all".into();
+        short["find"]["limit"] = 2.into();
+        vec![x, write, all, short]
+    };
+    let mut held_behind = held_ahead(put("new"));
+    held_behind.swap(0, 1);
     let known = corrected("in-a");
     let mut again = retire(latest("in-a"), written("in-a"));
     again["write"]["write_id"] = known["write"]["write_id"].clone();
@@ -1049,6 +1064,12 @@ fn a_write_moves_the_memory_it_names_for_each_step_behind_it() {
         (then(corrected("in-a"), stale), Some("at its latest pair")),
         (around(corrected("in-a")), Some("at another revision")),
         (around(put("new")), None),
+        // A `put` by a `write` starts its record at its own step, as a statement's does.
+        (held_behind, None),
+        (
+            held_ahead(put("new")),
+            Some("\"new\" is put after a Find that holds it"),
+        ),
         (
             then(
                 retire(latest("in-a"), written("in-a")),
@@ -1059,6 +1080,21 @@ fn a_write_moves_the_memory_it_names_for_each_step_behind_it() {
         (
             around(retire(latest("in-a"), written("in-a"))),
             Some("is retired"),
+        ),
+        // A Find behind a `retire` counts no record of its memory, which the Find names by no word.
+        (
+            then(
+                retire(latest("in-a"), written("in-a")),
+                find("memory", r#"{"count": 1}"#),
+            ),
+            Some("count passes the memories its pool holds"),
+        ),
+        (
+            then(
+                retire(latest("in-a"), written("in-a")),
+                find("memory", r#"{"count": 0}"#),
+            ),
+            None,
         ),
         (
             vec![known.clone(), again],
