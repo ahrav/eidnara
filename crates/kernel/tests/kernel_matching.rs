@@ -952,7 +952,8 @@ fn insert_principals(store: &KernelStore, names: &[String]) {
 
 /// A reader with no scope of its own is walked by the commits of the whole store where more than 511 principals of the
 /// project have a scope beside the shared one, or two or more have one and there is no shared one; short of that it is
-/// walked by one scope. Its candidates are the shared row alone either way.
+/// walked by one scope. Its candidates are the shared row, where there is one, and no principal's. The form is what
+/// `by_scope` tells: that of a walk which found no scope to match, and read no commit, is `false` too.
 #[test]
 fn many_principals_or_two_and_no_shared_scope_turn_the_other_readers_walks_to_the_commits() {
     for (shared, principals, by_scope) in
@@ -964,6 +965,9 @@ fn many_principals_or_two_and_no_shared_scope_turn_the_other_readers_walks_to_th
         insert_principals(&store, &names);
         let scopes: Vec<String> = names.iter().map(|name| format!("scope-{name}")).collect();
         commit_under(&store, "own", &scopes);
+        let expected: Vec<String> = (0..shared)
+            .map(|index| format!("object-rows-scope-a-{index}"))
+            .collect();
         let everyone = ProjectScope::new(ALPHA_DIGEST).unwrap();
         let nobody = everyone.clone().with_entity("principal:nobody");
         for reader in [everyone, nobody] {
@@ -975,11 +979,12 @@ fn many_principals_or_two_and_no_shared_scope_turn_the_other_readers_walks_to_th
                     tip, None, ALPHA, &reader, None, &lists, UNBOUNDED, keeps, &budget,
                 )
                 .unwrap();
-            let read = (found.by_scope, ids(&found).len());
+            let candidates: Vec<String> = ids(&found).into_iter().map(|(_, id)| id).collect();
+            let what = format!("{shared} shared, {principals} principals");
             assert_eq!(
-                read,
-                (by_scope, shared),
-                "{shared} shared, {principals} principals"
+                (found.by_scope, &candidates),
+                (by_scope, &expected),
+                "{what}"
             );
         }
     }
