@@ -24,7 +24,7 @@ typed sentence is the source, a road is a flow, and what the second person's ses
   the same rule on the repository's own sixty memories and twenty-four questions, under four settings.
   `shares-model.ts`: the rule on the notes that two models wrote (`runs/model-notes-*.txt`).
 - `runs/`: the tables of the runs (`tables-tip.md`, `tables-prototype.md`, `tables-mark.md`), the shares, and the
-  records of thirteen runs without the lists of what each capture prompt offered (those stayed under `~/research/outside/runs/`).
+  records of sixteen runs without the lists of what each capture prompt offered (those stayed under `~/research/outside/runs/`).
 
 ## The two prototypes on this branch
 
