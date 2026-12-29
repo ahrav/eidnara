@@ -4448,6 +4448,16 @@ mod tests {
         }
     }
 
+    /// The words of a cut start's cause. The command gives its line on standard error 100 ms to be written, so the tests
+    /// that run the command hold that line whole or absent.
+    #[test]
+    fn a_cut_start_names_its_cause_as_a_read_that_timed_out() {
+        assert_eq!(
+            serve::LauncherEnvelopeError::TimedOut.message(),
+            "launcher envelope read timed out"
+        );
+    }
+
     #[test]
     fn remediation_mapping_matches_release_contract() {
         let contract: serde_json::Value =

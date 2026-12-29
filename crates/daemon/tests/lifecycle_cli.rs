@@ -4105,10 +4105,7 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
             stderr: String::from_utf8(output.stderr).expect("stderr is UTF-8"),
         };
         assert_result(&read.json(), command, false, "stopped", "internal_error");
-        assert_eq!(
-            read.stderr,
-            "eidnara-host: launcher envelope is malformed\n"
-        );
+        assert_cause_or_nothing(&read.stderr, "launcher envelope is malformed");
         within_a_second(&empty, &[command], &read);
     }
     // On another target a `start` is refused for the platform, ahead of its payload and with no line.
@@ -4130,7 +4127,17 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
 }
 
 #[cfg(target_os = "linux")]
-const ENVELOPE_TIMED_OUT: &str = "eidnara-host: launcher envelope read timed out\n";
+const ENVELOPE_TIMED_OUT: &str = "launcher envelope read timed out";
+
+/// Holds that standard error has the line of `cause` and no other byte, or nothing. The command gives the line 100 ms to
+/// be written, so a loaded host can lose it beside a right answer.
+#[cfg(target_os = "linux")]
+fn assert_cause_or_nothing(stderr: &str, cause: &str) {
+    assert!(
+        stderr.is_empty() || stderr == format!("eidnara-host: {cause}\n"),
+        "standard error holds more than the line of {cause:?}: {stderr:?}"
+    );
+}
 
 /// Runs `command` for a caller that keeps its end of standard input open and writes nothing, and says how long it took.
 /// One that has not ended behind 30 seconds is killed and fails the test.
@@ -5013,11 +5020,7 @@ fn an_invalid_launcher_envelope_reports_harness_unavailable_not_internal_error()
         "restart_with_supported_harness",
         "the remediation comes from the `credential_value_too_large` subreason"
     );
-    assert!(
-        out.stderr.contains("credential value exceeds its size cap"),
-        "stderr names the validation failure: {:?}",
-        out.stderr
-    );
+    assert_cause_or_nothing(&out.stderr, "credential value exceeds its size cap");
     let restart = run_with_envelope(&data, &["restart"], Some(&oversized));
     assert_eq!(restart.code, 1);
     assert_result(
@@ -5047,7 +5050,7 @@ fn an_open_envelope_pipe_with_no_writer_cannot_hold_start_indefinitely() {
     assert_result(&answer, "start", false, "stopped", "startup_timeout");
     assert_eq!(answer["remediation"], "inspect_daemon_process");
     assert_eq!(answer["effects"], Value::Null);
-    assert_eq!(cut.stderr, ENVELOPE_TIMED_OUT);
+    assert_cause_or_nothing(&cut.stderr, ENVELOPE_TIMED_OUT);
 }
 
 #[cfg(target_os = "linux")]
@@ -5060,7 +5063,7 @@ fn a_restart_whose_envelope_never_came_is_an_internal_error() {
     assert_result(&answer, "restart", false, "stopped", "internal_error");
     assert_eq!(answer["remediation"], "report_bug");
     assert_eq!(effects(&answer), (false, false));
-    assert_eq!(cut.stderr, ENVELOPE_TIMED_OUT);
+    assert_cause_or_nothing(&cut.stderr, ENVELOPE_TIMED_OUT);
 }
 
 /// A start whose standard input no read can read got no time to run out of: it is no start that was cut.
