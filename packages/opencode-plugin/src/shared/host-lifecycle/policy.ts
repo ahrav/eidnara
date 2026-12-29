@@ -194,6 +194,8 @@ export class WaiterDetachedError extends Error {
     readonly code?: string;
     /** The caller waited for a managed startup. */
     readonly isOfStartup: boolean;
+    /** The native start that the caller let go of. It goes on, and its end can still be heard. */
+    start?: Promise<DaemonResultV1>;
 
     /** `message` names what the caller waited for where that is no managed startup. */
     constructor(
@@ -816,7 +818,10 @@ export class HostLifecyclePolicy {
                     aggregateDeadlineAt,
                 );
             } catch (error) {
-                if (error instanceof WaiterDetachedError) throw error;
+                if (error instanceof WaiterDetachedError) {
+                    error.start = shared;
+                    throw error;
+                }
                 // The child may still be running for other waiters, so its effects are unknown to this demand.
                 return {
                     result: timeoutResult("start", rootResolution.root, false),

@@ -615,6 +615,29 @@ describe("boundary discovery", () => {
         expect(timeouts[1]).toBeLessThanOrEqual(1_000);
     });
 
+    // Rejects a short budget for the first pass alone: the session's next request would wait for the same start.
+    it("gives each walk a tenth of a second while the daemon's first start under its data root copies", async () => {
+        const sessionId = `discovery-first-start-${Date.now()}`;
+        const { client, bodies, timeouts } = fakeDaemon({
+            pages: (_before, index) => {
+                if (index < 2) throw new Error("managed startup waiter detached: deadline");
+                return { anchors: [] };
+            },
+        });
+        client.awaitsFirstStart = () => timeouts.length < 2;
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        for (const count of [3, 3, 3])
+            await transform.run(sessionId, { messages: hostArray(sessionId, count) });
+
+        expect(timeouts).toHaveLength(3);
+        for (const timeout of timeouts.slice(0, 2)) {
+            expect(timeout).toBeGreaterThan(0);
+            expect(timeout).toBeLessThanOrEqual(100);
+        }
+        expect(timeouts[2]).toBeGreaterThan(100);
+        expect(bodies).toHaveLength(1);
+    });
+
     it("gives a walk behind a request that did not fit three seconds until an answer comes", async () => {
         const sessionId = `discovery-lost-${Date.now()}`;
         const { client, bodies, timeouts } = fakeDaemon({
@@ -1519,13 +1542,14 @@ describe("window-scoped fail-open", () => {
             ] as const) {
                 const sessionId = `absent-${name}-${Date.now()}`;
                 let looks = 0;
-                const { client, bodies } = fakeDaemon({
+                const { client, bodies, timeouts } = fakeDaemon({
                     pages: () => {
                         looks += 1;
                         if (looks > 1) return { anchors: [] };
                         throw Object.assign(new Error("connect"), { code: "ECONNREFUSED" });
                     },
                 });
+                client.awaitsFirstStart = () => true;
                 const told: string[] = [];
                 const transform = createRustModeTransform(
                     {
@@ -1540,6 +1564,10 @@ describe("window-scoped fail-open", () => {
                 (host[1]?.parts[0] as { text: string }).text = "word ".repeat(words);
                 await transform.run(sessionId, { messages: host });
                 expect([name, told, bodies.length]).toEqual([name, [...waits], waits.length]);
+                // A pass that waits has the five seconds of a call, also for a first start.
+                expect(timeouts.map((ms = 0) => ms > 4_000 && ms <= 5_000)).toEqual(
+                    waits.length > 0 ? [false, true] : [false],
+                );
             }
         } finally {
             limitSpy.mockRestore();
