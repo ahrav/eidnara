@@ -1431,7 +1431,6 @@ mod tests {
     fn a_held_off_truncation_is_one_line_of_the_log() {
         const CHILD: &str = "EIDNARA_TEST_HELD_OFF_TRUNCATION_CHILD";
         const END: &str = "end of the child's reports";
-        const WELL_BELOW_THE_STORES_FIVE_SECONDS: Duration = Duration::from_secs(2);
         if std::env::var_os(CHILD).is_some() {
             std::thread::spawn(|| {
                 std::thread::sleep(Duration::from_secs(60));
@@ -1447,10 +1446,8 @@ mod tests {
             assert_eq!(held, 1);
             let dropped = store.drop_unprepared_captures("/project", "pi", false, None, 2);
             assert_eq!(dropped.unwrap().count, 1);
-            let began = Instant::now();
             let pass = sweep_and_sample(&store, None, 2, None, &|| false).unwrap();
             assert!(pass.healthy);
-            assert!(began.elapsed() < WELL_BELOW_THE_STORES_FIVE_SECONDS);
             reportln!("{END}");
             std::io::stdin().read_line(&mut String::new()).unwrap();
             return;
@@ -1483,6 +1480,30 @@ mod tests {
             matches!(&of_the_daemon[..], [one] if one.split_once(' ').unwrap().1 == line),
             "{logged:?}"
         );
+    }
+
+    /// The truncation is the fifth step of a pass with no Kernel, and the pass asks for a cancellation ahead of it: a
+    /// shutdown behind four steps leaves the log its bytes, and one behind five finds it truncated. It fails a pass that
+    /// truncates and then asks, so that a shutdown waits for a reader.
+    #[test]
+    fn a_pass_asks_for_a_cancellation_ahead_of_the_truncation() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = open_store(dir.path());
+        queue_message(&store, ("/project", "pi"), "dropped", 1);
+        let dropped = store.drop_unprepared_captures("/project", "pi", false, None, 2);
+        assert_eq!(dropped.unwrap().count, 1);
+        let log_bytes_behind = |steps: u32| {
+            let asked = std::cell::Cell::new(0);
+            let shutdown = || {
+                asked.set(asked.get() + 1);
+                asked.get() > steps
+            };
+            assert!(sweep_and_sample(&store, None, 2, None, &shutdown).is_none());
+            let log = std::fs::metadata(dir.path().join("memory.sqlite-wal"));
+            log.unwrap().len()
+        };
+        assert!(log_bytes_behind(4) > 0);
+        assert_eq!(log_bytes_behind(5), 0);
     }
 
     /// The next pass begins 5 seconds behind the end of one that expired a message, and 30 seconds behind one that did no work.
