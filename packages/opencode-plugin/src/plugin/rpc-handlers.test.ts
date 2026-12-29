@@ -1,7 +1,7 @@
 /// <reference types="bun-types" />
 
 import { afterAll, afterEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { inspectPluginConfig } from "../config";
@@ -503,6 +503,13 @@ describe("registerRpcHandlers", () => {
             // Under the host's flag the plugin hands nothing in, whatever the files say.
             process.env.OPENCODE_DISABLE_PROJECT_CONFIG = "1";
             expect(await said()).toEqual(under);
+            // So it is once the user's own file says no at its top.
+            delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
+            writeFileSync(
+                join(root, "config", "eidnara", "eidnara.jsonc"),
+                JSON.stringify({ ...chain, enabled: false }),
+            );
+            expect(await said()).toEqual(under);
         } finally {
             if (hostFlag === undefined) delete process.env.OPENCODE_DISABLE_PROJECT_CONFIG;
             else process.env.OPENCODE_DISABLE_PROJECT_CONFIG = hostFlag;
@@ -701,7 +708,7 @@ describe("registerRpcHandlers", () => {
         /** The terminal's instance and the one of the session's directory, each with settings that the other lacks. */
         function two(
             named: (sessionId: string) => string | null,
-            status: { summary?: string; capture?: "off" } = {},
+            status: { summary?: string; capture?: "on" | "off" } = {},
         ) {
             const ends = new AbortController();
             const instance = (
@@ -792,6 +799,20 @@ describe("registerRpcHandlers", () => {
                 "Automatic capture is off: it takes nothing",
             );
             end();
+        });
+
+        test("is said to be captured or not by the instance that runs it alone", async () => {
+            for (const [at, said] of [
+                [otherAt, CAPTURE_ON],
+                [join(work, "elsewhere"), undefined],
+            ] as const) {
+                const { terminal, end } = two(() => at, { capture: "on" });
+                const params = { sessionId: `ses-on-${at.length}`, directory: terminalAt };
+                const answer = await terminal.handlers.get("status-detail")?.(params);
+                const detail = answer as never as StatusDetail;
+                expect([detail.captureStatus, detail.memoryNotice]).toEqual([said, undefined]);
+                end();
+            }
         });
 
         test("is shown with none of the terminal's settings where no instance runs its directory, or none is named", async () => {

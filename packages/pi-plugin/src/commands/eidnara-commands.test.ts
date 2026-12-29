@@ -433,6 +433,29 @@ describe("Pi /eidnara-status", () => {
         );
     });
 
+    it("says nothing of capture in the text where this process hands nothing in", async () => {
+        for (const capture of ["on", "unanswered"]) {
+            const { pi, run } = harness();
+            const module = fakeModuleClient(() => ({ result: { ...DAEMON_STATUS, capture } }));
+            registerCtxStatusCommand(pi, {
+                ...statusDeps(module.client),
+                resolveProjectSettings: () => ({
+                    projectIdentity: "proj",
+                    beginsWithMemories: true,
+                    offersCapture: false,
+                }),
+            });
+            const [entry] = await run("eidnara-status");
+            expect(entry?.text).toContain("Eidnara Status");
+            for (const said of [
+                "Capture is on",
+                "whether capture is on",
+                "Automatic capture is off",
+            ])
+                expect(entry?.text).not.toContain(said);
+        }
+    });
+
     it("names what capture gave up on, in its dialog also behind a refresh, over RPC and in the text", async () => {
         const module = fakeModuleClient(() => ({ result: { ...DAEMON_STATUS, given_up: 2 } }));
         const loss = "Eidnara gave up on 2 messages";

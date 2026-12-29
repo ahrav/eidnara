@@ -532,15 +532,23 @@ describe("Pi status dialog", () => {
     });
 
     it("says that capture is on, and not where this process hands in nothing", async () => {
-        for (const offersCapture of [true, false]) {
-            const { ctx, rows } = renderingContext(`ses-status-capture-${offersCapture}`, 120);
+        for (const [offersCapture, capture] of [
+            [true, "on"],
+            [false, "on"],
+            [false, "unanswered"],
+        ] as const) {
+            const name = `ses-status-capture-${offersCapture}-${capture}`;
+            const { ctx, rows } = renderingContext(name, 120);
             await showStatusDialog(
                 fakePi,
                 ctx as never,
                 { ...deps(), offersCapture },
-                daemonSource({ ...DAEMON_STATUS, capture: "on" }),
+                daemonSource({ ...DAEMON_STATUS, capture }),
             );
-            expect(rows().join(" ").includes("Capture is on: ")).toBe(offersCapture);
+            const text = rows().join(" ");
+            expect(text.includes("Capture is on: ")).toBe(offersCapture);
+            expect(text).not.toContain("cannot tell now whether capture is on");
+            expect(text).not.toContain("Automatic capture is off");
         }
     });
 
