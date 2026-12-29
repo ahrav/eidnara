@@ -35,7 +35,7 @@ OpenCode 1.19.6, Node.js 24.24.0 and Bun 1.3.14 on an x86_64 host, behind a scri
   windows), `rig/probe-window.ts`, `rig/probe-base.ts`, `rig/probe-merge.ts`, `rig/probe-confirm.ts`,
   `rig/probe-notes.ts`: the probes beside the cells, on a second data root with a scripted model of its own.
 - `out/prototype-earlier-version-refusal.patch`, `rig/proto-edit.ts`, `rig/proto-edit2.ts`: the seat's prototype of one answer (the memory tool's refusal under an id that a correction replaced names the newest version), as a patch against the tip and the two edits that made it; `out/cells/note-revise-revise-proto.json` and `note-merge-archive-proto.json` are the same two cells run on a build with the patch. The patch stands in this directory alone.
-- `rig/table.ts`, `rig/counts.ts`, `rig/tally.ts`, `rig/check-restart.ts`: the reading of the records (`counts.txt` leaves the two prototype cells out).
+- `rig/table.ts`, `rig/counts.ts`, `rig/tally.ts`, `rig/check-restart.ts`: the reading of the records (`counts.txt` leaves the two prototype cells and the late second run `contest-mark-settle-v2` out, so that it gives the numbers the requests cite).
 - `rig/explore1.ts`, `rig/trial0.ts`: the first, sequential look at each act.
 - `out/summary.md`: every cell, its runs by outcome with their offsets, and each answer word for word (ids, counters
   and topic words masked). `out/counts.txt`: how often each answer was given, by surface. `out/cells/<cell>.json`: the

@@ -79,6 +79,7 @@ async function contested(w: World, topics: string[]): Promise<Item[]> {
         await w.obs.prompt(`SAY ${part.map((t) => `Observed that ${t} uses zinc.`).join(" ")}`);
         await w.settle(from);
     }
+    for (const item of items) item.head = (await w.listOf(item.topic)).find((row) => /contested/.test(row.line))?.id ?? item.first;
     return items;
 }
 const op = (key: string): Act => ({ hand: "operator", act: `eidnara-host workspace erase-record --workspace any --directory <repo> --key ${key} --operator op-h277`, run: () => erase(key) });
@@ -130,5 +131,5 @@ export const CELLS: Record<string, Cell> = {
     "stale-reject-restate": { code: "tb", kind: "rule marked stale", pair: "archive (explicit_reject) + restate", what: "OpenCode rejects the stale rule, Pi types its words again", typed: true, setup: stale, acts: (w, i) => [w.ocMark("explicit_reject", i.first), w.piTyped(rule(i.topic, "amber"))] },
     // ---- a rule with an open contest ----
     "contest-settle-settle": { code: "xa", kind: "rule with an open contest", pair: "correct + correct (two ways to settle)", what: "Pi repeats amber, OpenCode takes the observed zinc", typed: true, setup: contested, acts: (w, i) => [w.piTyped(rule(i.topic, "amber")), w.ocTyped(rule(i.topic, "zinc"))] },
-    "contest-mark-settle": { code: "xb", kind: "rule with an open contest", pair: "mark (stale) + correct", what: "OpenCode marks the contested rule stale, Pi types zinc", typed: true, setup: contested, acts: (w, i) => [w.ocMark("mark_stale", i.first), w.piTyped(rule(i.topic, "zinc"))] },
+    "contest-mark-settle": { code: "xb", kind: "rule with an open contest", pair: "mark (stale) + correct", what: "OpenCode marks the contested rule stale, Pi types zinc", typed: true, setup: contested, acts: (w, i) => [w.ocMark("mark_stale", i.head ?? i.first), w.piTyped(rule(i.topic, "zinc"))] },
 };

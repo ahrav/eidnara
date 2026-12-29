@@ -15,7 +15,7 @@
    3  /eidnara-memory-mark mark_stale => Eidnara Memory: Commit Refused / The named object does not exist, is not live, or is not scoped to this project. (invalid:not_found)
         cells: seed-mark-correct 1, rule-mark-correct 2
   34  /eidnara-memory-mark mark_stale => Eidnara Memory: Not Applied / <id> is an earlier version of <id> [...] To mark the newest version, run: [...]
-        cells: note-mark-revise 4, seed-mark-correct 6, rule-mark-correct 2, corr-mark-correct 3, plan-mark-change 2, contest-mark-settle 15, own-mark-correct 2
+        cells: note-mark-revise 4, seed-mark-correct 6, rule-mark-correct 2, corr-mark-correct 3, plan-mark-change 2, own-mark-correct 2, contest-mark-settle 15
    1  eidnara_memory archive => Error: The object was superseded; read again and target its replacement. Re-read <id> with eidnara_memory get, then retry.
         cells: note-merge-archive 1
   19  eidnara_memory archive => Error: memory not found or not visible from this project: <id>
@@ -53,4 +53,4 @@
    3  seed retire => seeding rejected (invalid: not_found); nothing was written
         cells: seed-retire-revise 3
  480  typed sentence => Noted.
-        cells: rule-correct-correct 30, rule-correct-reject 15, rule-mark-correct 15, rule-erase-correct 15, rule-same-words 30, rule-new-same-words 30, rule-typed-vs-tool 15, rule-typed-vs-create 15, corr-correct-correct 30, corr-mark-correct 15, note-typed-vs-tool 15, plan-change-change 30, plan-mark-change 15, stale-restate-correct 30, stale-reject-restate 15, contest-settle-settle 30, contest-mark-settle 15, rule-new-other-words 30, own-correct-correct 30, own-erase-correct 15, own-mark-correct 15, contest-settle-settle-v2 30
+        cells: rule-correct-correct 30, rule-correct-reject 15, rule-mark-correct 15, rule-erase-correct 15, rule-same-words 30, rule-new-same-words 30, rule-typed-vs-tool 15, rule-typed-vs-create 15, corr-correct-correct 30, corr-mark-correct 15, note-typed-vs-tool 15, plan-change-change 30, plan-mark-change 15, stale-restate-correct 30, stale-reject-restate 15, contest-settle-settle 30, rule-new-other-words 30, own-correct-correct 30, own-erase-correct 15, own-mark-correct 15, contest-settle-settle-v2 30, contest-mark-settle 15

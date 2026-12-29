@@ -18,6 +18,27 @@ At the open windows' next turn: pi told []; oc told []
 New sessions told: pi []; oc []. Host relaunches: 1 ["17:46:36.965 {\"request_id\":\"call-71\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"]
 Restart said: exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=curr
 
+## contest-mark-settle-v2: rule with an open contest; mark (stale) + correct
+
+OpenCode marks the contested rule stale, Pi types zinc (second run: the mark names the id that the list shows behind the contest). 15 runs, 110.5 s.
+
+Runs by outcome (B's offset behind A in ms, or restart):
+
+- 3 run(s) [0, -250, -600]: A[oc]=mark: Not Applied | B[pi]=Noted. | list at once: block=zinc; not in block=zinc | Find: zinc,zinc:inferred | Read by first id: content(zinc) | list at the cell's end: block=zinc; not in block=zinc | new Pi: block[zinc] search[zinc] | new OpenCode: block[zinc] search[zinc]
+- 11 run(s) [15, -15, 40, -40, 100, -100, 250, 600, 5, -5, 1500]: A[oc]=mark: Applied | B[pi]=Noted. | list at once: block=zinc; not in block=zinc | Find: zinc,zinc:inferred | Read by first id: content(zinc) | list at the cell's end: block=zinc; not in block=zinc | new Pi: block[zinc] search[zinc] | new OpenCode: block[zinc] search[zinc]
+- 1 run(s) [restart]: RESTART A[oc]=mark: Applied | B[pi]=Noted. | list at once: block=zinc; not in block=zinc | Find: zinc,zinc:inferred | Read by first id: content(zinc) | list at the cell's end: block=zinc; not in block=zinc | new Pi: block[zinc] search[zinc] | new OpenCode: block[zinc] search[zinc]
+
+Answers, word for word (first of each kind; mem_X an id, T the topic word):
+
+- oc :: mark: Not Applied (3x): Eidnara Memory: Not Applied /  / mem_X is an earlier version of mem_X; this answer is for the newest. / - mem_X /   block: User stated: For T we use zinc. /  / Nothing was written. To mark the newest version, run: / /eidnara-memory-mark mark_stale mem_X
+- pi :: Noted. (15x): Noted.
+- oc :: mark: Applied (12x): Eidnara Memory: Applied /  / mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read. / Disposition active -> stale, by mark_stale on mem_X / To have it back, state the rule again. A rule stored again has a new id. / Receipt #N.
+
+Told unasked during the runs (beside a command's own answer): nothing
+At the open windows' next turn: pi told []; oc told []
+New sessions told: pi []; oc []. Host relaunches: 1 ["18:34:37.397 {\"request_id\":\"call-71\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"]
+Restart said: exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=curr
+
 ## contest-settle-settle: rule with an open contest; correct + correct (two ways to settle)
 
 Pi repeats amber, OpenCode takes the observed zinc. 15 runs, 96 s.

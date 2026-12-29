@@ -21,7 +21,7 @@ const kind = (a: string): string => {
 };
 const tally = new Map<string, number>();
 const byCell = new Map<string, Map<string, number>>();
-for (const f of readdirSync(OUT).filter((x) => x.endsWith(".json") && !x.includes(".new-") && !x.includes("-proto"))) {
+for (const f of readdirSync(OUT).filter((x) => x.endsWith(".json") && !x.includes(".new-") && !x.includes("-proto") && !x.includes("contest-mark-settle-v2"))) {
     const record = JSON.parse(readFileSync(`${OUT}/${f}`, "utf8")) as { cell: string; runs: Array<{ a: { act: string; answer: string }; b: { act: string; answer: string } }> };
     for (const run of record.runs ?? [])
         for (const side of [run.a, run.b]) {

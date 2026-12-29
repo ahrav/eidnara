@@ -50,3 +50,5 @@ Notes to these rows:
 - Part 2 holds the agent's notes, findings, a host's record, the session note, the restart, what the next morning shows, and the limits.
 
 Records: branch `eid-outside/eid-1/outside-h277-ergonomics`, `outside/h277/out/summary.md` (every cell: runs by outcome with their offsets, each answer word for word), `out/cells/<cell>.json`, `out/counts.txt`; the same under `~/research/outside/h277/`.
+
+Behind the first filing, row 19 was run again with the mark on the id that the list shows behind the contest (`contest-mark-settle-v2`, 15 pairs): zinc live in the block 15; the mark `Applied ... Disposition ... -> stale` 12 times beside the typist's `Noted.` (both told yes, and the stale mark went with the contested version, as in rows 8 to 10), `Not Applied` with the newest id 3 times. The counts of the other requests (`out/counts.txt`) leave this late run out.
