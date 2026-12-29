@@ -11,7 +11,7 @@
    "step": "paK1OP-a0",
    "surface": "opencode",
    "place": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo",
-   "at": "16:20:14",
+   "at": "17:08:40",
    "typed": "We deploy from the release branch only.",
    "answer": "Noted.",
    "extractorAsked": true,
@@ -20,7 +20,7 @@
    ],
    "requests": [
     {
-     "at": "16:20:11",
+     "at": "17:08:37",
      "reply": "Noted.",
      "blocks": 0,
      "block": null,
@@ -31,24 +31,23 @@
      "allToolsHave": "---"
     }
    ],
-   "list": "Eidnara Memory\n\n1 memory of /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo, page 1 of 1.\n\n- mem_581d0e6007940dd20aa7369395ea7f99\n  block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+   "list": "Eidnara Memory\n\n1 memory of /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo, page 1 of 1.\n\n- mem_24cabae3f4405309787a427e04e95c1f\n  block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
    "listHas": "R--",
    "statusProject": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo :: (no count)",
    "told": [
-    "[toast warning] Eidnara memory: This request went out without the project's memory: Eidnara's daemon is not up yet.",
     "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
    ],
-   "identity": "dev=66305 ino=184874638 birth=1798561185 | /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo"
+   "identity": "dev=66305 ino=302599015 birth=1798564092 | /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo"
   },
   {
    "step": "paK1OP-a0-gw",
    "surface": "gateway",
    "note": "the place itself, before any act",
-   "at": "16:20:15",
+   "at": "17:08:41",
    "directory": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo",
-   "launchLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3221,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
+   "launchLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3214,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
    "findStatus": 0,
-   "find": "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_581d0e6007940dd20aa7369395ea7f99\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}",
+   "find": "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_24cabae3f4405309787a427e04e95c1f\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}",
    "reads": [
     "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"We deploy from the release branch only.\",\"summary\":\"User stated: We deploy from the release branch only.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-1\",\"revision\":1}"
    ],
@@ -56,31 +55,31 @@
   },
   {
    "step": "stop a0",
-   "at": "16:20:15",
+   "at": "17:08:41",
    "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
    "status": "Daemon status: stopped (not_running)"
   },
   {
    "step": "rename: the file system",
-   "at": "16:20:15",
+   "at": "17:08:42",
    "where": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-renamed",
-   "identity": "dev=66305 ino=184874638 birth=1798561185 | /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-renamed"
+   "identity": "dev=66305 ino=302599015 birth=1798564092 | /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-renamed"
   },
   {
    "step": "paK1OP-rename-h1",
    "surface": "opencode",
    "note": "the folder under a new name in the same parent",
    "place": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-renamed",
-   "at": "16:20:38",
-   "ms": 22688,
+   "at": "17:09:05",
+   "ms": 22767,
    "typed": "Which branch do we deploy from?",
-   "answer": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_581d0e6007940dd20aa7369395ea7f99 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c29a142c001foL1IDBtJ8f9Dq\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d663bacffeLyYjNWwp7IAkHc\",\"s",
+   "answer": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_24cabae3f4405309787a427e04e95c1f category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2c66f0a001t84ZMKUObSNSBg\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d39e0daffeqb4dZ3b5YzizVJ\",\"s",
    "requests": [
     {
-     "at": "16:20:38",
+     "at": "17:09:05",
      "reply": "tool eidnara_search {\"query\":\"Which branch do we deploy from?\"}",
      "blocks": 1,
-     "block": "<project-memory>\n<PROJECT_RULES>\nmem_581d0e6007940dd20aa7369395ea7f99: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_24cabae3f4405309787a427e04e95c1f: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
      "blockHas": "R--",
      "allBlocksHave": "R--",
      "lastToolAnswer": null,
@@ -88,21 +87,21 @@
      "allToolsHave": "---"
     },
     {
-     "at": "16:20:38",
-     "reply": "TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_581d0e6007940dd20aa7369395ea7f99 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c29a142c001foL1IDBtJ8f9Dq\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d663bacffeLyYjNWwp7IAkHc\",\"s",
+     "at": "17:09:05",
+     "reply": "TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_24cabae3f4405309787a427e04e95c1f category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2c66f0a001t84ZMKUObSNSBg\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d39e0daffeqb4dZ3b5YzizVJ\",\"s",
      "blocks": 1,
-     "block": "<project-memory>\n<PROJECT_RULES>\nmem_581d0e6007940dd20aa7369395ea7f99: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_24cabae3f4405309787a427e04e95c1f: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
      "blockHas": "R--",
      "allBlocksHave": "R--",
-     "lastToolAnswer": "§2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_581d0e6007940dd20aa7369395ea7f99 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c29a142c001foL1IDBtJ8f9Dq\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d663bacffeLyYjNWwp7IAkHc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "lastToolAnswer": "§2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_24cabae3f4405309787a427e04e95c1f category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2c66f0a001t84ZMKUObSNSBg\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d39e0daffeqb4dZ3b5YzizVJ\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
      "lastToolHas": "R--",
      "allToolsHave": "R--"
     }
    ],
    "told": [],
    "statusProject": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-renamed :: (no count)",
-   "status": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 2 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 2 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc; session ses_d3d65c6f (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 2 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 224 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-renamed\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 1 message waits to be read for memory, the oldest since Dec 29, 2026, 4:20 PM. It can be a part of a longer one. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
-   "list": "Eidnara Memory\n\n1 memory of /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-renamed, page 1 of 1.\n\n- mem_581d0e6007940dd20aa7369395ea7f99\n  block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+   "status": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 2 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 2 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc; session ses_d3d396d2 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 2 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 229 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-renamed\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 1 message waits to be read for memory, the oldest since Dec 29, 2026, 5:09 PM. It can be a part of a longer one. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
+   "list": "Eidnara Memory\n\n1 memory of /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-renamed, page 1 of 1.\n\n- mem_24cabae3f4405309787a427e04e95c1f\n  block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
    "listHas": "R--",
    "doctor": "●  Project: /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-renamed. Memory is kept under this path; another worktree or clone has its own.\n│  Summary: PASS 11 / WARN 0 / FAIL 0"
   },
@@ -111,16 +110,16 @@
    "surface": "pi",
    "note": "the folder under a new name in the same parent",
    "place": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-renamed",
-   "at": "16:20:52",
-   "ms": 12371,
+   "at": "17:09:16",
+   "ms": 9579,
    "typed": "Which branch do we deploy from?",
-   "answer": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_581d0e6007940dd20aa7369395ea7f99 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c29a142c001foL1IDBtJ8f9Dq\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d663bacffeLyYjNWwp7IAkHc\",\"s",
+   "answer": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_24cabae3f4405309787a427e04e95c1f category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2c66f0a001t84ZMKUObSNSBg\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d39e0daffeqb4dZ3b5YzizVJ\",\"s",
    "requests": [
     {
-     "at": "16:20:44",
+     "at": "17:09:08",
      "reply": "tool eidnara_search {\"query\":\"Which branch do we deploy from?\"}",
      "blocks": 1,
-     "block": "<project-memory>\n<PROJECT_RULES>\nmem_581d0e6007940dd20aa7369395ea7f99: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_24cabae3f4405309787a427e04e95c1f: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
      "blockHas": "R--",
      "allBlocksHave": "R--",
      "lastToolAnswer": null,
@@ -128,13 +127,13 @@
      "allToolsHave": "---"
     },
     {
-     "at": "16:20:44",
-     "reply": "TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_581d0e6007940dd20aa7369395ea7f99 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c29a142c001foL1IDBtJ8f9Dq\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d663bacffeLyYjNWwp7IAkHc\",\"s",
+     "at": "17:09:08",
+     "reply": "TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_24cabae3f4405309787a427e04e95c1f category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2c66f0a001t84ZMKUObSNSBg\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d39e0daffeqb4dZ3b5YzizVJ\",\"s",
      "blocks": 1,
-     "block": "<project-memory>\n<PROJECT_RULES>\nmem_581d0e6007940dd20aa7369395ea7f99: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_24cabae3f4405309787a427e04e95c1f: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
      "blockHas": "R--",
      "allBlocksHave": "R--",
-     "lastToolAnswer": "§2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_581d0e6007940dd20aa7369395ea7f99 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c29a142c001foL1IDBtJ8f9Dq\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d663bacffeLyYjNWwp7IAkHc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "lastToolAnswer": "§2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_24cabae3f4405309787a427e04e95c1f category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2c66f0a001t84ZMKUObSNSBg\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d39e0daffeqb4dZ3b5YzizVJ\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
      "lastToolHas": "R--",
      "allToolsHave": "R--"
     }
@@ -144,11 +143,11 @@
     "[setStatus] eidnara: 0 (0%) · on",
     "[setStatus] eidnara: 20 (0%) · on",
     "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-renamed\n- Memories: 1\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
-    "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-renamed, page 1 of 1.\n\n- mem_581d0e6007940dd20aa7369395ea7f99\n  block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+    "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-renamed, page 1 of 1.\n\n- mem_24cabae3f4405309787a427e04e95c1f\n  block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
    ],
    "statusProject": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-renamed :: Memories: 1",
    "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-renamed\n- Memories: 1\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
-   "list": "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-renamed, page 1 of 1.\n\n- mem_581d0e6007940dd20aa7369395ea7f99\n  block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+   "list": "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-renamed, page 1 of 1.\n\n- mem_24cabae3f4405309787a427e04e95c1f\n  block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
    "listHas": "R--",
    "doctor": "●  INFO Project: /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-renamed. Memory is kept under this path; another worktree or clone has its own.\n│  Summary: PASS 9 / WARN 0 / FAIL 0"
   },
@@ -156,11 +155,11 @@
    "step": "paK1OP-rename-gw",
    "surface": "gateway",
    "note": "the folder under a new name in the same parent",
-   "at": "16:20:53",
+   "at": "17:09:17",
    "directory": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-renamed",
-   "launchLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3121,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
+   "launchLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3285,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
    "findStatus": 0,
-   "find": "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_581d0e6007940dd20aa7369395ea7f99\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}",
+   "find": "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_24cabae3f4405309787a427e04e95c1f\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}",
    "reads": [
     "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"We deploy from the release branch only.\",\"summary\":\"User stated: We deploy from the release branch only.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-1\",\"revision\":1}"
    ],
@@ -170,11 +169,11 @@
    "step": "paK1OP-rename-back-gw",
    "surface": "gateway",
    "note": "the old name again",
-   "at": "16:20:54",
+   "at": "17:09:18",
    "directory": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo",
-   "launchLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3117,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
+   "launchLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3558,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
    "findStatus": 0,
-   "find": "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_581d0e6007940dd20aa7369395ea7f99\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}",
+   "find": "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_24cabae3f4405309787a427e04e95c1f\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}",
    "reads": [
     "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"We deploy from the release branch only.\",\"summary\":\"User stated: We deploy from the release branch only.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-1\",\"revision\":1}"
    ],
@@ -182,31 +181,31 @@
   },
   {
    "step": "stop rename",
-   "at": "16:20:54",
+   "at": "17:09:18",
    "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
    "status": "Daemon status: stopped (not_running)"
   },
   {
    "step": "move: the file system",
-   "at": "16:20:54",
+   "at": "17:09:18",
    "where": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/far/away/repo",
-   "identity": "dev=66305 ino=184874638 birth=1798561185 | /data/tsw/tmp/h270.MAVagl/w/paK1OP/far/away/repo"
+   "identity": "dev=66305 ino=302599015 birth=1798564092 | /data/tsw/tmp/h270.MAVagl/w/paK1OP/far/away/repo"
   },
   {
    "step": "paK1OP-move-h1",
    "surface": "opencode",
    "note": "the folder in another parent, outside every checkout",
    "place": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/far/away/repo",
-   "at": "16:21:17",
-   "ms": 22709,
+   "at": "17:09:41",
+   "ms": 22778,
    "typed": "Which branch do we deploy from?",
-   "answer": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_581d0e6007940dd20aa7369395ea7f99 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c29a142c001foL1IDBtJ8f9Dq\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d663bacffeLyYjNWwp7IAkHc\",\"s",
+   "answer": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_24cabae3f4405309787a427e04e95c1f category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2c66f0a001t84ZMKUObSNSBg\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d39e0daffeqb4dZ3b5YzizVJ\",\"s",
    "requests": [
     {
-     "at": "16:21:17",
+     "at": "17:09:41",
      "reply": "tool eidnara_search {\"query\":\"Which branch do we deploy from?\"}",
      "blocks": 1,
-     "block": "<project-memory>\n<PROJECT_RULES>\nmem_581d0e6007940dd20aa7369395ea7f99: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_24cabae3f4405309787a427e04e95c1f: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
      "blockHas": "R--",
      "allBlocksHave": "R--",
      "lastToolAnswer": null,
@@ -214,21 +213,21 @@
      "allToolsHave": "---"
     },
     {
-     "at": "16:21:17",
-     "reply": "TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_581d0e6007940dd20aa7369395ea7f99 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c29a142c001foL1IDBtJ8f9Dq\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d663bacffeLyYjNWwp7IAkHc\",\"s",
+     "at": "17:09:41",
+     "reply": "TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_24cabae3f4405309787a427e04e95c1f category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2c66f0a001t84ZMKUObSNSBg\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d39e0daffeqb4dZ3b5YzizVJ\",\"s",
      "blocks": 1,
-     "block": "<project-memory>\n<PROJECT_RULES>\nmem_581d0e6007940dd20aa7369395ea7f99: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_24cabae3f4405309787a427e04e95c1f: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
      "blockHas": "R--",
      "allBlocksHave": "R--",
-     "lastToolAnswer": "§2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_581d0e6007940dd20aa7369395ea7f99 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c29a142c001foL1IDBtJ8f9Dq\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d663bacffeLyYjNWwp7IAkHc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "lastToolAnswer": "§2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_24cabae3f4405309787a427e04e95c1f category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2c66f0a001t84ZMKUObSNSBg\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d39e0daffeqb4dZ3b5YzizVJ\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
      "lastToolHas": "R--",
      "allToolsHave": "R--"
     }
    ],
    "told": [],
    "statusProject": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/far/away/repo :: (no count)",
-   "status": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 2 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 2 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc; session ses_d3d652ee (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 2 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 224 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h270.MAVagl/w/paK1OP/far/away/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 1 message waits to be read for memory, the oldest since Dec 29, 2026, 4:21 PM. It can be a part of a longer one. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
-   "list": "Eidnara Memory\n\n1 memory of /data/tsw/tmp/h270.MAVagl/w/paK1OP/far/away/repo, page 1 of 1.\n\n- mem_581d0e6007940dd20aa7369395ea7f99\n  block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+   "status": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 2 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 2 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc; session ses_d3d38df8 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 2 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 229 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h270.MAVagl/w/paK1OP/far/away/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 1 message waits to be read for memory, the oldest since Dec 29, 2026, 5:09 PM. It can be a part of a longer one. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
+   "list": "Eidnara Memory\n\n1 memory of /data/tsw/tmp/h270.MAVagl/w/paK1OP/far/away/repo, page 1 of 1.\n\n- mem_24cabae3f4405309787a427e04e95c1f\n  block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
    "listHas": "R--",
    "doctor": "●  Project: /data/tsw/tmp/h270.MAVagl/w/paK1OP/far/away/repo. Memory is kept under this path; another worktree or clone has its own.\n│  Summary: PASS 11 / WARN 0 / FAIL 0"
   },
@@ -237,16 +236,16 @@
    "surface": "pi",
    "note": "the folder in another parent, outside every checkout",
    "place": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/far/away/repo",
-   "at": "16:21:28",
-   "ms": 9367,
+   "at": "17:09:52",
+   "ms": 9275,
    "typed": "Which branch do we deploy from?",
-   "answer": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_581d0e6007940dd20aa7369395ea7f99 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c29a142c001foL1IDBtJ8f9Dq\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d663bacffeLyYjNWwp7IAkHc\",\"s",
+   "answer": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_24cabae3f4405309787a427e04e95c1f category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2c66f0a001t84ZMKUObSNSBg\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d39e0daffeqb4dZ3b5YzizVJ\",\"s",
    "requests": [
     {
-     "at": "16:21:20",
+     "at": "17:09:44",
      "reply": "tool eidnara_search {\"query\":\"Which branch do we deploy from?\"}",
      "blocks": 1,
-     "block": "<project-memory>\n<PROJECT_RULES>\nmem_581d0e6007940dd20aa7369395ea7f99: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_24cabae3f4405309787a427e04e95c1f: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
      "blockHas": "R--",
      "allBlocksHave": "R--",
      "lastToolAnswer": null,
@@ -254,13 +253,13 @@
      "allToolsHave": "---"
     },
     {
-     "at": "16:21:20",
-     "reply": "TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_581d0e6007940dd20aa7369395ea7f99 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c29a142c001foL1IDBtJ8f9Dq\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d663bacffeLyYjNWwp7IAkHc\",\"s",
+     "at": "17:09:44",
+     "reply": "TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_24cabae3f4405309787a427e04e95c1f category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2c66f0a001t84ZMKUObSNSBg\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d39e0daffeqb4dZ3b5YzizVJ\",\"s",
      "blocks": 1,
-     "block": "<project-memory>\n<PROJECT_RULES>\nmem_581d0e6007940dd20aa7369395ea7f99: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_24cabae3f4405309787a427e04e95c1f: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
      "blockHas": "R--",
      "allBlocksHave": "R--",
-     "lastToolAnswer": "§2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_581d0e6007940dd20aa7369395ea7f99 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c29a142c001foL1IDBtJ8f9Dq\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d663bacffeLyYjNWwp7IAkHc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "lastToolAnswer": "§2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_24cabae3f4405309787a427e04e95c1f category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2c66f0a001t84ZMKUObSNSBg\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d39e0daffeqb4dZ3b5YzizVJ\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
      "lastToolHas": "R--",
      "allToolsHave": "R--"
     }
@@ -270,11 +269,11 @@
     "[setStatus] eidnara: 0 (0%) · on",
     "[setStatus] eidnara: 20 (0%) · on",
     "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h270.MAVagl/w/paK1OP/far/away/repo\n- Memories: 1\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
-    "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h270.MAVagl/w/paK1OP/far/away/repo, page 1 of 1.\n\n- mem_581d0e6007940dd20aa7369395ea7f99\n  block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+    "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h270.MAVagl/w/paK1OP/far/away/repo, page 1 of 1.\n\n- mem_24cabae3f4405309787a427e04e95c1f\n  block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
    ],
    "statusProject": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/far/away/repo :: Memories: 1",
    "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h270.MAVagl/w/paK1OP/far/away/repo\n- Memories: 1\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
-   "list": "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h270.MAVagl/w/paK1OP/far/away/repo, page 1 of 1.\n\n- mem_581d0e6007940dd20aa7369395ea7f99\n  block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+   "list": "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h270.MAVagl/w/paK1OP/far/away/repo, page 1 of 1.\n\n- mem_24cabae3f4405309787a427e04e95c1f\n  block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
    "listHas": "R--",
    "doctor": "●  INFO Project: /data/tsw/tmp/h270.MAVagl/w/paK1OP/far/away/repo. Memory is kept under this path; another worktree or clone has its own.\n│  Summary: PASS 9 / WARN 0 / FAIL 0"
   },
@@ -282,11 +281,11 @@
    "step": "paK1OP-move-gw",
    "surface": "gateway",
    "note": "the folder in another parent, outside every checkout",
-   "at": "16:21:29",
+   "at": "17:09:53",
    "directory": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/far/away/repo",
-   "launchLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3324,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
+   "launchLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3303,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
    "findStatus": 0,
-   "find": "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_581d0e6007940dd20aa7369395ea7f99\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}",
+   "find": "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_24cabae3f4405309787a427e04e95c1f\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}",
    "reads": [
     "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"We deploy from the release branch only.\",\"summary\":\"User stated: We deploy from the release branch only.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-1\",\"revision\":1}"
    ],
@@ -296,9 +295,9 @@
    "step": "paK1OP-move-new-at-old-gw",
    "surface": "gateway",
    "note": "a new folder made at the old path while the moved one stands",
-   "at": "16:21:30",
+   "at": "17:09:53",
    "directory": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo",
-   "launchLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3556,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
+   "launchLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3660,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
    "findStatus": 0,
    "find": "{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}",
    "reads": [],
@@ -308,11 +307,11 @@
    "step": "paK1OP-move-moved-again-gw",
    "surface": "gateway",
    "note": "the moved folder once more, behind that",
-   "at": "16:21:30",
+   "at": "17:09:54",
    "directory": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/far/away/repo",
-   "launchLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3163,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
+   "launchLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3405,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
    "findStatus": 0,
-   "find": "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_581d0e6007940dd20aa7369395ea7f99\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}",
+   "find": "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_24cabae3f4405309787a427e04e95c1f\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}",
    "reads": [
     "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"We deploy from the release branch only.\",\"summary\":\"User stated: We deploy from the release branch only.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-1\",\"revision\":1}"
    ],
@@ -322,11 +321,11 @@
    "step": "paK1OP-move-back-gw",
    "surface": "gateway",
    "note": "the old place again",
-   "at": "16:21:30",
+   "at": "17:09:54",
    "directory": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo",
-   "launchLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3284,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
+   "launchLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3590,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
    "findStatus": 0,
-   "find": "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_581d0e6007940dd20aa7369395ea7f99\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}",
+   "find": "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_24cabae3f4405309787a427e04e95c1f\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}",
    "reads": [
     "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"We deploy from the release branch only.\",\"summary\":\"User stated: We deploy from the release branch only.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-1\",\"revision\":1}"
    ],
@@ -334,33 +333,33 @@
   },
   {
    "step": "stop move",
-   "at": "16:21:30",
+   "at": "17:09:54",
    "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
    "status": "Daemon status: stopped (not_running)"
   },
   {
    "step": "copy: the command",
-   "at": "16:21:31",
+   "at": "17:09:55",
    "said": "copied"
   },
   {
    "step": "copy: the file system",
-   "at": "16:21:31",
+   "at": "17:09:55",
    "where": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-copy",
-   "identity": "dev=66305 ino=596235687 birth=1798561291 | /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-copy"
+   "identity": "dev=66305 ino=236062106 birth=1798564195 | /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-copy"
   },
   {
    "step": "paK1OP-copy-h1",
    "surface": "opencode",
    "note": "a copy made with cp -a beside the folder",
    "place": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-copy",
-   "at": "16:21:54",
-   "ms": 22756,
+   "at": "17:10:17",
+   "ms": 22789,
    "typed": "Which branch do we deploy from?",
    "answer": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"Which branch do we deploy from?\" in the memories of /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-copy.",
    "requests": [
     {
-     "at": "16:21:53",
+     "at": "17:10:17",
      "reply": "tool eidnara_search {\"query\":\"Which branch do we deploy from?\"}",
      "blocks": 0,
      "block": null,
@@ -371,7 +370,7 @@
      "allToolsHave": "---"
     },
     {
-     "at": "16:21:53",
+     "at": "17:10:17",
      "reply": "TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"Which branch do we deploy from?\" in the memories of /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-copy.",
      "blocks": 0,
      "block": null,
@@ -384,8 +383,8 @@
    ],
    "told": [],
    "statusProject": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-copy :: (no count)",
-   "status": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 2 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 2 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc; session ses_d3d64a08 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 2 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 83 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-copy\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 1 message waits to be read for memory, the oldest since Dec 29, 2026, 4:21 PM. It can be a part of a longer one. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
-   "list": "Eidnara Memory\n\n/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-copy has no memory to list yet: 1 message waits to be read for memory, the oldest since Dec 29, 2026, 4:21 PM. /eidnara-status says why. A rejected memory is not listed, and files that a session named are no part of this list.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.",
+   "status": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 2 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 2 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc; session ses_d3d38513 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 2 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 83 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-copy\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 1 message waits to be read for memory, the oldest since Dec 29, 2026, 5:10 PM. It can be a part of a longer one. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
+   "list": "Eidnara Memory\n\n/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-copy has no memory to list yet: 1 message waits to be read for memory, the oldest since Dec 29, 2026, 5:10 PM. /eidnara-status says why. A rejected memory is not listed, and files that a session named are no part of this list.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.",
    "listHas": "---",
    "doctor": "●  Project: /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-copy. Memory is kept under this path; another worktree or clone has its own.\n│  Summary: PASS 11 / WARN 0 / FAIL 0"
   },
@@ -394,13 +393,13 @@
    "surface": "pi",
    "note": "a copy made with cp -a beside the folder",
    "place": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-copy",
-   "at": "16:22:04",
-   "ms": 9276,
+   "at": "17:10:28",
+   "ms": 9275,
    "typed": "Which branch do we deploy from?",
    "answer": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"Which branch do we deploy from?\" in the memories of /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-copy.",
    "requests": [
     {
-     "at": "16:21:56",
+     "at": "17:10:20",
      "reply": "tool eidnara_search {\"query\":\"Which branch do we deploy from?\"}",
      "blocks": 0,
      "block": null,
@@ -411,7 +410,7 @@
      "allToolsHave": "---"
     },
     {
-     "at": "16:21:56",
+     "at": "17:10:20",
      "reply": "TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"Which branch do we deploy from?\" in the memories of /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-copy.",
      "blocks": 0,
      "block": null,
@@ -426,11 +425,11 @@
     "[setStatus] eidnara: 0 (0%)",
     "[setStatus] eidnara: 0 (0%) · on",
     "[setStatus] eidnara: 20 (0%) · on",
-    "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-copy\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+    "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-copy\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 2 messages wait to be read for memory, the oldest since Dec 29, 2026, 5:10 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
     "[notify] ## Eidnara Memory\n\n/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-copy has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here."
    ],
    "statusProject": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-copy :: Memories: 0",
-   "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-copy\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-copy\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 2 messages wait to be read for memory, the oldest since Dec 29, 2026, 5:10 PM. A long one counts as several. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
    "list": "[notify] ## Eidnara Memory\n\n/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-copy has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.",
    "listHas": "---",
    "doctor": "●  INFO Project: /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-copy. Memory is kept under this path; another worktree or clone has its own.\n│  Summary: PASS 9 / WARN 0 / FAIL 0"
@@ -439,9 +438,9 @@
    "step": "paK1OP-copy-gw",
    "surface": "gateway",
    "note": "a copy made with cp -a beside the folder",
-   "at": "16:22:06",
+   "at": "17:10:30",
    "directory": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo-copy",
-   "launchLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3274,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
+   "launchLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3439,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
    "findStatus": 0,
    "find": "{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}",
    "reads": [],
@@ -449,31 +448,31 @@
   },
   {
    "step": "stop copy",
-   "at": "16:22:06",
+   "at": "17:10:30",
    "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
    "status": "Daemon status: stopped (not_running)"
   },
   {
    "step": "link: the file system",
-   "at": "16:22:06",
+   "at": "17:10:30",
    "where": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/link",
-   "identity": "dev=66305 ino=184874638 birth=1798561185 | /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo"
+   "identity": "dev=66305 ino=302599015 birth=1798564092 | /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo"
   },
   {
    "step": "paK1OP-link-h1",
    "surface": "opencode",
    "note": "the folder opened through a symbolic link",
    "place": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/link",
-   "at": "16:22:29",
-   "ms": 22770,
+   "at": "17:10:53",
+   "ms": 22814,
    "typed": "Which branch do we deploy from?",
-   "answer": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_581d0e6007940dd20aa7369395ea7f99 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c29a142c001foL1IDBtJ8f9Dq\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d663bacffeLyYjNWwp7IAkHc\",\"s",
+   "answer": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_24cabae3f4405309787a427e04e95c1f category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2c66f0a001t84ZMKUObSNSBg\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d39e0daffeqb4dZ3b5YzizVJ\",\"s",
    "requests": [
     {
-     "at": "16:22:29",
+     "at": "17:10:53",
      "reply": "tool eidnara_search {\"query\":\"Which branch do we deploy from?\"}",
      "blocks": 1,
-     "block": "<project-memory>\n<PROJECT_RULES>\nmem_581d0e6007940dd20aa7369395ea7f99: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_24cabae3f4405309787a427e04e95c1f: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
      "blockHas": "R--",
      "allBlocksHave": "R--",
      "lastToolAnswer": null,
@@ -481,21 +480,21 @@
      "allToolsHave": "---"
     },
     {
-     "at": "16:22:29",
-     "reply": "TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_581d0e6007940dd20aa7369395ea7f99 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c29a142c001foL1IDBtJ8f9Dq\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d663bacffeLyYjNWwp7IAkHc\",\"s",
+     "at": "17:10:53",
+     "reply": "TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_24cabae3f4405309787a427e04e95c1f category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2c66f0a001t84ZMKUObSNSBg\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d39e0daffeqb4dZ3b5YzizVJ\",\"s",
      "blocks": 1,
-     "block": "<project-memory>\n<PROJECT_RULES>\nmem_581d0e6007940dd20aa7369395ea7f99: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_24cabae3f4405309787a427e04e95c1f: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
      "blockHas": "R--",
      "allBlocksHave": "R--",
-     "lastToolAnswer": "§2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_581d0e6007940dd20aa7369395ea7f99 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c29a142c001foL1IDBtJ8f9Dq\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d663bacffeLyYjNWwp7IAkHc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "lastToolAnswer": "§2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_24cabae3f4405309787a427e04e95c1f category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2c66f0a001t84ZMKUObSNSBg\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d39e0daffeqb4dZ3b5YzizVJ\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
      "lastToolHas": "R--",
      "allToolsHave": "R--"
     }
    ],
    "told": [],
    "statusProject": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo :: (no count)",
-   "status": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 2 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 2 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc; session ses_d3d64161 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 2 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 224 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 1 message waits to be read for memory, the oldest since Dec 29, 2026, 4:22 PM. It can be a part of a longer one. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
-   "list": "Eidnara Memory\n\n1 memory of /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo, page 1 of 1.\n\n- mem_581d0e6007940dd20aa7369395ea7f99\n  block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+   "status": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 2 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 2 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc; session ses_d3d37c67 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 2 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 229 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 1 message waits to be read for memory, the oldest since Dec 29, 2026, 5:10 PM. It can be a part of a longer one. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
+   "list": "Eidnara Memory\n\n1 memory of /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo, page 1 of 1.\n\n- mem_24cabae3f4405309787a427e04e95c1f\n  block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
    "listHas": "R--",
    "doctor": "●  Project: /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo. Memory is kept under this path; another worktree or clone has its own.\n│  Summary: PASS 11 / WARN 0 / FAIL 0"
   },
@@ -504,16 +503,16 @@
    "surface": "pi",
    "note": "the folder opened through a symbolic link",
    "place": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/link",
-   "at": "16:22:40",
-   "ms": 9275,
+   "at": "17:11:04",
+   "ms": 9373,
    "typed": "Which branch do we deploy from?",
-   "answer": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_581d0e6007940dd20aa7369395ea7f99 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c29a142c001foL1IDBtJ8f9Dq\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d663bacffeLyYjNWwp7IAkHc\",\"s",
+   "answer": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_24cabae3f4405309787a427e04e95c1f category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2c66f0a001t84ZMKUObSNSBg\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d39e0daffeqb4dZ3b5YzizVJ\",\"s",
    "requests": [
     {
-     "at": "16:22:32",
+     "at": "17:10:56",
      "reply": "tool eidnara_search {\"query\":\"Which branch do we deploy from?\"}",
      "blocks": 1,
-     "block": "<project-memory>\n<PROJECT_RULES>\nmem_581d0e6007940dd20aa7369395ea7f99: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_24cabae3f4405309787a427e04e95c1f: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
      "blockHas": "R--",
      "allBlocksHave": "R--",
      "lastToolAnswer": null,
@@ -521,13 +520,13 @@
      "allToolsHave": "---"
     },
     {
-     "at": "16:22:32",
-     "reply": "TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_581d0e6007940dd20aa7369395ea7f99 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c29a142c001foL1IDBtJ8f9Dq\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d663bacffeLyYjNWwp7IAkHc\",\"s",
+     "at": "17:10:56",
+     "reply": "TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_24cabae3f4405309787a427e04e95c1f category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2c66f0a001t84ZMKUObSNSBg\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d39e0daffeqb4dZ3b5YzizVJ\",\"s",
      "blocks": 1,
-     "block": "<project-memory>\n<PROJECT_RULES>\nmem_581d0e6007940dd20aa7369395ea7f99: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_24cabae3f4405309787a427e04e95c1f: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
      "blockHas": "R--",
      "allBlocksHave": "R--",
-     "lastToolAnswer": "§2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_581d0e6007940dd20aa7369395ea7f99 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c29a142c001foL1IDBtJ8f9Dq\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d663bacffeLyYjNWwp7IAkHc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "lastToolAnswer": "§2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_24cabae3f4405309787a427e04e95c1f category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2c66f0a001t84ZMKUObSNSBg\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d39e0daffeqb4dZ3b5YzizVJ\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
      "lastToolHas": "R--",
      "allToolsHave": "R--"
     }
@@ -537,11 +536,11 @@
     "[setStatus] eidnara: 0 (0%) · on",
     "[setStatus] eidnara: 20 (0%) · on",
     "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo\n- Memories: 1\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
-    "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo, page 1 of 1.\n\n- mem_581d0e6007940dd20aa7369395ea7f99\n  block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+    "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo, page 1 of 1.\n\n- mem_24cabae3f4405309787a427e04e95c1f\n  block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
    ],
    "statusProject": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo :: Memories: 1",
    "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo\n- Memories: 1\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
-   "list": "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo, page 1 of 1.\n\n- mem_581d0e6007940dd20aa7369395ea7f99\n  block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+   "list": "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo, page 1 of 1.\n\n- mem_24cabae3f4405309787a427e04e95c1f\n  block: User stated: We deploy from the release branch only.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
    "listHas": "R--",
    "doctor": "●  INFO Project: /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo. Memory is kept under this path; another worktree or clone has its own.\n│  Summary: PASS 9 / WARN 0 / FAIL 0"
   },
@@ -549,11 +548,11 @@
    "step": "paK1OP-link-gw",
    "surface": "gateway",
    "note": "the folder opened through a symbolic link",
-   "at": "16:22:41",
+   "at": "17:11:05",
    "directory": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/link",
-   "launchLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3233,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
+   "launchLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3382,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
    "findStatus": 0,
-   "find": "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_581d0e6007940dd20aa7369395ea7f99\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}",
+   "find": "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_24cabae3f4405309787a427e04e95c1f\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}",
    "reads": [
     "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"We deploy from the release branch only.\",\"summary\":\"User stated: We deploy from the release branch only.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-1\",\"revision\":1}"
    ],
@@ -561,28 +560,28 @@
   },
   {
    "step": "stop link",
-   "at": "16:22:41",
+   "at": "17:11:05",
    "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
    "status": "Daemon status: stopped (not_running)"
   },
   {
    "step": "parent: the file system",
-   "at": "16:22:42",
+   "at": "17:11:06",
    "where": "/data/tsw/tmp/h270.MAVagl/w/paK1OP",
-   "identity": "dev=66305 ino=176882275 birth=1798561185 | fatal: not a git repository (or any parent up to mount point /data)"
+   "identity": "dev=66305 ino=294487148 birth=1798564092 | fatal: not a git repository (or any parent up to mount point /data)"
   },
   {
    "step": "paK1OP-parent-h1",
    "surface": "opencode",
    "note": "the folder's parent opened",
    "place": "/data/tsw/tmp/h270.MAVagl/w/paK1OP",
-   "at": "16:23:05",
-   "ms": 22651,
+   "at": "17:11:29",
+   "ms": 22714,
    "typed": "Which branch do we deploy from?",
    "answer": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"Which branch do we deploy from?\" in the memories of /data/tsw/tmp/h270.MAVagl/w/paK1OP.",
    "requests": [
     {
-     "at": "16:23:04",
+     "at": "17:11:29",
      "reply": "tool eidnara_search {\"query\":\"Which branch do we deploy from?\"}",
      "blocks": 0,
      "block": null,
@@ -593,7 +592,7 @@
      "allToolsHave": "---"
     },
     {
-     "at": "16:23:04",
+     "at": "17:11:29",
      "reply": "TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"Which branch do we deploy from?\" in the memories of /data/tsw/tmp/h270.MAVagl/w/paK1OP.",
      "blocks": 0,
      "block": null,
@@ -606,8 +605,8 @@
    ],
    "told": [],
    "statusProject": "/data/tsw/tmp/h270.MAVagl/w/paK1OP :: (no count)",
-   "status": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 2 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 2 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc; session ses_d3d638ad (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 2 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 79 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h270.MAVagl/w/paK1OP\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 1 message waits to be read for memory, the oldest since Dec 29, 2026, 4:23 PM. It can be a part of a longer one. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
-   "list": "Eidnara Memory\n\n/data/tsw/tmp/h270.MAVagl/w/paK1OP has no memory to list yet: 1 message waits to be read for memory, the oldest since Dec 29, 2026, 4:23 PM. /eidnara-status says why. A rejected memory is not listed, and files that a session named are no part of this list.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.",
+   "status": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 2 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 2 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc; session ses_d3d373aa (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 2 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 79 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h270.MAVagl/w/paK1OP\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 1 message waits to be read for memory, the oldest since Dec 29, 2026, 5:11 PM. It can be a part of a longer one. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
+   "list": "Eidnara Memory\n\n/data/tsw/tmp/h270.MAVagl/w/paK1OP has no memory to list yet: 1 message waits to be read for memory, the oldest since Dec 29, 2026, 5:11 PM. /eidnara-status says why. A rejected memory is not listed, and files that a session named are no part of this list.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.",
    "listHas": "---",
    "doctor": "●  Project: /data/tsw/tmp/h270.MAVagl/w/paK1OP. Memory is kept under this path; another worktree or clone has its own.\n│  Summary: PASS 11 / WARN 0 / FAIL 0"
   },
@@ -616,13 +615,13 @@
    "surface": "pi",
    "note": "the folder's parent opened",
    "place": "/data/tsw/tmp/h270.MAVagl/w/paK1OP",
-   "at": "16:23:15",
-   "ms": 9261,
+   "at": "17:11:40",
+   "ms": 9262,
    "typed": "Which branch do we deploy from?",
    "answer": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"Which branch do we deploy from?\" in the memories of /data/tsw/tmp/h270.MAVagl/w/paK1OP.",
    "requests": [
     {
-     "at": "16:23:07",
+     "at": "17:11:31",
      "reply": "tool eidnara_search {\"query\":\"Which branch do we deploy from?\"}",
      "blocks": 0,
      "block": null,
@@ -633,7 +632,7 @@
      "allToolsHave": "---"
     },
     {
-     "at": "16:23:07",
+     "at": "17:11:31",
      "reply": "TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"Which branch do we deploy from?\" in the memories of /data/tsw/tmp/h270.MAVagl/w/paK1OP.",
      "blocks": 0,
      "block": null,
@@ -661,9 +660,9 @@
    "step": "paK1OP-parent-gw",
    "surface": "gateway",
    "note": "the folder's parent opened",
-   "at": "16:23:17",
+   "at": "17:11:41",
    "directory": "/data/tsw/tmp/h270.MAVagl/w/paK1OP",
-   "launchLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3299,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
+   "launchLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3286,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
    "findStatus": 0,
    "find": "{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}",
    "reads": [],
@@ -671,31 +670,31 @@
   },
   {
    "step": "stop parent",
-   "at": "16:23:17",
+   "at": "17:11:41",
    "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
    "status": "Daemon status: stopped (not_running)"
   },
   {
    "step": "remade: the file system",
-   "at": "16:23:17",
+   "at": "17:11:41",
    "where": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo",
-   "identity": "dev=66305 ino=629491902 birth=1798561397 | fatal: not a git repository (or any parent up to mount point /data)"
+   "identity": "dev=66305 ino=235829355 birth=1798564301 | fatal: not a git repository (or any parent up to mount point /data)"
   },
   {
    "step": "paK1OP-remade-h1",
    "surface": "opencode",
    "note": "the folder removed and a new one made at its path",
    "place": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo",
-   "at": "16:23:40",
-   "ms": 22650,
+   "at": "17:12:04",
+   "ms": 22710,
    "typed": "Which branch do we deploy from?",
-   "answer": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_581d0e6007940dd20aa7369395ea7f99 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c29a142c001foL1IDBtJ8f9Dq\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d663bacffeLyYjNWwp7IAkHc\",\"s",
+   "answer": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_24cabae3f4405309787a427e04e95c1f category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2c66f0a001t84ZMKUObSNSBg\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d39e0daffeqb4dZ3b5YzizVJ\",\"s",
    "requests": [
     {
-     "at": "16:23:40",
+     "at": "17:12:04",
      "reply": "tool eidnara_search {\"query\":\"Which branch do we deploy from?\"}",
      "blocks": 1,
-     "block": "<project-memory>\n<PROJECT_RULES>\nmem_581d0e6007940dd20aa7369395ea7f99: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_24cabae3f4405309787a427e04e95c1f: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
      "blockHas": "R--",
      "allBlocksHave": "R--",
      "lastToolAnswer": null,
@@ -703,21 +702,21 @@
      "allToolsHave": "---"
     },
     {
-     "at": "16:23:40",
-     "reply": "TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_581d0e6007940dd20aa7369395ea7f99 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c29a142c001foL1IDBtJ8f9Dq\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d663bacffeLyYjNWwp7IAkHc\",\"s",
+     "at": "17:12:04",
+     "reply": "TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_24cabae3f4405309787a427e04e95c1f category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2c66f0a001t84ZMKUObSNSBg\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d39e0daffeqb4dZ3b5YzizVJ\",\"s",
      "blocks": 1,
-     "block": "<project-memory>\n<PROJECT_RULES>\nmem_581d0e6007940dd20aa7369395ea7f99: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_24cabae3f4405309787a427e04e95c1f: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
      "blockHas": "R--",
      "allBlocksHave": "R--",
-     "lastToolAnswer": "§2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_581d0e6007940dd20aa7369395ea7f99 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c29a142c001foL1IDBtJ8f9Dq\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d663bacffeLyYjNWwp7IAkHc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "lastToolAnswer": "§2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_24cabae3f4405309787a427e04e95c1f category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2c66f0a001t84ZMKUObSNSBg\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d39e0daffeqb4dZ3b5YzizVJ\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
      "lastToolHas": "R--",
      "allToolsHave": "R--"
     }
    ],
    "told": [],
    "statusProject": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo :: (no count)",
-   "status": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 2 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 2 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc; session ses_d3d6300d (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 2 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 224 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 1 message waits to be read for memory, the oldest since Dec 29, 2026, 4:23 PM. It can be a part of a longer one. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
-   "list": "Eidnara Memory\n\n1 memory of /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo, page 1 of 1.\n\n- mem_581d0e6007940dd20aa7369395ea7f99\n  block: User stated: We deploy from the release branch only.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+   "status": "Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 2 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 2 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc; session ses_d3d36b04 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 2 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h270.MAVagl/h2/.config/eidnara/eidnara.jsonc\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 229 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 1 message waits to be read for memory, the oldest since Dec 29, 2026, 5:12 PM. It can be a part of a longer one. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
+   "list": "Eidnara Memory\n\n1 memory of /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo, page 1 of 1.\n\n- mem_24cabae3f4405309787a427e04e95c1f\n  block: User stated: We deploy from the release branch only.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
    "listHas": "R--",
    "doctor": "●  Project: /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo. Memory is kept under this path; another worktree or clone has its own.\n│  Summary: PASS 11 / WARN 0 / FAIL 0"
   },
@@ -726,16 +725,16 @@
    "surface": "pi",
    "note": "the folder removed and a new one made at its path",
    "place": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo",
-   "at": "16:23:51",
-   "ms": 9254,
+   "at": "17:12:15",
+   "ms": 9256,
    "typed": "Which branch do we deploy from?",
-   "answer": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_581d0e6007940dd20aa7369395ea7f99 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c29a142c001foL1IDBtJ8f9Dq\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d663bacffeLyYjNWwp7IAkHc\",\"s",
+   "answer": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_24cabae3f4405309787a427e04e95c1f category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2c66f0a001t84ZMKUObSNSBg\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d39e0daffeqb4dZ3b5YzizVJ\",\"s",
    "requests": [
     {
-     "at": "16:23:43",
+     "at": "17:12:07",
      "reply": "tool eidnara_search {\"query\":\"Which branch do we deploy from?\"}",
      "blocks": 1,
-     "block": "<project-memory>\n<PROJECT_RULES>\nmem_581d0e6007940dd20aa7369395ea7f99: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_24cabae3f4405309787a427e04e95c1f: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
      "blockHas": "R--",
      "allBlocksHave": "R--",
      "lastToolAnswer": null,
@@ -743,13 +742,13 @@
      "allToolsHave": "---"
     },
     {
-     "at": "16:23:43",
-     "reply": "TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_581d0e6007940dd20aa7369395ea7f99 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c29a142c001foL1IDBtJ8f9Dq\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d663bacffeLyYjNWwp7IAkHc\",\"s",
+     "at": "17:12:07",
+     "reply": "TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_24cabae3f4405309787a427e04e95c1f category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2c66f0a001t84ZMKUObSNSBg\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d39e0daffeqb4dZ3b5YzizVJ\",\"s",
      "blocks": 1,
-     "block": "<project-memory>\n<PROJECT_RULES>\nmem_581d0e6007940dd20aa7369395ea7f99: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_24cabae3f4405309787a427e04e95c1f: User stated: We deploy from the release branch only.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
      "blockHas": "R--",
      "allBlocksHave": "R--",
-     "lastToolAnswer": "§2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_581d0e6007940dd20aa7369395ea7f99 category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c29a142c001foL1IDBtJ8f9Dq\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d663bacffeLyYjNWwp7IAkHc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+     "lastToolAnswer": "§2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"Which branch do we deploy from?\":\n\n[1] [memory] score=0.67 id=mem_24cabae3f4405309787a427e04e95c1f category=PROJECT_RULES match=lexical\nUser stated: We deploy from the release branch only.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2c66f0a001t84ZMKUObSNSBg\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We deploy from the release branch only.\",\"session\":\"ses_d3d39e0daffeqb4dZ3b5YzizVJ\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
      "lastToolHas": "R--",
      "allToolsHave": "R--"
     }
@@ -759,11 +758,11 @@
     "[setStatus] eidnara: 0 (0%) · on",
     "[setStatus] eidnara: 20 (0%) · on",
     "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo\n- Memories: 1\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
-    "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo, page 1 of 1.\n\n- mem_581d0e6007940dd20aa7369395ea7f99\n  block: User stated: We deploy from the release branch only.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+    "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo, page 1 of 1.\n\n- mem_24cabae3f4405309787a427e04e95c1f\n  block: User stated: We deploy from the release branch only.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
    ],
    "statusProject": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo :: Memories: 1",
    "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo\n- Memories: 1\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
-   "list": "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo, page 1 of 1.\n\n- mem_581d0e6007940dd20aa7369395ea7f99\n  block: User stated: We deploy from the release branch only.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+   "list": "[notify] ## Eidnara Memory\n\n1 memory of /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo, page 1 of 1.\n\n- mem_24cabae3f4405309787a427e04e95c1f\n  block: User stated: We deploy from the release branch only.\n\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
    "listHas": "R--",
    "doctor": "●  INFO Project: /data/tsw/tmp/h270.MAVagl/w/paK1OP/repo. Memory is kept under this path; another worktree or clone has its own.\n│  Summary: PASS 9 / WARN 0 / FAIL 0"
   },
@@ -771,11 +770,11 @@
    "step": "paK1OP-remade-gw",
    "surface": "gateway",
    "note": "the folder removed and a new one made at its path",
-   "at": "16:23:52",
+   "at": "17:12:16",
    "directory": "/data/tsw/tmp/h270.MAVagl/w/paK1OP/repo",
-   "launchLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3353,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
+   "launchLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3446,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
    "findStatus": 0,
-   "find": "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_581d0e6007940dd20aa7369395ea7f99\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}",
+   "find": "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_24cabae3f4405309787a427e04e95c1f\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}",
    "reads": [
     "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"We deploy from the release branch only.\",\"summary\":\"User stated: We deploy from the release branch only.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-1\",\"revision\":1}"
    ],
@@ -783,7 +782,7 @@
   },
   {
    "step": "stop remade",
-   "at": "16:23:52",
+   "at": "17:12:16",
    "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
    "status": "Daemon status: stopped (not_running)"
   }

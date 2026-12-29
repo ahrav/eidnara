@@ -34,7 +34,8 @@ an x86_64 host, and again on the build of this branch's first commit (the protot
 - `rig/build.sh`, `rig/build-proto.sh`, `rig/apply-proto.ts`, `rig/person-env.sh`, `rig/setup-*.json`: the two builds, the
   person's shell, and the keys typed at `eidnara setup` for Pi and for OpenCode.
 - `out/r<place><order>.json`: the rounds on the tip (the second run, 16:09 UTC). `out/a<place><order>.json`: the acts on
-  the tip (the third run, 16:20 to 16:36 UTC). `out/pr*.json`, `out/pa*.json`: the same on the prototype's build.
+  the tip (the third run, 16:20 to 16:36 UTC). `out/pr*.json`, `out/pa*.json`: the same on the prototype's build (of the
+  acts the second run, 17:08 to 17:14 UTC; the first, 16:20 to 16:26 UTC, is in `proto1/` and equals it in every ask).
   `out/del.json`, `out/del0.json`, `out/pdel.json`, `out/tab.json`, `out/ptab.json`, `out/preuse.json`: the probes.
   `out/l<place><order>.json`, `out/ql<place><order>.json`: the late-read variant on the tip and on the open change's
   head (the second run of each, with the last ask of the gateway; the first runs are in `late1/`). `out/fsid.txt`: the
