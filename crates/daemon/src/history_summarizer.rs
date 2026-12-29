@@ -7696,11 +7696,11 @@ mod tests {
     #[tokio::test]
     async fn a_run_waits_longer_where_any_of_its_attempts_ended_without_a_named_cause() {
         use host_runtime::model_execution::backend::PI_PROVIDER_STOP_MESSAGE;
-        let stopped: fn() -> RunEnds = || vec![Err(provider_stop(PI_PROVIDER_STOP_MESSAGE))];
-        let killed: fn() -> RunEnds =
-            || vec![Err(provider_stop("pi backend was terminated by a signal"))];
-        let named = refused_by_the_provider as fn() -> RunEnds;
-        let cases: [(&[fn() -> RunEnds], i64); 7] = [
+        type Attempt = fn() -> RunEnds;
+        let stopped: Attempt = || vec![Err(provider_stop(PI_PROVIDER_STOP_MESSAGE))];
+        let killed: Attempt = || vec![Err(provider_stop("pi backend was terminated by a signal"))];
+        let named: Attempt = refused_by_the_provider;
+        let cases: [(&[Attempt], i64); 7] = [
             (&[stopped], 60_000),
             (&[stopped, refused_by_validation], 60_000),
             (&[killed, named], 60_000),
