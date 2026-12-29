@@ -12256,6 +12256,40 @@ async fn a_widened_quotation_is_no_duplicate_of_the_statement_its_clause_matched
     }
 }
 
+/// The extractor cuts a clause out of a sentence that is typed with a combining mark, and names the served fact that
+/// states the clause alone. Another served fact holds the sentence with one character for the letter and its mark, and
+/// with a space before its closing mark. The clause widens to the sentence as it is typed, and the frozen memory names
+/// the fact of the sentence. A comparison of the bytes names none.
+#[tokio::test]
+async fn a_widened_quotation_names_the_fact_that_holds_its_sentence_in_the_other_unicode_form() {
+    let sentence = |word: &str, end: &str| format!("Never run the {word} on Fridays{end}");
+    let (kept, said) = (sentence("t\u{e2}che", " ."), sentence("ta\u{302}che", "."));
+    let clause = "run the ta\u{302}che on Fridays";
+    let matched = "Run the t\u{e2}che on Fridays.";
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    for (id, text) in [("m0", matched), ("m1", kept.as_str())] {
+        capture(&handler, FIRST, "s1", &[(id, "user", text)], |_, _| {
+            vec![fact(text)]
+        })
+        .await;
+    }
+    let first = memory_id(&handler, &project, &stated(&kept));
+
+    let repeat = ("m2", "user", said.as_str());
+    let job = enqueue(&handler, SECOND, "s2", &[repeat]).await.remove(0);
+    waits(&handler, Duration::ZERO, Duration::ZERO);
+    drain(&handler, SECOND, "s2", &[repeat], |_, existing| {
+        vec![Extracted {
+            duplicate_of: Some(offered_id(existing, &stated(matched), None)),
+            ..fact(clause)
+        }]
+    })
+    .await;
+    let frozen: Value = serde_json::from_str(&queue_row(&store, &job).5.unwrap()).unwrap();
+    assert_eq!(frozen["memories"][0]["quote"], said, "{frozen}");
+    assert_eq!(frozen["memories"][0]["duplicate_of"], first, "{frozen}");
+}
+
 /// One sentence carries a fact the store holds and a new one, and the
 /// extractor quotes each clause. Both quotations widen to the sentence. The
 /// sentence is written, in either proposal order: a duplicate of the stored

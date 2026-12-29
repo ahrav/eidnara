@@ -1096,3 +1096,66 @@ async fn a_word_that_form_c_does_not_shorten_finds_the_row_that_holds_the_same_c
         );
     }
 }
+
+/// The parts of a Korean syllable are letters that Form C joins to one, so the word typed in them is shortened, and each
+/// way of typing asks for the syllables. Under
+/// each version it finds the row and the candidate that hold the syllables, and neither the row nor the candidate that
+/// hold the parts, which Read answers as they were written.
+#[tokio::test]
+async fn a_row_and_a_candidate_in_the_parts_of_korean_syllables_are_not_found_by_that_word() {
+    let daemon = Daemon::start().await;
+    let parts = "\u{1112}\u{1161}\u{11ab}\u{1100}\u{1173}\u{11af}";
+    let syllables = "\u{d55c}\u{ae00}";
+    let written = rows(&daemon, &[parts, syllables]).await;
+    for version in [1, 2] {
+        let mut gateway = frozen(&daemon);
+        let bind = of_both(bind_request("b-1", &[version], "ws-alpha", "p-1"));
+        let handle = handle_of(&gateway.bind(&bind).await);
+        for query in [parts, syllables] {
+            let request = FindRequest {
+                limit: 10,
+                ..find_both(&handle, query, syllables, parts)
+            };
+            let answer = decoded(&find(&gateway, &request).await);
+            let results = answer["results"].as_array().unwrap();
+            let keys: Vec<&str> = results.iter().map(|r| r["key"].as_str().unwrap()).collect();
+            assert_eq!(
+                keys,
+                [written[1].object_id.as_str(), "strong"],
+                "version {version}, {query:?}: {answer}"
+            );
+            for report in answer["sources"].as_array().unwrap() {
+                assert_eq!(report["outcome"], "complete", "{answer}");
+            }
+        }
+        let stored = read(&gateway, &read_request(&handle, &written[0].object_id, 1)).await;
+        assert_eq!(decoded(&stored)["content"]["summary"], parts);
+        gateway.close().await;
+    }
+}
+
+/// A mark shortens each of the two words, and Form C then replaces the other letter of the first, U+F900, and puts two
+/// marks of the second in another order. So each misses the row that holds it but for that mark in the characters it is
+/// typed in. Typed as the row holds it, each finds the row, since the form shortens nothing there.
+#[tokio::test]
+async fn a_word_that_form_c_shortens_misses_a_text_in_other_characters_than_its_form() {
+    let daemon = Daemon::start().await;
+    let (replaced, reordered) = ("\u{f900}\u{e9}", "\u{623}\u{64a}\u{651}\u{64b}\u{627}");
+    let written = rows(&daemon, &[replaced, reordered]).await;
+    let mut gateway = frozen(&daemon);
+    let handle = bound(&mut gateway, "b-1", "ws-alpha").await;
+    for (query, answered) in [
+        (replaced, Some(0)),
+        ("\u{f900}e\u{301}", None),
+        (reordered, Some(1)),
+        ("\u{627}\u{654}\u{64a}\u{651}\u{64b}\u{627}", None),
+    ] {
+        let results = answered.map(|index: usize| result(&written[index].object_id, 1));
+        let answer = find(&gateway, &find_request(&handle, query, 10)).await;
+        assert_eq!(
+            decoded(&answer),
+            found(results.into_iter().collect(), complete()),
+            "{query:?}"
+        );
+    }
+}

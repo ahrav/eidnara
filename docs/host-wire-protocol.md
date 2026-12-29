@@ -1901,10 +1901,11 @@ and replaces a fact served on `auto_inject`, and a contest shows the
 quotation the extractor judged: a clause of an assistant source, whole
 sentences of a user source. A widened quotation can name the fact of its own
 delivery class (below) that holds the widened text word for word, up to its
-attribution label, edge whitespace, and closing end marks (in each comparison
-of two stored texts the whitespace before those marks goes with them, and the
-two are compared in Unicode's Normalization Form C). If no such copy exists,
-the original `duplicate_of` target still decides whether
+attribution label, edge whitespace, and closing end marks (in each such
+comparison of two stored texts the whitespace before those marks goes with them,
+and the two are compared in Unicode's Normalization Form C; a `lead` or a `quote`
+that a fact's rationale records is compared with a statement's in that form too).
+If no such copy exists, the original `duplicate_of` target still decides whether
 the widened text can be stored beside it under the rule for another text
 (below). The whole sentence can say the opposite of the clause the extractor
 matched, but widening alone does not let older words stand beside a correction.
@@ -4350,7 +4351,7 @@ The request members stand together:
 
 | Member | Value |
 | --- | --- |
-| `matching` | A query: a string of 1 to 4,096 bytes that holds a term. Its terms are those that `query_terms` in `crates/portable-contract/src/rank.rs` gives, and a text holds a term where that crate's `TermMatcher` counts one in it. |
+| `matching` | A query: a string of 1 to 4,096 bytes that holds a term. Its terms are those that `query_terms` in `crates/portable-contract/src/rank.rs` gives, and a text holds a term where that crate's `TermMatcher` counts one in it. The daemon takes the terms of the string as it is sent and brings neither it nor a text into another Unicode form, so a client that wants a word composed composes it before it asks. |
 | `decisions_of` | A string: the domain whose decisions the page serves. |
 | `max_rows` | An integer from 1 to 8,192, the most rows a page with no count (below) serves; absent, 8,192. |
 | `top` | An integer from 1 to 8,192, the most rows the page holds of the rows it ranks; absent, the page ranks none. |

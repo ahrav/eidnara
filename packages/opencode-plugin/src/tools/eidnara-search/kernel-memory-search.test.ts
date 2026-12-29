@@ -2355,6 +2355,11 @@ describe("searchKernelMemoryRows for a word that Unicode writes in two forms", (
         expect(found(rows, `${DECOMPOSED}\u0085${road}`)).toEqual([0, 1]);
     });
 
+    test("a Korean word typed in the parts of its syllables finds the row that holds the syllables", () => {
+        const rows = rowsOf("\ud55c\uae00 one", "\u1112\u1161\u11ab\u1100\u1173\u11af two");
+        expect(found(rows, "\u1112\u1161\u11ab\u1100\u1173\u11af")).toEqual([0]);
+    });
+
     test("the form is Form C, and its characters are code points", () => {
         // Form KC would shorten the first word. Form C gives the second one character for one, of fewer UTF-16 units.
         for (const word of ["\uff76\uff9e\uff7d", "\u{2f800}\u5b57"])

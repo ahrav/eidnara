@@ -12799,6 +12799,29 @@ mod tests {
         );
     }
 
+    /// The comparison by shared words is of the words as they are typed, and a combining mark parts a word. So two stored
+    /// memories of one word each, which differ in the form of its mark alone, share no content word, and neither restates
+    /// the other. One in the same form does.
+    #[test]
+    fn two_stored_memories_of_one_word_that_differ_in_the_form_of_its_mark_share_no_content_word() {
+        let memory = |content: &str| ExistingCaptureMemory {
+            id: "mem_stored".into(),
+            category: "CONSTRAINTS".into(),
+            content: format!("{USER_STATED}: {content}"),
+            can_replace: true,
+            source_revision: 1,
+            created_commit_seq: 1,
+            automatic: true,
+            contested: false,
+            current_work: false,
+            lead: None,
+        };
+        let (composed, decomposed) = (memory("t\u{e2}che."), memory("ta\u{302}che."));
+        assert!(restates(&composed, &memory("t\u{e2}che!")));
+        assert!(!restates(&composed, &decomposed));
+        assert!(!restates(&decomposed, &composed));
+    }
+
     /// The joined statement is new text. A sentence of it that the extractor
     /// matched to an approved statement with another text names the approved
     /// statement that holds the joined text word for word. Without one it

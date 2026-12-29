@@ -952,6 +952,13 @@ async fn a_page_is_asked_with_the_terms_of_the_composed_query() {
         ("the a\u{302}", "the \u{e2}"),
         // Form KC would shorten this word and Form C keeps it.
         ("\u{ff76}\u{ff9e}\u{ff7d}", "\u{ff76}\u{ff9e}\u{ff7d}"),
+        // The mark shortens the word, and the form replaces its other letter as well.
+        ("\u{f900}e\u{301}", "\u{8c48}\u{e9}"),
+        // Here it puts two other marks in another order.
+        (
+            "\u{627}\u{654}\u{64a}\u{651}\u{64b}\u{627}",
+            "\u{623}\u{64a}\u{64b}\u{651}\u{627}",
+        ),
         // An ideographic space parts two words, and each is judged by itself.
         (
             "ta\u{302}che\u{3000}\u{938}\u{95c}\u{915}",

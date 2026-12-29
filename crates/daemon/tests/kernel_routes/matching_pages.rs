@@ -2039,3 +2039,32 @@ async fn a_page_whose_ids_pass_the_byte_budget_in_the_body_is_the_page_asked_wit
     );
     daemon.handler.shutdown().await.unwrap();
 }
+
+/// The page takes the terms of `matching` as it is sent. The word typed with a combining mark is cut at the mark, so it
+/// finds the row that holds the same characters and not the one that holds it composed, and the composed word finds that
+/// one alone. A daemon that composes the query, or a text, answers another row.
+#[tokio::test]
+async fn a_matching_page_brings_neither_the_query_nor_a_text_into_another_unicode_form() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    let written = daemon
+        .commit(
+            "written",
+            vec![
+                write("composed", "Le caf\u{e9} ferme.", ""),
+                write("decomposed", "Le cafe\u{301} ouvre.", ""),
+            ],
+            vec![],
+        )
+        .await;
+    assert_state(&written, "available", None);
+    let plain = daemon.read("explicit_search", None).await;
+    let as_of = plain["known_as_of"].as_i64().unwrap();
+    for (query, held) in [("cafe\u{301}", "decomposed"), ("caf\u{e9}", "composed")] {
+        for members in [json!({}), json!({"top": 10, "room": 10})] {
+            let page = asked(&daemon, query, as_of, &members).await;
+            assert_eq!(object_ids(&page), [held], "{query:?} {members}");
+        }
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
