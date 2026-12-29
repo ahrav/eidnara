@@ -501,6 +501,8 @@ export function memoryResultFromRow(
         score,
         objectId: row.object.object_id,
         category: decision?.decision_kind ?? row.object.object_kind,
+        // The lineage of a row that capture did not write, so that a label inside its text is read against it.
+        ...(isCaptureRow(row) ? {} : { sourceName: row.object.source_id }),
         matchType,
         ...(row.labeled ? { policyLabel: "labeled" } : {}),
         ...(contestingMemoryId === undefined ? {} : { contestingMemoryId }),

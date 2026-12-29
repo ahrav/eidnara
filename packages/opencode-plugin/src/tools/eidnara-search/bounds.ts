@@ -18,6 +18,21 @@ export function boundDynamicField(text: string): string {
     return truncateUtf8Bytes(text, MAX_RENDER_FIELD_BYTES);
 }
 
+/** Every end of a line that a reader of text can take: CRLF, LF, CR, VT, FF, NEL, LS and PS. */
+const LINE_END = /\r\n|[\n\r\v\f\u0085\u2028\u2029]/;
+
+/**
+ * A writer's text as it stands under a line of the answer's own: each of its lines indented by two spaces, as a row of
+ * `<project-memory>` continues. The answer's own lines open at the first column, so no line of a writer's text reads as
+ * one of them.
+ */
+export function writerLines(text: string): string {
+    return text
+        .split(LINE_END)
+        .map((line) => `  ${line}`)
+        .join("\n");
+}
+
 export function renderAntiMemoryWarningLine(args: {
     trigger: string;
     rejectedStrategy: string;

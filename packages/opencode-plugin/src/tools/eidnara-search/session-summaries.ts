@@ -6,7 +6,7 @@
 import { unconfirmedDaemonOf } from "../../shared/host-lifecycle/unconfirmed-daemon";
 import { sessionLog } from "../../shared/logger";
 import { estimateTokens } from "../../shared/token-estimator";
-import { boundDynamicField, truncateUtf8Bytes } from "./bounds";
+import { boundDynamicField, truncateUtf8Bytes, writerLines } from "./bounds";
 
 export interface SummariesRequest {
     sessionId: string;
@@ -65,10 +65,10 @@ function hitsOf(response: unknown): string[] {
         const { source, title, snippet, messages } = record(entry) ?? {};
         if (typeof source !== "string" || !source.startsWith("history_segment_")) return [];
         if (typeof title !== "string" || typeof snippet !== "string") return [];
-        const range = Array.isArray(messages) ? `[messages ${messages.join("-")}] ` : "";
-        return [
-            `${range}${boundDynamicField(title)}\n${truncateUtf8Bytes(snippet, MAX_SUMMARY_BYTES)}`,
-        ];
+        // The hit opens with a line of the answer's own, and the model's title and text stand under it.
+        const opening = Array.isArray(messages) ? `[messages ${messages.join("-")}]` : "[summary]";
+        const written = `${boundDynamicField(title)}\n${truncateUtf8Bytes(snippet, MAX_SUMMARY_BYTES)}`;
+        return [`${opening}\n${writerLines(written)}`];
     });
 }
 
