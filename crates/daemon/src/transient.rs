@@ -20,12 +20,15 @@ use crate::codec;
 use crate::injection::{id_digest, is_prompt};
 use crate::memory_capture::execution_id;
 use crate::retained_size::{ARC_ALLOCATION_OVERHEAD_BYTES, btree_map_allocation_bytes};
-use crate::tool_vocabulary::{QUESTION_TOOL, is_injected_todo_tool};
+use crate::tool_vocabulary::{QUESTION_TOOL, is_injected_todo_tool, repeats_its_call};
 use crate::transform::{TransformRequest, carries_synthetic_todo};
 use crate::wire::{BlockKind, IngressMessage, WireBlock};
 
 /// Stands in a row where the SHA-256 of a block's canonical bytes stands for any other block. The Kernel takes it there in an origin of a review.
 pub(crate) use kernel::TRANSIENT_DIGEST;
+
+/// Stands on a tool part of a cut row whose result is no source unit, while what the person typed into it still is one.
+pub(crate) const IS_WITHHELD: &str = "eidnara-withheld";
 
 /// The name that a codec gives a tool whose record names none.
 pub(crate) const UNNAMED_TOOL: &str = "tool";
@@ -184,7 +187,7 @@ pub(crate) struct LastWindow<'a> {
 /// The transient answers of one window. A transient answer is the first assistant message, or the first step of one that holds several, that the model made behind a transient result: of it no text, no reasoning, no argument of a call and no digest is kept.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct TransientAnswers {
-    /// The indexes of what is withheld, by the id of the message that holds it: an answer's blocks but for the results of its calls, and the result of a to-do call, which repeats the list that the call was given.
+    /// The indexes of what is withheld, by the id of the message that holds it: an answer's blocks but for the results of its calls, and the result of a call that it repeats ([`repeats_its_call`]).
     blocks: Arc<BTreeMap<String, BTreeSet<usize>>>,
     /// The ids of the assistant messages whose step the model did not end ([`is_not_ended`]).
     not_ended: Arc<BTreeSet<String>>,
@@ -219,8 +222,8 @@ impl TransientAnswers {
         let resumes_at = last.resumes_at(messages, known);
         let mut is_awaited = resumes_at == Some(0);
         let mut blocks: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
-        // The to-do calls so far, by the id of their execution, and whether each is withheld.
-        let mut lists: BTreeMap<&str, bool> = BTreeMap::new();
+        // The calls so far whose results repeat them, by the id of their execution, and whether each is withheld.
+        let mut repeated: BTreeMap<&str, bool> = BTreeMap::new();
         for (at, message) in messages.iter().enumerate() {
             let is_the_models = is_the_models(message) && !commands.contains(&message.mid);
             let is_broken_off = message.ck.meta.errored || not_ended.contains(&message.mid);
@@ -244,11 +247,11 @@ impl TransientAnswers {
                     ..
                 } = kind
                 {
-                    let is_of_an_answer = match lists.get(execution_id(block, id)) {
+                    let is_of_an_answer = match repeated.get(execution_id(block, id)) {
                         Some(is_withheld) => *is_withheld,
                         // A fold has taken its call.
                         None => {
-                            is_injected_todo_tool(tool_name)
+                            repeats_its_call(tool_name)
                                 && stored.get(index).is_some_and(is_the_word)
                         }
                     };
@@ -274,9 +277,9 @@ impl TransientAnswers {
                     withheld.insert(index);
                 }
                 if let BlockKind::ToolCall { id, name, .. } = kind
-                    && is_injected_todo_tool(name)
+                    && repeats_its_call(name)
                 {
-                    lists.insert(execution_id(block, id), withheld.contains(&index));
+                    repeated.insert(execution_id(block, id), withheld.contains(&index));
                 }
                 says |= !matches!(kind, BlockKind::Opaque(_));
                 // What broke off behind a step that has its own end is a later one.
@@ -331,7 +334,7 @@ impl TransientAnswers {
         Ok(Self::of(&request.messages, native, tools, &known, last))
     }
 
-    /// The rows of `window`, OpenCode's or Pi's, without what the model said in the answers, and how many rows hold one. The results of an answer's calls stay, but for a to-do list. A `question` call keeps what it asked, by which the person's typed answer is told.
+    /// The rows of `window`, OpenCode's or Pi's, without what the model said in the answers, and how many rows hold one. The results of an answer's calls stay, but for a to-do list. A `question` call keeps what it asked and its result, by which the person's typed answer is told, under the mark that no unit is made of the result itself ([`IS_WITHHELD`]).
     pub(crate) fn cut_from(
         &self,
         mut window: Vec<Arc<Value>>,
@@ -365,8 +368,9 @@ impl TransientAnswers {
                     let is_kept = text("type") == Some("tool")
                         && !text("tool").is_some_and(is_injected_todo_tool);
                     let is_question = text("tool") == Some(QUESTION_TOOL);
-                    let input = part.pointer_mut("/state/input").filter(|_| !is_question);
-                    if let Some(input) = input {
+                    if is_question {
+                        part[IS_WITHHELD] = Value::Bool(true);
+                    } else if let Some(input) = part.pointer_mut("/state/input") {
                         *input = Value::Null;
                     }
                     is_kept

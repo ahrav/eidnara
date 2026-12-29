@@ -5546,12 +5546,20 @@ impl ScanOwnedRows {
         Ok(())
     }
 
+    /// The versions that the session's rows were stored at.
+    fn session_versions(
+        &self,
+        tx: &GuardedConn<'_>,
+        session_id: &str,
+    ) -> rusqlite::Result<Vec<i64>> {
+        tx.prepare_cached(self.owner_versions)?
+            .query_map(params![session_id], |row| row.get(0))?
+            .collect()
+    }
+
     /// Deletes one session's rows and retires the receipts of the documents they came from.
     fn delete_session_rows(&self, tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<()> {
-        let scan_versions = tx
-            .prepare_cached(self.owner_versions)?
-            .query_map(params![session_id], |row| row.get::<_, i64>(0))?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let scan_versions = self.session_versions(tx, session_id)?;
         tx.prepare_cached(self.delete_session)?
             .execute(params![session_id])?;
         self.retire_owners(tx, session_id, scan_versions)
@@ -5712,25 +5720,27 @@ fn delete_block_identities(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::
 }
 
 /// Deletes the rows of a session whose folds are reset, but for those that hold the fixed word: by them a later pass knows a
-/// transient answer whose result has left the window. Such a row holds the kinds of its blocks and digests, and names no document's owner any more.
-fn reset_block_identities(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<()> {
-    let kept = tx
-        .prepare_cached(
-            "SELECT mid, identities FROM block_identities AS kept
-              WHERE session_id = ?1 AND EXISTS(SELECT 1 FROM json_each(kept.identities)
-                    WHERE json_extract(value, '$.byte_fingerprint') = 'transient')",
-        )?
-        .query_map(params![session_id], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<Vec<(String, String)>>>()?;
-    delete_block_identities(tx, session_id)?;
-    for (mid, identities) in kept {
-        tx.execute_cached(
-            "INSERT INTO block_identities (session_id, mid, identities)
-              VALUES (?1, reject_transaction_text(?2), redact_transaction_text(?3))",
-            params![session_id, mid, identities],
-        )?;
-    }
-    Ok(())
+/// transient answer whose result has left the window. A pass stored the whole window anew behind a reset, and
+/// [`MemoryStore::mark_undone_note`] orders two messages by the passes that stored them. So a row that stays takes the version that
+/// the next pass commits, and it names no document's owner any more.
+fn reset_block_identities(
+    tx: &GuardedConn<'_>,
+    session_id: &str,
+    next_pass: i64,
+) -> rusqlite::Result<()> {
+    let rows = &BLOCK_IDENTITY_ROWS;
+    let scan_versions = rows.session_versions(tx, session_id)?;
+    tx.execute(
+        "DELETE FROM block_identities WHERE session_id = ?1 AND NOT EXISTS(
+             SELECT 1 FROM json_each(identities)
+              WHERE json_extract(value, '$.byte_fingerprint') = 'transient')",
+        params![session_id],
+    )?;
+    tx.execute(
+        "UPDATE block_identities SET scan_version = ?2 WHERE session_id = ?1",
+        params![session_id, next_pass],
+    )?;
+    rows.retire_owners(tx, session_id, scan_versions)
 }
 
 fn covered_system_ordinal(ordinal: u64) -> rusqlite::Result<i64> {
@@ -15020,7 +15030,7 @@ impl MemoryStore {
             ] {
                 retire_active_scan_owner_kind(tx, "session", session_id, owner_kind)?;
             }
-            reset_block_identities(tx, session_id)?;
+            reset_block_identities(tx, session_id, current + 2)?;
             delete_covered_system_messages(tx, session_id)?;
             tx.execute(
                 "DELETE FROM chunk_transcripts WHERE session_id = ?1",

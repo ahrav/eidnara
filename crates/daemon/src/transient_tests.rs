@@ -1488,13 +1488,13 @@ async fn source_capture_publishes_no_unit_of_a_listed_tool() {
         ),
         ("a question", question(), listed(&["question"]), 1, (2, 0)),
         ("a question, unlisted", question(), vaults(), 0, (3, 1)),
-        // An answer that asks it: what it says goes, and the typed answer and the tool's output stay.
+        // An answer that asks it: what it says goes, the question in the tool's output with it, and the typed answer stays.
         (
             "a question in an answer",
             asked_in_an_answer(),
             vaults(),
             2,
-            (2, 1),
+            (2, 0),
         ),
     ] {
         // The list is the bound route's alone.

@@ -1061,6 +1061,59 @@ async fn an_answer_without_a_text_is_shown_by_its_calls_alone() {
     }
 }
 
+/// The result of OpenCode's `question` call says again what it asked, so in a transient answer it is withheld with the call:
+/// no table and no source unit holds the question's words, and the summarizer is shown its size. What the person typed into
+/// it is the person's own, so the daemon still takes it for memory. Unlisted, each of these holds the question.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_result_of_a_question_in_an_answer_is_withheld_and_the_typed_reply_is_kept() {
+    let typed = "a pale silver one";
+    let output = format!(
+        "User has answered your questions: \"{VALUE}\"=\"{typed}\". You can now continue with the user's answers in mind."
+    );
+    let asked = json!({ "id": "prt_1", "sessionID": SESSION, "messageID": "a2", "type": "tool", "callID": "c2", "tool": "question", "state": {
+        "status": "completed", "title": "", "input": { "questions": [{ "question": VALUE, "options": [{ "label": "copper" }] }] },
+        "metadata": { "answers": [[typed]] }, "output": output, "time": { "start": now_ms() - 2, "end": now_ms() - 1 } } });
+    let rows = [
+        row("opencode", "u1", "ask"),
+        row("opencode", "a1", "step, call vault"),
+        opencode_row(
+            "a2",
+            "assistant",
+            AT_MS,
+            json!([{ "type": "step-start" }, asked]),
+        ),
+        row("opencode", "a3", "step, say"),
+    ];
+    let digest = |text: &str| hex(&sha2::Sha256::digest(text)[1..16]).into_bytes();
+    let planted = [
+        ("the question".to_owned(), VALUE.as_bytes().to_vec()),
+        ("its digest".to_owned(), digest(&output)),
+    ];
+    let reply = [("the reply".to_owned(), digest(typed))];
+    for is_listed in [true, false] {
+        let producer = Arc::new(ProducerState::default());
+        let tools: &[&str] = if is_listed { &[VAULT] } else { &[] };
+        let (handler, _store, dir, _project) =
+            bound(Arc::clone(&producer), "opencode", tools).await;
+        let served = pass(&handler, request("opencode", &rows, 0, 1_000)).await;
+        assert!(served.to_string().contains(VALUE), "the model gets it");
+        let offered =
+            json!([{ "id": "opencode-question-answer#prt_1#0#0", "role": "user", "text": typed }]);
+        assert_eq!(offer(&handler, offered).await, 1);
+        pass(&handler, request("opencode", &rows, 40, 48_000)).await;
+        wait_for_count(&producer.starts, 1).await;
+        let prompts = producer.prompts.lock().unwrap().concat();
+        assert_eq!(prompts.contains(VALUE), !is_listed, "{prompts}");
+        let shown = format!("TC: question; completed; bytes={}", output.len());
+        assert!(prompts.contains(&shown), "{prompts}");
+        let found = found_below(dir.path(), &planted);
+        assert_eq!(found.is_empty(), is_listed, "{found:#?}");
+        let kept = found_below(dir.path(), &reply);
+        let is_source = |place: &String| place.contains("kernel.sqlite:evidence_meta");
+        assert!(kept.iter().any(is_source), "{kept:#?}");
+    }
+}
+
 /// The harness can take the result out of the window and keep the answer, as Pi's own compaction does: it cuts at an
 /// assistant message and never at a result. The daemon still keeps nothing of the answer then, also where the harness
 /// folds the session and its passes store no other identity, and where no pass has seen the answer behind a message of its
@@ -1258,6 +1311,93 @@ async fn a_later_pass_reads_the_task_list_of_a_durable_call() {
             !is_native && !is_followed,
             "{is_native}, {is_followed}"
         );
+    }
+}
+
+/// A list that a newer to-do call has superseded is shown to nobody, also where that call stands in a transient answer and
+/// the daemon does not know what it says. A pass that renders anew places no pair behind it, asks for no further rebuild and
+/// leaves a pair that an earlier pass placed where it is. A selection that skips the call shows the older list as the newest.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn no_pass_shows_a_list_that_a_withheld_call_has_superseded() {
+    let list = |id: &str, status: &str| {
+        let todos =
+            json!([{ "id": "1", "content": "plain words", "status": status, "priority": "high" }]);
+        let state = json!({ "status": "completed", "title": "", "metadata": {}, "input": { "todos": todos },
+            "output": todos.to_string(), "time": { "start": AT_MS, "end": AT_MS } });
+        opencode_row(
+            id,
+            "assistant",
+            AT_MS,
+            json!([{ "type": "step-start" },
+            { "type": "tool", "callID": id, "tool": "todowrite", "state": state }]),
+        )
+    };
+    let rows = [
+        row("opencode", "u1", "ask"),
+        list("a1", "in_progress"),
+        row("opencode", "u2", "ask"),
+        row("opencode", "a2", "step, call vault"),
+        list("a3", "completed"),
+        row("opencode", "u3", "ask"),
+    ];
+    for has_a_pair in [false, true] {
+        let (handler, store, _dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+        let hard = async |rows: &[Value], config: &str| {
+            let mut hard = request("opencode", rows, 0, 1_000);
+            hard["render_config"] = json!(config);
+            hard["todo_tool_present"] = json!(true);
+            let served = pass(&handler, hard).await;
+            let meta = store.load(SESSION).unwrap().meta;
+            let place = meta.synthetic_todo.map(|pair| pair.anchor_mid);
+            (
+                served["committed"] == true,
+                meta.last_todo_state.is_some(),
+                place,
+            )
+        };
+        let mut placed = None;
+        if has_a_pair {
+            placed = hard(&rows[..3], "cfg1").await.2;
+            assert!(placed.is_some());
+        }
+        assert_eq!(hard(&rows, "cfg2").await, (true, true, placed.clone()));
+        assert_eq!(hard(&rows, "cfg2").await, (false, true, placed));
+    }
+}
+
+/// A note of a turn that the user takes back behind a reset of the folds says so, also where it was written behind a
+/// transient answer. The row of the answer stays at a reset, and one that keeps its old place in the order of the passes looks
+/// older than the message that the undo left.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_note_behind_an_answer_is_undone_with_its_turn_behind_a_reset() {
+    let shown = [
+        ("m0", "ask"),
+        ("m1", "step, say"),
+        ("m2", "ask"),
+        ("m3", "step, call vault"),
+        ("m4", "step, say, call bash"),
+    ];
+    for tools in [&[VAULT][..], &[]] {
+        let (handler, store, dir, _project) = bound(Arc::default(), "opencode", tools).await;
+        pass(&handler, shown_as("opencode", &shown[..4])).await;
+        pass(&handler, shown_as("opencode", &shown)).await;
+        let write = json!({ "name": "eidnara_note", "arguments": { "content": "count again" } });
+        let written = tool_body(handler.dispatch_value(test_route(7), write).await);
+        assert_eq!(written["isError"], false, "{written}");
+        let anchor = || {
+            let store = rusqlite::Connection::open(store_file(&dir.path().join("data"))).unwrap();
+            let anchor = "SELECT anchor_block_id FROM notes";
+            store
+                .query_row(anchor, [], |row| row.get::<_, String>(0))
+                .unwrap()
+        };
+        assert!(anchor().starts_with("m4#"), "{}", anchor());
+        let version = store.load(SESSION).unwrap().row_version;
+        store.reset_session_for_recomp(SESSION, version).unwrap();
+        pass(&handler, shown_as("opencode", &shown)).await;
+        let undone = [&shown[..2], &[("m5", "ask")]].concat();
+        pass(&handler, shown_as("opencode", &undone)).await;
+        assert_eq!(anchor(), "undone", "{tools:?}");
     }
 }
 

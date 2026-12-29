@@ -606,7 +606,8 @@ pub fn opencode_units_within(
                 let outcome = crate::tool_outcome::opencode(part, info.get("error"), output)
                     .ok_or(AdapterRefusal::UnsupportedShape("tool"))?;
                 // One settled tool part carries one output string: its only output block.
-                if !kept.keep(session.tool_unit(&tool, 0, output, outcome)) {
+                let is_withheld = part.get(crate::transient::IS_WITHHELD).is_some();
+                if !is_withheld && !kept.keep(session.tool_unit(&tool, 0, output, outcome)) {
                     return Ok(None);
                 }
                 if role == "assistant" && is_young(&tool.result_revision) {
