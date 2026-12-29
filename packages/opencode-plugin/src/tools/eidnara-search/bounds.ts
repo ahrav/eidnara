@@ -25,14 +25,16 @@ export const TRUNCATION_MARKER = "… [truncated]";
  * A text that `eidnara_memory` `get` returns for `objectId`, in one field. A longer one ends in the
  * marker and the words that name that read, or in the marker alone where the id leaves no room for the
  * words. The read's answer holds at most `EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES`, and a row whose JSON is
- * longer has its fields cut again.
+ * longer has its fields cut again. The marker stands on the last line that the head has text on, so line
+ * ends right ahead of the cut are left out.
  */
 export function boundStoredText(text: string, objectId: string): string {
     if (boundDynamicField(text) === text) return text;
     const named = `${TRUNCATION_MARKER} (eidnara_memory get ${objectId} reads up to 16 KiB of it)`;
     const end =
         Buffer.byteLength(named, "utf8") <= MAX_RENDER_FIELD_BYTES ? named : TRUNCATION_MARKER;
-    return truncateUtf8Bytes(text, MAX_RENDER_FIELD_BYTES - Buffer.byteLength(end, "utf8")) + end;
+    const head = truncateUtf8Bytes(text, MAX_RENDER_FIELD_BYTES - Buffer.byteLength(end, "utf8"));
+    return head.replace(/[\r\n]+$/, "") + end;
 }
 
 export function renderAntiMemoryWarningLine(args: {

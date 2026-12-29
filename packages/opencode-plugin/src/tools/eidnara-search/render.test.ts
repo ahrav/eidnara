@@ -288,6 +288,20 @@ describe("a stored text that is longer than its field", () => {
         );
     });
 
+    // Rejects a marker on a line of its own, and a field that ends inside a quotation the writer opened.
+    it("stands behind the last line of the cut text, also inside an open quotation", () => {
+        const end = endFor(memoryResult(5, "").objectId);
+        const room = 1024 - Buffer.byteLength(end);
+        const lines = `${"a".repeat(room - 2)}\n\n${"b".repeat(500)}`;
+        expect(formatSearchResults("q", [memoryResult(5, lines)])).toEndWith(
+            `\n${"a".repeat(room - 2)}${end}`,
+        );
+        const quoting = `The review said: "${"keep this rule. ".repeat(100)}"`;
+        expect(formatSearchResults("q", [memoryResult(5, quoting)])).toEndWith(
+            `\n${quoting.slice(0, room)}${end}`,
+        );
+    });
+
     // Rejects a field that a long id takes past its bound.
     it("leaves the words out where the id leaves no room for them", () => {
         const fieldFor = (objectId: string) =>
