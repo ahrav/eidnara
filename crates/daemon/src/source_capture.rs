@@ -1489,6 +1489,39 @@ pub(crate) const SESSION_RETIREMENT_PAGE: usize = 128;
 const SESSION_INVENTORY_PAGES: usize = 16;
 /// How long a session-retirement or document preview waits for a pooled reader, and each hand-over of an artifact to the collector for the writer. No longer than the Kernel's `BUSY_TIMEOUT_MS` (`crates/kernel/src/open.rs`), its wait for a lock that another process holds: [`hand_over`] ends its hand-overs at one that this wait has passed.
 const PREVIEW_WAIT: Duration = Duration::from_secs(5);
+/// Leads the operation key of each session-retirement page, by which the maintenance pass finds what a delete ended.
+pub(crate) const SESSION_RETIREMENT_KEY: &str = "source-session-retire:";
+/// How far back the maintenance pass asks the collector for what a session's delete ended: the retention of a capture, behind which the collector's own clocks have run out.
+pub(crate) const OWED_HAND_OVER_WINDOW_MS: i64 =
+    crate::harness_sources::HARNESS_CAPTURE_RETENTION_MS;
+/// How many ended artifacts one maintenance pass asks for.
+pub(crate) const OWED_HAND_OVERS_PER_PASS: usize = 512;
+
+/// A prototype of outside seat h227. Asks the collector once more for each artifact that a session's delete ended
+/// and that still stands: the delete's own hand-over is one try, made by the process that committed the end, so an
+/// object stays for the collector's clocks where that process ended ahead of it, where a consumer had yet to pass the
+/// capture's descriptor, or where a hold stood that a rebuild has let go since. The collector's checks decide as in
+/// [`hand_over`]. Returns how many objects went.
+pub(crate) fn hand_over_owed(store: &KernelStore, now: i64) -> Result<usize, KernelError> {
+    let owed = store.artifacts_ended_by(
+        kernel::HARNESS_CAPTURE_RETENTION_CLASS,
+        SESSION_RETIREMENT_KEY,
+        now - OWED_HAND_OVER_WINDOW_MS,
+        OWED_HAND_OVERS_PER_PASS,
+    )?;
+    let mut taken = 0;
+    for digest in owed {
+        if !store.artifact_object_stands(&digest) {
+            continue;
+        }
+        let until = Instant::now() + Duration::from_secs(1);
+        if store.reclaim_artifact(&digest, now, until) == Ok(true) {
+            taken += 1;
+        }
+    }
+    Ok(taken)
+}
+
 /// Leads the bytes a session-retirement page's receipt key binds.
 const SESSION_RETIREMENT_FORMAT: &str = "source-session-retire.v1";
 
@@ -1708,7 +1741,7 @@ pub(crate) fn session_page_intent(session: CapturedSession<'_>, page: &[String])
     let digest = kernel::source_identity::identity_digest(&bytes);
     CommitIntent {
         producer: PRODUCER.to_owned(),
-        operation_key: format!("source-session-retire:{digest}"),
+        operation_key: format!("{SESSION_RETIREMENT_KEY}{digest}"),
         request_digest: digest,
         actor: session.harness.to_owned(),
         cause: "session deleted".to_owned(),

@@ -5737,3 +5737,44 @@ async fn a_retried_delete_takes_the_objects_that_a_stopped_delete_left() {
     assert_eq!(retried["ok"], true, "{retried}");
     assert_eq!(stand(&captured), [false, false]);
 }
+
+/// The prototype's road for the state of the test above: the maintenance pass asks the collector for what the stopped delete ended, and the objects go with no retry. Ahead of a consumer's pass it takes nothing, as the delete's own hand-over takes nothing there.
+#[tokio::test]
+async fn the_maintenance_pass_takes_the_objects_that_a_stopped_delete_left() {
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    let window = [
+        opencode_user("msg_u1", 1_700_000_000_000, "please run the tests"),
+        opencode_user("msg_u2", 1_700_000_001_000, "keep each commit small"),
+    ];
+    let store = kernel_store(&handler);
+    pass(&handler, transform_with(&window, "base-1")).await;
+    settle(&handler).await;
+    let captured = live_for_session(&store, SESSION);
+    assert_eq!(captured.len(), 2, "{captured:?}");
+    let stand = |rows: &[LiveDescriptor]| -> Vec<bool> {
+        let of_row = |row| object_of(dir.path(), row).exists();
+        rows.iter().map(of_row).collect()
+    };
+    let digest = kernel_routes::ProjectBinding::new(&project)
+        .digest()
+        .to_owned();
+    let session = source_capture::CapturedSession {
+        project_id: &digest,
+        harness: "opencode",
+        session_id: SESSION,
+    };
+    let page = NonZeroUsize::new(source_capture::SESSION_RETIREMENT_PAGE).unwrap();
+    let mut named = HashSet::new();
+    let retired =
+        source_capture::retire_session_pages(&store, session, page, usize::MAX, &mut named);
+    assert_eq!(retired, Ok(true));
+    drop(named);
+
+    let now = crate::now_ms();
+    assert_eq!(source_capture::hand_over_owed(&store, now), Ok(0));
+    assert_eq!(stand(&captured), [true, true]);
+    consumers_have_passed(&store);
+    assert_eq!(source_capture::hand_over_owed(&store, now), Ok(2));
+    assert_eq!(stand(&captured), [false, false]);
+    assert_eq!(source_capture::hand_over_owed(&store, now), Ok(0));
+}

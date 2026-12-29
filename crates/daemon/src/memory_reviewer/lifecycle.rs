@@ -354,10 +354,13 @@ fn kernel_slice(
     }
     // A cited use outcome is kept and counted again on every pass while its citation holds, so only retirements earn the next pass without the idle interval.
     advanced |= kernel.expire_use_outcomes(now_ms)?.retired > 0;
-    Ok(
-        maintenance_slice(cancelled, || kernel.run_staging_maintenance(now_ms))?
-            .map(|maintained| advanced || maintained),
-    )
+    let maintained = maintenance_slice(cancelled, || kernel.run_staging_maintenance(now_ms))?;
+    if maintained.is_none() || cancelled() {
+        return Ok(None);
+    }
+    // A prototype of outside seat h227: what a session's delete ended and could not hand to the collector at once.
+    advanced |= crate::source_capture::hand_over_owed(kernel, now_ms)? > 0;
+    Ok(maintained.map(|maintained| advanced || maintained))
 }
 
 /// Abandonment and artifact GC finish in one maintenance call; only the staging-run deleter is batched. A repeat call therefore costs a full artifact-object walk and buys nothing unless the deleter came up full, so that is the only result that earns one. `None` means `cancelled` fired before a call.

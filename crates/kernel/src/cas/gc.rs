@@ -246,6 +246,54 @@ impl KernelStore {
         Ok(result)
     }
 
+    /// The digests of the artifacts of `retention_class` that no live evidence row names and of which a commit whose
+    /// operation key begins with `key_prefix` ended an evidence row at or after `since` (Unix epoch milliseconds),
+    /// the newest end first, at most `max`. A prototype of outside seat h227: what a session's delete ended and may
+    /// not have handed to the collector. The read passes every ended row of the class, so a landing form wants a
+    /// cursor or an index on `invalidated_commit_seq`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KernelError::Io`] when the store cannot be read.
+    pub fn artifacts_ended_by(
+        &self,
+        retention_class: &str,
+        key_prefix: &str,
+        since: i64,
+        max: usize,
+    ) -> Result<Vec<String>, KernelError> {
+        let reader = self.lock_reader()?;
+        let mut statement = reader
+            .prepare_cached(
+                "SELECT e.artifact_digest,MAX(e.invalidated_commit_seq) AS ended
+                 FROM evidence_meta e
+                 JOIN commit_log c ON c.commit_seq=e.invalidated_commit_seq
+                 WHERE e.retention_class=?1
+                   AND substr(c.operation_key,1,length(?2))=?2
+                   AND c.recorded_at>=?3
+                   AND NOT EXISTS(SELECT 1 FROM evidence_meta l
+                                  WHERE l.artifact_digest=e.artifact_digest
+                                    AND l.invalidated_commit_seq IS NULL)
+                 GROUP BY e.artifact_digest
+                 ORDER BY ended DESC
+                 LIMIT ?4",
+            )
+            .map_err(|_| KernelError::Io)?;
+        let max = i64::try_from(max).unwrap_or(i64::MAX);
+        let rows = statement
+            .query_map(params![retention_class, key_prefix, since, max], |row| {
+                row.get::<_, String>(0)
+            })
+            .map_err(|_| KernelError::Io)?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|_| KernelError::Io)
+    }
+
+    /// Whether the object file of `digest` stands, for a caller that asks for many digests and skips the absent ones.
+    pub fn artifact_object_stands(&self, digest: &str) -> bool {
+        is_artifact_digest(digest) && self.artifact_object_is_present(digest)
+    }
+
     /// Reclaims the artifact `digest` by the collector's own step and returns whether the store holds neither an object
     /// file nor a temporary entry of it. It writes no tombstone, so the same bytes can be published again. Of what the
     /// collector asks it waives the clocks alone: the graces behind the last reference, behind the end of a pin and of an
