@@ -42,6 +42,9 @@ export const EIDNARA_MEMORY_TOOL_NAME = "eidnara_memory";
 /** The schema's `evidence` description in both harnesses. */
 export const EIDNARA_MEMORY_EVIDENCE_DESCRIPTION =
     "What showed this finding: a command and its output, a file and its line, or a test. Required for category FINDING.";
+/** The schema's `forProject` description in both harnesses. */
+export const FOR_PROJECT_DESCRIPTION =
+    "true keeps a memory that create writes for every session of the project: set it for a fact about the project, never for this user's own preference; left out, the memory is kept for this user alone";
 export const EIDNARA_MEMORY_DESCRIPTION = `Durable project memories shared across sessions, served by the memory daemon.
 
 Memories are addressed by object id (mem_<32hex>). revise and merge supersede their targets with one new object and return its id; no token is passed. A result starting with "Error:" names the memory state and what to do next.
@@ -87,8 +90,11 @@ export function objectIdDescription(actions: readonly EidnaraMemoryAction[]): st
     return ["Object id for revise/archive", ...more].join("/");
 }
 
-/** The tool description for the actions a caller exposes. */
-export function eidnaraMemoryDescription(actions: readonly EidnaraMemoryAction[]): string {
+/** The tool description for the actions a caller exposes, on an install whose user file names a person or names nobody. */
+export function eidnaraMemoryDescription(
+    actions: readonly EidnaraMemoryAction[],
+    namesPerson = false,
+): string {
     let description = EIDNARA_MEMORY_DESCRIPTION;
     if (actions.includes("candidates")) {
         description = `${description}\n${EIDNARA_MEMORY_CANDIDATES_DESCRIPTION}${
@@ -100,6 +106,8 @@ export function eidnaraMemoryDescription(actions: readonly EidnaraMemoryAction[]
     if (actions.includes("dispute")) {
         description = `${description}\n${EIDNARA_MEMORY_DISPUTE_DESCRIPTION}`;
     }
+    if (namesPerson)
+        description = `${description}\n\nIn this session a memory that you create is kept for this user alone unless forProject is true; a search may not find such a memory, so read it with get by its id.`;
     return description;
 }
 export const GET_MAX_CLAIMS = 20;
@@ -137,6 +145,7 @@ export const EIDNARA_MEMORY_UNWRAP_RULES: ImitatedArgsSchema = {
     objectIds: { type: "array", items: "string", maxItems: 20 },
     reason: "string",
     evidence: { type: "nullable", rule: "string" },
+    forProject: "boolean",
     event: { type: "enum", values: EIDNARA_MEMORY_DISPUTE_EVENTS },
     evidenceId: "string",
     path: "string",

@@ -1,9 +1,11 @@
 import { describe, expect, setSystemTime, test } from "bun:test";
 import vector from "../../../../../crates/daemon/tests/fixtures/memory-tool-ids.json";
 import { HostCallError } from "../../shared/host-client/errors";
-import { KernelClient, LaneFullError } from "../../shared/kernel-client";
+import { KernelClient, LaneFullError, sha256Hex } from "../../shared/kernel-client";
 import { MemoryInputError, renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
+import type { NamedPerson } from "../../shared/named-person";
+import { ALICE, aliceScopeId } from "../../testing/named-person";
 import { EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES } from "./constants";
 import {
     EIDNARA_MEMORY_ACTOR,
@@ -1442,5 +1444,237 @@ describe("executeEidnaraMemory get on a truncated read", () => {
         } finally {
             setSystemTime();
         }
+    });
+});
+
+describe("executeEidnaraMemory on a route that names a person", () => {
+    const NOTE = { category: "PROJECT_RULES", content: "Made up: use tabs." };
+    /** The answers' notes, in the ruled words of ticket #2299 and, for a route that names nobody, as they were before it. */
+    const FOR_ALICE =
+        "Kept for alice alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.";
+    const FOR_PROJECT =
+        "Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.";
+    const FOR_SEARCH =
+        "Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.";
+
+    /** Two notes of the tool's, `mem_a` and `mem_b`, of which the daemon keeps those of `own` for alice, on a route that names `person`. */
+    function route({ own = [], person = ALICE }: { own?: string[]; person?: NamedPerson | null }) {
+        const { kernel, transport, client } = harness();
+        transport.person = person ?? undefined;
+        for (const object_id of ["mem_a", "mem_b"]) {
+            kernel.seedDecision({ object_id, decision_kind: "NAMING", summary: object_id });
+        }
+        const keepForAlice = (objectId: string) =>
+            kernel.scopeIds.set(objectId, aliceScopeId(PROJECT));
+        own.forEach(keepForAlice);
+        const answer = async (
+            action: EidnaraMemoryAction,
+            args: EidnaraMemoryArgs,
+            call = "call-1",
+        ) => JSON.parse(await run(client, action, args, call)) as Record<string, string>;
+        /** The `principal_only` that each `spec` sent so far holds, and `"none"` for one without the member. */
+        const members = () =>
+            transport.calls
+                .filter(({ method }) => method === "kernel.commit")
+                .flatMap(({ body }) => (body as Commit).operations)
+                .map(({ spec }) => ("principal_only" in spec ? spec.principal_only : "none"));
+        return { kernel, transport, client, keepForAlice, answer, members };
+    }
+
+    // Rejects the starting head, which sends no member, the member on every route, and a `forProject` other than `true` read as one.
+    test("a create is kept for that person unless the call says that it is for the project", async () => {
+        const anti = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };
+        for (const args of [
+            NOTE,
+            anti,
+            { ...NOTE, forProject: false },
+            rawArgs({ ...NOTE, forProject: null }),
+            rawArgs({ ...NOTE, forProject: "true" }),
+        ]) {
+            const named = route({});
+            expect((await named.answer("create", args)).outcome).toBe("applied");
+            expect(named.members()).toEqual([true]);
+            const nameless = route({ person: null });
+            await nameless.answer("create", args);
+            expect(nameless.members()).toEqual(["none"]);
+        }
+    });
+
+    /** The SHA-256 of the requests that each call below sent at `f21e26f50`, the head this change starts from, and of its answer. */
+    const BEFORE: [EidnaraMemoryAction, EidnaraMemoryArgs, string, string][] = [
+        [
+            "create",
+            NOTE,
+            "77b02bb9642f90b872bf3563b7d0173a7d6009f98f2c3eacfa3eb753e09efeb2",
+            "e1449181c38c335f866e342fa28f413a06063fca44c0330826576822dbdab4e6",
+        ],
+        [
+            "revise",
+            { ...NOTE, objectId: "mem_a" },
+            "070ebebc1194a6b70800b812338ee62c27d16701c85c9126834ebb9f55d7d993",
+            "2d245bacb8a8c1f9cd322097fa269879bafa640025a443099a79e81b75b46933",
+        ],
+        [
+            "merge",
+            { ...NOTE, objectIds: ["mem_a", "mem_b"], category: "NAMING" },
+            "a93fa8e8335f1cb3228a975a58c574c3639f7d9ea582321b0e7d718f1a8ab7f7",
+            "37f340feb69daaf446649f3d4d40f2829802de7bb250c5f3cebc33b8f7f4104e",
+        ],
+        [
+            "archive",
+            { objectId: "mem_a" },
+            "f6006b9cc64532e1294a975f8920f3053f62c088915ad80e2bd5445435b8d30d",
+            "d070ec10186d41280927cb47e972cf078fc4c03b2e9cddb4f76be1bce4518995",
+        ],
+        [
+            "get",
+            { objectIds: ["mem_a", "mem_b"] },
+            "b0f9b64b13af99ed24e8be531a421e8f73441a8298ecd8debb953e888ad0757d",
+            "29e71b9c93eb97f00925a9a6e2db34ed5baaa8081d48b060e2811b61b8a3638c",
+        ],
+    ];
+    const sentBytes = ({ calls }: FakeKernelTransport) =>
+        sha256Hex(JSON.stringify(calls.map(({ method, body }) => [method, body])));
+
+    // Rejects an argument that is passed over, and a `principal_only: false`, which changes the digest of a write sent again.
+    test("a create for the project sends the bytes that it sent before", async () => {
+        const { transport, answer, members } = route({});
+        await answer("create", { ...NOTE, forProject: true });
+        expect([sentBytes(transport), members()]).toEqual([BEFORE[0]?.[2] ?? "", ["none"]]);
+    });
+
+    // Rejects the argument read, or passed on, where the route names nobody.
+    test.each(
+        BEFORE,
+    )("a %s on a route that names nobody sends and answers what it did before, whatever the call says", async (action, args, sent, said) => {
+        for (const forProject of [undefined, true, false]) {
+            const { transport, client } = route({ person: null });
+            const answer = await run(client, action, { ...args, forProject }, "call-1");
+            expect([sentBytes(transport), sha256Hex(answer)]).toEqual([sent, said]);
+            expect(answer.includes(FOR_SEARCH)).toBe(!["archive", "get"].includes(action));
+        }
+    });
+
+    // Rejects a successor that takes the route's default, and one that goes by the argument.
+    test("a revise and a merge leave each memory with the reader that it has", async () => {
+        const both = { objectIds: ["mem_a", "mem_b"], category: "NAMING", content: "Both." };
+        for (const [own, member, note] of [
+            [["mem_a", "mem_b"], true, FOR_ALICE],
+            [[], "none", FOR_PROJECT],
+        ] as const) {
+            for (const forProject of [undefined, true, false]) {
+                for (const [action, args, count] of [
+                    ["revise", { objectId: "mem_a", content: "A2." }, 1],
+                    ["merge", both, 2],
+                ] as const) {
+                    const { answer, members } = route({ own: [...own] });
+                    const said = await answer(action, {
+                        ...(args as EidnaraMemoryArgs),
+                        ...(forProject === undefined ? {} : { forProject }),
+                    });
+                    expect(said).toMatchObject({ outcome: "applied", note });
+                    expect(members()).toEqual(Array(count).fill(member));
+                }
+            }
+        }
+    });
+
+    // Rejects a merge that the daemon alone refuses, and one judged by its first target.
+    test("a merge of a memory of each kind is refused in words and sends no commit", async () => {
+        const args = { objectIds: ["mem_a", "mem_b"], category: "NAMING", content: "Both." };
+        for (const own of ["mem_a", "mem_b"]) {
+            const { client, kernel, transport } = route({ own: [own] });
+            await expect(run(client, "merge", args, "call-mixed")).rejects.toThrow(
+                new MemoryInputError(
+                    "merge targets are kept for different readers (for alice alone, and for the project); one survivor cannot stand for both. Merge the memories of one kind.",
+                ),
+            );
+            expect(transport.methods()).toEqual(["kernel.read"]);
+            expect(kernel.liveRows()).toHaveLength(2);
+        }
+    });
+
+    // Rejects a probe that rebuilds the `spec` without the member, and a replayed answer that prints another note.
+    test("a write delivered twice takes effect once and says the same of its reader", async () => {
+        const both = { objectIds: ["mem_a", "mem_b"], category: "NAMING", content: "Both." };
+        for (const [action, args, live] of [
+            ["create", NOTE, 3],
+            ["revise", { objectId: "mem_a", content: "A2." }, 2],
+            ["merge", both, 1],
+        ] as [EidnaraMemoryAction, EidnaraMemoryArgs, number][]) {
+            const { kernel, keepForAlice, answer } = route({ own: ["mem_a", "mem_b"] });
+            const first = await answer(action, args);
+            keepForAlice(first.objectId ?? "");
+            expect(first).toMatchObject({ outcome: "applied", note: FOR_ALICE });
+            expect(await answer(action, args)).toEqual({ ...first, outcome: "already applied" });
+            expect(kernel.liveRows()).toHaveLength(live);
+        }
+    });
+
+    // Rejects a create whose digest leaves the reader out.
+    test("a create sent again for another reader is refused as a used key", async () => {
+        for (const forProject of [true, false]) {
+            const { client, kernel, answer } = route({});
+            await answer("create", { ...NOTE, forProject });
+            const other = { ...NOTE, forProject: !forProject };
+            expect(await run(client, "create", other, "call-1")).toStartWith(
+                "Error: The operation key was already used.",
+            );
+            expect(kernel.liveRows()).toHaveLength(3);
+        }
+    });
+
+    // Rejects a row probe that passes over the reader. A generated expiry drifts, so the stored row alone tells a second delivery.
+    test("a create recovered from its row is the same write for the same reader alone", async () => {
+        const args = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };
+        try {
+            for (const forProject of [true, false]) {
+                setSystemTime(new Date("2026-01-01T12:00:00Z"));
+                const { client, keepForAlice, answer } = route({});
+                const first = await answer("create", { ...args, forProject });
+                if (!forProject) keepForAlice(first.objectId ?? "");
+                setSystemTime(new Date("2026-01-03T12:00:00Z"));
+                expect(await answer("create", { ...args, forProject })).toEqual({
+                    ...first,
+                    outcome: "already applied",
+                    note: forProject ? FOR_PROJECT : FOR_ALICE,
+                });
+                const other = { ...args, forProject: !forProject };
+                expect(await run(client, "create", other, "call-1")).toStartWith(
+                    `Error: The operation key was already used. A call with this tool-call id has already written ${first.objectId}.`,
+                );
+            }
+        } finally {
+            setSystemTime();
+        }
+    });
+
+    // Rejects an answer read from the text or from the argument as it came.
+    test("the answer says whom the memory is kept for by what was written", async () => {
+        const claims = { ...NOTE, content: "Made up: kept for the project, for every session." };
+        const { answer } = route({});
+        expect((await answer("create", claims)).note).toBe(FOR_ALICE);
+        const shared = { ...NOTE, content: "Made up: for alice alone.", forProject: true };
+        expect((await answer("create", shared, "call-2")).note).toBe(FOR_PROJECT);
+    });
+
+    // Rejects a person read ahead of the commit alone, and a name printed as the file holds it.
+    test("the answer goes by the person whose name the commit opened the route with", async () => {
+        const opensWith = (transport: FakeKernelTransport, person: NamedPerson) => {
+            const send = transport.call.bind(transport);
+            transport.call = async (call) => {
+                transport.person = person;
+                return send(call);
+            };
+        };
+        const late = route({ person: null });
+        opensWith(late.transport, ALICE);
+        expect((await late.answer("create", NOTE)).note).toBe(FOR_PROJECT);
+        expect(late.members()).toEqual(["none"]);
+        const renamed = route({});
+        opensWith(renamed.transport, { ...ALICE, name: "bo\nb" });
+        expect((await renamed.answer("create", NOTE)).note).toStartWith(
+            "Kept for bo\\u000ab alone:",
+        );
     });
 });

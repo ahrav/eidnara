@@ -2471,3 +2471,74 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
         expect(tool.transport.calls).toHaveLength(0);
     });
 });
+
+describe("eidnara_memory on an install whose user file names a person", () => {
+    function install(namesPerson?: boolean, name?: string) {
+        const transport = new FakeKernelTransport();
+        if (name) transport.person = { name, file: "/home/u/eidnara.jsonc", readAtMs: 0 };
+        const definition = createEidnaraMemoryTools({
+            kernelClient: ({ sessionId, projectRoot }) =>
+                new KernelClient({ transport, enabled: true, sessionId, projectRoot }),
+            resolveProjectPath: () => PROJECT,
+            allowedActions: [...EIDNARA_MEMORY_ACTIONS],
+            ...(namesPerson === undefined ? {} : { namesPerson }),
+        }).eidnara_memory;
+        const execute = (args: Record<string, unknown>) =>
+            definition.execute(
+                args as never,
+                {
+                    sessionID: SESSION,
+                    directory: ROOT,
+                    callID: "call-1",
+                    agent: "primary",
+                } as never,
+            ) as Promise<string>;
+        return { definition, execute, transport };
+    }
+
+    // Rejects an argument or a sentence shown on every install, and a sentence ahead of what an allowed action appends.
+    test("the schema holds the argument and the description ends with its sentence there alone", () => {
+        const plain = install().definition;
+        const off = install(false).definition;
+        expect([off.description, Object.keys(off.args)]).toEqual([
+            plain.description,
+            Object.keys(plain.args),
+        ]);
+        expect(plain.args).not.toHaveProperty("forProject");
+        const { description, args } = install(true).definition;
+        expect(description).toBe(
+            `${plain.description}\n\nIn this session a memory that you create is kept for this user alone unless forProject is true; a search may not find such a memory, so read it with get by its id.`,
+        );
+        const { forProject, ...others } = args as typeof args & {
+            forProject: { isOptional(): boolean; unwrap(): { type: string }; description?: string };
+        };
+        expect(Object.keys(others)).toEqual(Object.keys(plain.args));
+        expect(forProject.isOptional()).toBe(true);
+        expect(forProject.unwrap().type).toBe("boolean");
+        expect(forProject.description).toBe(
+            "true keeps a memory that create writes for every session of the project: set it for a fact about the project, never for this user's own preference; left out, the memory is kept for this user alone",
+        );
+    });
+
+    // Rejects a schema that decides whom a memory is for, and an argument that the wrapper of a reduced call loses.
+    test("the route decides and not the install, also for a reduced call", async () => {
+        const args = createArgs("Made up: use tabs.");
+        for (const namesPerson of [true, false]) {
+            for (const [name, forProject, member] of [
+                ["alice", undefined, true],
+                ["alice", true, undefined],
+                [undefined, undefined, undefined],
+                [undefined, false, undefined],
+            ] as const) {
+                for (const shape of [(sent: Record<string, unknown>) => sent, reduced]) {
+                    const { execute, transport } = install(namesPerson, name);
+                    parseJson<CommitJson>(await execute(shape({ ...args, forProject })));
+                    const { operations } = transport.calls[0]?.body as {
+                        operations: { spec: { principal_only?: boolean } }[];
+                    };
+                    expect(operations.map(({ spec }) => spec.principal_only)).toEqual([member]);
+                }
+            }
+        }
+    });
+});

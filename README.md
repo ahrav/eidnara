@@ -1537,8 +1537,9 @@ OpenCode is started anew. OpenCode's terminal and Pi say so at the start, unless
 To keep the statements captured from your sessions apart, name yourself in the user configuration before you start a
 session: `"principal": "alice"`, 1 to 256 bytes. Eidnara saves captured statements under that name and delivers them
 only to sessions of the same project that name the same principal. The name is no password: whoever sets the same name
-is served the same statements. What was captured before you set it, and what the agent writes with `eidnara_memory`,
-still belongs to the project. A project's `.eidnara/eidnara.jsonc` cannot set it. An open route keeps the name it was
+is served the same statements. What was captured before you set it still belongs to the project. What the agent writes
+with `eidnara_memory` in a session that names you is kept for you alone, unless its call says that it is for the project;
+the tool's answer says which. A project's `.eidnara/eidnara.jsonc` cannot set it. An open route keeps the name it was
 opened with, so taking the name out of the file changes nothing by itself. A session goes by the name read last once its
 route is opened anew: behind `/reload` in Pi, or behind a restart of the daemon or a changed key in either;
 `/eidnara-status` says which name it has. With no name set then, new captures of a new session belong to the project as
@@ -1550,10 +1551,11 @@ or each uses a data root of their own.
 A memory that belongs to the project is open to every session of the project, whatever name it has, and a mark on it
 holds for all of them: in a session that names a person, the list says of each memory `yours` or `the project's`, and a
 mark on one of the project's says before you confirm that it holds for all of them. To share one rule with another named
-person, state it in a new session with the name taken out, or have the agent write it with `eidnara_memory`, which keeps
-it for search alone; a correction of another person's rule, or of what you said before you set the name, is kept for you
-alone and leaves the old memory as it is: `/eidnara-memory-mark mark_stale <object_id>` takes one of the project's out
-of everybody's block. A receipt number and `knownAsOf` count the commits of the whole store, everybody's among them.
+person, state it in a new session with the name taken out, or have the agent write it with `eidnara_memory` for the
+project, which keeps it for search alone; a correction of another person's rule, or of what you said before you set the
+name, is kept for you alone and leaves the old memory as it is: `/eidnara-memory-mark mark_stale <object_id>` takes one
+of the project's out of everybody's block. A receipt number and `knownAsOf` count the commits of the whole store,
+everybody's among them.
 
 OpenCode reads the name each time its server starts Eidnara for a directory, and every session whose route is opened
 from then on goes by the name that was read last: restart the server after you add, change or remove it. Pi reads the
@@ -1563,11 +1565,11 @@ name, or none, that they were captured under. A name that cannot be read turns E
 correct the file and, in OpenCode, restart its server, and it says so. A session that was captured under one name, or
 under none, is not captured under another while what was captured of it is kept.
 
-Named statements are not indexed for ranked `eidnara_search`, but its direct reads may still find them. So a statement
-that is kept for search alone, such as a rule in a list, is mostly not found. Eligible statements can appear in a later
-matching session's memory block. These statements get no background memory review or contradiction candidate. A plugin
-opens no session on a daemon that speaks another form of the wire than its own, so a daemon that does not know the name
-never stores a named statement as the project's.
+Named statements, and the notes that the agent writes for you alone, are not indexed for ranked `eidnara_search`, but
+its direct reads may still find them. So a statement that is kept for search alone, such as a rule in a list, is mostly
+not found. Eligible statements can appear in a later matching session's memory block. These statements get no background
+memory review or contradiction candidate. A plugin opens no session on a daemon that speaks another form of the wire
+than its own, so a daemon that does not know the name never stores a named statement as the project's.
 
 In a session with a name, the agent can revise or retire a memory that the whole project shares only where the memory
 tool made it in the first place, in whatever session, and it can dispute none of them. Your own `/eidnara-memory-mark`

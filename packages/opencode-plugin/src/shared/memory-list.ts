@@ -40,7 +40,7 @@ import {
     markableId,
 } from "./memory-mark-command";
 import { memoryRoots, ownProjectLines } from "./memory-project";
-import { MAX_SHOWN_WORDS_CHARS, shownPersonName } from "./named-person";
+import { keptFor, MAX_SHOWN_WORDS_CHARS, shownPersonName } from "./named-person";
 import type { SidebarSnapshot } from "./rpc-types";
 
 export const MEMORY_LIST_TITLE = "Eidnara Memory";
@@ -190,16 +190,6 @@ function holdsWords(row: ReadRow, words: readonly string[]): boolean {
 }
 
 const OWNER_WORDS = { person: "yours", project: "the project's" } as const;
-
-/**
- * Whom the row is kept for, by the form of its `scope_id`: the project, or the one person whose name the session's route
- * names, since the daemon serves no other person's. `undefined` for a row without a scope and for any other form.
- */
-function keptFor(row: ReadRow): keyof typeof OWNER_WORDS | undefined {
-    const scope = /^project:[0-9a-f]{64}(:principal:[0-9a-f]{64})?$/.exec(row.scope_id ?? "");
-    if (scope === null) return undefined;
-    return scope[1] === undefined ? "project" : "person";
-}
 
 /** What a `moot` record names replaced nothing, so that id is not printed. A caller can have written the record, so a replacing memory's id that is not plain is left out. */
 function changedState({ effect, memory }: MemoryChange): string {

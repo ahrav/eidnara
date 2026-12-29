@@ -107,7 +107,7 @@ Every record is labelled individually. The shared evidence for
 `crates/daemon/src/lib.rs:16532` dispatches `"kernel.commit"` to
 `handle_kernel_commit` with no `#[cfg]` attribute, in a default build with
 no configuration. The TypeScript command is registered in both harnesses:
-`packages/pi-plugin/src/index.ts:1153` and
+`packages/pi-plugin/src/commands/eidnara-memory-mark.ts#registerEidnaraMemoryMarkCommand` and
 `packages/opencode-plugin/src/features/builtin-commands/commands.ts:51-54`,
 which `packages/opencode-plugin/src/index.ts:619` installs.
 Records on Kernel internals name the production writer that reaches them.
@@ -677,7 +677,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - command registered in both plugins
-(`packages/pi-plugin/src/index.ts:1153`;
+(`packages/pi-plugin/src/commands/eidnara-memory-mark.ts#registerEidnaraMemoryMarkCommand`;
 `packages/opencode-plugin/src/features/builtin-commands/commands.ts:51-54`).
 Status: active
 Exercised: partial - the suite at `memory-mark-command.test.ts:488` covers

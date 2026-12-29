@@ -566,3 +566,15 @@ describe("createToolRegistry — user-owned registration default", () => {
         expect(warnings).toEqual([]);
     });
 });
+
+describe("createToolRegistry — eidnara_memory on an install that names a person", () => {
+    // Rejects a registry that leaves the tool without the name of the user's file.
+    it("shows eidnara_memory's forProject where the loaded configuration names a person", () => {
+        const surface = (config: Partial<EidnaraPluginConfig>) => {
+            const memory = buildRegistry(config).eidnara_memory as ToolDefinition;
+            return [memory.description, JSON.stringify(providerParameters(memory))];
+        };
+        for (const text of surface({ principal: "alice" })) expect(text).toContain("forProject");
+        for (const text of surface({})) expect(text).not.toContain("forProject");
+    });
+});
