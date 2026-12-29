@@ -258,6 +258,38 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
 
 describe.skipIf(!rustPrereqs.ok || !sources.ok)("a run of OpenCode through the command", () => {
     it(
+        "builds the plugin's bundle for the means without Eidnara too, since OpenCode's settings name it",
+        async () => {
+            const root = realpathSync(mkdtempSync(join(tmpdir(), "product-")));
+            const heard = spyOn(console, "error").mockImplementation(() => {});
+            try {
+                const { repo, files, fixture } = inventedArguments(root);
+                const inputs = inventedInputs(WINDOW_MS);
+                inputs.permissions.tools = { opencode: { none: ["bash"], keyed: ["bash"] } };
+                writeFileSync(files.inputs, JSON.stringify(inputs));
+                const argv = ["--workflow", files.workflow, "--inputs", files.inputs]
+                    .concat("--harnesses", join(import.meta.dir, "../harnesses/opencode.json"))
+                    .concat("--means", "none,keyed", "--out", join(root, "run"))
+                    .concat("--labels", files.labels, "--fixture-bin", fixture);
+                let built = 0;
+                const status = await main(argv, {
+                    ...{ repo, upstream: model, build: () => void built++ },
+                    platform: () => ({ ok: true, target: "linux-x64-gnu" }),
+                    live: () => Promise.reject(new Error("an invented end ahead of the arms")),
+                });
+                expect(heard.mock.calls).toEqual([
+                    ["eval:compare: an invented end ahead of the arms"],
+                ]);
+                expect({ status, built }).toEqual({ status: 1, built: 1 });
+            } finally {
+                heard.mockRestore();
+                rmSync(root, { recursive: true, force: true });
+            }
+        },
+        WINDOW_MS,
+    );
+
+    it(
         "leaves each means of both ages, the digests of what ran, the scores and the report",
         async () => {
             const root = realpathSync(mkdtempSync(join(tmpdir(), "product-")));

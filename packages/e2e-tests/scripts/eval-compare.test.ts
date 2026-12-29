@@ -17,7 +17,7 @@ import {
     symlinkSync,
     writeFileSync,
 } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import type { ArmReport, Comparison, RecordHead } from "../src/ab-eval/compare";
 import type { Upstream } from "../src/ab-eval/gateway";
 import {
@@ -335,7 +335,7 @@ describe("eval:compare", () => {
         expect(heard.join()).toContain("which every sandboxed arm can read");
         expectUntouched();
         heard.length = 0;
-        out = "/dev/shm/eval-compare-nowhere/run";
+        out = join("/dev/shm", basename(root), "run");
         expect(await command(ofRecord())).toBe(1);
         expect(heard).toEqual([
             "eval:compare: a run of record needs --out below `/tmp` or the home directory, where the sandbox hides earlier runs. Nothing was started.",
