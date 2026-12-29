@@ -510,21 +510,22 @@ export function isOfLoadedProject(named: string | undefined, directory: string):
 }
 
 /**
- * `memoryOffNotice` for a `false` that somebody wrote into a file that counts for the session: the user's own for each,
- * the project's where the session `isOfProject`. `undefined` where neither holds one, and where one of them could not be
- * read, which goes by {@link isMemoryOffUnread}. With `isStored` each file goes by its name alone.
+ * `memoryOffNotice` by the files that count for a session: the user's own for each, the project's where it `isOfProject`.
+ * One of them that could not be read makes it `unread`, also beside a `false`; else it is `written`. It is empty where
+ * none of them turns memory off. With `isStored` each file goes by its name alone.
  */
-export function memoryOffWrittenNotice(
+export function sessionMemoryOff(
     config: KernelClientConfig,
     isOfProject: boolean,
     isStored = false,
-): string | undefined {
+): { unread?: string; written?: string } {
     const memoryOffSources = config.memoryOffSources?.filter(
         ({ tier }) => isOfProject || tier === "user",
     );
-    if (!memoryOffSources?.length || isMemoryOffUnread({ memoryOffSources })) return undefined;
+    if (!memoryOffSources?.length) return {};
     const notice = isStored ? storedMemoryOffNotice : memoryOffNotice;
-    return notice({ ...config, memoryOffSources });
+    const said = notice({ ...config, memoryOffSources });
+    return isMemoryOffUnread({ memoryOffSources }) ? { unread: said } : { written: said };
 }
 
 /**

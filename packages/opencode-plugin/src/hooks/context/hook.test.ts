@@ -11716,22 +11716,6 @@ describe("eidnara hook", () => {
             NO_SUMMARIZER_CAUSE,
         ],
         [
-            "names a project's file that cannot be read and the user's own no in one sentence",
-            {
-                memory: { enabled: false, injection_budget_tokens: 4_000 },
-                memoryOffSources: [
-                    { tier: "user", shownPath: "/home/u/eidnara.jsonc" },
-                    {
-                        tier: "project",
-                        shownPath: "/project/.eidnara/eidnara.jsonc",
-                        unread: true,
-                    },
-                ],
-            },
-            "Memory is off (Eidnara cannot read the project's file eidnara.jsonc; `eidnara doctor` says why, and memory.enabled = false in your own file eidnara.jsonc)",
-            NO_SUMMARIZER_CAUSE,
-        ],
-        [
             "names the summarizer setup with no summarizer chain",
             {},
             MEMORY_EXTRACTION_WAITS_NOTICE,
@@ -11781,6 +11765,76 @@ describe("eidnara hook", () => {
         for (const text of [MEMORY_EXTRACTION_WAITS_NOTICE, SUMMARIZER_DISABLED_NOTICE])
             expect([text, answer.includes(text)]).toEqual([text, text === notice]);
         expect(answer.match(/disabled at plugin startup \((.+?)\) —/)?.[1]).toBe(cause);
+    });
+
+    // Rejects a status or a toast that tells a session of the file of another project that could not be read, and one that
+    // loses such a file, or the user's own, in a session that it counts for.
+    it("/eidnara-status goes by the unread file of the session's own project, also in the toast of a start", async () => {
+        const root = useTempDataHome("hook-status-unread-");
+        const [project, other] = [join(root, "project"), join(root, "other")];
+        const below = join(project, "below");
+        for (const made of [join(project, ".git"), below, other])
+            mkdirSync(made, { recursive: true });
+        const user = { tier: "user", shownPath: "/home/u/eidnara.jsonc" } as const;
+        const loaded = { tier: "project", shownPath: join(project, "project.jsonc") } as const;
+        const unread = { unread: true } as const;
+        const ofUser = "memory.enabled = false in your own file eidnara.jsonc";
+        const ofProject =
+            "Eidnara cannot read the project's file project.jsonc; `eidnara doctor` says why";
+        const unreadUser =
+            "Eidnara cannot read your own file eidnara.jsonc; `eidnara doctor` says why";
+        for (const [memoryOffSources, at, cause] of [
+            [[user, { ...loaded, ...unread }], project, `${ofProject}, and ${ofUser}`],
+            [[user, { ...loaded, ...unread }], below, `${ofProject}, and ${ofUser}`],
+            [[user, { ...loaded, ...unread }], other, ofUser],
+            [[user, { ...loaded, ...unread }], undefined, ofUser],
+            [[{ ...loaded, ...unread }], project, ofProject],
+            [[{ ...loaded, ...unread }], other, undefined],
+            [[{ ...user, ...unread }], project, unreadUser],
+            [[{ ...user, ...unread }, loaded], other, unreadUser],
+            [[{ ...user, ...unread }], undefined, unreadUser],
+        ] as const) {
+            for (const isUp of [true, false]) {
+                const fake = createFakeModuleClient(() => {
+                    if (isUp) return { result: {} };
+                    throw new WaiterDetachedError("deadline");
+                });
+                const hook = requireHook(
+                    createEidnaraHook(
+                        createDeps({
+                            client: createClientMock(undefined, at),
+                            directory: project,
+                            rustModeModuleClient: { ...fake.client, hasSessionRoute: () => isUp },
+                            config: {
+                                protected_tags: 3,
+                                cache_ttl: "5m",
+                                memory: { enabled: false, injection_budget_tokens: 4_000 },
+                                memoryOffSources,
+                            },
+                        }),
+                    ),
+                );
+                const answer = await answerOf(
+                    hook["command.execute.before"](
+                        { command: "eidnara-status", sessionID: "ses-unread", arguments: "" },
+                        { parts: [{ type: "text", text: "" }] },
+                    ),
+                );
+                const place = [at, isUp];
+                if (isUp) {
+                    const said = [...answer.matchAll(/Memory is off \((.*?)\), and nothing/g)];
+                    expect([...place, said.map(([, named]) => named)]).toEqual([
+                        ...place,
+                        cause === undefined ? [] : [cause],
+                    ]);
+                } else {
+                    expect([
+                        ...place,
+                        answer.includes("a settings file could not be read"),
+                    ]).toEqual([...place, cause?.includes("cannot read") === true]);
+                }
+            }
+        }
     });
 
     it.each(

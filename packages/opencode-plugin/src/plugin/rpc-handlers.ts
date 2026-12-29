@@ -66,15 +66,13 @@ import {
 import { getLoggerDiagnostics, sessionLog } from "../shared/logger";
 import {
     captureStatusText,
-    isMemoryOffUnread,
     isOfLoadedProject,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
     memoryOffBeside,
-    memoryOffNotice,
-    memoryOffWrittenNotice,
     memoryStatusText,
     projectCaptureOffText,
+    sessionMemoryOff,
 } from "../shared/memory-capture";
 import { beginsWithMemories, blockMemoryCount, countMemories } from "../shared/memory-list";
 import { memoryRoots, shownRootEnd, youngCheckoutNotice } from "../shared/memory-project";
@@ -141,10 +139,8 @@ interface SessionOwner {
     memoryNotice: string | undefined;
     /** What the status says while capture is off, where the project's file alone turned it off. */
     projectCaptureOff: string | undefined;
-    /** That memory is off since a settings file could not be read. Absent where each that turns it off holds a `false`. */
-    memoryOffUnread: string | undefined;
-    /** That memory is off by a `false` that the user's own file or the project's holds. */
-    memoryOffWritten: string | undefined;
+    /** That memory is off, by the user's own file and the project's. */
+    memoryOff: ReturnType<typeof sessionMemoryOff>;
     /** Whether this instance hands in what is said in its sessions, its subagents aside. */
     offersCapture: boolean;
     ownership: CompactionOwnership;
@@ -942,8 +938,7 @@ export function registerRpcHandlers(
             return waits ?? liveSessionState.unlistedReader;
         },
         projectCaptureOff: projectCaptureOffText(config),
-        memoryOffUnread: isMemoryOffUnread(config) ? memoryOffNotice(config) : undefined,
-        memoryOffWritten: memoryOffWrittenNotice(config, true),
+        memoryOff: sessionMemoryOff(config, true),
         offersCapture: memoryAutoCaptureEnabled(config) && !projectConfigDisabled(),
         ownership: {
             enabled: isCompactionEnabled(config),
@@ -957,14 +952,8 @@ export function registerRpcHandlers(
         kernelClientResolver({ host: config.host }, args.lifetime),
         false,
     );
-    // A session of no instance here has none of this one's settings but its no to memory: the user's own file counts for each
-    // session, and the project's for one of the project, which so has all that this instance says of its own.
-    const memoryOffWithoutOwner = (sessionId: string) => {
-        const named = liveSessionState.namedDirectoryBySession.get(sessionId);
-        return isOfLoadedProject(named, directory)
-            ? (own.memoryOffUnread ?? own.memoryOffWritten)
-            : memoryOffWrittenNotice(config, false);
-    };
+    // Of a session that no instance here runs the user's own file is all that counts, unless it is one of this project.
+    const offByUser = { memoryOff: sessionMemoryOff(config, false), projectCaptureOff: undefined };
     const home = realDirectory(directory);
     ownersByDirectory.set(home, own);
     args.lifetime?.addEventListener("abort", () => {
@@ -985,7 +974,7 @@ export function registerRpcHandlers(
     /**
      * Who runs the session, and the root under which its hooks write to the daemon, which keys its state by session
      * and root. Only a directory that OpenCode named picks an owner. Without one the poll shows what the daemon and
-     * OpenCode's database know, and none of this terminal's own settings but the no of `memoryOffWithoutOwner`. Whether a
+     * OpenCode's database know, and none of this terminal's own settings but the no of the files that count for it. Whether a
      * summary can come goes by the daemon that this instance speaks with, which answers for the session.
      */
     const locate = async (
@@ -1071,9 +1060,11 @@ export function registerRpcHandlers(
         const standing = owner?.liveSessionState.standingNotices.get(sessionId);
         const cause = owner?.foldAuthority && compactionOffText(owner.foldAuthority.startup);
         const compactionOff = cause && `Compaction is disabled: ${cause}`;
-        const memoryOff = owner ? owner.memoryOffWritten : memoryOffWithoutOwner(sessionId);
+        const named = liveSessionState.namedDirectoryBySession.get(sessionId);
+        const files = owner ?? (isOfLoadedProject(named, directory) ? own : offByUser);
+        const { unread, written } = files.memoryOff;
         if (typeof inputs === "string") {
-            const stillHolds = [owner?.memoryOffUnread, memoryOff, standing, compactionOff]
+            const stillHolds = [unread ?? written, standing, compactionOff]
                 .filter(Boolean)
                 .join("\n\n");
             const error = inputs || "status detail unavailable";
@@ -1101,12 +1092,11 @@ export function registerRpcHandlers(
         detail.isSubagent ||= liveSessionState.subagentSessions.has(sessionId);
         if (compactionOff) detail.foldAuthorityLines?.push(`- ${compactionOff}`);
         // What is said in a subagent's session is never taken, whatever a file says.
-        const projectOff = detail.isSubagent ? undefined : owner?.projectCaptureOff;
+        const projectOff = detail.isSubagent ? undefined : files.projectCaptureOff;
         const { foldsNothing } = (owner ?? own).liveSessionState;
         const isUnsummarized = detail.isSubagent || Boolean(compactionOff) || foldsNothing?.();
         const memory = [
-            owner?.memoryOffUnread,
-            memoryOffBeside(inputs.moduleStatus, memoryOff, projectOff),
+            unread ?? memoryOffBeside(inputs.moduleStatus, written, projectOff),
             standing,
             memoryStatusText(inputs.moduleStatus, owner?.memoryNotice, projectOff, isUnsummarized),
         ].filter((text) => text !== undefined);

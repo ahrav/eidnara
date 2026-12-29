@@ -26,6 +26,7 @@ import {
     markOpenCodeCommandParts,
     memoryOffBeside,
     memoryStatusText,
+    type sessionMemoryOff,
     TYPED_AT,
 } from "../../shared/memory-capture";
 import {
@@ -645,10 +646,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     memoryNotice?: string;
     /** What the status of the session says while capture is off, where the file of its project alone turned it off. */
     projectCaptureOff?: (sessionId: string) => string | undefined;
-    /** That memory is off since a settings file could not be read. Absent where each that turns it off holds a `false`. */
-    memoryOffUnread?: string;
-    /** That memory is off by a `false` that a file of the session holds. A toast of a daemon that is not up leaves it out. */
-    memoryOffWritten?: (sessionId: string) => string | undefined;
+    /** That memory is off by the files of the session. An `unread` one is told in the toast of a daemon that is not up too. */
+    memoryOff?: (sessionId: string) => ReturnType<typeof sessionMemoryOff>;
     /** The `memory.auto_inject.enabled` that this instance loaded. */
     autoInject?: boolean;
     /** What a notice said of the session's requests, as long as it holds. */
@@ -860,7 +859,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                     sessionLog(sessionId, "rust session.status failed:", error);
                     // With no dialog named it is a toast, unless toasts are off, and leaves the keys to a user who types on.
                     if (isStatusNotUp(deps.moduleClient, sessionId, error)) {
-                        const staysOff = deps.memoryOffUnread ? STAYS_OFF_STATUS : "";
+                        const staysOff = deps.memoryOff?.(sessionId).unread ? STAYS_OFF_STATUS : "";
                         reply(deps, { ...target, isPassing: true }, NOT_UP_STATUS + staysOff);
                     }
                     statusError = error instanceof Error ? error.message : String(error);
@@ -937,9 +936,9 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 const projectOff = isSubagent ? undefined : deps.projectCaptureOff?.(sessionId);
                 const isUnsummarized =
                     isSubagent || Boolean(deps.compactionOff) || deps.foldsNothing?.(sessionId);
+                const { unread, written } = deps.memoryOff?.(sessionId) ?? {};
                 const memory = [
-                    deps.memoryOffUnread ??
-                        memoryOffBeside(rustStatus, deps.memoryOffWritten?.(sessionId), projectOff),
+                    unread ?? memoryOffBeside(rustStatus, written, projectOff),
                     deps.standingNotice?.(sessionId),
                     captureStatusText(rustStatus, offers),
                     memoryStatusText(rustStatus, deps.memoryNotice, projectOff, isUnsummarized),

@@ -44,7 +44,6 @@ import {
     foreignSessionNotice,
     givenUpNotice,
     givenUpToast,
-    isMemoryOffUnread,
     isOfLoadedProject,
     type MemoryCaptureDrain,
     type MemoryCaptureScope,
@@ -52,7 +51,6 @@ import {
     markOpenCodeUntypedParts,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
-    memoryOffWrittenNotice,
     NativeCaptureError,
     noteLossTold,
     noticeFailedExtraction,
@@ -64,7 +62,7 @@ import {
     projectCaptureOffText,
     refusesForeignSession,
     rejectedRepeatNotice,
-    storedMemoryOffNotice,
+    sessionMemoryOff,
     tellingOfTheSwitch,
 } from "../../shared/memory-capture";
 import { MEMORY_MARK_COMMAND } from "../../shared/memory-mark-command";
@@ -1814,11 +1812,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         },
         projectCaptureOff: (sessionId) =>
             isOfThisProject(sessionId) ? projectCaptureOffText(deps.config, true) : undefined,
-        memoryOffUnread: isMemoryOffUnread(deps.config)
-            ? storedMemoryOffNotice(deps.config)
-            : undefined,
-        memoryOffWritten: (sessionId) =>
-            memoryOffWrittenNotice(deps.config, isOfThisProject(sessionId), true),
+        memoryOff: (sessionId) => sessionMemoryOff(deps.config, isOfThisProject(sessionId), true),
         autoInject: deps.config.memory?.auto_inject?.enabled,
         offersCapture: () => !captureDisabled(),
         standingNotice: (sessionId) => standingNotices.get(sessionId),

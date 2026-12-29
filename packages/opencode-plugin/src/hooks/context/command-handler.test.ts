@@ -1041,14 +1041,14 @@ describe("createEidnaraCommandHandler", () => {
         it("says in a status asked in a start that memory stays off where a settings file could not be read, in a toast", async () => {
             const STAYS_OFF =
                 "Memory stays off behind the start: a settings file could not be read.";
-            const memoryOffUnread =
-                "Memory is off (eidnara.jsonc cannot be read), and no more of it.";
-            const memoryOffWritten = () =>
-                "Memory is off (memory.enabled = false in your own file eidnara.jsonc), and more.";
-            for (const [sessionId, extra, said] of [
-                ["ses-off", { memoryOffUnread }, `${NOT_UP} ${STAYS_OFF}`],
+            const said = (cause: string) => `Memory is off (${cause}), and more.`;
+            const unread = said("Eidnara cannot read your own file eidnara.jsonc");
+            const written = said("memory.enabled = false in your own file eidnara.jsonc");
+            for (const [sessionId, extra, answer] of [
+                ["ses-off", { memoryOff: () => ({ unread }) }, `${NOT_UP} ${STAYS_OFF}`],
                 // The person set that switch, so a toast of the start leaves it to the status behind it.
-                ["ses-written", { memoryOffWritten }, NOT_UP],
+                ["ses-written", { memoryOff: () => ({ written }) }, NOT_UP],
+                ["ses-none", { memoryOff: () => ({}) }, NOT_UP],
                 ["ses-on", {}, NOT_UP],
             ] as const) {
                 const received = connectTui(sessionId);
@@ -1057,8 +1057,8 @@ describe("createEidnaraCommandHandler", () => {
                 };
                 const { run } = setup(fails, extra, { hasSessionRoute: () => false });
                 const text = await answerOf(run("eidnara-status", sessionId));
-                const message = `## Eidnara Status: Unavailable\n\n${said}`;
-                expect(text).toBe(`Eidnara Status: Unavailable\n\n${said}`);
+                const message = `## Eidnara Status: Unavailable\n\n${answer}`;
+                expect(text).toBe(`Eidnara Status: Unavailable\n\n${answer}`);
                 expect(received.map(({ type, payload }) => [type, payload.message])).toEqual([
                     ["toast", message],
                 ]);

@@ -372,14 +372,18 @@ describe("registerRpcHandlers", () => {
                 inspectPluginConfig(root).config;
             const liveSessionState = createLiveSessionState();
             liveSessionState.subagentSessions.add("ses-handler-child");
+            liveSessionState.subagentSessions.add("ses-handler-child-below");
+            // A checkout, and a directory below its root in which no instance runs.
+            const below = join(root, "below");
+            for (const made of [join(root, ".git"), below]) mkdirSync(made);
             const { handlers } = register(
                 { memory },
                 { ...DAEMON_STATUS, capture: "off" },
                 liveSessionState,
                 undefined,
                 undefined,
-                undefined,
-                undefined,
+                root,
+                (id) => (id.endsWith("below") ? below : root),
                 undefined,
                 { memoryOffSources, captureOffSources, isOffByUser },
             );
@@ -388,13 +392,19 @@ describe("registerRpcHandlers", () => {
                     .memoryNotice;
             const user = join(root, "config", "eidnara", "eidnara.jsonc");
             const both = { user, project: file };
-            expect(await noticeOf("ses-handler-capture-off")).toBe(
-                saidWhileOff(files, files.said(file), both),
-            );
+            for (const sessionId of ["ses-handler-capture-off", "ses-handler-below"])
+                expect([sessionId, await noticeOf(sessionId)]).toEqual([
+                    sessionId,
+                    saidWhileOff(files, files.said(file), both),
+                ]);
             // A subagent's words are never taken, so nothing says that they can be read later, and its file is named.
             const own =
                 "Automatic capture is off: it takes nothing from what you say in this session now.";
-            expect(await noticeOf("ses-handler-child")).toBe(saidWhileOff(files, own, both));
+            for (const sessionId of ["ses-handler-child", "ses-handler-child-below"])
+                expect([sessionId, await noticeOf(sessionId)]).toEqual([
+                    sessionId,
+                    saidWhileOff(files, own, both),
+                ]);
         } finally {
             if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = configHome;
