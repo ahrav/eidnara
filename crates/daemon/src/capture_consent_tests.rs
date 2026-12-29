@@ -487,23 +487,27 @@ fn asks_the_file_under(handler: &mut Handler, home: &Path) {
         crate::memory_capture::UserConsent::of_user_file(base, &core.capture_switch).of_capture();
 }
 
-/// A typing error in the user's file stops capture as their no does, also one in the name of a key. The answer to each call says which of the two it is.
+/// A typing error in the user's file stops capture as their no does, also one in the name of a key, and so does a directory of the configuration that the daemon cannot follow. The answer to each call says which of the two it is.
 #[tokio::test]
 async fn an_answer_tells_a_file_that_does_not_read_from_the_users_no() {
     let off = r#"{"memory":{"auto_capture":false}}"#;
+    // The directory of the configuration goes up from `up`, and a row without a document takes `up` away.
     for (document, no) in [
-        ("{", json!({"state": "disabled", "unread": true})),
+        (Some("{"), json!({"state": "disabled", "unread": true})),
         (
-            r#"{"memory.auto_capture":false}"#,
+            Some(r#"{"memory.auto_capture":false}"#),
             json!({"state": "disabled", "unread": true}),
         ),
-        (off, json!({"state": "disabled"})),
+        (None, json!({"state": "disabled", "unread": true})),
+        (Some(off), json!({"state": "disabled"})),
     ] {
         let (mut handler, _store, _dir, _project) = capturing().await;
         let home = tempfile::tempdir().unwrap();
-        let file = home.path().join("eidnara/eidnara.jsonc");
-        std::fs::create_dir(file.parent().unwrap()).unwrap();
-        asks_the_file_under(&mut handler, home.path());
+        let up = home.path().join("up");
+        std::fs::create_dir(&up).unwrap();
+        let file = home.path().join("cfg/eidnara/eidnara.jsonc");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        asks_the_file_under(&mut handler, &up.join("../cfg"));
         let named = r#"{"history_summarizer":{"model":"test/model"}}"#;
         std::fs::write(&file, named).unwrap();
         answer(&handler, "memory.capture", rule()).await;
@@ -511,7 +515,10 @@ async fn an_answer_tells_a_file_that_does_not_read_from_the_users_no() {
         assert_eq!(work["state"], "work", "{work}");
         let submission = json!({"lease": work["lease"], "model": work["model"], "output": "{}"});
 
-        std::fs::write(&file, document).unwrap();
+        match document {
+            Some(document) => std::fs::write(&file, document).unwrap(),
+            None => std::fs::remove_dir(&up).unwrap(),
+        }
         for (method, fields) in [
             ("memory.capture", rule()),
             ("memory.capture.submit", submission),
@@ -649,6 +656,100 @@ async fn what_was_said_while_capture_was_off_is_not_taken_once_it_is_on_again() 
     assert_eq!(checkpointed, 1);
     let status = store.memory_capture_status(&capture_key(&project)).unwrap();
     assert_eq!(status.pending, 4);
+}
+
+/// The directory of the configuration goes up from `up`, which goes away. The file is edited while it is away, and `up`
+/// comes back without a mark on the file. Rejects a daemon that reads from the edit on: what was said between the edit
+/// and the look that found the file again was said while nobody could know what the user wants.
+#[tokio::test]
+async fn what_was_said_while_the_directory_was_away_is_not_taken_once_it_is_back() {
+    let (mut handler, _store, _dir, _project) = capturing().await;
+    let home = tempfile::tempdir().unwrap();
+    let up = home.path().join("up");
+    std::fs::create_dir(&up).unwrap();
+    let file = home.path().join("cfg/eidnara/eidnara.jsonc");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let named = r#"{"history_summarizer":{"model":"test/model"}}"#;
+    std::fs::write(&file, named).unwrap();
+    asks_the_file_under(&mut handler, &up.join("../cfg"));
+    let accepted = |taken| ("accepted".to_owned(), taken);
+    let a_moment = || tokio::time::sleep(Duration::from_millis(40));
+
+    std::fs::remove_dir(&up).unwrap();
+    let first = [said("first", Some(now_ms()))];
+    assert_eq!(offer(&handler, &first).await, ("disabled".to_owned(), 0));
+    a_moment().await;
+    std::fs::write(&file, format!("{named}\n")).unwrap();
+    a_moment().await;
+    let away = said("away", Some(now_ms()));
+    a_moment().await;
+
+    std::fs::create_dir(&up).unwrap();
+    assert_eq!(
+        offer(&handler, std::slice::from_ref(&away)).await,
+        accepted(0)
+    );
+    a_moment().await;
+    let behind = said("behind", Some(now_ms() + 1_100));
+    assert_eq!(offer(&handler, &[away, behind]).await, accepted(1));
+}
+
+/// The directory of the configuration goes up from `real`, which is there from first to last. The file says no and is
+/// then edited to say yes. Under such a path the yes begins with the look that finds it, whether or not the directory was
+/// ever away (Section 7.9 of `docs/host-wire-protocol.md`). Rejects a daemon that counts the look only where a look has
+/// seen the directory away, and reads from the edit on otherwise. The edit comes a moment behind the no, since a stamp that
+/// is no later than the no counts the look for every path. On a file system that keeps whole seconds alone the second
+/// that the stamp gains covers the message too.
+#[tokio::test]
+async fn a_yes_under_a_path_that_goes_up_begins_with_the_look_that_finds_it() {
+    let (mut handler, _store, _dir, _project) = capturing().await;
+    let home = tempfile::tempdir().unwrap();
+    std::fs::create_dir(home.path().join("real")).unwrap();
+    let file = home.path().join("cfg/eidnara/eidnara.jsonc");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, r#"{"memory":{"auto_capture":false}}"#).unwrap();
+    asks_the_file_under(&mut handler, &home.path().join("real/../cfg"));
+    let accepted = |taken| ("accepted".to_owned(), taken);
+    let a_moment = || tokio::time::sleep(Duration::from_millis(40));
+
+    let first = [said("first", Some(now_ms()))];
+    assert_eq!(offer(&handler, &first).await, ("disabled".to_owned(), 0));
+    a_moment().await;
+    std::fs::write(&file, r#"{"history_summarizer":{"model":"test/model"}}"#).unwrap();
+    a_moment().await;
+    let edited = said("edited", Some(now_ms()));
+    a_moment().await;
+
+    assert_eq!(
+        offer(&handler, std::slice::from_ref(&edited)).await,
+        accepted(0)
+    );
+    a_moment().await;
+    let behind = said("behind", Some(now_ms() + 1_100));
+    assert_eq!(offer(&handler, &[edited, behind]).await, accepted(1));
+}
+
+/// The directory of the configuration goes up from `real`, and no look met a no. What was said ahead of the last change of
+/// the file is passed over there as under every other path. Rejects a daemon that knows no change under such a path.
+#[tokio::test]
+async fn a_yes_under_a_path_that_goes_up_passes_over_what_was_said_ahead_of_the_files_change() {
+    use std::os::unix::fs::MetadataExt as _;
+    let (mut handler, _store, _dir, _project) = capturing().await;
+    let home = tempfile::tempdir().unwrap();
+    std::fs::create_dir(home.path().join("real")).unwrap();
+    let file = home.path().join("cfg/eidnara/eidnara.jsonc");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, r#"{"history_summarizer":{"model":"test/model"}}"#).unwrap();
+    let stamp = std::fs::metadata(&file).unwrap();
+    let changed = stamp.ctime() * 1_000 + stamp.ctime_nsec() / 1_000_000;
+    asks_the_file_under(&mut handler, &home.path().join("real/../cfg"));
+    let messages = [
+        said("ahead", Some(changed - 1)),
+        said("behind", Some(changed + 1_100)),
+    ];
+    let accepted = |taken| ("accepted".to_owned(), taken);
+    assert_eq!(offer(&handler, &messages[..1]).await, accepted(0));
+    assert_eq!(offer(&handler, &messages).await, accepted(1));
 }
 
 /// A file that says yes and is older than the no, as one that a disk brought back into its place. Nobody knows when that
