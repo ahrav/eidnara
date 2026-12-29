@@ -1,0 +1,17 @@
+{
+ "ok": true,
+ "result": {
+  "tag": "x03",
+  "offset": 40,
+  "liveBefore": 3,
+  "deleteAtMs": 48,
+  "ocDelete": "true",
+  "prompt": {
+   "prompt": "failed: Error: prompt failed: {\"name\":\"UnknownError\",\"data\":{\"message\":\"Unexpected server error. Check server logs for details.\",\"ref\":\"err_e1fa558d\"}}\nlive: [{\"caller\"",
+   "ms": 67
+  },
+  "liveAfter": 0
+ },
+ "ms": 3020,
+ "at": "2026-12-29T03:40:43.027Z"
+}

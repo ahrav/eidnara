@@ -1,0 +1,17 @@
+{
+ "ok": true,
+ "result": {
+  "tag": "x10",
+  "offset": 500,
+  "liveBefore": 3,
+  "deleteAtMs": 505,
+  "ocDelete": "true",
+  "prompt": {
+   "prompt": "answered",
+   "ms": 63
+  },
+  "liveAfter": 0
+ },
+ "ms": 3451,
+ "at": "2026-12-29T03:41:06.679Z"
+}

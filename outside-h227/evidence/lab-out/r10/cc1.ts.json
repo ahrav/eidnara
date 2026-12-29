@@ -1,0 +1,15 @@
+{
+ "ok": true,
+ "result": {
+  "tag": "cc1",
+  "deleted": {
+   "answer": {
+    "deleted_rows": 15,
+    "ok": true
+   },
+   "ms": 23
+  }
+ },
+ "ms": 77151,
+ "at": "2026-12-29T05:06:50.185Z"
+}

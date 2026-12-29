@@ -1,0 +1,6 @@
+{
+ "ok": false,
+ "error": "fixture control live-source-descriptors rejected: kernel_unavailable\nError: fixture control live-source-descriptors rejected: kernel_unavailable\n    at onLine (/data/tsw/checkout/packages/e2e-tests/src/rust-runner/hermetic-host.ts:1182:32)\n    at onData (/data/tsw/checkout/packages/e2e-tests/src/rust-runner/hermetic-host.ts:1136:18)\n    at emit (node:events:95:22)\n    at addChunk (internal:streams/readable:264:47)\n    at readableAddChunkPushByteMode (internal:streams/readable:242:18)\n    at data (node:net:281:72)",
+ "ms": 805,
+ "at": "2026-12-29T03:28:01.056Z"
+}

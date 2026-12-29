@@ -1,0 +1,38 @@
+{
+ "ok": true,
+ "result": {
+  "status": {
+   "admission": {
+    "state": "admitted"
+   },
+   "kind": "status",
+   "progress": {
+    "blocked": null,
+    "checkpoint": 171,
+    "lag_commits": 0,
+    "rebuilds": {
+     "completed": 1,
+     "recorded": 1,
+     "renewed": 0
+    },
+    "tip": 171
+   },
+   "record": {
+    "attempt_id": "rebuild-search-projection-5",
+    "cause": "CatchUpHoldLost",
+    "consumer_id": "search-projection-5",
+    "episodes": {
+     "allowance": 3,
+     "consumed": 2,
+     "deadline": 1798530145862
+    },
+    "generation_id": "gen-1",
+    "recovery_target": 160,
+    "state": "current",
+    "transition": "Rebuilding"
+   }
+  }
+ },
+ "ms": 5,
+ "at": "2026-12-29T03:45:22.447Z"
+}

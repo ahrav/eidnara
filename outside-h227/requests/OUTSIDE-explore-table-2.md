@@ -1,0 +1,44 @@
+OUTSIDE explore: the table of a session deleted under faults, part 2 of 2 (later rows, counts, the documents, limits, files)
+
+## What I need
+
+Nothing. This is an outside seat's result table for the lead.
+
+## What I have
+
+Part 1 (`OUTSIDE-explore-table-1`) holds the setup, how each cell was read, and rows 1 to 20. The rows below were run behind it, on the product's own daemon (the payload of the tip `0ecf6da83`, `eidnara-host start`, no search admission, OpenCode with the plugin, no memory) and on the fixture with the search route.
+
+| # | State (root) | n | The delete answered | The deleted session's uncited capture, by its evidence id | Files that hold the deleted plain word | What finished it |
+| --- | --- | --- | --- | --- | --- | --- |
+| 21 | The product's daemon, SIGKILL 0 to 3 ms behind the send, nothing committed (r7: rk00, rk01) | 2 | none | read until the delete was sent again, then refused | none behind the resend | the resend, `{"deleted_rows":3,"ok":true}` |
+| 22 | The product's daemon, SIGKILL behind the Kernel's commit and ahead of the hand-overs (r7: rk02 to rk07, rk09, rk10; 6 to 18 ms) | 8 | none | refused from the kill on | **the object, behind the start and the resend's `ok`, 8 of 8** | the Memory Store's half by the resend; the object by nothing but the collector at 30 days |
+| 23 | The product's daemon, SIGKILL between the two hand-overs (r7: rk08, rk11) | 2 | none | refused | one object of two at the kill (its message was typed again later, so its end is not known) | |
+| 24 | The product's daemon, SIGKILL behind the hand-overs (r7: rk12 to rk20; the last four had their answer) | 9 | none, or `{"deleted_rows":3,"ok":true}` | refused | none | the start; the resend answers `{"deleted_rows":0,"ok":true}` |
+| 25 | The product's daemon, clean deletes 8 s or more behind typing (r6), 4 s behind (r7: rc1 to rc3) | 21 and 3 | `{"deleted_rows":3,"ok":true}` in 13 to 24 ms | refused | r6: none (21 of 21 objects of the message that was not typed again are gone); r7: one of the three sessions kept both objects, at 4 s, inside the consumer's lag | |
+| 26 | The same bytes typed again in a new session behind the delete (r6, r7: each victim's first message) | 42 | | the new session's capture: `bytes:71`, 42 of 42; the deleted one's: refused | the object, as the new session's | |
+| 27 | SIGKILL beside a current projection (r5: kk01 to kk10, 2 to 18 ms) | 10 | none | 1 ahead of the commit, 2 between the stores, 7 behind the Memory Store's delete; refused behind the resend in all | killed root: object, family, `store.db-wal`; behind the resend and the start's rebuild (`CatchUpHoldLost`): the object | the resend, 10 of 10 |
+| 28 | The delete beside a current projection, then 40 s, a rebuild, 45 s (r5: pn1) | 1 | `{"deleted_rows":15,"ok":true}` | refused | object and family; behind the rebuild: the object, also 45 s later | |
+
+**The counts over all states** (10 data roots, 119 sessions deleted: r1 24, r2 29, r5 11, r3 2, r4 8, r6 21, r7 24, and on the prototype's roots r8 8, r9 24, r10 1, which are not counted below):
+
+- Captures that should be gone and are read by their evidence id: **2**, both the erased rule's own message behind delete-then-erase (row 13). Behind a restore the deleted session's captures read again (row 18), as the README says. In every other state 0: 185 planted uncited captures of deleted sessions were refused (`ReferenceUnavailable`), and the Kernel's rows said the same before and behind each start.
+- Captures that should be kept and are gone: **0**. 61 cited captures read their exact bytes behind their session's delete (22 on r1, 28 on r2, 11 on r5), 4 of 4 captures of equal bytes in another session or workspace, 42 of 42 retyped ones, and the kept sessions'.
+- Files that hold a deleted plain word behind a delete that answered `ok` (or behind its retry's `ok`): the object in 24 of 24 sessions on r1 and 29 of 29 on r2 (shapes D and C of the finding on objects), in 4 of 9 sessions deleted 4 s or less behind their last turn on the product's daemon and 0 of 25 deleted later, in 8 of 21 kills; the selected family's `payloads` in 5 of 5 states read without a rebuild (y1, w1, g1, z10, pn1), 44 minutes behind the delete in the longest (w1: 04:01:21 to 04:46:05 UTC, `payloads:1`, projection `current`, lag 0); the seed in 1 of 1; the Memory Store's file until the resend in 10 of 10 kills between the stores, and its log until the next start in 11 of 11 kills behind its delete. The daemon's log and the capture queue held no deleted word in any copy.
+- Kills: 52 (21 on r1, 10 on r5, 21 on r7). A retry or a start finished the rows in 52 of 52: every capture refused, no row of the session's id in the Memory Store. On the product's daemon, where a clean delete leaves no file, the retry left the object in 8 of 21 kills, and in 2 more its end is not known.
+
+**Not run.** A review of the session at work (the memory reviewer stays off without its activation record). A memory retired by a mark (`mark_stale` leaves the citing row live, so the capture stays cited by design), and a correction that supersedes the citing memory (the tip's scripted peer writes no `replaces`). A collector pass aimed at the delete (the pass runs at each start and every 30 s; the 119 deletes ran beside it unaimed). A delete of a session with more than 128 captures (one page a session here). A power cut. Tool spans (messages alone were captured). A search for the deleted word through `eidnara_search`. OpenCode closed between a delete that the daemon missed and the later turn that carries it (the plugin keeps it in memory).
+
+**The documents beside the runs.**
+
+1. README, "What it keeps": "Deleting an OpenCode session where Eidnara's plugin is on removes its session rows from Eidnara's Memory Store but leaves saved project statements." True of the Memory Store in every clean run. It says nothing of captured sources: with `source_capture.enabled` the same delete ends the captures and can leave their whole text in the artifact tree and in the search files while it answers `ok` (rows 2, 3, 5, 12, 22).
+2. README, "Erasing one memory": "An erase does not reach ... a source message that the memory cites" and "on OpenCode deleting that session removes that history". The two hold together only where the erase comes first (rows 13 and 14); no sentence says that the order matters.
+3. README on a copy: "A copy made while the daemon runs ... can lack what was stored or hold what was deleted." A copy made as the README asks, with the daemon stopped, holds what was deleted too (rows 2, 3, 12, 22).
+4. `handle_session_delete_value`'s comment (`crates/daemon/src/lib.rs`): "its object goes at once where ... a consumer is registered, each registered one has passed its descriptors". As measured (row 4 against row 5). "Outcomes, each safe to retry with the same session": true of the rows; a retry does not take the object that a killed try left (row 22).
+5. `docs/host-wire-protocol.md` has no section on what `session.delete` does to captured sources; a host that speaks the wire has the handler's comment alone.
+6. `docs/properties/search-projection/projection-schema.md`, lines 132 and 169: rows "are deleted when message cleanup reclaims the occurrence". `MessageCleanup::run_slice` has no caller outside `crates/daemon/tests/`.
+
+**Limits of the whole table.** One host, one run a state unless n says more; sessions of two to four messages of about 70 bytes; the fixture daemon for rows 1 to 3, 6 to 20, 27 and 28 (the release example, with scripted peers and the fixture's own search admission), the product's daemon for rows 4, 5 and 21 to 26, there without a memory and without search admission. Words were searched as plain bytes; a compressed or encoded copy would not show, and free pages of a database were read as bytes only where the word stood whole. No clock was moved: 30 days were read on copies with the tree's Kernel and a time ahead, never waited for. The spread between two runs of one state was not measured beyond the repeats that n names.
+
+**The findings** filed from this table: `OUTSIDE-explore-delete-then-erase` (row 13), `OUTSIDE-explore-family-keeps-payload` (rows 2, 3, 12), `OUTSIDE-explore-object-stays` (rows 1, 2, 4, 5), `OUTSIDE-explore-killed-delete-leaves-object` (rows 21 to 24), `OUTSIDE-explore-owed-hand-overs-prototype` (rows 5, 22 and 28 against the prototype).
+
+**The files.** Branch `eid-outside/eid-1/outside-h227-system`: three commits of tests and the prototype (`1252b06eb`, `208260566`, `9a27d8cc1`) and the directory `outside-h227/` with the lab (`lab/`, `lab3/`), the probe (`evprobe/`), the step results of every lab, the plan of planted texts, the kill summaries and a report of every copy named here (`evidence/`), and these requests. The same stands under `~/research/outside/` on the seat's host.

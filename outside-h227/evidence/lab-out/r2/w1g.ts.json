@@ -1,0 +1,9 @@
+{
+ "ok": true,
+ "result": {
+  "copy": "cp -a eidnara .eidnara-coordination search-families search-lifecycle search-admission -> /data/tsw/tmp/h227.VVhLF8/obs/r2-w1-16min/d: exit 0 ",
+  "pausedMs": 43
+ },
+ "ms": 44,
+ "at": "2026-12-29T04:16:45.599Z"
+}

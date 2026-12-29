@@ -1,0 +1,39 @@
+{
+ "ok": true,
+ "result": {
+  "tag": "k11",
+  "delay": 19,
+  "liveBefore": 3,
+  "killedAtMs": 19,
+  "first": {
+   "answer": {
+    "deleted_rows": 15,
+    "ok": true
+   },
+   "ms": 18
+  },
+  "copyKilled": "cp -a eidnara .eidnara-coordination -> /data/tsw/tmp/h227.VVhLF8/obs/k11-killed/d: exit 0 ",
+  "startMs": 295,
+  "liveAfterRestart": 0,
+  "restarted": {
+   "stopMs": 25,
+   "copy": "cp -a eidnara .eidnara-coordination -> /data/tsw/tmp/h227.VVhLF8/obs/k11-restarted/d: exit 0 ",
+   "startMs": 285
+  },
+  "second": {
+   "answer": {
+    "deleted_rows": 0,
+    "ok": true
+   },
+   "ms": 7
+  },
+  "liveAfterResend": 0,
+  "resent": {
+   "stopMs": 17,
+   "copy": "cp -a eidnara .eidnara-coordination -> /data/tsw/tmp/h227.VVhLF8/obs/k11-resent/d: exit 0 ",
+   "startMs": 286
+  }
+ },
+ "ms": 1428,
+ "at": "2026-12-29T03:30:26.007Z"
+}

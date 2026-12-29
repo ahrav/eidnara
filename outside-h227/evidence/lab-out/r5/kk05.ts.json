@@ -1,0 +1,33 @@
+{
+ "ok": true,
+ "result": {
+  "tag": "kk05",
+  "delay": 11,
+  "liveBefore": 3,
+  "killedAtMs": 11,
+  "first": {
+   "error": "HostCallError: connection generation retired (eof) after a possible send",
+   "ms": 66
+  },
+  "copyKilled": "cp -a eidnara .eidnara-coordination search-families search-lifecycle search-admission -> /data/tsw/tmp/h227.VVhLF8/obs/r5-kk05-killed/d: exit 0 ",
+  "startMs": 293,
+  "liveAfterRestart": 0,
+  "restarted": {
+   "stopMs": 40,
+   "copy": "cp -a eidnara .eidnara-coordination search-families search-lifecycle search-admission -> /data/tsw/tmp/h227.VVhLF8/obs/r5-kk05-restarted/d: exit 0 ",
+   "startMs": 268
+  },
+  "second": {
+   "answer": {
+    "deleted_rows": 0,
+    "ok": true
+   },
+   "ms": 6
+  },
+  "liveAfterResend": 0,
+  "attempt": "rebuild-search-projection-5 CatchUpHoldLost",
+  "copyResent": "cp -a eidnara .eidnara-coordination search-families search-lifecycle search-admission -> /data/tsw/tmp/h227.VVhLF8/obs/r5-kk05-resent/d: exit 0 "
+ },
+ "ms": 16267,
+ "at": "2026-12-29T04:15:30.438Z"
+}

@@ -1,0 +1,17 @@
+{
+ "ok": true,
+ "result": {
+  "session": "ses_d4016bb09ffe6URvXuHH7HCVB5",
+  "liveDescriptorsBefore": 3,
+  "deleted": {
+   "answer": {
+    "deleted_rows": 15,
+    "ok": true
+   },
+   "ms": 18
+  },
+  "liveDescriptorsAfter": 0
+ },
+ "ms": 21,
+ "at": "2026-12-29T03:47:46.925Z"
+}

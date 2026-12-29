@@ -1,0 +1,39 @@
+{
+ "ok": true,
+ "result": {
+  "tag": "k03",
+  "delay": 17,
+  "liveBefore": 3,
+  "killedAtMs": 18,
+  "first": {
+   "answer": {
+    "deleted_rows": 15,
+    "ok": true
+   },
+   "ms": 18
+  },
+  "copyKilled": "cp -a eidnara .eidnara-coordination -> /data/tsw/tmp/h227.VVhLF8/obs/k03-killed/d: exit 0 ",
+  "startMs": 311,
+  "liveAfterRestart": 0,
+  "restarted": {
+   "stopMs": 24,
+   "copy": "cp -a eidnara .eidnara-coordination -> /data/tsw/tmp/h227.VVhLF8/obs/k03-restarted/d: exit 0 ",
+   "startMs": 286
+  },
+  "second": {
+   "answer": {
+    "deleted_rows": 0,
+    "ok": true
+   },
+   "ms": 8
+  },
+  "liveAfterResend": 0,
+  "resent": {
+   "stopMs": 19,
+   "copy": "cp -a eidnara .eidnara-coordination -> /data/tsw/tmp/h227.VVhLF8/obs/k03-resent/d: exit 0 ",
+   "startMs": 287
+  }
+ },
+ "ms": 1457,
+ "at": "2026-12-29T03:30:12.402Z"
+}

@@ -1,0 +1,16 @@
+r10-cc1-taken family tables holding h227cc1plain: payloads:1, lexical:1, lexical_content:1
+r10-cc1-10s family tables holding h227cc1plain: payloads:1
+r10-cc1-30s family tables holding h227cc1plain: payloads:1
+r10-cc1-60s family tables holding h227cc1plain: payloads:1
+r10-cc2-taken family tables holding h227cc2plain: payloads:1, lexical:1, lexical_content:1
+r10-cc2-10s family tables holding h227cc2plain: no live row holds it
+r10-cc2-30s family tables holding h227cc2plain: no live row holds it
+r10-cc2-60s family tables holding h227cc2plain: no live row holds it
+r2-w1-taken family tables holding h227w1plain: payloads:1, lexical:1, lexical_content:1
+r2-w1-3min family tables holding h227w1plain: payloads:1
+r2-w1-16min family tables holding h227w1plain: payloads:1
+r2-w1-45min family tables holding h227w1plain: payloads:1
+r2-w1-71min family tables holding h227w1plain: payloads:1
+r2-y1-taken family tables holding h227y1plain: payloads:1, lexical:1, lexical_content:1
+r2-y1-applied family tables holding h227y1plain: payloads:1
+r2-y1-later family tables holding h227y1plain: payloads:1

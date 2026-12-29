@@ -1,0 +1,36 @@
+{
+ "ok": true,
+ "result": {
+  "tag": "k14",
+  "delay": 3,
+  "liveBefore": 3,
+  "killedAtMs": 3,
+  "first": {
+   "error": "HostCallError: connection generation retired (eof) after a possible send",
+   "ms": 16
+  },
+  "copyKilled": "cp -a eidnara .eidnara-coordination -> /data/tsw/tmp/h227.VVhLF8/obs/k14-killed/d: exit 0 ",
+  "startMs": 308,
+  "liveAfterRestart": 0,
+  "restarted": {
+   "stopMs": 35,
+   "copy": "cp -a eidnara .eidnara-coordination -> /data/tsw/tmp/h227.VVhLF8/obs/k14-restarted/d: exit 0 ",
+   "startMs": 287
+  },
+  "second": {
+   "answer": {
+    "deleted_rows": 15,
+    "ok": true
+   },
+   "ms": 14
+  },
+  "liveAfterResend": 0,
+  "resent": {
+   "stopMs": 17,
+   "copy": "cp -a eidnara .eidnara-coordination -> /data/tsw/tmp/h227.VVhLF8/obs/k14-resent/d: exit 0 ",
+   "startMs": 286
+  }
+ },
+ "ms": 1446,
+ "at": "2026-12-29T03:30:30.941Z"
+}

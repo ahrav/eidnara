@@ -1,0 +1,10 @@
+{
+ "ok": true,
+ "result": {
+  "stopMs": 16,
+  "copy": "cp -a eidnara .eidnara-coordination -> /data/tsw/tmp/h227.VVhLF8/obs/m2-erased/d: exit 0 ",
+  "startMs": 287
+ },
+ "ms": 320,
+ "at": "2026-12-29T03:33:50.304Z"
+}

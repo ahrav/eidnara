@@ -1,0 +1,13 @@
+c2	rule	ses_d402d0d1	kept while cited	bytes:74 desc:ended@31 cited:[decision_event:mem_057541ae] object:stands	store-rows-of-session:[none]	files:[kernel/kernel.sqlite, object:a9407dcf, store.db]
+c2	plain	ses_d402d0d1	gone	refused:ReferenceUnavailable(ended@31) desc:ended@31 cited:[] object:stands	store-rows-of-session:[none]	files:[object:9266b820]
+c2	eqs	ses_d402d0d1	gone for the victim	refused:ReferenceUnavailable(ended@31) desc:ended@31 cited:[] object:stands	store-rows-of-session:[none]	files:[object:c8f39af7, store.db]
+c2	eqw	ses_d402d0d1	gone for the victim	refused:ReferenceUnavailable(ended@31) desc:ended@31 cited:[] object:stands	store-rows-of-session:[none]	files:[object:f9b431c1, store.db]
+c2	eqs-keeper	ses_d402d0a3	kept	bytes:67 desc:live cited:[] object:stands	store-rows-of-session:[cache_state:1,block_identities:1,memory_capture_jobs:2,pass_trace:1,tags:1,overlay_frontiers:1,temporal_marks:1,transform_session_roots:1]	files:[object:c8f39af7, store.db]
+c2	eqw-keeper	ses_d402d08b	kept	bytes:67 desc:live cited:[] object:stands	store-rows-of-session:[cache_state:1,block_identities:1,memory_capture_jobs:2,pass_trace:1,tags:1,overlay_frontiers:1,temporal_marks:1,transform_session_roots:1]	files:[object:f9b431c1, store.db]
+k01	rule	ses_d4028d0f	kept while cited	bytes:75 desc:ended@40 cited:[decision_event:mem_558e835a] object:stands	store-rows-of-session:[none]	files:[kernel/kernel.sqlite, object:0cb7ec44]
+k01	plain	ses_d4028d0f	gone	refused:ReferenceUnavailable(ended@40) desc:ended@40 cited:[] object:stands	store-rows-of-session:[none]	files:[object:716ebf08]
+m2	rule	ses_d4023be9	kept while cited	no-evidence-row	store-rows-of-session:[none]	files:[]
+m2	plain	ses_d4023be9	gone	no-evidence-row	store-rows-of-session:[none]	files:[]
+m3	rule	ses_d4022f55	kept while cited	no-evidence-row	store-rows-of-session:[none]	files:[]
+m3	plain	ses_d4022f55	gone	no-evidence-row	store-rows-of-session:[none]	files:[]
+{"goneButRead":0,"keptButGone":2,"filesWithGoneWord":2}

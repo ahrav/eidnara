@@ -1,0 +1,10 @@
+{
+ "ok": true,
+ "result": {
+  "stopMs": 29,
+  "copy": "cp -a /data/tsw/tmp/h227.VVhLF8/r1/d /data/tsw/tmp/h227.VVhLF8/obs/p0-before/d: exit 0 ",
+  "startMs": 243
+ },
+ "ms": 410,
+ "at": "2026-12-29T03:18:55.956Z"
+}

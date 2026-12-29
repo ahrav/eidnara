@@ -1,0 +1,17 @@
+{
+ "ok": true,
+ "result": {
+  "tag": "d1",
+  "session": "ses_d40151dc5ffeUWhOYoWn8TyKnS",
+  "liveBefore": 3,
+  "ocDelete": "true",
+  "startMs": 286,
+  "liveAfterStart": 3,
+  "otherSession": "ses_d40150812ffen5u46LV9SlT0us",
+  "liveAfterLaterTurn": 0,
+  "otherSession2": "ses_d4014fab8ffejqdkNpAyrTu7OQ",
+  "liveAfterSecondLaterTurn": 0
+ },
+ "ms": 11687,
+ "at": "2026-12-29T03:49:43.644Z"
+}

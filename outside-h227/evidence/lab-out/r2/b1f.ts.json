@@ -1,0 +1,16 @@
+{
+ "ok": true,
+ "result": {
+  "copy": "/data/tsw/tmp/h227.VVhLF8/obs/r2-b1-before/d",
+  "session": "ses_d4011575affeY9Z7xbgPPmINaw",
+  "eidnara": "exit 0 ",
+  ".eidnara-coordination": "exit 0 ",
+  "search-families": "exit 0 ",
+  "search-lifecycle": "exit 0 ",
+  "search-admission": "exit 0 ",
+  "startMs": 309,
+  "liveAfterRestore": 3
+ },
+ "ms": 534,
+ "at": "2026-12-29T03:53:49.129Z"
+}

@@ -1,0 +1,40 @@
+{
+ "ok": true,
+ "result": {
+  "admittedMs": 5,
+  "caughtUpMs": 3031,
+  "status": {
+   "admission": {
+    "state": "admitted"
+   },
+   "kind": "status",
+   "progress": {
+    "blocked": null,
+    "checkpoint": 212,
+    "lag_commits": 0,
+    "rebuilds": {
+     "completed": 1,
+     "recorded": 1,
+     "renewed": 0
+    },
+    "tip": 212
+   },
+   "record": {
+    "attempt_id": "rebuild-search-projection-7",
+    "cause": "CatchUpHoldLost",
+    "consumer_id": "search-projection-7",
+    "episodes": {
+     "allowance": 3,
+     "consumed": 2,
+     "deadline": 1798530490249
+    },
+    "generation_id": "gen-1",
+    "recovery_target": 203,
+    "state": "current",
+    "transition": "Rebuilding"
+   }
+  }
+ },
+ "ms": 3032,
+ "at": "2026-12-29T03:49:05.890Z"
+}

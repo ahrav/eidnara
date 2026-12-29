@@ -1,0 +1,17 @@
+{
+ "ok": true,
+ "result": {
+  "tag": "pn1",
+  "deleted": {
+   "answer": {
+    "deleted_rows": 15,
+    "ok": true
+   },
+   "ms": 19
+  },
+  "rebuild": "{\"attempt_id\":\"rebuild-search-projection-1\",\"kind\":\"recorded\",\"replayed\":false}",
+  "attempt": "rebuild-search-projection-1 OperatorRequest"
+ },
+ "ms": 98935,
+ "at": "2026-12-29T04:48:23.955Z"
+}

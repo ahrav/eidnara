@@ -1,0 +1,28 @@
+{
+ "ok": true,
+ "result": {
+  "tag": "k01",
+  "session": "ses_d4028d0ffffeuvmHTk0BhRr1MO",
+  "liveAfterRestart": 0,
+  "restarted": {
+   "stopMs": 23,
+   "copy": "cp -a eidnara .eidnara-coordination -> /data/tsw/tmp/h227.VVhLF8/obs/k01-restarted/d: exit 0 ",
+   "startMs": 287
+  },
+  "second": {
+   "answer": {
+    "deleted_rows": 15,
+    "ok": true
+   },
+   "ms": 13
+  },
+  "liveAfterResend": 0,
+  "resent": {
+   "stopMs": 19,
+   "copy": "cp -a eidnara .eidnara-coordination -> /data/tsw/tmp/h227.VVhLF8/obs/k01-resent/d: exit 0 ",
+   "startMs": 285
+  }
+ },
+ "ms": 645,
+ "at": "2026-12-29T03:29:50.386Z"
+}

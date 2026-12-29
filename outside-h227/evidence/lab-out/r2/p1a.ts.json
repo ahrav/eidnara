@@ -1,0 +1,26 @@
+{
+ "ok": true,
+ "result": {
+  "tag": "p1",
+  "victim": "01a2bfef-364f-7162-a085-3fe4697cea99",
+  "status": {
+   "completed": 18,
+   "failed": 0,
+   "pending": 0,
+   "prepared": 0,
+   "state": "available"
+  },
+  "live": 3,
+  "classes": [
+   "messages/model_inference",
+   "messages/explicit_user",
+   "messages/explicit_user"
+  ],
+  "counters": {
+   "decisions_cited": 1,
+   "units_published": 3
+  }
+ },
+ "ms": 2284,
+ "at": "2026-12-29T03:54:15.747Z"
+}

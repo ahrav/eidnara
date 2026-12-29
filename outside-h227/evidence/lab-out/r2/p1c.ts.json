@@ -1,0 +1,17 @@
+{
+ "ok": true,
+ "result": {
+  "session": "01a2bfef-364f-7162-a085-3fe4697cea99",
+  "liveBefore": 3,
+  "deleted": {
+   "answer": {
+    "deleted_rows": 16,
+    "ok": true
+   },
+   "ms": 21
+  },
+  "liveAfter": 0
+ },
+ "ms": 24,
+ "at": "2026-12-29T03:54:29.258Z"
+}

@@ -1,0 +1,49 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.49s
+     Running tests/workspace_lifecycle.rs (target/debug/deps/workspace_lifecycle-8dbcddffc7694509)
+
+running 3 tests
+2026-12-29T03:57:39Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T03:57:39Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T03:57:39Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T03:57:39Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T03:57:39Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T03:57:39Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T03:57:40Z daemon: search lifecycle rebuild completed: attempt=registration-8c579622854de0f0d51505b52becf4fd consumer=search-projection cause=Registration target=8 elapsed_ms=256
+2026-12-29T03:57:40Z daemon: search lifecycle rebuild completed: attempt=registration-c07e0be6500a0c8bb6cd5cc1e8b7b518 consumer=search-projection cause=Registration target=8 elapsed_ms=261
+2026-12-29T03:57:40Z daemon: search lifecycle rebuild completed: attempt=registration-7fe5b559074aae66624c49dc0285feff consumer=search-projection cause=Registration target=8 elapsed_ms=266
+2026-12-29T03:57:40Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=12 elapsed_ms=unknown
+2026-12-29T03:57:40Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=12 elapsed_ms=unknown
+2026-12-29T03:57:40Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=12 elapsed_ms=unknown
+2026-12-29T03:57:40Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=18 elapsed_ms=unknown
+2026-12-29T03:57:40Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=17 elapsed_ms=unknown
+test evidence::an_erase_behind_a_session_delete_ends_the_capture_that_the_memory_cited ... FAILED
+test evidence::a_session_delete_behind_an_erase_ends_the_capture_that_the_memory_cited ... ok
+test evidence::a_family_that_applied_a_session_delete_holds_nothing_of_its_text ... FAILED
+
+failures:
+
+---- evidence::an_erase_behind_a_session_delete_ends_the_capture_that_the_memory_cited stdout ----
+
+thread 'evidence::an_erase_behind_a_session_delete_ends_the_capture_that_the_memory_cited' (61955) panicked at crates/daemon/tests/workspace_lifecycle/evidence.rs:669:5:
+assertion `left == right` failed
+  left: Ok([107, 101, 112, 116, 48, 48, 48, 48, 32, 107, 101, 112, 116, 48, 48, 48, 49, 32, 107, 101, 112, 116, 48, 48, 48, 50, 32, 107, 101, 112, 116, 48, 48, 48, 51, 32, 107, 101, 112, 116, 48, 48, 48, 52, 32, 107, 101, 112, 116, 48, 48, 48, 53, 32, 107, 101, 112, 116, 48, 48, 48, 54, 32, 107, 101, 112, 116, 48, 48, 48, 55, 32, 107, 101, 112, 116, 48, 48, 48, 56, 32, 107, 101, 112, 116, 48, 48, 48, 57, 32, 107, 101, 112, 116, 48, 48, 49, 48, 32, 107, 101, 112, 116, 48, 48, 49, 49])
+ right: Err(ReferenceUnavailable)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- evidence::a_family_that_applied_a_session_delete_holds_nothing_of_its_text stdout ----
+
+thread 'evidence::a_family_that_applied_a_session_delete_holds_nothing_of_its_text' (61953) panicked at crates/daemon/tests/workspace_lifecycle/evidence.rs:715:5:
+assertion `left == right` failed
+  left: [("search-families/aed26bab1ee1160e5c882e6e34233a91543f905aa808fffe740b2f520c151bc0/search/search.sqlite", "payloads")]
+ right: []
+
+
+failures:
+    evidence::a_family_that_applied_a_session_delete_holds_nothing_of_its_text
+    evidence::an_erase_behind_a_session_delete_ends_the_capture_that_the_memory_cited
+
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 79 filtered out; finished in 5.79s
+
+error: test failed, to rerun pass `-p daemon --test workspace_lifecycle`
+exit 101

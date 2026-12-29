@@ -1,0 +1,81 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 31.17s
+     Running tests/workspace_lifecycle.rs (target/debug/deps/workspace_lifecycle-8dbcddffc7694509)
+
+running 11 tests
+2026-12-29T05:02:50Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T05:02:50Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T05:02:50Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T05:02:50Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T05:02:50Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T05:02:50Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T05:02:50Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T05:02:50Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T05:02:50Z daemon: search lifecycle rebuild completed: attempt=registration-ea9ac6cf7a1e6de2ab1a34cf372465b7 consumer=search-projection cause=Registration target=8 elapsed_ms=326
+2026-12-29T05:02:50Z daemon: search lifecycle rebuild completed: attempt=registration-3f18dac0e75b0e692223ed446b622c34 consumer=search-projection cause=Registration target=8 elapsed_ms=283
+2026-12-29T05:02:50Z daemon: search lifecycle rebuild completed: attempt=registration-e77ae569ab198b77c899493c9ab399f4 consumer=search-projection cause=Registration target=8 elapsed_ms=316
+2026-12-29T05:02:50Z daemon: search lifecycle rebuild completed: attempt=registration-d92a3501cced8026986bb4c2ad60d6a6 consumer=search-projection cause=Registration target=10 elapsed_ms=318
+2026-12-29T05:02:51Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=12 elapsed_ms=unknown
+2026-12-29T05:02:51Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=12 elapsed_ms=unknown
+2026-12-29T05:02:51Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=11 elapsed_ms=unknown
+2026-12-29T05:02:51Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=12 elapsed_ms=unknown
+2026-12-29T05:02:51Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=15 elapsed_ms=unknown
+2026-12-29T05:02:51Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=15 elapsed_ms=unknown
+2026-12-29T05:02:51Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=16 elapsed_ms=unknown
+test evidence::a_deleted_sessions_object_stands_under_the_hold_of_a_current_projection ... ok
+2026-12-29T05:02:51Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T05:02:51Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test evidence::a_rebuild_and_a_copy_behind_an_expiry_hold_nothing_of_its_text ... ok
+2026-12-29T05:02:51Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T05:02:51Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test evidence::a_rebuild_and_a_copy_behind_an_erase_hold_nothing_of_its_text ... ok
+2026-12-29T05:02:51Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T05:02:51Z daemon: search lifecycle rebuild completed: attempt=registration-cba015c6b8f5a1182d956517e3016a4e consumer=search-projection cause=Registration target=9 elapsed_ms=177
+2026-12-29T05:02:51Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-29T05:02:51Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T05:02:51Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=12 elapsed_ms=unknown
+2026-12-29T05:02:51Z daemon: search lifecycle rebuild completed: attempt=registration-d43c47032a45c36c01e0316fc596a760 consumer=search-projection cause=Registration target=11 elapsed_ms=197
+test evidence::a_session_delete_in_one_workspace_leaves_the_others_capture_of_equal_bytes ... ok
+2026-12-29T05:02:51Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T05:02:51Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T05:02:51Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=15 elapsed_ms=unknown
+2026-12-29T05:02:51Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=12 elapsed_ms=unknown
+2026-12-29T05:02:52Z daemon: search lifecycle rebuild completed: attempt=registration-60f8a22fef44bd16e6a311ab6fff06d1 consumer=search-projection cause=Registration target=11 elapsed_ms=185
+2026-12-29T05:02:52Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=17 elapsed_ms=unknown
+test evidence::a_rebuild_behind_a_session_delete_holds_nothing_of_its_text ... ok
+2026-12-29T05:02:52Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T05:02:52Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=12 elapsed_ms=unknown
+test evidence::a_session_delete_behind_an_erase_ends_the_capture_that_the_memory_cited ... ok
+2026-12-29T05:02:52Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T05:02:52Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-29T05:02:52Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T05:02:52Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-29T05:02:52Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test evidence::an_erase_in_one_workspace_leaves_the_others_capture_of_equal_bytes ... ok
+2026-12-29T05:02:52Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=18 elapsed_ms=unknown
+2026-12-29T05:02:52Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test evidence::an_erase_behind_a_session_delete_ends_the_capture_that_the_memory_cited ... ok
+test evidence::an_erase_leaves_one_digest_of_the_erased_text ... ok
+2026-12-29T05:02:52Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-29T05:02:52Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test evidence::an_expiry_in_one_workspace_leaves_the_others_capture_of_equal_bytes ... ok
+test evidence::a_family_that_applied_a_session_delete_holds_nothing_of_its_text ... FAILED
+
+failures:
+
+---- evidence::a_family_that_applied_a_session_delete_holds_nothing_of_its_text stdout ----
+
+thread 'evidence::a_family_that_applied_a_session_delete_holds_nothing_of_its_text' (171312) panicked at crates/daemon/tests/workspace_lifecycle/evidence.rs:735:5:
+assertion `left == right` failed
+  left: [("search-families/4e5c6da26f112f3be96d0eb04c56f1b6634f8be74db13a5589f93e5bd8c573c0/search/search.sqlite", "payloads")]
+ right: []
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    evidence::a_family_that_applied_a_session_delete_holds_nothing_of_its_text
+
+test result: FAILED. 10 passed; 1 failed; 0 ignored; 0 measured; 71 filtered out; finished in 35.89s
+
+error: test failed, to rerun pass `-p daemon --test workspace_lifecycle`
+exit 101

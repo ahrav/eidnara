@@ -1,0 +1,6 @@
+{
+ "ok": false,
+ "error": "search.lifecycle.rebuild requires session_id\nError\n    at terminalFromErrorBody (/data/tsw/checkout/packages/opencode-plugin/src/shared/host-client/client.ts:1716:31)\n    at awaitRequest (/data/tsw/checkout/packages/opencode-plugin/src/shared/host-client/client.ts:1160:33)\n    at async request (/data/tsw/checkout/packages/opencode-plugin/src/shared/host-client/client.ts:587:37)\n    at async contextRequest (/data/tsw/checkout/packages/e2e-tests/src/rust-runner/hermetic-host.ts:1480:43)\n    at processTicksAndRejections (unknown:7:39)",
+ "ms": 9010,
+ "at": "2026-12-29T03:50:39.808Z"
+}

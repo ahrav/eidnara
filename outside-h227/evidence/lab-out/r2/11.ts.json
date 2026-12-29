@@ -1,0 +1,40 @@
+{
+ "ok": true,
+ "result": {
+  "admittedMs": 4,
+  "caughtUpMs": 3034,
+  "status": {
+   "admission": {
+    "state": "admitted"
+   },
+   "kind": "status",
+   "progress": {
+    "blocked": null,
+    "checkpoint": 26,
+    "lag_commits": 0,
+    "rebuilds": {
+     "completed": 1,
+     "recorded": 1,
+     "renewed": 0
+    },
+    "tip": 26
+   },
+   "record": {
+    "attempt_id": "registration-eb54e39ec3186d8fd2ac384c3ced5a77",
+    "cause": "Registration",
+    "consumer_id": "search-projection",
+    "episodes": {
+     "allowance": 3,
+     "consumed": 2,
+     "deadline": 1798529798286
+    },
+    "generation_id": "gen-1",
+    "recovery_target": 2,
+    "state": "current",
+    "transition": "Rebuilding"
+   }
+  }
+ },
+ "ms": 3036,
+ "at": "2026-12-29T03:37:08.825Z"
+}

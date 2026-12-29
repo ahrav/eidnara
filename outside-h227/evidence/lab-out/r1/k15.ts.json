@@ -1,0 +1,39 @@
+{
+ "ok": true,
+ "result": {
+  "tag": "k15",
+  "delay": 16,
+  "liveBefore": 3,
+  "killedAtMs": 17,
+  "first": {
+   "answer": {
+    "deleted_rows": 15,
+    "ok": true
+   },
+   "ms": 17
+  },
+  "copyKilled": "cp -a eidnara .eidnara-coordination -> /data/tsw/tmp/h227.VVhLF8/obs/k15-killed/d: exit 0 ",
+  "startMs": 295,
+  "liveAfterRestart": 0,
+  "restarted": {
+   "stopMs": 26,
+   "copy": "cp -a eidnara .eidnara-coordination -> /data/tsw/tmp/h227.VVhLF8/obs/k15-restarted/d: exit 0 ",
+   "startMs": 286
+  },
+  "second": {
+   "answer": {
+    "deleted_rows": 0,
+    "ok": true
+   },
+   "ms": 8
+  },
+  "liveAfterResend": 0,
+  "resent": {
+   "stopMs": 19,
+   "copy": "cp -a eidnara .eidnara-coordination -> /data/tsw/tmp/h227.VVhLF8/obs/k15-resent/d: exit 0 ",
+   "startMs": 285
+  }
+ },
+ "ms": 1420,
+ "at": "2026-12-29T03:30:32.563Z"
+}

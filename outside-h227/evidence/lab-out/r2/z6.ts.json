@@ -1,0 +1,22 @@
+{
+ "ok": true,
+ "result": {
+  "tag": "z6",
+  "offset": 0,
+  "stateAtDelete": "current/Rebuilding/rebuild-search-projection-8",
+  "deleted": {
+   "answer": {
+    "deleted_rows": 15,
+    "ok": true
+   },
+   "ms": 18
+  },
+  "deleteAtMs": 21,
+  "rebuild": "{\"attempt_id\":\"rebuild-search-projection-9\",\"kind\":\"recorded\",\"replayed\":false}",
+  "caughtUpMs": 527,
+  "attempt": "rebuild-search-projection-9",
+  "live": 0
+ },
+ "ms": 9498,
+ "at": "2026-12-29T03:51:40.722Z"
+}

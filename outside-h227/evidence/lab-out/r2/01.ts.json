@@ -1,0 +1,13 @@
+{
+ "ok": true,
+ "result": {
+  "dataRoot": "/data/tsw/tmp/h227.VVhLF8/r2/d",
+  "connectionFile": "/data/tsw/tmp/h227.VVhLF8/r2/d/eidnara/run/connection.json",
+  "hostMs": 730,
+  "opencode": "http://127.0.0.1:34097",
+  "ms": 3565,
+  "log": "direct_host_fixture: search route production, embedding model gte-modernbert-base-f32, payload /data/tsw/checkout/packages/host-linux-x64-gnu/payload-manifest.json, admission from fixture records\n2026-12-29T03:36:33Z daemon: the user's configuration file /data/tsw/tmp/h227.VVhLF8/r2/d/fixture-config/eidnara/eidnara.jsonc was read whole and leaves memory on\n2026-12-29T03:36:33Z daemon: memory_reviewer activation gate closed: no activation record\n2026-12-29T03:36:33Z daemon: search lifecycle admission closed: the local embeddings lane is not ready: starting\n"
+ },
+ "ms": 3566,
+ "at": "2026-12-29T03:36:36.045Z"
+}

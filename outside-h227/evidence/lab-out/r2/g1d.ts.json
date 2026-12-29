@@ -1,0 +1,27 @@
+{
+ "ok": true,
+ "result": {
+  "tag": "g1",
+  "session": "ses_d4016bb09ffe6URvXuHH7HCVB5",
+  "liveBefore": 0,
+  "prompt": "answered",
+  "counters": {
+   "admitted": "6 -> 7",
+   "completed": "6 -> 7",
+   "documents_missing": "12 -> 14",
+   "publish_ms_last": "11 -> 14",
+   "units_published": "9 -> 11",
+   "units_replayed": "0 -> 3"
+  },
+  "liveAfter": 2,
+  "captureStatus": {
+   "completed": 2,
+   "failed": 0,
+   "pending": 0,
+   "prepared": 0,
+   "state": "available"
+  }
+ },
+ "ms": 1580,
+ "at": "2026-12-29T03:47:48.908Z"
+}

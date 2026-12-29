@@ -1,0 +1,14 @@
+# evprobe: seat h227's reader of a copied data root. It opens the Kernel of the copy with the tree's own kernel crate
+# and reads every capture by its evidence id (KernelStore::read_artifact). A research tool; it enters no tree.
+[package]
+name = "evprobe"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+kernel = { path = "/data/tsw/checkout/crates/kernel" }
+rusqlite = { version = "0.39", features = ["bundled", "hooks", "functions", "backup"] }
+serde_json = { version = "1.0.79", features = ["raw_value"] }

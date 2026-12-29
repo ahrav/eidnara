@@ -1,0 +1,30 @@
+   Compiling kernel v0.1.0 (/data/tsw/checkout/crates/kernel)
+   Compiling retrieval v0.1.0 (/data/tsw/checkout/crates/retrieval)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 30s
+     Running unittests src/lib.rs (target/debug/deps/daemon-27aad867b4a70b2b)
+
+running 2 tests
+2026-12-29T04:40:44Z eidnara-pass-timing session=ses total=36.2 handler_total=59.8 request_observed_to_handler=0.0 pass_state_load=0.2 side_channel_drain=0.2 trace_received=0.0 projection_cache_lookup=0.0 projection_cache_store=0.0 native_attach=0.1 trace_complete=0.0 response_observation=0.0 retained_size=0.0 snapshot_store=0.0 projection=0.6 projection_reused_messages=0 projection_projected_messages=2 store_cache_state=0.0 store_tags=0.0 store_temporal=0.0 store_user_hints=0.0 store_channel1=0.0 store_overlay_frontier=0.0 store_notes=0.0 store_memories=0.1 pending_drops=0.0 coverage_resolve=0.1 identity_enforce=0.0 state_clone=0.0 ingress_meta=0.0 user_hint=0.0 planning=0.0 state_evolution=0.0 finalize=0.0 tag_overlay=0.0 unit_mint=0.0 temporal=0.0 terse_text_compression=0.0 tail_hygiene=0.0 tokenize_calls=0 tokenize_cache_hits=0 tokenize_cache_misses=0 tokenize_cache_bypassed=0 tokenize_bytes=0 tag_mint_candidates=0 tag_mint_new=0 tag_mint_tokenized_bytes=0 decide=0.0 seed_or_sync=0.0 compose_m0m1=30.1 selection=0.0 transition_detection=0.000 emergency_reasoning_exclusions=0 todo=0.0 blocks_by_mid=0.0 build_frozen_unit_index=0.0 full_drop_tool_ids=0.0 build_output=0.2 build_tail_loop=0.0 divergence=0.0 store_commit=5.0 trigger_ms=0.0 trigger_boundary_build=0.0 trigger_eval=0.0 trigger_cache_store=0.0 trigger_token_cache_hits=0 trigger_tokenized_blocks=0 emergency_wait=0.0 post_attach_ms=0.1 native_cache_reused_messages=0 native_cache_encoded_messages=4 native_cache_refused_store=0 native_cache_degraded_store=0 native_cache_evicted=0 response_encode=0.3 response_meta_encode=0.2 response_size_account=0.1 response_splice=0.0 frozen_units=3 tail_units_matched=0 projection_blocks=2 tail_messages_emitted=2
+2026-12-29T04:40:44Z eidnara-pass-timing session=ses total=37.3 handler_total=60.2 request_observed_to_handler=0.0 pass_state_load=0.2 side_channel_drain=0.2 trace_received=0.0 projection_cache_lookup=0.0 projection_cache_store=0.0 native_attach=0.0 trace_complete=0.0 response_observation=0.0 retained_size=0.0 snapshot_store=0.0 projection=0.6 projection_reused_messages=0 projection_projected_messages=2 store_cache_state=0.0 store_tags=0.0 store_temporal=0.0 store_user_hints=0.0 store_channel1=0.0 store_overlay_frontier=0.0 store_notes=0.0 store_memories=0.1 pending_drops=0.0 coverage_resolve=0.1 identity_enforce=0.0 state_clone=0.0 ingress_meta=0.0 user_hint=0.0 planning=0.0 state_evolution=0.0 finalize=0.0 tag_overlay=0.0 unit_mint=0.0 temporal=0.0 terse_text_compression=0.0 tail_hygiene=0.0 tokenize_calls=0 tokenize_cache_hits=0 tokenize_cache_misses=0 tokenize_cache_bypassed=0 tokenize_bytes=0 tag_mint_candidates=0 tag_mint_new=0 tag_mint_tokenized_bytes=0 decide=0.0 seed_or_sync=0.0 compose_m0m1=30.1 selection=0.0 transition_detection=0.000 emergency_reasoning_exclusions=0 todo=0.0 blocks_by_mid=0.0 build_frozen_unit_index=0.0 full_drop_tool_ids=0.0 build_output=0.2 build_tail_loop=0.0 divergence=0.0 store_commit=6.1 trigger_ms=0.0 trigger_boundary_build=0.0 trigger_eval=0.0 trigger_cache_store=0.0 trigger_token_cache_hits=0 trigger_tokenized_blocks=0 emergency_wait=0.0 post_attach_ms=0.1 native_cache_reused_messages=0 native_cache_encoded_messages=4 native_cache_refused_store=0 native_cache_degraded_store=0 native_cache_evicted=0 response_encode=0.3 response_meta_encode=0.2 response_size_account=0.1 response_splice=0.0 frozen_units=3 tail_units_matched=0 projection_blocks=2 tail_messages_emitted=2
+test tests::source_capture_tests::the_maintenance_pass_takes_the_objects_that_a_stopped_delete_left ... ok
+test tests::source_capture_tests::a_retried_delete_takes_the_objects_that_a_stopped_delete_left ... FAILED
+
+failures:
+
+---- tests::source_capture_tests::a_retried_delete_takes_the_objects_that_a_stopped_delete_left stdout ----
+
+thread 'tests::source_capture_tests::a_retried_delete_takes_the_objects_that_a_stopped_delete_left' (98552) panicked at crates/daemon/src/./source_capture_tests.rs:5738:5:
+assertion `left == right` failed
+  left: [true, true]
+ right: [false, false]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::source_capture_tests::a_retried_delete_takes_the_objects_that_a_stopped_delete_left
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 4369 filtered out; finished in 0.23s
+
+error: test failed, to rerun pass `-p daemon --lib`
+exit 101
