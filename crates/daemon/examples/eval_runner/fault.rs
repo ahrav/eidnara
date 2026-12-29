@@ -2383,10 +2383,12 @@ pub fn liveness(
 
 // The reviewer coordinator liveness arm.
 
+use daemon::history_summarizer_producer::StatedAddresses;
 use daemon::memory_reviewer::coordinator::InvestigationPermits;
 use daemon::memory_reviewer::lifecycle::{ActivationState, MemoryReviewerStatus};
 use daemon::memory_reviewer::model_request::{Endpoint, Providers};
 use daemon::memory_reviewer::worker::{MemoryReviewerHost, ProjectRoute, RootScope, Worker};
+use host_runtime::model_execution::provider_address::NOT_MOVED;
 use host_runtime::model_execution::supervisor::Supervisor;
 use memory_store::memory_reviewer_jobs::MAX_PENDING_MEMORY_REVIEWER_JOBS_PER_PROJECT;
 use tokio_util::sync::CancellationToken;
@@ -2529,6 +2531,7 @@ impl ReviewerRig {
                 .collect::<BTreeMap<_, _>>(),
             ),
             worker_instance: "eval-reviewer".to_string(),
+            names_bedrock_endpoint: false,
         });
         let endpoint =
             Endpoint::for_test("localhost", self.peer.port, self.peer.roots.clone()).unwrap();
@@ -2551,6 +2554,10 @@ impl ReviewerRig {
             store: Arc::clone(&stores.memory),
             kernel: Arc::new(move || Some(Arc::clone(&kernel))),
             projects: Arc::new(move || vec![route.clone()]),
+            open_routes: Arc::new(|_| {
+                let stated = [("anthropic".to_string(), NOT_MOVED.to_string())];
+                Some(vec![StatedAddresses(stated.into())])
+            }),
             status: Arc::clone(&self.status),
             permits: Arc::new(InvestigationPermits::default()),
             providers: Providers::at(endpoint.clone(), endpoint, "us-east-1"),

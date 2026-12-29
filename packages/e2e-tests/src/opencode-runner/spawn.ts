@@ -11,6 +11,7 @@ import { resolveEidnaraUserConfigPath } from "@eidnara/opencode/config/config-pa
 import { isSecretKey, keepsScalarValue } from "@eidnara/opencode/shared/redaction";
 import { FIXTURE_KEY } from "../mock-provider/server";
 import { SurvivingChildError, waitForChildExit } from "../process-exit";
+import { noteFixtureRoot } from "../rust-runner/fixture-root";
 import {
     buildDirectHostFixture,
     detectRustModePrereqs,
@@ -160,6 +161,7 @@ export function createIsolatedEnv(): IsolatedEnv {
     for (const d of [configDir, dataDir, cacheDir, workdir]) {
         mkdirSync(d, { recursive: true });
     }
+    noteFixtureRoot(dataDir);
     return { configDir, dataDir, cacheDir, workdir };
 }
 

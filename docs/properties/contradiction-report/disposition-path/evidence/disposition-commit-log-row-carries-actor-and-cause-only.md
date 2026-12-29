@@ -39,7 +39,7 @@ carries so R3's join is specified against the real columns.
   mark.ts:34`); `cause` is `commandLine(args)`: `/eidnara-memory-mark
   <event> <object_id>`, followed at the PR A tip by `--evidence <id>` and
   `--path <path>@<oid>` when present (`packages/opencode-plugin/src/shared/memory-mark-command.ts#commandLine`,
-  set at `memory-mark-command.ts:403`); `producer` defaults to the client's (`client.ts:702`).
+  set at `memory-mark-command.ts:403`); `producer` defaults to the client's (`client.ts:710`).
 - PR A's `a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter`
   (`kernel_routes.rs:5725`) reads `actor` and `cause` from the
   `commit_log` row of two dispute commits (`commit_actor_and_cause`,

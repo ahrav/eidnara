@@ -52,6 +52,7 @@ use crate::tail_hygiene::{
     CHANNEL2_SEVERITY_THRESHOLD, HygieneBand, effective_tail_hygiene, hygiene_band,
     measure_tail_hygiene, refresh_tail_hygiene_baseline,
 };
+use crate::transient::{TRANSIENT_DIGEST, TransientTools};
 use crate::wire;
 use cache_stability::{CoreState, FrozenUnit, PassInput};
 use context_core::redaction::without_redaction_tokens;
@@ -598,6 +599,8 @@ pub struct ProducerContext<'a> {
     pub inject_docs: bool,
     /// The configured documents the prompt block reads, in order.
     pub project_doc_files: &'a [crate::project_docs::DocumentPath],
+    /// The bound route's transient tools. No request states them.
+    pub(crate) transient_tools: &'a TransientTools,
     /// Where the pass leaves the configured documents it reads, when source capture takes them.
     pub(crate) document_reads: Option<&'a crate::project_docs::DocumentReads>,
     pub temporal_awareness: bool,
@@ -633,6 +636,9 @@ pub struct ProducerContext<'a> {
     /// Rows delayed by `wrapup_active` become eligible after latch release.
     pub wrapup_active: bool,
     pub(crate) derived: Option<&'a DerivedState>,
+    /// What an earlier run of this pass has as [`TransformWithProjection::edited_mids`]. That run stored the new content, so
+    /// this one compares it with itself and sees no edit.
+    pub(crate) edited_before: Option<&'a BTreeSet<String>>,
     #[cfg(test)]
     pub injected_reductions: Vec<ReductionDecision>,
 }
@@ -907,6 +913,9 @@ pub struct TransformRequest {
     /// daemon-derived ordinal.
     #[serde(skip)]
     pub(crate) coverage: Option<Arc<WindowCoverage>>,
+    /// The transient tools of the route that the pass came in on.
+    #[serde(skip)]
+    pub(crate) transient_tools: TransientTools,
     /// The v2 wire requires `serializer_profile`; parsing it as a string permits typed errors for missing values.
     /// Unknown `serializer_profile` values return the typed contract error rather than Serde's malformed-request error.
     pub serializer_profile: String,
@@ -1243,6 +1252,7 @@ impl<'de> Deserialize<'de> for TransformRequest {
             kind: wire.kind,
             boundary: wire.boundary,
             coverage: None,
+            transient_tools: TransientTools::default(),
             serializer_profile: wire.serializer_profile.unwrap_or_default(),
             session_id: wire.session_id,
             render_config: wire.render_config,
@@ -1594,10 +1604,12 @@ impl DaemonStageLedger {
     }
 }
 
-/// Record this pass's token-cache counter deltas into `timings`.
+/// Record this pass's token-cache counter deltas into `timings`. No byte count is given where `projection` holds a
+/// transient result: it would show the size of one that is counted for its tag row alone.
 fn record_token_cache_delta(
     timings: &mut TransformTimings,
     start: crate::token_cache::TokenCacheStats,
+    projection: &FlatProjection,
 ) {
     let now = crate::token_cache::local_stats();
     timings.tokenize_calls = now.calls.saturating_sub(start.calls) as usize;
@@ -1605,6 +1617,9 @@ fn record_token_cache_delta(
     timings.tokenize_cache_misses = now.misses.saturating_sub(start.misses) as usize;
     timings.tokenize_cache_bypassed = now.bypassed.saturating_sub(start.bypassed) as usize;
     timings.tokenize_bytes = now.tokenized_bytes.saturating_sub(start.tokenized_bytes) as usize;
+    if projection.blocks.iter().any(|block| block.transient) {
+        (timings.tokenize_bytes, timings.tag_mint_tokenized_bytes) = (0, 0);
+    }
 }
 
 /// Renders the one-line timing record emitted after the response splice.
@@ -1969,6 +1984,8 @@ pub struct TransformWithProjection {
     pub(crate) boundary_read_error: Option<TransformError>,
     /// Whether this attempt assigned the pinned read's composition at a HARD or while writing or rebuilding a folding child's block. It is durable only with `response.committed`.
     pub(crate) froze_composition: bool,
+    /// The messages that this run saw edited.
+    pub(crate) edited_mids: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2519,7 +2536,8 @@ fn apply_once_with_estimator(
         if authority.eidnara_folds && !req.lineage_switched && resolution == Some(NO_SURVIVOR) {
             // A window that is refused removes nothing.
             let ingress = normalize_synthetic_todo_ingress(&attempt_req);
-            check_window_form(&ingress, &ingress.projection.project()?)?;
+            let projection = ingress.projection.project(ctx.transient_tools)?;
+            check_window_form(&ingress, &projection)?;
             let cause = "revert before the first anchor";
             // A committed reset leaves no coverage, so it does not consume a retry. Only another
             // writer's segments bring a second no-survivor resolution; the pass fails on it.
@@ -3207,7 +3225,11 @@ pub(crate) fn run_transform_attempt_hook(session_id: &str) {
     }
 }
 
-fn served_output_fingerprints(messages: &[ServedMessage]) -> Vec<ServedBlockFingerprint> {
+/// A transient result has the fixed word and no size here, also where a drop has taken its text: no pass sees a change of it, and the record of a divergence behind it, which is stored and logged, counts nothing of it.
+fn served_output_fingerprints(
+    messages: &[ServedMessage],
+    tools: &TransientTools,
+) -> Vec<ServedBlockFingerprint> {
     let mut synthetic_index = 0usize;
     let mut fingerprints = Vec::new();
     for (message_index, message) in messages.iter().enumerate() {
@@ -3241,11 +3263,16 @@ fn served_output_fingerprints(messages: &[ServedMessage]) -> Vec<ServedBlockFing
         for (block_index, (content_hash, serialized_len)) in
             message.block_fingerprints.iter().enumerate()
         {
-            // The stored fingerprint keeps the first 128 bits (32 hex) of the block hash.
+            let (content_hash, serialized_len) = match tools.marks(&message.content()[block_index])
+            {
+                true => (TRANSIENT_DIGEST, 0),
+                // The stored fingerprint keeps the first 128 bits (32 hex) of the block hash.
+                false => (&content_hash[..32], *serialized_len),
+            };
             fingerprints.push(ServedBlockFingerprint {
                 block_id: wire::block_id(&message_id, block_index),
-                content_hash: content_hash[..32].to_string(),
-                serialized_len: *serialized_len,
+                content_hash: content_hash.to_string(),
+                serialized_len,
             });
         }
     }
@@ -3563,6 +3590,7 @@ fn lineage_protocol_passthrough(
         derived: None,
         boundary_read_error: None,
         froze_composition: false,
+        edited_mids: BTreeSet::new(),
         response: TransformResponse::passthrough(
             req.messages
                 .iter()
@@ -3635,7 +3663,7 @@ fn apply_additive_only(
 ) -> Result<TransformWithProjection, TransformError> {
     let total_started_at = Instant::now();
     let projection_started_at = Instant::now();
-    let projection = window_projection(req).project()?;
+    let projection = window_projection(req).project(ctx.transient_tools)?;
     let live = projection
         .blocks
         .iter()
@@ -4177,7 +4205,7 @@ fn apply_additive_only(
     timings.store_commit = elapsed_ms(store_commit_started_at);
     timings.store_memories = m1_revision_read_timings.memories_ms;
     timings.store_notes = m1_revision_read_timings.notes_ms;
-    record_token_cache_delta(&mut timings, token_cache_stats_at_start);
+    record_token_cache_delta(&mut timings, token_cache_stats_at_start, &projection);
     timings.total = elapsed_ms(total_started_at);
     // Descent edges recorded before the session switched to native authority count as replays.
     let replayed_edge = (req.lineage_switched
@@ -4203,6 +4231,7 @@ fn apply_additive_only(
         derived: None,
         boundary_read_error: None,
         froze_composition,
+        edited_mids: BTreeSet::new(),
         response: TransformResponse {
             status: TransformStatus::Ok,
             served_from: ServedFrom::Transform,
@@ -4265,7 +4294,7 @@ fn apply_once(
     let projection_started_at = Instant::now();
     let normalized_req = normalize_synthetic_todo_ingress(req);
     let ingress_req = &normalized_req;
-    let initial_projection = ingress_req.projection.project()?;
+    let initial_projection = ingress_req.projection.project(ctx.transient_tools)?;
     timings.projection = elapsed_ms(projection_started_at);
     timings.projection_projected_messages = ingress_req.messages.len();
     if ingress_req.lineage_switched && ingress_req.is_subagent {
@@ -4364,7 +4393,7 @@ fn apply_once(
 
     let projection = if rebased_req.is_some() {
         let rebase_projection_started_at = Instant::now();
-        let projection = req.projection.project()?;
+        let projection = req.projection.project(ctx.transient_tools)?;
         timings.projection += elapsed_ms(rebase_projection_started_at);
         projection
     } else {
@@ -4596,7 +4625,8 @@ fn apply_once(
                 passthrough_overlay.as_ref(),
                 mutation_exempt_mid,
             );
-            let served_fingerprints = served_output_fingerprints(&passthrough_messages);
+            let served_fingerprints =
+                served_output_fingerprints(&passthrough_messages, ctx.transient_tools);
             let first_divergence = prior_served(ctx, &loaded.meta)
                 .and_then(|prior| divergence::first_divergence(prior, &served_fingerprints));
             let pass_observation =
@@ -4675,7 +4705,8 @@ fn apply_once(
             passthrough_overlay.as_ref(),
             mutation_exempt_mid,
         );
-        let served_fingerprints = served_output_fingerprints(&passthrough_messages);
+        let served_fingerprints =
+            served_output_fingerprints(&passthrough_messages, ctx.transient_tools);
         let first_divergence = prior_served(ctx, &loaded.meta)
             .and_then(|prior| divergence::first_divergence(prior, &served_fingerprints));
         let first_divergence_json = first_divergence
@@ -5535,7 +5566,7 @@ fn apply_once(
         meta.reasoning_cleared_through_ordinal = meta.reasoning_cleared_through_ordinal.max(cutoff);
     }
     let unit_mint_started_at = Instant::now();
-    let new_strip_units = new_frozen_strip_units(
+    let mut new_strip_units = new_frozen_strip_units(
         &loaded.core,
         req,
         &tag_numbers,
@@ -5543,6 +5574,15 @@ fn apply_once(
         is_bust_pass,
         lineage_anchor_mid,
     );
+    // This pass serves the texts of an edited message as they are, in each of its runs, so a later one cuts and shortens
+    // them.
+    let mut edited = identity_enforcement.edited();
+    edited.extend(ctx.edited_before.into_iter().flatten().map(String::as_str));
+    let is_of_an_edit = |unit: &FrozenUnit| {
+        frozen_key_target(&unit.key).is_some_and(|(mid, _)| edited.contains(mid))
+    };
+    new_strip_units
+        .retain(|unit| !(unit.key.starts_with("strip:system_injected") && is_of_an_edit(unit)));
     timings.unit_mint = elapsed_ms(unit_mint_started_at);
     let terse_text_compression_started_at = Instant::now();
     let terse_text_compression_age_basis_tag = if is_bust_pass && req.terse_text_compression_enabled
@@ -5566,13 +5606,7 @@ fn apply_once(
         is_bust_pass,
         terse_text_compression_age_basis_tag,
     );
-    // This pass serves an edited text as it is, so a later one shortens it anew.
-    new_terse_text_compression_units.retain(|unit| {
-        let target = frozen_key_target(&unit.key);
-        let mut let_go =
-            (identity_enforcement.outdated_units.iter()).filter_map(|key| frozen_key_target(key));
-        !let_go.any(|of| target.is_some_and(|(mid, block)| of == (mid, block) || of == (mid, None)))
-    });
+    new_terse_text_compression_units.retain(|unit| !is_of_an_edit(unit));
     timings.terse_text_compression = elapsed_ms(terse_text_compression_started_at);
     if loaded.meta.soft_refresh_pending && is_bust_pass {
         meta.soft_refresh_pending = false;
@@ -5687,6 +5721,7 @@ fn apply_once(
                     coverage_bounds.map(|(_, end)| end),
                     coverage_bounds.map(|(start, _)| start),
                     serializer_profile,
+                    ctx.transient_tools,
                 );
                 let mut comp = compose_m0_for_context(
                     store,
@@ -5818,6 +5853,7 @@ fn apply_once(
                                 recut_coverage_bounds.map(|(_, end)| end),
                                 recut_coverage_bounds.map(|(start, _)| start),
                                 serializer_profile,
+                                ctx.transient_tools,
                             );
                             comp = compose_m0_for_context(
                                 store,
@@ -6030,6 +6066,7 @@ fn apply_once(
                         coverage_bounds.map(|(_, end)| end),
                         coverage_bounds.map(|(start, _)| start),
                         serializer_profile,
+                        ctx.transient_tools,
                     );
                     let comp = compose_m0_for_context(
                         store,
@@ -6206,6 +6243,7 @@ fn apply_once(
                             meta.coverage_ordinal,
                             meta.coverage_start_ordinal,
                             serializer_profile,
+                            ctx.transient_tools,
                         );
                         prune_covered_red_units(&mut core, &live, meta.coverage_ordinal);
                         prune_covered_terse_text_compression_units(
@@ -6611,7 +6649,7 @@ fn apply_once(
 
     let finalize_started_at = Instant::now();
     let divergence_started_at = Instant::now();
-    let served_fingerprints = served_output_fingerprints(&wire_messages);
+    let served_fingerprints = served_output_fingerprints(&wire_messages, ctx.transient_tools);
     let first_divergence = prior_served(ctx, &loaded.meta)
         .and_then(|prior| divergence::first_divergence(prior, &served_fingerprints));
     timings.divergence = elapsed_ms(divergence_started_at);
@@ -6778,7 +6816,7 @@ fn apply_once(
     timings.store_memories = m1_revision_read_timings.memories_ms;
     timings.store_notes = m1_revision_read_timings.notes_ms;
     timings.finalize = elapsed_ms(finalize_started_at);
-    record_token_cache_delta(&mut timings, token_cache_stats_at_start);
+    record_token_cache_delta(&mut timings, token_cache_stats_at_start, &projection);
     timings.total = elapsed_ms(total_started_at);
     Ok(TransformWithProjection {
         tag_numbers,
@@ -6791,6 +6829,11 @@ fn apply_once(
             .max(meta.reasoning_cleared_through_ordinal),
         mutation_exempt_mid: mutation_exempt_mid.map(str::to_string),
         lineage_anchor_mid: lineage_anchor_mid.map(str::to_string),
+        edited_mids: identity_enforcement
+            .edited()
+            .into_iter()
+            .map(str::to_string)
+            .collect(),
         response: TransformResponse {
             status: TransformStatus::Ok,
             served_from: ServedFrom::Transform,
@@ -6871,6 +6914,8 @@ struct TailIdentityReAdoption {
     /// `false` where the message reads the same: but for a trailing blank that a frozen decision strips, or for parts
     /// that no run of the summarizer reads ([`reads_the_same`]).
     is_edit: bool,
+    /// The identity to store where it is not the one of this pass: the message ends in a blank that a frozen decision strips.
+    stored: Option<Vec<BlockIdentity>>,
     old_hash_prefix: String,
     new_hash_prefix: String,
 }
@@ -6911,12 +6956,43 @@ fn same_block_tags(stored: &[BlockIdentity], vector: &[BlockIdentity]) -> bool {
 /// Whether what a run of the summarizer reads of the message is the same in both: its texts, its media and its tools. It
 /// reads no reasoning, and nothing of what a harness keeps in parts of its own, such as the numbers of a step. The data
 /// beside a text is in the fingerprint of the text, so a change of it alone counts as one of the text.
-fn reads_the_same(stored: &[BlockIdentity], vector: &[BlockIdentity]) -> bool {
+fn reads_the_same(stored: &[BlockIdentity], own: &[BlockIdentity]) -> bool {
     fn read(blocks: &[BlockIdentity]) -> impl Iterator<Item = &BlockIdentity> {
         const UNREAD: [&str; 3] = ["opaque", "reasoning", "redacted_reasoning"];
         (blocks.iter()).filter(|block| !UNREAD.contains(&block.kind_tag.as_str()))
     }
-    read(stored).eq(read(vector))
+    show_no_change(read(stored), read(own))
+}
+
+/// [`shows_no_change`] for each block of two messages.
+fn show_no_change<'b>(
+    mut stored: impl Iterator<Item = &'b BlockIdentity>,
+    mut own: impl Iterator<Item = &'b BlockIdentity>,
+) -> bool {
+    let is_same = stored
+        .by_ref()
+        .all(|stored| own.next().is_some_and(|own| shows_no_change(stored, own)));
+    is_same && own.next().is_none()
+}
+
+/// Whether `own`, the identity of a block of this pass by its own digest, shows no change from the `stored` one. The fixed word in the place of a result's digest says nothing of the result, so nothing shows a change from it.
+fn shows_no_change(stored: &BlockIdentity, own: &BlockIdentity) -> bool {
+    let is_withheld =
+        stored.kind_tag == "tool_result" && stored.byte_fingerprint == TRANSIENT_DIGEST;
+    stored.kind_tag == own.kind_tag
+        && (is_withheld || stored.byte_fingerprint == own.byte_fingerprint)
+}
+
+/// `stored` with this pass's entry for each result that the user's list took up or let go since, or `None` where there is none.
+fn relisted(stored: &[BlockIdentity], vector: &[BlockIdentity]) -> Option<Vec<BlockIdentity>> {
+    let is_withheld = |block: &BlockIdentity| block.byte_fingerprint == TRANSIENT_DIGEST;
+    let mut relisted = stored.to_vec();
+    for (stored, block) in relisted.iter_mut().zip(vector) {
+        if is_withheld(stored) != is_withheld(block) {
+            stored.clone_from(block);
+        }
+    }
+    (relisted != stored).then_some(relisted)
 }
 
 fn trailing_blank_identity_replays_stored(
@@ -6946,7 +7022,7 @@ fn trailing_blank_identity_replays_stored(
     project_messages(std::slice::from_ref(&normalized))
         .ok()
         .and_then(|projection| projection.identity_by_mid.get(mid).cloned())
-        .is_some_and(|normalized_identity| normalized_identity == stored)
+        .is_some_and(|own| show_no_change(stored.iter(), own.iter()))
 }
 
 struct WindowIdentities {
@@ -7087,6 +7163,10 @@ fn enforce_block_identity(
     let mut basis_re_adoptions = Vec::new();
     let replay_basis = meta.block_identity_basis == BlockIdentityBasis::Replay;
     let mut edited_provisional = None;
+    let withheld: HashMap<(&str, usize), &FlatBlock> = (projection.blocks.iter())
+        .filter(|block| block.transient)
+        .map(|block| ((block.mid.as_str(), block.block_index), block))
+        .collect();
     for (mid, vector) in &projection.identity_by_mid {
         if lineage_anchor_mid == Some(mid.as_str()) {
             continue;
@@ -7101,7 +7181,20 @@ fn enforce_block_identity(
         if stored == vector {
             continue;
         }
-        if trailing_blank_identity_replays_stored(req, core, mid, stored) {
+        // The digest of a transient result shows an edit from a stored digest. It is for this comparison alone.
+        let mut own = vector.clone();
+        for (index, block) in own.iter_mut().enumerate() {
+            if let Some(result) = withheld.get(&(mid.as_str(), index)) {
+                block.byte_fingerprint = wire::fingerprint_digest(&result.content_hash);
+            }
+        }
+        let own = &own;
+        let changed = |index: usize| match (stored.get(index), own.get(index)) {
+            (Some(stored), Some(own)) => !shows_no_change(stored, own),
+            (stored, own) => stored.is_some() || own.is_some(),
+        };
+        let is_changed = !show_no_change(stored.iter(), own.iter());
+        if is_changed && trailing_blank_identity_replays_stored(req, core, mid, stored) {
             if !is_provisional
                 && latest_assistant_reasoning_mutation_exempt_mid(&req.projection)
                     == Some(mid.as_str())
@@ -7111,8 +7204,18 @@ fn enforce_block_identity(
                 re_adoptions.push(TailIdentityReAdoption {
                     mid: mid.clone(),
                     is_edit: false,
-                    old_hash_prefix: block_identity_hash_prefix(stored),
-                    new_hash_prefix: block_identity_hash_prefix(vector),
+                    stored: None,
+                    old_hash_prefix: block_identity_hash_prefix(stored, vector),
+                    new_hash_prefix: block_identity_hash_prefix(vector, stored),
+                });
+            } else if let Some(relisted) = relisted(stored, vector).filter(|_| !is_provisional) {
+                // A run under way that read the result under the other list can no longer publish.
+                re_adoptions.push(TailIdentityReAdoption {
+                    mid: mid.clone(),
+                    is_edit: false,
+                    old_hash_prefix: block_identity_hash_prefix(stored, vector),
+                    new_hash_prefix: block_identity_hash_prefix(&relisted, stored),
+                    stored: Some(relisted),
                 });
             }
             continue;
@@ -7131,17 +7234,15 @@ fn enforce_block_identity(
         // a later pass decides about it anew. A block that is the same still keeps what was made of
         // it: OpenCode holds a call and its output in one message, and an edit of the output is none
         // of the call.
-        if is_tail_mid(meta, req, mid) {
+        if is_changed && is_tail_mid(meta, req, mid) {
             let is_outdated = |unit: &&FrozenUnit| {
-                frozen_key_target(&unit.key).is_some_and(|(unit_mid, block)| {
-                    unit_mid == mid
-                        && block.is_none_or(|index| stored.get(index) != vector.get(index))
-                })
+                frozen_key_target(&unit.key)
+                    .is_some_and(|(unit_mid, block)| unit_mid == mid && block.is_none_or(changed))
             };
             let outdated = core.frozen_units.iter().filter(is_outdated);
             outdated_units.extend(outdated.map(|unit| unit.key.clone()));
         }
-        let is_edit = !reads_the_same(stored, vector);
+        let is_edit = !reads_the_same(stored, own);
         if is_provisional {
             edited_provisional = is_edit.then(|| mid.clone());
             continue;
@@ -7149,8 +7250,9 @@ fn enforce_block_identity(
         re_adoptions.push(TailIdentityReAdoption {
             mid: mid.clone(),
             is_edit,
-            old_hash_prefix: block_identity_hash_prefix(stored),
-            new_hash_prefix: block_identity_hash_prefix(vector),
+            stored: None,
+            old_hash_prefix: block_identity_hash_prefix(stored, vector),
+            new_hash_prefix: block_identity_hash_prefix(vector, stored),
         });
     }
 
@@ -7204,8 +7306,18 @@ fn frozen_key_target(key: &str) -> Option<(&str, Option<usize>)> {
     })
 }
 
-fn block_identity_hash_prefix(vector: &[BlockIdentity]) -> String {
-    let serialized = serde_json::to_string(vector).expect("block identities are serializable");
+/// Where `vector` or the `other` one that the log names beside it holds a transient result, no result's digest goes into the prefix.
+fn block_identity_hash_prefix(vector: &[BlockIdentity], other: &[BlockIdentity]) -> String {
+    let mut vector = vector.to_vec();
+    if (vector.iter().chain(other)).any(|block| block.byte_fingerprint == TRANSIENT_DIGEST) {
+        for block in vector
+            .iter_mut()
+            .filter(|block| block.kind_tag == "tool_result")
+        {
+            TRANSIENT_DIGEST.clone_into(&mut block.byte_fingerprint);
+        }
+    }
+    let serialized = serde_json::to_string(&vector).expect("block identities are serializable");
     wire::fingerprint(&serialized).chars().take(12).collect()
 }
 
@@ -7279,7 +7391,9 @@ fn apply_ingress_identities(
     // A guarded fold still needs its old identity so the next eligible pass can see the edit.
     for re_adoption in &enforcement.tail_re_adoptions {
         if !held_edits.contains(re_adoption.mid.as_str()) {
-            identities.insert(re_adoption.mid.clone(), projected_vector(&re_adoption.mid));
+            let stored = re_adoption.stored.clone();
+            let vector = stored.unwrap_or_else(|| projected_vector(&re_adoption.mid));
+            identities.insert(re_adoption.mid.clone(), vector);
             adopted += 1;
         }
     }
@@ -8142,13 +8256,21 @@ fn meta_coverage_history_segment_seq(meta: &ModuleMeta) -> i64 {
         .unwrap_or(meta.folded_history_segment_seq)
 }
 
-fn system_content_for_m0(message: &WireMessage) -> String {
-    if message.content().len() == 1
-        && let wire::BlockKind::Text { text } = message.content()[0].kind()
-    {
-        return text.clone();
+/// The results of transient `tools` are left out, and a message that holds nothing beside them gives `None`.
+fn system_content_for_m0(message: &WireMessage, tools: &TransientTools) -> Option<String> {
+    let mut content = std::borrow::Cow::Borrowed(message.content());
+    if content.iter().any(|block| tools.marks(block)) {
+        content.to_mut().retain(|block| !tools.marks(block));
+        if content.is_empty() {
+            return None;
+        }
     }
-    crate::served_json::canonical_blocks_text(message.content()).unwrap_or_default()
+    if let [only] = &content[..]
+        && let wire::BlockKind::Text { text } = only.kind()
+    {
+        return Some(text.clone());
+    }
+    Some(crate::served_json::canonical_blocks_text(&content).unwrap_or_default())
 }
 
 /// `absorbed` entries before the first live message precede the projection window.
@@ -8158,6 +8280,7 @@ fn covered_system_messages_for_coverage(
     coverage_ordinal: Option<u64>,
     coverage_start_ordinal: Option<u64>,
     profile: Option<SerializerProfile>,
+    tools: &TransientTools,
 ) -> Vec<CoveredSystemMessage> {
     let covered = |ordinal: u64| {
         !is_tail(ordinal, coverage_ordinal)
@@ -8179,7 +8302,9 @@ fn covered_system_messages_for_coverage(
         .live_messages()
         .filter(|message| message.ck.role == "system" && covered(message.ordinal))
     {
-        let content = system_content_for_m0(&message.ck);
+        let Some(content) = system_content_for_m0(&message.ck, tools) else {
+            continue;
+        };
         if seen.insert(content.clone()) {
             covered_messages.push(CoveredSystemMessage {
                 ordinal: message.ordinal,
@@ -8196,6 +8321,7 @@ fn record_covered_systems(
     coverage_ordinal: Option<u64>,
     coverage_start_ordinal: Option<u64>,
     profile: Option<SerializerProfile>,
+    tools: &TransientTools,
 ) -> Vec<String> {
     *covered = covered_system_messages_for_coverage(
         req,
@@ -8203,6 +8329,7 @@ fn record_covered_systems(
         coverage_ordinal,
         coverage_start_ordinal,
         profile,
+        tools,
     );
     covered.iter().map(|entry| entry.content.clone()).collect()
 }
@@ -8601,14 +8728,19 @@ fn tag_tokens_by_block<'a>(
     projection: &FlatProjection,
     tag_rows: &'a [Arc<TagRow>],
 ) -> HashMap<&'a str, usize> {
-    let sources: HashMap<&str, &str> = (projection.blocks.iter())
-        .filter_map(|block| Some((block.id.as_str(), taggable_source(block)?.1)))
+    let sources: HashMap<&str, (&str, bool)> = (projection.blocks.iter())
+        .filter_map(|block| {
+            let source = taggable_source(block)?.1;
+            Some((block.id.as_str(), (source, block.transient)))
+        })
         .collect();
     tag_rows
         .iter()
         .filter_map(|row| {
             let tokens = match sources.get(row.block_id.as_str()) {
-                Some(source) if row.source_bytes != source.as_bytes() => {
+                Some(("", _)) => 0,
+                // A change of a transient result is not counted, so its row's count stands.
+                Some((source, false)) if row.source_bytes != source.as_bytes() => {
                     crate::token_cache::cached_estimate_tokens(source)
                 }
                 _ => usize::try_from(row.token_count).ok()?,
@@ -8713,7 +8845,7 @@ fn absent_shape_fingerprint(live: &[&FlatBlock]) -> String {
         hasher.update([0]);
         hasher.update(block.kind_tag.as_bytes());
         hasher.update([0]);
-        hasher.update(block.bytes.as_bytes());
+        hasher.update(block.kept(&block.bytes).as_bytes());
         hasher.update([0xff]);
     }
     let digest = hasher.finalize();
@@ -8837,6 +8969,7 @@ fn pending_passthrough_result(args: PendingPassthroughArgs) -> TransformWithProj
         derived,
         boundary_read_error: None,
         froze_composition: false,
+        edited_mids: BTreeSet::new(),
         response,
     }
 }
@@ -9146,7 +9279,7 @@ fn tag_mint_inputs_from(
             block_id: block.id.clone(),
             kind: kind.as_store_kind().to_string(),
             token_count: crate::token_cache::cached_estimate_tokens(source) as i64,
-            source_bytes: source.as_bytes().to_vec(),
+            source_bytes: block.kept(source).as_bytes().to_vec(),
         });
     }
     // Cache hits tokenize nothing, so the cost metric is the tokenizer's byte delta.
@@ -9266,6 +9399,17 @@ fn tag_mint_rows(
         .collect()
 }
 
+/// The count of `row`, the tag row of `block`, and nothing where the text that it is of was withheld and has gone since.
+pub(crate) fn count_as_it_stands(block: &FlatBlock, row: &TagRow) -> i64 {
+    let has_text = taggable_source(block).is_some_and(|(_, text)| !text.is_empty());
+    let is_withheld = block.transient || row.source_bytes.is_empty();
+    if is_withheld && !has_text {
+        0
+    } else {
+        row.token_count.max(0)
+    }
+}
+
 /// The returned span contains exactly what the overlay can prefix.
 /// Mint and overlay scope use the same predicate so every visible tag number has a renderable §N§ carrier.
 fn taggable_source(block: &FlatBlock) -> Option<(TaggableKind, &str)> {
@@ -9333,11 +9477,13 @@ fn newest_active_tag_block_ids(
                 return false;
             };
             // The store keeps no text of a block that it has no room for. Such a row speaks for a block of its size alone.
-            let is_of_this_text = if row.source_bytes.is_empty() && row.token_count > 0 {
-                crate::token_cache::cached_estimate_tokens(source) as i64 == row.token_count
-            } else {
-                row.source_bytes == source.as_bytes()
-            };
+            // A transient result is compared by its kind alone.
+            let is_of_this_text = block.transient
+                || if row.source_bytes.is_empty() && row.token_count > 0 {
+                    crate::token_cache::cached_estimate_tokens(source) as i64 == row.token_count
+                } else {
+                    row.source_bytes == source.as_bytes()
+                };
             row.kind == kind.as_store_kind() && is_of_this_text
         })
         .collect::<Vec<_>>();
@@ -11393,7 +11539,7 @@ fn active_tags_for_nudge(
             out.push(ActiveTagForNudge {
                 tag_number: row.tag_number,
                 kind: row.kind.clone(),
-                token_count: row.token_count.max(0),
+                token_count: count_as_it_stands(block, row),
             });
         }
     }
@@ -12089,77 +12235,6 @@ pub(crate) fn is_system_injected_text(text: &str) -> bool {
         || opens_with_injection_marker(text)
 }
 
-fn system_reminder_regex() -> &'static regex::Regex {
-    static SYSTEM_REMINDER: OnceLock<regex::Regex> = OnceLock::new();
-    SYSTEM_REMINDER
-        .get_or_init(|| regex::Regex::new(r"(?is)<system-reminder>.*?</system-reminder>").unwrap())
-}
-
-fn next_oh_my_directive(text: &str, from: usize) -> Option<usize> {
-    [
-        "[SYSTEM DIRECTIVE: OH-MY-OPENCODE",
-        "[SYSTEM DIRECTIVE: OH-MY-CLAUDE",
-    ]
-    .iter()
-    .filter_map(|marker| text[from..].find(marker).map(|offset| from + offset))
-    .min()
-}
-
-fn directive_block_end(text: &str, body_start: usize) -> usize {
-    let mut search_from = body_start;
-    while let Some(offset) = text[search_from..].find("\n\n") {
-        let boundary = search_from + offset;
-        let after_boundary = &text[boundary + 2..];
-        let next_non_whitespace = after_boundary.trim_start().chars().next();
-        if !matches!(next_non_whitespace, Some('-' | '*')) {
-            return boundary;
-        }
-        search_from = boundary + 2;
-    }
-    text.len()
-}
-
-fn strip_system_injection(text: &str) -> Option<String> {
-    let has_injection = SYSTEM_INJECTION_MARKERS
-        .iter()
-        .any(|marker| text.contains(marker))
-        || system_reminder_regex().is_match(text);
-    if !has_injection {
-        return None;
-    }
-
-    let mut cleaned = system_reminder_regex().replace_all(text, "").into_owned();
-    cleaned = cleaned.replace("<!-- OMO_INTERNAL_INITIATOR -->", "");
-
-    let mut search_from = 0;
-    while let Some(start) = next_oh_my_directive(&cleaned, search_from) {
-        let Some(close_offset) = cleaned[start..].find(']') else {
-            search_from = start + 1;
-            continue;
-        };
-        let body_start = start + close_offset + 1;
-        let end = directive_block_end(&cleaned, body_start);
-        cleaned.replace_range(start..end, "");
-        search_from = start;
-    }
-
-    for marker in SYSTEM_INJECTION_MARKERS {
-        if marker.starts_with("<!-- ") || marker.starts_with("[SYSTEM DIRECTIVE") {
-            continue;
-        }
-        let Some(start) = cleaned.find(marker) else {
-            continue;
-        };
-        let end = cleaned[start + marker.len()..]
-            .find("\n\n")
-            .map(|offset| start + marker.len() + offset)
-            .unwrap_or(cleaned.len());
-        cleaned.replace_range(start..end, "");
-    }
-
-    Some(cleaned.trim().to_string())
-}
-
 fn is_dropped_placeholder_block(block: &WireBlock) -> bool {
     matches!(
         block.kind(),
@@ -12175,6 +12250,7 @@ fn has_text_or_reasoning_block(block: &WireBlock) -> bool {
     )
 }
 
+/// Whether a message holds nothing but whole reminders.
 fn whole_system_injected(blocks: &[WireBlock]) -> bool {
     let mut has_content = false;
     for block in blocks {
@@ -12185,7 +12261,8 @@ fn whole_system_injected(blocks: &[WireBlock]) -> bool {
             return false;
         };
         has_content = true;
-        if !is_system_injected_text(text) {
+        let left = crate::chunk_text::without_whole_reminders(text);
+        if left.is_none_or(|left| !left.is_empty()) {
             return false;
         }
     }
@@ -12342,28 +12419,37 @@ fn new_frozen_strip_units(
             has_assistant_response = true;
         }
         if index < protected_start {
-            if message.ck.role != "user" && whole_system_injected(blocks) {
-                let unit = strip_unit("system_injected", &message.mid, &sentinel);
-                if !existing_keys.contains(unit.key.as_str()) {
-                    units.insert(unit.key.clone(), unit);
-                }
-            } else {
+            let whole = strip_unit("system_injected", &message.mid, &sentinel);
+            // A message that was cut whole stays so, and its texts are not read again.
+            let is_cut = existing_keys.contains(whole.key.as_str());
+            if !is_cut && message.ck.role != "user" && whole_system_injected(blocks) {
+                units.insert(whole.key.clone(), whole);
+            } else if !is_cut {
                 for (block_index, block) in blocks.iter().enumerate() {
                     let wire::BlockKind::Text { text } = block.kind() else {
                         continue;
                     };
-                    let Some(cleaned) = strip_system_injection(text) else {
-                        continue;
-                    };
-                    if cleaned == *text {
+                    // A cut that is stored stays as it was made: the provider has it in its cache.
+                    let target = format!("{}#{block_index}", message.mid);
+                    let key = format!("strip:system_injected_block:{target}");
+                    // What an editor attached is the user's own file.
+                    if existing_keys.contains(key.as_str())
+                        || crate::chunk_text::is_attached_by_an_editor(block)
+                    {
                         continue;
                     }
-                    let target = format!("{}#{block_index}", message.mid);
-                    let unit = strip_unit("system_injected_block", &target, &cleaned);
-                    // The store refuses a longer one, and with it the pass, so the block goes out as it was sent.
-                    if !existing_keys.contains(unit.key.as_str())
-                        && crate::m0_compose::has_room_in_the_store(&cleaned)
-                    {
+                    // What the store refuses, or keeps with a mask, would take words of the user along.
+                    let is_kept_whole = |cleaned: &String| {
+                        crate::m0_compose::kept_by_the_store(cleaned)
+                            .is_ok_and(|masks| masks.is_empty())
+                    };
+                    let cleaned = crate::chunk_text::without_whole_reminders(text);
+                    if let Some(mut cleaned) = cleaned.filter(is_kept_whole) {
+                        // An empty text of the user can cost its message the turn, and two answers would meet.
+                        if cleaned.is_empty() && message.ck.role == "user" {
+                            cleaned.push_str("[dropped]");
+                        }
+                        let unit = strip_unit("system_injected_block", &target, &cleaned);
                         units.insert(unit.key.clone(), unit);
                     }
                 }
@@ -15392,13 +15478,305 @@ pub(crate) mod tests {
         let replay = run(&store, &request, &spine());
         assert_eq!(replay.action, "SOFT+");
         assert_eq!(tail_bytes(&replay, "mixed-injection"), unit.frozen_payload);
+    }
 
-        for marker in [
-            "Unstable background agent appears idle",
-            "**THE SUBAGENT JUST CLAIMED THIS TASK IS DONE.",
-        ] {
-            let source = format!("authored\n\n{marker}\ntransport details");
-            assert_eq!(strip_system_injection(&source).as_deref(), Some("authored"));
+    /// A plugin can post a prompt that holds nothing but its own text. The strip leaves nothing of it, and the turn
+    /// stays all the same, so that no two answers meet. The rule is one for each such text, whatever stands beside it and
+    /// whoever serves the model. With and without the tool whose tags stand ahead of each text.
+    #[test]
+    fn a_users_message_of_which_the_strip_leaves_nothing_keeps_its_turn() {
+        const POSTED: &str = "<system-reminder>background work finished</system-reminder>";
+        const LINES: &str = "\n<system-reminder>\nGo on.\n\n- one\n</system-reminder>\n";
+        const DROPPED: &str = "[dropped]";
+        let mixed = format!("Fix it.\n\n{POSTED}");
+        // The name, the texts of the message, whether a picture stands beside them, and the texts that are served.
+        type Case<'a> = (&'a str, &'a [&'a str], bool, &'a [&'a str]);
+        let cases: [Case<'_>; 6] = [
+            ("a reminder", &[POSTED], false, &[DROPPED]),
+            ("one of several lines", &[LINES], false, &[DROPPED]),
+            ("two", &[POSTED, LINES], false, &[DROPPED; 2]),
+            (
+                "words beside",
+                &["Fix it.", POSTED],
+                false,
+                &["Fix it.", DROPPED],
+            ),
+            ("a picture beside", &[POSTED], true, &[DROPPED]),
+            ("words in it", &[mixed.as_str()], false, &["Fix it."]),
+        ];
+        for (name, texts, has_picture, expected) in cases {
+            // The second takes empty content.
+            for provider in [None, Some("anthropic")] {
+                for tool_present in [false, true] {
+                    let case = format!("{name}, {provider:?}, tool {tool_present}");
+                    let dir = tempfile::tempdir().unwrap();
+                    let store = store(dir.path());
+                    let mut posted = wire_item("user", "posted", 3, texts);
+                    if has_picture {
+                        let picture = wire::MediaBlock {
+                            kind: wire::MediaKind::Image,
+                            media_type: "image/png".to_string(),
+                            filename: None,
+                            source: json!({"type": "data_base64", "data": "iVBORw0KGgo="}),
+                        };
+                        let picture = WireBlock::bare(wire::BlockKind::Media(picture));
+                        posted.ck.content_mut().push(picture);
+                    }
+                    let messages = vec![
+                        wire_item("user", "asked", 1, &["Begin."]),
+                        wire_item("assistant", "first", 2, &["I began."]),
+                        posted,
+                        wire_item("assistant", "second", 4, &["I went on."]),
+                        wire_item("user", "last", 5, &["Thanks."]),
+                    ];
+                    let mut request = cc_req("emptied-turn", "cfg0", messages);
+                    request.provider_id = provider.map(str::to_string);
+                    request.protected_tags = 0;
+                    request.tool_present = tool_present;
+
+                    let bust = run(&store, &request, &spine());
+                    assert_eq!(bust.action, "HARD", "{case}");
+                    let replay = run(&store, &request, &spine());
+                    for served in [&bust, &replay] {
+                        let live: Vec<_> = served
+                            .messages()
+                            .iter()
+                            .filter(|message| !message.meta.synthetic)
+                            .collect();
+                        let roles: Vec<_> = live.iter().map(|m| m.role.as_str()).collect();
+                        assert_eq!(
+                            roles,
+                            ["user", "assistant", "user", "assistant", "user"],
+                            "{case}"
+                        );
+                        let left: Vec<_> = live[2]
+                            .content()
+                            .iter()
+                            .filter_map(|block| match block.kind() {
+                                wire::BlockKind::Text { text } => Some(tag_stripped_text(text)),
+                                _ => None,
+                            })
+                            .collect();
+                        assert_eq!(left, expected, "{case}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// A provider that takes empty content gets a picture no more once it was answered. So a text beside it that the strip
+    /// emptied cannot count on it for the turn, in the same pass or in a later one.
+    #[test]
+    fn a_plugins_text_beside_a_picture_that_is_cleared_keeps_the_turn() {
+        const POSTED: &str = "<system-reminder>background work finished</system-reminder>";
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let mut posted = wire_item("user", "posted", 1, &[POSTED]);
+        let picture = wire::MediaBlock {
+            kind: wire::MediaKind::Image,
+            media_type: "image/png".to_string(),
+            filename: None,
+            source: json!({"type": "data_base64", "data": "x".repeat(300)}),
+        };
+        let picture = WireBlock::bare(wire::BlockKind::Media(picture));
+        posted.ck.content_mut().push(picture);
+        let answer = wire_item("assistant", "answer", 2, &["I saw it."]);
+        let mut request = req("picture-beside", "cfg0", vec![posted, answer]);
+        request.provider_id = Some("anthropic".to_string());
+        request.protected_tags = 0;
+
+        for pass in ["bust", "replay"] {
+            let served = run(&store, &request, &spine());
+            let posted = (served.messages().iter())
+                .find(|message| !message.meta.synthetic && message.role == "user")
+                .unwrap();
+            let texts: Vec<_> = (posted.content().iter())
+                .map(|block| match block.kind() {
+                    wire::BlockKind::Text { text } => Some(text.as_str()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(texts, [Some("[dropped]"), Some("")], "{pass}");
+        }
+    }
+
+    /// OpenCode leaves an empty text out, and a user's message with nothing in it. So the row that goes back to it keeps a
+    /// text, and beside that its file. What an editor attached goes back as it came, with its mark or by its name alone.
+    #[test]
+    fn a_row_of_opencodes_differs_by_the_reminder_alone() {
+        const POSTED: &str = "<system-reminder>background work finished</system-reminder>";
+        const LOG: &str = "<system-reminder>\nretry\n</system-reminder>\nPort 4321.";
+        let text = |text: &str| json!({ "type": "text", "text": text });
+        let url = "data:application/pdf;base64,JVBERi0xLjQK";
+        let file = json!({ "type": "file", "mime": "application/pdf", "url": url });
+        let mut attached = text(LOG);
+        attached["metadata"] = json!({ "eidnara-attachment": true });
+        let named = text(&format!("[/repo/[CI] Output.log]\n\n{LOG}"));
+        // The id of the row, its parts, and its parts when they go back.
+        let rows = [
+            ("alone", vec![text(POSTED)], vec![text("[dropped]")]),
+            (
+                "a-file",
+                vec![text(POSTED), file.clone()],
+                vec![text("[dropped]"), file],
+            ),
+            ("typed", vec![text(LOG)], vec![text("Port 4321.")]),
+            ("attached", vec![attached.clone()], vec![attached]),
+            ("named", vec![named.clone()], vec![named]),
+        ];
+        let row = |id: &str, parts: &[serde_json::Value]| {
+            let info = json!({ "id": id, "role": "user" });
+            json!({ "info": info, "parts": parts })
+        };
+        let mut natives = Vec::new();
+        for (id, sent, _) in &rows {
+            natives.push(row(id, sent));
+            let answer = json!({ "id": format!("{id}-answer"), "role": "assistant" });
+            natives.push(json!({ "info": answer, "parts": [text("Done.")] }));
+        }
+        let decoded = crate::codec::decode_opencode(&natives);
+        let sidecar = decoded.sidecar;
+        let mut request = opencode_req("opencode-rows", "cfg0", decoded.messages);
+        request.protected_tags = 0;
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        for pass in ["cut", "replay"] {
+            let served = run(&store, &request, &spine());
+            let messages: Vec<_> = (served.messages().iter())
+                .map(|message| message.deref().clone())
+                .collect();
+            let session = Some("opencode-rows");
+            let encoded =
+                crate::codec::encode_opencode_with_session(&messages, &sidecar, session, None);
+            for (id, _, left) in &rows {
+                let served = encoded.iter().find(|row| row["info"]["id"] == *id);
+                assert_eq!(served, Some(&row(id, left)), "{pass}, {id}");
+            }
+        }
+    }
+
+    /// A cut is made once and stays as it was made, also one of a build that cut words of the user, and also behind a head
+    /// that is written anew. A text of which the store would keep something else, or nothing for its length, is sent whole.
+    #[test]
+    fn a_cut_is_made_once_and_only_where_the_store_keeps_it_whole() {
+        const REMINDER: &str = "<system-reminder>x</system-reminder>";
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let plain = format!("Use tabs.\n\n{REMINDER}");
+        let secret = format!("Use password=hunter-two there.\n\n{REMINDER}");
+        let words = "word ".repeat(memory_store::MAX_DURABLE_TEXT_BYTES / 5 + 1);
+        let long = format!("Use tabs.\n\n<system-reminder>{words}</system-reminder>");
+        let asked = |cfg: &str| {
+            let messages = vec![
+                wire_item("user", "old", 1, &[&plain]),
+                wire_item("user", "emptied", 2, &[&plain]),
+                wire_item("user", "new", 3, &[&plain]),
+                wire_item("user", "masked", 4, &[&secret]),
+                wire_item("user", "long", 5, &[&long]),
+            ];
+            let mut request = req("cut-once", cfg, messages);
+            request.protected_tags = 0;
+            request
+        };
+        let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
+        ctx.project_memory = canonical_read(5, &[("mem_rule", "PROJECT_RULES", "First rule.")]);
+        transform(&store, &asked("cfg0"), &ctx).unwrap();
+        let mut loaded = store.load("cut-once").unwrap();
+        for unit in &mut loaded.core.frozen_units {
+            match unit.key.as_str() {
+                "strip:system_injected_block:old#0" => unit.frozen_payload = "Use".to_string(),
+                "strip:system_injected_block:emptied#0" => unit.frozen_payload = String::new(),
+                _ => {}
+            }
+        }
+        store
+            .commit("cut-once", loaded.row_version, &loaded.core, &loaded.meta)
+            .unwrap();
+
+        let quiet = transform(&store, &asked("cfg0"), &ctx).unwrap();
+        assert_ne!(quiet.action, "HARD");
+        ctx.project_memory = canonical_read(10, &[("mem_rule", "PROJECT_RULES", "Second rule.")]);
+        let new_head = transform(&store, &asked("cfg1"), &ctx).unwrap();
+        assert_eq!(new_head.action, "HARD");
+        for served in [quiet, new_head] {
+            assert_eq!(tail_bytes(&served, "old"), "Use");
+            assert_eq!(tail_bytes(&served, "emptied"), "");
+            assert_eq!(tail_bytes(&served, "new"), "Use tabs.");
+            assert_eq!(tail_bytes(&served, "masked"), secret);
+            assert!(tail_bytes(&served, "long") == long);
+        }
+    }
+
+    /// The pass that sees the edit of a text serves it as it is, with the plugin's words in it, also where that pass writes
+    /// the request anew, and also where nothing had been cut of it before. A later one cuts it, and a text beside it that is
+    /// as it was keeps its cut.
+    #[test]
+    fn an_edited_text_is_cut_anew_behind_the_pass_that_sees_the_edit() {
+        let noted = |said: &str| format!("{said}\n\n<system-reminder>x</system-reminder>");
+        for is_new_head in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let session = format!("cut-anew-{is_new_head}");
+            store
+                .replace_history_segments(&session, &[comp(1, 1, 1, "anchor", "covered")])
+                .unwrap();
+            let request = |cfg: &str, said: &str| {
+                let posted = format!("<system-reminder>{said}</system-reminder>");
+                let grown = match said {
+                    "Use tabs." => "Plain.".to_string(),
+                    _ => noted("Plain."),
+                };
+                let messages = vec![
+                    item("anchor", 1, "covered"),
+                    wire_item("user", "asked", 2, &[&noted(said), &noted("Beside it.")]),
+                    wire_item("assistant", "posted", 3, &[&posted]),
+                    wire_item("assistant", "answer", 4, &["Done."]),
+                    wire_item("user", "grown", 5, &[&grown]),
+                    wire_item("user", "last", 6, &["Thanks."]),
+                ];
+                let mut request = req(&session, cfg, messages);
+                request.protected_tags = 0;
+                request
+            };
+            let served = |cfg: &str, said: &str| {
+                let response = run(&store, &request(cfg, said), &spine());
+                let texts = |id: &str| -> Vec<String> {
+                    let mut messages = response.messages().iter();
+                    let message = messages
+                        .find(|message| message.meta.harness_id.as_deref() == Some(id))
+                        .unwrap();
+                    (message.content().iter())
+                        .map(|block| first_block_text(block).unwrap().to_string())
+                        .collect()
+                };
+                let asked = [texts("asked"), texts("grown")].concat();
+                (response.action.clone(), asked, texts("posted"))
+            };
+            let sentinel = provider_sentinel_text(&request("cfg0", ""));
+            let is_cut = |said: &str, served: &(String, Vec<String>, Vec<String>)| {
+                assert_eq!(served.1, [said, "Beside it.", "Plain."], "{is_new_head}");
+                assert_eq!(served.2, [sentinel.as_str()], "{is_new_head}");
+            };
+            for _ in 0..2 {
+                is_cut("Use tabs.", &served("cfg0", "Use tabs."));
+            }
+
+            let cfg = if is_new_head { "cfg1" } else { "cfg0" };
+            store.arm_soft_refresh(&session).unwrap();
+            let edited = served(cfg, "Use spaces.");
+            assert_eq!(edited.0 == "HARD", is_new_head, "{}", edited.0);
+            assert_eq!(
+                edited.1,
+                [
+                    noted("Use spaces."),
+                    "Beside it.".to_string(),
+                    noted("Plain.")
+                ]
+            );
+            assert_eq!(edited.2, ["<system-reminder>Use spaces.</system-reminder>"]);
+
+            store.arm_soft_refresh(&session).unwrap();
+            is_cut("Use spaces.", &served(cfg, "Use spaces."));
         }
     }
 
@@ -15679,6 +16057,7 @@ pub(crate) mod tests {
             kind: "transform".to_string(),
             boundary: Some(None),
             coverage: None,
+            transient_tools: TransientTools::default(),
             serializer_profile: "owned-llmrunner".to_string(),
             session_id: session.to_string(),
             render_config: cfg.to_string(),
@@ -15770,6 +16149,7 @@ pub(crate) mod tests {
             memory_auto_inject: true,
             inject_docs: true,
             project_doc_files: crate::project_docs::default_document_paths_for_test(),
+            transient_tools: TransientTools::none(),
             document_reads: None,
             temporal_awareness: true,
             now_ms,
@@ -15788,6 +16168,7 @@ pub(crate) mod tests {
             history_summarizer_active: false,
             wrapup_active: false,
             derived: None,
+            edited_before: None,
             injected_reductions: Vec::new(),
         }
     }
@@ -17003,10 +17384,11 @@ pub(crate) mod tests {
         let synthetic =
             ServedMessage::from_message(WireMessage::synthetic_user_text("synthetic".to_string()));
 
-        let block_ids = served_output_fingerprints(&[single, multiple, synthetic])
-            .into_iter()
-            .map(|fingerprint| fingerprint.block_id)
-            .collect::<Vec<_>>();
+        let block_ids =
+            served_output_fingerprints(&[single, multiple, synthetic], TransientTools::none())
+                .into_iter()
+                .map(|fingerprint| fingerprint.block_id)
+                .collect::<Vec<_>>();
         assert_eq!(
             block_ids,
             ["single#0", "multiple#0", "multiple#1", "eidnara_m0#0"]
@@ -17833,7 +18215,7 @@ pub(crate) mod tests {
             .iter()
             .map(|m| ServedMessage::from_message(std::ops::Deref::deref(m).clone()))
             .collect();
-        let forced_fps = served_output_fingerprints(&forced_messages);
+        let forced_fps = served_output_fingerprints(&forced_messages, TransientTools::none());
         assert_eq!(
             forced_fps,
             retained_derived(&store, session).unwrap().served,
@@ -20075,7 +20457,7 @@ pub(crate) mod tests {
         assert!(r.messages()[0].meta.synthetic);
         assert_eq!(
             covered_system_entries(m0_bytes(&r)),
-            vec![system_content_for_m0(&inbound[0].ck)]
+            vec![system_content_for_m0(&inbound[0].ck, TransientTools::none()).unwrap()]
         );
         let tail: Vec<_> = r.messages().iter().filter(|m| !m.meta.synthetic).collect();
         assert_eq!(tail.len(), inbound.len() - 1);
@@ -24599,6 +24981,325 @@ pub(crate) mod tests {
         }
     }
 
+    /// The fixed word of a transient result says nothing of its content. So a message whose tool was listed, or taken off
+    /// the list, shows no edit there, in either direction, wherever the result stands by then. Another text beside it shows
+    /// one, and so does another result where the digest of the old one is stored. A comparison by place, or one that takes
+    /// the word for any block, misses a text or finds an edit where only a reasoning block came or went.
+    #[test]
+    fn a_change_of_the_list_is_no_edit() {
+        let blocks = |shown: &str| -> Vec<IngressMessage> {
+            let block = |shown: &str| {
+                let (kind, words) = shown.split_once(' ').unwrap();
+                let kind = match kind {
+                    "reasoning" => json!({ "type": "reasoning", "text": words }),
+                    "text" => json!({ "type": "text", "text": words }),
+                    "call" => {
+                        json!({ "type": "tool_call", "id": words, "name": "vault", "input": {} })
+                    }
+                    name => {
+                        let (call, words) = words.split_once(' ').unwrap();
+                        json!({ "type": "tool_result", "id": call, "tool_name": name, "output": { "kind": { "type": "text", "text": words } } })
+                    }
+                };
+                json!({ "kind": kind })
+            };
+            let content: Vec<Value> = shown.split(", ").map(block).collect();
+            let answer = json!({ "mid": "a", "ordinal": 1, "ck": { "role": "assistant", "content": content } });
+            vec![serde_json::from_value(answer).unwrap()]
+        };
+        let vault = TransientTools::read(Some(
+            &json!({ "retention": { "transient_tools": ["vault"] } }),
+        ))
+        .unwrap();
+        let none = TransientTools::none();
+        let one = "call c, vault c amber, text t";
+        let two = "call c, call d, vault c amber, text t, vault d maps";
+        let behind = "reasoning r, call c, vault c amber, text t";
+        let between = "call c, call d, reasoning r, vault c amber, text u, vault d maps";
+        let (other_words, other_tool) = (
+            "call c, vault c silver, text t",
+            "call c, other c amber, text t",
+        );
+        let other_text = "call c, vault c amber, text u";
+        // What stands, under which list, what comes, under which list, whether it is an edit, and whether the drop of the block at index 1 goes.
+        for (stood, was, comes, is, is_edit, is_outdated) in [
+            (one, none, one, &vault, false, false),
+            (one, &vault, one, none, false, false),
+            (one, none, other_words, &vault, true, true),
+            (other_tool, &vault, one, &vault, true, true),
+            (one, &vault, other_text, none, true, false),
+            (one, &vault, behind, &vault, false, true),
+            (behind, &vault, one, &vault, false, true),
+            (two, &vault, between, &vault, true, false),
+        ] {
+            let case = format!("{stood:?} to {comes:?}");
+            let request = req("ses", "cfg", blocks(stood));
+            let stored = window_projection(&request)
+                .project(was)
+                .unwrap()
+                .identity_by_mid;
+            let request = req("ses", "cfg", blocks(comes));
+            let projection = window_projection(&request).project(is).unwrap();
+            let enforce = |stored: BTreeMap<String, Vec<BlockIdentity>>| {
+                let mut core = CoreState::empty();
+                core.frozen_units
+                    .push(synth_region("red:a#1", "[dropped 1]".to_string()));
+                let meta = ModuleMeta {
+                    block_identity_basis: BlockIdentityBasis::Typed,
+                    ..ModuleMeta::default()
+                };
+                let ingress = normalize_synthetic_todo_ingress(&request);
+                enforce_block_identity(
+                    &meta,
+                    &WindowIdentities::new(stored),
+                    &ingress,
+                    &projection,
+                    &core,
+                    None,
+                    None,
+                )
+            };
+            let found = enforce(stored.clone());
+            assert_eq!(found.edited().contains("a"), is_edit, "{case}");
+            assert_eq!(
+                found.outdated_units.contains("red:a#1"),
+                is_outdated,
+                "{case}"
+            );
+            // The log's line on the message holds no digest that a change of a transient result would change.
+            let mut other = stored.clone();
+            let is_kept = |block: &BlockIdentity| block.byte_fingerprint != TRANSIENT_DIGEST;
+            for block in other
+                .get_mut("a")
+                .unwrap()
+                .iter_mut()
+                .filter(|block| block.kind_tag == "tool_result" && is_kept(block))
+            {
+                block.byte_fingerprint = wire::fingerprint(&block.byte_fingerprint);
+            }
+            let logged = |found: &IdentityEnforcement| {
+                let line = &found.tail_re_adoptions[0];
+                (line.old_hash_prefix.clone(), line.new_hash_prefix.clone())
+            };
+            assert_eq!(logged(&enforce(other)), logged(&found), "{case}");
+            // No pass writes the word for a text, and it says nothing there: the text counts as edited.
+            let mut damaged = stored.clone();
+            for block in
+                (damaged.get_mut("a").unwrap().iter_mut()).filter(|block| block.kind_tag == "text")
+            {
+                block.byte_fingerprint = TRANSIENT_DIGEST.to_owned();
+            }
+            assert!(enforce(damaged).edited().contains("a"), "{case}");
+        }
+    }
+
+    /// What a fold keeps of a system message that holds the result of a listed tool is the rest of it.
+    #[test]
+    fn a_covered_system_message_is_kept_without_a_transient_result() {
+        let text = json!({ "kind": { "type": "text", "text": "a rule" } });
+        let result = json!({ "kind": { "type": "tool_result", "id": "c", "tool_name": "vault", "output": { "kind": { "type": "text", "text": "amber" } } } });
+        let every = TransientTools::every();
+        for (content, listed) in [
+            (json!([text]), Some("a rule")),
+            (json!([text, result]), Some("a rule")),
+            (json!([result]), None),
+        ] {
+            let message: WireMessage =
+                serde_json::from_value(json!({ "role": "system", "content": content })).unwrap();
+            assert_eq!(system_content_for_m0(&message, &every).as_deref(), listed);
+            let kept = system_content_for_m0(&message, TransientTools::none()).unwrap();
+            assert_eq!(
+                kept.contains("amber"),
+                content.to_string().contains("amber")
+            );
+        }
+    }
+
+    /// A frozen strip of a late trailing blank replays over a message that also holds a transient result, and over a
+    /// change of the user's list, which is no edit of the message: the strip is made of the whole message.
+    #[test]
+    fn a_strip_of_a_message_stays_beside_a_transient_result() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = store(dir.path());
+        let answer = |number: u64, is_late_blank: bool| -> IngressMessage {
+            let mut content = json!([
+                { "kind": { "type": "reasoning", "text": "made up", "signature": "made" } },
+                { "kind": { "type": "tool_call", "id": format!("c{number}"), "name": "vault", "input": {} } },
+                { "kind": { "type": "tool_result", "id": format!("c{number}"), "tool_name": "vault",
+                    "output": { "kind": { "type": "text", "text": "amber maps" } } } },
+            ]);
+            if is_late_blank {
+                let blank = serde_json::to_value(canonical_blank_block()).unwrap();
+                content.as_array_mut().unwrap().push(blank);
+            }
+            let mid = format!("a{number}");
+            let ck =
+                json!({ "role": "assistant", "content": content, "meta": { "harness_id": mid } });
+            serde_json::from_value(json!({ "mid": mid, "ordinal": number + 1, "ck": ck })).unwrap()
+        };
+        let pass = |answers: Vec<IngressMessage>, tools: &TransientTools| {
+            let mut messages = vec![item("u0", 1, "start")];
+            messages.extend(answers);
+            let mut request = profile_req(SerializerProfile::OpencodeAiSdk, "ses", "cfg", messages);
+            request.provider_id = Some("anthropic".to_string());
+            let mut ctx = pctx("git:made", "/nonexistent-docs", 0);
+            ctx.transient_tools = tools;
+            let served = transform(&s, &request, &ctx).unwrap();
+            let is_first =
+                |served: &&ServedMessage| served.meta.harness_id.as_deref() == Some("a1");
+            let first = served.messages().iter().find(is_first);
+            first.map(|served| served.canonical_bytes().to_vec())
+        };
+        let (every, none) = (TransientTools::every(), TransientTools::none());
+        pass(vec![], &every);
+        let served = pass(vec![answer(1, false)], &every);
+        assert!(served.is_some());
+        for (step, is_late_blank, tools) in [
+            ("a late blank", true, &every),
+            ("a late blank, off the list", true, none),
+            ("off the list", false, none),
+            ("a late blank, listed again", true, &every),
+            ("listed again", false, &every),
+        ] {
+            let again = pass(vec![answer(1, is_late_blank), answer(2, false)], tools);
+            assert_eq!(again, served, "{step}");
+            let core = s.load("ses").unwrap().core;
+            let strip = frozen_trailing_blank_decision(&core, "a1");
+            assert_eq!(strip, Some(FrozenTrailingBlankDecision::Strip), "{step}");
+            // The identity follows the list and takes no blank in, so a run that read the message under the other list
+            // finds another one at its commit.
+            let identity = &s.all_block_identities_for_test("ses")["a1"];
+            let is_word = identity[2].byte_fingerprint == TRANSIENT_DIGEST;
+            assert_eq!(
+                (identity.len(), is_word),
+                (3, tools.matches("vault")),
+                "{step}"
+            );
+        }
+    }
+
+    /// A window that meets no stored anchor passes through as it is, and the log says where it changed: with no count of
+    /// a transient result that stands ahead.
+    #[test]
+    fn the_divergence_of_a_window_passed_through_counts_nothing_of_a_transient_result() {
+        let depth = |words: &str, tools: &TransientTools| {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            s.replace_history_segments("ses", &[comp(1, 1, 2, "t2", "S0")])
+                .unwrap();
+            let mut ctx = pctx("git:made", "/nonexistent-docs", 0);
+            ctx.transient_tools = tools;
+            let stored = vec![item("t2", 2, "turn two"), item("t3", 3, "tail")];
+            transform(&s, &req("ses", "cfg0", stored), &ctx).unwrap();
+            let passed = |last: &str| {
+                let message = json!({ "mid": "x1", "ordinal": 50, "ck": { "role": "assistant", "content": [
+                    { "kind": { "type": "tool_call", "id": "c", "name": "vault", "input": {} } },
+                    { "kind": { "type": "tool_result", "id": "c", "tool_name": "vault",
+                        "output": { "kind": { "type": "text", "text": words } } } },
+                ] } });
+                let foreign = vec![
+                    serde_json::from_value(message).unwrap(),
+                    item("x2", 51, last),
+                ];
+                let served = transform(&s, &switched(req("ses", "cfg0", foreign)), &ctx).unwrap();
+                assert_eq!(served.action, "PASSTHROUGH");
+                served.first_divergence
+            };
+            // The first arms the pending rewrite, and each later one finds it.
+            ["one", "two", "three"].map(|last| {
+                let found = passed(last).unwrap();
+                (found.block_id_new.unwrap(), found.approx_token_depth)
+            })
+        };
+        let (short, long) = (
+            "amber maps",
+            "amber lantern folds seven quiet maps ".repeat(9),
+        );
+        let (every, none) = (TransientTools::every(), TransientTools::none());
+        let counted = depth(short, &every);
+        assert_eq!(depth(&long, &every), counted);
+        let changed = counted.each_ref().map(|(block_id, _)| block_id.as_str());
+        assert_eq!(changed[1..], ["x2#0"; 2], "the later text alone");
+        assert_ne!(depth(short, none), depth(&long, none));
+    }
+
+    /// The newest results are protected from a drop. A transient one is as well, though its row holds no text to
+    /// compare, and stays so where the tool is off the list by then.
+    #[test]
+    fn a_transient_result_holds_its_protected_slot() {
+        let request = |words: &str| {
+            let message = json!({ "mid": "a", "ordinal": 1, "ck": { "role": "assistant", "content": [
+                { "kind": { "type": "tool_call", "id": "c", "name": "vault", "input": {} } },
+                { "kind": { "type": "tool_result", "id": "c", "tool_name": "vault",
+                    "output": { "kind": { "type": "text", "text": words } } } },
+            ] } });
+            req(
+                "ses",
+                "cfg0",
+                vec![serde_json::from_value(message).unwrap()],
+            )
+        };
+        let (every, none) = (TransientTools::every(), TransientTools::none());
+        let (came, now) = (request("amber maps"), request("quiet maps"));
+        let core = CoreState::empty();
+        for (minted_under, read, tools, is_protected) in [
+            (&every, &came, &every, true),
+            (&every, &now, &every, true),
+            (&every, &came, none, true),
+            (none, &now, &every, true),
+            (none, &came, none, true),
+            (none, &now, none, false),
+        ] {
+            let minted = window_projection(&came).project(minted_under).unwrap();
+            let work = tag_mint_inputs(&minted, &core, None, &HashSet::new());
+            let rows = tag_mint_rows(&[], work.inputs, 1);
+            let projection = window_projection(read).project(tools).unwrap();
+            let meta = ModuleMeta::default();
+            let protected = newest_active_tag_block_ids(&core, &meta, &projection, &rows, None, 9);
+            assert_eq!(
+                protected.contains("a#1"),
+                is_protected,
+                "{rows:?} {protected:?}"
+            );
+            // The row of a result that was empty as it came holds none either, and none of a list.
+            let empty = |row: &Arc<TagRow>| {
+                let (source_bytes, token_count) = (Vec::new(), 0);
+                Arc::new(TagRow {
+                    source_bytes,
+                    token_count,
+                    ..TagRow::clone(row)
+                })
+            };
+            let rows: Vec<_> = rows.iter().map(empty).collect();
+            let protected = newest_active_tag_block_ids(&core, &meta, &projection, &rows, None, 9);
+            assert_eq!(
+                protected.contains("a#1"),
+                tools.matches("vault"),
+                "{rows:?}"
+            );
+        }
+    }
+
+    /// The fingerprint of a window that no stored anchor meets is stored and logged, so it is none of a transient
+    /// result's text.
+    #[test]
+    fn the_shape_of_an_absent_window_says_nothing_of_a_transient_result() {
+        let shape = |words: &str, tools: &TransientTools| {
+            let message = json!({ "mid": "r", "ordinal": 1, "ck": { "role": "tool", "content": [
+                { "kind": { "type": "tool_result", "id": "c", "tool_name": "vault",
+                    "output": { "kind": { "type": "text", "text": words } } } },
+            ] } });
+            let message: IngressMessage = serde_json::from_value(message).unwrap();
+            let messages = [Arc::new(message)];
+            let window = wire::MessageProjection::new(&messages).with_covered_head();
+            let projection = window.project(tools).unwrap();
+            absent_shape_fingerprint(&projection.blocks.iter().collect::<Vec<_>>())
+        };
+        let (every, none) = (TransientTools::every(), TransientTools::none());
+        assert_eq!(shape("amber maps", &every), shape("quiet lanterns", &every));
+        assert_ne!(shape("amber maps", none), shape("quiet lanterns", none));
+    }
+
     /// Two changes of a stored identity are no edits: a late blank that a frozen decision strips, and another basis of
     /// the same bytes.
     #[test]
@@ -24618,6 +25319,7 @@ pub(crate) mod tests {
                 tail_re_adoptions: vec![TailIdentityReAdoption {
                     mid: "a".to_string(),
                     is_edit,
+                    stored: None,
                     old_hash_prefix: String::new(),
                     new_hash_prefix: String::new(),
                 }],
@@ -26987,7 +27689,7 @@ pub(crate) mod tests {
             if is_covered {
                 projection = projection.with_covered_head();
             }
-            let blocks = projection.project().unwrap().blocks;
+            let blocks = projection.project(TransientTools::none()).unwrap().blocks;
             let live: Vec<_> = blocks.iter().collect();
             let view = ArrayView {
                 messages: &projection,
@@ -31926,11 +32628,18 @@ pub(crate) mod tests {
     #[test]
     fn an_edited_text_is_shortened_anew_from_what_it_says_now() {
         let long = terse_text_compression_test_source("the new words");
-        for (name, edit, on_a_bust) in [
-            ("quiet", long.as_str(), false),
-            ("bust", long.as_str(), true),
-            ("quiet-short", "the new words", false),
-            ("bust-short", "the new words", true),
+        for (name, first, edit, on_a_bust) in [
+            ("quiet", None, long.as_str(), false),
+            ("bust", None, long.as_str(), true),
+            ("quiet-short", None, "the new words", false),
+            ("bust-short", None, "the new words", true),
+            // No unit stands for the message, so none is outdated by the edit.
+            (
+                "bust-from-short",
+                Some("the old words"),
+                long.as_str(),
+                true,
+            ),
         ] {
             let dir = tempfile::tempdir().unwrap();
             let store = store(dir.path());
@@ -31942,8 +32651,8 @@ pub(crate) mod tests {
                 let mut messages = vec![item("anchor", 1, "covered")];
                 messages.extend((2..=6).map(|ordinal| {
                     let old = terse_text_compression_test_source(&format!("old-{ordinal}"));
-                    let text = edited.filter(|_| ordinal == 2).unwrap_or(&old);
-                    item(&format!("m{ordinal}"), ordinal, text)
+                    let second = edited.or(first).filter(|_| ordinal == 2);
+                    item(&format!("m{ordinal}"), ordinal, second.unwrap_or(&old))
                 }));
                 let mut request = req(&session, "cfg", messages);
                 request.terse_text_compression_enabled = true;
@@ -31958,8 +32667,10 @@ pub(crate) mod tests {
             run(&store, &request(None), &spine());
             store.arm_soft_refresh(&session).unwrap();
             let bust = run(&store, &request(None), &spine());
-            let old = unit().expect("enabling state: the old text is shortened");
-            assert_eq!(tail_bytes(&bust, "m2"), old.frozen_payload, "{name}");
+            let old = unit().map(|unit| unit.frozen_payload);
+            assert_eq!(old.is_some(), first.is_none(), "enabling state: {name}");
+            let served = old.as_deref().or(first).unwrap();
+            assert_eq!(tail_bytes(&bust, "m2"), served, "{name}");
 
             if on_a_bust {
                 store.arm_soft_refresh(&session).unwrap();
@@ -31992,8 +32703,11 @@ pub(crate) mod tests {
             tool_result("same", 2, "call-1", "as it was"),
             assistant_tool_call("second", 3, "call-2"),
             tool_result("grown", 4, "call-2", &grown),
+            assistant_tool_call("third", 5, "call-3"),
+            tool_result("emptied", 6, "call-3", ""),
         ];
-        let projection = project_messages(&req("sizes", "cfg", window).messages).unwrap();
+        let request = req("sizes", "cfg", window);
+        let projection = project_messages(&request.messages).unwrap();
         let row = |(block_id, source): (&str, &str)| {
             Arc::new(TagRow {
                 tag_number: 1,
@@ -32008,12 +32722,46 @@ pub(crate) mod tests {
             ("same#0", "as it was"),
             ("grown#0", "as it was"),
             ("gone#0", "as it was"),
+            ("emptied#0", ""),
         ]
         .map(row);
         let now = tokenizer::estimate_tokens(&grown);
         assert!(now > 7);
-        let expected = HashMap::from([("same#0", 7), ("grown#0", now), ("gone#0", 7)]);
-        assert_eq!(tag_tokens_by_block(&projection, &rows), expected);
+        let expected = |grown| {
+            HashMap::from([
+                ("same#0", 7),
+                ("grown#0", grown),
+                ("gone#0", 7),
+                ("emptied#0", 0),
+            ])
+        };
+        assert_eq!(tag_tokens_by_block(&projection, &rows), expected(now));
+        let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+        let nudged = |projection: &FlatProjection| -> i64 {
+            let tags = active_tags_for_nudge(&core, &meta, projection, &rows, None);
+            tags.iter().map(|tag| tag.token_count).sum()
+        };
+        assert_eq!(nudged(&projection), 14);
+        // No change of a transient result is counted, but for one that empties it.
+        let every = TransientTools::every();
+        let projection = window_projection(&request).project(&every).unwrap();
+        assert_eq!(tag_tokens_by_block(&projection, &rows), expected(7));
+        // Neither the reminder nor the tail counts more.
+        assert_eq!(nudged(&projection), 14);
+        let tail = measure_tail_hygiene(
+            &projection,
+            &core,
+            None,
+            rows.iter().map(Arc::as_ref),
+            0,
+            &HashSet::new(),
+            &mut crate::tail_hygiene::TailHygieneMemo::default(),
+        );
+        let results = tail
+            .parts
+            .iter()
+            .filter(|part| part.key.contains("tool_result"));
+        assert_eq!(results.map(|part| part.tokens).sum::<i64>(), 14);
     }
 
     /// What is shortened is stored. So the text is masked ahead of it, and one that no scan can judge is left alone.
@@ -32902,7 +33650,10 @@ pub(crate) mod tests {
                         )
                     })
                     .unwrap();
-                assert_eq!(found > 0, line != stored, "{}: {found}", case.name);
+                // A cut of the user's text that the store would mask is not made: the text goes out as it was sent.
+                let is_left_whole = case.name.starts_with("user text");
+                let kept = if is_left_whole { line } else { stored };
+                assert_eq!(found > 0, line != kept, "{}: {found}", case.name);
                 ctx.injected_reductions = Vec::new();
                 let replay = transform(&store, &request, &ctx).unwrap();
                 assert_eq!(replay.action, "SOFT+", "{}", case.name);
@@ -32916,7 +33667,7 @@ pub(crate) mod tests {
                     );
                 }
                 let later = served_bytes(&replay);
-                assert!(later.contains(stored), "{}: {later}", case.name);
+                assert!(later.contains(kept), "{}: {later}", case.name);
                 if served_bytes(&freezing) != later {
                     differing.push(case.name);
                 }
@@ -35410,7 +36161,8 @@ pub(crate) mod tests {
                 }
                 let mut result = transform_with_projection(&s, request, &smart_pctx()).unwrap();
                 let served = canonical_output(result.response.messages());
-                let fingerprints = served_output_fingerprints(result.response.messages());
+                let fingerprints =
+                    served_output_fingerprints(result.response.messages(), TransientTools::none());
                 if mode != "fresh" {
                     assert_eq!(result.response.action, "PASSTHROUGH");
                     assert!(
@@ -35469,7 +36221,7 @@ pub(crate) mod tests {
                     );
                     assert_eq!(overlaid_bytes[1..], served[1..]);
                     assert_eq!(
-                        served_output_fingerprints(&overlaid)[1..],
+                        served_output_fingerprints(&overlaid, TransientTools::none())[1..],
                         fingerprints[1..]
                     );
                 }
@@ -35562,7 +36314,7 @@ pub(crate) mod tests {
             ],
         );
         let ingress = normalize_synthetic_todo_ingress(&request);
-        let projection = ingress.projection.project().unwrap();
+        let projection = ingress.projection.project(TransientTools::none()).unwrap();
         let blocks_by_mid = projection_blocks_by_mid(&projection);
         let overlay = TagOverlayState {
             tag_by_block_id: BTreeMap::from([
@@ -36038,7 +36790,10 @@ pub(crate) mod tests {
         let messages = fake_compaction_messages("2026-08-06", &summary);
         let request = fake_compaction_request("B", "A", 2, 101, true, messages);
         let ingress = normalize_synthetic_todo_ingress(&request);
-        let anchor = continuation_summary_anchor(&ingress, &ingress.projection.project().unwrap());
+        let anchor = continuation_summary_anchor(
+            &ingress,
+            &ingress.projection.project(TransientTools::none()).unwrap(),
+        );
         store
             .descend_lineage(LineageDescentRequest {
                 target_key: "B",

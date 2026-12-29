@@ -7,6 +7,7 @@ import { isRecord } from "../shared/record-type-guard";
 import { readRegularFileBytesSync } from "../shared/regular-file";
 import { CHOOSE_MODEL_ANSWER } from "../shared/setup-answers";
 import { MAX_CONFIG_TIER_BYTES } from "./config-paths";
+import { modelName } from "./model-name";
 import { redactConfigIssuePath } from "./schema/issue-path";
 
 export { findTierFile, isMissingTier, leadsNowhere } from "./config-paths";
@@ -17,14 +18,13 @@ const CHAIN_MODEL_KEYS = ["module_model", "model"] as const;
 const CHAIN_FALLBACK_KEYS = ["module_fallback_models", "fallback_models"] as const;
 const AUTHORITY_BLOCKS: readonly string[] = ["history_summarizer", "compaction"];
 
-function hasVariableReference(text: string): boolean {
+export function hasVariableReference(text: string): boolean {
     return text.includes("{env:") || text.includes("{file:");
 }
 
-/** The daemon's `model_name` in `crates/daemon/src/config.rs` takes the same white space away. */
 export function literalChainModel(value: unknown): string | undefined {
     if (typeof value !== "string") return undefined;
-    const model = value.trim().replace(/^([^/]*?)\s*\/\s*/, "$1/");
+    const model = modelName(value);
     return model === "" || hasVariableReference(model) ? undefined : model;
 }
 
@@ -133,7 +133,8 @@ const REVIEWER_MODE_DEFAULTS: ReadonlyMap<string, string> = new Map([
 interface ExcludedValue {
     offset: number;
     length: number;
-    warning: string;
+    /** Absent where the key's own check gives it. */
+    warning?: string;
     /** The literal written in the value's place: empty for a model key, the default for a mode key. */
     replacement: string;
 }
@@ -157,6 +158,10 @@ function excludedModelValues(rawText: string): ExcludedValue[] {
                     warning: `Ignoring a history_summarizer.${String(key)} value: summarizer chain keys take a literal, non-blank model id without {env:} or {file:} references.`,
                     replacement: "",
                 });
+            }
+            // `takeUnreadTransientTools` judges the text as written, and gives the one warning on this block.
+            if (block === "retention" && hasVariableReference(value)) {
+                spans.push({ offset, length, replacement: "" });
             }
             const reviewerModel =
                 block === "memory_reviewer" &&
@@ -287,7 +292,7 @@ export function screenUserTier(rawText: string): {
     const warnings = repeatedKeyWarnings(rawText);
     for (const { offset, length, warning, replacement } of excludedModelValues(rawText).reverse()) {
         text = `${text.slice(0, offset)}${JSON.stringify(replacement)}${text.slice(offset + length)}`;
-        warnings.push(warning);
+        if (warning !== undefined) warnings.push(warning);
     }
     return { text, rejections: writtenTierRejections(written), warnings };
 }

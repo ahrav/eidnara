@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync } from "node:fs";
-import { basename, dirname } from "node:path";
+import { existsSync } from "node:fs";
+import { basename } from "node:path";
 import {
     loadSessionAdmission,
     loadUserTierConfigDetailed,
@@ -41,16 +41,17 @@ import {
 } from "../adapters/opencode";
 import {
     type AgentBlockKind,
+    droppedAgentFields,
     pruneInvalidAgentFields,
     removeModuleChain,
 } from "../lib/agent-config";
-import { writeFileAtomic } from "../lib/atomic-write";
 import { type EidnaraModes, projectModeWarning, readEidnaraModes } from "../lib/eidnara-modes";
-import { trackFiles, type WrittenFiles } from "../lib/file-snapshot";
+import { type FileWrite, trackFiles, type WrittenFiles, writeOverRead } from "../lib/file-snapshot";
 import {
     assertJsoncConfigsParseable,
     readJsoncConfigForUpdate,
     readJsoncLenient,
+    readJsoncTextForUpdate,
 } from "../lib/jsonc-config";
 import { pickSummarizer, removeSummarizerChain, type SummarizerChoice } from "../lib/model-picker";
 import { detectOpenCode } from "../lib/opencode-detect";
@@ -108,12 +109,6 @@ function resolveWriterModes(
     return modes;
 }
 
-function ensureDir(dir: string): void {
-    if (!existsSync(dir)) {
-        mkdirSync(dir, { recursive: true });
-    }
-}
-
 export function addPluginToOpenCodeConfig(
     configPath: string,
     _format: "json" | "jsonc" | "none",
@@ -124,9 +119,8 @@ export function addPluginToOpenCodeConfig(
     effectiveElsewhere: readonly unknown[] = [],
     /** The entry to register; see `installedPluginEntry`. */
     pluginEntry: () => string = installedPluginEntry,
-): void {
-    const existsAtCommit = existsSync(configPath);
-    const existing = existsAtCommit ? readJsoncConfigForUpdate(configPath) : {};
+): FileWrite | undefined {
+    const { text: before, value: existing } = readJsoncTextForUpdate(configPath);
     assertPluginListValue(configPath, existing.plugin);
     // A package-name entry in another layer loads nothing, so only a local entry counts.
     const registeredElsewhere = effectiveElsewhere.some((plugin) => isDevPathPluginEntry(plugin));
@@ -135,19 +129,17 @@ export function addPluginToOpenCodeConfig(
             `Eidnara is already registered in another OpenCode config file; not adding it to ${configPath}.`,
         );
     }
-    if (!existsAtCommit) {
-        ensureDir(dirname(configPath));
+    if (before === null) {
         const created: Record<string, unknown> = registeredElsewhere
             ? {}
             : { plugin: [pluginEntry()] };
         if (Object.keys(compaction).length > 0) {
             created.compaction = { ...compaction };
         }
-        writeFileAtomic(configPath, `${stringifyJsonc(created, null, 2)}\n`);
-        return;
+        return writeOverRead(configPath, before, `${stringifyJsonc(created, null, 2)}\n`);
     }
 
-    let text = readRegularFileSync(configPath);
+    let text = before;
     let changed = false;
     const rawPlugins: unknown[] = Array.isArray(existing.plugin) ? existing.plugin : [];
     const retainedPlugins = removeDcp
@@ -207,7 +199,7 @@ export function addPluginToOpenCodeConfig(
         }
     }
 
-    if (changed) writeFileAtomic(configPath, text);
+    return changed ? writeOverRead(configPath, before, text) : undefined;
 }
 
 export function addPluginToTuiConfig(
@@ -215,14 +207,12 @@ export function addPluginToTuiConfig(
     _format: "json" | "jsonc" | "none",
     /** The entry to register; see `installedPluginEntry`. */
     pluginEntry: () => string = installedPluginEntry,
-): void {
-    const existsAtCommit = existsSync(configPath);
-    const existing = existsAtCommit ? readJsoncConfigForUpdate(configPath) : {};
+): FileWrite | undefined {
+    const { text, value: existing } = readJsoncTextForUpdate(configPath);
     assertPluginListValue(configPath, existing.plugin);
-    if (!existsAtCommit) {
-        ensureDir(dirname(configPath));
-        writeFileAtomic(configPath, `${stringifyJsonc({ plugin: [pluginEntry()] }, null, 2)}\n`);
-        return;
+    if (text === null) {
+        const created = `${stringifyJsonc({ plugin: [pluginEntry()] }, null, 2)}\n`;
+        return writeOverRead(configPath, text, created);
     }
 
     const rawPlugins: unknown[] = Array.isArray(existing.plugin) ? existing.plugin : [];
@@ -239,11 +229,10 @@ export function addPluginToTuiConfig(
         );
     }
 
-    const text = readRegularFileSync(configPath);
     const next = Array.isArray(existing.plugin)
         ? replacePackageNameEntries(text, rawPlugins, false, pluginEntry)
         : setJsoncValue(text, ["plugin"], [pluginEntry()]);
-    if (next !== text) writeFileAtomic(configPath, next);
+    return next !== text ? writeOverRead(configPath, text, next) : undefined;
 }
 
 /**
@@ -448,9 +437,7 @@ export function withClaudeMaxCacheTtl(
 
 function warnPrunedAgentFields(configPath: string, kind: AgentBlockKind, removed: string[]): void {
     if (removed.length === 0) return;
-    log.warn(
-        `Dropped invalid ${kind} field${removed.length > 1 ? "s" : ""} ${removed.join(", ")} from ${configPath}; the plugin would otherwise ignore the whole ${kind} block.`,
-    );
+    log.warn(droppedAgentFields(configPath, kind, removed));
 }
 
 /** Chosen models count too: `pickModel` accepts manual entry when discovery returns nothing. */
@@ -898,7 +885,7 @@ export async function runSetup(
         }
         try {
             const writeHost = () => {
-                files.run(() =>
+                files.record(
                     addPluginToOpenCodeConfig(
                         paths.opencodeConfig,
                         paths.opencodeConfigFormat,
@@ -922,10 +909,9 @@ export async function runSetup(
                 }
             };
             const writeEidnara = () => {
-                const written = files.run(() =>
-                    writeUserConfig(user, proposal, getSharedUserConfigPath()),
-                );
-                if (written) log.success(`Config written to ${paths.eidnaraConfig}`);
+                const write = writeUserConfig(user, proposal, getSharedUserConfigPath());
+                files.record(write);
+                if (write) log.success(`Config written to ${paths.eidnaraConfig}`);
                 else {
                     log.info(
                         `${paths.eidnaraConfig} holds your answers already and stays as it is.`,
@@ -944,7 +930,7 @@ export async function runSetup(
                 betweenWrites?.();
                 writeEidnara();
             }
-            files.run(() => addPluginToTuiConfig(paths.tuiConfig, paths.tuiConfigFormat));
+            files.record(addPluginToTuiConfig(paths.tuiConfig, paths.tuiConfigFormat));
             log.success(`TUI sidebar plugin added to ${basename(paths.tuiConfig)}`);
 
             if (disableOmoHooks) {

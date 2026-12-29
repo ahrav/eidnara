@@ -101,7 +101,7 @@ impl ErrorClass {
 #[derive(Clone, PartialEq, Eq)]
 pub struct BackendError {
     pub class: ErrorClass,
-    /// Always host-authored, except for the id of the model Pi would have used in place of a name it does not have (`refused_model` in `pi.rs`):
+    /// Always host-authored, except for the id of the model Pi would have used in place of a name it does not have (`refused_model` in `pi.rs`) and for the `type` of an error event behind `OPENCODE_STREAM_ERROR_OPENING`:
     /// `BackendError::message` rides the wire into module state and caller logs, where provider output can echo prompt, memory-pool, or credential content.
     pub message: String,
     pub retry_after_secs: Option<u64>,
@@ -126,11 +126,16 @@ pub const HARNESS_UNAVAILABLE_DETAIL: &str = "harness_unavailable: ";
 
 /// What a `BackendError::message` says between the harness's name and the number of seconds where the harness gave no answer within the run's time.
 pub(crate) const TIMED_OUT_DETAIL: &str = " backend timed out after ";
+/// What stands behind the harness's name in the message of a run that got no connection to its provider.
+pub(crate) const UNREACHED_DETAIL: &str = " could not reach the provider";
 /// What a `BackendError::message` says between the harness's name and the exit status where that status is all that the run left.
 pub(crate) const EXIT_STATUS_DETAIL: &str = " backend exited with status ";
 
 /// `BackendError::message` of an OpenCode run whose model provider rejected the request; a status code, when known, follows as ` (status N)`, and [`BEFORE_EXIT_1`] behind it.
 pub(crate) const OPENCODE_PROVIDER_ERROR_MESSAGE: &str = "opencode provider reported an error";
+/// The same for an error that the provider sent as an event of its answer's stream and that OpenCode gives as an `UnknownError`, without a status. The event's `type` follows, then `)`, and [`BEFORE_EXIT_1`] behind it. It opens with [`OPENCODE_PROVIDER_ERROR_MESSAGE`], by which [`is_provider_answer`] finds it.
+pub(crate) const OPENCODE_STREAM_ERROR_OPENING: &str =
+    "opencode provider reported an error inside its answer (";
 /// The end of the message where OpenCode wrote the error to its output and then exited with 1, which it does behind each error of a session.
 pub(crate) const BEFORE_EXIT_1: &str = " before it exited with status 1";
 /// `BackendError::message` of a Pi run whose model provider rejected the request.
@@ -192,6 +197,7 @@ pub fn is_provider_answer(message: &str) -> bool {
     .any(|rest| {
         let behind_the_status = rest
             .strip_prefix(" (status ")
+            .or_else(|| message.strip_prefix(OPENCODE_STREAM_ERROR_OPENING))
             .and_then(|rest| rest.split_once(')'))
             .map_or(rest, |(_, rest)| rest);
         ends_or_reports_cleanup(
@@ -209,6 +215,19 @@ pub fn is_provider_unavailable(message: &str) -> bool {
         || behind_harness_name(message).any(|rest| rest.starts_with(EXIT_STATUS_DETAIL))
 }
 
+/// Whether a `BackendError::message` is of an error event of a provider's stream. The event has no status, so `ErrorClass::Permanent` says only that its text names no other class, and not that the provider refused the call for good.
+pub fn is_stream_error(message: &str) -> bool {
+    message.starts_with(OPENCODE_STREAM_ERROR_OPENING)
+}
+
+/// Whether a `BackendError::message` says that no connection to the provider came to stand, as on a computer without a network. Nobody spoke, so it is no answer, and the call cost nothing.
+pub fn is_provider_unreached(message: &str) -> bool {
+    behind_harness_name(message).any(|rest| {
+        rest.strip_prefix(UNREACHED_DETAIL)
+            .is_some_and(ends_or_reports_cleanup)
+    })
+}
+
 /// Whether a `BackendError::message` says that the run was ended by its time limit.
 pub fn is_run_timeout(message: &str) -> bool {
     behind_harness_name(message).any(|rest| rest.starts_with(TIMED_OUT_DETAIL))
@@ -222,7 +241,7 @@ fn behind_harness_name(message: &str) -> impl Iterator<Item = &str> {
 
 /// Whether a `BackendError::message` names a failure the model provider reported about the request's content, as opposed to one the host raised while preparing, launching, or supervising the harness, or one about the configuration.
 /// `ErrorClass::Permanent` covers all of these; a caller that reacts to the request's content needs the distinction, because a host or configuration failure recurs for any request until the environment changes.
-/// Only an OpenCode terminal carrying a status from `CONTENT_REJECTION_STATUSES` qualifies. A Pi `"error"` stop drops the provider's text, and an OpenCode terminal without a status keeps only a text classification whose default is `Permanent`, so neither separates a content refusal from an unknown model or an exhausted account.
+/// Only an OpenCode terminal carrying a status from `CONTENT_REJECTION_STATUSES` qualifies. A Pi `"error"` stop drops the provider's text, and an OpenCode terminal without a status keeps only a text classification whose default is `Permanent`, and at the most the `type` of an error event, so neither separates a content refusal from an unknown model or an exhausted account.
 /// A message that names exit status 1 behind the error does not qualify. The pinned OpenCode ends every such run with that status, and a provider answers with 400 to an empty account or an unknown model identifier as well, so counting it would let a lasting fault of the configuration publish placeholders over history.
 pub fn is_provider_reported_failure(message: &str) -> bool {
     message

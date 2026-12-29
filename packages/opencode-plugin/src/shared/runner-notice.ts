@@ -26,16 +26,6 @@ const COMPACTION_OFF = "set `compaction.enabled` to `false` in eidnara.jsonc";
 const OPENCODE = pinnedReleases(harnesses.opencode);
 const PI = pinnedReleases(harnesses.pi);
 
-const PINNED_NODE =
-    `Pi's launcher run Node.js ${harness_runtimes.node} from nodejs.org ` +
-    "(where it finds node on PATH, put that one first)";
-
-/** The way out where no order on PATH gives Pi the pinned Node.js. */
-const NODE_OF_THE_INSTALLER =
-    "Pi's own installer brought its Node.js, and its Pi runs on that one whatever your PATH says. " +
-    `Run \`npm install -g @earendil-works/pi-coding-agent@${PI.at(-1)}\` with Node.js ` +
-    `${harness_runtimes.node} from nodejs.org, and put that Pi first on PATH`;
-
 /** `byItself` is what a user sets so that the harness compacts and Eidnara does not. */
 const RUNNERS: Readonly<
     Record<HarnessId, { name: string; release: string; install: string; byItself: string }>
@@ -50,12 +40,17 @@ const RUNNERS: Readonly<
     pi: {
         name: "Pi",
         release: `Pi ${anyRelease(PI)} under Node.js ${harness_runtimes.node}`,
-        install:
-            `Install it with \`npm install -g @earendil-works/pi-coding-agent@${PI.at(-1)}\`, ` +
-            `and let ${PINNED_NODE}`,
+        install: "Run `eidnara setup --harness pi`, which can fetch both",
         byItself: COMPACTION_OFF,
     },
 };
+
+/** What ends the daemon that Eidnara started, and begins another one. */
+export const STOP_DAEMON = "Close every harness, run `eidnara daemon stop`, and start again.";
+const START_AGAIN = "Then start again.";
+const STOP_FIRST = "Close every harness and run `eidnara daemon stop`";
+/** Steps that say nothing more beside {@link STOP_DAEMON}. */
+export const STOP_DAEMON_SAYS: readonly string[] = [START_AGAIN, `${STOP_FIRST}.`];
 
 /** The job of the daemon that a harness can do by itself. */
 export const FOLD_HISTORY = "fold history";
@@ -65,28 +60,21 @@ const MAX_SHOWN_REASON_CHARS = 200;
 /** Why an installation has no files of a pinned release to bring. */
 export interface Withheld {
     readonly reason: string;
-    /**
-     * Set where the release is a pinned one, and another Node.js than the pinned one runs it. Pi's own installer can
-     * have `brought` that one, and its launcher puts it ahead of PATH.
-     */
-    readonly otherNode?: true | "brought";
 }
 
 /** Why a start brought the daemon no runner though the installation has one, by the reason of its `artifact.harness_copy`. */
 const LEFT_OUT: Readonly<Record<string, { gets: string; step: string }>> = {
     harness_copy_unwritable: {
-        gets: ", and this session could not write one",
-        step: "Check that Eidnara's data directory has free space and that you can write to it",
+        gets: "This session could not write one.",
+        step: "Check space and permissions of Eidnara's data directory",
     },
     harness_credentials_differ: {
-        gets:
-            " and gets none from this session, which does not show the credentials that the daemon was " +
-            "started with",
+        gets: "This session brings none, since it does not show the credentials that the daemon was started with.",
         step: "Set the same credentials in the environment of this session",
     },
     harness_inputs_differ: {
-        gets: " and gets none from this installation, which is another build of Eidnara than the daemon's",
-        step: "Close every harness and run `eidnara daemon stop`",
+        gets: "This installation brings none, since it is another build of Eidnara than the daemon's.",
+        step: STOP_FIRST,
     },
 };
 
@@ -94,37 +82,52 @@ const LEFT_OUT: Readonly<Record<string, { gets: string; step: string }>> = {
  * What a session is told whose daemon has no runner for its harness, and so cannot do `jobs`. Each start offers the
  * daemon this installation or the digest of a copy that it can have, so a daemon without a runner gets none from here.
  * `leftOut` is the reason that the start gave, and `withheld` that of the plugin, where they have one. A daemon that the
- * user's connection file names gets no start.
+ * user's connection file names gets no start. `why` and `others` can be left out where the text is too long. `key` says
+ * what the calls lack beside the copy, so that a user mends both ahead of one start.
  */
 export function runnerNotice(
     harness: HarnessId,
     jobs: readonly string[],
-    { withheld, leftOut }: { withheld?: Withheld | undefined; leftOut?: string | undefined },
+    {
+        withheld,
+        leftOut,
+        key,
+    }: { withheld?: Withheld | undefined; leftOut?: string | undefined; key?: string | undefined },
     origin: ConnectionOrigin,
-): { cause: string; remedy: string } {
+): {
+    cause: string;
+    why?: string;
+    remedy: string;
+    key?: string | undefined;
+    end: string;
+    others: string[];
+} {
     const { name, release, install, byItself } = RUNNERS[harness];
-    const alone = `Eidnara's daemon makes its model calls for ${name} with ${release} alone`;
-    const lost = `so it cannot ${jobs.join(" or ")} for this session.`;
-    const or = jobs.includes(FOLD_HISTORY) ? `, or let ${name} compact by itself: ${byItself}` : "";
+    const cause =
+        `For its model calls, Eidnara's daemon runs ${release} alone and has no copy, ` +
+        `so it cannot ${jobs.join(" or ")} for this session.`;
+    const others = jobs.includes(FOLD_HISTORY)
+        ? [`Or let ${name} compact by itself: ${byItself}, and start again.`]
+        : [];
     if (origin !== "managed-default") {
-        return {
-            cause: `${alone} and has no copy to run, ${lost}`,
-            remedy:
-                "Your host.connection_file names that daemon: take the key out, so that " +
-                `${name} starts one of its own${or}. Then start again.`,
-        };
+        const remedy = `Take \`host.connection_file\` out of your settings, so that ${name} starts its own daemon.`;
+        return { cause, remedy, key, end: START_AGAIN, others };
     }
-    const why =
+    const reason =
         withheld === undefined
             ? ""
             : ` (${shownPlainText(withheld.reason, MAX_SHOWN_REASON_CHARS)})`;
-    const node = withheld?.otherNode === "brought" ? NODE_OF_THE_INSTALLER : `Let ${PINNED_NODE}`;
     const { gets, step } = LEFT_OUT[leftOut ?? ""] ?? {
-        gets: ` and gets none from this installation${why}`,
-        step: withheld?.otherNode ? node : install,
+        gets: `This installation brings none${reason}.`,
+        step: install,
     };
     return {
-        cause: `${alone}. It has no copy to run${gets}, ${lost}`,
-        remedy: `${step}${or}. Then start again. ${START_NOTICE_REMEDY}`,
+        cause,
+        why: gets,
+        remedy: `${step}.`,
+        key,
+        // The step of `harness_inputs_differ` stops the daemon already, and a new copy alone needs no stop.
+        end: key === undefined || leftOut === "harness_inputs_differ" ? START_AGAIN : STOP_DAEMON,
+        others: [...others, START_NOTICE_REMEDY],
     };
 }
