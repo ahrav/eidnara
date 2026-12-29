@@ -6605,6 +6605,83 @@ async fn a_large_source_backlog_shares_the_maintenance_loop_with_lifecycle_slice
     daemon.shutdown().await;
 }
 
+/// A home that held a current projection, with `gone` removed below it while no daemon ran, under a daemon started
+/// again on it: the record that the daemon's own slices reach within a minute.
+async fn restarted_without(gone: &[&str]) -> ControlState {
+    let data = tempfile::tempdir().unwrap();
+    let home = data.path().to_owned();
+    let kernel_root = home.join("eidnara").join("context");
+    {
+        let seed = KernelStore::open(kernel_root.join("kernel")).unwrap();
+        seed_memories(&seed, "project:registered", &["registered-1"]);
+        drop(seed);
+    }
+    let identity = identity(&kernel_incarnation_id(&kernel_root));
+    write_records(
+        &home,
+        &manifest_json(&identity, &ProjectionHook::ALL),
+        &campaign_json(&identity),
+    );
+    let options = |data| support::kernel_daemon::StartOptions {
+        data: Some(data),
+        claim_sources: true,
+        ..support::kernel_daemon::StartOptions::default()
+    };
+    // The record once it is no intent, or the intent it still is when the minute is over.
+    let settled = |lifecycle: ProjectionLifecycle| async move {
+        let started = Instant::now();
+        loop {
+            match lifecycle.read() {
+                ControlState::Current(intent) => return ControlState::Current(intent),
+                state if started.elapsed() > Duration::from_secs(60) => return state,
+                _ => tokio::time::sleep(Duration::from_millis(50)).await,
+            }
+        }
+    };
+    let daemon = KernelDaemon::start_with(options(data)).await;
+    let first = settled(support::flock::open_lifecycle(&home)).await;
+    assert!(matches!(first, ControlState::Current(_)), "{first:?}");
+    let data = daemon.shutdown_keeping_data().await;
+    for gone in gone {
+        let path = home.join(gone);
+        let removed = if path.is_dir() {
+            std::fs::remove_dir_all(&path)
+        } else {
+            std::fs::remove_file(&path)
+        };
+        removed.expect("a place of the projection");
+    }
+    let restarted = KernelDaemon::start_with(options(data)).await;
+    let state = settled(support::flock::open_lifecycle(&home)).await;
+    restarted.shutdown().await;
+    state
+}
+
+/// The control of the test below: a home that loses the search files together with the seeds and the selection inside
+/// `eidnara` registers its projection again behind a restart.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_home_without_any_file_of_its_projection_registers_it_again() {
+    let gone = [
+        "search-families",
+        "search-lifecycle",
+        "eidnara/lifecycle/generations",
+        "eidnara/lifecycle/search-profile.json",
+    ];
+    let state = restarted_without(&gone).await;
+    assert!(matches!(state, ControlState::Current(_)), "{state:?}");
+}
+
+/// The projection is derived from the Kernel alone, so a home whose search files are gone builds them again at its next
+/// start: `search-families` and `search-lifecycle` removed by hand, or a copy of `eidnara` alone put back beside none.
+/// Today the selection inside `eidnara` still names the family that is gone, each of the record's three episodes ends
+/// `old selection differs from intent`, and the record stays an intent. It rejects a start that takes the selection of
+/// a family that is gone for one to reconcile.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_home_without_its_search_files_registers_the_projection_again() {
+    let state = restarted_without(&["search-families", "search-lifecycle"]).await;
+    assert!(matches!(state, ControlState::Current(_)), "{state:?}");
+}
+
 /// Installed records alone register the projection: the running daemon records the first build, reaches Current over the memories the claim-source runner published, and a restart resumes Current without a request. A memory committed after the restart reaches the projection through the rebuild the restarted daemon's slice loop records for its dead catch-up hold.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn installed_records_register_the_projection_and_a_restart_resumes_it() {
