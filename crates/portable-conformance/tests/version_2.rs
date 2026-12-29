@@ -95,7 +95,7 @@ fn a_wrong_unsupported_fails_a_case_that_the_build_would_leave_unserved() {
     let case = two_workspaces(json!(["find", "capture", "summarize"]), both);
     let result = |names| {
         let mut provider = Faulty::new(Some(Fault::ListsCaptureAndSelect(names)));
-        run(&mut provider, &[case.clone()], "t")
+        run(&mut provider, std::slice::from_ref(&case), "t")
             .cases
             .remove(0)
             .result
