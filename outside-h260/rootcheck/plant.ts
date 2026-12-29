@@ -334,6 +334,26 @@ const plants: Plant[] = [
         },
     },
     {
+        rule: "E01", base: "K", what: "an erase recorded for a live memory and the evidence of its descriptors ended, their object files left",
+        apply: (root) => {
+            const db = root.kernel();
+            const tip = tipOf(db);
+            const live = new Set(all<{ object_id: string }>(db, "SELECT object_id FROM decisions WHERE invalidated_commit_seq IS NULL AND object_id LIKE 'mem%'").map((row) => row.object_id));
+            const list = descriptors(db).filter((descriptor) => descriptor.invalidated === null && descriptor.memory !== undefined && live.has(descriptor.memory) && descriptor.created < tip);
+            const memory = list.find((descriptor) => {
+                const digest = get<{ artifact_digest: string }>(db, "SELECT e.artifact_digest FROM observations o JOIN evidence_meta e ON e.evidence_id=o.evidence_id WHERE o.object_id=?", descriptor.object_id).artifact_digest;
+                return existsSync(objectPath(root, digest)) && get<{ n: number }>(db, "SELECT COUNT(*) n FROM evidence_meta WHERE artifact_digest=?", digest).n <= 2;
+            })?.memory;
+            if (!memory) throw new Error("no live memory whose descriptors' object file stands");
+            db.run("INSERT INTO change_event(commit_seq,ordinal,object_id,change_kind,idempotency_key) VALUES(?,9999,?,'operator_remediation','planted')", [tip, memory]);
+            for (const descriptor of list.filter((candidate) => candidate.memory === memory)) {
+                const { object_id } = get<{ object_id: string }>(db, "SELECT e.object_id FROM observations o JOIN evidence_meta e ON e.evidence_id=o.evidence_id WHERE o.object_id=?", descriptor.object_id);
+                end(db, "evidence_meta", object_id);
+            }
+            db.close();
+        },
+    },
+    {
         rule: "M01", base: "W", what: "a workspace member row whose workspace does not exist (a broken foreign key)",
         apply: (root) => { const db = root.store(); db.run("INSERT INTO workspace_members(workspace_id,project_path,display_name,display_path,added_at) VALUES('planted-missing','/planted','planted','/planted',0)"); db.close(); },
     },

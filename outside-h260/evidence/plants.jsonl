@@ -23,6 +23,7 @@
 {"rule":"K23","base":"H","what":"a memory's event renumbered from 1 to 6","before":0,"after":1,"named":true,"others":[]}
 {"rule":"K24","base":"K","what":"the receipt of one commit removed","before":0,"after":1,"named":true,"others":[]}
 {"rule":"K25","base":"K","what":"every live descriptor of one live memory ended","before":0,"after":1,"named":true,"others":["K06:0>3"]}
+{"rule":"E01","base":"K","what":"an erase recorded for a live memory and the evidence of its descriptors ended, their object files left","before":0,"after":2,"named":true,"others":["K06:0>3","X03:0>3"]}
 {"rule":"M01","base":"W","what":"a workspace member row whose workspace does not exist (a broken foreign key)","before":0,"after":1,"named":true,"others":[]}
 {"rule":"M02","base":"W","what":"the session record of a session that has tags removed","before":0,"after":4,"named":true,"others":["U02:0>1"]}
 {"rule":"M03","base":"W","what":"the Memory Store's lease file set back to epoch 0","before":0,"after":1,"named":true,"others":[]}

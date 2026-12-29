@@ -719,6 +719,34 @@ const rules: Rule[] = [
         },
     },
     {
+        id: "E01",
+        kind: "break",
+        title: "erase: of a memory whose text was erased, no object file of its descriptors' evidence stands, and no payload of its search rows",
+        needs: ["kernel"],
+        run: () => {
+            // An erase writes an `operator_remediation` event for the memory; its later steps take the object files and the
+            // search's payloads, and where they did not run nothing durable says that they are owed.
+            const erasedMemories = "SELECT object_id FROM main.change_event WHERE change_kind='operator_remediation'";
+            const checked = one(`SELECT COUNT(*) FROM main.decisions WHERE object_id IN (${erasedMemories})`);
+            const files = rows(
+                `SELECT DISTINCT d.decision_object_id memory, e.artifact_digest, 'object file stands' why
+                   FROM temp.obs_desc d JOIN main.evidence_meta e ON e.evidence_id=d.evidence_id JOIN temp.object_files f ON f.digest=e.artifact_digest
+                  WHERE d.decision_object_id IN (${erasedMemories})
+                    AND NOT EXISTS(SELECT 1 FROM main.evidence_meta x WHERE x.artifact_digest=e.artifact_digest AND x.invalidated_commit_seq IS NULL)`,
+            );
+            const payloads = has.search
+                ? rows(
+                      `SELECT DISTINCT d.decision_object_id memory, o.payload_id, 'search payload stands' why
+                         FROM temp.obs_desc d JOIN s.occurrences o ON o.occurrence_id=d.occurrence_id JOIN s.payloads p ON p.payload_id=o.payload_id
+                        WHERE d.decision_object_id IN (${erasedMemories})
+                          AND NOT EXISTS(SELECT 1 FROM s.occurrences o2 JOIN temp.obs_desc d2 ON d2.occurrence_id=o2.occurrence_id
+                                          WHERE o2.payload_id=o.payload_id AND d2.decision_object_id NOT IN (${erasedMemories}))`,
+                  )
+                : [];
+            return { checked, bad: files.length + payloads.length, examples: ids([...files, ...payloads]) };
+        },
+    },
+    {
         id: "M01",
         kind: "break",
         title: "memory store: SQLite's own check of the file and of every declared foreign key passes",

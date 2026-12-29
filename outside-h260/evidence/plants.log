@@ -23,6 +23,7 @@ named  K22 (base K): an open ingestion reservation: 0 -> 1
 named  K23 (base H): a memory's event renumbered from 1 to 6: 0 -> 1
 named  K24 (base K): the receipt of one commit removed: 0 -> 1
 named  K25 (base K): every live descriptor of one live memory ended: 0 -> 1; also K06:0>3
+named  E01 (base K): an erase recorded for a live memory and the evidence of its descriptors ended, their object files left: 0 -> 2; also K06:0>3 X03:0>3
 named  M01 (base W): a workspace member row whose workspace does not exist (a broken foreign key): 0 -> 1
 named  M02 (base W): the session record of a session that has tags removed: 0 -> 4; also U02:0>1
 named  M03 (base W): the Memory Store's lease file set back to epoch 0: 0 -> 1
@@ -52,4 +53,4 @@ named  S11 (base K): a family directory that holds a lease file alone, beside th
 named  S12 (base K): the selected family's lease file set back to epoch 0: 0 -> 1
 named  F01 (base K): a lifecycle record that says a daemon runs: 0 -> 1
 named  F02 (base W): a write-ahead log of 64 bytes beside the Memory Store: 0 -> 1
-54 plants named, 0 missed, of 54
+55 plants named, 0 missed, of 55

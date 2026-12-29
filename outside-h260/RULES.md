@@ -2,13 +2,14 @@
 
 Outside seat h260 (explore, fields) of campaign eid-1, 29 December 2026, default branch at `6b2eedd55`.
 
-These are the 54 rules that `rootcheck/rootcheck.ts` reads a stopped data root against. Each joins two structures
+These are the 55 rules that `rootcheck/rootcheck.ts` reads a stopped data root against. Each joins two structures
 of the root: the kernel store, the Memory Store, the search projection, the evidence objects, the capture queue, the
 session records, the lease files and the run files. A rule's title is its sentence; the code under its id in
 `rootcheck.ts` is its exact definition.
 
 Under each rule stand four lines that two read-only lookups of the source at this tip wrote, and that the seat
-re-read at eleven of their citations (all eleven matched):
+re-read at eleven of their citations (all eleven matched); the lines of K25, E01 and Q05, which the seat added
+behind the lookups, are the seat's own:
 
 - **Made true by**: the line of the product that makes the rule hold, and how (one transaction, two transactions in
   a fixed order, a later pass of a consumer).
@@ -28,11 +29,12 @@ Read from the "Checked by the daemon" lines below, with each "not sure" counted 
 | Checked | Count | Rules |
 | --- | --- | --- |
 | at start (refused, repaired or cleaned by the open) | 10 | K02, K03 (the page check alone), K11, K12, K20, K22, M03, S12, F01, F02 |
-| at a use (a read, a retry or a background pass meets the row) | 24 | K04, K07, K08, K09, K10, K14, K15, K16, K17, K19, K21, K24, K25, Q02, X01, X03, S01, S02, S03, S05, S06, S08, S09, S10 |
+| at a use (a read, a retry or a background pass meets the row) | 25 | K04, K07, K08, K09, K10, K14, K15, K16, K17, K19, K21, K24, K25, E01, Q02, X01, X03, S01, S02, S03, S05, S06, S08, S09, S10 |
 | nowhere found | 20 | K01, K05, K06, K13, K18, K23, M01, M02, Q01, Q03, Q04, Q05, X02, X04, U01, U02, D01, S04, S07, S11 |
 
 The rules that a run of the product's own roads broke are Q02 (a kill between a capture's two stores, ended by the
-next capture pass), U01, Q03 and Q05 (a session's delete cut by a kill, and what capture then stores), S01 and S04 to S07 (the README's two copies put back beside a newer search family), and the residues K12 and
+next capture pass), U01, Q03 and Q05 (a session's delete cut by a kill, and what capture then stores), S01 and S04 to S07 (the README's two copies put back beside a newer search family), E01 (an erase that its caller
+did not carry to `done`), and the residues K12 and
 K22 (which the next start cleans), K13, S08 and S11 (which nothing takes). `../README.md` has the table.
 
 ## The rules
@@ -221,6 +223,13 @@ K22 (which the next start cleans), K13, S08 and S11 (which nothing takes). `../R
 - Can be broken by: nothing short of damage.
 - Checked by the daemon: at a use, one side only: a retry looks the receipt up first and replays it (`envelope.rs:2067`). No test that a log row has its receipt.
 - Document: `docs/properties/contradiction-report/disposition-path/evidence/disposition-envelope-identity-replays-without-a-second-write.md:1` (the replay by receipt; line of the statement not read).
+
+### E01 (break) erase: of a memory whose text was erased, no object file of its descriptors' evidence stands, and no payload of its search rows
+
+- Made true by: the calls of the erase itself: behind its commit and on each repeat the daemon ends the descriptors and evidence published from the record's text, removes their artifacts and waits for the search projection, and answers `pending` until a call finds all of it done (`docs/host-wire-protocol.md`, section 7.16; `crates/daemon/src/kernel_routes/erase.rs:229-232`, the cause `search_projection` at `:271`).
+- Can be broken by: no crash is needed: a caller that does not repeat the erase to `done`. Run by the seat: 12 of 16 erases cut by a kill left the words in an object file and in the search file behind the next start (finding `erase-owed-nowhere`).
+- Checked by the daemon: at a use, by the next call of the same erase alone; the daemon "stores nothing of" the state it computes, so no start and no pass goes on with it.
+- Document: `docs/host-wire-protocol.md` section 7.16 ("`done` says four things and no more").
 
 ### M01 (break) memory store: SQLite's own check of the file and of every declared foreign key passes
 

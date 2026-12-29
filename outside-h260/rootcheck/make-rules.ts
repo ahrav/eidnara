@@ -54,6 +54,12 @@ const byHand: Record<string, string[]> = {
         "- Checked by the daemon: at a use, by the consumer's next pass; nothing at start beyond that pass.",
         "- Document: `docs/search-projection.md:12`; `docs/properties/canonical-positive-claim-projection/catalog.md:397`.",
     ],
+    E01: [
+        "- Made true by: the calls of the erase itself: behind its commit and on each repeat the daemon ends the descriptors and evidence published from the record's text, removes their artifacts and waits for the search projection, and answers `pending` until a call finds all of it done (`docs/host-wire-protocol.md`, section 7.16; `crates/daemon/src/kernel_routes/erase.rs:229-232`, the cause `search_projection` at `:271`).",
+        "- Can be broken by: no crash is needed: a caller that does not repeat the erase to `done`. Run by the seat: 12 of 16 erases cut by a kill left the words in an object file and in the search file behind the next start (finding `erase-owed-nowhere`).",
+        "- Checked by the daemon: at a use, by the next call of the same erase alone; the daemon \"stores nothing of\" the state it computes, so no start and no pass goes on with it.",
+        "- Document: `docs/host-wire-protocol.md` section 7.16 (\"`done` says four things and no more\").",
+    ],
     Q05: [
         "- Made true by: step 2 of `session.delete` deletes the session's waiting jobs with its other rows in one transaction (`crates/memory-store/src/lib.rs:9697-9742`, called at `crates/daemon/src/lib.rs:8490-8491`), and the gate of deleted sessions refuses a later capture of the id (`crates/daemon/src/lib.rs:8498`; `crates/daemon/src/memory_capture/deleted.rs:27-45`).",
         "- Can be broken by: a kill between the kernel step (`crates/daemon/src/lib.rs:8473`) and the Memory Store step (`:8490`): the jobs stay, the gate is memory only (\"A daemon that starts again keeps none\", `deleted.rs:29-31`), and the capture worker of the next start reads and stores them. Run by the seat: 30 live memories from one such session (finding `half-delete-comes-back`).",
