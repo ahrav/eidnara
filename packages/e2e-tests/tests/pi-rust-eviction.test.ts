@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -16,6 +16,7 @@ import {
     userConfig,
 } from "../src/pi-runner/rust-fixture";
 import { detectPiPrereqs, PI_PLUGIN_ROOT, REPO_ROOT } from "../src/pi-runner/spawn";
+import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import { detectRustModePrereqs } from "../src/rust-runner/hermetic-host";
 import { writePiTier } from "../src/scale-report/pi-tier";
 
@@ -114,7 +115,7 @@ describe.skipIf(!active)("pi eviction and cold import against the direct-host fi
     const roots: string[] = [];
     const startFixture = async (sessions: string[], root?: string) => {
         const fixture = await startSeededFixture(binaries, sessions, root);
-        roots.push(fixture.root);
+        if (root === undefined) roots.push(noteFixtureRoot(fixture.root));
         return fixture;
     };
 
@@ -123,7 +124,7 @@ describe.skipIf(!active)("pi eviction and cold import against the direct-host fi
     }, 600_000);
 
     afterAll(() => {
-        for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+        for (const root of roots.splice(0)) removeFixtureRoot(root);
     });
 
     it("evicts through the rendered boundary, keeps m0 bytes, and leaves m0 text when the daemon is down", async () => {
@@ -438,7 +439,7 @@ describe.skipIf(!active)("pi eviction and cold import against the direct-host fi
     it("manages a cold 1M-message OpenCode session from its first message with one upload at the cap", async () => {
         const f = await startFixture([]);
         const project = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-cold-oc-")));
-        roots.push(project);
+        roots.push(noteFixtureRoot(project));
         const { adapter, transport, maps } = await pluginModules();
         const calls: { body: Json; answer: Json }[] = [];
         const client = transport.createHostModuleClient(f.stack.connectionFile);

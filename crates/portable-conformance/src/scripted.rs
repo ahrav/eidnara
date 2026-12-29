@@ -1,7 +1,8 @@
 //! The scripted provider: a provider of the contract that keeps a case's statements in memory and answers Bind,
 //! Find and Read by the contract's rules, with no daemon and no harness. It serves version 1, and where
 //! [`ScriptedProvider::both_versions`] makes it, version 2 with its `reach`, its `end` and its records of one principal as
-//! well.
+//! well, where it answers each `write` `denied`. [`ScriptedProvider::optional_operations`] makes the one that lists
+//! `capture`, `select`, `summarize` and `edit` too.
 //!
 //! It serves every case of the release, the `stale` cases among them: beside the workspace's memory it lists
 //! [`DERIVED_SOURCE`], a copy of that memory served from derived state, which a case puts behind its records,
@@ -16,7 +17,7 @@
 //! where the gateway answers `complete` for results it can vouch for at the bound. And it answers and matches a
 //! rationale as the case states it, where the gateway answers and matches what was said in one that has the form of
 //! the product's capture's own record; no case of the release states one. It holds no request to its deadline. It
-//! serves no write of the contract; `seed` is its test path, and nothing it holds outlives the process.
+//! serves no `write` of the contract; `seed` is its test path, and nothing it holds outlives the process.
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
@@ -29,10 +30,13 @@ use portable_contract::{
     Label, MAX_LINEAGE_BYTES, MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed,
     NAME_BYTES, Operation, Provenance, RankEntry, ReachAnswer, ReachBody, ReachOutcome,
     ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention, Scope,
-    SourceReport, choose_version, decode_request, expired, query_terms, rank,
+    SourceReport, WriteAnswer, WriteBody, WriteOutcome, WriteRequest, choose_version,
+    decode_request, expired, query_terms, rank,
 };
 
-use crate::case::{CAUTIONED_SOURCE, END_WORD, MEMORY_SOURCE, REACH_WORD, of_contract};
+use crate::case::{
+    CAUTIONED_SOURCE, END_WORD, MEMORY_SOURCE, REACH_WORD, lacking_inference, of_contract,
+};
 use crate::provider::{
     Caution, Memory, OWN_WITHOUT_AUTHOR, Opened, Provider, ProviderError, Sent, Statement,
     StoreState, Stored,
@@ -170,6 +174,21 @@ impl ScriptedProvider {
         }
     }
 
+    /// The provider of [`both_versions`](Self::both_versions), which lists `capture`, `select`, `summarize` and `edit`
+    /// among the operations of `memory` too, for every binding, and names under `unsupported` what a binding of version 2
+    /// lacks. It serves no request of any of the four, since the contract defines none.
+    #[must_use]
+    pub fn optional_operations() -> Self {
+        let mut provider = Self::both_versions();
+        provider.capabilities[0].operations.extend([
+            Operation::Capture,
+            Operation::Select,
+            Operation::Summarize,
+            Operation::Edit,
+        ]);
+        provider
+    }
+
     fn listing(capabilities: Vec<Capability>) -> Self {
         Self {
             versions: &[CONTRACT_VERSION],
@@ -213,7 +232,7 @@ impl ScriptedProvider {
             && self.lists(binding.version, listed, operation)
     }
 
-    /// The answer of a `reach` or an `end` that maps and ends nothing for its form or for the versions served: under the
+    /// The answer of a `reach`, an `end` or a `write` that does nothing for its form or for the versions served: under the
     /// id a malformed line yields, and for a well-formed one under its own where the provider serves version 1 alone.
     fn unserved(&self, line: &[u8], request_id: &str) -> Option<Option<String>> {
         let serves = self.versions.contains(&CONTRACT_VERSION_2);
@@ -268,7 +287,7 @@ impl ScriptedProvider {
         Ok(aliases)
     }
 
-    fn write(&mut self) -> u64 {
+    fn next_write(&mut self) -> u64 {
         self.store.writes += 1;
         self.store.writes
     }
@@ -520,7 +539,7 @@ impl Provider for ScriptedProvider {
                 if self.store.rows.iter().any(|row| row.key == key) {
                     return Err(ProviderError("the random source repeated a key".into()));
                 }
-                let written = self.write();
+                let written = self.next_write();
                 self.store.rows.push(Row {
                     owner,
                     key: key.clone(),
@@ -545,7 +564,7 @@ impl Provider for ScriptedProvider {
                     .checked_add(REVISION_STEP)
                     .filter(|corrected| *corrected <= MAX_REVISION)
                     .ok_or_else(|| ProviderError(format!("{key:?} has no revision left")))?;
-                let written = self.write();
+                let written = self.next_write();
                 let row = self.row(key, *revision)?;
                 row.revision = corrected;
                 row.written = written;
@@ -628,6 +647,10 @@ impl Provider for ScriptedProvider {
             Err(refusal) => return refused(refusal, None),
         };
         let handle = random_hex()?;
+        let mut unsupported = lacking_inference(&request.operations);
+        unsupported.retain(|entry| {
+            version == CONTRACT_VERSION_2 && self.lists(version, MEMORY_SOURCE, entry.operation)
+        });
         let scope = BindingScope {
             workspace: request.workspace.clone(),
             principal: request.principal.clone(),
@@ -649,6 +672,7 @@ impl Provider for ScriptedProvider {
             version,
             handle,
             capabilities: self.listed(version).map(named).collect(),
+            unsupported,
             scope,
         };
         Ok(BindAnswer { request_id, body })
@@ -705,6 +729,18 @@ impl Provider for ScriptedProvider {
         let request_id = Some(request.request_id.clone());
         let body = EndBody::Answered { outcome };
         Ok(EndAnswer { request_id, body })
+    }
+
+    fn write(&mut self, _: &str, sent: &Sent<WriteRequest>) -> Result<WriteAnswer, ProviderError> {
+        let own = &sent.request.request_id;
+        let (request_id, body) = match self.unserved(&sent.line(), own) {
+            Some(request_id) => {
+                let refusal = Refusal::MalformedRequest;
+                (request_id, WriteBody::Refused { refusal })
+            }
+            None => (Some(own.clone()), WriteBody::Answered(WriteOutcome::Denied)),
+        };
+        Ok(WriteAnswer { request_id, body })
     }
 
     fn find(

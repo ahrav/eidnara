@@ -3556,6 +3556,7 @@ async fn a_published_conversation_candidate_reaches_owner_sensitive_with_no_send
             .collect::<BTreeMap<_, _>>(),
         ),
         worker_instance: "worker-a".to_string(),
+        names_bedrock_endpoint: false,
     });
     let kernel = Arc::clone(&rig.kernel);
     let route = ProjectRoute {
@@ -3577,6 +3578,10 @@ async fn a_published_conversation_candidate_reaches_owner_sensitive_with_no_send
         store: Arc::clone(&rig.store),
         kernel: Arc::new(move || Some(Arc::clone(&kernel))),
         projects: Arc::new(move || vec![route.clone()]),
+        open_routes: Arc::new(|_| {
+            let stated = [("anthropic".to_string(), "not_moved".to_string())];
+            Some(vec![crate::StatedAddresses(stated.into())])
+        }),
         status: Arc::clone(&status),
         permits: Arc::new(InvestigationPermits::default()),
         providers: providers.clone(),

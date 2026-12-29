@@ -811,7 +811,8 @@ async fn over_the_whole_file() -> Vec<Value> {
             "never-written",
         );
         let answer = records.ask(MAIN, unwritten).await;
-        assert_eq!(answer["decision"], json!({"refused": reason}), "{answer}");
+        let whole = json!({"state": {"kind": "available"}, "decision": {"refused": reason}});
+        assert_eq!(answer, whole);
     }
     let mut kept = Vec::new();
     for open in Open::ALL {

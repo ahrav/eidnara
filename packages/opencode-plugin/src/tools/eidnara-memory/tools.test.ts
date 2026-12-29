@@ -40,12 +40,18 @@ interface ReadJson {
     truncated?: boolean;
 }
 
-function harness(kernel = new FakeKernel(), enabled = true) {
+function harness(kernel = new FakeKernel(), enabled = true, root?: string) {
     const transport = new FakeKernelTransport(kernel);
     const tokens = new TokenCache();
     const definition = createEidnaraMemoryTools({
         kernelClient: ({ sessionId, projectRoot }) =>
-            new KernelClient({ transport, enabled, sessionId, projectRoot, tokens }),
+            new KernelClient({
+                transport,
+                enabled,
+                sessionId,
+                projectRoot: root ?? projectRoot,
+                tokens,
+            }),
         resolveProjectPath: () => PROJECT,
         allowedActions: ["create", "get", "revise", "archive", "merge"],
     }).eidnara_memory;
@@ -194,17 +200,18 @@ describe("eidnara_memory without a daemon", () => {
 });
 
 describe("eidnara_memory create and revise through the cached token", () => {
-    test("write ids pin to the session and tool-call derivation byte-for-byte", async () => {
-        // The literals detect changes to hash inputs, separator, field order, or slice.
-        const tool = harness();
+    test("write ids pin to the root, session and tool-call derivation byte-for-byte", async () => {
+        // The literals detect changes to hash inputs, separator, field order, or slice. The root is given, so no
+        // link or checkout on the test's host moves it.
+        const tool = harness(undefined, true, ROOT);
         const created = parseJson<CommitJson>(
             await tool.execute(createArgs("Pinned derivation."), "call-pin-id"),
         );
-        expect(created.objectId).toBe("mem_eb23fc2e926e16c6b2fbb47e96cd5615");
+        expect(created.objectId).toBe("mem_3c0e617511e47876e3b1b3f05a12f407");
         const commit = tool.transport.calls[0]?.body as {
             operations: Array<{ spec: { decision_id: string } }>;
         };
-        expect(commit.operations[0]?.spec.decision_id).toBe("dec_021727e5fc3f540175b4a9c91f9dcc55");
+        expect(commit.operations[0]?.spec.decision_id).toBe("dec_4b3a0963f7cf908eb9280993a54a5970");
     });
 
     test("create then revise by object id issues one read for the token and supersedes", async () => {
@@ -293,7 +300,7 @@ describe("eidnara_memory create and revise through the cached token", () => {
         // and change the request digest, so the daemon rejects the redelivery
         // instead of committing a second operation.
         expect(await tool.execute(createArgs("Changed args."), "call-replay")).toBe(
-            "Error: The operation key was reused with a different request digest.",
+            "Error: The operation key was already used.",
         );
         expect(tool.kernel.liveRows()).toHaveLength(1);
     });
@@ -340,7 +347,7 @@ describe("eidnara_memory create and revise through the cached token", () => {
     });
 
     test("a retry that drops the original's explicit expiry keeps its digest conflict", async () => {
-        const digestError = "Error: The operation key was reused with a different request digest.";
+        const digestError = "Error: The operation key was already used.";
         const antiMemory = {
             trigger: "session caching",
             rejectedStrategy: "Redis",
@@ -704,7 +711,7 @@ describe("eidnara_memory lifecycle and merge", () => {
                 { action: "archive", objectId: "mem_b", reason: "second delivery" },
                 "call-archive-reason-swap",
             ),
-        ).toBe("Error: The operation key was reused with a different request digest.");
+        ).toBe("Error: The operation key was already used.");
         expect(kernel.objects.get("mem_b")?.invalidated_commit_seq).toBeNull();
     });
 
@@ -2320,7 +2327,7 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
         const archive = { action: "archive", objectId: "mem_a" };
         kernel.nextCommitState = { kind: "invalid", reason: "operation_key_reused" };
         expect(await tool.execute(archive, "call-reused")).toBe(
-            "Error: The operation key was reused with a different request digest.",
+            "Error: The operation key was already used.",
         );
         // The first send's reply is lost and the reissue refused, so the write may have landed.
         const send = tool.transport.call.bind(tool.transport);
