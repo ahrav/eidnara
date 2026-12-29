@@ -196,15 +196,15 @@ which counts what stands in the first request of a Pi session, sees none of the 
 asks this build on the copy. What fails ahead of the tests, in `beforeAll`, was not read and says nothing of a rule.
 The shared part is `src/standing-rules.ts`.
 
-`compare-scripted` lives one invented workflow in OpenCode on a fresh and an aged project, once with each memory
-means, against a scripted model (`src/ab-eval/scripted-model.ts`) that answers from what a request shows it. The
-driver, `src/ab-eval/compare.ts`, takes the workflow, the harness, the means, the fixed inputs and the model as
-values and reads no label. It leaves `records/`, the manifest and a record for each age and means in the form of
+`compare-scripted` lives one invented workflow in OpenCode on a fresh and an aged project, with each memory means,
+against a scripted model (`src/ab-eval/scripted-model.ts`) that answers from what a request shows it. The driver,
+`src/ab-eval/compare.ts`, takes the workflow, the harness, the means, the fixed inputs and the model as values and
+reads no label. It leaves `records/`, the manifest and a record for each age and means in the form of
 `docs/evaluator.md`, which `eval_runner compare-score` reads. Beside it stands `work.json`: for each arm the count of
 tasks with no answer, whether Eidnara stored a memory, the state of the daemon's fused search route, and what each
-turn of history sent. A task's turn is stopped at its deadline and recorded as censored. The driver enforces no
-other budget that a record states, and it makes no run of record: it adds no command, and a comparison of record is
-run by the command of a later ticket.
+turn of history sent. A task's turn is stopped at its deadline and recorded as censored. Of the other budgets that a
+record states the driver enforces the context window alone, and it makes no run of record: it adds no command, and a
+comparison of record is run by the command of a later ticket.
 
 ## Prerequisites and skipping
 

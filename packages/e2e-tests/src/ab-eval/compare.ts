@@ -44,7 +44,7 @@ export interface GivenInputs {
     };
     /** The model of the harness's calls and of the product's own, whose output limits the daemon sets itself. */
     model: { identifier: string; output_tokens: number };
-    /** The records state these. The driver stops a turn by none of them. */
+    /** The records state these. The gateways refuse a request past the window; the driver stops a turn by none of the others. */
     budget: {
         max_model_calls: number;
         max_tool_calls: number;
@@ -63,6 +63,7 @@ export interface Comparison {
     inputs: GivenInputs;
     /** Answers every call that an arm's gateways forward. */
     upstream: Upstream;
+    /** The daemon's test fixture. The driver asks its control channel whether a run of the daemon is under way. */
     fixtureBin: string;
     /** Missing or empty. `records/` in it holds the manifest and the records alone. */
     dir: string;
@@ -186,8 +187,8 @@ function fixedInputs({ workflow, inputs }: Comparison, age?: Age): FixedInputs {
     };
 }
 
-/** How long the product may take over the work that a turn left it: a working value. */
-const SETTLE_MS = 180_000;
+/** How long the product may take over the work that a turn left it: a working value above its longest judging run. */
+const SETTLE_MS = 480_000;
 
 /** An arm with what its gateways have recorded since the turn began. */
 interface LivingArm {
@@ -210,7 +211,11 @@ function ask(arm: Arm, method: string): Promise<Record<string, unknown>> {
 
 /** How many messages the product's capture has done with, and how many wait. */
 async function captured(arm: Arm): Promise<{ done: number; pending: number }> {
-    const { completed, failed, pending } = await ask(arm, "memory.capture.status");
+    const status = await ask(arm, "memory.capture.status");
+    if (status.state !== "available") {
+        throw new Error(`the capture queue was not read: ${JSON.stringify(status)}`);
+    }
+    const { completed, failed, pending } = status;
     return { done: Number(completed) + Number(failed), pending: Number(pending) };
 }
 
@@ -393,7 +398,7 @@ export interface ArmReport {
     stored: boolean | null;
     /** The state of the daemon's fused search route, or null where it reported none. */
     searchAdmission: unknown;
-    /** For each call of the product's search in a task, whether a result came from the fused route. */
+    /** For each search of the product's whose result a task's last request holds, whether the fused route gave one. */
     fusedSearches: boolean[];
     workTurns: WorkTurn[];
 }

@@ -357,6 +357,12 @@ interface MainTurn {
     exchanges: ToolExchange[];
 }
 
+interface AskedTool {
+    turn: string | null;
+    name: string;
+    input: unknown;
+}
+
 interface ToolEvent {
     contentBlockIndex?: number;
     start?: { toolUse?: { name: string } };
@@ -371,8 +377,11 @@ export class BedrockGateway {
     private readonly openCalls = new Set<AbortController>();
     /** Forwarded calls by the turn they began under, since a call can finish during a later turn. */
     private readonly forwardedByTurn = new Map<string, number>();
-    /** Each tool call that a forwarded answer asked the harness for, also where no later request holds it. */
-    readonly toolCalls: { turn: string | null; name: string; input: unknown }[] = [];
+    /**
+     * The tool calls that forwarded answers asked the harness for, also where no later request holds them. An answer
+     * that failed leaves none, since the harness asks for it again.
+     */
+    readonly toolCalls: AskedTool[] = [];
     scriptMismatches = 0;
     private http1: Server | undefined;
     private h2: Http2Server | undefined;
@@ -654,13 +663,13 @@ export class BedrockGateway {
         await this.forward(modelId, streaming, body, sink, base, started, deadlineAt);
     }
 
-    /** Reads one event of a forwarded answer; the input of a tool call that is no JSON stands as its text. */
-    private noteToolUse(
+    /** Reads one event of a forwarded answer: the tool call that it ends, whose input stands as its text where it is no JSON. */
+    private readToolUse(
         uses: Map<unknown, { name: string; input: string }>,
         turn: string | null,
         type: string,
         { contentBlockIndex: at, start, delta }: ToolEvent,
-    ): void {
+    ): AskedTool | undefined {
         const use = uses.get(at);
         if (type === "contentBlockStart" && start?.toolUse) {
             uses.set(at, { name: start.toolUse.name, input: "" });
@@ -671,8 +680,9 @@ export class BedrockGateway {
             try {
                 input = JSON.parse(use.input || "{}");
             } catch {}
-            this.toolCalls.push({ turn, name: use.name, input });
+            return { turn, name: use.name, input };
         }
+        return undefined;
     }
 
     private scriptedStep(body: ConverseBody, turn: Turn): AnswerEvents | null {
@@ -682,7 +692,8 @@ export class BedrockGateway {
         // A block of memory can stand in the same message, ahead of the prompt's own text.
         const prompt = messages[anchor]?.content
             .map(({ text }) => (typeof text === "string" ? text : ""))
-            .find((text) => text.includes(turn.user.slice(0, 80)));
+            .filter((text) => text.includes(turn.user.slice(0, 80)))
+            .at(-1);
         if (prompt === undefined || prompt.length > turn.user.length + 6000) return null;
         const done = messages.slice(anchor + 1).filter((m) => m.role === "assistant").length;
         const step = turn.steps[done] ?? { kind: "text" as const, text: "Done." };
@@ -741,6 +752,7 @@ export class BedrockGateway {
         if (isHarness) this.openCalls.add(open);
         const signal = AbortSignal.any([sink.signal, open.signal]);
         const uses = new Map<unknown, { name: string; input: string }>();
+        const askedTools: AskedTool[] = [];
         let localRetries = 0;
         const send = (command: ConverseStreamCommand | ConverseCommand): Promise<any> =>
             sendWithRetry(() => this.upstream(command, { abortSignal: signal }), {
@@ -775,7 +787,8 @@ export class BedrockGateway {
                             Object.assign(usage, (member as { usage?: object }).usage ?? {});
                         // A complete stream carries both `messageStop` and the `metadata` after it.
                         if (type === "messageStop") stopped = true;
-                        if (isHarness) this.noteToolUse(uses, base.turn, type, member as ToolEvent);
+                        const asked = this.readToolUse(uses, base.turn, type, member as ToolEvent);
+                        if (asked) askedTools.push(asked);
                         if (type === "metadata") metadata = true;
                         // Bedrock reports a failure after the response began as a stream member,
                         // so the record carries it as the call's outcome while the harness
@@ -823,6 +836,7 @@ export class BedrockGateway {
             }
         }
         this.openCalls.delete(open);
+        if (isHarness && (status === 200 || signal.aborted)) this.toolCalls.push(...askedTools);
         sink.end();
         // A provider refusal of the request's shape (400) is the evidence a harness or Eidnara
         // defect leaves, so the first few of each class are kept with their bodies.

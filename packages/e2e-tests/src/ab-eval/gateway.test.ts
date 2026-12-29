@@ -916,7 +916,7 @@ describe("what a request offers and what its turn did", () => {
                         toolConfig: { tools: [{ toolSpec: { name: "bash" } }] },
                     }),
                 });
-            await send("m".repeat(20_000), prompt);
+            await send(`${prompt} ${"m".repeat(20_000)}`, prompt);
             expect([callers, gateway.scriptMismatches]).toEqual([["main_scripted"], 0]);
             await send(`${prompt} ${"m".repeat(20_000)}`);
             expect([callers, gateway.scriptMismatches]).toEqual([["main_scripted", "main"], 1]);
@@ -926,9 +926,10 @@ describe("what a request offers and what its turn did", () => {
         }
     });
 
-    it("notes the tool calls of a stream, and ends one that is abandoned behind its first events", async () => {
+    it("notes the tool calls of an abandoned stream, and none of one that fails and is asked again", async () => {
         const dumpDir = mkdtempSync(join(tmpdir(), "ab-gateway-"));
         const records: CallRecord[] = [];
+        const held = Promise.withResolvers<void>();
         const piece = (input: string) => ({
             contentBlockDelta: { contentBlockIndex: 1, delta: { toolUse: { input } } },
         });
@@ -946,6 +947,11 @@ describe("what a request offers and what its turn did", () => {
                     yield piece('{"command":');
                     yield piece('"sleep 9"}');
                     yield { contentBlockStop: { contentBlockIndex: 1 } };
+                    if (records.length === 0) {
+                        yield { modelStreamErrorException: { message: "invented" } };
+                        return;
+                    }
+                    held.resolve();
                     await new Promise((resolve) => abortSignal.addEventListener("abort", resolve));
                     yield { messageStop: { stopReason: "tool_use" } };
                     yield { metadata: { usage: { inputTokens: 3 } } };
@@ -960,21 +966,25 @@ describe("what a request offers and what its turn did", () => {
                 probe: null,
                 deadlineAt: Date.now() + 10_000,
             };
-            const answered = fetch(`${gateway.http1Url}/model/x/converse-stream`, {
-                method: "POST",
-                body: JSON.stringify({
-                    messages: [{ role: "user", content: text("An invented prompt.") }],
-                    toolConfig: { tools: [{ toolSpec: { name: "bash" } }] },
-                }),
-            }).then((response) => response.arrayBuffer());
-            while (gateway.toolCalls.length === 0) await Bun.sleep(5);
+            const ask = () =>
+                fetch(`${gateway.http1Url}/model/x/converse-stream`, {
+                    method: "POST",
+                    body: JSON.stringify({
+                        messages: [{ role: "user", content: text("An invented prompt.") }],
+                        toolConfig: { tools: [{ toolSpec: { name: "bash" } }] },
+                    }),
+                }).then((response) => response.arrayBuffer());
+            await ask();
+            expect(gateway.toolCalls).toEqual([]);
+            const answered = ask();
+            await held.promise;
+            gateway.abandonCalls();
+            await answered;
             expect(gateway.toolCalls).toEqual([
                 { turn: "0:1", name: "bash", input: { command: "sleep 9" } },
             ]);
             expect(gateway.mainTurn("0:1")?.exchanges).toEqual([]);
-            gateway.abandonCalls();
-            await answered;
-            expect(records.map(({ status }) => status)).toEqual([499]);
+            expect(records.map(({ status }) => status)).toEqual([500, 499]);
         } finally {
             await gateway.stop();
             rmSync(dumpDir, { recursive: true, force: true });
