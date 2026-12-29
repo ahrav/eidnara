@@ -24,6 +24,11 @@ Both commits:
   bun scripts/check-doc-anchors.ts 491158677                      "no citation fails" (notices of moved lines alone)
   sh scripts/forbid-comment-markers.sh                            exit 0
 
+Commit e36a16127 (two tests of no change: a scope whose entity term is a set, laid by hand, read on four routes):
+  cargo test --locked -p daemon --lib kernel_routes::project::tests      2 passed
+  cargo test --locked -p daemon --lib block_order                         65 passed
+  cargo clippy --locked -p daemon --all-targets --all-features -- -D warnings      exit 0
+
 Head e68d00168 (both prototypes):
   cargo test --locked -p daemon --test portable_build              42 passed (the conformance suite, its version 2 cases and the generated sequences on a real debug build)
 
