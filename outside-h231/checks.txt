@@ -24,4 +24,7 @@ Both commits:
   bun scripts/check-doc-anchors.ts 491158677                      "no citation fails" (notices of moved lines alone)
   sh scripts/forbid-comment-markers.sh                            exit 0
 
-Not run: the daemon's other test targets, the real-build lanes (portable_build), the TypeScript suites, the workspace-wide clippy.
+Head e68d00168 (both prototypes):
+  cargo test --locked -p daemon --test portable_build              42 passed (the conformance suite, its version 2 cases and the generated sequences on a real debug build)
+
+Not run: the daemon's other test targets, the TypeScript suites, the workspace-wide clippy.
