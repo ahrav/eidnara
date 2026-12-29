@@ -3,6 +3,9 @@
 
 use super::*;
 
+#[path = "frame_table_tests.rs"]
+mod frame_table_tests;
+
 #[path = "principal_capture_tests.rs"]
 mod principal_capture_tests;
 
