@@ -74,5 +74,6 @@ $T/asksnap.sh o4-03-bulkbig zeta $S/w/zeta/app tenant-zeta q1        # and o4-01
 # the differential: a root with pat's own records written in turn with shared ones (results/prototype-differential.txt)
 $T/diffprobe.sh d0 $S/diff-tip; $T/diffprobe.sh d0 $S/diff-proto --payload-dir $S/../pp/build --payload-manifest-digest $PD
 cargo test -p kernel --test kernel_matching --locked; cargo test -p kernel --lib --locked; cargo test -p daemon --test kernel_routes --locked
-cargo clippy -p kernel --all-targets --all-features --locked -- -D warnings; cargo fmt -p kernel -- --check
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings; cargo fmt -p kernel -- --check
+RUSTDOCFLAGS="-D warnings" cargo doc -p kernel --no-deps --all-features --locked
 ```
