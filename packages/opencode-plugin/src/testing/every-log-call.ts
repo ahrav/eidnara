@@ -21,7 +21,7 @@ export function everyLogCall(spyOn: typeof import("bun:test").spyOn): {
         warned.push(call);
         keep(...call);
     };
-    Object.assign(logger.log, { warn });
+    Object.assign(spies[0], { warn });
     const streams = (["debug", "info", "log", "warn", "error"] as const).map((stream) =>
         spyOn(console, stream).mockImplementation(keep),
     );
