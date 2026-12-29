@@ -1007,7 +1007,7 @@ pub enum Freshness {
     Stale,
 }
 
-/// The caution the store serves a record with; a record with no caution carries no label.
+/// The caution a record is served with; a record with no caution carries no label.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
