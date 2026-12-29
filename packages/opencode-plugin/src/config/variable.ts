@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
@@ -5,7 +6,7 @@ import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { getLocation, type JSONPath } from "jsonc-parser";
 
 import { stripJsoncComments } from "../shared/jsonc-parser";
-import { readRegularFileSync } from "../shared/regular-file";
+import { readRegularFileBytesSync } from "../shared/regular-file";
 import { MAX_CONFIG_TIER_BYTES } from "./config-paths";
 
 /**
@@ -117,8 +118,9 @@ function sensitiveFilePathReason(resolvedPath: string): string | null {
  * `{file:./rel}` and `{file:rel}` resolve against `dirname(configPath)`, or `cwd` when `configPath` is undefined.
  *   - `{file:/abs}` → resolved as absolute
  *
- * A file's target is a regular file of at most `MAX_CONFIG_TIER_BYTES`. One that cannot be read as such a file reads as an
- * empty string, also outside a string of the tier. A missing file or variable leaves nothing in its token's place.
+ * A file's target is a regular file of at most `MAX_CONFIG_TIER_BYTES` that holds UTF-8, or any bytes for a member of
+ * `host`, a `model` and an `agent`. One that cannot be read as such a file reads as an empty string, also outside a string
+ * of the tier. A missing file or variable leaves nothing in its token's place.
  *
  * Missing values produce warnings instead of errors.
  *
@@ -243,10 +245,17 @@ export function substituteConfigVariables(input: SubstituteInput): SubstituteRes
 
             let contents: string;
             try {
-                contents = readRegularFileSync(filePath, MAX_CONFIG_TIER_BYTES).trim();
+                const bytes = readRegularFileBytesSync(filePath, MAX_CONFIG_TIER_BYTES);
+                // A byte that is not UTF-8 would read as U+FFFD, and two names that differ in such bytes as one. A daemon, a
+                // `model` or an `agent` that is named so keeps the text: with none, the user's messages would go to another.
+                const isAddress =
+                    tokenPath[0] === "host" || /^(model|agent)$/.test(`${tokenPath.at(-1)}`);
+                if (!isAddress && !isUtf8(bytes))
+                    throw new Error(`the file is not UTF-8: ${filePath}`);
+                contents = bytes.toString("utf8").trim();
             } catch (error) {
                 const { code, message } = error as NodeJS.ErrnoException;
-                // The reader ends its own messages with the path. Node embeds the path in `message`; an expanded token keeps only `code` of such an error.
+                // The reader and the check above end their own messages with the path. Node embeds the path in `message`; an expanded token keeps only `code` of such an error.
                 const own = `: ${filePath}`;
                 const reason = message.endsWith(own)
                     ? message.slice(0, -own.length)

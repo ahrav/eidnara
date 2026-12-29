@@ -486,6 +486,39 @@ describe("substituteConfigVariables", () => {
             );
         });
 
+        it("records a name file that is not UTF-8 with its token and its path, and shows no byte of it", () => {
+            const file = join(tmpDir, "name");
+            // "Jos\u{e9}" in Latin-1.
+            writeFileSync(file, Buffer.from([0x4a, 0x6f, 0x73, 0xe9]));
+            process.env.EIDNARA_NAME_DIR = tmpDir;
+            for (const [token, shown] of [
+                [`{file:${file}}`, file],
+                [
+                    "{file:{env:EIDNARA_NAME_DIR}/name}",
+                    "path withheld: it contains an {env:} expansion",
+                ],
+            ]) {
+                const message = `Failed to read file for ${token} (${shown}): the file is not UTF-8; using empty string`;
+                expect(substituteConfigVariables({ text: `{"principal":"${token}"}` })).toEqual({
+                    text: '{"principal":""}',
+                    warnings: [message],
+                    failures: [{ message, path: ["principal"] }],
+                });
+            }
+        });
+
+        it("keeps the text of a daemon, a model or an agent that is named in bytes that are not UTF-8, and says nothing", () => {
+            const file = join(tmpDir, "named");
+            writeFileSync(file, Buffer.from("caf\u{e9}", "latin1"));
+            const text = (named: string) =>
+                `{"host":{"connection_file":"${named}"},"command":{"review":{"model":"${named}","agent":"${named}"}}}`;
+            expect(substituteConfigVariables({ text: text(`{file:${file}}`) })).toEqual({
+                text: text("caf\u{fffd}"),
+                warnings: [],
+                failures: [],
+            });
+        });
+
         it("records the array index for a token inside an array element", () => {
             delete process.env.EIDNARA_MISSING_IN_ARRAY;
             const input = `{ "models": ["a/b", "{env:EIDNARA_MISSING_IN_ARRAY}"] }`;

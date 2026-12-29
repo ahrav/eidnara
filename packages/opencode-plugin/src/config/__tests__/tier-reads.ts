@@ -1,7 +1,7 @@
 /**
- * What both plugins' loaders make of a `{file:}` target that is no small regular file, of a tier nested at and past
- * the bound, and of a person's name. Each load runs in a process of its own, which is ended after `LOAD_ENDS_MS`: a read of a pipe that nobody
- * writes to blocks the thread, and no time limit of the test runner ends that.
+ * What both plugins' loaders make of a `{file:}` target that is no small regular file or is not UTF-8, of a tier nested at
+ * and past the bound, and of a person's name. Each load runs in a process of its own, which is ended after `LOAD_ENDS_MS`:
+ * a read of a pipe that nobody writes to blocks the thread, and no time limit of the test runner ends that.
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -16,6 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { mayDemandStart, resolveConnectionOrigin } from "../../shared/host-lifecycle/ownership";
 import nesting from "../__fixtures__/tier-nesting.json";
 
 const LOAD_ENDS_MS = 20_000;
@@ -34,6 +35,7 @@ interface Loaded {
         temporal_awareness: boolean;
         context_researcher?: { system_prompt?: string };
         principal?: string;
+        host?: { connection_file: string };
     };
     admission: { status: string };
     warnings: string[];
@@ -49,7 +51,7 @@ function load(
     loader: Loader,
     root: string,
     tier: keyof typeof TIER_FILES,
-    text: string,
+    text: string | Uint8Array,
     name?: string,
 ): Loaded {
     const file = join(root, TIER_FILES[tier]);
@@ -96,6 +98,8 @@ function inRoot<T>(use: (root: string) => T): T {
 const settings = (prompt: string) =>
     JSON.stringify({ temporal_awareness: false, context_researcher: { system_prompt: prompt } });
 
+const latin1 = (text: string) => Buffer.from(text, "latin1");
+
 const targets: ReadonlyArray<{
     make: (path: string) => void;
     /** Why the target at `path` reads as empty. */
@@ -119,6 +123,10 @@ const targets: ReadonlyArray<{
         },
         reason: (path) => `EACCES: permission denied, open '${path}'`,
         withheld: "EACCES",
+    },
+    {
+        make: (path) => writeFileSync(path, latin1("Jos\u{e9}")),
+        reason: () => "the file is not UTF-8",
     },
 ];
 
@@ -180,6 +188,25 @@ export function misreadNames(loader: Loader) {
             }),
         ),
     );
+}
+
+/** What the loader reads of a user's file `text` beside a file `name` that holds `held`, each saved in Latin-1. */
+export function latin1Reads(loader: Loader, text: string, held = "") {
+    return inRoot((root) => {
+        writeFileSync(join(root, "eidnara", "name"), latin1(held));
+        try {
+            const { config } = load(loader, root, "user", latin1(text));
+            const connectionFile = config.host?.connection_file;
+            return {
+                principal: config.principal,
+                others: config.temporal_awareness,
+                startsADaemon: mayDemandStart(resolveConnectionOrigin({ connectionFile })),
+            };
+        } catch (error) {
+            if (!String(error).includes('UnusablePrincipalError: The "principal" in ')) throw error;
+            return "refused";
+        }
+    });
 }
 
 /** Whether the loader takes all of a regular target with `contents`, and what it says of it. */
