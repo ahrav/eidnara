@@ -9,6 +9,7 @@
 #   pi-search.json, pi-block.txt, pi-m0.txt      fifty searches of the Pi plugin in a session of its own, the system
 #                                                prompt and the first message of its last request
 #   oc-search.json                               fifty searches of the OpenCode plugin (only with H287_OC=1)
+#   gateway-tools.jsonl                          the fifty through the gateway's tool mode (only with H287_TOOLS=1)
 #   status.json                                  the daemon's and the search projection's status
 set -uo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/env.sh"
@@ -36,6 +37,10 @@ ask gateway-v1-sam "$(bind "$label" sam '[1]' "$dir")"
 ask gateway-v2-pat "$(bind "$label" pat '[1,2]' "$dir")"
 ask gateway-v2-unmapped "$(bind "$unmapped" pat '[1,2]' "")"
 ask gateway-v2-bound "$(bind "$label" pat '[1,2]' "$dir")" --scan-bound "${H287_BOUND:-64}"
+# the gateway's tool mode, the fifty as memory_find and memory_read calls of a version 2 mapped binding (H287_TOOLS=1)
+if [ "${H287_TOOLS:-0}" = 1 ]; then
+  HOME="${H287_HOME:-$SCR/home}" XDG_CONFIG_HOME="${H287_HOME:-$SCR/home}/.config" XDG_DATA_HOME="$SCR/$q" bun "$TOOLS/asktools.ts" "$EHOST" "$(bind "$label" pat '[1,2]' "$dir" | jq -c '. + {request_id:"launch"}')" "$queries" "$out/gateway-tools.times.tsv" > "$out/gateway-tools.jsonl" 2>>"$out/ask.err"
+fi
 for s in "$label-day-1" "$label-day-2" standup late gone; do
   wire "$s" '{"name":"eidnara_note","arguments":{"action":"read"}}' >> "$out/pi-notes.jsonl"
   wire "$s" '{"method":"session.status"}' >> "$out/pi-status.jsonl"

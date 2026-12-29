@@ -1,0 +1,9 @@
+# The gateway's tool mode (`eidnara-host gateway --tools '<bind>'`, a version 2 mapped binding as pat): B's fifty questions
+# as memory_find calls with a memory_read of every result (asktools.ts), 10 s behind the start of a copy; tip 205b64e83.
+b1               m1  tool mode: 154 lines, equal to b1.m1: yes, memory_find median ms 0.964, memory_read median ms 0.532
+b1               m2  tool mode: 154 lines, equal to b1.m1: yes, memory_find median ms 0.871, memory_read median ms 0.508
+o4-01-idle       m1  tool mode: 154 lines, equal to b1.m1: yes, memory_find median ms 0.959, memory_read median ms 0.543
+o1-02-write      m1  tool mode: 154 lines, equal to b1.m1: yes, memory_find median ms 0.981, memory_read median ms 0.557
+o1-08-delete     m1  tool mode: 154 lines, equal to b1.m1: yes, memory_find median ms 0.956, memory_read median ms 0.558
+o4-03-bulkbig    m1  tool mode: 154 lines, equal to b1.m1: yes, memory_find median ms 4.543, memory_read median ms 0.610
+o4-04-delete     m1  tool mode: 154 lines, equal to b1.m1: yes, memory_find median ms 1.377, memory_read median ms 0.561
