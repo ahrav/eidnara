@@ -259,6 +259,41 @@ export function managedSubtreePath(dataRoot: string): string {
     return path.join(dataRoot, hostRelease.layout.managed_subtree);
 }
 
+/** Where setup has npm lay a pinned Pi and its Node.js for the daemon's own Pi calls. */
+export function fetchedPiPath(dataRoot: string): string {
+    return path.join(managedSubtreePath(dataRoot), "pi-runner");
+}
+
+/** Such a directory by the names that the daemon's manifests have: of Pi's packages, and of the program of Node.js. */
+export function fetchedPiRoots(directory: string): { "pi-install": string; runtime: string } {
+    return {
+        "pi-install": directory,
+        runtime: path.join(directory, "node_modules", "node-linux-x64", "bin"),
+    };
+}
+
+/** A Pi by what runs it: its script and the program of its Node.js, each with no link on the way. */
+export interface RunningPi {
+    readonly entrypoint: string;
+    readonly node: string;
+}
+
+/**
+ * Where setup notes the Pi for which it fetched, if that one is of a pinned release and a file of it is another one than
+ * the release has. A session cannot see that by itself: it asks for the releases alone, and the daemon refuses the files.
+ */
+export const fetchedForPath = (directory: string): string =>
+    path.join(directory, "in-place-of.json");
+
+export function isFetchedFor(directory: string, { entrypoint, node }: RunningPi): boolean {
+    try {
+        const noted = JSON.parse(readFileSync(fetchedForPath(directory), "utf8")) as RunningPi;
+        return noted.entrypoint === entrypoint && noted.node === node;
+    } catch {
+        return false;
+    }
+}
+
 /** The directory of the daemon's lifecycle record; the host's `lifecycle.rs` holds the name. */
 export function lifecycleDirPath(dataRoot: string): string {
     return path.join(managedSubtreePath(dataRoot), "lifecycle");

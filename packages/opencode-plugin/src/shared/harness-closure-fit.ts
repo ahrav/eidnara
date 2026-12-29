@@ -27,7 +27,7 @@ export type ClosureFit =
 const NODE_MODULES = "node_modules";
 
 /** Beside its parent, the package at `a/node_modules/b/node_modules/c` is `a/node_modules/c`. */
-function besideItsParent(directory: string): string | undefined {
+export function besideItsParent(directory: string): string | undefined {
     const parts = directory.split("/");
     const inner = parts.lastIndexOf(NODE_MODULES);
     const outer = inner < 1 ? -1 : parts.lastIndexOf(NODE_MODULES, inner - 1);

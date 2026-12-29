@@ -2578,6 +2578,45 @@ exception and no precedent.
   `an_edited_text_is_cut_anew_behind_the_pass_that_sees_the_edit` in `crates/daemon/src/transform.rs`;
   `handler_emergency_rerun_serves_an_edited_message_as_it_is` in `crates/daemon/src/lib.rs`.
 
+### D110. Setup fetches the Pi that Eidnara summarizes with, and its publishers are looked at each day
+
+- State: in force from the pull request that lands this entry.
+- Choice: where a file of a user's Pi or of its Node.js is not one of a pinned release, `eidnara setup` fetches both
+  for the daemon by the user's yes. `release/pi-runner/` holds a `package.json` and a `package-lock.json` that name each
+  package by its version and its SHA-512 in npm's registry, and the user's own npm lays them with one `npm ci` in a
+  directory of its own. Setup compares each file with the manifest of the release ahead of giving the directory its
+  name. A Pi session names its own Pi to the daemon at a start where that one fits, else that directory, and the daemon
+  copies each file only by its digest. No package of Eidnara holds the two, and nothing but setup fetches them.
+- Reason: Pi brought a release every 3.9 days on average from 1.0.0 to 1.10.0, so a pin of the user's own Pi is out of
+  date within days. Before this, whoever had another Pi and no copy from before had no history folded.
+- A session knows its own Pi by the releases alone, and those do not show that a file of it is another one, as in a
+  Node.js that a distribution built. The daemon refuses such a Pi, and what was fetched for just that case would never
+  be named. So setup, which has looked at each file, notes beside what it fetches which Pi that was, and a session on
+  that very Pi under that very Node.js names what was fetched. To name it ahead of every Pi was a first form: one
+  damaged file in it would have taken the summaries from somebody whose own Pi works.
+- Not taken: the two inside a package of Eidnara. Pi's bundle holds a sign-in client whose terms have other programs
+  bring their own, 121 packages would need their notices, and what is on npm cannot be taken back.
+- Not taken: a fetch of our own by `npm pack`, with an unpacking behind it and a hand-over by the launcher. It took some
+  1,200 lines more, a launcher that ran ahead of the question, and a search for a Node.js where the registry has none.
+- The lock has no `resolved`, since npm asks the registry of an address there and not always the user's own. Node.js
+  comes as npm's `node-linux-x64` and not as the archive of nodejs.org: one registry, one proxy and one set of
+  certificates serve both. Its program is the file of nodejs.org byte for byte. 61 MB of that package are headers that
+  nobody reads; npm has no way to leave a part of an archive out, so the question of setup states the whole.
+- The duty that comes with it: once a day somebody looks at the security page of nodejs.org for the release line that
+  is pinned, and at Pi's changelog. A fix that a summary's call can meet is out in a release of Eidnara within seven
+  days, counted from the publisher's date, and the page of that release names it. In the run of December 2026 the
+  driver looks; after it, the maintaining session does (`AGENTS.md`, Ownership).
+- That release takes the affected ones out of the lock and does not only add a new one. The daemon runs no copy that
+  the lock does not name, and goes on with one that it does name. Each digest covers Pi and Node.js together, so a fix
+  of Node.js retires every copy of Pi.
+- Known limits: x64 Linux alone. The fix reaches a user who installs that release and runs setup again. Until then
+  a daemon of that release folds no history of their Pi sessions and sorts none of their memories, unless their own Pi
+  is the new pair, and the session says so. A registry that repacks a package is refused.
+- Evidence: Pi's changelog, for the pace of its releases. For the copies,
+  `a_start_takes_any_pinned_copy_of_the_harness_that_is_whole` in `crates/daemon/src/bin/eidnara_host/serve.rs`;
+  for the fetch, `packages/cli/src/lib/pi-runner.test.ts`; for what a session names, "what setup fetched" in
+  `packages/opencode-plugin/src/hooks/context/module-transport.test.ts`.
+
 ### D124. A notice that comes by itself has 75 words at most, and one cause gives one notice
 
 - State: in force with the pull request that adds this entry.

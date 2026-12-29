@@ -1,6 +1,7 @@
-import { describe, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import {
     chmodSync,
+    cpSync,
     mkdirSync,
     mkdtempSync,
     readFileSync,
@@ -44,6 +45,7 @@ import {
 import { waitUntil } from "../../shared/host-client/test-support/frame-channel-contract";
 import * as hostLifecycle from "../../shared/host-lifecycle";
 import { WIRE_DIGEST } from "../../shared/host-lifecycle/compatibility";
+import { fetchedPiPath, fetchedPiRoots } from "../../shared/host-lifecycle/paths";
 import { HostLifecyclePolicy, WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import { createMemoryCaptureCheckpoint, flushMemoryCapture } from "../../shared/memory-capture";
 import { createReviewClassifierPump } from "../../shared/memory-review-classifier";
@@ -5314,14 +5316,13 @@ describe("managed startup envelope harness closures", () => {
             );
             return { built, reasons };
         };
-        const withheld = (
-            root: string,
-            reason: string,
-            interpreterVersion?: string,
-            named = closure,
-        ) => {
+        // Whichever release is installed, the newest pinned one is named, wherever it stands in the list.
+        const newest = piClosures.reduce((a, b) =>
+            Bun.semver.order(a.version, b.version) > 0 ? a : b,
+        );
+        const withheld = (root: string, reason: string, interpreterVersion?: string) => {
             const result = envelope(root, interpreterVersion);
-            const pi = { manifest_sha256: named.manifest_sha256, source_roots: {} };
+            const pi = { manifest_sha256: newest.manifest_sha256, source_roots: {} };
             expect(result.built, reason).toEqual({ schema: 2, pi });
             expect(result.reasons).toEqual([`pi: ${reason}`]);
             const offer = __moduleTransportTest.runnerOffer(
@@ -5331,9 +5332,7 @@ describe("managed startup envelope harness closures", () => {
                 (path) => path,
                 interpreterVersion ?? productionInputs.harness_runtimes.node,
             );
-            // A pinned release under another Node.js needs that alone.
-            const mark = interpreterVersion === undefined ? {} : { otherNode: true };
-            expect(offer.withheld).toEqual({ reason, ...mark });
+            expect(offer.withheld).toEqual({ reason });
         };
         const roots: string[] = [];
         try {
@@ -5354,48 +5353,6 @@ describe("managed startup envelope harness closures", () => {
                 `Node 24.20.0 is not the pinned Node ${productionInputs.harness_runtimes.node}`,
                 "24.20.0",
             );
-            // Pi's own installer brings a Node.js where the user has none. Its launcher takes that one and names its
-            // directory, which each child inherits, and the link `current` can lead to a directory of any name.
-            const managed = "/home/user/.pi/agent/install";
-            const release = `${managed}/releases/1.2.3`;
-            const broughtNode = "/opt/node-v22.19.0/bin/node";
-            const resolve = (path: string) => {
-                if (path.startsWith("/gone/")) throw new Error("ENOENT");
-                const links: Record<string, string> = {
-                    "/home/user/.local/share/pi-node/current/bin/node": broughtNode,
-                    "/data/pi-node/current/bin/node": "/data/pi-node/v22/bin/node",
-                };
-                return links[path] ?? path;
-            };
-            const home = { HOME: "/home/user", PI_MANAGED_INSTALL_ROOT: managed };
-            for (const [node, pi, env, otherNode] of [
-                [broughtNode, release, home, "brought"],
-                [
-                    "/data/pi-node/v22/bin/node",
-                    release,
-                    { ...home, XDG_DATA_HOME: "/data" },
-                    "brought",
-                ],
-                // Another Node.js that PATH found, a Pi of npm below such a shell, and one without the launcher's word.
-                ["/usr/bin/node", release, home, true],
-                [broughtNode, "/usr/local/lib", home, true],
-                [broughtNode, release, { HOME: "/home/user" }, true],
-                ["/home/user/.local/share/pi-node/v22/bin/node", "/usr/local/lib", {}, true],
-                [broughtNode, release, { ...home, PI_MANAGED_INSTALL_ROOT: "/gone/install" }, true],
-            ] as const) {
-                const offer = __moduleTransportTest.runnerOffer(
-                    piClosures.map((of) => ({
-                        ...of,
-                        source_roots: ["runtime"],
-                    })),
-                    node,
-                    `${pi}/${install.source_path}`,
-                    resolve,
-                    "22.19.0",
-                    env,
-                );
-                expect([node, pi, offer.withheld?.otherNode]).toEqual([node, pi, otherNode]);
-            }
             const defaults: string[] = [];
             buildManagedStartupEnvelope(
                 "@eidnara/pi",
@@ -5414,11 +5371,7 @@ describe("managed startup envelope harness closures", () => {
             );
             fit.writePackage(piPackage, "1.0.0");
             const releases = anyRelease(piClosures.map(({ version }) => version));
-            // Of an install of another release the newest pinned one is named, wherever it stands in the list.
-            const newest = piClosures.reduce((a, b) =>
-                Bun.semver.order(a.version, b.version) > 0 ? a : b,
-            );
-            withheld(fit.root, `the installed release is not ${releases}`, undefined, newest);
+            withheld(fit.root, `the installed release is not ${releases}`);
             const three = ["1.9.0", "1.11.0", "1.10.2"].map((version, index) => ({
                 ...closure,
                 version,
@@ -5503,6 +5456,88 @@ describe("managed startup envelope harness closures", () => {
         } finally {
             for (const root of roots) rmSync(root, { recursive: true, force: true });
         }
+    });
+
+    describe("what setup fetched", () => {
+        const [closure, newer] = [piClosures[0], piClosures.at(-1)];
+        const install = closure?.anchors["pi-install"];
+        if (!closure || !newer || !install?.packages) throw new Error("the lock pins two of Pi");
+        const before = process.env.XDG_DATA_HOME;
+        let data = "";
+        beforeEach(() => {
+            data = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-fetched-")));
+            process.env.XDG_DATA_HOME = data;
+        });
+        afterEach(() => {
+            if (before === undefined) delete process.env.XDG_DATA_HOME;
+            else process.env.XDG_DATA_HOME = before;
+            rmSync(data, { recursive: true, force: true });
+        });
+        const lay = (path: string, text = "") => {
+            const file = join(fetchedPiPath(data), path);
+            mkdirSync(dirname(file), { recursive: true });
+            writeFileSync(file, text);
+        };
+        const layPi = () => {
+            for (const [at, version] of Object.entries(install.packages ?? {})) {
+                const name = at.slice(at.lastIndexOf("node_modules/") + "node_modules/".length);
+                lay(`${at}/package.json`, JSON.stringify({ name, version }));
+            }
+            lay(install.source_path);
+        };
+        const candidate = () => ({
+            manifest_sha256: closure.manifest_sha256,
+            source_roots: fetchedPiRoots(fetchedPiPath(data)),
+        });
+        const pinned = productionInputs.harness_runtimes.node;
+
+        test("is offered behind the Pi that runs, but for one that setup found to be another by its files", () => {
+            const offered = (version = pinned, closures = piClosures) =>
+                __moduleTransportTest.runnerOffer(
+                    closures,
+                    "/opt/node/bin/node",
+                    `${data}/own/${install.source_path}`,
+                    (path) => path,
+                    version,
+                );
+            layPi();
+            // By its releases this Pi is a pinned one too.
+            cpSync(fetchedPiPath(data), join(data, "own"), { recursive: true });
+            const own = { "pi-install": join(data, "own"), runtime: "/opt/node/bin" };
+            // Without its Node.js nothing is there to offer.
+            expect(offered("22.19.0").withheld).toBeDefined();
+            lay("node_modules/node-linux-x64/bin/node");
+            expect(offered("22.19.0")).toEqual({ candidate: candidate() });
+            expect(offered().candidate?.source_roots).toEqual(own);
+
+            const note = (entrypoint: string, node: string) =>
+                lay("in-place-of.json", JSON.stringify({ entrypoint, node }));
+            const script = `${data}/own/${install.source_path}`;
+            // Setup looked at another Pi, or at this one under another Node.js.
+            for (const [entrypoint, node] of [
+                ["/opt/pi/cli.js", "/opt/node/bin/node"],
+                [script, "/usr/bin/node"],
+            ] as const) {
+                note(entrypoint, node);
+                expect(offered().candidate?.source_roots).toEqual(own);
+            }
+            note(script, "/opt/node/bin/node");
+            expect(offered()).toEqual({ candidate: candidate() });
+            // What is gone or of a release that the lock names no more takes nothing from this Pi.
+            expect(offered(pinned, [newer]).candidate?.source_roots).toEqual({});
+            rmSync(join(fetchedPiPath(data), "node_modules/node-linux-x64"), { recursive: true });
+            expect(offered().candidate?.source_roots).toEqual(own);
+        });
+
+        test("is looked for below the data root, for Pi alone", () => {
+            layPi();
+            lay("node_modules/node-linux-x64/bin/node");
+            expect(withheldRunner("pi")).toBeUndefined();
+            const pi = buildManagedStartupEnvelope("@eidnara/pi", {}, "/opt/node", "/opt/pi");
+            expect(pi.pi).toEqual(candidate());
+            const opencode = buildManagedStartupEnvelope("@eidnara/opencode", {}, "/opt/opencode");
+            expect(JSON.stringify(opencode)).not.toContain(data);
+        });
     });
 
     test("the default withhold reporter logs a harness and reason once per process", async () => {

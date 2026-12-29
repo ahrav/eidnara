@@ -1,4 +1,5 @@
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
+import { join } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
 import productionInputs from "../../../../../release/production-inputs.lock.json";
 import { calledEndpoint, type ShownEndpoint } from "../../shared/bedrock";
@@ -61,6 +62,10 @@ import {
 import {
     type ConnectionFileSelector,
     defaultConnectionFileSelector,
+    fetchedPiPath,
+    fetchedPiRoots,
+    isFetchedFor,
+    resolveLifecycleDataRoot,
 } from "../../shared/host-lifecycle/paths";
 import { refusedRootObstacle } from "../../shared/host-lifecycle/policy";
 import { startingEnvironment } from "../../shared/host-lifecycle/starting-environment";
@@ -388,40 +393,15 @@ export function harnessForParentPackage(parentPackageName: string): ClosureHarne
     return null;
 }
 
-/**
- * Whether the launcher of Pi's own installer started this Pi on the Node.js that the installer brought, which it puts
- * ahead of PATH. The launcher leaves its directory in `PI_MANAGED_INSTALL_ROOT`. Each child inherits that, so this Pi has
- * to be one of the releases there, and its Node.js the one that the launcher takes.
- */
-function isInstallersNode(
-    executable: string,
-    entrypoint: string | undefined,
-    resolvePath: (path: string) => string,
-    env: Readonly<Record<string, string | undefined>>,
-): boolean {
-    const install = env.PI_MANAGED_INSTALL_ROOT;
-    const data = env.XDG_DATA_HOME || (env.HOME && `${env.HOME}/.local/share`);
-    if (!install || !data || entrypoint === undefined) return false;
-    try {
-        return (
-            resolvePath(entrypoint).startsWith(`${resolvePath(`${install}/releases`)}/`) &&
-            resolvePath(executable) === resolvePath(`${data}/pi-node/current/bin/node`)
-        );
-    } catch {
-        return false;
-    }
-}
-
 function closureCandidate(
     closure: HarnessClosure,
     executable: string,
     entrypoint: string | undefined,
     resolvePath: (path: string) => string,
     interpreterVersion: string,
-    env: Readonly<Record<string, string | undefined>>,
 ):
     | { candidate: { manifest_sha256: string; source_roots: Record<string, string> } }
-    | { withheld: string; otherRelease?: true; otherNode?: Withheld["otherNode"] } {
+    | { withheld: string; otherRelease?: true } {
     const platform =
         process.platform === "linux" && process.arch === "x64" ? "linux-x64-gnu" : undefined;
     if (platform === undefined || !closure.platforms.includes(platform)) {
@@ -437,9 +417,6 @@ function closureCandidate(
         ) {
             return {
                 withheld: `Node ${interpreterVersion} is not the pinned Node ${productionInputs.harness_runtimes.node}`,
-                otherNode: isInstallersNode(executable, entrypoint, resolvePath, env)
-                    ? "brought"
-                    : true,
             };
         }
         const unresolved = anchor.from === "entrypoint" ? entrypoint : executable;
@@ -480,6 +457,33 @@ function closureCandidate(
     };
 }
 
+/** Where setup lays a Pi for the daemon, or `undefined` where the data root cannot be used. */
+function fetchedDirectory(): string | undefined {
+    const root = resolveLifecycleDataRoot();
+    return root.ok ? fetchedPiPath(root.root) : undefined;
+}
+
+/** What setup fetched, where the packages of a pinned release are there. The daemon compares each file as it copies it. */
+function fetchedCandidate(
+    closures: readonly HarnessClosure[],
+    directory: string,
+): RunnerOffer["candidate"] {
+    const roots: Record<string, string> = fetchedPiRoots(directory);
+    const isThere = (name: string, anchor: HarnessClosure["anchors"][string] | undefined) => {
+        const root = roots[name];
+        return (
+            root !== undefined &&
+            anchor !== undefined &&
+            existsSync(join(root, anchor.source_path)) &&
+            (anchor.packages === undefined || installFitsClosure(root, anchor.packages).fits)
+        );
+    };
+    const found = closures.find(({ source_roots, anchors }) =>
+        source_roots.every((name) => isThere(name, anchors[name])),
+    );
+    return found && { manifest_sha256: found.manifest_sha256, source_roots: roots };
+}
+
 /** What a process offers a daemon for its harness: the files of a pinned release, or without them the digest of one and the reason. */
 interface RunnerOffer {
     candidate?: { manifest_sha256: string; source_roots: Record<string, string> };
@@ -492,12 +496,12 @@ function runnerOffer(
     entrypoint: string | undefined,
     resolvePath: (path: string) => string,
     interpreterVersion: string,
-    env: Readonly<Record<string, string | undefined>> = process.env,
+    fetchedAt: () => string | undefined = fetchedDirectory,
 ): RunnerOffer {
     // The offer follows the install on the disk at this moment. Behind an upgrade in place that can be another
     // release than the one that runs here.
     const attempts = closures.map((closure) =>
-        closureCandidate(closure, executable, entrypoint, resolvePath, interpreterVersion, env),
+        closureCandidate(closure, executable, entrypoint, resolvePath, interpreterVersion),
     );
     // Where no closure fits, the reason that counts is that of the one whose release is installed.
     const installed = attempts.findIndex((attempt) => !("otherRelease" in attempt));
@@ -505,15 +509,26 @@ function runnerOffer(
         attempts[installed] ?? {
             withheld: `the installed release is not ${anyRelease(closures.map(({ version }) => version))}`,
         };
-    if ("candidate" in result) return { candidate: result.candidate };
-    // The daemon can have its copy from before an upgrade. It takes the one of this digest, or of another that it
-    // pins for the harness.
-    const named = closures[installed] ?? newestOf(closures);
+    const directory = fetchedAt();
+    const fetched = directory === undefined ? undefined : fetchedCandidate(closures, directory);
+    if ("candidate" in result) {
+        // This Pi goes first, but for one of which setup has seen that a file of it is another one.
+        const isReplaced =
+            fetched !== undefined &&
+            directory !== undefined &&
+            entrypoint !== undefined &&
+            isFetchedFor(directory, {
+                entrypoint: resolvePath(entrypoint),
+                node: resolvePath(executable),
+            });
+        return { candidate: isReplaced ? fetched : result.candidate };
+    }
+    if (fetched !== undefined) return { candidate: fetched };
+    const named = newestOf(closures);
+    // The daemon can have a copy from before an upgrade. It takes the one of this digest, or the newest other that it pins
+    // for the harness. So the newest is named, whichever release is installed.
     return {
-        withheld: {
-            reason: result.withheld,
-            ...("otherNode" in result ? { otherNode: result.otherNode } : {}),
-        },
+        withheld: { reason: result.withheld },
         ...(named === undefined
             ? {}
             : { candidate: { manifest_sha256: named.manifest_sha256, source_roots: {} } }),
@@ -576,7 +591,6 @@ export function buildManagedStartupEnvelope(
             entrypoint,
             resolvePath,
             interpreterVersion,
-            env,
         );
         candidate = offer.candidate;
         if (offer.withheld !== undefined) reportWithheld(harness, offer.withheld.reason);
