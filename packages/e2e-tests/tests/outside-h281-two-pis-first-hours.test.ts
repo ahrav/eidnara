@@ -62,6 +62,13 @@ const EVICTING = {
             : { keepRecentTokens: Number(process.env.H281_KEEP_RECENT ?? 1) }),
     },
 };
+/**
+ * A wait ahead of each turn from the step `H281_PAUSE_FROM` on, `H281_PAUSE_MS` long. The case's turns come within a
+ * second of each other, and the daemon tries a summary that failed again only after a minute; with the wait a run can
+ * show what a session does whose turns come as a person's do.
+ */
+const PAUSE_FROM = Number(process.env.H281_PAUSE_FROM ?? Number.POSITIVE_INFINITY);
+const PAUSE_MS = Number(process.env.H281_PAUSE_MS ?? 0);
 /** Whether each arm has to end with the five facts found by the search, in every process. */
 const WANTS_REACH = process.env.H281_WANT_REACH === "1";
 
@@ -633,6 +640,7 @@ describe.skipIf(!active)("outside h281: two Pis, one long session, and the first
             const turn = async (proc: PiProcess, did: string, at = file): Promise<Seen> => {
                 task += 1;
                 step += 1;
+                if (step >= PAUSE_FROM) await Bun.sleep(PAUSE_MS);
                 const who = proc.name === "A" ? "" : ` (${proc.name})`;
                 const done = await proc.send({ op: "turn", ...turnOf(task, who) });
                 files.add(at);
