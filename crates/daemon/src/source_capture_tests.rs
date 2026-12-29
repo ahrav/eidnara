@@ -5694,3 +5694,46 @@ async fn a_capture_that_expired_ahead_of_the_publish_is_not_cited() {
     assert_eq!(counter(&handler, "decisions_descriptor_not_found"), 1);
     assert_eq!(counter(&handler, "decisions_cited"), 0);
 }
+
+/// A delete whose process ended behind the Kernel's step, as a SIGKILL ends it: the pages committed, and the hand-overs, which stand behind the gate's release, were never made. The retry answers `ok`, and it takes the objects of the captures that the first try ended. Outside seat h227's lab met the other outcome on the product's own daemon (`eidnara-host start` of the tip's payload, 21 kills at 0 to 35 ms behind the send, each behind a consumer that had passed): in 8 of them the deleted message's object stood behind the start and the delete sent again, since a retry names no artifact of evidence that has ended. It rejects a delete whose retry leaves, behind a stop between the commit and the hand-over, the object for the collector's own clocks.
+#[tokio::test]
+async fn a_retried_delete_takes_the_objects_that_a_stopped_delete_left() {
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    let window = [
+        opencode_user("msg_u1", 1_700_000_000_000, "please run the tests"),
+        opencode_user("msg_u2", 1_700_000_001_000, "keep each commit small"),
+    ];
+    let store = kernel_store(&handler);
+    pass(&handler, transform_with(&window, "base-1")).await;
+    settle(&handler).await;
+    let captured = live_for_session(&store, SESSION);
+    assert_eq!(captured.len(), 2, "{captured:?}");
+    consumers_have_passed(&store);
+    let stand = |rows: &[LiveDescriptor]| -> Vec<bool> {
+        let of_row = |row| object_of(dir.path(), row).exists();
+        rows.iter().map(of_row).collect()
+    };
+
+    // The Kernel's step alone, and the artifacts that it named are dropped with the process.
+    let digest = kernel_routes::ProjectBinding::new(&project)
+        .digest()
+        .to_owned();
+    let session = source_capture::CapturedSession {
+        project_id: &digest,
+        harness: "opencode",
+        session_id: SESSION,
+    };
+    let page = NonZeroUsize::new(source_capture::SESSION_RETIREMENT_PAGE).unwrap();
+    let mut named = HashSet::new();
+    let retired =
+        source_capture::retire_session_pages(&store, session, page, usize::MAX, &mut named);
+    assert_eq!(retired, Ok(true));
+    assert_eq!(named.len(), 2);
+    drop(named);
+    assert_eq!(evidence_is_live(&store, &captured), [false, false]);
+    assert_eq!(stand(&captured), [true, true]);
+
+    let retried = delete_session(&handler, SESSION).await;
+    assert_eq!(retried["ok"], true, "{retried}");
+    assert_eq!(stand(&captured), [false, false]);
+}
