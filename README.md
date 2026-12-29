@@ -52,7 +52,7 @@ sessions, and a long session keeps working inside its context window.
   the memories stored for the project, a few a page: each one's object id, whether it can enter the block, and how its
   text starts. A page number or words to look for may follow `list`. Both cover one read of the newest rows, which the
   daemon bounds: the list says when older rows were not read, and no page and no word reaches those.
-  One request reaches past that read: the whole id of an earlier version of a memory shows its newest version. Rejected,
+  One request of the list reaches past that read: the whole id of an earlier version of a memory shows its newest version. Rejected,
   contradicted and quarantined memories and the named files are not listed. No mark and no tool takes a named file out:
   later sessions can be given its path while the file exists, and again when it is back. With
   `memory.auto_inject.enabled` set to `false` in your user configuration it stays out with the whole block, and the

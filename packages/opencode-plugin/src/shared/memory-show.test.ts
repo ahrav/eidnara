@@ -492,6 +492,15 @@ test("the second read is of the later memory too, and ends with the session's si
     expect(h.transport.calls).toHaveLength(3);
 });
 
+test("a memory older than the rows that the list reads is shown by its id", async () => {
+    const h = harness();
+    h.capture(1);
+    h.capture(2);
+    h.kernel.readRowCap = 1;
+    expect(await h.list(id(1))).toEndWith("Older rows were not read, so there may be one.");
+    expect(await h.show(id(1))).toStartWith(`- ${id(1)}\n  block: User stated: `);
+});
+
 test("an id that the list's read does not serve is answered as the list answers it", async () => {
     const h = harness();
     h.capture(1);
