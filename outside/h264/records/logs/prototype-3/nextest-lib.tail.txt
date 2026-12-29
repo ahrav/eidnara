@@ -1,0 +1,40 @@
+        PASS [   7.940s] (4449/4483) daemon tests::window_cap_tests::a_firing_polled_with_its_cancel_and_its_next_model_ready_starts_no_further_run
+        PASS [  14.450s] (4450/4483) daemon tests::recorded_goldens::transform_replays_the_recorded_goldens
+        PASS [   1.517s] (4451/4483) daemon window_coverage::tests::each_resolution_outcome_has_its_cut_ordinals_and_keeps
+        PASS [   6.086s] (4452/4483) daemon transform::memory_epoch::an_m0_with_no_readable_inventory_rebuilds_at_the_next_pass
+        PASS [   1.854s] (4453/4483) daemon transform_meta_bound::a_hundred_thousand_message_session_commits_a_three_hundred_message_window
+        PASS [   6.521s] (4454/4483) daemon transform::memory_epoch::a_pass_with_memory_off_that_defers_serves_no_memory
+        PASS [  13.727s] (4455/4483) daemon tests::source_capture_tests::a_failed_or_a_slow_hand_over_fails_nothing_of_a_session_delete
+        PASS [   3.203s] (4456/4483) daemon transform::tests::nothing_is_made_of_a_text_that_the_store_has_no_room_for
+        PASS [  10.915s] (4457/4483) daemon tests::unknown_shape_tests::a_descent_from_a_conversation_of_an_unknown_shape_is_left_for_a_build_that_knows_it
+        PASS [  26.615s] (4458/4483) daemon tests::memory_auto_delivery_tests::work_in_progress_fills_a_quarter_of_the_budget_beside_the_lasting_statements
+        PASS [   5.150s] (4459/4483) daemon transform::tests::a_to_do_list_goes_where_its_own_turn_was_taken_back_alone
+        PASS [   5.078s] (4460/4483) daemon transform::tests::a_users_message_of_which_the_strip_leaves_nothing_keeps_its_turn
+        PASS [   3.324s] (4461/4483) daemon transform::tests::the_outline_of_a_stored_row_has_the_shape_of_the_row
+        PASS [  10.092s] (4462/4483) daemon tests::window_admission::fold_cells::a_later_fold_is_stored
+        PASS [  28.272s] (4463/4483) daemon tests::memory_auto_delivery_tests::the_record_of_a_command_that_failed_1026_times_is_served_and_resolves
+        PASS [   9.611s] (4464/4483) daemon tests::window_cap_tests::request_loop::a_request_loop_projects_a_capped_window_and_stores_each_message_once
+        PASS [  46.199s] (4465/4483) daemon memory_capture::switch::tests::no_order_of_events_reads_what_was_said_under_a_no_that_was_met
+        PASS [   9.772s] (4466/4483) daemon tests::window_cap_tests::request_loop::a_message_that_no_run_can_read_whole_is_folded_only_where_the_request_would_not_fit
+        PASS [  40.881s] (4467/4483) daemon tests::both_lanes_charge_the_same_footprint_and_refuse_the_same_bodies
+        PASS [  13.490s] (4468/4483) daemon tests::transient_tests::a_listed_tools_result_is_stored_in_no_row
+        PASS [  30.160s] (4469/4483) daemon tests::memory_auto_delivery_tests::principal_capture_tests::the_old_value_that_a_person_corrects_is_stored_as_no_statement_of_hers
+        PASS [  13.245s] (4470/4483) daemon tests::unpaged_transform_bodies_reach_the_same_outcome_through_both_entry_paths
+        PASS [  18.865s] (4471/4483) daemon tests::pi_native_serving_tests::a_sessions_own_statements_come_into_the_block_with_the_fold_that_takes_their_messages
+        PASS [  12.666s] (4472/4483) daemon tests::window_admission::fold_cells::the_newest_fold_is_in_use
+        PASS [   6.202s] (4473/4483) daemon transform_meta_bound::module_meta_size_is_independent_of_message_count_and_window_size
+        PASS [  23.024s] (4474/4483) daemon tests::memory_reviewer_switch_tests::who_is_asked_tests::who_is_asked_in_open_sessions_behind_a_no_of_a_projects_file
+        PASS [   7.574s] (4475/4483) daemon transform_read_bound::every_pass_read_is_bounded_independent_of_history_size
+        PASS [   8.767s] (4476/4483) daemon transform::tests::soft_pressure_classification_matches_frozen_thresholds
+        PASS [  12.486s] (4477/4483) daemon transform::tests::a_message_edited_under_a_fold_that_no_request_has_held_stays_in_the_request
+        PASS [  28.073s] (4478/4483) daemon tests::memory_reviewer_switch_tests::who_is_asked_tests::who_is_asked_in_sessions_that_start_behind_a_no_of_a_projects_file
+        SLOW [> 60.000s] (─────────) daemon kernel_routes::chain::tests::inside_the_promise_every_id_resolves_also_from_a_merge_and_past_it_not
+        SLOW [> 60.000s] (─────────) daemon kernel_routes::chain::tests::with_the_memo_and_without_every_lookup_of_a_random_history_agrees
+        PASS [  62.426s] (4479/4483) daemon kernel_routes::chain::tests::inside_the_promise_every_id_resolves_also_from_a_merge_and_past_it_not
+        PASS [  37.254s] (4480/4483) daemon tests::memory_reviewer_switch_tests::who_is_asked_tests::who_is_asked_in_sessions_that_start_behind_a_no_of_the_users_file
+        PASS [  37.334s] (4481/4483) daemon tests::memory_reviewer_switch_tests::who_is_asked_tests::who_is_asked_in_open_sessions_behind_a_no_of_the_users_file
+        PASS [  55.793s] (4482/4483) daemon tests::fold_authority_handler_tests::bounded_operation_histories_follow_the_authority_model
+        PASS [ 101.333s] (4483/4483) daemon kernel_routes::chain::tests::with_the_memo_and_without_every_lookup_of_a_random_history_agrees
+────────────
+     Summary [ 103.745s] 4483 tests run: 4483 passed (2 slow), 19 skipped
+exit=0

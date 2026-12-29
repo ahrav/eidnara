@@ -1,0 +1,36 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 49.56s
+────────────
+ Nextest run ID c6db05ad-125a-48c6-a369-37fda472c87d with nextest profile: ci
+    Starting 2 tests across 1 binary (4500 tests skipped)
+        FAIL [   0.240s] (1/2) daemon tests::source_capture_tests::a_route_bound_ahead_of_an_edit_brings_back_nothing_that_the_edit_dropped
+  stdout ───
+
+    running 1 test
+    test tests::source_capture_tests::a_route_bound_ahead_of_an_edit_brings_back_nothing_that_the_edit_dropped ... FAILED
+
+    failures:
+
+    failures:
+        tests::source_capture_tests::a_route_bound_ahead_of_an_edit_brings_back_nothing_that_the_edit_dropped
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4501 filtered out; finished in 0.22s
+
+  stderr ───
+    2026-12-29T16:49:16Z eidnara-pass-timing session=ses-32 total=6.6 handler_total=58.4 request_observed_to_handler=0.0 pass_state_load=0.2 side_channel_drain=0.2 trace_received=0.0 projection_cache_lookup=0.0 projection_cache_store=0.0 native_attach=0.1 trace_complete=0.0 response_observation=0.0 retained_size=0.0 snapshot_store=0.0 projection=0.5 projection_reused_messages=0 projection_projected_messages=1 store_cache_state=0.0 store_tags=0.0 store_temporal=0.0 store_user_hints=0.0 store_channel1=0.0 store_overlay_frontier=0.0 store_notes=0.0 store_memories=0.1 pending_drops=0.0 coverage_resolve=0.1 identity_enforce=0.0 state_clone=0.0 ingress_meta=0.0 user_hint=0.0 planning=0.0 state_evolution=0.0 finalize=0.0 tag_overlay=0.0 unit_mint=0.0 temporal=0.0 terse_text_compression=0.0 tail_hygiene=0.0 tokenize_calls=0 tokenize_cache_hits=0 tokenize_cache_misses=0 tokenize_cache_bypassed=0 tokenize_bytes=0 tag_mint_candidates=0 tag_mint_new=0 tag_mint_tokenized_bytes=0 decide=0.0 seed_or_sync=0.0 compose_m0m1=0.9 selection=0.0 transition_detection=0.000 emergency_reasoning_exclusions=0 todo=0.0 blocks_by_mid=0.0 build_frozen_unit_index=0.0 full_drop_tool_ids=0.0 build_output=0.2 build_tail_loop=0.0 divergence=0.0 store_commit=4.8 trigger_ms=0.0 trigger_boundary_build=0.0 trigger_eval=0.0 trigger_cache_store=0.0 trigger_token_cache_hits=0 trigger_tokenized_blocks=0 emergency_wait=0.0 post_attach_ms=0.1 native_cache_reused_messages=0 native_cache_encoded_messages=3 native_cache_refused_store=0 native_cache_degraded_store=0 native_cache_evicted=0 response_encode=0.3 response_meta_encode=0.2 response_size_account=0.1 response_splice=0.0 frozen_units=3 tail_units_matched=0 projection_blocks=1 tail_messages_emitted=1
+    2026-12-29T16:49:16Z daemon: source capture adapter: adapter_refused (1)
+    2026-12-29T16:49:16Z eidnara-pass-timing session=ses-31 total=5.4 handler_total=8.7 request_observed_to_handler=0.0 pass_state_load=0.1 side_channel_drain=0.2 trace_received=0.0 projection_cache_lookup=0.0 projection_cache_store=0.0 native_attach=0.0 trace_complete=0.0 response_observation=0.0 retained_size=0.0 snapshot_store=0.0 projection=0.1 projection_reused_messages=0 projection_projected_messages=1 store_cache_state=0.0 store_tags=0.0 store_temporal=0.0 store_user_hints=0.0 store_channel1=0.0 store_overlay_frontier=0.0 store_notes=0.0 store_memories=0.1 pending_drops=0.0 coverage_resolve=0.1 identity_enforce=0.0 state_clone=0.0 ingress_meta=0.0 user_hint=0.0 planning=0.0 state_evolution=0.0 finalize=0.0 tag_overlay=0.0 unit_mint=0.0 temporal=0.0 terse_text_compression=0.0 tail_hygiene=0.0 tokenize_calls=0 tokenize_cache_hits=0 tokenize_cache_misses=0 tokenize_cache_bypassed=0 tokenize_bytes=0 tag_mint_candidates=0 tag_mint_new=0 tag_mint_tokenized_bytes=0 decide=0.0 seed_or_sync=0.0 compose_m0m1=0.7 selection=0.0 transition_detection=0.000 emergency_reasoning_exclusions=0 todo=0.0 blocks_by_mid=0.0 build_frozen_unit_index=0.0 full_drop_tool_ids=0.0 build_output=0.2 build_tail_loop=0.0 divergence=0.0 store_commit=4.2 trigger_ms=0.0 trigger_boundary_build=0.0 trigger_eval=0.0 trigger_cache_store=0.0 trigger_token_cache_hits=0 trigger_tokenized_blocks=0 emergency_wait=0.0 post_attach_ms=0.1 native_cache_reused_messages=0 native_cache_encoded_messages=3 native_cache_refused_store=0 native_cache_degraded_store=0 native_cache_evicted=0 response_encode=0.2 response_meta_encode=0.1 response_size_account=0.1 response_splice=0.0 frozen_units=3 tail_units_matched=0 projection_blocks=1 tail_messages_emitted=1
+    2026-12-29T16:49:16Z daemon: source capture adapter: adapter_refused (1)
+
+    thread 'tests::source_capture_tests::a_route_bound_ahead_of_an_edit_brings_back_nothing_that_the_edit_dropped' (300376) panicked at crates/daemon/src/./source_capture_tests.rs:5873:5:
+    assertion `left == right` failed: a route bound ahead of the edit brought the dropped document back
+      left: [("947026953ca9698ec5a41c8f59f9e66ccc58f327b79004128dbae837b934dc21", "1")]
+     right: []
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.306s] (2/2) daemon tests::source_capture_tests::the_list_of_the_pass_that_composed_last_decides_between_two_routes
+────────────
+     Summary [   0.321s] 2 tests run: 1 passed, 1 failed, 4500 skipped
+        FAIL [   0.240s] (1/2) daemon tests::source_capture_tests::a_route_bound_ahead_of_an_edit_brings_back_nothing_that_the_edit_dropped
+error: test run failed
+exit=100

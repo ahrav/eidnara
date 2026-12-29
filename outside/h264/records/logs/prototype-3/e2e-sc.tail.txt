@@ -1,0 +1,18 @@
+bun test v1.3.14 (0d9b296a)
+
+tests/source-capture-opencode.test.ts:
+(pass) OpenCode source capture reconciles against the SQL reader > accounts every expected unit of the R1 mix as admitted or one named loss [10049.48ms]
+(pass) OpenCode source capture reconciles against the SQL reader > captures nothing when consent is off [7115.41ms]
+
+tests/source-capture-pi.test.ts:
+(pass) Pi source capture reconciles against the JSONL reader > accounts every expected unit and refuses the image-bearing tool result [2286.76ms]
+(pass) Pi source capture reconciles against the JSONL reader > captures nothing when consent is off [599.68ms]
+(pass) Pi source capture reconciles against the JSONL reader > captures equal unit counts and document sets on both harnesses for one mix [7944.78ms]
+(skip) Pi source capture prerequisites > are present when EIDNARA_E2E_REQUIRE_PI=1
+
+ 5 pass
+ 1 skip
+ 0 fail
+ 35 expect() calls
+Ran 6 tests across 2 files. [28.42s]
+exit=0

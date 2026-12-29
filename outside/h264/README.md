@@ -91,3 +91,9 @@ the branch's daemon opens the same data root. Record: `records/prototype-2/oc-up
 under the list of four, the daemon's user file is rewritten with one document off the list while every process goes
 on, a second session opens, and the two compose in turn. Records: `records/tip/oc-two-lists`, `-run2`, `-10-rounds`
 and the same under `records/prototype-2/`.
+
+## The prototype's third commit
+
+`06204e250`: the list of the route bound last decides what the capture holds of a project's documents
+(`SourceCapture::listed_documents`, the offer's `bind_seq`). Records of the walk of two lists on its fixture:
+`records/prototype-3/oc-two-lists`, `-run2`, `-10-rounds`; the ends of its checks' logs: `records/logs/prototype-3/`.
