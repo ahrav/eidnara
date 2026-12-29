@@ -263,17 +263,14 @@ export function memoryCountText(...read: Parameters<typeof memoryCounts>): strin
 }
 
 /**
- * What the statuses say of Eidnara's four tools that are off in the session, and how to have one on again. No command
- * stands there for a path that cannot be shown as it is.
+ * What the statuses say of Eidnara's four tools that are off in the session, and how to have one on again in the session
+ * of `file`. A path with other characters than those of a plain word stands in the shell's quotes. No command stands there
+ * without a file, or for a path that cannot be shown as it is.
  */
-export function inactiveToolsLine(
-    pi: ExtensionAPI,
-    ctx: ExtensionCommandContext,
-): string | undefined {
+export function inactiveToolsLine(pi: ExtensionAPI, file?: string): string | undefined {
     const names = inactiveTools(pi);
     if (names.length === 0) return undefined;
     const line = `Tools of Eidnara's that are off in this session: ${names.join(", ")}.`;
-    const file = ctx.sessionManager.getSessionFile();
     if (file === undefined || DISPLAY_UNSAFE.test(file)) return line;
     const word = /^[\w/.-]+$/.test(file) ? file : shellQuote(file);
     return `${line} To have one on again, open the session once with \`pi --session ${word} --tools +${names[0]}\`.`;
@@ -711,7 +708,7 @@ export function buildPiStatusDetail(
         ...(tailHygiene === undefined ? {} : { tailHygiene }),
         ...(memoryText === undefined ? {} : { memoryNotice: memoryText }),
         unreadFileNotice: deps.unreadFileNotice,
-        inactiveToolsLine: inactiveToolsLine(pi, ctx),
+        inactiveToolsLine: inactiveToolsLine(pi, ctx.sessionManager.getSessionFile?.()),
         ...(captureText === undefined ? {} : { captureStatus: captureText }),
         memoryOff: deps.memoryOff,
         modelUsage: modelUsageLines(daemonStatus, true),

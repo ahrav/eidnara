@@ -13,7 +13,7 @@ import { createFakePi, fakeContext, fakeKernelResolver } from "../__tests__/test
 import { registerCtxFlushCommand } from "./eidnara-flush";
 import { registerCtxRecompCommand } from "./eidnara-recomp";
 import { registerCtxStatusCommand } from "./eidnara-status";
-import type { CtxStatusEntryData } from "./pi-command-utils";
+import { type CtxStatusEntryData, shownEntryText } from "./pi-command-utils";
 
 /** The harness cwd is not a git checkout, so the route root is its canonical spelling. */
 const CWD = "/tmp/pi";
@@ -259,8 +259,8 @@ describe("Pi /eidnara-status", () => {
             [
                 listed,
                 on,
-                "/s/--a$(b)--/a.jsonl",
-                `${NOTE_OFF} To have one on again, open the session once with \`pi --session '/s/--a$(b)--/a.jsonl' --tools +eidnara_note\`.`,
+                "/s/--a$(b)'c--/a.jsonl",
+                `${NOTE_OFF} To have one on again, open the session once with \`pi --session '/s/--a$(b)'\\''c--/a.jsonl' --tools +eidnara_note\`.`,
             ],
             [listed, on, "/s/--a\u001b[2Jb--/a.jsonl", NOTE_OFF],
             [[], [], FILE, undefined],
@@ -274,13 +274,52 @@ describe("Pi /eidnara-status", () => {
             registerCtxStatusCommand(withTools, statusDeps(module.client));
             const { sessionManager } = fakeContext("ses-1", CWD);
             const [entry] = await run("eidnara-status", "", {
+                mode: "tui",
                 sessionManager: { ...sessionManager, getSessionFile: () => file },
             });
-            const lines = entry?.text.split("\n") ?? [];
+            const lines = entry ? shownEntryText(entry).split("\n") : [];
             expect(lines[0]).toBe("## Eidnara Status");
             expect(lines.filter((line) => line.startsWith("Tools of "))).toEqual(
                 said === undefined ? [] : [said],
             );
+        }
+    });
+
+    // Rejects a stored entry or a log line that holds the path of the session's file, and a line that nobody is shown.
+    it.each([
+        ["tui", true],
+        ["rpc", true],
+        ["json", false],
+        ["print", false],
+    ])("keeps the session's file out of the session and of the log: %s", async (mode, isShown) => {
+        const { pi, run } = harness();
+        const withTools = Object.assign(pi, {
+            getAllTools: () => [{ name: "eidnara_note" }],
+            getActiveTools: () => [],
+        });
+        const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
+        registerCtxStatusCommand(withTools, statusDeps(module.client));
+        const { sessionManager } = fakeContext("ses-1", CWD);
+        const notified: string[] = [];
+        const log = spyOn(loggerModule, "sessionLog").mockImplementation(() => {});
+        try {
+            // A terminal with too few rows, or none, takes the text.
+            const entries = await run("eidnara-status", "", {
+                mode,
+                hasUI: mode === "rpc",
+                ui: { notify: (text: string) => notified.push(text) },
+                sessionManager: { ...sessionManager, getSessionFile: () => "/s/canary.jsonl" },
+            });
+            const shown = [...notified, ...entries.map(shownEntryText)];
+            expect(shown).toHaveLength(1);
+            expect(shown[0]?.includes("`pi --session /s/canary.jsonl --tools")).toBe(isShown);
+            const kept = [JSON.stringify(entries), JSON.stringify(log.mock.calls)];
+            expect(entries).toHaveLength(mode === "rpc" ? 0 : 1);
+            const named = "Tools of Eidnara's that are off in this session: eidnara_note.";
+            for (const text of mode === "rpc" ? kept.slice(1) : kept) expect(text).toContain(named);
+            expect(kept.join()).not.toContain("canary");
+        } finally {
+            log.mockRestore();
         }
     });
 

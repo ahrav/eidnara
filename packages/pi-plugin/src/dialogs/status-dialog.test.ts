@@ -166,40 +166,44 @@ describe("Pi status dialog", () => {
         });
     });
 
-    // Rejects a dialog that keeps the line of its start.
+    // Rejects a dialog that keeps the line of its start, and a refresh that drops it.
     it("says which of Eidnara's four tools are off, and nothing where none is", async () => {
         const four = ["eidnara_search", "eidnara_memory", "eidnara_note", "eidnara_reduce"];
         const said =
             "Tools of Eidnara's that are off in this session: eidnara_note, eidnara_reduce. To have one on again, open the session once with `pi --session /s/a.jsonl --tools +eidnara_note`.";
-        for (const [active, shows] of [
-            [four.slice(0, 2), true],
-            [four, false],
+        const two = four.slice(0, 2);
+        for (const [first, then] of [
+            [two, four],
+            [four, two],
         ] as const) {
-            const { ctx, text, rows, reset, refresh, dispose } = renderingContext(
-                "ses-status-tools",
-                78,
-                true,
-            );
-            let isOn = false;
+            const open = renderingContext("ses-status-tools", 78, true);
+            let active = first;
             const pi = {
                 getAllTools: () => four.map((name) => ({ name })),
-                getActiveTools: () => (isOn ? four : active),
+                getActiveTools: () => active,
             } as never;
+            const { ctx } = open;
             const sessionManager = { ...ctx.sessionManager, getSessionFile: () => "/s/a.jsonl" };
-            const at = { ...ctx, sessionManager } as never;
-            await showStatusDialog(pi, at, deps(), daemonSource(DAEMON_STATUS));
-            const words = rows()
-                .map((row) => row.replace(/^│ | *│$/g, "").trim())
-                .join(" ");
-            expect(words).toContain("Pending drops: 2");
-            expect(words.includes(said)).toBe(shows);
-            expect(words.includes("Tools of Eidnara's")).toBe(shows);
-            isOn = true;
-            reset();
-            await refresh();
-            dispose();
-            expect(text()).toContain("Pending drops: 2");
-            expect(text()).not.toContain("Tools of Eidnara's");
+            const says = () => {
+                const words = open
+                    .rows()
+                    .map((row) => row.replace(/^│ | *│$/g, "").trim())
+                    .join(" ");
+                expect(words).toContain("Pending drops: 2");
+                expect(words.includes("Tools of Eidnara's")).toBe(words.includes(said));
+                return words.includes(said);
+            };
+            try {
+                const at = { ...ctx, sessionManager } as never;
+                await showStatusDialog(pi, at, deps(), daemonSource(DAEMON_STATUS));
+                expect(says()).toBe(first === two);
+                active = then;
+                open.reset();
+                await open.refresh();
+                expect(says()).toBe(then === two);
+            } finally {
+                open.dispose();
+            }
         }
     });
 

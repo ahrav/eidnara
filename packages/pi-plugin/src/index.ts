@@ -894,13 +894,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // tools of its point, which can lie where the session had lost them. Pi's terminal draws the chat anew behind such a
     // step, and a notice of it would be gone.
     const giveBack = (event: { type: string }, ctx: ExtensionContext): void => {
+        const isStart = event.type === "session_start";
         try {
-            const names = giveBackTools(pi, ctx).join(", ");
+            const names = giveBackTools(pi, ctx, { isStart, compactionOff }).join(", ");
             if (names === "") return;
             info(`gave back tools: ${names} (removed at an opening without Eidnara)`);
             const shown = globalThis as Record<symbol, unknown>;
-            if (event.type !== "session_start" || !ctx.hasUI || shown[PI_TOOLS_BACK_NOTICE_SHOWN])
-                return;
+            const isRedrawn = !isStart && ctx.mode === "tui";
+            if (isRedrawn || !ctx.hasUI || shown[PI_TOOLS_BACK_NOTICE_SHOWN]) return;
             ctx.ui.notify(
                 `This session was opened once without Eidnara and lost Eidnara's tools. They are on again: ${names}.`,
                 "warning",
