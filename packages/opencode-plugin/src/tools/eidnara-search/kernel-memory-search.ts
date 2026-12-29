@@ -64,6 +64,8 @@ export interface MemorySearchResult {
     work?: WorkInProgress;
     /** Present on a labeled capture row whose rationale holds `changed_by`: a session review found a later user message that replaced the statement or made it moot. */
     changedBy?: MemoryChange;
+    /** Present on a result of the scan whose memory the user marked stale. A row says that it is labeled and not why, so only a caller that asked the daemon for the marks sets it. */
+    stale?: true;
 }
 
 /** A labeled row whose `changed_by` holds `effect` `replaced` or `moot`, a string `session`, and a string `message` supplies `effect`, and `memory` when the record names the row of the user's later sentence as a string. */
@@ -545,9 +547,12 @@ export function searchKernelMemoryRows(
         (row) => !args.excludeObjectIds?.has(row.object.object_id),
     );
     const words = typeof args.query === "string" ? prepareSnapshotWords(args.query) : args.query;
-    const scored = rankLexicalRows(candidates, words, args.limit, args.stale).map((entry) =>
-        memoryResultFromRow(entry.row, entry.score, entry.matchType),
-    );
+    const scored = rankLexicalRows(candidates, words, args.limit, args.stale).map((entry) => {
+        const result = memoryResultFromRow(entry.row, entry.score, entry.matchType);
+        return result.source === "memory" && args.stale?.has(entry.row.object.object_id)
+            ? { ...result, stale: true as const }
+            : result;
+    });
     return scored.length > 0 ? scored : null;
 }
 

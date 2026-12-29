@@ -2368,6 +2368,37 @@ describe("the user's served statement among results that match alike", () => {
         ).toEqual([2, 1]);
     });
 
+    test("a rule the user marked stale says so in the scan's answer, and an unmarked row does not", () => {
+        const rows = [
+            captured(
+                1,
+                "User stated: The valve must use slot nine.",
+                { lifetime: "lasting", quote: "The valve must use slot nine." },
+                true,
+            ),
+            captured(
+                2,
+                "User stated: The pump must use slot four.",
+                { lifetime: "lasting", quote: "The pump must use slot four." },
+                true,
+            ),
+        ];
+        const hits =
+            searchKernelMemoryRows({ rows, query: "slot", limit: 10, stale: new Set([id(1)]) }) ??
+            [];
+        // The stale row ranks last, and it alone carries the mark.
+        expect(hits.map((hit) => [Number(hit.objectId.slice(4)), "stale" in hit])).toEqual([
+            [2, false],
+            [1, true],
+        ]);
+        const answer = packSearchResults("slot", hits, "/repo").text.split("\n\n");
+        const marked = answer.filter((result) =>
+            result.includes("Marked stale by the user: it no longer holds."),
+        );
+        expect(marked).toHaveLength(1);
+        expect(marked[0]).toContain("The valve must use slot nine.");
+    });
+
     test("a fused order keeps its places but for the served statements that hold every word of the query", () => {
         const result = (
             index: number,
