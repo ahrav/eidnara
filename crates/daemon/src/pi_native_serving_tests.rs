@@ -1713,7 +1713,7 @@ async fn a_lineage_mark_behind_the_pinned_block_read_changes_only_the_next_read(
 
 /// A report that only its source lineage marks stale or disputed keeps the caution of an active
 /// labeled fact in the chain's answer, by which the plugins judge a contest, and the block's own
-/// read names it as marked and stops quoting it.
+/// read names it as marked and shows no contest.
 #[tokio::test(flavor = "current_thread")]
 async fn a_mark_on_a_reports_lineage_alone_is_told_to_the_block_and_not_by_the_chain() {
     for (event, marked) in [
@@ -1739,8 +1739,8 @@ async fn a_mark_on_a_reports_lineage_alone_is_told_to_the_block_and_not_by_the_c
             let caution = tool_body(answer)["chains"][0]["caution"].take();
             let tip = s.kernel.tip().unwrap();
             let marks = s.kernel.contest_marked_ids_as_of(tip, &report, None);
-            let quotes = s.read()[0].content.contains(REPORT);
-            (caution, marks.unwrap(), quotes)
+            let contested = s.read()[0].content.contains("contested");
+            (caution, marks.unwrap(), contested)
         };
         assert_eq!(told().await, (json!("inferred"), vec![], true));
         mark_report_lineage(&s.kernel, event, marked);
