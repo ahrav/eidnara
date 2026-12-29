@@ -18,6 +18,18 @@ export function boundDynamicField(text: string): string {
     return truncateUtf8Bytes(text, MAX_RENDER_FIELD_BYTES);
 }
 
+/** Every end of a line that a reader of text can take: CRLF, LF, CR, VT, FF, NEL, LS and PS. */
+const LINE_END = /\r\n|[\n\r\v\f\u0085\u2028\u2029]/g;
+
+/**
+ * Text from outside the tool, already cut to its bound, with `end` for each of its line ends. By default each further
+ * line stands two spaces in, so that only the answer's own lines open at the first column. The caller writes what
+ * stands ahead of the first line: two spaces, or the answer's own words.
+ */
+export function continueLines(text: string, end = "\n  "): string {
+    return text.replace(LINE_END, end);
+}
+
 export function renderAntiMemoryWarningLine(args: {
     trigger: string;
     rejectedStrategy: string;

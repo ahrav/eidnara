@@ -10,6 +10,7 @@ import { estimateTokens } from "../../shared/token-estimator";
 import {
     binarySearchLargestFit,
     boundDynamicField,
+    continueLines,
     isWellFormed,
     MAX_RENDERED_RESULT_TOKENS,
     renderAntiMemoryWarningLine,
@@ -27,8 +28,8 @@ export function renderAntiMemoryWarning(result: AntiMemorySearchResult): string 
         rejectedStrategy: result.rejectedStrategy,
         rejectionReason: result.rejectionReason,
         saferAlternative: result.saferAlternative,
-        boundField: boundDynamicField,
-        citation: result.objectId,
+        boundField: (text) => continueLines(boundDynamicField(text)),
+        citation: contestMemoryId(result.objectId),
         isStale: result.policyLabel === "stale",
     });
 }
@@ -50,9 +51,9 @@ function formatResult(result: KernelMemorySearchResult, index: number): string {
             : " status=active";
         // The rationale renders only in this full-result view; the compact auto-search hint keeps the warning-line field set.
         const rationale = result.rationale
-            ? `\nRationale: ${boundDynamicField(result.rationale)}`
+            ? `\nRationale: ${continueLines(boundDynamicField(result.rationale))}`
             : "";
-        return `[${index}] [anti-memory warning] score=${result.score.toFixed(2)} id=${result.objectId} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}\n${renderAntiMemoryWarning(result)}${rationale}`;
+        return `[${index}] [anti-memory warning] score=${result.score.toFixed(2)} id=${contestMemoryId(result.objectId)} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}\n${renderAntiMemoryWarning(result)}${rationale}`;
     }
     const source = result.sourceName ? ` source=${boundDynamicField(result.sourceName)}` : "";
     const policy = result.policyLabel ? ` trust=[${boundDynamicField(result.policyLabel)}]` : "";
@@ -60,7 +61,9 @@ function formatResult(result: KernelMemorySearchResult, index: number): string {
     const contest = result.contestedBy
         ? `\nContested by ${contestMemoryId(result.contestedBy.memory)}${result.contestedBy.excerpt === undefined ? "" : `: ${result.contestedBy.excerpt}`}`
         : "";
-    const evidence = result.evidence ? `\nEvidence: ${boundDynamicField(result.evidence)}` : "";
+    const evidence = result.evidence
+        ? `\nEvidence: ${continueLines(boundDynamicField(result.evidence))}`
+        : "";
     const state = result.work?.state ? ` state=${result.work.state}` : "";
     const work = result.work ? ` lifetime=current_work${state}` : "";
     const ended =
@@ -72,7 +75,7 @@ function formatResult(result: KernelMemorySearchResult, index: number): string {
         result.changedBy === undefined
             ? ""
             : `\nChanged (${result.changedBy.effect})${result.changedBy.memory === undefined ? "" : ` by ${contestMemoryId(result.changedBy.memory)}`}`;
-    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${result.objectId} category=${boundDynamicField(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${work}\n${boundDynamicField(result.content)}${evidence}${contest}${ended}${changed}`;
+    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${contestMemoryId(result.objectId)} category=${contestMemoryId(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${work}\n  ${continueLines(boundDynamicField(result.content))}${evidence}${contest}${ended}${changed}`;
 }
 
 const SECTION_SEPARATOR = "\n\n";
@@ -230,7 +233,7 @@ export function packSearchResults(
     preamble?: string,
     budget = MAX_RENDERED_RESULT_TOKENS,
 ): PackedSearchResults {
-    const boundedQuery = boundDynamicField(query);
+    const boundedQuery = continueLines(boundDynamicField(query), " ");
     const lead = preamble ? [preamble] : [];
     if (results.length === 0) {
         const text = assemble([

@@ -75,7 +75,7 @@ describe("the summaries of a session as a source of eidnara_search", () => {
         const alone = await searched({}, undefined);
         const both = await searched({}, () => answer(summary("The report goes out as Parquet.")));
         expect(both.text).toBe(
-            `${alone.text}\n\n${HEADING}\n\n[messages 1-12] The export\nThe report goes out as Parquet.`,
+            `${alone.text}\n\n${HEADING}\n\n[messages 1-12] The export\n  The report goes out as Parquet.`,
         );
         expect(both.asked).toEqual([
             {
@@ -111,7 +111,7 @@ describe("the summaries of a session as a source of eidnara_search", () => {
     it("are the whole answer where they alone are named", async () => {
         const args: EidnaraSearchArgs = { sources: ["session"] };
         const found = await searched(args, () => answer(summary("As Parquet.")));
-        expect(found.text).toBe(`${HEADING}\n\n[messages 1-12] The export\nAs Parquet.`);
+        expect(found.text).toBe(`${HEADING}\n\n[messages 1-12] The export\n  As Parquet.`);
         expect(found.reads).toBe(0);
         const none = `No results found for "parquet export" in the summaries of this session.`;
         expect((await searched(args, () => answer())).text).toBe(none);
@@ -127,7 +127,7 @@ describe("the summaries of a session as a source of eidnara_search", () => {
         for (const args of [{}, { sources: ["session", "memory"] }] as EidnaraSearchArgs[]) {
             const { execution, text, reads } = await searched(args, hit, [], off);
             expect(text).toBe(
-                `${alone.text}\n\n${HEADING}\n\n[messages 1-12] The export\nAs Parquet.`,
+                `${alone.text}\n\n${HEADING}\n\n[messages 1-12] The export\n  As Parquet.`,
             );
             expect(execution).toMatchObject({
                 status: "complete",
@@ -177,7 +177,7 @@ describe("the summaries of a session as a source of eidnara_search", () => {
                 { source: "history_segment_title", title: "Parquet", snippet: "Parquet" },
             ),
         }));
-        expect(text).toBe(`${HEADING}\n\nParquet\nParquet`);
+        expect(text).toBe(`${HEADING}\n\n  Parquet\n  Parquet`);
     });
 
     it("take a quarter of an answer at most, the first hits first, and what the memory leaves", async () => {
@@ -197,7 +197,7 @@ describe("the summaries of a session as a source of eidnara_search", () => {
         const cut = await searched({ sources: ["session"] }, () =>
             answer(summary("word ".repeat(300))),
         );
-        expect(cut.text).toEndWith(`The export\n${"word ".repeat(280)}`);
+        expect(cut.text).toEndWith(`The export\n  ${"word ".repeat(280)}`);
 
         // The memory leaves less than a quarter.
         const args: EidnaraSearchArgs = { query: "parquet", limit: 18 };
@@ -237,7 +237,7 @@ describe("the summaries of a session as a source of eidnara_search", () => {
         const hits = [summary("⟦⟧".repeat(230)), summary("As Parquet."), summary("As CSV.")];
         const { text } = await searched({ sources: ["session"], limit: 1 }, () => answer(...hits));
         expect(text).toBe(
-            `${HEADING}\n\n[messages 1-12] The export\nAs Parquet.\n\n${unshown("2 summaries")}`,
+            `${HEADING}\n\n[messages 1-12] The export\n  As Parquet.\n\n${unshown("2 summaries")}`,
         );
     });
 
@@ -293,7 +293,7 @@ describe("the summaries of a session as a source of eidnara_search", () => {
         expect(none.text).toBe(unshown("1 summary"));
         const second = await searched(alone, () => answer(dense, summary("As Parquet."), dense));
         expect(second.text).toBe(
-            `${HEADING}\n\n[messages 1-12] The export\nAs Parquet.\n\n${unshown("2 summaries")}`,
+            `${HEADING}\n\n[messages 1-12] The export\n  As Parquet.\n\n${unshown("2 summaries")}`,
         );
 
         // More memories than one answer holds. What is left behind the last that fits differs with their length.

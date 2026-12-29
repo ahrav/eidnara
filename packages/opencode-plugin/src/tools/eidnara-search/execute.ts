@@ -21,6 +21,7 @@ import { searchProjectLead } from "../../shared/memory-project";
 import { estimateTokens } from "../../shared/token-estimator";
 import {
     boundDynamicField,
+    continueLines,
     describeQueryBoundsViolation,
     type ExplicitQueryPreparation,
     MAX_RENDERED_RESULT_TOKENS,
@@ -270,7 +271,7 @@ export async function executeEidnaraSearch(
             const text = !asks("session")
                 ? "No results found: no source was named, so nothing was searched."
                 : found.length === 0
-                  ? `No results found for "${boundDynamicField(query)}" in the summaries of this session.`
+                  ? `No results found for "${continueLines(boundDynamicField(query), " ")}" in the summaries of this session.`
                   : renderSummaries(found, MAX_RENDERED_RESULT_TOKENS, places);
             return { ...NO_MEMORIES, text, tokenCount: estimateTokens(text) };
         } catch (error) {

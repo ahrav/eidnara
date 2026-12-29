@@ -1172,20 +1172,20 @@ describe("eidnara_search through the fused route", () => {
                 });
             // The fallback puts the newest of equal rank first, which is the last one seeded.
             expect(shown).toEqual([
-                [`${id(1)} PASTED_TEXT`, "The nightly import stops at queue 1."],
+                [`${id(1)} PASTED_TEXT`, "  The nightly import stops at queue 1."],
                 [
                     `${id(2)} CONSTRAINTS`,
-                    "The nightly import stops at queue 2.",
-                    "agreed in review",
+                    "  The nightly import stops at queue 2.",
+                    "  agreed in review",
                 ],
                 [
                     `${id(3)} FINDING`,
-                    "The nightly import stops at queue 3.",
+                    "  The nightly import stops at queue 3.",
                     "Evidence: src/queue.rs:41 returns AttemptsExhausted",
                 ],
                 [
                     `${id(4)} FINDING`,
-                    "The nightly import stops at queue 4.",
+                    "  The nightly import stops at queue 4.",
                     "Evidence: cargo test -p importer fails",
                 ],
             ]);
@@ -1233,7 +1233,7 @@ describe("eidnara_search through the fused route", () => {
                 expect(header).toContain(` match=${fallback ? "lexical" : "fused"}`);
                 expect(header).not.toContain("lifetime=");
                 expect(body).toEqual([
-                    "User stated: The nightly import stops.",
+                    "  User stated: The nightly import stops.",
                     `Evidence: ${evidence}`,
                 ]);
                 // The list of memories takes its marks from these members of the same result.
@@ -1256,7 +1256,7 @@ describe("eidnara_search through the fused route", () => {
                 fallback ? { kind: "terminal", terminal: "disabled" } : fused([{ object: id(1) }]);
             const { text } = await run({ query: "nightly import" });
             const block = text.split("\n\n").find((part) => part.includes(` id=${id(1)} `));
-            expect(block?.split("\n").slice(1)).toEqual(["The nightly import stops."]);
+            expect(block?.split("\n").slice(1)).toEqual(["  The nightly import stops."]);
         }
     });
 
@@ -1355,7 +1355,7 @@ describe("eidnara_search through the fused route", () => {
             if (execution.status !== "complete") throw new Error(execution.text);
             expect(execution.text).toContain("The gateway admits at most 300 clients.");
             expect(execution.text).not.toContain("Contested by");
-            expect(execution.text).toContain(pasted);
+            expect(execution.text).toContain(`  ${pasted.replaceAll("\n", "\n  ")}`);
         }
     });
 
@@ -1556,12 +1556,12 @@ describe("eidnara_search through the fused route", () => {
                 ` trust=[labeled]${fallback ? ` ${LABELED_ROW_NOTE}` : ""}`,
             );
             // The first line states the outcome and the resolution, and the last kept line is whole.
-            expect(lines[header + 1]).toBe(`${outcome}${resolved}`);
-            expect(lines[header + 2]).toBe("Command: cargo test [arguments left out]");
+            expect(lines[header + 1]).toBe(`  ${outcome}${resolved}`);
+            expect(lines[header + 2]).toBe("  Command: cargo test [arguments left out]");
             // The tool renders the first 1,024 bytes of the summary, a line break, and the
             // rationale together. The fixture is ASCII, so a character is a byte.
             expect(lines.slice(header + 1).join("\n")).toBe(
-                `${summary}\n${rationale}`.slice(0, 1024),
+                `  ${`${summary}\n${rationale}`.slice(0, 1024).replaceAll("\n", "\n  ")}`,
             );
         }
     });

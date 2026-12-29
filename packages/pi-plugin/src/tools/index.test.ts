@@ -122,7 +122,7 @@ describe("registerEidnaraTools", () => {
                 { sessionId: "ses", projectRoot: "/folds", query: "gate", limit: 3 },
             ]);
             const none = 'No results found for "gate" in the summaries of this session.';
-            expect(texts).toEqual([none, expect.stringContaining("Gate\nIt opens."), none]);
+            expect(texts).toEqual([none, expect.stringContaining("  Gate\n  It opens."), none]);
             isGone = true;
             const ctx = { cwd: "/folds", sessionManager: { getSessionId: () => "ses" } };
             const args = { query: "gate", sources: ["session"] };

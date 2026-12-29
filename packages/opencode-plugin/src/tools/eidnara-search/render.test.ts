@@ -69,7 +69,7 @@ describe("packed search text rendering", () => {
                 'Found 2 results for "queue":',
                 "",
                 `[1] [memory] score=0.90 id=mem_${"7".padStart(32, "0")} category=decision match=exact`,
-                "always use bd for tracking",
+                "  always use bd for tracking",
                 "",
                 `[2] [anti-memory warning] score=0.50 id=mem_${"c".repeat(32)} match=lexical status=active`,
                 `⚠ Previously rejected: Redis. Reason: it creates split ownership. Verify before proceeding: confirm the rejection no longer applies to session caching. (see mem_${"c".repeat(32)})`,
@@ -106,7 +106,7 @@ describe("packed search text rendering", () => {
     it("bounds every dynamic field before tokenization", () => {
         const huge = "content ".repeat(4000);
         const text = formatSearchResults("q", [memoryResult(1, huge)]);
-        const body = text.split("\n")[3] ?? "";
+        const body = text.split("\n")[3]?.slice("  ".length) ?? "";
         expect(Buffer.byteLength(body, "utf8")).toBeLessThanOrEqual(MAX_RENDER_FIELD_BYTES);
     });
 
@@ -120,7 +120,7 @@ describe("packed search text rendering", () => {
         const header = `[1] [memory] score=0.90 id=${finding.objectId} category=FINDING match=exact`;
         expect(formatSearchResults("import", [finding]).split("\n").slice(2)).toEqual([
             header,
-            "The nightly import stops at the staging queue.",
+            "  The nightly import stops at the staging queue.",
             "Evidence: src/queue.rs:41 returns AttemptsExhausted",
             "Changed (moot)",
         ]);
@@ -128,7 +128,7 @@ describe("packed search text rendering", () => {
             const long = { ...finding, content: tooLong("c", pad), evidence: tooLong("e", pad) };
             expect(formatSearchResults("import", [long]).split("\n").slice(2, 5)).toEqual([
                 header,
-                cut("c", pad),
+                `  ${cut("c", pad)}`,
                 `Evidence: ${cut("e", pad)}`,
             ]);
         }
