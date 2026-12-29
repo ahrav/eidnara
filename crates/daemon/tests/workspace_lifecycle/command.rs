@@ -131,9 +131,10 @@ async fn start_with_shared(root: &Path) -> FixtureProcess {
 }
 
 /// LC1 and LC3: with the principal that two notes are kept for, the erase takes each: no file holds a piece of its text
-/// and the principal reads it as missing. The same command again makes no second commit. The shared record, another
-/// principal's note and a note of hers in another workspace stand, each with its text for its reader. The command without
-/// the name then answers as for a key never written, with no commit.
+/// and the principal reads it as missing. The same command again makes no second commit. Beside a reader in flight the
+/// second note's erase is applied and `pending` while the store's file holds the text, and `done` behind the reader, by
+/// one commit. The shared record, another principal's note and a note of hers in another workspace stand, each with its
+/// text for its reader. The command without the name then answers as for a key never written, with no commit.
 #[tokio::test]
 async fn the_command_erases_a_principals_own_note_where_it_names_the_principal() {
     let state = tempfile::tempdir().expect("a state root");
@@ -166,6 +167,16 @@ async fn the_command_erases_a_principals_own_note_where_it_names_the_principal()
     let missing = json!({"request_id": "r-1", "outcome": "missing"});
     for (made, key) in (1..).zip(&hers) {
         let texts = needles(&root, &[key]);
+        if made == 2 {
+            // The reader's snapshot holds the log back, so a file still holds the text and the erase says so.
+            let reader = kernel(&root);
+            let snapshot = "BEGIN; SELECT COUNT(*) FROM decisions";
+            reader.execute_batch(snapshot).unwrap();
+            let pending = applied(1, pending("write_ahead_log"));
+            assert_eq!(erase_in(&root, &named, key), pending);
+            assert_eq!(payload(&root, key), marker());
+            assert_holds(&root, &texts, KERNEL_STORE);
+        }
         for _ in 0..2 {
             assert_eq!(erase_in(&root, &named, key), applied(0, done()));
             assert_gone(&root, &texts);
@@ -220,18 +231,21 @@ async fn an_erase_leaves_the_digest_of_the_name_in_each_revisions_scope_and_in_i
     daemon.shutdown();
 }
 
-/// RM1, RM4 and I2: the key of a note kept for a principal is answered, where the command names another principal, none,
-/// or that one in another workspace, with the line and the status of a key never written, and nothing is written. One
-/// note is kept for the principal of the command's own Bind, which a command that names no principal does not name to
-/// the daemon either. Behind the refusals each note is served to its reader, and goes where the command names it.
+/// RM1, RM4 and I2: the key of a note kept for a principal is answered, where the command names another principal, her
+/// name in another case or with a blank ahead of it or behind it, none, or that one in another workspace, with the line
+/// and the status of a key never written, and nothing is written. One note is kept for the principal of the command's
+/// own Bind, which a command that names no principal does not name to the daemon either, and one for a name that is all
+/// blank. Behind the refusals each note is served to its reader, and goes where the command names it.
 #[tokio::test]
 async fn a_key_under_another_principal_is_answered_as_a_key_that_does_not_exist() {
     let state = tempfile::tempdir().expect("a state root");
     let root = std::fs::canonicalize(state.path()).expect("the root resolves");
     let daemon = start_with_shared(&root).await;
     let hosts = ("workspace-a", "eidnara-host");
+    // A name that is all blank is a name: its note goes where the command gives it, and nowhere else.
+    let blank = ("workspace-a", " \t");
     let mut notes = Vec::new();
-    for (reader, tag) in [(ALICE, "hers"), (hosts, "hosts")] {
+    for (reader, tag) in [(ALICE, "hers"), (hosts, "hosts"), (blank, "blanks")] {
         let text = prose(tag, 12);
         let key = own_note(&daemon, reader, &text).await.object_id;
         notes.push((reader, key, text));
@@ -243,9 +257,12 @@ async fn a_key_under_another_principal_is_answered_as_a_key_that_does_not_exist(
         &["--workspace", "workspace-a"][..],
         &["--workspace", "workspace-a", "--principal", "bob"],
         &["--workspace", "workspace-a", "--principal", "Alice"],
+        &["--workspace", "workspace-a", "--principal", " alice"],
+        &["--workspace", "workspace-a", "--principal", "alice "],
         &["--workspace", "workspace-b", "--principal", "alice"],
     ] {
-        for key in [&*notes[0].1, &notes[1].1, "never-written"] {
+        let keys = notes.iter().map(|(_, key, _)| key.as_str());
+        for key in keys.chain(["never-written"]) {
             assert_eq!(erase_in(&root, args, key), refused, "{args:?} {key}");
         }
     }
@@ -400,8 +417,9 @@ async fn a_delete_takes_a_principals_statement_that_an_erase_left() {
 /// of the workspace's. Her note goes with its text; the statement keeps its text and stays live, and the shared record is
 /// read as before, with the label that the statement gives it. A second shared record rests on a statement of alice's: an
 /// erase that names nobody does not read that statement and is refused with nothing written, and one that names her takes
-/// the record and leaves her statement. The state is laid through the Kernel, since capture writes a statement under the
-/// scope of its memory.
+/// the record and leaves her statement. Her statement, named as the key, is refused by its kind where the command names
+/// her, and is a key never written where it names nobody or another principal. The state is laid through the Kernel,
+/// since capture writes a statement under the scope of its memory.
 #[tokio::test]
 async fn an_erase_leaves_a_statement_of_another_scope_than_its_records() {
     let state = tempfile::tempdir().expect("a state root");
@@ -450,6 +468,18 @@ async fn an_erase_leaves_a_statement_of_another_scope_than_its_records() {
     };
     let texts = needles(&root, &[&hers]);
     let named = ["--workspace", "workspace-a", "--principal", "alice"];
+    // Her statement is refused by its kind on the route that reads it, and is a key never written on one that does not.
+    let refused = (1, Value::Null, NO_MEMORY.to_owned());
+    let unnameable =
+        "eidnara-host workspace: erase rejected (invalid: invalid_input); nothing was written\n";
+    let unnameable = (1, Value::Null, unnameable.to_owned());
+    assert_eq!(erase_in(&root, &named, "her-statement"), unnameable);
+    for other in [
+        &named[..2],
+        &["--workspace", "workspace-a", "--principal", "bob"],
+    ] {
+        assert_eq!(erase_in(&root, other, "her-statement"), refused);
+    }
     for _ in 0..2 {
         assert_eq!(erase_in(&root, &named, &hers), applied(0, done()));
         assert_gone(&root, &texts);
@@ -460,7 +490,6 @@ async fn an_erase_leaves_a_statement_of_another_scope_than_its_records() {
     }
 
     let texts = needles(&root, &["second"]);
-    let refused = (1, Value::Null, NO_MEMORY.to_owned());
     assert_eq!(erase_in(&root, &named[..2], "second"), refused);
     assert_eq!(commits(&root).len(), 1);
     needles(&root, &["second"]);
@@ -795,6 +824,9 @@ async fn a_captured_statement_and_its_correction_are_erased_by_the_id_of_either(
             [("decisions".to_owned(), 4)],
             "two memories, two statement records"
         );
+        // The correction and its statement record stand, and the erase retires both.
+        let live = "SELECT COUNT(*) FROM decisions WHERE invalidated_commit_seq IS NULL";
+        assert_eq!(count(&root, live), 2);
 
         if principal.is_some() {
             let refused = (1, Value::Null, NO_MEMORY.to_owned());
@@ -806,6 +838,7 @@ async fn a_captured_statement_and_its_correction_are_erased_by_the_id_of_either(
         let answer = erase_in(&root, &args, &ids[erased].0);
         assert_eq!(answer, applied(0, done()));
         assert_eq!(rows_holding(&kernel(&root), "4321zq"), []);
+        assert_eq!(count(&root, live), 0);
         daemon.shutdown();
     }
 }
@@ -835,7 +868,8 @@ fn marked<'a>(name: &str, value: &'a str) -> Vec<&'a str> {
 }
 
 /// A wrong argument is a usage error: status 2, no line on standard output, and the reason with the usage behind it on
-/// standard error. A value at its bound passes, and the run then ends for want of a daemon or of the directory.
+/// standard error. A value at its bound passes, and so does a principal that is all blank or begins with a hyphen; the
+/// run then ends for want of a daemon or of the directory.
 #[test]
 fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
     let root = tempfile::tempdir().expect("a data root");
@@ -881,6 +915,8 @@ fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
             "duplicate --key",
         ),
         (vec!["zebrine"], "unknown workspace argument"),
+        // A value joined to its option is no option of the command's, so no line repeats it.
+        (vec!["--principal=zebrine"], "unknown workspace argument"),
         (
             vec!["--reason", "zebrine"],
             "unknown workspace argument: --reason",
@@ -926,6 +962,10 @@ fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
         ("--operator", "o".repeat(512), unreachable),
         ("--workspace", "w".repeat(256), unreachable),
         ("--principal", "p".repeat(256), unreachable),
+        // A name is held to its length alone, so one that is all blank passes the parser, where an operator's id does
+        // not, and so does one that begins as an option does and is none of the command's.
+        ("--principal", " \t".to_owned(), unreachable),
+        ("--principal", "--p".to_owned(), unreachable),
         (
             "--directory",
             format!("/{}", "d".repeat(4095)),
