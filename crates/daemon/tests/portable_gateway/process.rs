@@ -113,7 +113,8 @@ fn nothing_found(request_id: &str, report: Value) -> Value {
 /// standard error nor the session's holds the handle, the query, the memory text, the key, the workspace id or the
 /// daemon key, though the session's names each request id with its outcome word. With the default scan bound a Find
 /// reads past one matching row. ID5: the store's tip, as an ungated `kernel.read` reports it, is the same after the
-/// session as before it, so the session committed nothing.
+/// session as before it, so the session committed nothing. An `offer` on the session is denied in one line, and the id and
+/// the text of its part reach neither standard error.
 #[tokio::test]
 async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_text() {
     let daemon = Daemon::start().await;
@@ -173,6 +174,11 @@ async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_
     let provenance = &content["provenance"];
     assert_eq!(provenance["source_kind"], "assistant", "{content}");
     assert_eq!(provenance["lineage"], "eidnara_memory", "{content}");
+    let (part, said) = ("a-wren-kite", "the wren sleeps in the east gable");
+    let offer = json!({"capture": {"request_id": "c-1", "handle": handle, "deadline_ms": 5000,
+        "offer": {"parts": [{"id": part, "by": "user", "text": said}]}}});
+    let denied = json!({"request_id": "c-1", "outcome": "denied"});
+    assert_eq!(process.exchange(&offer), denied);
     let (status, left, stderr) = process.finish();
     assert_eq!((status, left), (0, Vec::<String>::new()));
     daemon.await_live_connections(1).await;
@@ -195,6 +201,7 @@ async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_
             ["answered", "b-1", "bound"],
             ["answered", "f-1", "complete"],
             ["answered", "r-1", "content"],
+            ["answered", "c-1", "denied"],
             ["input_ended", "", ""],
         ]
     );
@@ -215,6 +222,8 @@ async fn a_session_answers_each_line_once_with_its_id_and_logs_no_key_handle_or_
                 &key,
                 other,
                 workspace,
+                part,
+                said,
             ])
             .enumerate()
         {
@@ -1107,8 +1116,9 @@ fn help_exits_0_with_the_usage_in_lines() {
     }
     assert!(usage.lines().count() >= 8, "{usage}");
     let erase = "
-  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id>
+  workspace erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>]
       (erases one memory's text; --directory names an existing project, which is then meant)
+      (--principal also reaches the memories kept for that principal, by its name in Bind or the user file)
       (prints a line only where the erase is applied, and exits 0 only where that line says done)
 ";
     assert!(usage.contains(erase), "{usage}");
@@ -1167,7 +1177,7 @@ fn help_exits_0_with_the_usage_in_lines() {
         ),
         (
             &["workspace", "--help"],
-            "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id>, or delete-memory --workspace <id> [--directory <dir>] --operator <id>",
+            "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], or delete-memory --workspace <id> [--directory <dir>] --operator <id>",
         ),
     ] {
         let refused = format!("eidnara-host: {reason}\n{usage}");

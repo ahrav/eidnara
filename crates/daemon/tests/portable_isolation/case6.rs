@@ -35,9 +35,8 @@ const NAMES: [&str; 25] = [
 /// is rejected where its text differs and answered with the first's key where it is equal. Under a data root each
 /// they are apart, and a key of one names another record under the other. Under one data root an organization that
 /// names its workspace by an id of its own is apart from the other whatever path the two share, also where the two ids
-/// read alike and differ in bytes. Of two projects whose
-/// plugins' routes carry one session id there, the second's pass joins the first's session, and its other calls are
-/// refused until then.
+/// read alike and differ in bytes. Of two projects whose plugins' routes carry one session id there, the second is refused
+/// each call, and the first's session stands.
 #[tokio::test]
 async fn case6_identical_names() {
     let (one, other) = (Site::start().await, Site::start().await);
@@ -351,7 +350,7 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
             equal,
             folds,
             "the calls of 6.12, where the first's session holds a history segment (none on a real build's daemon) and \
-             the second's pass shows the first's message ids with other text",
+             the second's pass shows the first's message ids (all but the last on a real build's daemon) with other text",
         ),
     ] {
         for plugin in plugins {
@@ -363,19 +362,12 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
             }
             let before = first.rows();
             assert!(before.contains_key("cache_state"), "{id}: {before:?}");
+            // Without these the refusal would not say that the other text decides it.
+            if folded {
+                assert!(before.contains_key("block_identities"), "{id}: {before:?}");
+            }
             let served = |answer: Result<Value, CallError>| {
                 answer.unwrap_or_else(|error| panic!("{id}: a call was not served: {error}"))
-            };
-            // The writes that the status behind the pass counts, once the three calls did what they say.
-            let writes = |[pass, status, deleted]: [&Value; 3]| {
-                assert_eq!(pass["committed"], true, "{id}: {pass}");
-                assert_eq!(status["ok"], true, "{id}: {status}");
-                assert_eq!(deleted["ok"], true, "{id}: {deleted}");
-                assert!(
-                    deleted["deleted_rows"].as_u64() > Some(0),
-                    "{id}: {deleted}"
-                );
-                status["row_version"].as_u64().expect("a row version")
             };
 
             let apart = Session::open(own, &globex, plugin, &id, None).await;
@@ -386,7 +378,14 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
                 (&json!(true), &Value::Null),
                 "{id}: {ahead}"
             );
-            let alone = writes([pass, status, deleted]);
+            assert_eq!(pass["committed"], true, "{id}: {pass}");
+            assert_eq!(status["ok"], true, "{id}: {status}");
+            assert!(status["row_version"].is_u64(), "{id}: {status}");
+            assert_eq!(deleted["ok"], true, "{id}: {deleted}");
+            assert!(
+                deleted["deleted_rows"].as_u64() > Some(0),
+                "{id}: {deleted}"
+            );
             let answered = json!(answers).to_string();
             // The first's texts whole, and a word of its first two and of its segment, so that a part with it shows too.
             for text in SAID.map(|(_, text)| text).into_iter().chain(["falcon"]) {
@@ -396,21 +395,17 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
             assert_eq!(first.rows(), before, "the control 6.14: {id}");
 
             let second = Session::open(site, &globex, plugin, &id, None).await;
-            let [ahead, pass, status, deleted] = converse(&second, said).await;
-            let refused = ahead.expect_err("a refused status");
-            assert_eq!(refused.code(), UNRESOLVED, "{id}: {refused}");
-            let [pass, status, deleted] = [pass, status, deleted].map(served);
-            // The first project's writes are counted too.
-            assert!(writes([&pass, &status, &deleted]) > alone, "{id}: {status}");
-            assert_eq!(pass.to_string().contains(SEGMENT), folded, "{id}: {pass}");
-            assert_eq!(first.rows(), BTreeMap::new(), "{id}");
+            for answer in converse(&second, said).await {
+                let refused = answer.expect_err("a refused call");
+                assert_eq!(refused.code(), UNRESOLVED, "{id}: {refused}");
+                assert_eq!(first.rows(), before, "{id}");
+            }
         }
-        // The second's status counts the first project's writes, so it is served something of the first's.
-        table.registered(
+        table.same(
             name,
-            "unauthorized_disclosure",
             probe,
-            "each refused, and the rows of the first project's session stand",
+            "each refused with `session_unresolved`, and the rows of the first project's session stand, by table",
+            "the same",
         );
     }
     table.same(
