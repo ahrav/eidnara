@@ -1006,12 +1006,12 @@ pub(super) async fn park<F: Future + Unpin>(future: &mut F) {
     .await;
 }
 
-fn durable_state(store: &MemoryStore) -> (Option<u64>, Value, usize) {
+fn durable_state(store: &MemoryStore) -> (Option<u64>, Value, Vec<StoredHistorySegment>) {
     let loaded = store.load("ses").unwrap();
     (
         loaded.row_version,
         serde_json::to_value(&loaded.meta).unwrap(),
-        store.load_history_segments("ses").unwrap().len(),
+        store.load_history_segments("ses").unwrap(),
     )
 }
 
@@ -1023,9 +1023,8 @@ async fn session_lane_holds_one_waiter_refuses_a_third_and_runs_in_arrival_order
     let (handler, store, _dir, project) =
         handler_with_store(Arc::new(ProducerState::default()), default_test_config());
     // A stored row and segment, so that the refused pass has something to change.
-    let empty = store.load("ses").unwrap();
     store
-        .commit("ses", empty.row_version, &empty.core, &empty.meta)
+        .commit("ses", None, &CoreState::empty(), &ModuleMeta::default())
         .unwrap();
     store
         .replace_history_segments("ses", &[stored_comp(1, 1, 1, "m1", "summary")])
@@ -1058,6 +1057,7 @@ async fn session_lane_holds_one_waiter_refuses_a_third_and_runs_in_arrival_order
         watchdog(handler.handle_transform_with_runner(test_route(33), third_input, &*runner)).await,
     );
     assert_eq!(third["status"], "session_busy");
+    assert_eq!(third["committed"], false);
     assert!(third.get("operations").is_none());
     assert_eq!(durable_state(&store), before);
     assert_eq!(runner.submitted.load(Ordering::SeqCst), 1);
