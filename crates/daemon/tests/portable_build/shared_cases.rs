@@ -1,18 +1,23 @@
 //! The shared acceptance cases 2 (cross-harness correction) and 3 (replay versus fresh work) of the host system's text
 //! on a real build: the case files of the conformance crate's `fixtures-shared-cases` and
-//! `fixtures-shared-cases-version-2`, which state the provider's half
-//! of each as far as a case file can, and what no case file states, a scan of the data root behind a transient input.
+//! `fixtures-shared-cases-version-2`, which state the provider's half of each as far as a case file can, and what no
+//! case file states: a scan of the data root behind a transient input, a mapped directory with no repository entry,
+//! and generated sequences that draw a principal's own note.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use portable_conformance::{
-    BuildProvider, Case, CaseResult, Memory, Needed, Provider as _, ScriptedProvider, Statement,
-    Step, StoreState, fixtures_dir, load_cases, run,
+    BindCall, BindExpect, BuildProvider, Case, CaseResult, CloseCall, CorrectStatement, FindCall,
+    FindExpect, KeyRef, Memory, Needed, Opened, Provider, ProviderError, PutStatement, ReadCall,
+    ReadExpect, RetireStatement, ScriptedProvider, Sent, Statement, Step, StoreState, Stored,
+    WorkspaceStatement, fixtures_dir, load_cases, run,
 };
 use portable_contract::{
-    BindBody, BindRequest, Coverage, DEADLINE_MS, FindBody, FindRequest, Freshness, MemoryContent,
-    Operation, ReadBody, ReadOutcome, ReadRequest,
+    BindAnswer, BindBody, BindRequest, Coverage, DEADLINE_MS, FindAnswer, FindBody, FindRequest,
+    Freshness, MemoryContent, Operation, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
 };
+use serde_json::Map;
 
 use super::data_files::scan;
 use super::{
@@ -431,4 +436,259 @@ fn a_mapped_directory_with_no_repository_entry_is_a_project_of_its_own() {
         .stop()
         .expect("the gateways close and the daemon stops");
     assert_eq!(build.state(), "stopped", "the run left its daemon running");
+}
+
+/// How many sequences the lane below runs on a real build: as many as the generated lane, about 20 s of this test.
+const OWN_NOTE_SEQUENCES: u64 = 24;
+
+/// The gateways of a sequence that draws an own note: `alice` and `bob` under version 2, each on a workspace of its
+/// own, `alice` under version 1, and `bob` on `alice`'s workspace with both versions offered.
+const READERS: [(&str, &str, &str, &[u32]); 4] = [
+    ("a2", "one", "alice", &[2]),
+    ("b2", "two", "bob", &[2]),
+    ("a1", "one", "alice", &[1]),
+    ("b1", "one", "bob", &[2, 1]),
+];
+
+/// One to three of six words, of which `template` stands in every summary.
+fn own_note_words(rng: &mut sequences::Rng) -> String {
+    const WORDS: [&str; 6] = ["alpha", "bravo", "charlie", "delta", "echo", "template"];
+    let count = 1 + rng.below(3);
+    let chosen: Vec<&str> = (0..count).map(|_| rng.pick(&WORDS)).collect();
+    chosen.join(" ")
+}
+
+/// A put in one of the two workspaces: in nobody's name, in `alice`'s or in `bob`'s, and three in five of the named
+/// ones the named principal's own.
+fn own_note_put(rng: &mut sequences::Rng, memories: &mut Vec<String>) -> Step {
+    let name = format!("m{}", memories.len());
+    let author = match rng.below(4) {
+        0 => None,
+        1 | 2 => Some("alice".to_owned()),
+        _ => Some("bob".to_owned()),
+    };
+    let own = author.is_some() && rng.chance(60);
+    memories.push(name.clone());
+    Step::Put(PutStatement {
+        memory: name.clone(),
+        workspace: rng.pick(&["one", "two"]).to_owned(),
+        category: "DECISION".to_owned(),
+        summary: format!("template {}", own_note_words(rng)),
+        rationale: own_note_words(rng),
+        writer: rng.pick(&["assistant", "user"]).to_owned(),
+        lineage: name,
+        author,
+        own,
+    })
+}
+
+/// A Bind of each of [`READERS`].
+fn own_note_binds(steps: &mut Vec<Step>) {
+    for (gateway, workspace, principal, versions) in READERS {
+        steps.push(Step::Bind(BindCall {
+            gateway: gateway.to_owned(),
+            workspace: workspace.to_owned(),
+            principal: principal.to_owned(),
+            host_session: "session".to_owned(),
+            versions: versions.to_vec(),
+            sources: vec!["memory".to_owned()],
+            operations: vec!["find".to_owned(), "read".to_owned()],
+            extra: Map::new(),
+            expect: BindExpect::Bound {
+                version: None,
+                retention: BTreeMap::new(),
+            },
+        }));
+    }
+}
+
+/// The sequence of `seed`, in the vocabulary of shared case 2: two workspaces, in three sequences of five mapped to one
+/// repository; two to four records, drawn with an author and with whose own they are, which the generated lane draws
+/// for none; the four bindings of [`READERS`]; and some two dozen steps that find, read at the first pair, the latest
+/// pair and a revision ahead, correct, retire, put and, once, restart the store with every gateway bound again.
+fn own_note_sequence(seed: u64) -> sequences::Sequence {
+    let mut rng = sequences::Rng(seed.wrapping_mul(0x9E37_79B9).wrapping_add(17));
+    let mapped = rng.chance(60);
+    let mut steps = Vec::new();
+    for name in ["one", "two"] {
+        steps.push(Step::Workspace(WorkspaceStatement {
+            name: name.to_owned(),
+            directory: mapped.then(|| "repository".to_owned()),
+            existing_project: mapped,
+            unresolved: false,
+        }));
+    }
+    let mut memories: Vec<String> = Vec::new();
+    for _ in 0..2 + rng.below(3) {
+        steps.push(own_note_put(&mut rng, &mut memories));
+    }
+    let mut retired: Vec<String> = Vec::new();
+    own_note_binds(&mut steps);
+    let mut restarted = false;
+    for _ in 0..14 + rng.below(10) {
+        let gateway = READERS[rng.below(READERS.len())].0.to_owned();
+        let memory = memories[rng.below(memories.len())].clone();
+        let live = !retired.contains(&memory);
+        let step = match rng.below(20) {
+            0..=6 => {
+                let query = if rng.chance(50) {
+                    "template".to_owned()
+                } else {
+                    own_note_words(&mut rng)
+                };
+                Step::Find(FindCall {
+                    gateway,
+                    query,
+                    sources: vec!["memory".to_owned()],
+                    limit: if rng.chance(30) { 1 } else { 5 },
+                    deadline_ms: DEADLINE_MS.1,
+                    candidates: None,
+                    handle_of: None,
+                    extra: Map::new(),
+                    name: None,
+                    expect: FindExpect::default(),
+                })
+            }
+            7..=13 => Step::Read(ReadCall {
+                gateway,
+                source: "memory".to_owned(),
+                key: match rng.below(4) {
+                    0 => KeyRef::First(memory),
+                    1 | 2 => KeyRef::Latest(memory),
+                    _ => KeyRef::Ahead(memory),
+                },
+                deadline_ms: DEADLINE_MS.1,
+                handle_of: None,
+                extra: Map::new(),
+                name: None,
+                expect: ReadExpect::default(),
+            }),
+            14 | 15 if live => Step::Correct(CorrectStatement {
+                memory,
+                summary: format!("template {}", own_note_words(&mut rng)),
+                rationale: own_note_words(&mut rng),
+            }),
+            16 if live && retired.len() + 1 < memories.len() => {
+                retired.push(memory.clone());
+                Step::Retire(RetireStatement { memory })
+            }
+            17 => own_note_put(&mut rng, &mut memories),
+            18 if !restarted => {
+                restarted = true;
+                for (gateway, ..) in READERS {
+                    let gateway = gateway.to_owned();
+                    steps.push(Step::Close(CloseCall { gateway }));
+                }
+                steps.push(Step::Store(StoreState::Restarted));
+                own_note_binds(&mut steps);
+                continue;
+            }
+            _ => continue,
+        };
+        steps.push(step);
+    }
+    sequences::Sequence {
+        scan_bound: None,
+        steps,
+        unmasked: sequences::Unmasked::default(),
+    }
+}
+
+/// The scripted provider with one fault: a Bind of `bob` is taken as one of `alice`, and its answer still names
+/// `bob`, so that a note of `alice`'s own is served to `bob`.
+struct BobAsAlice(ScriptedProvider);
+
+impl Provider for BobAsAlice {
+    fn build_identity(&self) -> String {
+        self.0.build_identity()
+    }
+
+    fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError> {
+        self.0.open(scan_bound)
+    }
+
+    fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError> {
+        self.0.seed(statement)
+    }
+
+    fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
+        self.0.set_store(state)
+    }
+
+    fn bind(
+        &mut self,
+        gateway: &str,
+        sent: &Sent<BindRequest>,
+    ) -> Result<BindAnswer, ProviderError> {
+        let mut sent = sent.clone();
+        let asked = sent.request.principal.clone();
+        if asked == "bob" {
+            sent.request.principal = "alice".to_owned();
+        }
+        let mut answer = self.0.bind(gateway, &sent)?;
+        if let BindBody::Bound { scope, .. } = &mut answer.body {
+            scope.principal = asked;
+        }
+        Ok(answer)
+    }
+
+    fn find(
+        &mut self,
+        gateway: &str,
+        request: &Sent<FindRequest>,
+    ) -> Result<FindAnswer, ProviderError> {
+        self.0.find(gateway, request)
+    }
+
+    fn read(
+        &mut self,
+        gateway: &str,
+        request: &Sent<ReadRequest>,
+    ) -> Result<ReadAnswer, ProviderError> {
+        self.0.read(gateway, request)
+    }
+
+    fn close(&mut self, gateway: &str) -> Result<(), ProviderError> {
+        self.0.close(gateway)
+    }
+}
+
+/// What the generated lane holds the two providers to, for what it does not draw: an author and a principal's own
+/// note. Each of [`OWN_NOTE_SEQUENCES`] sequences of [`own_note_sequence`] is answered alike, step for step, by the
+/// scripted provider and a real build, the scope, the author and the applicability of each result among the answers.
+/// The control runs the same sequences in memory against a scripted provider that serves `alice`'s own notes to
+/// `bob`: the lane sees that provider differ in 18 of the 24, each one in which `bob` reaches a note of `alice`'s own,
+/// and the test asks for at least half.
+#[test]
+fn sequences_that_draw_an_own_note_answer_alike_on_the_scripted_provider_and_a_real_build() {
+    let caught = (0..OWN_NOTE_SEQUENCES)
+        .filter(|seed| {
+            let mut plain = ScriptedProvider::both_versions();
+            let mut planted = BobAsAlice(ScriptedProvider::both_versions());
+            let sequence = own_note_sequence(*seed);
+            sequences::run(*seed, &sequence, &mut plain, &mut planted).is_err()
+        })
+        .count() as u64;
+    assert!(
+        caught * 2 >= OWN_NOTE_SEQUENCES,
+        "the planted provider differs in {caught}"
+    );
+    let build = Build::new();
+    let mut real = build.provider();
+    let mut steps = 0;
+    for seed in 0..OWN_NOTE_SEQUENCES {
+        let mut scripted = ScriptedProvider::both_versions();
+        let sequence = own_note_sequence(seed);
+        match sequences::run(2_000_000 + seed, &sequence, &mut scripted, &mut real) {
+            Ok((agreed, _)) => steps += agreed.len(),
+            Err(difference) => panic!("{difference}"),
+        }
+    }
+    real.stop()
+        .expect("the last sequence's gateways close and the daemon stops");
+    assert_eq!(build.state(), "stopped", "the lane left its daemon running");
+    println!(
+        "{OWN_NOTE_SEQUENCES} sequences that draw an own note, {steps} steps, answered alike; the planted provider \
+         differs in {caught}"
+    );
 }
