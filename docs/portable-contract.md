@@ -248,8 +248,9 @@ which the host then runs on a model of its own; `infer` is no request, and no ca
   path itself where none does, which is the project
   that the product's explicit memory tools use for a session started there under that same spelling of the
   directory, where the gateway and the daemon see one file system, as the paragraph on the host's duty gives.
-  Memory that an integration captured under another root, as one integration's capture does for a
-  session in a subdirectory of a checkout, is not reached by it. Where the configuration that the daemon reads for
+  Memory that an integration captured under another root is not reached by it. One integration's capture did so for a
+  session in a subdirectory of a checkout in earlier releases, and those rows stay under that root. Where the
+  configuration that the daemon reads for
   that project, the user's or the project's own, sets `memory.enabled` to `false` when the binding is made, the
   binding reaches none of the project's memory: Bind binds the project as any other, a Find of `memory` reports
   `complete` with no result and a Read answers `missing`, the answers of a project that holds no memory, unless a
