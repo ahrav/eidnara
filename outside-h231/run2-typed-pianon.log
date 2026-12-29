@@ -1,0 +1,23 @@
+# Seat h231, 29 December about 03:42 UTC, release daemon at 491158677: the typed sentence of the cell pianon
+# (harness pi, the route names nobody), sent before plugin-roads.sh was written. Output as the session showed it.
+$ h231-probe <root> <project> typed pi ana-pianon-w - 'I prefer tabs over spaces in my own files, tabmark typedpianon.' 'I prefer tabs over spaces in my own files, tabmark typedpianon.' PROJECT_RULES
+memory.capture -> state="accepted" jobs=1
+memory.capture.next -> state="work"
+  offered messages: 1
+memory.capture.submit -> {"state":"processed"}
+
+# The four reads right behind it (before any other tabmark sentence was stored):
+--- pass pi session=anon2 principal=-
+transform -> status="ok" project_memory="canonical" strings holding the needle: 1
+  | mem_406a8eae6f9a66b01e75fdc96baacd1c: User stated: I prefer tabs over spaces in my own files, tabmark typedpianon.
+--- pass pi session=ben principal=ben
+transform -> status="ok" project_memory="canonical" strings holding the needle: 1
+  | mem_406a8eae6f9a66b01e75fdc96baacd1c: User stated: I prefer tabs over spaces in my own files, tabmark typedpianon.
+--- pass pi session=cyd principal=cyd
+transform -> status="ok" project_memory="canonical" strings holding the needle: 1
+  | mem_406a8eae6f9a66b01e75fdc96baacd1c: User stated: I prefer tabs over spaces in my own files, tabmark typedpianon.
+--- pass pi session=ana principal=ana
+transform -> status="ok" project_memory="canonical" strings holding the needle: 1
+  | mem_406a8eae6f9a66b01e75fdc96baacd1c: User stated: I prefer tabs over spaces in my own files, tabmark typedpianon.
+--- list pi session=ben principal=ben (the row of the memory)
+  | scope_id="project:edf99b24757e955f47a44f86a77a9acae3939ddb6fb5e022c485278587574cd0" object_id="mem_406a8eae6f9a66b01e75fdc96baacd1c" kind="PROJECT_RULES" summary="User stated: I prefer tabs over spaces in my own files, tabmark typedpianon." attribution={"applies_to":null,"author":null,"source_id":"memory_capture","source_kind":"assistant","visibility":"visible"}

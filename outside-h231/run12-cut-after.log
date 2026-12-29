@@ -1,0 +1,12 @@
+limit=3 sources inner first ["memory","task","team","shared","organization"]: results=3 by source={"memory":1,"team":1,"organization":1}; ana's own record: place 1; team red's record: place 2; reports=memory:complete,task:complete,team:complete,shared:complete,organization:complete
+limit=3 sources outer first ["organization","shared","team","task","memory"]: results=3 by source={"organization":3}; ana's own record: absent; team red's record: absent; reports=organization:complete,shared:complete,team:complete,task:complete,memory:complete
+limit=3: the two orders of sources gave different lists
+limit=32 sources inner first ["memory","task","team","shared","organization"]: results=32 by source={"memory":1,"team":1,"organization":30}; ana's own record: place 1; team red's record: place 2; reports=memory:complete,task:complete,team:complete,shared:complete,organization:complete
+limit=32 sources outer first ["organization","shared","team","task","memory"]: results=32 by source={"organization":32}; ana's own record: absent; team red's record: absent; reports=organization:complete,shared:complete,team:complete,task:complete,memory:complete
+limit=32: the two orders of sources gave different lists
+one Find of memory alone, limit=32: results=1 by source={"memory":1}; ana's own record: place 1; team red's record: absent
+one Find of task alone, limit=32: results=0 by source={}; ana's own record: absent; team red's record: absent
+one Find of team alone, limit=32: results=1 by source={"team":1}; ana's own record: absent; team red's record: place 1
+one Find of shared alone, limit=32: results=0 by source={}; ana's own record: absent; team red's record: absent
+one Find of organization alone, limit=32: results=32 by source={"organization":32}; ana's own record: absent; team red's record: absent
+Finds sent to see the best of each of the five sources: 5

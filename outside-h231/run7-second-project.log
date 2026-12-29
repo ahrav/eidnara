@@ -1,0 +1,12 @@
+--- ana (named) in the project orchard: one pass, the lines of the block that hold tabmark
+transform -> status="ok" project_memory="canonical" strings holding the needle: 1
+  | mem_406a8eae6f9a66b01e75fdc96baacd1c: User stated: I prefer tabs over spaces in my own files, tabmark typedpianon.
+  | mem_93bb851093c40503809ea352e9e39fc4: User stated: I prefer tabs over spaces in my own files, tabmark typedocanon.
+  | mem_a3fa839112bce21032dbae5431931ce1: User stated: I prefer tabs over spaces in my own files, tabmark typedpinamed.
+  | mem_f3bd6bc98718754ecbf3a4b5323078e5: User stated: I prefer tabs over spaces in my own files, tabmark typedocnamed.
+--- ana (named) in a second project, vineyard: one pass
+transform -> status="ok" project_memory="canonical" strings holding the needle: 0
+--- ana (named) in vineyard: the list
+kernel.read explicit_search -> state="available" rows=0
+--- nobody in vineyard: one pass
+transform -> status="ok" project_memory="canonical" strings holding the needle: 0

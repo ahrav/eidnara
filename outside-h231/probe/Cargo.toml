@@ -1,0 +1,13 @@
+[package]
+name = "h231-probe"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+host-runtime = { path = "../../crates/host-runtime" }
+serde_json = { version = "1.0.79" }
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }

@@ -1,0 +1,18 @@
+{"workspace":"acme/orchard","directory":"/data/tsw/tmp/h231.N8lkxi/w/orchard","existing_project":true,"author":"ana","own":true,"write":{"put":{"name":"s-personal","memory":{"category":"PREFERENCE","summary":"zorvex personal: ana prefers tabs over spaces","rationale":"","source_kind":"user","lineage":"h231"}}}}
+   -> {"object_id":"mem_0d642ef12d19f9d7a5c7dce1aefc5dc6","revision":1}
+   exit=0
+{"workspace":"acme/task-pruning","author":"ana","write":{"put":{"name":"s-task","memory":{"category":"FACT","summary":"zorvex task: the pruning task keeps its ladder in bay four","rationale":"","source_kind":"user","lineage":"h231"}}}}
+   -> {"object_id":"mem_0706c3bf97b4b76ab6cf801e22631489","revision":1}
+   exit=0
+{"workspace":"acme/orchard","directory":"/data/tsw/tmp/h231.N8lkxi/w/orchard","existing_project":true,"author":"ben","write":{"put":{"name":"s-project","memory":{"category":"FACT","summary":"zorvex project: the orchard project ships on Thursdays","rationale":"","source_kind":"user","lineage":"h231"}}}}
+   -> {"object_id":"mem_fc637a1156a455e2a02317153f8f612b","revision":1}
+   exit=0
+{"workspace":"acme/team-red","author":"cyd","write":{"put":{"name":"s-team","memory":{"category":"FACT","summary":"zorvex team: team red reviews before noon and indents with spaces","rationale":"","source_kind":"user","lineage":"h231"}}}}
+   -> {"object_id":"mem_67667ba5a6b9906011f8f0c0b3dcc836","revision":1}
+   exit=0
+{"workspace":"acme/team-blue","author":"ben","write":{"put":{"name":"s-team-blue","memory":{"category":"FACT","summary":"zorvex teamblue: team blue deploys from the east shed","rationale":"","source_kind":"user","lineage":"h231"}}}}
+   -> {"object_id":"mem_749fbaf17f8ee60a2303269ec719781d","revision":1}
+   exit=0
+{"workspace":"acme/shared-ana-ben","author":"ben","write":{"put":{"name":"s-shared","memory":{"category":"FACT","summary":"zorvex shared: the borrowed scale goes back on the ninth","rationale":"","source_kind":"user","lineage":"h231"}}}}
+   -> {"object_id":"mem_0f63f0049ff97a00cc08aad59ecc1706","revision":1}
+   exit=0

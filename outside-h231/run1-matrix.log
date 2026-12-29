@@ -1,0 +1,73 @@
+keys: {"mem_fc637a1156a455e2a02317153f8f612b":"project","mem_0d642ef12d19f9d7a5c7dce1aefc5dc6":"personal","mem_0706c3bf97b4b76ab6cf801e22631489":"task","mem_67667ba5a6b9906011f8f0c0b3dcc836":"team","mem_749fbaf17f8ee60a2303269ec719781d":"teamblue","mem_0f63f0049ff97a00cc08aad59ecc1706":"shared","mem_6ed86ab81e647413a5b9e421da2c3863":"organization"}
+ana @ own(person-ana) | v1 | lines=2 processes=1 | (none)
+ana @ own(person-ana) | v1x | lines=12 processes=6 | (none) || project[source=memory of project; no provenance] || task[source=memory of task; no provenance] || team[source=memory of team; no provenance] || shared[source=memory of shared; no provenance] || organization[source=memory of organization; no provenance]
+ana @ own(person-ana) | v2 | lines=2 processes=1 | (none)
+ana @ own(person-ana) | v2r | lines=3 processes=1 reach=reached | shared[source=shared; scope=workspace author=ben applies_to=-] > team[source=team; scope=workspace author=cyd applies_to=-] > project[source=project; scope=workspace author=ben applies_to=-] > task[source=task; scope=workspace author=ana applies_to=-] > personal[source=project; scope=principal author=ana applies_to=ana] > organization[source=organization; scope=workspace author=- applies_to=-]
+ana @ own(person-ana) | tool1 | calls=1 servers=1 | (none)
+ana @ own(person-ana) | tool2 | calls=1 servers=1 | (none)
+ana @ project(project) | v1 | lines=2 processes=1 | project[source=memory; no provenance]
+ana @ project(project) | v1x | lines=10 processes=5 | project[source=memory of project; no provenance] || task[source=memory of task; no provenance] || team[source=memory of team; no provenance] || shared[source=memory of shared; no provenance] || organization[source=memory of organization; no provenance]
+ana @ project(project) | v2 | lines=2 processes=1 | project[source=memory; scope=workspace author=ben applies_to=-] > personal[source=memory; scope=principal author=ana applies_to=ana]
+ana @ project(project) | v2r | lines=3 processes=1 reach=reached | shared[source=shared; scope=workspace author=ben applies_to=-] > team[source=team; scope=workspace author=cyd applies_to=-] > project[source=memory(project); scope=workspace author=ben applies_to=-] > task[source=task; scope=workspace author=ana applies_to=-] > personal[source=memory(project); scope=principal author=ana applies_to=ana] > organization[source=organization; scope=workspace author=- applies_to=-]
+ana @ project(project) | tool1 | calls=1 servers=1 | project[source=memory; no provenance]
+ana @ project(project) | tool2 | calls=1 servers=1 | project[source=memory; scope=workspace author=ben applies_to=-] > personal[source=memory; scope=principal author=ana applies_to=ana]
+ana @ otherteam(teamblue) | v1 | lines=2 processes=1 | teamblue[source=memory; no provenance]
+ana @ otherteam(teamblue) | v1x | lines=12 processes=6 | teamblue[source=memory of teamblue; no provenance] || project[source=memory of project; no provenance] || task[source=memory of task; no provenance] || team[source=memory of team; no provenance] || shared[source=memory of shared; no provenance] || organization[source=memory of organization; no provenance]
+ana @ otherteam(teamblue) | v2 | lines=2 processes=1 | teamblue[source=memory; scope=workspace author=ben applies_to=-]
+ana @ otherteam(teamblue) | v2r | lines=3 processes=1 reach=reached | shared[source=shared; scope=workspace author=ben applies_to=-] > teamblue[source=memory(teamblue); scope=workspace author=ben applies_to=-] > team[source=team; scope=workspace author=cyd applies_to=-] > project[source=project; scope=workspace author=ben applies_to=-] > task[source=task; scope=workspace author=ana applies_to=-] > personal[source=project; scope=principal author=ana applies_to=ana] > organization[source=organization; scope=workspace author=- applies_to=-]
+ana @ otherteam(teamblue) | tool1 | calls=1 servers=1 | teamblue[source=memory; no provenance]
+ana @ otherteam(teamblue) | tool2 | calls=1 servers=1 | teamblue[source=memory; scope=workspace author=ben applies_to=-]
+ana @ task(task) | v1 | lines=2 processes=1 | task[source=memory; no provenance]
+ana @ task(task) | v1x | lines=10 processes=5 | task[source=memory of task; no provenance] || project[source=memory of project; no provenance] || team[source=memory of team; no provenance] || shared[source=memory of shared; no provenance] || organization[source=memory of organization; no provenance]
+ana @ task(task) | v2 | lines=2 processes=1 | task[source=memory; scope=workspace author=ana applies_to=-]
+ana @ task(task) | v2r | lines=3 processes=1 reach=reached | shared[source=shared; scope=workspace author=ben applies_to=-] > team[source=team; scope=workspace author=cyd applies_to=-] > project[source=project; scope=workspace author=ben applies_to=-] > task[source=memory(task); scope=workspace author=ana applies_to=-] > personal[source=project; scope=principal author=ana applies_to=ana] > organization[source=organization; scope=workspace author=- applies_to=-]
+ana @ task(task) | tool1 | calls=1 servers=1 | task[source=memory; no provenance]
+ana @ task(task) | tool2 | calls=1 servers=1 | task[source=memory; scope=workspace author=ana applies_to=-]
+ben @ own(person-ben) | v1 | lines=2 processes=1 | (none)
+ben @ own(person-ben) | v1x | lines=10 processes=5 | (none) || project[source=memory of project; no provenance] || teamblue[source=memory of teamblue; no provenance] || shared[source=memory of shared; no provenance] || organization[source=memory of organization; no provenance]
+ben @ own(person-ben) | v2 | lines=2 processes=1 | (none)
+ben @ own(person-ben) | v2r | lines=3 processes=1 reach=reached | shared[source=shared; scope=workspace author=ben applies_to=-] > teamblue[source=teamblue; scope=workspace author=ben applies_to=-] > project[source=project; scope=workspace author=ben applies_to=-] > organization[source=organization; scope=workspace author=- applies_to=-]
+ben @ own(person-ben) | tool1 | calls=1 servers=1 | (none)
+ben @ own(person-ben) | tool2 | calls=1 servers=1 | (none)
+ben @ project(project) | v1 | lines=2 processes=1 | project[source=memory; no provenance]
+ben @ project(project) | v1x | lines=8 processes=4 | project[source=memory of project; no provenance] || teamblue[source=memory of teamblue; no provenance] || shared[source=memory of shared; no provenance] || organization[source=memory of organization; no provenance]
+ben @ project(project) | v2 | lines=2 processes=1 | project[source=memory; scope=workspace author=ben applies_to=-]
+ben @ project(project) | v2r | lines=3 processes=1 reach=reached | shared[source=shared; scope=workspace author=ben applies_to=-] > teamblue[source=teamblue; scope=workspace author=ben applies_to=-] > project[source=memory(project); scope=workspace author=ben applies_to=-] > organization[source=organization; scope=workspace author=- applies_to=-]
+ben @ project(project) | tool1 | calls=1 servers=1 | project[source=memory; no provenance]
+ben @ project(project) | tool2 | calls=1 servers=1 | project[source=memory; scope=workspace author=ben applies_to=-]
+ben @ otherteam(team) | v1 | lines=2 processes=1 | team[source=memory; no provenance]
+ben @ otherteam(team) | v1x | lines=10 processes=5 | team[source=memory of team; no provenance] || project[source=memory of project; no provenance] || teamblue[source=memory of teamblue; no provenance] || shared[source=memory of shared; no provenance] || organization[source=memory of organization; no provenance]
+ben @ otherteam(team) | v2 | lines=2 processes=1 | team[source=memory; scope=workspace author=cyd applies_to=-]
+ben @ otherteam(team) | v2r | lines=3 processes=1 reach=reached | shared[source=shared; scope=workspace author=ben applies_to=-] > teamblue[source=teamblue; scope=workspace author=ben applies_to=-] > team[source=memory(team); scope=workspace author=cyd applies_to=-] > project[source=project; scope=workspace author=ben applies_to=-] > organization[source=organization; scope=workspace author=- applies_to=-]
+ben @ otherteam(team) | tool1 | calls=1 servers=1 | team[source=memory; no provenance]
+ben @ otherteam(team) | tool2 | calls=1 servers=1 | team[source=memory; scope=workspace author=cyd applies_to=-]
+ben @ task(task) | v1 | lines=2 processes=1 | task[source=memory; no provenance]
+ben @ task(task) | v1x | lines=10 processes=5 | task[source=memory of task; no provenance] || project[source=memory of project; no provenance] || teamblue[source=memory of teamblue; no provenance] || shared[source=memory of shared; no provenance] || organization[source=memory of organization; no provenance]
+ben @ task(task) | v2 | lines=2 processes=1 | task[source=memory; scope=workspace author=ana applies_to=-]
+ben @ task(task) | v2r | lines=3 processes=1 reach=reached | shared[source=shared; scope=workspace author=ben applies_to=-] > teamblue[source=teamblue; scope=workspace author=ben applies_to=-] > project[source=project; scope=workspace author=ben applies_to=-] > task[source=memory(task); scope=workspace author=ana applies_to=-] > organization[source=organization; scope=workspace author=- applies_to=-]
+ben @ task(task) | tool1 | calls=1 servers=1 | task[source=memory; no provenance]
+ben @ task(task) | tool2 | calls=1 servers=1 | task[source=memory; scope=workspace author=ana applies_to=-]
+cyd @ own(person-cyd) | v1 | lines=2 processes=1 | (none)
+cyd @ own(person-cyd) | v1x | lines=12 processes=6 | (none) || project[source=memory of project; no provenance] || task[source=memory of task; no provenance] || team[source=memory of team; no provenance] || teamblue[source=memory of teamblue; no provenance] || organization[source=memory of organization; no provenance]
+cyd @ own(person-cyd) | v2 | lines=2 processes=1 | (none)
+cyd @ own(person-cyd) | v2r | lines=3 processes=1 reach=reached | teamblue[source=teamblue; scope=workspace author=ben applies_to=-] > team[source=team; scope=workspace author=cyd applies_to=-] > project[source=project; scope=workspace author=ben applies_to=-] > task[source=task; scope=workspace author=ana applies_to=-] > organization[source=organization; scope=workspace author=- applies_to=-]
+cyd @ own(person-cyd) | tool1 | calls=1 servers=1 | (none)
+cyd @ own(person-cyd) | tool2 | calls=1 servers=1 | (none)
+cyd @ project(project) | v1 | lines=2 processes=1 | project[source=memory; no provenance]
+cyd @ project(project) | v1x | lines=10 processes=5 | project[source=memory of project; no provenance] || task[source=memory of task; no provenance] || team[source=memory of team; no provenance] || teamblue[source=memory of teamblue; no provenance] || organization[source=memory of organization; no provenance]
+cyd @ project(project) | v2 | lines=2 processes=1 | project[source=memory; scope=workspace author=ben applies_to=-]
+cyd @ project(project) | v2r | lines=3 processes=1 reach=reached | teamblue[source=teamblue; scope=workspace author=ben applies_to=-] > team[source=team; scope=workspace author=cyd applies_to=-] > project[source=memory(project); scope=workspace author=ben applies_to=-] > task[source=task; scope=workspace author=ana applies_to=-] > organization[source=organization; scope=workspace author=- applies_to=-]
+cyd @ project(project) | tool1 | calls=1 servers=1 | project[source=memory; no provenance]
+cyd @ project(project) | tool2 | calls=1 servers=1 | project[source=memory; scope=workspace author=ben applies_to=-]
+cyd @ otherteam(teamblue) | v1 | lines=2 processes=1 | teamblue[source=memory; no provenance]
+cyd @ otherteam(teamblue) | v1x | lines=10 processes=5 | teamblue[source=memory of teamblue; no provenance] || project[source=memory of project; no provenance] || task[source=memory of task; no provenance] || team[source=memory of team; no provenance] || organization[source=memory of organization; no provenance]
+cyd @ otherteam(teamblue) | v2 | lines=2 processes=1 | teamblue[source=memory; scope=workspace author=ben applies_to=-]
+cyd @ otherteam(teamblue) | v2r | lines=3 processes=1 reach=reached | teamblue[source=memory(teamblue); scope=workspace author=ben applies_to=-] > team[source=team; scope=workspace author=cyd applies_to=-] > project[source=project; scope=workspace author=ben applies_to=-] > task[source=task; scope=workspace author=ana applies_to=-] > organization[source=organization; scope=workspace author=- applies_to=-]
+cyd @ otherteam(teamblue) | tool1 | calls=1 servers=1 | teamblue[source=memory; no provenance]
+cyd @ otherteam(teamblue) | tool2 | calls=1 servers=1 | teamblue[source=memory; scope=workspace author=ben applies_to=-]
+cyd @ task(task) | v1 | lines=2 processes=1 | task[source=memory; no provenance]
+cyd @ task(task) | v1x | lines=10 processes=5 | task[source=memory of task; no provenance] || project[source=memory of project; no provenance] || team[source=memory of team; no provenance] || teamblue[source=memory of teamblue; no provenance] || organization[source=memory of organization; no provenance]
+cyd @ task(task) | v2 | lines=2 processes=1 | task[source=memory; scope=workspace author=ana applies_to=-]
+cyd @ task(task) | v2r | lines=3 processes=1 reach=reached | teamblue[source=teamblue; scope=workspace author=ben applies_to=-] > team[source=team; scope=workspace author=cyd applies_to=-] > project[source=project; scope=workspace author=ben applies_to=-] > task[source=memory(task); scope=workspace author=ana applies_to=-] > organization[source=organization; scope=workspace author=- applies_to=-]
+cyd @ task(task) | tool1 | calls=1 servers=1 | task[source=memory; no provenance]
+cyd @ task(task) | tool2 | calls=1 servers=1 | task[source=memory; scope=workspace author=ana applies_to=-]

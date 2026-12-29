@@ -1,0 +1,24 @@
+deadline=20ms wide last: Find ms min/median/max=21/22/22 | results=0 own=absent team=absent | memory:partial(deadline) task:complete team:partial(deadline) shared:complete organization:unavailable
+deadline=20ms wide first: Find ms min/median/max=21/21/21 | results=0 own=absent team=absent | organization:unavailable shared:unavailable team:unavailable task:unavailable memory:unavailable
+deadline=20ms wide alone: Find ms min/median/max=21/21/21 | results=0 own=absent team=absent | organization:unavailable
+deadline=20ms narrow four: Find ms min/median/max=14/15/16 | results=2 own=place 1 team=place 2 | memory:complete task:complete team:complete shared:complete
+deadline=50ms wide last: Find ms min/median/max=36/37/38 | results=5 own=place 1 team=place 2 | memory:complete task:complete team:complete shared:complete organization:complete
+deadline=50ms wide first: Find ms min/median/max=36/36/38 | results=5 own=absent team=absent | organization:complete shared:complete team:complete task:complete memory:complete
+deadline=50ms wide alone: Find ms min/median/max=23/23/26 | results=5 own=absent team=absent | organization:complete
+deadline=50ms narrow four: Find ms min/median/max=14/14/14 | results=2 own=place 1 team=place 2 | memory:complete task:complete team:complete shared:complete
+deadline=100ms wide last: Find ms min/median/max=38/39/39 | results=5 own=place 1 team=place 2 | memory:complete task:complete team:complete shared:complete organization:complete
+deadline=100ms wide first: Find ms min/median/max=36/38/39 | results=5 own=absent team=absent | organization:complete shared:complete team:complete task:complete memory:complete
+deadline=100ms wide alone: Find ms min/median/max=23/24/24 | results=5 own=absent team=absent | organization:complete
+deadline=100ms narrow four: Find ms min/median/max=14/14/14 | results=2 own=place 1 team=place 2 | memory:complete task:complete team:complete shared:complete
+deadline=250ms wide last: Find ms min/median/max=37/38/39 | results=5 own=place 1 team=place 2 | memory:complete task:complete team:complete shared:complete organization:complete
+deadline=250ms wide first: Find ms min/median/max=36/36/38 | results=5 own=absent team=absent | organization:complete shared:complete team:complete task:complete memory:complete
+deadline=250ms wide alone: Find ms min/median/max=23/23/23 | results=5 own=absent team=absent | organization:complete
+deadline=250ms narrow four: Find ms min/median/max=14/14/15 | results=2 own=place 1 team=place 2 | memory:complete task:complete team:complete shared:complete
+deadline=1000ms wide last: Find ms min/median/max=37/37/37 | results=5 own=place 1 team=place 2 | memory:complete task:complete team:complete shared:complete organization:complete
+deadline=1000ms wide first: Find ms min/median/max=36/38/39 | results=5 own=absent team=absent | organization:complete shared:complete team:complete task:complete memory:complete
+deadline=1000ms wide alone: Find ms min/median/max=23/24/26 | results=5 own=absent team=absent | organization:complete
+deadline=1000ms narrow four: Find ms min/median/max=13/14/14 | results=2 own=place 1 team=place 2 | memory:complete task:complete team:complete shared:complete
+deadline=5000ms wide last: Find ms min/median/max=37/37/38 | results=5 own=place 1 team=place 2 | memory:complete task:complete team:complete shared:complete organization:complete
+deadline=5000ms wide first: Find ms min/median/max=36/38/38 | results=5 own=absent team=absent | organization:complete shared:complete team:complete task:complete memory:complete
+deadline=5000ms wide alone: Find ms min/median/max=24/24/25 | results=5 own=absent team=absent | organization:complete
+deadline=5000ms narrow four: Find ms min/median/max=13/13/14 | results=2 own=place 1 team=place 2 | memory:complete task:complete team:complete shared:complete

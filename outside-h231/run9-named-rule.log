@@ -1,0 +1,13 @@
+--- a rule for the project, typed by ana on a route that names her
+memory.capture -> state="accepted" jobs=1
+memory.capture.next -> state="work"
+  offered messages: 1
+memory.capture.submit -> {"state":"processed"}
+--- ben (route names ben): one pass, one list
+transform -> status="ok" project_memory="canonical" strings holding the needle: 0
+kernel.read explicit_search -> state="available" rows=24
+--- a session that names nobody: one pass
+transform -> status="ok" project_memory="canonical" strings holding the needle: 0
+--- ana second session: one pass
+transform -> status="ok" project_memory="canonical" strings holding the needle: 1
+  | mem_28f0a6b5157db1f2d509554446915e38: User stated: The orchard project ships on Thursdays, tabmark rulepinamed.
