@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createdId } from "../src/memory-tool-results";
+import { createdId, rowFor } from "../src/memory-tool-results";
 import {
     assistantTurn,
     awaitStore,
@@ -181,6 +181,82 @@ describe.skipIf(!active)("pi knowledge delivery under native authority", () => {
                 expect((await stack.backendCounters()).started).toBe(0);
             } finally {
                 await h.dispose();
+            }
+        } finally {
+            if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = saved;
+            await stack.stop();
+        }
+    }, 300_000);
+
+    // On this host no search is ranked, so a search reads the rows that the session's route is served. The ranked search
+    // is held by the daemon's test the_ranked_search_returns_no_record_of_one_principal.
+    it("keeps a note that the agent writes in a named session for that person, and for the project where the call says so", async () => {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-note-")));
+        roots.push(noteFixtureRoot(root));
+        const [dataDir, project] = [join(root, "data"), join(root, "project")];
+        for (const dir of [dataDir, project]) mkdirSync(dir);
+        const { agent, extension } = await pluginModules();
+        const saved = process.env.XDG_CONFIG_HOME;
+        const stack = await HermeticHostStack.start({
+            dataDir,
+            fixtureBin,
+            startTimeoutMs: 120_000,
+            daemonConfig: {
+                history_summarizer: { module_model: "fixture/deterministic" },
+                ...COMPACTION_OFF,
+                memory: { auto_capture: false },
+            },
+        });
+        /** One call of a tool in a session of its own, whose user file names `principal` or nobody. */
+        const callAs = (principal: string | undefined, name: string, args: object) => {
+            const configHome = join(root, "config");
+            const named = principal === undefined ? {} : { principal };
+            userConfig(configHome, stack.connectionFile, { ...COMPACTION_OFF, ...named });
+            process.env.XDG_CONFIG_HOME = configHome;
+            const open = (options: Record<string, unknown>): Promise<PiHarness> => {
+                extension.__test.clearPiEidnaraActive();
+                return agent.createTestAgentSession({
+                    cwd: project,
+                    extensionFactories: [extension.default],
+                    contextWindow: 1_000_000,
+                    ...options,
+                });
+            };
+            return callTool(open, name, { ...args });
+        };
+        try {
+            await awaitStore(stack, project);
+            const note = { action: "create", category: "PROJECT_RULES" };
+            const own = await callAs("alice", "eidnara_memory", {
+                ...note,
+                content: "The kite tents are blue.",
+            });
+            const shared = await callAs("alice", "eidnara_memory", {
+                ...note,
+                content: "The kite tents open at nine.",
+                forProject: true,
+            });
+            expect(own).toContain('"note":"Kept for alice alone: ');
+            expect(shared).toContain('"note":"Kept for the project and stored for search: ');
+            const ids = [createdId(own), createdId(shared)];
+            for (const [person, served] of [
+                ["alice", [true, true]],
+                ["bob", [false, true]],
+                [undefined, [false, true]],
+            ] as const) {
+                const found = await callAs(person, "eidnara_search", { query: "kite tents" });
+                expect([person, ids.map((id) => rowFor(found, id) !== null)]).toEqual([
+                    person,
+                    [...served],
+                ]);
+                const { memories, missingObjectIds } = JSON.parse(
+                    await callAs(person, "eidnara_memory", { action: "get", objectIds: ids }),
+                ) as { memories: { objectId: string }[]; missingObjectIds: string[] };
+                expect(memories.map(({ objectId }) => objectId).sort()).toEqual(
+                    ids.filter((_, n) => served[n]).sort(),
+                );
+                expect(missingObjectIds).toEqual(ids.filter((_, n) => !served[n]));
             }
         } finally {
             if (saved === undefined) delete process.env.XDG_CONFIG_HOME;

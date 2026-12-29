@@ -73,7 +73,7 @@ identities; model output never names an evidence id (P2 KTD3, P4 KTD2)."
 
 Plan R5: the `eidnara_memory` tool action `dispute` accepts `evidence_id`
 or `path` plus `git_object_id`; the tool is the model's surface
-(`EIDNARA_MEMORY_ACTOR = "agent:opencode"`, `execute.ts:54`).
+(`EIDNARA_MEMORY_ACTOR = "agent:opencode"`, `packages/opencode-plugin/src/tools/eidnara-memory/execute.ts#EIDNARA_MEMORY_ACTOR`).
 
 Evidence: both statements are in the plan set; the code has neither. The
 CI gate "Invented provenance" exists (index, common verification). Whether
@@ -93,7 +93,7 @@ Evidence: before #1161 both harnesses sent the constant `agent:opencode`;
 #1161 keeps it for OpenCode
 (`packages/opencode-plugin/src/tools/eidnara-memory/execute.ts#EIDNARA_MEMORY_ACTOR`) and
 gives the Pi tool `agent:pi`
-(`packages/pi-plugin/src/tools/eidnara-memory.ts:60`). The daemon knows
+(`packages/pi-plugin/src/tools/eidnara-memory.ts#PI_EIDNARA_MEMORY_ACTOR`). The daemon knows
 the bound harness (`RouteScope.harness`, `mod.rs:417`) and does not check
 the actor against it; the actor is a claim (`docs/host-wire-protocol.md:
 26`).

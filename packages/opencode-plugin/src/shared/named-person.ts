@@ -1,5 +1,4 @@
 import { shownFilePath, shownPlainText } from "../config/schema/eidnara";
-import type { ReadRow } from "./kernel-client";
 
 /** The person that a user file names, whose name a route is opened with. */
 export interface NamedPerson {
@@ -24,7 +23,7 @@ export function shownPersonName({ name }: NamedPerson): string {
  * Whom the row is kept for, by the form of its `scope_id`: the project, or the one person whose name the session's route
  * names, since the daemon serves no other person's. `undefined` for a row without a scope and for any other form.
  */
-export function keptFor(row: ReadRow): "person" | "project" | undefined {
+export function keptFor(row: { scope_id: string | null }): "person" | "project" | undefined {
     const scope = /^project:[0-9a-f]{64}(:principal:[0-9a-f]{64})?$/.exec(row.scope_id ?? "");
     if (scope === null) return undefined;
     return scope[1] === undefined ? "project" : "person";

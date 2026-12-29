@@ -31,7 +31,7 @@ record. No permanent prohibition on adding capabilities is inferred.
   exposes memory-only sources and calls `executeEidnaraSearch`. Its
   [execution, lines 188-304](../../../../../packages/opencode-plugin/src/tools/eidnara-search/execute.ts#searchPass)
   performs kernel-client reads. The
-  [client, lines 550-585](../../../../../packages/opencode-plugin/src/shared/kernel-client/client.ts#L589)
+  [client, lines 550-585](../../../../../packages/opencode-plugin/src/shared/kernel-client/client.ts#L592)
   sends `kernel.read`, not an `eidnara_search` facade request. That holds of
   the inspected revision. Since 2026-12-26 the wrapper has a second source,
   `session`: where Eidnara folds the project, it sends the facade below a
@@ -58,7 +58,7 @@ record. No permanent prohibition on adding capabilities is inferred.
   daemon's window protocol, so the requested compaction setting decides
   whether Eidnara owns compaction. [Lines 457-469](../../../../../packages/pi-plugin/src/index.ts#L775)
   pass that state to tool registration; the
-  [tool gate, lines 96-98](../../../../../packages/pi-plugin/src/tools/index.ts#L130)
+  [tool gate, lines 96-98](../../../../../packages/pi-plugin/src/tools/index.ts#L133)
   omits reduce when compaction is off.
 - [Pi test, lines 59-78](../../../../../packages/pi-plugin/src/index.test.ts#L59)
   now requires the flag to be `true` and checks that an acknowledged

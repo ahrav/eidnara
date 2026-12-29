@@ -1,7 +1,7 @@
 import { describe, expect, setSystemTime, test } from "bun:test";
 import vector from "../../../../../crates/daemon/tests/fixtures/memory-tool-ids.json";
 import { HostCallError } from "../../shared/host-client/errors";
-import { KernelClient, LaneFullError, sha256Hex } from "../../shared/kernel-client";
+import { KernelClient, LaneFullError } from "../../shared/kernel-client";
 import { MemoryInputError, renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import type { NamedPerson } from "../../shared/named-person";
@@ -1449,13 +1449,11 @@ describe("executeEidnaraMemory get on a truncated read", () => {
 
 describe("executeEidnaraMemory on a route that names a person", () => {
     const NOTE = { category: "PROJECT_RULES", content: "Made up: use tabs." };
-    /** The answers' notes, in the ruled words of ticket #2299 and, for a route that names nobody, as they were before it. */
+    /** The answers' notes, in the ruled words of ticket #2299. */
     const FOR_ALICE =
         "Kept for alice alone: no other person's session lists or finds it, and a search may not find it either; read it with get by its id. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.";
     const FOR_PROJECT =
         "Kept for the project and stored for search: every session of the project lists and finds it, whatever name it has. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.";
-    const FOR_SEARCH =
-        "Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.";
 
     /** Two notes of the tool's, `mem_a` and `mem_b`, of which the daemon keeps those of `own` for alice, on a route that names `person`. */
     function route({ own = [], person = ALICE }: { own?: string[]; person?: NamedPerson | null }) {
@@ -1497,44 +1495,53 @@ describe("executeEidnaraMemory on a route that names a person", () => {
             const nameless = route({ person: null });
             await nameless.answer("create", args);
             expect(nameless.members()).toEqual(["none"]);
+            // Nothing but the member and the digest over it differs: an own note keeps its lineage and its source kind.
+            const [hers, everybodys] = [named, nameless].map(({ transport }) => {
+                const body = structuredClone(transport.calls[0]?.body) as Commit;
+                const { request_digest: _, ...intent } = body.intent as Record<string, unknown>;
+                return { ...body, intent };
+            });
+            const [operation] = everybodys?.operations ?? [];
+            Object.assign(operation?.spec ?? {}, { principal_only: true });
+            expect(hers).toEqual(everybodys);
         }
     });
 
-    /** The SHA-256 of the requests that each call below sent at `f21e26f50`, the head this change starts from, and of its answer. */
+    /** The requests that each call below sent at `f21e26f50`, the head that ticket #2299 starts from, and its answer. A change that sends another request takes its bytes from its own starting head. */
     const BEFORE: [EidnaraMemoryAction, EidnaraMemoryArgs, string, string][] = [
         [
             "create",
             NOTE,
-            "77b02bb9642f90b872bf3563b7d0173a7d6009f98f2c3eacfa3eb753e09efeb2",
-            "e1449181c38c335f866e342fa28f413a06063fca44c0330826576822dbdab4e6",
+            '[["kernel.commit",{"method":"kernel.commit","session_id":"ses-exec","project_root":"/tmp/exec","intent":{"producer":"plugin","operation_key":"8456bed03cad53870c5334e2ad8a754c0be533ab3bda37e578061fa43a2783cf","request_digest":"835994487ca6065199755155adf41e14e28039c724045fe3dbda5c4f5ea06063","actor":"agent:opencode","cause":"call-1"},"tokens":[],"operations":[{"op":"insert_decision","spec":{"decision_id":"dec_44507cdcf2f108c3981bcd0e4249ea14","object_id":"mem_e609cdb2b2ea179231f1b66430647244","domain_id":"memory","decision_kind":"PROJECT_RULES","payload":{"summary":"Made up: use tabs.","rationale":""},"source_id":"eidnara_memory","source_revision":1}}],"source_kind":"assistant"}]]',
+            '{"action":"create","outcome":"applied","commitSeq":3,"knownAsOf":3,"objectId":"mem_e609cdb2b2ea179231f1b66430647244","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user\'s own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_e609cdb2b2ea179231f1b66430647244"]}',
         ],
         [
             "revise",
             { ...NOTE, objectId: "mem_a" },
-            "070ebebc1194a6b70800b812338ee62c27d16701c85c9126834ebb9f55d7d993",
-            "2d245bacb8a8c1f9cd322097fa269879bafa640025a443099a79e81b75b46933",
+            '[["kernel.read",{"method":"kernel.read","session_id":"ses-exec","project_root":"/tmp/exec","surface":"explicit_search","as_of":null,"gated":false,"object_ids":["mem_a","mem_e609cdb2b2ea179231f1b66430647244"]}],["kernel.commit",{"method":"kernel.commit","session_id":"ses-exec","project_root":"/tmp/exec","intent":{"producer":"plugin","operation_key":"8456bed03cad53870c5334e2ad8a754c0be533ab3bda37e578061fa43a2783cf","request_digest":"1ac4509f46c36c1f16386c41e5bd14dfc066b93e301d65b97ab5822e7b69a428","actor":"agent:opencode","cause":"call-1"},"tokens":[{"object_id":"mem_a","known_as_of":2}],"operations":[{"op":"supersede_decision","replaced_object_id":"mem_a","spec":{"decision_id":"dec_44507cdcf2f108c3981bcd0e4249ea14","object_id":"mem_e609cdb2b2ea179231f1b66430647244","domain_id":"memory","decision_kind":"PROJECT_RULES","payload":{"summary":"Made up: use tabs.","rationale":""},"source_id":"eidnara_memory","source_revision":2,"sensitivity":"normal"}}],"source_kind":"assistant"}]]',
+            '{"action":"revise","outcome":"applied","commitSeq":3,"knownAsOf":3,"objectId":"mem_e609cdb2b2ea179231f1b66430647244","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user\'s own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_a","mem_e609cdb2b2ea179231f1b66430647244"]}',
         ],
         [
             "merge",
             { ...NOTE, objectIds: ["mem_a", "mem_b"], category: "NAMING" },
-            "a93fa8e8335f1cb3228a975a58c574c3639f7d9ea582321b0e7d718f1a8ab7f7",
-            "37f340feb69daaf446649f3d4d40f2829802de7bb250c5f3cebc33b8f7f4104e",
+            '[["kernel.read",{"method":"kernel.read","session_id":"ses-exec","project_root":"/tmp/exec","surface":"explicit_search","as_of":null,"gated":false,"object_ids":["mem_a","mem_b","mem_e609cdb2b2ea179231f1b66430647244"]}],["kernel.commit",{"method":"kernel.commit","session_id":"ses-exec","project_root":"/tmp/exec","intent":{"producer":"plugin","operation_key":"8456bed03cad53870c5334e2ad8a754c0be533ab3bda37e578061fa43a2783cf","request_digest":"2e795250b3006ffa46cda61b96edae33aaab8ad5bd91b93dc0d492d1b7b1f03d","actor":"agent:opencode","cause":"call-1"},"tokens":[{"object_id":"mem_a","known_as_of":2},{"object_id":"mem_b","known_as_of":2}],"operations":[{"op":"supersede_decision","replaced_object_id":"mem_a","spec":{"decision_id":"dec_44507cdcf2f108c3981bcd0e4249ea14","object_id":"mem_e609cdb2b2ea179231f1b66430647244","domain_id":"memory","decision_kind":"NAMING","payload":{"summary":"Made up: use tabs.","rationale":""},"source_id":"eidnara_memory","source_revision":2,"sensitivity":"normal"}},{"op":"supersede_decision","replaced_object_id":"mem_b","spec":{"decision_id":"dec_44507cdcf2f108c3981bcd0e4249ea14","object_id":"mem_e609cdb2b2ea179231f1b66430647244","domain_id":"memory","decision_kind":"NAMING","payload":{"summary":"Made up: use tabs.","rationale":""},"source_id":"eidnara_memory","source_revision":2,"sensitivity":"normal"}}],"source_kind":"assistant"}]]',
+            '{"action":"merge","outcome":"applied","commitSeq":3,"knownAsOf":3,"objectId":"mem_e609cdb2b2ea179231f1b66430647244","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user\'s own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_a","mem_b","mem_e609cdb2b2ea179231f1b66430647244"]}',
         ],
         [
             "archive",
             { objectId: "mem_a" },
-            "f6006b9cc64532e1294a975f8920f3053f62c088915ad80e2bd5445435b8d30d",
-            "d070ec10186d41280927cb47e972cf078fc4c03b2e9cddb4f76be1bce4518995",
+            '[["kernel.read",{"method":"kernel.read","session_id":"ses-exec","project_root":"/tmp/exec","surface":"explicit_search","as_of":null,"gated":false,"object_ids":["mem_a"]}],["kernel.commit",{"method":"kernel.commit","session_id":"ses-exec","project_root":"/tmp/exec","intent":{"producer":"plugin","operation_key":"8456bed03cad53870c5334e2ad8a754c0be533ab3bda37e578061fa43a2783cf","request_digest":"a6fc9c90fe60fd7fc76a15a699efccde81de6f3b04035e967c083ddcebe07600","actor":"agent:opencode","cause":"call-1"},"tokens":[{"object_id":"mem_a","known_as_of":2}],"operations":[{"op":"retire_decision","object_id":"mem_a"}],"source_kind":"assistant"}]]',
+            '{"action":"archive","outcome":"applied","commitSeq":3,"knownAsOf":3,"objects":["mem_a"]}',
         ],
         [
             "get",
             { objectIds: ["mem_a", "mem_b"] },
-            "b0f9b64b13af99ed24e8be531a421e8f73441a8298ecd8debb953e888ad0757d",
-            "29e71b9c93eb97f00925a9a6e2db34ed5baaa8081d48b060e2811b61b8a3638c",
+            '[["kernel.read",{"method":"kernel.read","session_id":"ses-exec","project_root":"/tmp/exec","surface":"explicit_search","as_of":null,"gated":false,"object_ids":["mem_a","mem_b"]}]]',
+            '{"action":"get","knownAsOf":2,"memories":[{"objectId":"mem_b","category":"NAMING","content":"mem_b","labeled":true,"sensitivity":"normal","knownAsOf":2},{"objectId":"mem_a","category":"NAMING","content":"mem_a","labeled":true,"sensitivity":"normal","knownAsOf":2}],"missingObjectIds":[]}',
         ],
     ];
     const sentBytes = ({ calls }: FakeKernelTransport) =>
-        sha256Hex(JSON.stringify(calls.map(({ method, body }) => [method, body])));
+        JSON.stringify(calls.map(({ method, body }) => [method, body]));
 
     // Rejects an argument that is passed over, and a `principal_only: false`, which changes the digest of a write sent again.
     test("a create for the project sends the bytes that it sent before", async () => {
@@ -1550,8 +1557,7 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         for (const forProject of [undefined, true, false]) {
             const { transport, client } = route({ person: null });
             const answer = await run(client, action, { ...args, forProject }, "call-1");
-            expect([sentBytes(transport), sha256Hex(answer)]).toEqual([sent, said]);
-            expect(answer.includes(FOR_SEARCH)).toBe(!["archive", "get"].includes(action));
+            expect([sentBytes(transport), answer]).toEqual([sent, said]);
         }
     });
 
@@ -1582,11 +1588,12 @@ describe("executeEidnaraMemory on a route that names a person", () => {
     // Rejects a merge that the daemon alone refuses, and one judged by its first target.
     test("a merge of a memory of each kind is refused in words and sends no commit", async () => {
         const args = { objectIds: ["mem_a", "mem_b"], category: "NAMING", content: "Both." };
+        const person = { ...ALICE, name: "bo\nb" };
         for (const own of ["mem_a", "mem_b"]) {
-            const { client, kernel, transport } = route({ own: [own] });
+            const { client, kernel, transport } = route({ own: [own], person });
             await expect(run(client, "merge", args, "call-mixed")).rejects.toThrow(
                 new MemoryInputError(
-                    "merge targets are kept for different readers (for alice alone, and for the project); one survivor cannot stand for both. Merge the memories of one kind.",
+                    "merge targets are kept for different readers (for bo\\u000ab alone, and for the project); one survivor cannot stand for both. Merge the memories of one kind.",
                 ),
             );
             expect(transport.methods()).toEqual(["kernel.read"]);
@@ -1594,18 +1601,25 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         }
     });
 
-    // Rejects a probe that rebuilds the `spec` without the member, and a replayed answer that prints another note.
+    // Rejects a probe that rebuilds the `spec` without the member or with the route's default, and a replayed answer that prints another note.
     test("a write delivered twice takes effect once and says the same of its reader", async () => {
         const both = { objectIds: ["mem_a", "mem_b"], category: "NAMING", content: "Both." };
-        for (const [action, args, live] of [
-            ["create", NOTE, 3],
-            ["revise", { objectId: "mem_a", content: "A2." }, 2],
-            ["merge", both, 1],
-        ] as [EidnaraMemoryAction, EidnaraMemoryArgs, number][]) {
-            const { kernel, keepForAlice, answer } = route({ own: ["mem_a", "mem_b"] });
+        const revised = { objectId: "mem_a", content: "A2." };
+        for (const [action, args, live, isOwn] of [
+            ["create", NOTE, 3, true],
+            ["create", { ...NOTE, forProject: true }, 3, false],
+            ["revise", revised, 2, true],
+            ["revise", revised, 2, false],
+            ["merge", both, 1, true],
+            ["merge", both, 1, false],
+        ] as [EidnaraMemoryAction, EidnaraMemoryArgs, number, boolean][]) {
+            const { kernel, keepForAlice, answer } = route({ own: isOwn ? both.objectIds : [] });
             const first = await answer(action, args);
-            keepForAlice(first.objectId ?? "");
-            expect(first).toMatchObject({ outcome: "applied", note: FOR_ALICE });
+            if (isOwn) keepForAlice(first.objectId ?? "");
+            expect(first).toMatchObject({
+                outcome: "applied",
+                note: isOwn ? FOR_ALICE : FOR_PROJECT,
+            });
             expect(await answer(action, args)).toEqual({ ...first, outcome: "already applied" });
             expect(kernel.liveRows()).toHaveLength(live);
         }

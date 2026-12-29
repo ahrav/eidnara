@@ -437,7 +437,7 @@ function renderCommit(
     action: EidnaraMemoryAction,
     result: CommitResult,
     targetRows: readonly ReadRow[],
-    written?: object,
+    written?: ReturnType<typeof writtenMemory>,
 ): string {
     if (!isAvailable(result)) {
         return (
