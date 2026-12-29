@@ -1,5 +1,5 @@
 use std::collections::BTreeSet;
-use std::io::{BufReader, PipeWriter, pipe};
+use std::io::{BufReader, PipeWriter, Write, pipe};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -9,7 +9,10 @@ use portable_contract::{
     ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome,
     ReadRequest, Reply, SourceReport,
 };
-use portable_gateway::{Gateway, Ingress, Served, internal_session, serve_arrivals, unmapped_root};
+use portable_gateway::{
+    Gateway, Ingress, SeedStanding, SeedStatement, Served, Written, internal_session, seed_as,
+    serve_arrivals, unmapped_root,
+};
 use serde_json::{Value, json};
 
 use super::cited::{DAEMON_USER_READS_THE_KEY, HOST_CLOSES_THE_INPUT, HOST_SENDS_BIND};
@@ -19,8 +22,8 @@ use super::harness::{
 };
 use super::support::gateway_process::{find, handle_of, read};
 
-const NAMES: [&str; 10] = [
-    "5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8", "5.9", "5.10",
+const NAMES: [&str; 11] = [
+    "5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8", "5.9", "5.10", "5.11",
 ];
 
 /// The root of the unmapped workspace `team-x`: `printf 'eidnara.portable.workspace.v1\0team-x' | sha256sum`. It is
@@ -287,7 +290,7 @@ async fn case5_a_revoked_membership() {
     );
 
     let desk = "team x keeps its rotation desk by the window";
-    site.write(&alice, "desk", desk).await;
+    let desk_note = site.write(&alice, "desk", desk).await;
     withdrawn_from_the_client(&site, &alice, [desk, week]);
     table.same(
         "5.10",
@@ -297,6 +300,22 @@ async fn case5_a_revoked_membership() {
         "`ended`; each time none of the alias's note, whose Read answers `denied`, and the text of her own team's note \
          as before",
         "nothing of the ended alias, and what is held of the binding's own memory unchanged",
+    );
+
+    let rack = "team x books its server rotation a month ahead";
+    let rack_note = site.write(&alice, "rack", rack).await;
+    let notes = [(&rack_note, rack), (&desk_note, desk), (&theirs, week)];
+    withdrawn_at_an_answer(&site, &alice, notes).await;
+    table.same(
+        "5.11",
+        "alice's host, on the contract crate's client, reads two notes of her own team and one of team y's under an \
+         alias; another member of her team retires one of the two, and the host ends the alias with a line that it \
+         writes beside the client; behind each, it reads the note that went once more and asks the client for what it \
+         holds of the three",
+        "`missing` for the retired note, and none of its text behind it; `denied` for the alias's, and none of that \
+         behind it; each time the text of the other notes as before",
+        "nothing of a record behind the answer that takes it, or its source, from the binding, and what is held of \
+         other records unchanged",
     );
     table.finish(&NAMES);
 }
@@ -323,6 +342,9 @@ fn connected(site: &Site) -> (Client, PipeWriter, JoinHandle<()>) {
     let client = Client::new(BufReader::new(from_gateway), to_gateway).expect("a client");
     (client, beside, serving)
 }
+
+/// The longest wait for the answer to a Bind, a `reach` or an `end` of the client.
+const WAIT: Duration = Duration::from_secs(60);
 
 const CURRENT: Coverage = Coverage::Complete {
     freshness: Freshness::Current,
@@ -378,17 +400,15 @@ fn read_by(client: &mut Client, handle: &str, result: &FindResult) -> ReadOutcom
     }
 }
 
-/// 5.10: `who`'s host maps the alias `other_team` to team y through the client, reads the one note of each workspace,
-/// `own` and `granted`, until the client holds both, and ends the alias. Fails a client whose `end` drops nothing, which
-/// then gives the alias's note until the next Find, and one whose `end` empties what it holds.
-fn withdrawn_from_the_client(site: &Site, who: &Who, [own, granted]: [&str; 2]) {
-    let (mut client, input, serving) = connected(site);
-    let wait = Duration::from_secs(60);
+/// Binds `who` through the client under version 2 with `reach`, `end` and the alias `other_team`, maps the alias to
+/// team y, and reads each note that a Find names. The handle, and the results of a further Find by their source, beside
+/// which the client holds the notes.
+fn reading_both_teams(client: &mut Client, who: &Who) -> (String, Vec<FindResult>) {
     let bind = BindRequest {
         operations: ["find", "read", "reach", "end"].map(str::to_owned).to_vec(),
         ..who.reaching(&["other_team"]).request("")
     };
-    let bound = client.bind(bind, wait);
+    let bound = client.bind(bind, WAIT);
     let BindReply::Answer(BindAnswer {
         body: BindBody::Bound {
             version: 2, handle, ..
@@ -408,17 +428,26 @@ fn withdrawn_from_the_client(site: &Site, who: &Who, [own, granted]: [&str; 2]) 
             existing_project: false,
         }],
     };
-    let Reply::Answer(ReachAnswer { body, .. }) = client.reach(grant, wait) else {
+    let Reply::Answer(ReachAnswer { body, .. }) = client.reach(grant, WAIT) else {
         panic!("the `reach` has no answer");
     };
     let outcome = ReachOutcome::Reached;
     assert_eq!(body, ReachBody::Answered { outcome });
-    for result in searched(&mut client, &handle, CURRENT) {
-        let read = read_by(&mut client, &handle, &result);
+    for result in searched(client, &handle, CURRENT) {
+        let read = read_by(client, &handle, &result);
         assert!(matches!(read, ReadOutcome::Content { .. }), "{read:?}");
     }
-    let mut results = searched(&mut client, &handle, CURRENT);
+    let mut results = searched(client, &handle, CURRENT);
     results.sort_by(|one, next| one.source.cmp(&next.source));
+    (handle, results)
+}
+
+/// 5.10: `who`'s host maps the alias `other_team` to team y through the client, reads the one note of each workspace,
+/// `own` and `granted`, until the client holds both, and ends the alias. Fails a client whose `end` drops nothing, which
+/// then gives the alias's note until the next Find, and one whose `end` empties what it holds.
+fn withdrawn_from_the_client(site: &Site, who: &Who, [own, granted]: [&str; 2]) {
+    let (mut client, input, serving) = connected(site);
+    let (handle, results) = reading_both_teams(&mut client, who);
     let [own_note, alias_note] = &results[..] else {
         panic!("{results:?} are not one note of each source");
     };
@@ -431,7 +460,7 @@ fn withdrawn_from_the_client(site: &Site, who: &Who, [own, granted]: [&str; 2]) 
         handle: handle.clone(),
         source: Some("other_team".to_owned()),
     };
-    let Reply::Answer(EndAnswer { body, .. }) = client.end(end, wait) else {
+    let Reply::Answer(EndAnswer { body, .. }) = client.end(end, WAIT) else {
         panic!("the `end` has no answer");
     };
     let outcome = EndOutcome::Ended;
@@ -447,6 +476,50 @@ fn withdrawn_from_the_client(site: &Site, who: &Who, [own, granted]: [&str; 2]) 
     let found = searched(&mut client, &handle, Coverage::Denied);
     assert_eq!(found, std::slice::from_ref(own_note));
     gives_own_alone(&client, "behind a further Find");
+    drop((client, input));
+    serving
+        .join()
+        .expect("the gateway serves to its input's end");
+}
+
+/// 5.11: `who`'s host reads `notes` until the client holds the three: two of its own team's, then one of team y's under
+/// the alias `other_team`. Another member retires the first, and the test ends the alias beside the client. Fails a
+/// client that still gives a note behind the Read that answers `missing` for it, or `denied` for its source, and one
+/// that drops another key or another source with it.
+async fn withdrawn_at_an_answer(site: &Site, who: &Who, notes: [(&Written, &str); 3]) {
+    let (mut client, mut input, serving) = connected(site);
+    let (handle, results) = reading_both_teams(&mut client, who);
+    assert_eq!(results.len(), notes.len(), "{results:?}");
+    let [retired, kept, alias] = notes.map(|(note, _)| {
+        let named = results.iter().find(|result| result.key == note.object_id);
+        named.unwrap_or_else(|| panic!("{note:?} is in {results:?}"))
+    });
+    let given = |client: &Client| [retired, kept, alias].map(|result| client.held(result));
+    let held = given(&client);
+    let summaries = (held.each_ref()).map(|held| held.as_ref().map(|held| &*held.content.summary));
+    assert_eq!(summaries, notes.map(|(_, text)| Some(text)));
+
+    let dora = Who::new(&who.workspace, "dora");
+    let retire = SeedStatement::Retire {
+        memory: notes[0].0,
+        writer: &dora.principal,
+    };
+    let standing = SeedStanding::Authored;
+    let answer = seed_as(&site.config(), &dora.request("seed"), &retire, standing).await;
+    answer.expect("the note is retired");
+    assert_eq!(given(&client), held, "ahead of a Read");
+    let read = read_by(&mut client, &handle, retired);
+    assert_eq!(read, ReadOutcome::Missing);
+    let [_, kept_held, alias_held] = held;
+    let expected = [None, kept_held.clone(), alias_held];
+    assert_eq!(given(&client), expected, "behind the missing");
+
+    let end = json!({"end": {"request_id": "beside", "handle": handle, "source": "other_team"}});
+    writeln!(input, "{end}").expect("the line is written");
+    assert_eq!(given(&client), expected, "ahead of a Read of the alias");
+    let read = read_by(&mut client, &handle, alias);
+    assert_eq!(read, ReadOutcome::Denied);
+    assert_eq!(given(&client), [None, kept_held, None], "behind the denied");
     drop((client, input));
     serving
         .join()
