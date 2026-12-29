@@ -3176,21 +3176,22 @@ for a memory or note write that a call of the answer makes and that Section 7.19
 is shown `[answer withheld; bytes=N]` in the place of the answer's texts where it holds any, `TC: <tool>` for each of
 its calls, and nothing of its reasoning or its media, and source capture publishes no unit of it. A later message that
 is not itself withheld is kept as any message is, also where it repeats the content. An answer that first reaches the
-daemon in a window that no longer holds the result can be kept as any message is. The result of a to-do call in the
-transient answer is withheld as a transient result, even where the harness records it as a later message, but it does
-not itself cause another answer to be withheld unless its tool is transient on the route. When the tool list is
-nonempty, invalid or unreadable, an assistant fragment sent to `memory.capture` can enter the queue only after a
-committed pass classifies its message as durable. Until then the daemon holds it in memory alone, under a bound in count
-and in bytes. The hold ends when its route ends or is bound again, when its session is deleted, or at a daemon restart.
-When it abandons the waiting messages of a project (Section 7.17), `erase_project` drops the project's held fragments on
-every route. A repeat offer can replace a fragment; to stay within its count and byte bounds the hold can shed old
-unclassified fragments or refuse the arrival. A pass drops a fragment shown transient, or one shown durable if capture
-is off, its time excludes it or `memory.capture` would answer `project_mismatch` for it. Where the queue is full, the
-store fails or the user's file does not answer in time, a later pass can retry queueing the held fragment using the
-durable class an earlier committed pass showed. So a session's last assistant message is queued only when a later
-request of the session follows it. A pass that answers `PASSTHROUGH` classifies no message. A transient fragment is
-skipped, and `accepted` does not acknowledge durable queueing of a held or skipped fragment. Neither plugin's search
-returns a hit from content withheld under this rule.
+daemon in a window that no longer holds the result can be kept as any message is. The result of a to-do call or of a
+`question` call in the transient answer is withheld as a transient result, even where the harness records it as a later
+message, but it does not itself cause another answer to be withheld unless its tool is transient on the route; what the
+person typed into the `question` tool is taken for memory as before. When the tool list is nonempty, invalid or
+unreadable, an assistant fragment sent to `memory.capture` can enter the queue only after a committed pass classifies
+its message as durable. Until then the daemon holds it in memory alone, under a bound in count and in bytes. The hold
+ends when its route ends or is bound again, when its session is deleted, or at a daemon restart. When it abandons the
+waiting messages of a project (Section 7.17), `erase_project` drops the project's held fragments on every route. A
+repeat offer can replace a fragment; to stay within its count and byte bounds the hold can shed old unclassified
+fragments or refuse the arrival. A pass drops a fragment shown transient, or one shown durable if capture is off, its
+time excludes it or `memory.capture` would answer `project_mismatch` for it. Where the queue is full, the store fails or
+the user's file does not answer in time, a later pass can retry queueing the held fragment using the durable class an
+earlier committed pass showed. So a session's last assistant message is queued only when a later request of the session
+follows it. A pass that answers `PASSTHROUGH` classifies no message. A transient fragment is skipped, and `accepted`
+does not acknowledge durable queueing of a held or skipped fragment. Neither plugin's search returns a hit from content
+withheld under this rule.
 
 Of the selected reference memories, up to
 32 are ranked by BM25 (k1 1.2, b 0.75, over the project's memory summaries)
