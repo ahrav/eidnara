@@ -469,6 +469,8 @@ struct Gateway {
     input: Option<ChildStdin>,
     output: BufReader<ChildStdout>,
     sent: usize,
+    /// The last answer line as the gateway wrote it, without its line feed.
+    line: String,
 }
 
 impl Gateway {
@@ -490,6 +492,7 @@ impl Gateway {
             input,
             output,
             sent: 0,
+            line: String::new(),
         }
     }
 
@@ -512,6 +515,7 @@ impl Gateway {
         if self.output.read_line(&mut answer).unwrap_or(0) == 0 {
             return json!({"lost": "the gateway's output ended"});
         }
+        self.line = answer.trim_end_matches('\n').to_owned();
         let mut answer: Value =
             serde_json::from_str(&answer).unwrap_or_else(|_| json!({"no_json": answer}));
         let echoed = answer
@@ -1534,6 +1538,21 @@ impl Player<'_> {
                             &mut self.counts.unwritten_reads
                         };
                         *count += 1;
+                        // The line itself: a hidden key and an unwritten one are answered with the same bytes but for
+                        // the request id, which the player wrote.
+                        let gateway = scene.held[index]
+                            .gateway
+                            .as_ref()
+                            .expect("the gateway runs");
+                        let bytes = format!(
+                            "{{\"request_id\":\"q-{}\",\"outcome\":\"missing\"}}",
+                            gateway.sent
+                        );
+                        if answer["outcome"] == "missing" && gateway.line != bytes {
+                            let kind = "read: a `missing` answer's line has other bytes than a `missing` answer's";
+                            let line = gateway.line.clone();
+                            self.differs(scene, kind.to_owned(), &line);
+                        }
                     }
                     self.compare(scene, &by, "read", &request, &model, &answer);
                 }
