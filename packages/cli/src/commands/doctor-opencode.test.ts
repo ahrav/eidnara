@@ -1638,7 +1638,7 @@ describe("doctor OpenCode read-only checks", () => {
             expect(successes.some((message) => message.startsWith("Fixed:"))).toBe(false);
             const disabled = successes.findIndex((line) => line.startsWith("Eidnara is disabled"));
             const kept =
-                "Nothing you type while it is disabled is read into memory, now or later; what was stored before stays and is served again once it is on.";
+                "Nothing you type while it is disabled is read into memory, now or later; what was stored before stays and is served again once it is on. Turn it on again by changing the file, not by removing it: a removed file does not tell that Eidnara was off.";
             expect(successes.slice(disabled, disabled + 2)).toEqual([
                 "Eidnara is disabled (enabled: false); doctor leaves OpenCode's compaction settings, DCP, and OMO hooks as found",
                 kept,

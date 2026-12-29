@@ -1101,7 +1101,7 @@ describe("runSetup derives the fold authority from the proposed document", () =>
         const disabled = prompts.messages.findIndex((line) => line.includes("Eidnara is disabled"));
         expect(prompts.messages.slice(disabled, disabled + 2)).toEqual([
             `warn:Eidnara is disabled (\`enabled: false\`) in ${eidnaraConfig}; setup keeps that setting and leaves OpenCode's compaction settings as they are.`,
-            "info:Nothing you type while it is disabled is read into memory, now or later; what was stored before stays and is served again once it is on.",
+            "info:Nothing you type while it is disabled is read into memory, now or later; what was stored before stays and is served again once it is on. Turn it on again by changing the file, not by removing it: a removed file does not tell that Eidnara was off.",
         ]);
         expect(prompts.messages).toContain(
             "info:Fold authority: Eidnara does not fold (Eidnara is disabled (`enabled: false`))",

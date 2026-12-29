@@ -10,7 +10,7 @@ import { printableLine } from "./terminal-text";
 
 /** Stands as a line of its own behind each line that says that Eidnara is disabled. */
 export const DISABLED_KEEPS_OUT =
-    "Nothing you type while it is disabled is read into memory, now or later; what was stored before stays and is served again once it is on.";
+    "Nothing you type while it is disabled is read into memory, now or later; what was stored before stays and is served again once it is on. Turn it on again by changing the file, not by removing it: a removed file does not tell that Eidnara was off.";
 
 export interface EidnaraModes {
     enabled: boolean;

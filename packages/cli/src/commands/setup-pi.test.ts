@@ -695,7 +695,7 @@ describe("runSetup", () => {
         const disabled = prompts.messages.findIndex((line) => line.includes("Eidnara is disabled"));
         expect(prompts.messages.slice(disabled, disabled + 2)).toEqual([
             `warn:Eidnara is disabled (\`enabled: false\`) in ${configPath}; setup keeps that setting.`,
-            "info:Nothing you type while it is disabled is read into memory, now or later; what was stored before stays and is served again once it is on.",
+            "info:Nothing you type while it is disabled is read into memory, now or later; what was stored before stays and is served again once it is on. Turn it on again by changing the file, not by removing it: a removed file does not tell that Eidnara was off.",
         ]);
         const config = parseJsonc(readFileSync(configPath, "utf-8")) as { enabled?: boolean };
         expect(config.enabled).toBe(false);
