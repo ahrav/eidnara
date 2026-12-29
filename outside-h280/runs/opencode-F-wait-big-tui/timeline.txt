@@ -1,0 +1,7 @@
+19:48:19.151 cell opencode-F-wait-big-tui up; data root /data/tsw/tmp/opencode-e2e-my94c50v1kr5/data
+19:48:33.451 the fold's request stands at the supplier
+19:48:38.508 harness pids: 311930 ; sessions: ["ses_d3ca74e10ffeXGOM4v3tOga5j0"]
+19:48:38.510 ACT wait
+19:49:56.609 settled, 75 s behind the act
+19:51:12.088 later read; cell ends
+down opencode-F-wait-big-tui

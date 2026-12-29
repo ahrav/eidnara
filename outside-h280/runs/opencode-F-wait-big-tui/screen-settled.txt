@@ -1,0 +1,43 @@
+  ┃
+  ┃  ballast        Seat h244 scripted session
+  ┃
+  ┃  ballast        Context
+  ┃  ballast        507 tokens
+  ┃  ballast        2% used
+  ┃  ballast        $0.06 spent
+  ┃
+  ┃
+  ┃  ballast          ▼ Eidnara                   v0.1.0
+  ┃
+  ┃  ballast         ⚠ configuration root mismatch: run
+  ┃  ballast         `eidnara daemon restart`
+  ┃
+  ┃  ballast         2.2% / 25%                500 / 23K
+  ┃
+  ┃  ballast         HistorySegments             43 (9%)
+  ┃  ballast         Everything else*          457 (91%)
+  ┃  ballast         * System prompt, tools, memory and
+  ┃  ballast         conversation, not measured apart.
+  ┃  ballast         Hygiene excludes reasoning.
+  ┃  ballast         Hygiene 100.0% · 31,593 / 31,601
+  ┃  ballast                 tok
+  ┃
+  ┃                                                                                                            HistorySummarizer              idle
+                                                                                                               HistorySegments                   2
+     Scripted answer 18: noted.
+                                                                                                               Memory
+     ▣  Build · Claude Haiku 4.5 (US) · 52ms                                                                   Memories      1 (unavailable:
+                                                                                                                             no_required_consumer)
+  ┃                                                                                                            Count of  …de-e2e-my94c50v1kr5/work
+  ┃  behind the full window: go on.
+  ┃                                                                                                            Stats
+                                                                                                               Total tokens                    34K
+     Scripted answer 21: noted.
+     ▣  Build · Claude Haiku 4.5 (US) · 23.1s                                                                 LSP
+                                                                                                              LSPs are disabled
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my94c50v1kr5/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/opencode-e2e-my94c50v1kr5/work                          507 (2%) · $0.06  ctrl+p commands    • OpenCode 1.19.6

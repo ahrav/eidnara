@@ -1,8 +1,15 @@
 # Seat h280: helpers for a hand-driven cell. Source with S and RUNS set.
 T="env -i PATH=/opt/node/line-24/bin:/home/tsw/.local/bin:/usr/local/bin:/usr/bin:/bin HOME=$S/home TMPDIR=$TMPDIR XDG_CACHE_HOME=$S/cache TERM=xterm-256color LANG=C.UTF-8 tmux -S $S/tmux.sock"
-BALLAST=$(printf 'ballast words %.0s' $(seq 1 400))
-say() { # say <cell> <text>: type a line and press Enter
-    $T send-keys -t "$1" -l "$2"
+BALLAST=$(printf 'ballast words %.0s' $(seq 1 "${BALLAST_REPEAT:-400}"))
+say() { # say <cell> <text>: type a line and press Enter; a long text is pasted as a person pastes it (bracketed)
+    if [ "${#2}" -gt 8000 ]; then
+        printf %s "$2" > "$RUNS/$1/paste.txt"
+        $T load-buffer -b "h280-$1" "$RUNS/$1/paste.txt"
+        $T paste-buffer -p -d -b "h280-$1" -t "$1"
+        sleep 1.5
+    else
+        $T send-keys -t "$1" -l "$2"
+    fi
     sleep 0.4
     $T send-keys -t "$1" Enter
 }

@@ -64,7 +64,7 @@ case "$moment" in
 F)
     typed "$RULE"
     for n in 2 3 4 5 6 7; do filler "filler turn $n: $BALLAST"; done
-    ctl "$C" '.harnessTurnInputTokens=27000'
+    ctl "$C" ".harnessTurnInputTokens=${FILL_OVERRIDE:-27000}"
     filler "the turn that fills the window: $BALLAST"
     ctl "$C" ".harnessTurnInputTokens=500 | .hold={history_summarizer_fold:{ms:$PH,times:1}, harness_turn:{ms:$TH,times:1}}"
     say "$C" "behind the full window: go on."

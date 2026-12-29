@@ -1,0 +1,3 @@
+ 311753  311653 Sl         00:33 /data/tsw/tmp/h280.r6o1j9/target/release/examples/direct_host_fixture --state-root /data/tsw/tmp/opencode-e2e-my94c50tt732/data --harness
+ 311940  311936 Sl+        00:32 opencode --port 26268 -m amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+ 314230  311753 Sl         00:11 /proc/self/fd/63 run --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --agent model_execution --format json --title mod

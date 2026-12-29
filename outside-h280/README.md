@@ -60,3 +60,13 @@ screens the sidebar stands further left than on the terminal.
 A patch against the default branch at `11970e18a`, not applied on this branch: while `/eidnara-aug` waits for its
 researcher in Pi, an overlay of the command's own takes Escape, ends the researcher and keeps the prompt back. The
 request `OUTSIDE-use-aug-stop-key-prototype` says what it was run on and what it does not do.
+
+## Tries that brought nothing about
+
+- `-over`, `-big`, `-huge` (and `-over-tui`, `-big-tui`, `-huge-tui`): the moment F with the supplier stating 33,000
+  input tokens for the turn that fills a window of 30,000, and with lead-up turns of 21 KB and 35 KB of text
+  (`FILL_OVERRIDE`, `BALLAST_REPEAT`), to bring about the one wait for which the README names Escape ("Where the
+  next request would pass the model's limit while a summary is being made, it waits for that summary, for 90 seconds
+  at most"). It did not occur: requests of up to 298 KB went out within 2.5 s of the summary call. The scripted
+  supplier's stated usage does not follow a request's size, so the runs do not say whether that is the product's
+  doing. The cells otherwise behave as the F cells of the table.
