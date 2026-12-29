@@ -8735,7 +8735,8 @@ impl MemoryStore {
 
     /// Opens the store that `descriptor` names. A nonempty file that is no database is refused as
     /// [`StoreError::Baseline`] ahead of the engine, so a caller can tell it from an error of the engine's; one beside a
-    /// log or a journal is left to the engine.
+    /// log or a journal is left to the engine. A file that the engine then calls damaged or no database is refused as
+    /// [`StoreError::Damaged`], also where a statement of this function is the first to meet it.
     pub fn open(descriptor: &StorageDescriptor) -> Result<Self, MemoryStoreError> {
         let inner = open_sqlite_by_header(descriptor, BASELINE)?;
         let note_caller_project = Arc::new(Mutex::new(None::<NoteCallerScope>));

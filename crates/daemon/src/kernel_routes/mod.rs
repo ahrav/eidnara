@@ -329,7 +329,8 @@ impl KernelOpenCoordinator {
     }
 
     /// Opens the kernel store under `root`, waiting through a held lease and trying again
-    /// behind an I/O failure or a lock as the cache store does, and publishes the result. Terminal open
+    /// behind an I/O failure or a lock as the cache store does, and publishes the result. An I/O
+    /// failure behind which [`directories_of_another_mode`] finds one is terminal. Terminal open
     /// failures classify through the same mapping routes use, so the health
     /// surface and a route caller name the same reason.
     pub(crate) async fn open(
@@ -349,7 +350,15 @@ impl KernelOpenCoordinator {
                 self.mark_unavailable(UnavailableKind::Store);
                 return;
             }
-            match open_once(root.clone()).await {
+            let opened = open_once(root.clone()).await;
+            // No later attempt passes a directory of another mode, since the open narrows none of the three. Behind the
+            // window the end is certain, and the look waits until it is published.
+            let in_window = started.elapsed() < policy.wait_window;
+            let mut of_another_mode = None;
+            if in_window && matches!(opened, Err(KernelError::Io)) {
+                of_another_mode = directories_of_another_mode(&root).await;
+            }
+            match opened {
                 Ok(store) => {
                     if cancel.is_cancelled() {
                         self.mark_unavailable(UnavailableKind::Store);
@@ -365,7 +374,9 @@ impl KernelOpenCoordinator {
                     return;
                 }
                 Err(error)
-                    if open_failure_may_pass(error) && started.elapsed() < policy.wait_window =>
+                    if of_another_mode.is_none()
+                        && open_failure_may_pass(error)
+                        && started.elapsed() < policy.wait_window =>
                 {
                     if error != KernelError::Held && attempt == 0 {
                         let line = open_attempt_line(&root, policy.wait_window, error).await;
@@ -392,8 +403,11 @@ impl KernelOpenCoordinator {
                 }
                 Err(error) => {
                     let elapsed = started.elapsed();
-                    // Ahead of the question below, which reads the whole store once more.
+                    // Ahead of the looks below, one of which reads the whole store once more.
                     self.mark_unavailable(open_failure_kind(error));
+                    if !in_window && error == KernelError::Io {
+                        of_another_mode = directories_of_another_mode(&root).await;
+                    }
                     // A refusal by the record answers this class alone. Behind another error, as a held lease, another
                     // process may be running the store, and the question would mean nothing.
                     let refused = if error == KernelError::Inconclusive {
@@ -404,7 +418,7 @@ impl KernelOpenCoordinator {
                         None
                     };
                     let line = last_failure_line(&root, elapsed, error, refused).await;
-                    reportln!("{line}");
+                    reportln!("{line}{}", of_another_mode.unwrap_or_default());
                     return;
                 }
             }
@@ -497,11 +511,48 @@ async fn unwritable_files(root: &Path, error: KernelError) -> String {
     tokio::task::spawn_blocking(look).await.unwrap_or_default()
 }
 
+/// What the line of an open that answered [`KernelError::Io`] adds at its end for each directory of the artifact tree
+/// under `root` that the store refuses for its mode, as a copy made without the modes leaves them, or `None` where there
+/// is none. A directory of another user is left out, since the daemon's user cannot set its mode. The store opens the
+/// directories in `objects` at their first use and refuses one of another mode there, behind an open that passed, and
+/// such a copy leaves those so too, and the files in them, which the store refuses at a read: the line names what mends
+/// both, without a look at them. The metadata calls run on the blocking pool, as those of [`unwritable_files`] do.
+async fn directories_of_another_mode(root: &Path) -> Option<String> {
+    use std::os::unix::fs::MetadataExt as _;
+    let root = root.to_path_buf();
+    let look = move || {
+        let mode_of_own = |path: &Path| {
+            let found = std::fs::symlink_metadata(path).ok()?;
+            let own = found.is_dir() && found.uid() == rustix::process::geteuid().as_raw();
+            own.then(|| found.mode() & 0o7777)
+        };
+        let artifacts = root.join("artifacts");
+        // The store refuses a link in the place of either, whatever the modes behind it.
+        mode_of_own(&root).and(mode_of_own(&artifacts))?;
+        let (objects, tmp) = (artifacts.join("objects"), artifacts.join("tmp"));
+        let end = format!(
+            "Each directory in {objects:?} must be 0700 as well, and each file in those 0600; run `chmod 700` on each \
+             of the directories and `chmod 600` on each of the files. Then start the daemon again."
+        );
+        let refused = [artifacts, objects, tmp]
+            .iter()
+            .filter_map(|path| {
+                // The store compares these nine bits alone.
+                let mode = mode_of_own(path).filter(|mode| mode & 0o777 != 0o700)?;
+                Some(format!(
+                    "{path:?} has mode {mode:04o} and must be 0700. Run `chmod 700` on it."
+                ))
+            })
+            .collect::<Vec<_>>();
+        (!refused.is_empty()).then(|| format!("; {} {end}", refused.join(" ")))
+    };
+    tokio::task::spawn_blocking(look).await.ok().flatten()
+}
+
 /// The log's line for the kernel store under `root` whose open failed for good `elapsed` after it began: the error, the
 /// store's file with its path escaped, and what the operator can do where this build cannot use the store and an empty
-/// one would open. For a store that its record of acknowledged commits refuses,
-/// `by` holds the paths of the store's file and of the record, and the line names both and both ways on, escaped
-/// alike and in that remedy's place.
+/// one would open. For a store that its record of acknowledged commits refuses, `by` holds the paths of the store's file
+/// and of the record, and the line names both and the ways on, escaped alike and in that remedy's place.
 fn open_failure_line(
     root: &Path,
     elapsed: Duration,
@@ -524,8 +575,12 @@ fn open_failure_line(
     match by {
         Some([store, record]) => format!(
             "{line}: {store:?} does not hold every commit that {record:?} records as acknowledged, or that record is \
-             damaged; restore the kernel directory from a backup, or remove {record:?} to accept the store as it \
-             stands, which gives up the commits behind it"
+             damaged or cannot be read, as at another mode than 0600, which `chmod 600` mends; where this directory was \
+             copied while a daemon ran, the copy is not whole: put a whole copy in its place; otherwise restore the \
+             kernel directory from a backup, or remove {record:?} to accept the store as it stands, which gives up the \
+             commits behind it; close every harness and stop the daemon first, move aside what is replaced, and see \
+             docs/memory-reviewer-operations.md, section 5, for the two stores together and for what an older copy \
+             brings back"
         ),
         None => format!("{line}: {store:?}{remedy}"),
     }
@@ -840,10 +895,22 @@ pub(crate) async fn read_unit(
 mod tests {
     use super::*;
 
-    /// The line for a store its record refuses names both files and both ways on; every other failed open keeps the
-    /// line it had.
+    /// The line for a store its record refuses names both files and the ways on; every other failed open keeps the
+    /// line it had. A copy made without modes leaves the record of a whole store at such a mode: that store is refused
+    /// with the same line, which names the mode it needs, and opens once the record has it.
     #[test]
     fn the_line_for_a_store_refused_by_its_record_names_both_files_and_both_ways_on() {
+        let root = tempfile::tempdir().unwrap();
+        drop(KernelStore::open(root.path()).unwrap());
+        let record = root.path().join("acknowledged-commits");
+        set_mode(&record, 0o644);
+        let refused = KernelStore::open(root.path()).map(drop);
+        assert_eq!(refused, Err(KernelError::Inconclusive));
+        let by = kernel::store_refused_by_its_record(root.path());
+        assert_eq!(by.map(|[_, record]| record), Some(record.clone()));
+        set_mode(&record, 0o600);
+        assert!(KernelStore::open(root.path()).is_ok());
+
         let line = |refused| {
             open_failure_line(
                 Path::new("/k"),
@@ -860,8 +927,13 @@ mod tests {
             line(Some(["/k/kernel.sqlite", "/k/record"].map(PathBuf::from))),
             format!(
                 "{error}: \"/k/kernel.sqlite\" does not hold every commit that \"/k/record\" records as \
-                 acknowledged, or that record is damaged; restore the kernel directory from a backup, or remove \
-                 \"/k/record\" to accept the store as it stands, which gives up the commits behind it"
+                 acknowledged, or that record is damaged or cannot be read, as at another mode than 0600, which \
+                 `chmod 600` mends; where this directory was copied while a daemon ran, the copy is not whole: put a \
+                 whole copy in its place; otherwise restore the kernel directory from a backup, or remove \
+                 \"/k/record\" to accept the store as it stands, which gives up the commits behind it; close every \
+                 harness and stop the daemon first, move aside what is replaced, and see \
+                 docs/memory-reviewer-operations.md, section 5, for the two stores together and for what an older \
+                 copy brings back"
             )
         );
     }
@@ -1324,6 +1396,217 @@ mod tests {
         assert_eq!(started.elapsed(), Duration::ZERO);
     }
 
+    /// The directories of the artifact tree that a copy left at another mode end the open at its first attempt, with a
+    /// line that names each, its mode and the command that mends it. They keep their modes, and the store opens once the
+    /// operator has run the command. Directories behind a link, which the store refuses as a link, are not named, and
+    /// neither is one with the bit of a group's directory, which the store takes.
+    ///
+    /// Fails an open that tries again, one that narrows a directory, one that looks for the bits of other users alone,
+    /// and a line that names the store's file alone, or one directory of three.
+    #[tokio::test(start_paused = true)]
+    async fn a_kernel_directory_of_another_mode_ends_the_open_at_once_by_name() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let mode_of = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o7777;
+        let tree = ["artifacts", "artifacts/objects", "artifacts/tmp"];
+        let cases = [
+            (&tree[..1], 0o755, "0755"),
+            (&tree, 0o755, "0755"),
+            (&tree[1..2], 0o2755, "2755"),
+            (&tree[2..], 0o500, "0500"),
+        ];
+        for (of_another_mode, mode, mode_named) in cases {
+            let (dir, _parent, root) = root_below_a_parent();
+            let directories: Vec<_> = of_another_mode.iter().map(|name| root.join(name)).collect();
+            for directory in &directories {
+                set_mode(directory, mode);
+                assert_eq!(mode_of(directory), mode, "{directory:?}");
+            }
+            let named: Vec<_> = directories
+                .iter()
+                .map(|directory| {
+                    format!(
+                        "{directory:?} has mode {mode_named} and must be 0700. Run `chmod 700` on it."
+                    )
+                })
+                .collect();
+            let log = dir.path().join("log");
+            let standard_error = crate::tests::StandardErrorIn::file(&log);
+            let coordinator = KernelOpenCoordinator::new();
+            let started = tokio::time::Instant::now();
+            let window = policy(Duration::from_secs(60));
+            coordinator
+                .open(root.clone(), window, CancellationToken::new())
+                .await;
+            assert_eq!(started.elapsed(), Duration::ZERO, "one attempt");
+            let store = format!("{:?}", root.join("kernel.sqlite"));
+            let objects = root.join("artifacts/objects");
+            assert_eq!(
+                standard_error.lines(1, &store).await,
+                [format!(
+                    "daemon: kernel store open failed after 0.00s: kernel store I/O failed: {store}; {} Each directory \
+                     in {objects:?} must be 0700 as well, and each file in those 0600; run `chmod 700` on each of the \
+                     directories and `chmod 600` on each of the files. Then start the daemon again.",
+                    named.join(" ")
+                )]
+            );
+            assert_eq!(coordinator.state(), KernelState::Unavailable);
+            let block = coordinator.health_block().reported().0;
+            let reason = block.unavailable_reason;
+            assert_eq!(reason, Some(UnavailableReason::StoreUnavailable));
+            for directory in &directories {
+                assert_eq!(mode_of(directory), mode, "{directory:?}");
+            }
+
+            let linked = dir.path().join("linked");
+            symlink(&root, &linked).unwrap();
+            assert_eq!(directories_of_another_mode(&linked).await, None);
+            let (artifacts, moved) = (root.join("artifacts"), dir.path().join("moved"));
+            std::fs::rename(&artifacts, &moved).unwrap();
+            symlink(&moved, &artifacts).unwrap();
+            assert_eq!(directories_of_another_mode(&root).await, None);
+            std::fs::remove_file(&artifacts).unwrap();
+            std::fs::rename(&moved, &artifacts).unwrap();
+            for directory in &directories {
+                set_mode(directory, 0o2700);
+                assert_eq!(mode_of(directory), 0o2700, "{directory:?}");
+            }
+            assert_eq!(directories_of_another_mode(&root).await, None);
+            assert!(KernelStore::open(&root).is_ok());
+        }
+    }
+
+    /// The look at the directories runs behind each failed attempt, not behind the first alone: here the first meets a
+    /// parent that hides them.
+    #[tokio::test(start_paused = true)]
+    async fn a_directory_of_another_mode_met_behind_a_failed_attempt_ends_the_open_there() {
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        let (_dir, parent, root) = root_below_a_parent();
+        set_mode(&root.join("artifacts"), 0o755);
+        let unreadable = Duration::from_millis(1);
+        assert_eq!(
+            open_behind_a_parent_unreadable_for(parent, root, unreadable).await,
+            (
+                Duration::from_millis(250),
+                KernelState::Unavailable,
+                UnavailableReason::StoreUnavailable
+            )
+        );
+    }
+
+    /// The artifact tree of a Kernel directory as a copy made without modes leaves it, with one stored artifact: every
+    /// directory of the tree is at 0755, the one in `objects` that holds the object among them, and the object at 0644.
+    /// The open ends with its line, and the store that opens once each command of the line has been run reads the
+    /// artifact. The store opens a directory in `objects` at its first use alone: with the three directories of the open
+    /// mended and no more, it opens and finds no object, and with the object alone at 0644 it finds none either. The test
+    /// shows both first.
+    ///
+    /// Fails a line that names the three directories alone, or the directories and no file.
+    #[tokio::test(start_paused = true)]
+    async fn the_line_of_an_artifact_tree_copied_without_modes_mends_its_shards_and_files() {
+        use sha2::Digest as _;
+        let (dir, _parent, root) = root_below_a_parent();
+        let intent = |key: &str| kernel::CommitIntent {
+            producer: "kernel-routes-test".to_owned(),
+            operation_key: key.to_owned(),
+            request_digest: format!("{:x}", sha2::Sha256::digest(key.as_bytes())),
+            actor: "test".to_owned(),
+            cause: "proof".to_owned(),
+        };
+        let store = KernelStore::open(&root).unwrap();
+        let domain = |envelope: &mut kernel::Envelope<'_>| {
+            envelope.insert_domain(kernel::DomainSpec {
+                domain_id: "domain".to_owned(),
+                object_id: "domain-object".to_owned(),
+                name: "fixture".to_owned(),
+                source_kind: "fixture".to_owned(),
+                source_id: "domain".to_owned(),
+                source_revision: 1,
+                sensitivity: kernel::Sensitivity::Normal,
+            })?;
+            Ok(String::new())
+        };
+        store.commit(intent("domain"), domain).unwrap();
+        let payload = b"made up for this test".to_vec();
+        let stored = store.ingest_artifact(kernel::ArtifactIngestRequest {
+            intent: intent("artifact"),
+            payload: payload.clone(),
+            evidence_id: "evidence".to_owned(),
+            object_id: "evidence-object".to_owned(),
+            object_kind: "evidence".to_owned(),
+            domain_id: "domain".to_owned(),
+            source_kind: "conversation".to_owned(),
+            source_id: "src/artifact".to_owned(),
+            source_revision: 1,
+            media_type: "text/plain".to_owned(),
+            retention_class: "canonical".to_owned(),
+            retain_until: None,
+            asserted_sensitivity: kernel::Sensitivity::Normal,
+            provider_egress: kernel::ProviderEgress::RemoteAllowed,
+            provenance: None,
+        });
+        let stored = stored.unwrap();
+        drop(store);
+        let objects = root.join("artifacts/objects");
+        let three = [
+            root.join("artifacts"),
+            objects.clone(),
+            root.join("artifacts/tmp"),
+        ];
+        let holder = objects.join(&stored.digest[..2]);
+        let object = holder.join(&stored.digest[2..]);
+        assert!(object.is_file());
+        for (holder_mode, object_mode) in [(0o755, 0o600), (0o700, 0o644)] {
+            set_mode(&holder, holder_mode);
+            set_mode(&object, object_mode);
+            let store = KernelStore::open(&root).unwrap();
+            let read = store.read_artifact(&stored).map_err(|error| error.kind());
+            assert_eq!(read, Err(kernel::ArtifactErrorKind::MissingObject));
+        }
+        set_mode(&holder, 0o755);
+        three
+            .iter()
+            .for_each(|directory| set_mode(directory, 0o755));
+
+        let log = dir.path().join("log");
+        let standard_error = crate::tests::StandardErrorIn::file(&log);
+        let window = policy(Duration::from_secs(60));
+        let coordinator = KernelOpenCoordinator::new();
+        coordinator
+            .open(root.clone(), window, CancellationToken::new())
+            .await;
+        let store = format!("{:?}", root.join("kernel.sqlite"));
+        let line = standard_error.lines(1, &store).await.remove(0);
+        drop(standard_error);
+        // The commands of the line, read from it: each quoted path, with the words ahead of it and behind it.
+        let parts: Vec<&str> = line.split('"').collect();
+        for path in (1..parts.len() - 1).step_by(2) {
+            let (ahead, behind) = (parts[path - 1], parts[path + 1]);
+            let path = Path::new(parts[path]);
+            if behind.starts_with(" has mode 0755 and must be 0700. Run `chmod 700` on it.") {
+                set_mode(path, 0o700);
+            }
+            if ahead.ends_with("Each directory in ")
+                && behind.starts_with(
+                    " must be 0700 as well, and each file in those 0600; run `chmod 700` on each of the directories \
+                     and `chmod 600` on each of the files.",
+                )
+            {
+                for entry in std::fs::read_dir(path).unwrap() {
+                    let directory = entry.unwrap().path();
+                    set_mode(&directory, 0o700);
+                    for entry in std::fs::read_dir(&directory).unwrap() {
+                        set_mode(&entry.unwrap().path(), 0o600);
+                    }
+                }
+            }
+        }
+        assert!(line.ends_with(" Then start the daemon again."), "{line}");
+        let store = KernelStore::open(&root).unwrap();
+        assert_eq!(store.read_artifact(&stored).unwrap(), payload);
+    }
+
     /// Runs `open` on `root` and says whether it asked the record's refusal behind its mark of an unavailable store.
     /// The runtime has one thread for blocking work, and the test orders that thread's queue: a gate, the store's
     /// open, a hold, and behind them the question, if the open asks it. The hold stands until the test has looked,
@@ -1373,7 +1656,8 @@ mod tests {
     /// gives the line its two paths, so a route that asks during that read is answered `unavailable` and not
     /// `store_starting`. An open that failed in another class asks nothing: behind a held lease another process may
     /// be running the store, and here its record would name it; nor does a store file that is no store's ask. A mark
-    /// behind the question, and a question behind a failure of another class, each fail here.
+    /// behind the question, and a question behind a failure of another class, each fail here. An I/O failure behind the
+    /// window is marked ahead of the looks that its line needs, too.
     #[test]
     fn a_refused_store_reads_unavailable_ahead_of_the_question_only_inconclusive_asks() {
         let damage = |root: &Path| {
@@ -1396,6 +1680,11 @@ mod tests {
         let opened = KernelStore::open(foreign.path()).map(drop);
         assert_eq!(opened, Err(KernelError::Foreign));
         assert!(!asks_the_record_behind_its_mark(foreign.path()));
+
+        let of_another_mode = tempfile::tempdir().unwrap();
+        drop(KernelStore::open(of_another_mode.path()).unwrap());
+        set_mode(&of_another_mode.path().join("artifacts"), 0o755);
+        assert!(asks_the_record_behind_its_mark(of_another_mode.path()));
     }
 
     #[test]
