@@ -5,16 +5,20 @@
 //! it left. Where the store was put back from a copy, as the README's way back to an older build does, every record
 //! that was retired, erased or corrected since the copy is served again as it stood. The record of this module stands
 //! beside the `context` directory, outside what that copy holds: it names the store's file by device and inode and
-//! holds the store's highest commit at its last open. A store that is another file than the record names, or that
+//! holds the highest commit that the store has acknowledged. A store that is another file than the record names, or that
 //! stands below the record's commit, gets a new name, and a host that kept the old one sees at its next Bind that
 //! nothing it holds is confirmed.
 //!
-//! What it leaves open: a store that is written over in place with a copy that stands at or above the commit of the
-//! daemon's last open keeps its file and its name, and a whole data root put back keeps its record with it.
+//! What it leaves open: a whole data root that is put back with its files as they were, as a snapshot of the file
+//! system puts it back, keeps its name: the record then comes back with the store. So does a store that is written
+//! over in place with a copy that lacks only commits that the store acknowledged in the follower's last interval. A
+//! data root that is copied to another place gets a new name, since the copy is another file.
 
 use std::io::Write as _;
 use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, Once, PoisonError};
+use std::time::Duration;
 
 /// The record's file in the daemon's state directory, and the publication's in its run directory.
 const RECORD_NAME: &str = "store-history";
@@ -90,6 +94,7 @@ pub(crate) fn withdraw(kernel_root: &Path) {
 pub(crate) fn publish(kernel_root: &Path, tip: i64) -> Option<String> {
     let (record_path, publication) = places(kernel_root)?;
     let store = std::fs::metadata(kernel_root.join("kernel.sqlite")).ok()?;
+    let _one_writer = RECORD.lock().unwrap_or_else(PoisonError::into_inner);
     let before = std::fs::read_to_string(&record_path).ok();
     let before = before.and_then(|text| Record::parse(&text));
     let record = follow(before.as_ref(), (store.dev(), store.ino()), tip, fresh_name);
@@ -101,6 +106,58 @@ pub(crate) fn publish(kernel_root: &Path, tip: i64) -> Option<String> {
          its history has a new name, and a portable host that kept the old one is told so at its next Bind",
         renamed.tip
     ))
+}
+
+/// The record is read and written whole by one thread at a time.
+static RECORD: Mutex<()> = Mutex::new(());
+
+/// How often the follower reads the kernel's record of acknowledged commits.
+const FOLLOW_EVERY: Duration = Duration::from_millis(100);
+
+/// `record` raised to `acknowledged`, the highest commit that the store has acknowledged, where that stands above the
+/// record's commit; `None` where the record holds it already.
+fn raised(record: &Record, acknowledged: i64) -> Option<Record> {
+    let tip = acknowledged;
+    (record.tip < tip).then(|| Record {
+        tip,
+        ..record.clone()
+    })
+}
+
+/// Raises the record at `record_path` to `acknowledged`, where it stands below that commit.
+fn raise_to(record_path: &Path, acknowledged: i64) {
+    let _one_writer = RECORD.lock().unwrap_or_else(PoisonError::into_inner);
+    let record = std::fs::read_to_string(record_path).ok();
+    let record = record.and_then(|text| Record::parse(&text));
+    if let Some(record) = record.and_then(|record| raised(&record, acknowledged)) {
+        let _ = write_whole(record_path, &record.text());
+    }
+}
+
+/// Starts, once in a process, the thread that raises the record's commit to the highest commit that the store under
+/// `kernel_root` has acknowledged, as the kernel's own record inside `context` holds it. A store that is then written
+/// over in place with an older copy stands below the record at its next open, though its file is the same. The
+/// record trails an acknowledged commit by one interval of the follower at most: a prototype's road, where a
+/// change that lands would raise this record where the kernel raises its own.
+pub(crate) fn follow_acknowledged(kernel_root: &Path) {
+    static STARTED: Once = Once::new();
+    let Some((record_path, _)) = places(kernel_root) else {
+        return;
+    };
+    let kernel_root = kernel_root.to_owned();
+    STARTED.call_once(|| {
+        let follower = move || {
+            loop {
+                std::thread::sleep(FOLLOW_EVERY);
+                if let Some(acknowledged) = kernel::acknowledged_commit(&kernel_root) {
+                    raise_to(&record_path, acknowledged);
+                }
+            }
+        };
+        let _ = std::thread::Builder::new()
+            .name("store-history".to_owned())
+            .spawn(follower);
+    });
 }
 
 fn fresh_name() -> String {
@@ -166,6 +223,31 @@ mod tests {
         let text = record.text();
         assert_eq!(Record::parse(&text[..text.len() - 3]), None);
         assert_eq!(Record::parse("not-a-name\n1:2\n3\n"), None);
+    }
+
+    /// A copy written over the store's file in place keeps the file. The store then stands below the commit that the
+    /// record was raised to behind an acknowledged commit, and gets another name. A record that stayed at the commit
+    /// of the store's last open would keep the name, and so would one that a lower commit could take back down.
+    #[test]
+    fn a_copy_written_over_the_store_in_place_is_told_by_the_commit_it_lacks() {
+        let state = tempfile::tempdir().expect("a state directory");
+        let kernel = state.path().join("context/kernel");
+        std::fs::create_dir_all(&kernel).expect("the kernel directory");
+        std::fs::create_dir(state.path().join("run")).expect("the run directory");
+        std::fs::write(kernel.join("kernel.sqlite"), b"first").expect("a store file");
+        let published = || std::fs::read_to_string(state.path().join("run").join(RECORD_NAME)).ok();
+        let record_path = state.path().join(RECORD_NAME);
+        let recorded =
+            || Record::parse(&std::fs::read_to_string(&record_path).expect("the record"));
+        assert_eq!(publish(&kernel, 12), None);
+        let first = published().expect("a published name");
+        raise_to(&record_path, 20);
+        raise_to(&record_path, 15);
+        assert_eq!(recorded().map(|record| record.tip), Some(20));
+        // Written over in place, the store's file keeps its inode.
+        std::fs::write(kernel.join("kernel.sqlite"), b"first").expect("the copy over the file");
+        assert!(publish(&kernel, 12).is_some_and(|line| line.contains("commit 20")));
+        assert_ne!(published().expect("a published name"), first);
     }
 
     /// A store put back under a state directory of the daemon's layout: the record outlives the copy, and the name

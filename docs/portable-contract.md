@@ -1722,10 +1722,12 @@ says so.
   `denied`.
 - On a version 2 binding, Bind's answer holds `store` once the daemon's store is open: 32 hexadecimal digits. The
   daemon keeps the word in a record beside its stores, outside the directory that a copy of the stores holds, with the
-  device and inode of the store's file and the store's highest commit at its last open. At an open it gives the store
-  a new word where the store's file is another one than the record names, as behind a copy put in its place, or where
-  the store stands below the record's commit. It keeps the word where a copy was written over the store's file in
-  place at or above that commit, and where the whole data root was put back with its record. A whole data root that
+  device and inode of the store's file and the highest commit that the store has acknowledged, which the record trails
+  by a tenth of a second at most. At an open it gives the store a new word where the store's file is another one than
+  the record names, as behind a copy put in its place, or where the store stands below the record's commit, as behind
+  a copy written over its file in place. It keeps the word where such a copy lacks only commits of that last tenth of
+  a second, and where a whole data root was put back with its files as they were, as a snapshot
+  of the file system puts it back: the record then comes back with the store. A whole data root that
   is moved within one file system keeps its word, and one that is copied to another place gets a new one. The build
   reads one page of no object at Bind, with a bound of 2 seconds, and answers the word only where that page stands
   above commit 0: a binding made while memory is turned off, or while a configuration file cannot be read whole, is

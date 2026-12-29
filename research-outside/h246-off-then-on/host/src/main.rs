@@ -21,11 +21,12 @@ use gw::Gw;
 use site::Site;
 use world::{PRINCIPAL, Rec, candidates, host_store, memories, memory_of, put};
 
-const WAYS: [&str; 10] = [
+const WAYS: [&str; 11] = [
     "gateway-killed",
     "gateway-closed",
     "daemon-stopped",
     "daemon-restored",
+    "daemon-restored-in-place",
     "other-root",
     "binding-ended",
     "no-read-offered",
@@ -423,9 +424,9 @@ fn scenario(way: &str, bin: &Path, base: &Path) -> Value {
     let mut copy = None;
     match way {
         "gateway-closed" => off["the gateway's exit"] = json!(gw.close()),
-        "daemon-stopped" | "daemon-restored" => {
+        "daemon-stopped" | "daemon-restored" | "daemon-restored-in-place" => {
             off["stop"] = json!(site.stop());
-            if way == "daemon-restored" {
+            if way != "daemon-stopped" {
                 // The README's way back: with the daemon stopped, copy `eidnara/context` whole.
                 let to = home.join("context-copy");
                 copy_tree(&site.root.join("eidnara/context"), &to);
@@ -532,6 +533,14 @@ fn scenario(way: &str, bin: &Path, base: &Path) -> Value {
             copy_tree(copy.as_deref().expect("the copy"), &context);
             off["start on the copy"] = json!(site.start());
         }
+        "daemon-restored-in-place" => {
+            // The copy is written over the files of the later `context`, which keep their inodes.
+            off["stop behind the changes"] = json!(site.stop());
+            let mut whole = copy.clone().expect("the copy").into_os_string();
+            whole.push("/.");
+            copy_tree(Path::new(&whole), &site.root.join("eidnara/context"));
+            off["start on the copy"] = json!(site.start());
+        }
         "other-root" => {
             // Behind the return the host's launch names another data root, which has a daemon of its own.
             back = Site::fresh(bin, &home.join("o"));
@@ -559,7 +568,7 @@ fn scenario(way: &str, bin: &Path, base: &Path) -> Value {
 
     // The return.
     let mut on = json!({});
-    if matches!(way, "daemon-stopped" | "daemon-restored") {
+    if way.starts_with("daemon-") {
         // The binding that stood through the daemon's stop is asked first.
         let first = find(
             &mut gw,

@@ -372,6 +372,7 @@ impl KernelOpenCoordinator {
                     {
                         reportln!("{line}");
                     }
+                    crate::store_history::follow_acknowledged(&root);
                     self.install(health::observed(store));
                     if attempt > 0 {
                         reportln!(

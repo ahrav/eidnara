@@ -1577,6 +1577,14 @@ pub fn store_refused_by_its_record(root: &Path) -> Option<[PathBuf; 2]> {
     refused.then(|| [store, root.join(COMMIT_RECORD_NAME)])
 }
 
+/// The highest commit that the record of acknowledged commits in `root` holds: `None` where no record stands, it is
+/// of no bytes, or it cannot be read. Writes nothing and opens neither the store's file nor a connection, so a
+/// process that has the store open may ask.
+pub fn acknowledged_commit(root: &Path) -> Option<i64> {
+    let recorded = CommitRecord::position(&open_root_directory(root).ok()?);
+    recorded.ok().flatten()
+}
+
 struct FormatMarker {
     epoch: i64,
     incarnation: String,

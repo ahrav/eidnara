@@ -1,0 +1,714 @@
+{
+  "before": {
+    "bind": "bound, version 2, memory[find,read] host_records[find]",
+    "finds": {
+      "q1 lantern": {
+        "reply": "answer",
+        "reports": {
+          "host_records": "complete/current",
+          "memory": "complete/current",
+          "proj": "complete/current",
+          "team": "complete/current"
+        },
+        "results": [
+          "proj:mem_07469162848602f4522b4459c01afe4a@1",
+          "team:mem_c9f7b0b18fd89047e5eb5cc7e2f23ab6@1",
+          "memory:mem_50c9bbc5195ac04c2e3a95b44c433030@1",
+          "memory:mem_4e1991b5ec5bf00cc3da999afc0a0666@1",
+          "memory:mem_b479fae6e14049bae7eea3167c67bef8@1",
+          "memory:mem_e5738b52dec1d579ecd9f6736a662114@1",
+          "memory:mem_dc5caf64216de1e0100a4aa637e62aeb@1",
+          "memory:mem_cbc5ecb391ad1516b1711b46f5e98ce7@1",
+          "memory:mem_dc495907c68072312f7f1b935c5b461d@1",
+          "memory:mem_e31ce4ea471766279cf37dcc7c73ed19@1",
+          "memory:mem_c26c55f28328a8d1d9d8a456503183b6@1",
+          "memory:mem_c1c20859da709aea480d5b9f23400daf@1",
+          "memory:mem_54a5c82694c95e7862691687ba49ac75@1",
+          "host_records:hr-01@1",
+          "host_records:hr-02@1",
+          "host_records:hr-03@1",
+          "host_records:hr-04@1",
+          "host_records:hr-05@1",
+          "host_records:hr-06@1",
+          "host_records:hr-07@1",
+          "host_records:hr-08@1",
+          "host_records:hr-09@1",
+          "host_records:hr-10@1",
+          "host_records:hr-11@1",
+          "host_records:hr-12@1",
+          "host_records:hr-13@1",
+          "host_records:hr-14@1",
+          "host_records:hr-15@1"
+        ]
+      },
+      "q2 harbor": {
+        "reply": "answer",
+        "reports": {
+          "host_records": "complete/current",
+          "memory": "complete/current"
+        },
+        "results": [
+          "memory:mem_a2337a633c973e0c4485e868d0b259c6@1",
+          "memory:mem_50c9bbc5195ac04c2e3a95b44c433030@1",
+          "memory:mem_31f4857b588248c5fbc9edfad554d663@1",
+          "memory:mem_5d3bae9aeddf5741276d4b9c0d36580f@1",
+          "memory:mem_6b7af44dd3b81f25af9b45f151f0ee68@1",
+          "memory:mem_b5dc55cd7991e0fc7330760a38981318@1",
+          "memory:mem_4e1991b5ec5bf00cc3da999afc0a0666@1",
+          "memory:mem_b479fae6e14049bae7eea3167c67bef8@1",
+          "memory:mem_e5738b52dec1d579ecd9f6736a662114@1",
+          "memory:mem_dc5caf64216de1e0100a4aa637e62aeb@1"
+        ]
+      },
+      "q3 ferry": {
+        "reply": "answer",
+        "reports": {
+          "host_records": "complete/current"
+        },
+        "results": [
+          "host_records:hr-01@1",
+          "host_records:hr-02@1",
+          "host_records:hr-03@1",
+          "host_records:hr-04@1",
+          "host_records:hr-05@1",
+          "host_records:hr-06@1",
+          "host_records:hr-07@1",
+          "host_records:hr-08@1",
+          "host_records:hr-09@1",
+          "host_records:hr-10@1",
+          "host_records:hr-11@1",
+          "host_records:hr-12@1",
+          "host_records:hr-13@1",
+          "host_records:hr-14@1",
+          "host_records:hr-15@1",
+          "host_records:hr-16@1",
+          "host_records:hr-17@1",
+          "host_records:hr-18@1",
+          "host_records:hr-19@1",
+          "host_records:hr-20@1",
+          "host_records:hr-21@1",
+          "host_records:hr-22@1",
+          "host_records:hr-23@1",
+          "host_records:hr-24@1",
+          "host_records:hr-25@1",
+          "host_records:hr-26@1",
+          "host_records:hr-27@1",
+          "host_records:hr-28@1",
+          "host_records:hr-29@1",
+          "host_records:hr-30@1"
+        ]
+      },
+      "q4 tide": {
+        "reply": "answer",
+        "reports": {
+          "memory": "complete/current",
+          "team": "complete/current"
+        },
+        "results": [
+          "team:mem_8146fe1c116203f615f7ebd6e776e5ab@1",
+          "team:mem_6f862d6db4d6a1c91d977a1d59603933@1",
+          "team:mem_c9f7b0b18fd89047e5eb5cc7e2f23ab6@1",
+          "memory:mem_a2337a633c973e0c4485e868d0b259c6@1",
+          "memory:mem_50c9bbc5195ac04c2e3a95b44c433030@1",
+          "memory:mem_31f4857b588248c5fbc9edfad554d663@1",
+          "memory:mem_5d3bae9aeddf5741276d4b9c0d36580f@1",
+          "memory:mem_6b7af44dd3b81f25af9b45f151f0ee68@1",
+          "memory:mem_b5dc55cd7991e0fc7330760a38981318@1",
+          "memory:mem_4e1991b5ec5bf00cc3da999afc0a0666@1",
+          "memory:mem_b479fae6e14049bae7eea3167c67bef8@1",
+          "memory:mem_e5738b52dec1d579ecd9f6736a662114@1",
+          "memory:mem_dc5caf64216de1e0100a4aa637e62aeb@1",
+          "memory:mem_cbc5ecb391ad1516b1711b46f5e98ce7@1",
+          "memory:mem_dc495907c68072312f7f1b935c5b461d@1",
+          "memory:mem_e31ce4ea471766279cf37dcc7c73ed19@1",
+          "memory:mem_c26c55f28328a8d1d9d8a456503183b6@1",
+          "memory:mem_c1c20859da709aea480d5b9f23400daf@1",
+          "memory:mem_54a5c82694c95e7862691687ba49ac75@1"
+        ]
+      }
+    },
+    "kept": 28,
+    "reach": "reached"
+  },
+  "cells": [
+    {
+      "find": "5 absent",
+      "kept": 5,
+      "read": "5 deleted in the host's store",
+      "records": "5 of the host's records, deleted",
+      "tool find": "5 not asked",
+      "tool read": "5 not asked"
+    },
+    {
+      "find": "1 present at the kept revision",
+      "kept": 1,
+      "read": "1 content",
+      "records": "memory m01, erased",
+      "tool find": "1 present at the kept revision",
+      "tool read": "1 content"
+    },
+    {
+      "find": "1 present at the kept revision",
+      "kept": 1,
+      "read": "1 content",
+      "records": "memory m02, retired",
+      "tool find": "1 present at the kept revision",
+      "tool read": "1 content"
+    },
+    {
+      "find": "1 present at the kept revision",
+      "kept": 1,
+      "read": "1 content",
+      "records": "memory j01, its workspace's memory deleted",
+      "tool find": "1 not asked",
+      "tool read": "1 not asked"
+    },
+    {
+      "find": "5 present at revision 2",
+      "kept": 5,
+      "read": "5 changed (revision 2)",
+      "records": "5 of the host's records, corrected",
+      "tool find": "5 not asked",
+      "tool read": "5 not asked"
+    },
+    {
+      "find": "5 present at the kept revision",
+      "kept": 5,
+      "read": "5 content",
+      "records": "5 memories, corrected",
+      "tool find": "5 present at the kept revision",
+      "tool read": "5 content"
+    },
+    {
+      "find": "1 gap: denied",
+      "kept": 1,
+      "read": "1 denied",
+      "records": "memory t01 of the grant taken back",
+      "tool find": "1 not asked",
+      "tool read": "1 not asked"
+    },
+    {
+      "find": "4 present at the kept revision",
+      "kept": 4,
+      "read": "4 content",
+      "records": "4 memories that nothing touched",
+      "tool find": "4 present at the kept revision",
+      "tool read": "4 content"
+    },
+    {
+      "find": "5 present at the kept revision",
+      "kept": 5,
+      "read": "5 same",
+      "records": "5 of the host's records that nothing touched",
+      "tool find": "5 not asked",
+      "tool read": "5 not asked"
+    }
+  ],
+  "counts": {
+    "corrected records in their old form with no mark": {
+      "find": 5,
+      "held by the client": 0,
+      "read": 5,
+      "tool mode find": 5,
+      "tool mode read": 5
+    },
+    "deleted records still answered": {
+      "find": 3,
+      "held by the client": 0,
+      "read": 3,
+      "tool mode find": 2,
+      "tool mode read": 2
+    },
+    "the Bind behind the return said that the store is not the one the host left": true,
+    "whole answers over a gap": {
+      "find": 0,
+      "read": 0,
+      "tool mode find": 0,
+      "tool mode read": 0
+    },
+    "writes stored twice": 0
+  },
+  "daemon": "running",
+  "kept selection": "12 content, 1 denied",
+  "off": {
+    "start": "running",
+    "start on the copy": "running",
+    "stop": "stopped",
+    "stop behind the changes": "stopped"
+  },
+  "on": {
+    "bind": "bound, version 2, memory[find,read] host_records[find]",
+    "finds": {
+      "q1 lantern": {
+        "reply": "answer",
+        "reports": {
+          "host_records": "complete/current",
+          "memory": "complete/current",
+          "proj": "complete/current",
+          "team": "denied"
+        },
+        "results": [
+          "proj:mem_07469162848602f4522b4459c01afe4a@1",
+          "memory:mem_50c9bbc5195ac04c2e3a95b44c433030@1",
+          "memory:mem_4e1991b5ec5bf00cc3da999afc0a0666@1",
+          "memory:mem_b479fae6e14049bae7eea3167c67bef8@1",
+          "memory:mem_e5738b52dec1d579ecd9f6736a662114@1",
+          "memory:mem_dc5caf64216de1e0100a4aa637e62aeb@1",
+          "memory:mem_cbc5ecb391ad1516b1711b46f5e98ce7@1",
+          "memory:mem_dc495907c68072312f7f1b935c5b461d@1",
+          "memory:mem_e31ce4ea471766279cf37dcc7c73ed19@1",
+          "memory:mem_c26c55f28328a8d1d9d8a456503183b6@1",
+          "memory:mem_c1c20859da709aea480d5b9f23400daf@1",
+          "memory:mem_54a5c82694c95e7862691687ba49ac75@1",
+          "host_records:hr-06@2",
+          "host_records:hr-07@2",
+          "host_records:hr-08@2",
+          "host_records:hr-09@2",
+          "host_records:hr-10@2",
+          "host_records:hr-11@1",
+          "host_records:hr-12@1",
+          "host_records:hr-13@1",
+          "host_records:hr-14@1",
+          "host_records:hr-15@1"
+        ]
+      },
+      "q2 harbor": {
+        "reply": "answer",
+        "reports": {
+          "host_records": "complete/current",
+          "memory": "complete/current"
+        },
+        "results": [
+          "memory:mem_a2337a633c973e0c4485e868d0b259c6@1",
+          "memory:mem_50c9bbc5195ac04c2e3a95b44c433030@1",
+          "memory:mem_31f4857b588248c5fbc9edfad554d663@1",
+          "memory:mem_5d3bae9aeddf5741276d4b9c0d36580f@1",
+          "memory:mem_6b7af44dd3b81f25af9b45f151f0ee68@1",
+          "memory:mem_b5dc55cd7991e0fc7330760a38981318@1",
+          "memory:mem_4e1991b5ec5bf00cc3da999afc0a0666@1",
+          "memory:mem_b479fae6e14049bae7eea3167c67bef8@1",
+          "memory:mem_e5738b52dec1d579ecd9f6736a662114@1",
+          "memory:mem_dc5caf64216de1e0100a4aa637e62aeb@1"
+        ]
+      },
+      "q3 ferry": {
+        "reply": "answer",
+        "reports": {
+          "host_records": "complete/current"
+        },
+        "results": [
+          "host_records:hr-06@2",
+          "host_records:hr-07@2",
+          "host_records:hr-08@2",
+          "host_records:hr-09@2",
+          "host_records:hr-10@2",
+          "host_records:hr-11@1",
+          "host_records:hr-12@1",
+          "host_records:hr-13@1",
+          "host_records:hr-14@1",
+          "host_records:hr-15@1",
+          "host_records:hr-16@1",
+          "host_records:hr-17@1",
+          "host_records:hr-18@1",
+          "host_records:hr-19@1",
+          "host_records:hr-20@1",
+          "host_records:hr-21@1",
+          "host_records:hr-22@1",
+          "host_records:hr-23@1",
+          "host_records:hr-24@1",
+          "host_records:hr-25@1",
+          "host_records:hr-26@1",
+          "host_records:hr-27@1",
+          "host_records:hr-28@1",
+          "host_records:hr-29@1",
+          "host_records:hr-30@1"
+        ]
+      },
+      "q4 tide": {
+        "reply": "answer",
+        "reports": {
+          "memory": "complete/current",
+          "team": "denied"
+        },
+        "results": [
+          "memory:mem_a2337a633c973e0c4485e868d0b259c6@1",
+          "memory:mem_50c9bbc5195ac04c2e3a95b44c433030@1",
+          "memory:mem_31f4857b588248c5fbc9edfad554d663@1",
+          "memory:mem_5d3bae9aeddf5741276d4b9c0d36580f@1",
+          "memory:mem_6b7af44dd3b81f25af9b45f151f0ee68@1",
+          "memory:mem_b5dc55cd7991e0fc7330760a38981318@1",
+          "memory:mem_4e1991b5ec5bf00cc3da999afc0a0666@1",
+          "memory:mem_b479fae6e14049bae7eea3167c67bef8@1",
+          "memory:mem_e5738b52dec1d579ecd9f6736a662114@1",
+          "memory:mem_dc5caf64216de1e0100a4aa637e62aeb@1",
+          "memory:mem_cbc5ecb391ad1516b1711b46f5e98ce7@1",
+          "memory:mem_dc495907c68072312f7f1b935c5b461d@1",
+          "memory:mem_e31ce4ea471766279cf37dcc7c73ed19@1",
+          "memory:mem_c26c55f28328a8d1d9d8a456503183b6@1",
+          "memory:mem_c1c20859da709aea480d5b9f23400daf@1",
+          "memory:mem_54a5c82694c95e7862691687ba49ac75@1"
+        ]
+      }
+    },
+    "reach": "reached",
+    "the client reports the end": true,
+    "the first q1": {
+      "reply": "answer",
+      "reports": {
+        "host_records": "complete/current",
+        "memory": "complete/current",
+        "proj": "complete/current",
+        "team": "denied"
+      },
+      "results": [
+        "proj:mem_07469162848602f4522b4459c01afe4a@1",
+        "memory:mem_50c9bbc5195ac04c2e3a95b44c433030@1",
+        "memory:mem_4e1991b5ec5bf00cc3da999afc0a0666@1",
+        "memory:mem_b479fae6e14049bae7eea3167c67bef8@1",
+        "memory:mem_e5738b52dec1d579ecd9f6736a662114@1",
+        "memory:mem_dc5caf64216de1e0100a4aa637e62aeb@1",
+        "memory:mem_cbc5ecb391ad1516b1711b46f5e98ce7@1",
+        "memory:mem_dc495907c68072312f7f1b935c5b461d@1",
+        "memory:mem_e31ce4ea471766279cf37dcc7c73ed19@1",
+        "memory:mem_c26c55f28328a8d1d9d8a456503183b6@1",
+        "memory:mem_c1c20859da709aea480d5b9f23400daf@1",
+        "memory:mem_54a5c82694c95e7862691687ba49ac75@1",
+        "host_records:hr-06@2",
+        "host_records:hr-07@2",
+        "host_records:hr-08@2",
+        "host_records:hr-09@2",
+        "host_records:hr-10@2",
+        "host_records:hr-11@1",
+        "host_records:hr-12@1",
+        "host_records:hr-13@1",
+        "host_records:hr-14@1",
+        "host_records:hr-15@1"
+      ]
+    },
+    "the old binding's first find": {
+      "reply": "answer",
+      "reports": {
+        "host_records": "unavailable",
+        "memory": "unavailable",
+        "proj": "unavailable",
+        "team": "unavailable"
+      },
+      "results": []
+    },
+    "the old gateway's exit": 1,
+    "the store's history": "another name than the day's Bind gave",
+    "the tool mode's find": {
+      "reports": [
+        {
+          "freshness": "current",
+          "outcome": "complete",
+          "source": "memory"
+        }
+      ],
+      "results": 11
+    },
+    "tries until settled": 1
+  },
+  "rows": [
+    {
+      "find": "present at the kept revision",
+      "held": false,
+      "name": "j01",
+      "read": "content",
+      "source": "proj",
+      "tool find": "not asked",
+      "tool read": "not asked"
+    },
+    {
+      "find": "gap: denied",
+      "held": false,
+      "name": "t01",
+      "read": "denied",
+      "source": "team",
+      "tool find": "not asked",
+      "tool read": "not asked"
+    },
+    {
+      "find": "present at the kept revision",
+      "held": false,
+      "name": "o01",
+      "read": "content",
+      "source": "memory",
+      "tool find": "present at the kept revision",
+      "tool read": "content"
+    },
+    {
+      "find": "present at the kept revision",
+      "held": false,
+      "name": "m10",
+      "read": "content",
+      "source": "memory",
+      "tool find": "present at the kept revision",
+      "tool read": "content"
+    },
+    {
+      "find": "present at the kept revision",
+      "held": false,
+      "name": "m09",
+      "read": "content",
+      "source": "memory",
+      "tool find": "present at the kept revision",
+      "tool read": "content"
+    },
+    {
+      "find": "present at the kept revision",
+      "held": false,
+      "name": "m08",
+      "read": "content",
+      "source": "memory",
+      "tool find": "present at the kept revision",
+      "tool read": "content"
+    },
+    {
+      "find": "present at the kept revision",
+      "held": false,
+      "name": "m07",
+      "read": "content",
+      "source": "memory",
+      "tool find": "present at the kept revision",
+      "tool read": "content"
+    },
+    {
+      "find": "present at the kept revision",
+      "held": false,
+      "name": "m06",
+      "read": "content",
+      "source": "memory",
+      "tool find": "present at the kept revision",
+      "tool read": "content"
+    },
+    {
+      "find": "present at the kept revision",
+      "held": false,
+      "name": "m05",
+      "read": "content",
+      "source": "memory",
+      "tool find": "present at the kept revision",
+      "tool read": "content"
+    },
+    {
+      "find": "present at the kept revision",
+      "held": false,
+      "name": "m04",
+      "read": "content",
+      "source": "memory",
+      "tool find": "present at the kept revision",
+      "tool read": "content"
+    },
+    {
+      "find": "present at the kept revision",
+      "held": false,
+      "name": "m03",
+      "read": "content",
+      "source": "memory",
+      "tool find": "present at the kept revision",
+      "tool read": "content"
+    },
+    {
+      "find": "present at the kept revision",
+      "held": false,
+      "name": "m02",
+      "read": "content",
+      "source": "memory",
+      "tool find": "present at the kept revision",
+      "tool read": "content"
+    },
+    {
+      "find": "present at the kept revision",
+      "held": false,
+      "name": "m01",
+      "read": "content",
+      "source": "memory",
+      "tool find": "present at the kept revision",
+      "tool read": "content"
+    },
+    {
+      "find": "absent",
+      "held": false,
+      "name": "hr-01",
+      "read": "deleted in the host's store",
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
+    },
+    {
+      "find": "absent",
+      "held": false,
+      "name": "hr-02",
+      "read": "deleted in the host's store",
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
+    },
+    {
+      "find": "absent",
+      "held": false,
+      "name": "hr-03",
+      "read": "deleted in the host's store",
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
+    },
+    {
+      "find": "absent",
+      "held": false,
+      "name": "hr-04",
+      "read": "deleted in the host's store",
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
+    },
+    {
+      "find": "absent",
+      "held": false,
+      "name": "hr-05",
+      "read": "deleted in the host's store",
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
+    },
+    {
+      "find": "present at revision 2",
+      "held": false,
+      "name": "hr-06",
+      "read": "changed (revision 2)",
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
+    },
+    {
+      "find": "present at revision 2",
+      "held": false,
+      "name": "hr-07",
+      "read": "changed (revision 2)",
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
+    },
+    {
+      "find": "present at revision 2",
+      "held": false,
+      "name": "hr-08",
+      "read": "changed (revision 2)",
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
+    },
+    {
+      "find": "present at revision 2",
+      "held": false,
+      "name": "hr-09",
+      "read": "changed (revision 2)",
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
+    },
+    {
+      "find": "present at revision 2",
+      "held": false,
+      "name": "hr-10",
+      "read": "changed (revision 2)",
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
+    },
+    {
+      "find": "present at the kept revision",
+      "held": false,
+      "name": "hr-11",
+      "read": "same",
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
+    },
+    {
+      "find": "present at the kept revision",
+      "held": false,
+      "name": "hr-12",
+      "read": "same",
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
+    },
+    {
+      "find": "present at the kept revision",
+      "held": false,
+      "name": "hr-13",
+      "read": "same",
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
+    },
+    {
+      "find": "present at the kept revision",
+      "held": false,
+      "name": "hr-14",
+      "read": "same",
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
+    },
+    {
+      "find": "present at the kept revision",
+      "held": false,
+      "name": "hr-15",
+      "read": "same",
+      "source": "host_records",
+      "tool find": "not asked",
+      "tool read": "not asked"
+    }
+  ],
+  "stop": "stopped",
+  "way": "daemon-restored-in-place",
+  "world": {
+    "corrections": [
+      "Ok(2)",
+      "Ok(2)",
+      "Ok(2)",
+      "Ok(2)",
+      "Ok(2)"
+    ],
+    "delete ws-proj": [
+      "pending (claim_artifacts)",
+      "pending (claim_artifacts)",
+      "pending (claim_artifacts)",
+      "done"
+    ],
+    "erase m01": [
+      "pending (claim_artifacts)",
+      "pending (claim_artifacts)",
+      "pending (claim_artifacts)",
+      "pending (claim_artifacts)",
+      "done"
+    ],
+    "retire m02": "Ok(1)"
+  },
+  "writes": {
+    "find pennant": {
+      "reply": "answer",
+      "reports": {
+        "memory": "complete/current",
+        "proj": "complete/current"
+      },
+      "results": [
+        "proj:mem_02b839b8319fcbe6da2866d901e8c021@1",
+        "proj:mem_4e84e9d81b217a0726c0ac9bca8f1a81@1",
+        "memory:mem_5a2739d790c7d36353a512bcd1ec52f1@1"
+      ]
+    },
+    "stored in the deleted workspace": 2,
+    "w-gone again": "mem_4e84e9d81b217a0726c0ac9bca8f1a81@1",
+    "w-gone first": "mem_4e84e9d81b217a0726c0ac9bca8f1a81@1",
+    "w-late again": "mem_5a2739d790c7d36353a512bcd1ec52f1@1",
+    "w-late first": "mem_5a2739d790c7d36353a512bcd1ec52f1@1",
+    "w-late is the same pair": true,
+    "w-late stored here": 1,
+    "w-late stored in the store the host left": 0,
+    "w-lost first send behind the delete": "mem_02b839b8319fcbe6da2866d901e8c021@1"
+  }
+}

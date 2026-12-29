@@ -138,7 +138,10 @@ pub use memory_reviewer_hold::{
 };
 #[cfg(feature = "test-support")]
 pub use open::{ClassificationChange, OpenPhase};
-pub use open::{KernelError, KernelStore, kernel_baseline_digest, store_refused_by_its_record};
+pub use open::{
+    KernelError, KernelStore, acknowledged_commit, kernel_baseline_digest,
+    store_refused_by_its_record,
+};
 pub use outbox::{ConsumerAbandonment, ConsumerTipSnapshot, OutboxEntry, OutboxPruneResult};
 pub use redaction::is_clean_identity;
 pub use retention::{

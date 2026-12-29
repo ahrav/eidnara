@@ -11,7 +11,9 @@ build of the default branch at `012d425fa` and on the commit ahead of this one, 
   It uses no file of the daemon's own client. The memory is written and changed through the product's own commands:
   `eidnara-host gateway --seed`, `workspace erase-record` and `workspace delete-memory`.
 - `evidence/before.md` and `evidence/before/` hold the run on `012d425fa`, `evidence/behind.md` and
-  `evidence/behind/` the run on the prototype commit: one section and one JSON report for each way of turning off.
+  `evidence/behind/` the run on the prototype with the commit that holds this sentence: one section and one JSON
+  report for each of the eleven ways of turning off. `evidence/first-prototype/` holds the one way,
+  `daemon-restored-in-place`, on the prototype as it first stood (`3bf938b46`), which kept the store's word there.
 
 The world of a run: forty records of the host's own store, of which thirty are permitted and go to Find as
 `host_records` candidates, and twenty memories in three workspaces. The day holds four finds, a Read of each memory
@@ -29,9 +31,9 @@ mkdir -m 700 "$scratch/run"
 ```
 
 `$scratch` is a directory of the caller's own whose path keeps each data root at 84 bytes or fewer; a way's name
-behind the two arguments runs that way alone. A run of all ten ways took about 2 minutes 40 seconds.
+behind the two arguments runs that way alone. A run of the first ten ways took about 2 minutes 40 seconds.
 
 What a run does not establish: the cells are counts of answers on a store of twenty memories with no load beside
-it, each way once per run. The cells of the gateway's road were equal in six runs before and in four behind, and the
-tool mode's road was run once on each build. The pinned build of release 1 and the plugins were not driven, and no
-clock was moved: the day of a run lasts seconds.
+it, each way once per run. The cells of the gateway's road were equal in seven runs before and in five behind for
+the first ten ways, the tool mode's road in two runs on each build, and the eleventh way in two runs on each build.
+The pinned build of release 1 and the plugins were not driven, and no clock was moved: the day of a run lasts seconds.
