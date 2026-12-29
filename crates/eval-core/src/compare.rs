@@ -48,9 +48,19 @@ pub struct ComparisonManifest {
     pub schema: ComparisonManifestSchema,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<ComparisonKind>,
+    /// A UTC instant as text, whose form no reader checks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<String>,
     pub build: BinaryDigest,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binaries: Option<Vec<ComparedBinary>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host_revision: Option<String>,
+    /// The version of the portable contract under which the run's bindings were bound.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contract_version: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checkout: Option<ComparedCheckout>,
     pub fixed: FixedInputs,
     pub harnesses: Vec<ComparedHarness>,
     pub workflows: Vec<ComparedWorkflow>,
@@ -62,6 +72,21 @@ pub struct ComparisonManifest {
 pub enum ComparisonKind {
     Development,
     HeldOut,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ComparedBinary {
+    pub name: String,
+    pub digest: BinaryDigest,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ComparedCheckout {
+    #[serde(deserialize_with = "lower_hex_commit")]
+    pub commit: String,
+    pub clean: bool,
 }
 
 /// What a run holds equal across the records of one cell.
@@ -160,8 +185,74 @@ pub struct ComparisonHead {
     pub workflow: String,
     pub age: ProjectAge,
     pub fixed: FixedInputs,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<LivedRun>,
     /// The count of rows that follow, so that a file cut short is refused.
     pub tasks: usize,
+}
+
+/// What the arm of a record lived. [`cell_agreement`] compares none of it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct LivedRun {
+    #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<LivedSandbox>,
+    #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
+    pub search_route: Option<LivedSearchRoute>,
+    #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
+    pub search_admission: Option<Value>,
+    #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
+    pub fused_searches: Option<Vec<bool>>,
+    #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
+    pub stored_memories: Option<StoredMemories>,
+    #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
+    pub work_turns: Option<WorkTurns>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LivedSandbox {
+    On,
+    Off,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LivedSearchRoute {
+    Production,
+    FixtureScan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StoredMemories {
+    Count(u64),
+    /// The run could not count them, for the reason given.
+    Unseen(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkTurns {
+    pub basis: WorkTurnsBasis,
+    pub turns: Vec<WorkTurn>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkTurnsBasis {
+    Measured,
+    Estimated,
+}
+
+/// One scripted turn of history.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkTurn {
+    pub turn: u64,
+    pub requests: u64,
+    pub request_bytes: u64,
+    pub input_tokens: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -330,10 +421,31 @@ pub enum CellDisagreement {
 debug_display!(ComparisonRefused, CellDisagreement);
 
 fn lower_hex_digest<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    lower_hex(deserializer, 64)
+}
+
+fn lower_hex_commit<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    lower_hex(deserializer, 40)
+}
+
+fn lower_hex<'de, D: Deserializer<'de>>(
+    deserializer: D,
+    digits: usize,
+) -> Result<String, D::Error> {
     let text = String::deserialize(deserializer)?;
-    is_lower_hex(&text, 64)
+    is_lower_hex(&text, digits)
         .then_some(text)
-        .ok_or_else(|| D::Error::custom("not a lower-hex SHA-256 digest"))
+        .ok_or_else(|| D::Error::custom("not lower hex of the form's length"))
+}
+
+/// Refuses a null in an optional member at that member. [`parse_row`]'s write-back would name the
+/// outermost member around it.
+fn stated<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    let value = Option::deserialize(deserializer)?;
+    let null = || D::Error::custom("a null where the form leaves the member out");
+    value.map(Some).ok_or_else(null)
 }
 
 /// [`parse_comparison_manifest`] enforces the byte limit, performs the write-back check, and refuses

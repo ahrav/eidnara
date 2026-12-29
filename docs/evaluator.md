@@ -4694,8 +4694,12 @@ No driver writes a run's directory yet; the invented run under
 | --- | --- |
 | `schema` | `eval-compare-manifest/v1`. |
 | `kind` | Optional: `development` or `held_out`. |
+| `started_at` | Optional: when the run started, a UTC instant as text. No reader checks its form. |
 | `build` | The build that ran, a `BinaryDigest`: `kind`, then `sha256` or a `reason`. No reader checks this digest's form. |
+| `binaries` | Optional: each binary that ran, by `name` and `digest`, a `BinaryDigest`. |
 | `host_revision` | Optional: the revision of the host. |
+| `contract_version` | Optional: the version of the portable contract under which the run's bindings were bound, a whole number; left out where they named two. |
+| `checkout` | Optional: the checkout's `commit`, 40 lower-hex digits, and whether it was `clean`. |
 | `fixed` | The five fixed inputs, below. |
 | `harnesses` | The `name` and `version` of each. |
 | `workflows` | The `id` of each and its `outcome`: the `rule` that grades an answer (`whole_word`) and the `abstain` word that answers a task with nothing settled, which is not empty and has no white space at an end. |
@@ -4719,9 +4723,16 @@ A `*.jsonl` file beside the manifest is the record of one harness, means,
 workflow, and age (`parse_comparison_record`). Its first line is the head:
 `schema` (`eval-compare-record/v1`), `harness`, `means`, `workflow`, `age`,
 `fixed`, and `tasks`, the count of lines that follow, so that a file cut short is
-refused. Each later line is one task, named once, and the lines stand in the
-order in which the tasks were lived, since the last one holds the final readings
-of the upkeep:
+refused. A head can also hold `run`, between `fixed` and `tasks`: what its arm
+lived. `sandbox` is `on` or `off`. `search_route` is `production` or
+`fixture_scan`, `search_admission` is any JSON value but null, and
+`fused_searches` is a list of true and false. `stored_memories` is a `count`, or
+`unseen` with a reason. `work_turns` holds a `basis`, `measured` or `estimated`,
+and for each scripted turn of history its `turn`, `requests`, `request_bytes` and
+`input_tokens`. Each member is optional and left out when absent, and the
+agreement of a cell compares none of them. Each later line is one task, named
+once, and the lines stand in the order in which the tasks were lived, since the
+last one holds the final readings of the upkeep:
 
 | Member | Holds |
 | --- | --- |
