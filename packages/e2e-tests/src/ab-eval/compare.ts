@@ -343,7 +343,8 @@ async function live({ arm, calls }: LivingArm, key: string, turn: Turn, deadline
     const isQueued = arm.spec.memory === "eidnara" && arm.main.mainTurn(key) !== undefined;
     await settled({ arm, calls }, isQueued ? done + 1 : 0);
     // On the production route a search reads an index that trails the store. The next step, and the turn's own upkeep,
-    // are read once it has caught up. The wait throws at its limit, which ends the run.
+    // are read once it has caught up. The wait throws at its limit, which ends the run. The daemon tells of no end of
+    // the embedding of a new memory, which follows some seconds later, so `session_gap_ms` has to cover that.
     if (isQueued && arm.ctx.productionSearchManifest) {
         const { host, identity } = daemonOf(arm);
         await waitForSearchCaughtUp(host, identity.project_root, identity.session, SETTLE_MS);

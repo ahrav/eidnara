@@ -251,5 +251,13 @@ describe("compare", () => {
         for (const [change, named] of refused)
             await expect(compare({ ...sound, ...change })).rejects.toThrow(named);
         expect(asked).toEqual([]);
+        // A directory of 47 bytes has room for each arm, so the model is asked.
+        const longest = {
+            dir: `/nonexistent/${"x".repeat(34)}`,
+            means: ["eidnara_off" as const],
+            inputs: { ...inputs, permissions: { tools: { opencode: { eidnara_off: [] } } } },
+        };
+        await expect(compare({ ...sound, ...longest })).rejects.toThrow();
+        expect(asked.length).toBe(1);
     });
 });

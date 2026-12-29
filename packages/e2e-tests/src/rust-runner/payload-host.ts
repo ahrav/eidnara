@@ -130,7 +130,7 @@ export async function searchLifecycleStatus(
     });
 }
 
-/** Polls `search.lifecycle.status` until the projection is Current, admitted, and at the kernel tip, and returns that status. */
+/** Polls `search.lifecycle.status` until the projection is Current, admitted, at the kernel tip and not blocked, and returns that status. A blocked claim source leaves a memory out of a projection that is at the tip. */
 export async function waitForSearchCaughtUp(
     host: { connectionFile: string; hostLog(): string },
     projectRoot: string,
@@ -145,7 +145,8 @@ export async function waitForSearchCaughtUp(
             isSearchLifecycleStatus(last) &&
             last.record.state === "current" &&
             last.admission.state === "admitted" &&
-            last.progress.lag_commits === 0
+            last.progress.lag_commits === 0 &&
+            last.progress.blocked === null
         ) {
             return last;
         }

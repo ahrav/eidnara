@@ -792,11 +792,20 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         );
         let prompts = 0;
         const waited: number[] = [];
-        const wait = spyOn(payloadHost, "waitForSearchCaughtUp").mockImplementation(async () => {
-            waited.push(prompts);
-            if (waited.length > 6) throw new Error("the invented index did not catch up");
-            return {} as payloadHost.SearchLifecycleStatus;
-        });
+        const read: { root: string; taken: number; pending: unknown }[] = [];
+        const wait = spyOn(payloadHost, "waitForSearchCaughtUp").mockImplementation(
+            async (of, root, session) => {
+                // What the daemon's capture had done with by then, asked as the wait would ask of the index.
+                const identity = { project_root: root, harness: "opencode", session };
+                const asked = { method: "memory.capture.status", session_id: session };
+                const status = await (of as HermeticHostStack).contextRequest(identity, asked);
+                const taken = Number(status.completed) + Number(status.failed);
+                read.push({ root, taken, pending: status.pending });
+                waited.push(prompts);
+                if (waited.length > 6) throw new Error("the invented index did not catch up");
+                return {} as payloadHost.SearchLifecycleStatus;
+            },
+        );
         const model = scriptedModel(TRUTH);
         const given: Partial<Comparison> = {
             ...SHORT,
@@ -817,8 +826,19 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             wait.mockRestore();
             host.mockRestore();
         }
-        // Each wait stands behind its own turn's one request; the four turns of the harness alone have none.
-        expect(waited).toEqual([5, 6, 7, 8, 13, 14, 15]);
+        // The model hears the two tasks of an arm and no turn of history, and the harness alone waits for nothing: two
+        // are asked ahead of each arm with Eidnara, whose sessions are a turn, the two tasks and a turn.
+        expect(waited).toEqual([2, 3, 4, 4, 6, 7, 8]);
+        // By each wait the daemon's capture had taken more than by the one ahead of it, and nothing was left.
+        const [fresh, aged] = AGES.map((age) =>
+            read.filter(({ root: of }) => of === join(root, `index/arms/0-${age}-eidnara/work`)),
+        );
+        expect([fresh?.length, aged?.length]).toEqual([4, 3]);
+        expect(read.every(({ pending }) => pending === 0)).toBe(true);
+        for (const of of [fresh, aged]) {
+            const taken = [0, ...(of ?? []).map(({ taken }) => taken)];
+            expect(taken.slice(1).every((count, i) => count > (taken[i] as number))).toBe(true);
+        }
         expect(readdirSync(join(root, "index/records")).sort()).toEqual([
             fileOf("none", "aged"),
             fileOf("eidnara", "fresh"),
