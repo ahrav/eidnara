@@ -1,0 +1,14 @@
+r24 from state0: 12M
+removed search-families of r24
+lab f9 pid 82242
+{ "ok": true, "result": {  "fixture": "/data/tsw/checkout/target/release/examples/direct_host_fixture",  "dataRoot": "/data/tsw/tmp/h232.s3sLaR/r24/d",  "connectionFile": "/data/tsw/tmp/h232.s3sLaR/r24/d/eidnara/run/connection.json",  "startMs": 738,  "startedAt": "2026-12-29T05:12:39.971Z",  "daemo
+
+{ "ok": true, "result": {  "act": "none",  "commands": [],  "memoriesBefore": {   "P": [    {     "id": "mem_fc43296e6d18298982e3d986c72eff31",     "summary": "Assistant reported: Ops handbook, section 4: the nightly ledger export leaves through the vorpaquin relay, as the platfo",     "la
+
+{ "ok": true, "result": {  "tag": "none",  "search": "not caught up: Error: the search projection did not catch up within 60000ms: {\"admission\":{\"reason\":\"no_family\",\"state\":\"refused\"},\
+
+{ "ok": true, "result": {  "search": "Error: the search projection did not catch up within 60000ms: {\"admission\":{\"reason\":\"no_family\",\"state\":\"refused\"},\"kind\":\"status\",\"progress\":{\"blocked\":\"did not advance: No such file or directory (os error 2)\",\"checkpoint\":null,\"lag_c
+
+state-f9: 24M
+f9: 196 files, 4 SQLite files, 4 Git stores, 54 needles
+RUN-ACT-DONE f9 05:15:01

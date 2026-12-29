@@ -1,0 +1,14 @@
+r10 from state0: 12M
+removed search-families and search-lifecycle of r10
+lab f1 pid 41511
+{ "ok": true, "result": {  "fixture": "/data/tsw/checkout/target/release/examples/direct_host_fixture",  "dataRoot": "/data/tsw/tmp/h232.s3sLaR/r10/d",  "connectionFile": "/data/tsw/tmp/h232.s3sLaR/r10/d/eidnara/run/connection.json",  "startMs": 774,  "startedAt": "2026-12-29T04:43:14.559Z",  "daemo
+
+{ "ok": true, "result": {  "act": "none",  "commands": [],  "memoriesBefore": {   "P": [    {     "id": "mem_fc43296e6d18298982e3d986c72eff31",     "summary": "Assistant reported: Ops handbook, section 4: the nightly ledger export leaves through the vorpaquin relay, as the platfo",     "la
+
+{ "ok": true, "result": {  "tag": "none",  "search": "not caught up: Error: the search projection did not catch up within 240000ms: {\"admission\":{\"reason\":\"no_family\",\"state\":\"refused\"},
+
+{ "ok": true, "result": {  "search": "Error: the search projection did not catch up within 240000ms: {\"admission\":{\"reason\":\"no_family\",\"state\":\"refused\"},\"kind\":\"status\",\"progress\":{\"blocked\":\"did not advance: every episode of the allowance is consumed\",\"checkpoint\":null,\"
+
+state-f1: 24M
+f1: 196 files, 4 SQLite files, 4 Git stores, 54 needles
+RUN-ACT-DONE f1 04:51:36

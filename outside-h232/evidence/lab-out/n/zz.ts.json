@@ -1,0 +1,20 @@
+{
+ "ok": true,
+ "result": {
+  "search": "Error: the search projection did not catch up within 2000ms: {\"kind\":\"terminal\",\"terminal\":\"unavailable\"}\n{\"catalog\":[\"context\",\"local_embeddings\",\"model_execution\"],\"debug_assertions\":false,\"model_workers\":8,\"status\":\"ready\"}\n2026-12-29T05:49:14Z daemon: the user's configuration file /data/tsw/tmp/h232.s3sLaR/r31/d/fixture-config/eidnara/eidnara.jsonc was read whole and leaves memory on\n2026-12-2",
+  "rows": 11,
+  "piTalkA": "ok",
+  "piTalkB": "ok",
+  "piTalkC": "ok",
+  "opencode1": "ok",
+  "opencode2": "ok",
+  "gracefulShutdown": "ok",
+  "exit": "code 0 signal null",
+  "stopMs": 35,
+  "copy": "rsync -a /data/tsw/tmp/h232.s3sLaR/r31/d /data/tsw/tmp/h232.s3sLaR/r31-stopped: exit 0 ",
+  "host": "ok",
+  "product": "ok"
+ },
+ "ms": 3741,
+ "at": "2026-12-29T05:49:49.319Z"
+}

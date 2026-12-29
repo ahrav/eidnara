@@ -1,0 +1,13 @@
+{
+ "ok": true,
+ "result": {
+  "fixture": "/data/tsw/checkout/target/release/examples/direct_host_fixture",
+  "dataRoot": "/data/tsw/tmp/h232.s3sLaR/r31/d",
+  "connectionFile": "/data/tsw/tmp/h232.s3sLaR/r31/d/eidnara/run/connection.json",
+  "startMs": 726,
+  "startedAt": "2026-12-29T05:49:14.886Z",
+  "daemonConfig": {}
+ },
+ "ms": 729,
+ "at": "2026-12-29T05:49:14.886Z"
+}

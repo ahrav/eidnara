@@ -1,0 +1,13 @@
+r11 from state0: 12M
+lab f2 pid 41499
+{ "ok": true, "result": {  "fixture": "/data/tsw/checkout/target/release/examples/direct_host_fixture",  "dataRoot": "/data/tsw/tmp/h232.s3sLaR/r11/d",  "connectionFile": "/data/tsw/tmp/h232.s3sLaR/r11/d/eidnara/run/connection.json",  "startMs": 774,  "startedAt": "2026-12-29T04:43:14.560Z",  "daemo
+
+{ "ok": true, "result": {  "act": "rebuild",  "commands": [   "$ eidnara-host search status\nstdout: {\"admission\":{\"reason\":\"lane_not_ready\",\"state\":\"refused\"},\"kind\":\"status\",\"progress\":{\"blocked\":\"admission closed: the local embeddings lane is not ready: starting\",\"checkp
+
+{ "ok": true, "result": {  "tag": "rebuild",  "search": {   "admission": {    "state": "admitted"   },   "kind": "status",   "progress": {    "blocked": null,    "checkpoint": 173,    "lag
+
+{ "ok": true, "result": {  "search": {   "admission": {    "state": "admitted"   },   "kind": "status",   "progress": {    "blocked": null,    "checkpoint": 198,    "lag_commits": 0,    "rebuilds": {     "completed": 1,     "recorded": 0,     "renewed": 0    },    "tip": 198   }, 
+
+state-f2: 26M
+f2: 199 files, 5 SQLite files, 4 Git stores, 52 needles
+RUN-ACT-DONE f2 04:43:41

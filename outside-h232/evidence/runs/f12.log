@@ -1,0 +1,14 @@
+r27 from state0: 12M
+kept eidnara (and OpenCode's own directory) alone of r27
+lab f12 pid 89156
+{ "ok": true, "result": {  "fixture": "/data/tsw/checkout/target/release/examples/direct_host_fixture",  "dataRoot": "/data/tsw/tmp/h232.s3sLaR/r27/d",  "connectionFile": "/data/tsw/tmp/h232.s3sLaR/r27/d/eidnara/run/connection.json",  "startMs": 734,  "startedAt": "2026-12-29T05:20:13.260Z",  "daemo
+
+{ "ok": true, "result": {  "act": "none",  "commands": [],  "memoriesBefore": {   "P": [    {     "id": "mem_fc43296e6d18298982e3d986c72eff31",     "summary": "Assistant reported: Ops handbook, section 4: the nightly ledger export leaves through the vorpaquin relay, as the platfo",     "la
+
+{ "ok": true, "result": {  "tag": "none",  "search": "not caught up: Error: the search projection did not catch up within 90000ms: {\"admission\":{\"reason\":\"no_family\",\"state\":\"refused\"},\
+
+{ "ok": true, "result": {  "search": "Error: the search projection did not catch up within 90000ms: {\"admission\":{\"reason\":\"no_family\",\"state\":\"refused\"},\"kind\":\"status\",\"progress\":{\"blocked\":\"did not advance: every episode of the allowance is consumed\",\"checkpoint\":null,\"l
+
+state-f12: 24M
+f12: 196 files, 4 SQLite files, 4 Git stores, 54 needles
+RUN-ACT-DONE f12 05:23:35

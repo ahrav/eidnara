@@ -1,0 +1,10 @@
+=== source_capture_tests::
+2026-12-29T05:46:06Z daemon: source capture job ended: worker_panicked (1)
+2026-12-29T05:46:06Z daemon: source capture job ended: worker_panicked (1)
+2026-12-29T05:46:06Z daemon: source capture job ended: worker_panicked (1)
+test result: ok. 92 passed; 0 failed; 1 ignored; 0 measured; 4305 filtered out; finished in 12.65s
+=== candidate_pass_tests::
+test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 4355 filtered out; finished in 9.56s
+=== memory_reviewer_switch_tests::
+test result: ok. 154 passed; 0 failed; 3 ignored; 0 measured; 4241 filtered out; finished in 23.25s
+FIX-LIB-DONE

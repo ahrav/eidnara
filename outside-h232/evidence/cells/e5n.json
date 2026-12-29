@@ -1,0 +1,184 @@
+{
+ "K8 kernel.sqlite, bytes of the file (free pages too)": {
+  "P": {
+   "rule": 0,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 0,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "M1 store.db tags.source_bytes (a session's stored history)": {
+  "P": {
+   "rule": 4,
+   "word": 9,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 0,
+   "word": 3,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "M2 store.db history_segments (the fold's summary)": {
+  "P": {
+   "rule": 2,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 0,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "M3 store.db cache_state.core_state (the block a session was given)": {
+  "P": {
+   "rule": 1,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 2,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "M4 store.db notes.content": {
+  "P": {
+   "rule": 0,
+   "word": 1,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 0,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "M5 store.db changefeed.full_row_snapshot": {
+  "P": {
+   "rule": 0,
+   "word": 1,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 0,
+   "word": 2,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "M7 store.db, bytes of the file (free pages too)": {
+  "P": {
+   "rule": 13,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 2,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "O1 opencode.db part.data (OpenCode's transcript)": {
+  "P": {
+   "rule": 0,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 0,
+   "word": 3,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "O2 opencode.db and its log, bytes of the files": {
+  "P": {
+   "rule": 7,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 77,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "P1 Pi's session files": {
+  "P": {
+   "rule": 0,
+   "word": 1,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 0,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "L1 logs: the daemon's, the plugins', OpenCode's": {
+  "P": {
+   "rule": 0,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 0,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "L2 the temporary directory": {
+  "P": {
+   "rule": 0,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 0,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "L3 the daemon's model runs (eidnara/model_execution)": {
+  "P": {
+   "rule": 0,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 0,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  }
+ }
+}

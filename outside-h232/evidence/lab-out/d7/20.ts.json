@@ -1,0 +1,75 @@
+{
+ "ok": true,
+ "result": {
+  "searchBefore": {
+   "attempt_id": "rebuild-search-projection-3",
+   "cause": "CatchUpHoldLost",
+   "consumer_id": "search-projection-3",
+   "episodes": {
+    "allowance": 3,
+    "consumed": 2,
+    "deadline": 1798538020539
+   },
+   "generation_id": "gen-1",
+   "recovery_target": 180,
+   "state": "current",
+   "transition": "Rebuilding"
+  },
+  "running": {
+   "captures": 93,
+   "due": 93,
+   "retired": 0,
+   "live_holds": 1,
+   "pinned": 118
+  },
+  "stopped": {
+   "captures": 93,
+   "due": 93,
+   "retired": 0,
+   "live_holds": 1,
+   "pinned": 118
+  },
+  "moved": {
+   "retain_until": 93,
+   "pins": 4,
+   "pin_refs": 248
+  },
+  "aged": {
+   "captures": 93,
+   "due": 93,
+   "retired": 0,
+   "live_holds": 0,
+   "pinned": 0
+  },
+  "startMs": 249,
+  "series": [
+   "0s {\"captures\":93,\"due\":93,\"retired\":0,\"live_holds\":0,\"pinned\":0}",
+   "15s {\"captures\":93,\"due\":93,\"retired\":0,\"live_holds\":1,\"pinned\":118}",
+   "30s {\"captures\":93,\"due\":93,\"retired\":0,\"live_holds\":1,\"pinned\":118}",
+   "45s {\"captures\":93,\"due\":93,\"retired\":0,\"live_holds\":1,\"pinned\":118}",
+   "60s {\"captures\":93,\"due\":93,\"retired\":0,\"live_holds\":1,\"pinned\":118}",
+   "75s {\"captures\":93,\"due\":93,\"retired\":0,\"live_holds\":1,\"pinned\":118}",
+   "90s {\"captures\":93,\"due\":93,\"retired\":0,\"live_holds\":1,\"pinned\":118}",
+   "105s {\"captures\":93,\"due\":93,\"retired\":0,\"live_holds\":1,\"pinned\":118}",
+   "120s {\"captures\":93,\"due\":93,\"retired\":0,\"live_holds\":1,\"pinned\":118}",
+   "135s {\"captures\":93,\"due\":93,\"retired\":0,\"live_holds\":1,\"pinned\":118}",
+   "150s {\"captures\":93,\"due\":93,\"retired\":0,\"live_holds\":1,\"pinned\":118}",
+   "165s {\"captures\":93,\"due\":93,\"retired\":0,\"live_holds\":1,\"pinned\":118}",
+   "180s {\"captures\":93,\"due\":93,\"retired\":0,\"live_holds\":1,\"pinned\":118}",
+   "195s {\"captures\":93,\"due\":93,\"retired\":0,\"live_holds\":1,\"pinned\":118}",
+   "210s {\"captures\":93,\"due\":93,\"retired\":0,\"live_holds\":1,\"pinned\":118}",
+   "225s {\"captures\":93,\"due\":93,\"retired\":0,\"live_holds\":1,\"pinned\":118}"
+  ],
+  "hostLog": [
+   "2026-12-29T05:53:41Z daemon: search lifecycle admission closed: the local embeddings lane is not ready: starting",
+   "2026-12-29T05:53:46Z daemon: search lifecycle rebuild required: CatchUpHoldLost",
+   "2026-12-29T05:53:46Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-4 consumer=search-projection-4 cause=CatchUpHoldLost target=184 elapsed_ms=191",
+   "2026-12-29T05:53:41Z daemon: search lifecycle admission closed: the local embeddings lane is not ready: starting",
+   "2026-12-29T05:53:46Z daemon: search lifecycle rebuild required: CatchUpHoldLost",
+   "2026-12-29T05:53:46Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-4 consumer=search-projection-4 cause=CatchUpHoldLost target=184 elapsed_ms=191"
+  ],
+  "at": "2026-12-29T05:57:41.574Z"
+ },
+ "ms": 245491,
+ "at": "2026-12-29T05:57:41.574Z"
+}

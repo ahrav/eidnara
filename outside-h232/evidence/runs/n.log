@@ -1,0 +1,17 @@
+lab n pid 127178
+{ "ok": true, "result": {  "fixture": "/data/tsw/checkout/target/release/examples/direct_host_fixture",  "dataRoot": "/data/tsw/tmp/h232.s3sLaR/r31/d",  "connectionFile": "/data/tsw/tmp/h232.s3sLaR/r3
+
+{ "ok": true, "result": {  "sessionId": "01a2c058-83bb-71ac-a195-1ed9232f3c99",  "afterSentence": {   "completed": 2,   "failed": 0,   "pending": 0,   "prepared": 0,   "state": "available"  
+
+{ "ok": true, "result": {  "sessionId": "ses_d3fa768fbffebFB0faCoFzni2t",  "afterSentence": {   "completed": 12,   "failed": 0,   "pending": 0,   "prepared": 0,   "state": "available"  },  
+
+{ "ok": true, "result": {  "pi": {   "sessionId": "01a2c058-83bb-71ac-a195-1ed9232f3c99",   "segments": 3,   "summarizer": {    "consecutive_publish_failures": 0,    "counters": {     "connec
+
+{ "ok": true, "result": {  "piCapture": {   "completed": 76,   "failed": 0,   "pending": 0,   "prepared": 0,   "state": "available"  },  "ocCapture": {   "completed": 76,   "failed": 0,   "pending": 0,   "prepared": 0,   "state": "available"  },  "reviewDrain": 0,  "reviewMs": 1, 
+
+{ "ok": true, "result": {  "tag": "day",  "search": "not caught up: Error: the search projection did not catch up within 2000ms: {\"kind\":\"terminal\",\"terminal\":\"unavailable\"}\n{\"catalog\":
+
+{ "ok": true, "result": {  "search": "Error: the search projection did not catch up within 2000ms: {\"kind\":\"terminal\",\"terminal\":\"unavailable\"}\n{\"catalog\":[\"context\",\"local_embeddings\",\"model_execution\"],\"debug_assertions\":false,\"model_workers\":8,\"status\":\"ready\"}\n2026-1
+
+state0n: 22M
+RUN-DAY-DONE n 05:49:49

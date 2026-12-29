@@ -1,0 +1,49 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.60s
+     Running tests/workspace_lifecycle.rs (target/debug/deps/workspace_lifecycle-373cf8875743e59d)
+
+running 2 tests
+2026-12-29T05:25:18Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T05:25:18Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T05:25:18Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T05:25:18Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T05:25:19Z daemon: search lifecycle rebuild completed: attempt=registration-0ad031c84c191e7636f3a103460884ec consumer=search-projection cause=Registration target=3 elapsed_ms=255
+2026-12-29T05:25:19Z daemon: search lifecycle rebuild completed: attempt=registration-69b1756da313428770c3c51a982542b8 consumer=search-projection cause=Registration target=4 elapsed_ms=266
+2026-12-29T05:25:19Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=5 elapsed_ms=unknown
+2026-12-29T05:25:19Z daemon: search lifecycle catch-up blocked: Cancelled
+2026-12-29T05:25:19Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=5 elapsed_ms=unknown
+2026-12-29T05:25:19Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T05:25:19Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T05:25:19Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T05:25:19Z daemon: search lifecycle did not advance: source hold names a consumer that is not registered
+2026-12-29T05:25:19Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T05:25:19Z daemon: search lifecycle admission closed: the kernel incarnation could not be read: kernel operation exceeded its deadline
+2026-12-29T05:25:19Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T05:25:19Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T05:25:19Z daemon: search lifecycle rebuild completed: attempt=registration-50971e783c3cefd8e266085f9d4e756a consumer=search-projection cause=Registration target=4 elapsed_ms=142
+2026-12-29T05:25:19Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=5 elapsed_ms=unknown
+2026-12-29T05:25:19Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T05:25:19Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T05:25:19Z daemon: search lifecycle did not advance: source hold names a consumer that is not registered
+test projection::a_home_builds_its_search_files_again_with_all_or_none_of_them has been running for over 60 seconds
+test projection::a_home_without_its_search_files_builds_them_again has been running for over 60 seconds
+
+thread 'projection::a_home_without_its_search_files_builds_them_again' (91640) panicked at crates/daemon/tests/workspace_lifecycle/projection.rs:66:9:
+None is not current: Some(Intent(LifecycleIntent { schema: 2, transition: Rebuilding, selected_generation: "unregistered", kernel_incarnation_id: "0ad031c84c191e7636f3a103460884ec", consumer: ConsumerBinding { consumer_id: "search-projection", generation_id: "gen-1" }, cause: Registration, attempt_id: "registration-0ad031c84c191e7636f3a103460884ec", recovery_target: None, episodes: EpisodeAccounting { allowance: 3, consumed: 3, deadline: 1798522919371 }, authorization_ref: None, staged_seed_digest: None, replacement_capture: None, recorded_at: 1798521919371, prior_disabled: None }))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test projection::a_home_without_its_search_files_builds_them_again ... FAILED
+
+thread 'projection::a_home_builds_its_search_files_again_with_all_or_none_of_them' (91639) panicked at crates/daemon/tests/workspace_lifecycle/projection.rs:66:9:
+None is not current: Some(Intent(LifecycleIntent { schema: 2, transition: Rebuilding, selected_generation: "unregistered", kernel_incarnation_id: "50971e783c3cefd8e266085f9d4e756a", consumer: ConsumerBinding { consumer_id: "search-projection", generation_id: "gen-1" }, cause: Registration, attempt_id: "registration-50971e783c3cefd8e266085f9d4e756a", recovery_target: None, episodes: EpisodeAccounting { allowance: 3, consumed: 3, deadline: 1798522919875 }, authorization_ref: None, staged_seed_digest: None, replacement_capture: None, recorded_at: 1798521919875, prior_disabled: None }))
+test projection::a_home_builds_its_search_files_again_with_all_or_none_of_them ... FAILED
+
+failures:
+
+failures:
+    projection::a_home_builds_its_search_files_again_with_all_or_none_of_them
+    projection::a_home_without_its_search_files_builds_them_again
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 80 filtered out; finished in 61.16s
+
+error: test failed, to rerun pass `-p daemon --test workspace_lifecycle`
+exit 101

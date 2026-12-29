@@ -1,0 +1,14 @@
+r25 from state0: 12M
+removed search-families, search-lifecycle, the seed and search-profile.json of r25
+lab f10 pid 82246
+{ "ok": true, "result": {  "fixture": "/data/tsw/checkout/target/release/examples/direct_host_fixture",  "dataRoot": "/data/tsw/tmp/h232.s3sLaR/r25/d",  "connectionFile": "/data/tsw/tmp/h232.s3sLaR/r25/d/eidnara/run/connection.json",  "startMs": 741,  "startedAt": "2026-12-29T05:12:39.976Z",  "daemo
+
+{ "ok": true, "result": {  "act": "none",  "commands": [],  "memoriesBefore": {   "P": [    {     "id": "mem_fc43296e6d18298982e3d986c72eff31",     "summary": "Assistant reported: Ops handbook, section 4: the nightly ledger export leaves through the vorpaquin relay, as the platfo",     "la
+
+{ "ok": true, "result": {  "tag": "none",  "search": {   "admission": {    "state": "admitted"   },   "kind": "status",   "progress": {    "blocked": null,    "checkpoint": 171,    "lag_co
+
+{ "ok": true, "result": {  "search": {   "admission": {    "state": "admitted"   },   "kind": "status",   "progress": {    "blocked": null,    "checkpoint": 196,    "lag_commits": 0,    "rebuilds": {     "completed": 1,     "recorded": 1,     "renewed": 0    },    "tip": 196   }, 
+
+state-f10: 26M
+f10: 198 files, 5 SQLite files, 4 Git stores, 54 needles
+RUN-ACT-DONE f10 05:13:03

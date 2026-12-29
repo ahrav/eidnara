@@ -1,0 +1,13 @@
+r19 from state-e5: 12M
+lab f7 pid 55510
+{ "ok": true, "result": {  "fixture": "/data/tsw/checkout/target/release/examples/direct_host_fixture",  "dataRoot": "/data/tsw/tmp/h232.s3sLaR/r19/d",  "connectionFile": "/data/tsw/tmp/h232.s3sLaR/r19/d/eidnara/run/connection.json",  "startMs": 762,  "startedAt": "2026-12-29T04:52:34.837Z",  "daemo
+
+{ "ok": true, "result": {  "act": "none",  "commands": [],  "memoriesBefore": {   "P": [],   "O": []  },  "memoriesAfter": {   "P": [],   "O": []  },  "hostLogTail": "{\"catalog\":[\"context\",\"local_embeddings\",\"model_execution\"],\"debug_assertions\":false,\"model_workers\":8,\"sta
+
+{ "ok": true, "result": {  "tag": "none",  "search": {   "admission": {    "state": "admitted"   },   "kind": "status",   "progress": {    "blocked": null,    "checkpoint": 225,    "lag_co
+
+{ "ok": true, "result": {  "search": {   "admission": {    "state": "admitted"   },   "kind": "status",   "progress": {    "blocked": null,    "checkpoint": 248,    "lag_commits": 0,    "rebuilds": {     "completed": 1,     "recorded": 1,     "renewed": 0    },    "tip": 248   }, 
+
+state-f7: 26M
+f7: 197 files, 5 SQLite files, 5 Git stores, 54 needles
+RUN-ACT-DONE f7 04:52:58

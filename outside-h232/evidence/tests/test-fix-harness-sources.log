@@ -1,0 +1,91 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.35s
+     Running tests/harness_sources.rs (target/debug/deps/harness_sources-04f7394c87673329)
+
+running 67 tests
+test a_line_comment_is_as_typed_as_its_message ... ok
+test a_prompt_that_was_sent_later_is_of_the_time_at_which_it_was_typed ... ok
+test adapters_bind_native_identity_exactly_and_refuse_missing_identity ... ok
+test opencode_refuses_pi_namespace ... ok
+test only_answers_and_comments_are_bound_by_their_age ... ok
+test opencode_reads_no_record_on_an_assistant_message ... ok
+test opencode_requires_parts_array ... ok
+test pi_reads_only_false_beside_a_user_message_as_the_record ... ok
+test opencode_refuses_unsupported_roles_before_projecting_any_parts ... ok
+test pi_refusals_name_the_first_failing_field ... ok
+test pi_refuses_unsupported_message_roles ... ok
+test pi_refuses_a_typed_line_of_another_shape_or_beside_no_mark ... ok
+test pi_refuses_opencode_namespace ... ok
+test pi_tool_outcomes_read_status_and_reported_truncation ... ok
+test opencode_tool_outcomes_follow_the_pinned_trace ... ok
+test pi_tool_results_require_boolean_error_status ... ok
+test opencode_answers_and_line_comments_match_the_shared_fixture ... ok
+test the_shared_pi_fixture_rows_carry_the_entry_identity_the_adapter_reads ... ok
+test capture_batch_screens_a_repeated_identity_per_unit ... ok
+test publication_refuses_a_project_unit_without_a_scope_before_retention ... ok
+test publication_refuses_another_projects_scope_before_retention ... ok
+test capture_batch_refuses_a_malformed_identity_without_failing_siblings ... ok
+test an_interrupted_call_waits_for_its_turn_to_complete ... ok
+test capture_batch_refuses_a_foreign_project_without_failing_siblings ... ok
+test an_invalid_outcome_record_is_refused_before_retention ... ok
+test publication_receipt_conflicts_on_provider_egress_change ... ok
+test a_replay_reports_the_evidence_row_its_descriptor_cites ... ok
+test publication_receipt_distinguishes_delimiters_inside_fields ... ok
+test receipt_identity_keys_the_occurrence_and_frames_the_request ... ok
+test a_marked_unit_published_before_the_record_replays_with_its_class ... ok
+test a_replay_whose_descriptor_cites_no_evidence_row_is_refused_as_corrupt ... ok
+test capture_batch_refuses_a_secret_unit_without_failing_siblings ... ok
+test batch_judges_each_unit_against_its_own_publishers_scope ... ok
+test repository_documents_keep_their_own_evidence_beside_an_equal_commit_message ... ok
+test publication_rechecks_project_scope_after_retention ... ok
+test a_commit_time_replay_names_the_evidence_the_stored_descriptor_cites ... ok
+test refused_bytes_and_identities_retain_nothing ... ok
+test capture_batch_names_the_unit_whose_receipt_conflicts ... ok
+test capture_batch_defers_a_second_revision_of_an_admitted_lineage ... ok
+test capture_batch_refusals_take_no_admission_slot ... ok
+test an_evidence_receipt_conflict_takes_precedence_over_a_purged_digest ... ok
+test equal_tool_bytes_with_different_outcomes_are_two_descriptors_of_one_artifact ... ok
+test capture_batch_refuses_an_oversized_unit_whole_and_publishes_its_siblings ... ok
+test permanent_refusal_reports_failed_retirement_attempt ... ok
+test batch_refusal_names_the_failing_unit_and_only_a_conflict_is_terminal ... ok
+test a_replay_whose_descriptor_cites_another_units_evidence_is_refused_as_corrupt ... ok
+test publication_missing_scope_preserves_evidence_until_scope_is_created ... ok
+test a_purged_revision_leaves_its_lineage_to_a_later_revision ... ok
+test capture_batch_refuses_a_stale_revision_without_failing_siblings ... ok
+test a_replay_whose_receipt_names_another_units_descriptor_is_refused_as_corrupt ... ok
+test publication_receipt_digest_layout_is_pinned ... ok
+test a_purged_digest_is_refused_before_the_batch_and_takes_no_admission_slot ... ok
+test harness_capture_evidence_expires_at_its_deadline_and_replay_never_renews_it ... ok
+test capture_batch_defers_units_beyond_its_bounds ... ok
+test repository_documents_gap_refusal_is_retryable_once_the_gap_closes ... ok
+test a_before_commit_hook_runs_only_for_the_kernel_it_was_installed_for ... ok
+test unfinished_assistant_text_is_deferred_but_settled_tools_publish ... ok
+test a_marked_body_and_an_equal_typed_message_cite_evidence_rows_of_their_own ... ok
+test repository_documents_publish_untrusted_supersede_and_project ... ok
+test publication_store_failure_preserves_evidence_for_retry ... ok
+test c6_original_revision_bytes_read_exactly_after_succession_and_reopen ... ok
+test a_tool_rerun_leaves_exactly_one_live_generation ... ok
+test receipts_written_before_the_outcome_record_replay_under_v2 ... ok
+test equal_text_stays_distinct_and_revisions_replay_or_succeed_atomically ... ok
+test a_window_of_distinct_reruns_past_one_inventory_page_leaves_each_call_one_live_descriptor ... ok
+test mixed_sessions_create_pending_only_for_message_text ... ok
+test harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages ... FAILED
+
+failures:
+
+---- harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages stdout ----
+
+thread 'harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages' (111642) panicked at crates/daemon/tests/harness_sources.rs:4121:5:
+assertion `left == right` failed: held captures are skipped
+  left: CaptureExpiry { retired: 63, retained: 1 }
+ right: CaptureExpiry { retired: 0, retained: 0 }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages
+
+test result: FAILED. 66 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.87s
+
+error: test failed, to rerun pass `-p daemon --test harness_sources`
+exit 101

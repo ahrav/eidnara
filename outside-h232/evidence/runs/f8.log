@@ -1,0 +1,14 @@
+r23 from state0: 12M
+removed search-families and search-lifecycle of r23
+lab f8 pid 82235
+{ "ok": true, "result": {  "fixture": "/data/tsw/checkout/target/release/examples/direct_host_fixture",  "dataRoot": "/data/tsw/tmp/h232.s3sLaR/r23/d",  "connectionFile": "/data/tsw/tmp/h232.s3sLaR/r23/d/eidnara/run/connection.json",  "startMs": 751,  "startedAt": "2026-12-29T05:12:39.972Z",  "daemo
+
+{ "ok": true, "result": {  "act": "rebuild",  "commands": [   "$ eidnara-host search status\nstdout: {\"admission\":{\"reason\":\"lane_not_ready\",\"state\":\"refused\"},\"kind\":\"status\",\"progress\":{\"blocked\":\"admission closed: the local embeddings lane is not ready: starting\",\"checkp
+
+{ "ok": true, "result": {  "tag": "rebuild",  "search": "not caught up: Error: the search projection did not catch up within 60000ms: {\"admission\":{\"reason\":\"no_family\",\"state\":\"refused\"
+
+{ "ok": true, "result": {  "search": "Error: the search projection did not catch up within 60000ms: {\"admission\":{\"reason\":\"recovery_required\",\"state\":\"refused\"},\"kind\":\"status\",\"progress\":{\"blocked\":null,\"checkpoint\":null,\"lag_commits\":null,\"rebuilds\":{\"completed\":0,\"r
+
+state-f8: 24M
+f8: 196 files, 4 SQLite files, 4 Git stores, 54 needles
+RUN-ACT-DONE f8 05:17:02

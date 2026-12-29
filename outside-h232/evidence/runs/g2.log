@@ -1,0 +1,13 @@
+r29 from state0: 12M
+lab g2 pid 92052
+{ "ok": true, "result": {  "fixture": "/data/tsw/checkout/target/release/examples/direct_host_fixture",  "dataRoot": "/data/tsw/tmp/h232.s3sLaR/r29/d",  "connectionFile": "/data/tsw/tmp/h232.s3sLaR/r29/d/eidnara/run/connection.json",  "startMs": 738,  "startedAt": "2026-12-29T05:30:56.567Z",  "daemo
+
+{ "ok": true, "result": {  "act": "reject",  "commands": [],  "searchBeforeAct": {   "attempt_id": "rebuild-search-projection-1",   "cause": "Corruption",   "consumer_id": "search-projection-1",   "episodes": {    "allowance": 3,    "consumed": 2,    "deadline": 1798536661622   },   "g
+
+{ "ok": true, "result": {  "tag": "reject",  "search": {   "admission": {    "state": "admitted"   },   "kind": "status",   "progress": {    "blocked": null,    "checkpoint": 175,    "lag_
+
+{ "ok": true, "result": {  "search": {   "admission": {    "state": "admitted"   },   "kind": "status",   "progress": {    "blocked": null,    "checkpoint": 200,    "lag_commits": 0,    "rebuilds": {     "completed": 1,     "recorded": 1,     "renewed": 0    },    "tip": 200   }, 
+
+state-g2: 26M
+g2: 199 files, 5 SQLite files, 4 Git stores, 54 needles
+RUN-ACT-DONE g2 05:31:24

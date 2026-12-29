@@ -1,0 +1,13 @@
+r12 from state0: 12M
+lab e6 pid 41493
+{ "ok": true, "result": {  "fixture": "/data/tsw/checkout/target/release/examples/direct_host_fixture",  "dataRoot": "/data/tsw/tmp/h232.s3sLaR/r12/d",  "connectionFile": "/data/tsw/tmp/h232.s3sLaR/r12/d/eidnara/run/connection.json",  "startMs": 777,  "startedAt": "2026-12-29T04:43:14.559Z",  "daemo
+
+{ "ok": true, "result": {  "act": "erase-all",  "commands": [   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h232.s3sLaR/proj --key mem_fc43296e6d18298982e3d986c72eff31 --operator h232-seat\nstdout: {\"cause\":\"search_projection\",\"joined\":[],\"state\":\"pe
+
+{ "ok": true, "result": {  "tag": "erase-all",  "search": {   "admission": {    "state": "admitted"   },   "kind": "status",   "progress": {    "blocked": null,    "checkpoint": 216,    "l
+
+{ "ok": true, "result": {  "search": {   "admission": {    "state": "admitted"   },   "kind": "status",   "progress": {    "blocked": null,    "checkpoint": 240,    "lag_commits": 0,    "rebuilds": {     "completed": 9,     "recorded": 0,     "renewed": 0    },    "tip": 240   }, 
+
+state-e6: 26M
+e6: 184 files, 5 SQLite files, 4 Git stores, 52 needles
+RUN-ACT-DONE e6 04:43:57

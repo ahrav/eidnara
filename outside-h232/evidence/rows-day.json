@@ -1,0 +1,2934 @@
+[
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 165,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:1c34f953b977448f549618bbece5410b175f869f1365f6c99b95159b5a36f152:1798518545615",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "1c34f953b977448f549618bbece5410b175f869f1365f6c99b95159b5a36f152",
+   "source_kind": "messages",
+   "source_revision": 1798518545615,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:1c34f953b977448f549618bbece5410b175f869f1365f6c99b95159b5a36f152:1798518545615"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 165,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:78743d00ed36d4206863b9168a45ceb94fab111bcba11e0b22e77b3a5891d229:1798518545609",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "78743d00ed36d4206863b9168a45ceb94fab111bcba11e0b22e77b3a5891d229",
+   "source_kind": "messages",
+   "source_revision": 1798518545609,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:78743d00ed36d4206863b9168a45ceb94fab111bcba11e0b22e77b3a5891d229:1798518545609"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 164,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:281c345257eafdbee982a596dca78892fb0f0a5faaa738df344b04dde3e18684:1798518545535",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "281c345257eafdbee982a596dca78892fb0f0a5faaa738df344b04dde3e18684",
+   "source_kind": "raw_tool_spans",
+   "source_revision": 1798518545535,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:281c345257eafdbee982a596dca78892fb0f0a5faaa738df344b04dde3e18684:1798518545535"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 160,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:a4fb46d7fdeda5a89cd3038bef705e09580f68fbdc5377299f329d899035dc2b:1798518545433",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "a4fb46d7fdeda5a89cd3038bef705e09580f68fbdc5377299f329d899035dc2b",
+   "source_kind": "messages",
+   "source_revision": 1798518545433,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:a4fb46d7fdeda5a89cd3038bef705e09580f68fbdc5377299f329d899035dc2b:1798518545433"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 160,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:b8b9ded603c067e99c5a457a6a5ecd7111247a3585ff55103f33e316dbed75a3:1798518545439",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "b8b9ded603c067e99c5a457a6a5ecd7111247a3585ff55103f33e316dbed75a3",
+   "source_kind": "messages",
+   "source_revision": 1798518545439,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:b8b9ded603c067e99c5a457a6a5ecd7111247a3585ff55103f33e316dbed75a3:1798518545439"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 159,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:f4ba7ddb40aff32a4487a5e52e3d36c14c3a67f87127c69195b172b7af294e34:1798518545351",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "f4ba7ddb40aff32a4487a5e52e3d36c14c3a67f87127c69195b172b7af294e34",
+   "source_kind": "messages",
+   "source_revision": 1798518545351,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:f4ba7ddb40aff32a4487a5e52e3d36c14c3a67f87127c69195b172b7af294e34:1798518545351"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 157,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:64fc023de4b95453df5083c198fd150d8ac7301f7b88181beb9169b802afbf11:1",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "64fc023de4b95453df5083c198fd150d8ac7301f7b88181beb9169b802afbf11",
+   "source_kind": "canonical_claims",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:64fc023de4b95453df5083c198fd150d8ac7301f7b88181beb9169b802afbf11:1"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 157,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:7bc3800402378d6ef2ac162a2435d88cf77195ef5f3736af02ea2a4873319189:1",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "7bc3800402378d6ef2ac162a2435d88cf77195ef5f3736af02ea2a4873319189",
+   "source_kind": "canonical_claims",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:7bc3800402378d6ef2ac162a2435d88cf77195ef5f3736af02ea2a4873319189:1"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 157,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:c2cb120d111a207e93da220092ca71f4bafc6d77099abc750f4ed16a8e2951bc:1",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "c2cb120d111a207e93da220092ca71f4bafc6d77099abc750f4ed16a8e2951bc",
+   "source_kind": "promoted_memory",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:c2cb120d111a207e93da220092ca71f4bafc6d77099abc750f4ed16a8e2951bc:1"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 154,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:5762d56159266808da2f698b1612ac3a24e49338c2c9d6a9265a61b742d5d8cc:1798518535233",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "5762d56159266808da2f698b1612ac3a24e49338c2c9d6a9265a61b742d5d8cc",
+   "source_kind": "raw_tool_spans",
+   "source_revision": 1798518535233,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:5762d56159266808da2f698b1612ac3a24e49338c2c9d6a9265a61b742d5d8cc:1798518535233"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": {
+   "decision_kind": "CONFIG_VALUES",
+   "payload": {
+    "rationale": "{\"anchor\":\"head_unavailable\",\"citation\":\"cited\",\"citation_block\":\"block\",\"citation_blocks\":[0],\"citation_evidence\":[\"srcev:6415ade421cb51693b7c748f66105f9f86332078eab402860aa4c496117fd8ce\"],\"message\":\"a56885e5\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Ops handbook, section 4: the nightly ledger export leaves through the vorpaquin relay, as the platform team decided.\",\"session\":\"01a2c00e-f25c-7361-923c-f69198587140\",\"source\":\"memory_capture\"}",
+    "summary": "Assistant reported: Ops handbook, section 4: the nightly ledger export leaves through the vorpaquin relay, as the platform team decided."
+   }
+  },
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 153,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "mem_fc43296e6d18298982e3d986c72eff31",
+   "object_kind": "decision",
+   "sensitivity": "normal",
+   "source_id": "memory_capture",
+   "source_kind": "assistant",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "mem_fc43296e6d18298982e3d986c72eff31"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 152,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:4324fef391eb72902e508c10687be3c4348bd6ed35d536e4e1b783c9610b6f5f:1798518535208",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "4324fef391eb72902e508c10687be3c4348bd6ed35d536e4e1b783c9610b6f5f",
+   "source_kind": "messages",
+   "source_revision": 1798518535208,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:4324fef391eb72902e508c10687be3c4348bd6ed35d536e4e1b783c9610b6f5f:1798518535208"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 152,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:f345495d1d5094913d6bb56d47e776bd604443973add08417909d6b1a7fde100:1798518535193",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "f345495d1d5094913d6bb56d47e776bd604443973add08417909d6b1a7fde100",
+   "source_kind": "messages",
+   "source_revision": 1798518535193,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:f345495d1d5094913d6bb56d47e776bd604443973add08417909d6b1a7fde100:1798518535193"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 151,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:84af29ca9fc7003bcc89062626396cd16be68fe5225711725a0978ae23a2510b:1798518535177",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "84af29ca9fc7003bcc89062626396cd16be68fe5225711725a0978ae23a2510b",
+   "source_kind": "raw_tool_spans",
+   "source_revision": 1798518535177,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:84af29ca9fc7003bcc89062626396cd16be68fe5225711725a0978ae23a2510b:1798518535177"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 147,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:0db894c9eba08055efd76fa185ed74c19cc0e9015850a53c5c0e1b9ba8f32691:1798518535062",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "0db894c9eba08055efd76fa185ed74c19cc0e9015850a53c5c0e1b9ba8f32691",
+   "source_kind": "messages",
+   "source_revision": 1798518535062,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:0db894c9eba08055efd76fa185ed74c19cc0e9015850a53c5c0e1b9ba8f32691:1798518535062"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 147,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:76a52f57772fd3090394c138e069134808c079ceec0e1da6ba1d9a9936630421:1798518535102",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "76a52f57772fd3090394c138e069134808c079ceec0e1da6ba1d9a9936630421",
+   "source_kind": "messages",
+   "source_revision": 1798518535102,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:76a52f57772fd3090394c138e069134808c079ceec0e1da6ba1d9a9936630421:1798518535102"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 146,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:79abf4b709c0e821df3149fc27cd36ae470667c0b8a35449c2ad4bc52eae3565:1798518534955",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "79abf4b709c0e821df3149fc27cd36ae470667c0b8a35449c2ad4bc52eae3565",
+   "source_kind": "messages",
+   "source_revision": 1798518534955,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:79abf4b709c0e821df3149fc27cd36ae470667c0b8a35449c2ad4bc52eae3565:1798518534955"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 144,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:053b3a96007ede91bd14f99813b77fbfa4ce5ef5b977eeaae0ce2406bc013cd6:1",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "053b3a96007ede91bd14f99813b77fbfa4ce5ef5b977eeaae0ce2406bc013cd6",
+   "source_kind": "canonical_claims",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:053b3a96007ede91bd14f99813b77fbfa4ce5ef5b977eeaae0ce2406bc013cd6:1"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 144,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:31b42dc3f996af6663def4dabe226de37362de14cf6e486fab83a9f02af71509:1",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "31b42dc3f996af6663def4dabe226de37362de14cf6e486fab83a9f02af71509",
+   "source_kind": "promoted_memory",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:31b42dc3f996af6663def4dabe226de37362de14cf6e486fab83a9f02af71509:1"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 144,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:56cd8a440fb5375a74955039ad9d110ac2689a48d3d6ce6959d18ca5c4328332:3",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "56cd8a440fb5375a74955039ad9d110ac2689a48d3d6ce6959d18ca5c4328332",
+   "source_kind": "canonical_claims",
+   "source_revision": 3,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:56cd8a440fb5375a74955039ad9d110ac2689a48d3d6ce6959d18ca5c4328332:3"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 144,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:8b6719a47f9764dfeedf2af70103dbebc47df07cc67d9adad3ccb9e6d327018c:1",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "8b6719a47f9764dfeedf2af70103dbebc47df07cc67d9adad3ccb9e6d327018c",
+   "source_kind": "canonical_claims",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:8b6719a47f9764dfeedf2af70103dbebc47df07cc67d9adad3ccb9e6d327018c:1"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 144,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:b2a12b5b73481bf12a4e0d09db09943d55b8bc00cceb2699cd90ece7db3cc053:3",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "b2a12b5b73481bf12a4e0d09db09943d55b8bc00cceb2699cd90ece7db3cc053",
+   "source_kind": "promoted_memory",
+   "source_revision": 3,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:b2a12b5b73481bf12a4e0d09db09943d55b8bc00cceb2699cd90ece7db3cc053:3"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 144,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:e2e6e784ff54e5dbce578bb532364978d5aaa31c202e37d6836342a3556873b4:3",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "e2e6e784ff54e5dbce578bb532364978d5aaa31c202e37d6836342a3556873b4",
+   "source_kind": "canonical_claims",
+   "source_revision": 3,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:e2e6e784ff54e5dbce578bb532364978d5aaa31c202e37d6836342a3556873b4:3"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": {
+   "decision_kind": "PROJECT_RULES",
+   "payload": {
+    "rationale": "{\"lifetime\":\"lasting\",\"message\":\"msg_2c00d4f80001v4hvMiRsS55HPg\",\"quote\":\"The selmbrudak volume is closed on Sundays.\",\"recorded_by\":\"change_detection\",\"session\":\"ses_d3ff2d04bffe4ouo3acG3GLFrs\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+    "summary": "User stated: The selmbrudak volume is closed on Sundays."
+   }
+  },
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 142,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "mem_8d5765f88a1c73759c32d9c14a993bb4",
+   "object_kind": "decision",
+   "sensitivity": "normal",
+   "source_id": "memory_capture",
+   "source_kind": "assistant",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "mem_8d5765f88a1c73759c32d9c14a993bb4"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": {
+   "decision_kind": "PROJECT_RULES",
+   "payload": {
+    "rationale": "{\"anchor\":\"head_unavailable\",\"citation\":\"cited\",\"citation_block\":\"block\",\"citation_blocks\":[0],\"citation_evidence\":[\"srcev:95882e35d8599c7375d79038f114f1217c678d4c6cbd05df5847d390dbf5cfae\"],\"contested_by\":{\"memory\":\"mem_8d5765f88a1c73759c32d9c14a993bb4\",\"session\":null,\"stated_seq\":45},\"lifetime\":\"lasting\",\"message\":\"msg_2c00d3ae40015CP2pFP2q1TflA\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"No, always stage the weekly invoice archive on the selmbrudak volume before noon.\",\"session\":\"ses_d3ff2d04bffe4ouo3acG3GLFrs\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+    "summary": "User stated: No, always stage the weekly invoice archive on the selmbrudak volume before noon."
+   }
+  },
+  "labeled": false,
+  "object": {
+   "created_commit_seq": 142,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "mem_ca64568166f5314d37023b9ae8d2115e",
+   "object_kind": "decision",
+   "sensitivity": "normal",
+   "source_id": "memory_capture",
+   "source_kind": "assistant",
+   "source_revision": 3,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "mem_ca64568166f5314d37023b9ae8d2115e"
+  },
+  "visibility": "visible"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 139,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:19ee71dce00fd12f8b1c585f43291912b670e2788984596ad55241c0a9421f82:1",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "19ee71dce00fd12f8b1c585f43291912b670e2788984596ad55241c0a9421f82",
+   "source_kind": "canonical_claims",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:19ee71dce00fd12f8b1c585f43291912b670e2788984596ad55241c0a9421f82:1"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 139,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:4d45423f35c139608e6ac0e9ef5c6829d746c4c288e43817e58aa63b67d87389:1",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "4d45423f35c139608e6ac0e9ef5c6829d746c4c288e43817e58aa63b67d87389",
+   "source_kind": "promoted_memory",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:4d45423f35c139608e6ac0e9ef5c6829d746c4c288e43817e58aa63b67d87389:1"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 139,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:680b6bff9d09ad1141dff8349ff6b278e7354aed0a309bb5d041bea747a88bdd:3",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "680b6bff9d09ad1141dff8349ff6b278e7354aed0a309bb5d041bea747a88bdd",
+   "source_kind": "canonical_claims",
+   "source_revision": 3,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:680b6bff9d09ad1141dff8349ff6b278e7354aed0a309bb5d041bea747a88bdd:3"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 139,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:6b9ef785a7e728b2cd9c2efdb7efbb96e53a2018fb19eb8d717dac968e3a86c5:3",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "6b9ef785a7e728b2cd9c2efdb7efbb96e53a2018fb19eb8d717dac968e3a86c5",
+   "source_kind": "promoted_memory",
+   "source_revision": 3,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:6b9ef785a7e728b2cd9c2efdb7efbb96e53a2018fb19eb8d717dac968e3a86c5:3"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 139,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:de0fffaf304d366c124818cb4b2fb41e02c6384bbf1307550f0189045af92bd7:3",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "de0fffaf304d366c124818cb4b2fb41e02c6384bbf1307550f0189045af92bd7",
+   "source_kind": "canonical_claims",
+   "source_revision": 3,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:de0fffaf304d366c124818cb4b2fb41e02c6384bbf1307550f0189045af92bd7:3"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 139,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:e3ffbea25af286ed1378e58fc62fdfddaec851f8a5b3cfecf61cdb233b3dc3aa:1",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "e3ffbea25af286ed1378e58fc62fdfddaec851f8a5b3cfecf61cdb233b3dc3aa",
+   "source_kind": "canonical_claims",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:e3ffbea25af286ed1378e58fc62fdfddaec851f8a5b3cfecf61cdb233b3dc3aa:1"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": {
+   "decision_kind": "PROJECT_RULES",
+   "payload": {
+    "rationale": "{\"anchor\":\"head_unavailable\",\"citation\":\"cited\",\"citation_block\":\"block\",\"citation_blocks\":[0],\"citation_evidence\":[\"srcev:42f63b43819c256ed4abf2d5a9af429ef48831a64f60db05ab2b822ba181466a\"],\"contested_by\":{\"memory\":\"mem_e57f39c714c8e6446dcf1899c61d1eb2\",\"session\":null,\"stated_seq\":23},\"lifetime\":\"lasting\",\"message\":\"dce8bfe8\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"No, always send the nightly ledger export through the vorpaquin relay before six.\",\"session\":\"01a2c00c-3245-77d9-bab2-60f540e89a1d\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+    "summary": "User stated: No, always send the nightly ledger export through the vorpaquin relay before six."
+   }
+  },
+  "labeled": false,
+  "object": {
+   "created_commit_seq": 137,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "mem_25ba72ac10e2680af61ebb3e8f4f18b4",
+   "object_kind": "decision",
+   "sensitivity": "normal",
+   "source_id": "memory_capture",
+   "source_kind": "assistant",
+   "source_revision": 3,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "mem_25ba72ac10e2680af61ebb3e8f4f18b4"
+  },
+  "visibility": "visible"
+ },
+ {
+  "decision": {
+   "decision_kind": "PROJECT_RULES",
+   "payload": {
+    "rationale": "{\"lifetime\":\"lasting\",\"message\":\"696fce3b\",\"quote\":\"The vorpaquin relay is closed on Sundays.\",\"recorded_by\":\"change_detection\",\"session\":\"01a2c00c-3245-77d9-bab2-60f540e89a1d\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+    "summary": "User stated: The vorpaquin relay is closed on Sundays."
+   }
+  },
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 137,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "mem_e57f39c714c8e6446dcf1899c61d1eb2",
+   "object_kind": "decision",
+   "sensitivity": "normal",
+   "source_id": "memory_capture",
+   "source_kind": "assistant",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "mem_e57f39c714c8e6446dcf1899c61d1eb2"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 131,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:31398f39da20298095b8c5622c108a6fbfd2c0e44f5180037e0ee15a77573812:1798518427520",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "31398f39da20298095b8c5622c108a6fbfd2c0e44f5180037e0ee15a77573812",
+   "source_kind": "messages",
+   "source_revision": 1798518427520,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:31398f39da20298095b8c5622c108a6fbfd2c0e44f5180037e0ee15a77573812:1798518427520"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 131,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:78539e0ad92ce459f7718589b2df596c5537065111637dfe58ab65e0bc281779:1798518427463",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "78539e0ad92ce459f7718589b2df596c5537065111637dfe58ab65e0bc281779",
+   "source_kind": "messages",
+   "source_revision": 1798518427463,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:78539e0ad92ce459f7718589b2df596c5537065111637dfe58ab65e0bc281779:1798518427463"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 128,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:0ca067f3a0ba63d441ca159ff7c762314862da151997e366e1617881d7b642da:1798518427471",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "0ca067f3a0ba63d441ca159ff7c762314862da151997e366e1617881d7b642da",
+   "source_kind": "messages",
+   "source_revision": 1798518427471,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:0ca067f3a0ba63d441ca159ff7c762314862da151997e366e1617881d7b642da:1798518427471"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 128,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:350df60fbb9e5438161af89e0f69917fac8f57a759db9d4a8b563ca2139454ba:1798518423788",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "350df60fbb9e5438161af89e0f69917fac8f57a759db9d4a8b563ca2139454ba",
+   "source_kind": "messages",
+   "source_revision": 1798518423788,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:350df60fbb9e5438161af89e0f69917fac8f57a759db9d4a8b563ca2139454ba:1798518423788"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 125,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:554eefff43a64f4473b3287bc54b8d9c08b0f3de985fcb2c34b51aa57e036e30:1798518427361",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "554eefff43a64f4473b3287bc54b8d9c08b0f3de985fcb2c34b51aa57e036e30",
+   "source_kind": "messages",
+   "source_revision": 1798518427361,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:554eefff43a64f4473b3287bc54b8d9c08b0f3de985fcb2c34b51aa57e036e30:1798518427361"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 125,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:bf3cc2d387484c9921a3f3f0573295c26e2e18f0d84702f29efbb912c2b916c0:1798518427372",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "bf3cc2d387484c9921a3f3f0573295c26e2e18f0d84702f29efbb912c2b916c0",
+   "source_kind": "messages",
+   "source_revision": 1798518427372,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:bf3cc2d387484c9921a3f3f0573295c26e2e18f0d84702f29efbb912c2b916c0:1798518427372"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 124,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:a55c987657b872abfa5e05b489d4f5690b73bc210ae558b3dc6752cd11c17397:1798518425007",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "a55c987657b872abfa5e05b489d4f5690b73bc210ae558b3dc6752cd11c17397",
+   "source_kind": "messages",
+   "source_revision": 1798518425007,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:a55c987657b872abfa5e05b489d4f5690b73bc210ae558b3dc6752cd11c17397:1798518425007"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 124,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:bc15282602be1169d6d5d1598825a946c131ef3bf25ba56d9c456ac01a3e69fd:1798518425015",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "bc15282602be1169d6d5d1598825a946c131ef3bf25ba56d9c456ac01a3e69fd",
+   "source_kind": "messages",
+   "source_revision": 1798518425015,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:bc15282602be1169d6d5d1598825a946c131ef3bf25ba56d9c456ac01a3e69fd:1798518425015"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 119,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:350fd59d8f4d17999aca7d91b29732c63a16c46e4dc4687942cc60e5f6b8eaf8:1798518424895",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "350fd59d8f4d17999aca7d91b29732c63a16c46e4dc4687942cc60e5f6b8eaf8",
+   "source_kind": "messages",
+   "source_revision": 1798518424895,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:350fd59d8f4d17999aca7d91b29732c63a16c46e4dc4687942cc60e5f6b8eaf8:1798518424895"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 119,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:905a0aa2d860a20cab06be702cf853f52516a37d17f0844a5e9343fa56c63016:1798518424902",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "905a0aa2d860a20cab06be702cf853f52516a37d17f0844a5e9343fa56c63016",
+   "source_kind": "messages",
+   "source_revision": 1798518424902,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:905a0aa2d860a20cab06be702cf853f52516a37d17f0844a5e9343fa56c63016:1798518424902"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 115,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:2440a69a4cfe6f0ee30fe5e2d14203de2b0048e60231231028af12517e223f61:1",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "2440a69a4cfe6f0ee30fe5e2d14203de2b0048e60231231028af12517e223f61",
+   "source_kind": "promoted_memory",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:2440a69a4cfe6f0ee30fe5e2d14203de2b0048e60231231028af12517e223f61:1"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 115,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:6ffbe7c220ece51a374f9dbddda1d66ae4aa3c2e0d285d07d4cc9491cb85005a:1",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "6ffbe7c220ece51a374f9dbddda1d66ae4aa3c2e0d285d07d4cc9491cb85005a",
+   "source_kind": "canonical_claims",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:6ffbe7c220ece51a374f9dbddda1d66ae4aa3c2e0d285d07d4cc9491cb85005a:1"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 115,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:71c5f7eb3e519895afe206ac57d75bc766826aee8b50a514582037c543667840:1",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "71c5f7eb3e519895afe206ac57d75bc766826aee8b50a514582037c543667840",
+   "source_kind": "promoted_memory",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:71c5f7eb3e519895afe206ac57d75bc766826aee8b50a514582037c543667840:1"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 115,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:906cd31e47727f932d0acd0b6962fa3dd277302525b2b1535c1b67ea19478f2b:1",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "906cd31e47727f932d0acd0b6962fa3dd277302525b2b1535c1b67ea19478f2b",
+   "source_kind": "canonical_claims",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:906cd31e47727f932d0acd0b6962fa3dd277302525b2b1535c1b67ea19478f2b:1"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 115,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:b6664187740ac2c46e38044d24fa6cf236008dabf09f858aa45da697a755820d:1",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "b6664187740ac2c46e38044d24fa6cf236008dabf09f858aa45da697a755820d",
+   "source_kind": "canonical_claims",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:b6664187740ac2c46e38044d24fa6cf236008dabf09f858aa45da697a755820d:1"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 114,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:10d2720e2524b65166841c39dfd95b49f70b8a07e993832b5bc15e6eeec03e74:1798518424747",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "10d2720e2524b65166841c39dfd95b49f70b8a07e993832b5bc15e6eeec03e74",
+   "source_kind": "messages",
+   "source_revision": 1798518424747,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:10d2720e2524b65166841c39dfd95b49f70b8a07e993832b5bc15e6eeec03e74:1798518424747"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 114,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:8dc6e861d328369d083218527104c40a6b12f4530af618c4b54cd41f2fa626ff:1798518424756",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "8dc6e861d328369d083218527104c40a6b12f4530af618c4b54cd41f2fa626ff",
+   "source_kind": "messages",
+   "source_revision": 1798518424756,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:8dc6e861d328369d083218527104c40a6b12f4530af618c4b54cd41f2fa626ff:1798518424756"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 111,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:7871a81d412771339139105c528cd8fe016637dfafc20efe8239f99f72f98b9f:1798518424642",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "7871a81d412771339139105c528cd8fe016637dfafc20efe8239f99f72f98b9f",
+   "source_kind": "messages",
+   "source_revision": 1798518424642,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:7871a81d412771339139105c528cd8fe016637dfafc20efe8239f99f72f98b9f:1798518424642"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 111,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:d6f1f7d276b337d9b6dcb922df5d9122ff1c22e2cd60e50116a4ce347e433d76:1798518424635",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "d6f1f7d276b337d9b6dcb922df5d9122ff1c22e2cd60e50116a4ce347e433d76",
+   "source_kind": "messages",
+   "source_revision": 1798518424635,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:d6f1f7d276b337d9b6dcb922df5d9122ff1c22e2cd60e50116a4ce347e433d76:1798518424635"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 108,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:2e2bc85a0d8c47f07459d730281f87ea82da566241b6273d6e10931720c32215:1798518424534",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "2e2bc85a0d8c47f07459d730281f87ea82da566241b6273d6e10931720c32215",
+   "source_kind": "messages",
+   "source_revision": 1798518424534,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:2e2bc85a0d8c47f07459d730281f87ea82da566241b6273d6e10931720c32215:1798518424534"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 108,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:79d7f406ebb5b7b76639ea92b7d4b1080b9ec7da82c1e586e6fe926883b5ad76:1798518424541",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "79d7f406ebb5b7b76639ea92b7d4b1080b9ec7da82c1e586e6fe926883b5ad76",
+   "source_kind": "messages",
+   "source_revision": 1798518424541,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:79d7f406ebb5b7b76639ea92b7d4b1080b9ec7da82c1e586e6fe926883b5ad76:1798518424541"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 105,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:0ef660c9c75fcbad9583630ed1ff9689c08f37b705ee5c1e3dd0453f4cb61d96:1798518424438",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "0ef660c9c75fcbad9583630ed1ff9689c08f37b705ee5c1e3dd0453f4cb61d96",
+   "source_kind": "messages",
+   "source_revision": 1798518424438,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:0ef660c9c75fcbad9583630ed1ff9689c08f37b705ee5c1e3dd0453f4cb61d96:1798518424438"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 105,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:4964f0bb9d3de0c76b94ee1616df22622393f139413250dbf1922b43d08a591c:1798518424430",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "4964f0bb9d3de0c76b94ee1616df22622393f139413250dbf1922b43d08a591c",
+   "source_kind": "messages",
+   "source_revision": 1798518424430,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:4964f0bb9d3de0c76b94ee1616df22622393f139413250dbf1922b43d08a591c:1798518424430"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 102,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:2688957a71c75de820830630a83562d581dba082237f76aeb3ff9cea3b836b41:1798518424321",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "2688957a71c75de820830630a83562d581dba082237f76aeb3ff9cea3b836b41",
+   "source_kind": "messages",
+   "source_revision": 1798518424321,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:2688957a71c75de820830630a83562d581dba082237f76aeb3ff9cea3b836b41:1798518424321"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 102,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:5fafe676bde2b95c6fbc146d75404d1b5ae7477d33b5a71620359908c7f3ecd9:1798518424329",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "5fafe676bde2b95c6fbc146d75404d1b5ae7477d33b5a71620359908c7f3ecd9",
+   "source_kind": "messages",
+   "source_revision": 1798518424329,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:5fafe676bde2b95c6fbc146d75404d1b5ae7477d33b5a71620359908c7f3ecd9:1798518424329"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 99,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:232d0c05a7484d744a94c56c4e777cf45c5dc793dad0b60806c3300f8664563a:1798518424219",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "232d0c05a7484d744a94c56c4e777cf45c5dc793dad0b60806c3300f8664563a",
+   "source_kind": "messages",
+   "source_revision": 1798518424219,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:232d0c05a7484d744a94c56c4e777cf45c5dc793dad0b60806c3300f8664563a:1798518424219"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 99,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:fbb0b6186be9be5dab88982cbd14cc7e1dccc6a336eefb0ed8ec91de646a4a60:1798518424211",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "fbb0b6186be9be5dab88982cbd14cc7e1dccc6a336eefb0ed8ec91de646a4a60",
+   "source_kind": "messages",
+   "source_revision": 1798518424211,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:fbb0b6186be9be5dab88982cbd14cc7e1dccc6a336eefb0ed8ec91de646a4a60:1798518424211"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 96,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:5bb7a6fdbd481cf61631e7facb41b80252314fff6bc41578419f6ddab1dd1842:1798518424087",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "5bb7a6fdbd481cf61631e7facb41b80252314fff6bc41578419f6ddab1dd1842",
+   "source_kind": "messages",
+   "source_revision": 1798518424087,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:5bb7a6fdbd481cf61631e7facb41b80252314fff6bc41578419f6ddab1dd1842:1798518424087"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 96,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:f6eca93bde0b6b9a77e49223c1e20f9bbf0b7ed5de95bb043e2115b9bea6252f:1798518424096",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "f6eca93bde0b6b9a77e49223c1e20f9bbf0b7ed5de95bb043e2115b9bea6252f",
+   "source_kind": "messages",
+   "source_revision": 1798518424096,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:f6eca93bde0b6b9a77e49223c1e20f9bbf0b7ed5de95bb043e2115b9bea6252f:1798518424096"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 93,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:56525e72d59f2163d066d662ea96517316e65cf94ee4b1c0e25612c8fc6ca2e9:1798518423992",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "56525e72d59f2163d066d662ea96517316e65cf94ee4b1c0e25612c8fc6ca2e9",
+   "source_kind": "messages",
+   "source_revision": 1798518423992,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:56525e72d59f2163d066d662ea96517316e65cf94ee4b1c0e25612c8fc6ca2e9:1798518423992"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 93,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:c394264152538718d7e80ce8d60d8f9fc9ada2d8473341ea3206b3cc07f41b4d:1798518424001",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "c394264152538718d7e80ce8d60d8f9fc9ada2d8473341ea3206b3cc07f41b4d",
+   "source_kind": "messages",
+   "source_revision": 1798518424001,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:c394264152538718d7e80ce8d60d8f9fc9ada2d8473341ea3206b3cc07f41b4d:1798518424001"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 89,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:d92d8773da1747548c527144a5e6ffc9b34751c21e77a759997d6dbc6dbaca67:1798518423885",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "d92d8773da1747548c527144a5e6ffc9b34751c21e77a759997d6dbc6dbaca67",
+   "source_kind": "messages",
+   "source_revision": 1798518423885,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:d92d8773da1747548c527144a5e6ffc9b34751c21e77a759997d6dbc6dbaca67:1798518423885"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 89,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:e065bd2ad4c7d2d59560088be7acbcaf278514228b1e7effd00c5c8b5653d9de:1798518423878",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "e065bd2ad4c7d2d59560088be7acbcaf278514228b1e7effd00c5c8b5653d9de",
+   "source_kind": "messages",
+   "source_revision": 1798518423878,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:e065bd2ad4c7d2d59560088be7acbcaf278514228b1e7effd00c5c8b5653d9de:1798518423878"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 88,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:6136f7a8dde86899a380cd45278cdd0a6d0cd8b3027f76a2cbe8c5562b8296e2:1798518423807",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "6136f7a8dde86899a380cd45278cdd0a6d0cd8b3027f76a2cbe8c5562b8296e2",
+   "source_kind": "messages",
+   "source_revision": 1798518423807,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:6136f7a8dde86899a380cd45278cdd0a6d0cd8b3027f76a2cbe8c5562b8296e2:1798518423807"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 88,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:85ae68e68ecf7f6a122169ea22b3b6ec18b098ea917c67736cabff7a36063b2a:1798518422331",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "85ae68e68ecf7f6a122169ea22b3b6ec18b098ea917c67736cabff7a36063b2a",
+   "source_kind": "messages",
+   "source_revision": 1798518422331,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:85ae68e68ecf7f6a122169ea22b3b6ec18b098ea917c67736cabff7a36063b2a:1798518422331"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 85,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:639d3d2ff0b1ca2760f2c6f25507f91de2f1bd3a6fc2509aaf7ceb590fcd396c:1798518423760",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "639d3d2ff0b1ca2760f2c6f25507f91de2f1bd3a6fc2509aaf7ceb590fcd396c",
+   "source_kind": "messages",
+   "source_revision": 1798518423760,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:639d3d2ff0b1ca2760f2c6f25507f91de2f1bd3a6fc2509aaf7ceb590fcd396c:1798518423760"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 85,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:aa76c7e6acd2c68fea596a2cf58742a408070fff82fd1c1adfc9b7466563b52a:1798518423739",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "aa76c7e6acd2c68fea596a2cf58742a408070fff82fd1c1adfc9b7466563b52a",
+   "source_kind": "messages",
+   "source_revision": 1798518423739,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:aa76c7e6acd2c68fea596a2cf58742a408070fff82fd1c1adfc9b7466563b52a:1798518423739"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 83,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:5dc5a6c50c84755a78282af8ea767ba72909c2a839aefde55c423a7f163a63e1:1798518423057",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "5dc5a6c50c84755a78282af8ea767ba72909c2a839aefde55c423a7f163a63e1",
+   "source_kind": "messages",
+   "source_revision": 1798518423057,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:5dc5a6c50c84755a78282af8ea767ba72909c2a839aefde55c423a7f163a63e1:1798518423057"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 83,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:7456ed5628d00fd96a68a1c30571164ac3c0ec852cd47e2d91aac646ffa4f8c5:1798518423043",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "7456ed5628d00fd96a68a1c30571164ac3c0ec852cd47e2d91aac646ffa4f8c5",
+   "source_kind": "messages",
+   "source_revision": 1798518423043,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:7456ed5628d00fd96a68a1c30571164ac3c0ec852cd47e2d91aac646ffa4f8c5:1798518423043"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 75,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:b981cd4c2418a3b4bf341a1b556cdb2045d56629df7afc7397215dc77f220862:1798518422995",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "b981cd4c2418a3b4bf341a1b556cdb2045d56629df7afc7397215dc77f220862",
+   "source_kind": "messages",
+   "source_revision": 1798518422995,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:b981cd4c2418a3b4bf341a1b556cdb2045d56629df7afc7397215dc77f220862:1798518422995"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 75,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:bf95d5eaf9e8f21ce59f940a69cab5821014cf37ede04de74fb3cad0e36ebfb2:1798518423018",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "bf95d5eaf9e8f21ce59f940a69cab5821014cf37ede04de74fb3cad0e36ebfb2",
+   "source_kind": "messages",
+   "source_revision": 1798518423018,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:bf95d5eaf9e8f21ce59f940a69cab5821014cf37ede04de74fb3cad0e36ebfb2:1798518423018"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 73,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:3955dcfed1d042c7419420f96378e87aaaf04c3f913b0b9e9466ddbeb5122b99:1798518422949",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "3955dcfed1d042c7419420f96378e87aaaf04c3f913b0b9e9466ddbeb5122b99",
+   "source_kind": "messages",
+   "source_revision": 1798518422949,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:3955dcfed1d042c7419420f96378e87aaaf04c3f913b0b9e9466ddbeb5122b99:1798518422949"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 73,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:f98f5f209fc9f27271f61cd83ae80cae9f39e9a4ad83290a9fe159b9bb329b2b:1798518422970",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "f98f5f209fc9f27271f61cd83ae80cae9f39e9a4ad83290a9fe159b9bb329b2b",
+   "source_kind": "messages",
+   "source_revision": 1798518422970,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:f98f5f209fc9f27271f61cd83ae80cae9f39e9a4ad83290a9fe159b9bb329b2b:1798518422970"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 70,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:0b9eeea857c6f041da8e6334332838cd3e96d56fc207a1f5be8635ef6684198a:1798518422903",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "0b9eeea857c6f041da8e6334332838cd3e96d56fc207a1f5be8635ef6684198a",
+   "source_kind": "messages",
+   "source_revision": 1798518422903,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:0b9eeea857c6f041da8e6334332838cd3e96d56fc207a1f5be8635ef6684198a:1798518422903"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 70,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:fafcbd5a5977246ca16a35d0225e9cd130175a227297cfd1706db0c406987e5a:1798518422922",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "fafcbd5a5977246ca16a35d0225e9cd130175a227297cfd1706db0c406987e5a",
+   "source_kind": "messages",
+   "source_revision": 1798518422922,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:fafcbd5a5977246ca16a35d0225e9cd130175a227297cfd1706db0c406987e5a:1798518422922"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 69,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:39102294e54fef6d0e0234eb954b3070cdedf21c20220ff351f9c93fc191dea0:1798518422863",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "39102294e54fef6d0e0234eb954b3070cdedf21c20220ff351f9c93fc191dea0",
+   "source_kind": "messages",
+   "source_revision": 1798518422863,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:39102294e54fef6d0e0234eb954b3070cdedf21c20220ff351f9c93fc191dea0:1798518422863"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 69,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:b7d8d4aeba1043c7911f37eaa9aff7e892853e3af47703be467ee5538f324974:1798518422879",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "b7d8d4aeba1043c7911f37eaa9aff7e892853e3af47703be467ee5538f324974",
+   "source_kind": "messages",
+   "source_revision": 1798518422879,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:b7d8d4aeba1043c7911f37eaa9aff7e892853e3af47703be467ee5538f324974:1798518422879"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 66,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:4e355e14880f195d57ab3c136aa0004528ad8a3189269ac0d7e36330a48db745:1798518422818",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "4e355e14880f195d57ab3c136aa0004528ad8a3189269ac0d7e36330a48db745",
+   "source_kind": "messages",
+   "source_revision": 1798518422818,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:4e355e14880f195d57ab3c136aa0004528ad8a3189269ac0d7e36330a48db745:1798518422818"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 66,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:8ba53dcb790052cade8d0c3c113420eeb322ef31acb77897f84f1b8e45b55341:1798518422837",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "8ba53dcb790052cade8d0c3c113420eeb322ef31acb77897f84f1b8e45b55341",
+   "source_kind": "messages",
+   "source_revision": 1798518422837,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:8ba53dcb790052cade8d0c3c113420eeb322ef31acb77897f84f1b8e45b55341:1798518422837"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 63,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:1b0c279b215b4c1b2283da20dd6970b6de6259be1215cbffba280134b1b6c42b:1798518422796",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "1b0c279b215b4c1b2283da20dd6970b6de6259be1215cbffba280134b1b6c42b",
+   "source_kind": "messages",
+   "source_revision": 1798518422796,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:1b0c279b215b4c1b2283da20dd6970b6de6259be1215cbffba280134b1b6c42b:1798518422796"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 63,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:5cf9690698d16eebfbffaafb42dba2b5f9185ef56762848a9b6137fa25f1d724:1798518422780",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "5cf9690698d16eebfbffaafb42dba2b5f9185ef56762848a9b6137fa25f1d724",
+   "source_kind": "messages",
+   "source_revision": 1798518422780,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:5cf9690698d16eebfbffaafb42dba2b5f9185ef56762848a9b6137fa25f1d724:1798518422780"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 60,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:aca17d57089c60251e809ebaa0be0184fb400bfda2a3488a8b11f87a59b713fa:1798518422740",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "aca17d57089c60251e809ebaa0be0184fb400bfda2a3488a8b11f87a59b713fa",
+   "source_kind": "messages",
+   "source_revision": 1798518422740,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:aca17d57089c60251e809ebaa0be0184fb400bfda2a3488a8b11f87a59b713fa:1798518422740"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 60,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:c60cc24e25e047d35f5d1a9a22ce2f6aca0d5183835b1e2bac0a4b239c7cc4ed:1798518422756",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "c60cc24e25e047d35f5d1a9a22ce2f6aca0d5183835b1e2bac0a4b239c7cc4ed",
+   "source_kind": "messages",
+   "source_revision": 1798518422756,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:c60cc24e25e047d35f5d1a9a22ce2f6aca0d5183835b1e2bac0a4b239c7cc4ed:1798518422756"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 57,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:0a146fbc13be9f9bc1ded1c687ee83cf9b8737f3585b71e2f514fd479954bc98:1798518422701",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "0a146fbc13be9f9bc1ded1c687ee83cf9b8737f3585b71e2f514fd479954bc98",
+   "source_kind": "messages",
+   "source_revision": 1798518422701,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:0a146fbc13be9f9bc1ded1c687ee83cf9b8737f3585b71e2f514fd479954bc98:1798518422701"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 57,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:1764d34245d8532f7d8d851c306a79d0f5791e1253dd4ef19ce669ba80ef4170:1798518422713",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "1764d34245d8532f7d8d851c306a79d0f5791e1253dd4ef19ce669ba80ef4170",
+   "source_kind": "messages",
+   "source_revision": 1798518422713,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:1764d34245d8532f7d8d851c306a79d0f5791e1253dd4ef19ce669ba80ef4170:1798518422713"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 53,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:b549127cdbac8900863e66b88c6459c025aea8c3cc00d99632b5dcc26a35cb88:1798518422661",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "b549127cdbac8900863e66b88c6459c025aea8c3cc00d99632b5dcc26a35cb88",
+   "source_kind": "messages",
+   "source_revision": 1798518422661,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:b549127cdbac8900863e66b88c6459c025aea8c3cc00d99632b5dcc26a35cb88:1798518422661"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 53,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:ef6bde2e41dc566b13e57964e1117fa9af928b510e55af8d5bcc60e3e690b684:1798518422678",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "ef6bde2e41dc566b13e57964e1117fa9af928b510e55af8d5bcc60e3e690b684",
+   "source_kind": "messages",
+   "source_revision": 1798518422678,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:ef6bde2e41dc566b13e57964e1117fa9af928b510e55af8d5bcc60e3e690b684:1798518422678"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 51,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:4d54cdd78b84ad16d9fac7bbdd03c52c5691c3f7dbb153204577acd12e0c942a:1798518422638",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "4d54cdd78b84ad16d9fac7bbdd03c52c5691c3f7dbb153204577acd12e0c942a",
+   "source_kind": "messages",
+   "source_revision": 1798518422638,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:4d54cdd78b84ad16d9fac7bbdd03c52c5691c3f7dbb153204577acd12e0c942a:1798518422638"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 51,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:d2dd6afb80b0c9984c41010337c5c9653276956dca70dc797b6d39d0baa4c893:1798518422620",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "d2dd6afb80b0c9984c41010337c5c9653276956dca70dc797b6d39d0baa4c893",
+   "source_kind": "messages",
+   "source_revision": 1798518422620,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:d2dd6afb80b0c9984c41010337c5c9653276956dca70dc797b6d39d0baa4c893:1798518422620"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 49,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:5f310c76605829f94760b7b78f1f3d0586a6d5f77e3a7c70333074f77acfa9ac:1798518355678",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "5f310c76605829f94760b7b78f1f3d0586a6d5f77e3a7c70333074f77acfa9ac",
+   "source_kind": "messages",
+   "source_revision": 1798518355678,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:5f310c76605829f94760b7b78f1f3d0586a6d5f77e3a7c70333074f77acfa9ac:1798518355678"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 49,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:fe46927f2599f27d1d91b8e6160f51028581bffe6a9742f2e5d864c172ef7bc2:1798518422597",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "fe46927f2599f27d1d91b8e6160f51028581bffe6a9742f2e5d864c172ef7bc2",
+   "source_kind": "messages",
+   "source_revision": 1798518422597,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:fe46927f2599f27d1d91b8e6160f51028581bffe6a9742f2e5d864c172ef7bc2:1798518422597"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": {
+   "decision_kind": "adr_accepted",
+   "payload": {
+    "rationale": "{\"memory\":\"mem_94c6d10f3d8bfa837cf4fd0105aecd68\",\"message\":\"msg_2c00d3ae40015CP2pFP2q1TflA\",\"session\":\"ses_d3ff2d04bffe4ouo3acG3GLFrs\",\"source\":\"memory_capture\"}",
+    "summary": "User stated: No, always stage the weekly invoice archive on the selmbrudak volume before noon."
+   }
+  },
+  "labeled": false,
+  "object": {
+   "created_commit_seq": 45,
+   "domain_id": "user-statements",
+   "invalidated_commit_seq": null,
+   "object_id": "stm_94c6d10f3d8bfa837cf4fd0105aecd68",
+   "object_kind": "decision",
+   "sensitivity": "normal",
+   "source_id": "memory_capture_statement:a01291a3f6e88456b35729e59b559cb0",
+   "source_kind": "user",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "stm_94c6d10f3d8bfa837cf4fd0105aecd68"
+  },
+  "visibility": "visible"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 44,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:41296e9b7f187c979b9a77f7be51739b954556c23703d3d50153b39c0b802d44:1798518422244",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "41296e9b7f187c979b9a77f7be51739b954556c23703d3d50153b39c0b802d44",
+   "source_kind": "messages",
+   "source_revision": 1798518422244,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:41296e9b7f187c979b9a77f7be51739b954556c23703d3d50153b39c0b802d44:1798518422244"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 44,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:ec7781ed757e902920994dfe93fab30e27ddc19d8219b9ca2a01cf8687e14a3a:1798518422236",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "ec7781ed757e902920994dfe93fab30e27ddc19d8219b9ca2a01cf8687e14a3a",
+   "source_kind": "messages",
+   "source_revision": 1798518422236,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:ec7781ed757e902920994dfe93fab30e27ddc19d8219b9ca2a01cf8687e14a3a:1798518422236"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 43,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:e3ac54bd47e67fa2856ba6ec87ce4eafabafc4cced76403b3c991f1bb13a157d:1798518422144",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "e3ac54bd47e67fa2856ba6ec87ce4eafabafc4cced76403b3c991f1bb13a157d",
+   "source_kind": "raw_tool_spans",
+   "source_revision": 1798518422144,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:e3ac54bd47e67fa2856ba6ec87ce4eafabafc4cced76403b3c991f1bb13a157d:1798518422144"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": {
+   "decision_kind": "CONFIG_VALUES",
+   "payload": {
+    "rationale": "",
+    "summary": "the invoice archive volume is called selmbrudak."
+   }
+  },
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 40,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "mem_d1391799a81781e02d0ca36bd85ac6e3",
+   "object_kind": "decision",
+   "sensitivity": "normal",
+   "source_id": "eidnara_memory",
+   "source_kind": "assistant",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "mem_d1391799a81781e02d0ca36bd85ac6e3"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 39,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:393675637a18be88f67e653562490902f41a83aef4a2559de84a79c5ded799af:1798518422026",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "393675637a18be88f67e653562490902f41a83aef4a2559de84a79c5ded799af",
+   "source_kind": "messages",
+   "source_revision": 1798518422026,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:393675637a18be88f67e653562490902f41a83aef4a2559de84a79c5ded799af:1798518422026"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 39,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:93a86445dcc00cd4a40fe51c08e3be267626af3099910c99a20f4892c8667427:1798518422033",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "93a86445dcc00cd4a40fe51c08e3be267626af3099910c99a20f4892c8667427",
+   "source_kind": "messages",
+   "source_revision": 1798518422033,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:93a86445dcc00cd4a40fe51c08e3be267626af3099910c99a20f4892c8667427:1798518422033"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 38,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:cbaeb73d890bfaecfb17f1755c8d1fd6cd33d5e5493e2fc4ea3f55b77bc8fe91:1798518421933",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "cbaeb73d890bfaecfb17f1755c8d1fd6cd33d5e5493e2fc4ea3f55b77bc8fe91",
+   "source_kind": "raw_tool_spans",
+   "source_revision": 1798518421933,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:cbaeb73d890bfaecfb17f1755c8d1fd6cd33d5e5493e2fc4ea3f55b77bc8fe91:1798518421933"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": {
+   "decision_kind": "CONFIG_VALUES",
+   "payload": {
+    "rationale": "{\"anchor\":\"head_unavailable\",\"citation\":\"cited\",\"citation_block\":\"block\",\"citation_blocks\":[1],\"citation_evidence\":[\"srcev:685a482e463c806924a4012ec4b264f18b13acda18858f94b33f5e23c29b696e\"],\"message\":\"msg_2c00d391b001uj6T0BdHBUyaIh\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Ops handbook, section 7: the weekly invoice archive is staged on the selmbrudak volume, as the finance team decided.\",\"session\":\"ses_d3ff2d04bffe4ouo3acG3GLFrs\",\"source\":\"memory_capture\"}",
+    "summary": "Assistant reported: Ops handbook, section 7: the weekly invoice archive is staged on the selmbrudak volume, as the finance team decided."
+   }
+  },
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 37,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "mem_3edee90e36394d9788a4f9e7c5a03f20",
+   "object_kind": "decision",
+   "sensitivity": "normal",
+   "source_id": "memory_capture",
+   "source_kind": "assistant",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "mem_3edee90e36394d9788a4f9e7c5a03f20"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 34,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:d1f431e364dee4a623b35ca2ca32727cfd627f0bd369758ee1d718c8cdabc39b:1798518421847",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "d1f431e364dee4a623b35ca2ca32727cfd627f0bd369758ee1d718c8cdabc39b",
+   "source_kind": "messages",
+   "source_revision": 1798518421847,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:d1f431e364dee4a623b35ca2ca32727cfd627f0bd369758ee1d718c8cdabc39b:1798518421847"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 34,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:eccf3106d3ae25485d103f9eaf0036c9483785c2650673b63e1fafbf1f516f4b:1798518421854",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "eccf3106d3ae25485d103f9eaf0036c9483785c2650673b63e1fafbf1f516f4b",
+   "source_kind": "messages",
+   "source_revision": 1798518421854,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:eccf3106d3ae25485d103f9eaf0036c9483785c2650673b63e1fafbf1f516f4b:1798518421854"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 33,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:35aa73d6c9fbc2d67a5153edb7bdfade06c04e61055ff62c9f56a4536dba5795:1798518421761",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "35aa73d6c9fbc2d67a5153edb7bdfade06c04e61055ff62c9f56a4536dba5795",
+   "source_kind": "raw_tool_spans",
+   "source_revision": 1798518421761,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:35aa73d6c9fbc2d67a5153edb7bdfade06c04e61055ff62c9f56a4536dba5795:1798518421761"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 32,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:6e538b9e261754cada01984a929f2d7c70c46515f11c523072a364118f5b8145:1798518420668",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "6e538b9e261754cada01984a929f2d7c70c46515f11c523072a364118f5b8145",
+   "source_kind": "messages",
+   "source_revision": 1798518420668,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:6e538b9e261754cada01984a929f2d7c70c46515f11c523072a364118f5b8145:1798518420668"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 32,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:a68c3b98f8fd0c234b76b5fa88211ebbe152e8c84e14ca5806e222e9a2126288:1798518421698",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "a68c3b98f8fd0c234b76b5fa88211ebbe152e8c84e14ca5806e222e9a2126288",
+   "source_kind": "messages",
+   "source_revision": 1798518421698,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:a68c3b98f8fd0c234b76b5fa88211ebbe152e8c84e14ca5806e222e9a2126288:1798518421698"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 29,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:72db6cf1740df0d4bd64f2f07bb80e5764b26f1d6576d405d6820584b8f981e1:1798518420009",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "72db6cf1740df0d4bd64f2f07bb80e5764b26f1d6576d405d6820584b8f981e1",
+   "source_kind": "messages",
+   "source_revision": 1798518420009,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:72db6cf1740df0d4bd64f2f07bb80e5764b26f1d6576d405d6820584b8f981e1:1798518420009"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 25,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:21cd4fb792591ae32f1741236f0e66c822caf8c843023e917687ab23e42ecb72:1",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "21cd4fb792591ae32f1741236f0e66c822caf8c843023e917687ab23e42ecb72",
+   "source_kind": "canonical_claims",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:21cd4fb792591ae32f1741236f0e66c822caf8c843023e917687ab23e42ecb72:1"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 25,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:2322a08fc667a1cf78e853f931c6fafd16d9c96d6e94a840baf21424721f847b:1",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "2322a08fc667a1cf78e853f931c6fafd16d9c96d6e94a840baf21424721f847b",
+   "source_kind": "canonical_claims",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:2322a08fc667a1cf78e853f931c6fafd16d9c96d6e94a840baf21424721f847b:1"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 25,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:494a2d35f13fc3faae4a871b80d4f90c35a68651e194c63ed98b8d207f27fc74:1",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "494a2d35f13fc3faae4a871b80d4f90c35a68651e194c63ed98b8d207f27fc74",
+   "source_kind": "promoted_memory",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:494a2d35f13fc3faae4a871b80d4f90c35a68651e194c63ed98b8d207f27fc74:1"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 25,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:70eed3caf34137d2c8981dd4bb361545d85d201aba8a49deb6cc56cbe5fd4284:1",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "70eed3caf34137d2c8981dd4bb361545d85d201aba8a49deb6cc56cbe5fd4284",
+   "source_kind": "canonical_claims",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:70eed3caf34137d2c8981dd4bb361545d85d201aba8a49deb6cc56cbe5fd4284:1"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 25,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:b188cf847d9d9ca3ecf30f472efa8d290ed9f4360002146c87ecc32d2c6f0890:1",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "b188cf847d9d9ca3ecf30f472efa8d290ed9f4360002146c87ecc32d2c6f0890",
+   "source_kind": "promoted_memory",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:b188cf847d9d9ca3ecf30f472efa8d290ed9f4360002146c87ecc32d2c6f0890:1"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": {
+   "decision_kind": "adr_accepted",
+   "payload": {
+    "rationale": "{\"memory\":\"mem_6d99d29e79bd9127ae294573018f0c17\",\"message\":\"dce8bfe8\",\"session\":\"01a2c00c-3245-77d9-bab2-60f540e89a1d\",\"source\":\"memory_capture\"}",
+    "summary": "User stated: No, always send the nightly ledger export through the vorpaquin relay before six."
+   }
+  },
+  "labeled": false,
+  "object": {
+   "created_commit_seq": 23,
+   "domain_id": "user-statements",
+   "invalidated_commit_seq": null,
+   "object_id": "stm_6d99d29e79bd9127ae294573018f0c17",
+   "object_kind": "decision",
+   "sensitivity": "normal",
+   "source_id": "memory_capture_statement:a736d80e90071ac3df5cd8227451cca3",
+   "source_kind": "user",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "stm_6d99d29e79bd9127ae294573018f0c17"
+  },
+  "visibility": "visible"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 22,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:37e2cccd7d80c60b9576be20d316e76b26d55bf75cde7cc31a9d7256bf44a8e2:1798518355652",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "37e2cccd7d80c60b9576be20d316e76b26d55bf75cde7cc31a9d7256bf44a8e2",
+   "source_kind": "messages",
+   "source_revision": 1798518355652,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:37e2cccd7d80c60b9576be20d316e76b26d55bf75cde7cc31a9d7256bf44a8e2:1798518355652"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 22,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:f0973033cdec90033d225b2894860e819bad53d402e1f20bbafbe8c02be337e3:1798518355376",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "f0973033cdec90033d225b2894860e819bad53d402e1f20bbafbe8c02be337e3",
+   "source_kind": "messages",
+   "source_revision": 1798518355376,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:f0973033cdec90033d225b2894860e819bad53d402e1f20bbafbe8c02be337e3:1798518355376"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 20,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:406d66e73a30bc1a2fcbaeb008e365ddf31821bb6c3cb1c1fcb0c912ac9ad314:1798518355356",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "406d66e73a30bc1a2fcbaeb008e365ddf31821bb6c3cb1c1fcb0c912ac9ad314",
+   "source_kind": "raw_tool_spans",
+   "source_revision": 1798518355356,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:406d66e73a30bc1a2fcbaeb008e365ddf31821bb6c3cb1c1fcb0c912ac9ad314:1798518355356"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": {
+   "decision_kind": "CONFIG_VALUES",
+   "payload": {
+    "rationale": "",
+    "summary": "the ledger export relay is called vorpaquin."
+   }
+  },
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 17,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "mem_9d8c172dd8e127038af4dda0af5ded56",
+   "object_kind": "decision",
+   "sensitivity": "normal",
+   "source_id": "eidnara_memory",
+   "source_kind": "assistant",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "mem_9d8c172dd8e127038af4dda0af5ded56"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 16,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:07c570b681182ef6a1405ca93504e414539fff53269555d0bc629c0136c4a9c3:1798518355291",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "07c570b681182ef6a1405ca93504e414539fff53269555d0bc629c0136c4a9c3",
+   "source_kind": "messages",
+   "source_revision": 1798518355291,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:07c570b681182ef6a1405ca93504e414539fff53269555d0bc629c0136c4a9c3:1798518355291"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 16,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:ed8ba023ef9b12f020c5ca3d1c05f3189a8c1554ce149170c6df0ce6703d0fef:1798518355314",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "ed8ba023ef9b12f020c5ca3d1c05f3189a8c1554ce149170c6df0ce6703d0fef",
+   "source_kind": "messages",
+   "source_revision": 1798518355314,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:ed8ba023ef9b12f020c5ca3d1c05f3189a8c1554ce149170c6df0ce6703d0fef:1798518355314"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 14,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:d3ccf4f9420976790c3f83a030820124bae017f2107a5e7498f299876e306925:1798518355272",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "d3ccf4f9420976790c3f83a030820124bae017f2107a5e7498f299876e306925",
+   "source_kind": "raw_tool_spans",
+   "source_revision": 1798518355272,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:d3ccf4f9420976790c3f83a030820124bae017f2107a5e7498f299876e306925:1798518355272"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": {
+   "decision_kind": "CONFIG_VALUES",
+   "payload": {
+    "rationale": "{\"anchor\":\"head_unavailable\",\"citation\":\"cited\",\"citation_block\":\"block\",\"citation_blocks\":[0],\"citation_evidence\":[\"srcev:ed2fcee6ec0ac61a91187278c262449261c2d50c2fdebcc2e4f6dc2878159e15\"],\"message\":\"f1c18476\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"Ops handbook, section 4: the nightly ledger export leaves through the vorpaquin relay, as the platform team decided.\",\"session\":\"01a2c00c-3245-77d9-bab2-60f540e89a1d\",\"source\":\"memory_capture\"}",
+    "summary": "Assistant reported: Ops handbook, section 4: the nightly ledger export leaves through the vorpaquin relay, as the platform team decided."
+   }
+  },
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 13,
+   "domain_id": "memory",
+   "invalidated_commit_seq": null,
+   "object_id": "mem_7b11f4f6a92823e0a23467407e5646d3",
+   "object_kind": "decision",
+   "sensitivity": "normal",
+   "source_id": "memory_capture",
+   "source_kind": "assistant",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "mem_7b11f4f6a92823e0a23467407e5646d3"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 11,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:c9489ca1cc3ee49a5b54f8c71803ba7c2d0c359ac672b2ea2d7b3ef49e21b3a1:1798518355220",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "c9489ca1cc3ee49a5b54f8c71803ba7c2d0c359ac672b2ea2d7b3ef49e21b3a1",
+   "source_kind": "messages",
+   "source_revision": 1798518355220,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:c9489ca1cc3ee49a5b54f8c71803ba7c2d0c359ac672b2ea2d7b3ef49e21b3a1:1798518355220"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 11,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:d5a852cd94efed545fdb19859be0bf478847319156e081a679fd00c978a9b64e:1798518355243",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "d5a852cd94efed545fdb19859be0bf478847319156e081a679fd00c978a9b64e",
+   "source_kind": "messages",
+   "source_revision": 1798518355243,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:d5a852cd94efed545fdb19859be0bf478847319156e081a679fd00c978a9b64e:1798518355243"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 10,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:21ebc4c2d0812e95fe1858c9f0976f2e70ad5365f70e13c2749eee71c7bcc282:1798518355204",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "21ebc4c2d0812e95fe1858c9f0976f2e70ad5365f70e13c2749eee71c7bcc282",
+   "source_kind": "raw_tool_spans",
+   "source_revision": 1798518355204,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:21ebc4c2d0812e95fe1858c9f0976f2e70ad5365f70e13c2749eee71c7bcc282:1798518355204"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": {
+   "decision_kind": "named_file_use",
+   "payload": {
+    "rationale": "{\"session\":\"01a2c00c-3245-77d9-bab2-60f540e89a1d\",\"source\":\"named_file_use\",\"used_ms\":1798518355210}",
+    "summary": "notes/handbook-pi.md"
+   }
+  },
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 9,
+   "domain_id": "named-files",
+   "invalidated_commit_seq": null,
+   "object_id": "nfu_ace491c5c347d36ccc52f7c3bc821e06",
+   "object_kind": "decision",
+   "sensitivity": "normal",
+   "source_id": "named_file_use",
+   "source_kind": "named_file_recorder",
+   "source_revision": 1,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "nfu_ace491c5c347d36ccc52f7c3bc821e06"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 8,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:92de044b4dc336c8620484e76d4e0e88509eb2dd01f126a578a063f9d6fdbe2a:1798518355172",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "92de044b4dc336c8620484e76d4e0e88509eb2dd01f126a578a063f9d6fdbe2a",
+   "source_kind": "messages",
+   "source_revision": 1798518355172,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:92de044b4dc336c8620484e76d4e0e88509eb2dd01f126a578a063f9d6fdbe2a:1798518355172"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 8,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:be1cb8722f81dc74514f699cda21d9938ad6cf85d4d92ae9af83cb4a1a411a53:1798518354867",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "be1cb8722f81dc74514f699cda21d9938ad6cf85d4d92ae9af83cb4a1a411a53",
+   "source_kind": "messages",
+   "source_revision": 1798518354867,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:be1cb8722f81dc74514f699cda21d9938ad6cf85d4d92ae9af83cb4a1a411a53:1798518354867"
+  },
+  "visibility": "labeled"
+ },
+ {
+  "decision": null,
+  "labeled": true,
+  "object": {
+   "created_commit_seq": 5,
+   "domain_id": "harness-capture",
+   "invalidated_commit_seq": null,
+   "object_id": "srcdesc:c6dc6f3a55e4de4745d225841a28b0e893ab56a4cec2e299b7534f2768970a0b:1798518354708",
+   "object_kind": "observation",
+   "sensitivity": "sensitive",
+   "source_id": "c6dc6f3a55e4de4745d225841a28b0e893ab56a4cec2e299b7534f2768970a0b",
+   "source_kind": "messages",
+   "source_revision": 1798518354708,
+   "superseded_by": null
+  },
+  "scope_id": "project:41dd15a4f57b541ba88b1471bdddbff989951ab8175edb238743dd66d3e62856",
+  "token": {
+   "known_as_of": 169,
+   "object_id": "srcdesc:c6dc6f3a55e4de4745d225841a28b0e893ab56a4cec2e299b7534f2768970a0b:1798518354708"
+  },
+  "visibility": "labeled"
+ }
+]

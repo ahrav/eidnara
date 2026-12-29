@@ -1,0 +1,29 @@
+r4 from state0: 12M
+store.db memory_capture_jobs.created_at_ms: 88 rows set back 31 days
+store.db memory_capture_jobs.retry_at_ms: 0 rows set back 31 days
+store.db memory_capture_jobs.paused_until_ms: 0 rows set back 31 days
+store.db memory_capture_jobs.abandoned_at_ms: 0 rows set back 31 days
+store.db tags.created_at_ms: 93 rows set back 31 days
+store.db cache_state.last_activity_at: 8 rows set back 31 days
+store.db transform_session_roots.observed_at: 4 rows set back 31 days
+store.db transform_session_roots.session_activity_at: 4 rows set back 31 days
+store.db history_segments.created_at: 5 rows set back 31 days
+store.db temporal_marks.created_at: 44 rows set back 31 days
+store.db pass_trace.last_received_at_ms: 4 rows set back 31 days
+store.db pass_trace.last_completed_at_ms: 4 rows set back 31 days
+store.db pass_trace.last_reject_at_ms: 0 rows set back 31 days
+store.db facade_mutation_ledger.created_at_ms: 2 rows set back 31 days
+store.db scan_batches.created_at_ms: 119 rows set back 31 days
+kernel.sqlite evidence_meta.retain_until (harness_capture): 93 rows set back 31 days
+lab d pid 41737
+{ "ok": true, "result": {  "fixture": "/data/tsw/checkout/target/release/examples/direct_host_fixture",  "dataRoot": "/data/tsw/tmp/h232.s3sLaR/r4/d",  "connectionFile": "/data/tsw/tmp/h232.s3sLaR/r4/d/eidnara/run/connection.json",  "startMs": 745,  "startedAt": "2026-12-29T04:43:14.582Z",  "daemonC
+
+{ "ok": true, "result": {  "act": "expire",  "commands": [],  "memoriesBefore": {   "P": [    {     "id": "mem_fc43296e6d18298982e3d986c72eff31",     "summary": "Assistant reported: Ops handbook, section 4: the nightly ledger export leaves through the vorpaquin relay, as the platfo",     "
+
+{ "ok": true, "result": {  "tag": "expire",  "search": {   "admission": {    "state": "admitted"   },   "kind": "status",   "progress": {    "blocked": null,    "checkpoint": 174,    "lag_
+
+{ "ok": true, "result": {  "search": {   "admission": {    "state": "admitted"   },   "kind": "status",   "progress": {    "blocked": null,    "checkpoint": 199,    "lag_commits": 0,    "rebuilds": {     "completed": 1,     "recorded": 1,     "renewed": 0    },    "tip": 199   }, 
+
+state-d: 26M
+d: 199 files, 5 SQLite files, 4 Git stores, 52 needles
+RUN-ACT-DONE d 04:46:07

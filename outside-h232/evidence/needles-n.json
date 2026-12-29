@@ -1,0 +1,52 @@
+[
+ {
+  "group": "P.ruledigest",
+  "name": "typed sentence",
+  "text": "bf8b252a20d1210c5b97637a639f680af9d1103c905116d2c7f2c71a84eb8905"
+ },
+ {
+  "group": "P.ruledigest",
+  "name": "typed dayCorrection",
+  "text": "b649a9a342ca81fb4e2ac57c20104844e9ee8af8ba141dcf6461754019eed1d0"
+ },
+ {
+  "group": "P.digest",
+  "name": "typed narrowing",
+  "text": "9441fbed000b7253f570294371f8239ca152bf64254997e46ca4916a6150660d"
+ },
+ {
+  "group": "P.digest",
+  "name": "typed fileBody",
+  "text": "9554292639c585d5b329000dc0ee338590268073b93cd9ab8cf615476a60d34c"
+ },
+ {
+  "group": "P.digest",
+  "name": "typed fileLine",
+  "text": "897f399de153683f4bcba2b9960bd2496761d019ab420553665f40a2962b8dc8"
+ },
+ {
+  "group": "O.ruledigest",
+  "name": "typed sentence",
+  "text": "b0410c360885cbd1ac19d002f014aa2706fc541fdaecda43d2d1ff019d3fab17"
+ },
+ {
+  "group": "O.ruledigest",
+  "name": "typed dayCorrection",
+  "text": "cfcd7c57e6d09304d2af925f40fb38285f4654e2483c04aab6dab472fa62eceb"
+ },
+ {
+  "group": "O.digest",
+  "name": "typed narrowing",
+  "text": "1a13ec0b2494692856441c1f91f5e1526e0efac08118078f70ff00da15cbee3a"
+ },
+ {
+  "group": "O.digest",
+  "name": "typed fileBody",
+  "text": "edc8589628cc4f3d7b9ba925e48b2620c64954c0255d8ce3aea6475a8bc149ab"
+ },
+ {
+  "group": "O.digest",
+  "name": "typed fileLine",
+  "text": "3178ea91240cc60ef1b3bf11066f095bbd898821db40a20bcdb11c682c1f4735"
+ }
+]

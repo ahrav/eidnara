@@ -1,0 +1,98 @@
+{
+ "ok": true,
+ "result": {
+  "act": "everything",
+  "commands": [
+   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h232.s3sLaR/proj --key mem_31883b1f119d4b462d6fc7314d9d0e23 --operator h232-seat\nstdout: {\"joined\":[],\"state\":\"done\"}\nstderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed\nexit=0",
+   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h232.s3sLaR/proj --key mem_2b88cdfdff1c6d01fab6c8c2bca20dec --operator h232-seat\nstdout: {\"joined\":[],\"state\":\"done\"}\nstderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed\nexit=0",
+   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h232.s3sLaR/proj --key mem_4aa6beafb35cf66a55536bff95750ae3 --operator h232-seat\nstdout: {\"joined\":[],\"state\":\"done\"}\nstderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed\nexit=0",
+   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h232.s3sLaR/proj --key mem_fa4805b4a55e678e795515df657d3606 --operator h232-seat\nstdout: {\"joined\":[],\"state\":\"done\"}\nstderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed\nexit=0",
+   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h232.s3sLaR/proj --key mem_3d71feaaf9fa483cbb5389f8a68bee9a --operator h232-seat\nstdout: {\"joined\":[],\"state\":\"done\"}\nstderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed\nexit=0",
+   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h232.s3sLaR/proj --key mem_43e1280e6d162577675738fbf634a7e5 --operator h232-seat\nstdout: {\"joined\":[],\"state\":\"done\"}\nstderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed\nexit=0",
+   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h232.s3sLaR/proj --key mem_f6494e5bee81d1887bd96d62d907be32 --operator h232-seat\nstdout: {\"joined\":[],\"state\":\"done\"}\nstderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed\nexit=0",
+   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h232.s3sLaR/proj --key mem_9b0389b325d7a1e014153a31f7951bed --operator h232-seat\nstdout: {\"joined\":[],\"state\":\"done\"}\nstderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed\nexit=0",
+   "$ eidnara-host workspace delete-memory --workspace w1 --directory /data/tsw/tmp/h232.s3sLaR/proj --operator h232-seat\nstdout: {\"joined\":[],\"state\":\"done\"}\nstderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\nexit=0",
+   "$ eidnara-host workspace delete-memory --workspace w1 --directory /data/tsw/tmp/h232.s3sLaR/proj --operator h232-seat\nstdout: {\"joined\":[],\"state\":\"done\"}\nstderr: eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file\nexit=0"
+  ],
+  "memoriesBefore": {
+   "P": [
+    {
+     "id": "mem_31883b1f119d4b462d6fc7314d9d0e23",
+     "summary": "Assistant reported: Ops handbook, section 4: the nightly ledger export leaves through the vorpaquin relay, as the platfo",
+     "labeled": true,
+     "rule": false
+    },
+    {
+     "id": "mem_2b88cdfdff1c6d01fab6c8c2bca20dec",
+     "summary": "User stated: No, always send the nightly ledger export through the vorpaquin relay before six.",
+     "labeled": false,
+     "rule": true
+    },
+    {
+     "id": "mem_4aa6beafb35cf66a55536bff95750ae3",
+     "summary": "the ledger export relay is called vorpaquin.",
+     "labeled": true,
+     "rule": false
+    },
+    {
+     "id": "mem_fa4805b4a55e678e795515df657d3606",
+     "summary": "Assistant reported: Ops handbook, section 4: the nightly ledger export leaves through the vorpaquin relay, as the platfo",
+     "labeled": true,
+     "rule": false
+    }
+   ],
+   "O": [
+    {
+     "id": "mem_3d71feaaf9fa483cbb5389f8a68bee9a",
+     "summary": "Assistant reported: Ops handbook, section 7: the weekly invoice archive is staged on the selmbrudak volume, as the finan",
+     "labeled": true,
+     "rule": false
+    },
+    {
+     "id": "mem_43e1280e6d162577675738fbf634a7e5",
+     "summary": "User stated: No, always stage the weekly invoice archive on the selmbrudak volume before noon.",
+     "labeled": false,
+     "rule": true
+    },
+    {
+     "id": "mem_f6494e5bee81d1887bd96d62d907be32",
+     "summary": "the invoice archive volume is called selmbrudak.",
+     "labeled": true,
+     "rule": false
+    },
+    {
+     "id": "mem_9b0389b325d7a1e014153a31f7951bed",
+     "summary": "Assistant reported: Ops handbook, section 7: the weekly invoice archive is staged on the selmbrudak volume, as the finan",
+     "labeled": true,
+     "rule": false
+    }
+   ]
+  },
+  "erased": {
+   "mem_31883b1f119d4b462d6fc7314d9d0e23": "done",
+   "mem_2b88cdfdff1c6d01fab6c8c2bca20dec": "done",
+   "mem_4aa6beafb35cf66a55536bff95750ae3": "done",
+   "mem_fa4805b4a55e678e795515df657d3606": "done",
+   "mem_3d71feaaf9fa483cbb5389f8a68bee9a": "done",
+   "mem_43e1280e6d162577675738fbf634a7e5": "done",
+   "mem_f6494e5bee81d1887bd96d62d907be32": "done",
+   "mem_9b0389b325d7a1e014153a31f7951bed": "done"
+  },
+  "ocDeleted": [
+   "ses_d3fa70ee2ffetU0Frb7IneruA2 bedrock peer answer: true",
+   "ses_d3fa768fbffebFB0faCoFzni2t bedrock peer answer: true"
+  ],
+  "piSessionFilesRemoved": [
+   "2026-12-29T05-49-16-091Z_01a2c058-83bb-71ac-a195-1ed9232f3c99.jsonl",
+   "2026-12-29T05-49-31-531Z_01a2c058-c00a-70ed-8ea1-850c0c7533cb.jsonl"
+  ],
+  "memoriesAfter": {
+   "P": [],
+   "O": []
+  },
+  "hostLogTail": "{\"catalog\":[\"context\",\"local_embeddings\",\"model_execution\"],\"debug_assertions\":false,\"model_workers\":8,\"status\":\"ready\"}\n2026-12-29T05:50:48Z daemon: the user's configuration file /data/tsw/tmp/h232.s3sLaR/r34/d/fixture-config/eidnara/eidnara.jsonc was read whole and leaves memory on\n2026-12-29T05:50:48Z daemon: memory_reviewer activation gate closed: no activation record\n2026-12-29T05:50:48Z daemon: the user's configuration file /data/tsw/tmp/h232.s3sLaR/r34/d/fixture-config/eidnara/eidnara.jsonc was read whole and leaves memory on\n2026-12-29T05:50:48Z daemon: memory_reviewer activation gate closed: no activation record\n",
+  "at": "2026-12-29T05:51:01.658Z"
+ },
+ "ms": 12125,
+ "at": "2026-12-29T05:51:01.658Z"
+}

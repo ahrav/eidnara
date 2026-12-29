@@ -1,0 +1,135 @@
+{
+ "ok": true,
+ "result": {
+  "act": "correct",
+  "commands": [],
+  "memoriesBefore": {
+   "P": [
+    {
+     "id": "mem_fc43296e6d18298982e3d986c72eff31",
+     "summary": "Assistant reported: Ops handbook, section 4: the nightly ledger export leaves through the vorpaquin relay, as the platfo",
+     "labeled": true,
+     "rule": false
+    },
+    {
+     "id": "mem_25ba72ac10e2680af61ebb3e8f4f18b4",
+     "summary": "User stated: No, always send the nightly ledger export through the vorpaquin relay before six.",
+     "labeled": false,
+     "rule": true
+    },
+    {
+     "id": "mem_e57f39c714c8e6446dcf1899c61d1eb2",
+     "summary": "User stated: The vorpaquin relay is closed on Sundays.",
+     "labeled": true,
+     "rule": false
+    },
+    {
+     "id": "mem_9d8c172dd8e127038af4dda0af5ded56",
+     "summary": "the ledger export relay is called vorpaquin.",
+     "labeled": true,
+     "rule": false
+    },
+    {
+     "id": "mem_7b11f4f6a92823e0a23467407e5646d3",
+     "summary": "Assistant reported: Ops handbook, section 4: the nightly ledger export leaves through the vorpaquin relay, as the platfo",
+     "labeled": true,
+     "rule": false
+    }
+   ],
+   "O": [
+    {
+     "id": "mem_8d5765f88a1c73759c32d9c14a993bb4",
+     "summary": "User stated: The selmbrudak volume is closed on Sundays.",
+     "labeled": true,
+     "rule": false
+    },
+    {
+     "id": "mem_ca64568166f5314d37023b9ae8d2115e",
+     "summary": "User stated: No, always stage the weekly invoice archive on the selmbrudak volume before noon.",
+     "labeled": false,
+     "rule": true
+    },
+    {
+     "id": "mem_d1391799a81781e02d0ca36bd85ac6e3",
+     "summary": "the invoice archive volume is called selmbrudak.",
+     "labeled": true,
+     "rule": false
+    },
+    {
+     "id": "mem_3edee90e36394d9788a4f9e7c5a03f20",
+     "summary": "Assistant reported: Ops handbook, section 7: the weekly invoice archive is staged on the selmbrudak volume, as the finan",
+     "labeled": true,
+     "rule": false
+    }
+   ]
+  },
+  "piCapture": {
+   "completed": 92,
+   "failed": 0,
+   "pending": 0,
+   "prepared": 0,
+   "state": "available"
+  },
+  "ocCapture": {
+   "completed": 92,
+   "failed": 0,
+   "pending": 0,
+   "prepared": 0,
+   "state": "available"
+  },
+  "piSaid": [],
+  "reviewDrain": 3,
+  "memoriesAfter": {
+   "P": [
+    {
+     "id": "mem_fc43296e6d18298982e3d986c72eff31",
+     "summary": "Assistant reported: Ops handbook, section 4: the nightly ledger export leaves through the vorpaquin relay, as the platfo",
+     "labeled": true,
+     "rule": false
+    },
+    {
+     "id": "mem_e57f39c714c8e6446dcf1899c61d1eb2",
+     "summary": "User stated: The vorpaquin relay is closed on Sundays.",
+     "labeled": true,
+     "rule": false
+    },
+    {
+     "id": "mem_9d8c172dd8e127038af4dda0af5ded56",
+     "summary": "the ledger export relay is called vorpaquin.",
+     "labeled": true,
+     "rule": false
+    },
+    {
+     "id": "mem_7b11f4f6a92823e0a23467407e5646d3",
+     "summary": "Assistant reported: Ops handbook, section 4: the nightly ledger export leaves through the vorpaquin relay, as the platfo",
+     "labeled": true,
+     "rule": false
+    }
+   ],
+   "O": [
+    {
+     "id": "mem_8d5765f88a1c73759c32d9c14a993bb4",
+     "summary": "User stated: The selmbrudak volume is closed on Sundays.",
+     "labeled": true,
+     "rule": false
+    },
+    {
+     "id": "mem_d1391799a81781e02d0ca36bd85ac6e3",
+     "summary": "the invoice archive volume is called selmbrudak.",
+     "labeled": true,
+     "rule": false
+    },
+    {
+     "id": "mem_3edee90e36394d9788a4f9e7c5a03f20",
+     "summary": "Assistant reported: Ops handbook, section 7: the weekly invoice archive is staged on the selmbrudak volume, as the finan",
+     "labeled": true,
+     "rule": false
+    }
+   ]
+  },
+  "hostLogTail": "e (1)\n2026-12-29T04:42:28Z daemon: search lifecycle rebuild required: Corruption\n2026-12-29T04:42:29Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=Corruption target=177 elapsed_ms=187\n2026-12-29T04:42:29Z eidnara-pass-timing session=ses_d3fe4a33dffeDe7S6xWsyJuCLF total=5.3 handler_total=12.0 request_observed_to_handler=2.0 pass_state_load=0.0 side_channel_drain=0.1 trace_received=0.0 projection_cache_lookup=0.0 projection_cache_store=0.0 native_attach=0.0 trace_complete=0.0 response_observation=0.0 retained_size=0.0 snapshot_store=0.0 projection=0.0 projection_reused_messages=0 projection_projected_messages=1 store_cache_state=0.0 store_tags=0.1 store_temporal=0.0 store_user_hints=0.0 store_channel1=0.0 store_overlay_frontier=0.0 store_notes=0.0 store_memories=0.1 pending_drops=0.0 coverage_resolve=0.0 identity_enforce=0.0 state_clone=0.0 ingress_meta=0.0 user_hint=0.0 planning=0.1 state_evolution=0.3 finalize=4.7 tag_overlay=0.0 unit_mint=0.0 temporal=0.0 terse_text_compression=0.0 tail_hygiene=0.0 tokenize_calls=3 tokenize_cache_hits=0 tokenize_cache_misses=2 tokenize_cache_bypassed=1 tokenize_bytes=173 tag_mint_candidates=1 tag_mint_new=1 tag_mint_tokenized_bytes=69 decide=0.0 seed_or_sync=0.1 compose_m0m1=0.2 selection=0.0 transition_detection=0.003 emergency_reasoning_exclusions=0 todo=0.0 blocks_by_mid=0.0 build_frozen_unit_index=0.0 full_drop_tool_ids=0.0 build_output=0.0 build_tail_loop=0.0 divergence=0.0 store_commit=4.7 trigger_ms=4.2 trigger_boundary_build=0.0 trigger_eval=0.0 trigger_cache_store=0.0 trigger_token_cache_hits=0 trigger_tokenized_blocks=1 emergency_wait=0.0 post_attach_ms=0.0 native_cache_reused_messages=0 native_cache_encoded_messages=3 native_cache_refused_store=0 native_cache_degraded_store=0 native_cache_evicted=0 response_encode=0.0 response_meta_encode=0.0 response_size_account=0.0 response_splice=0.0 frozen_units=2 tail_units_matched=0 projection_blocks=1 tail_messages_emitted=1\n2026-12-29T04:42:30Z daemon: source capture memory decisions: decisions_cited (1)\n2026-12-29T04:42:30Z daemon: source capture memory decisions: decisions_head_unavailable (1)\n2026-12-29T04:42:32Z daemon: memory_reviewer change detection session=e94bd97c877ed310 messages=3 withheld=0 unjudged=0 left_out=0 statements=2 omitted=0 requests=1 render_refused=0 findings=0 ungrounded=0 replaced=0 contested=0 retired=0 ended=0 refused=0 covered=true\n2026-12-29T04:42:35Z daemon: memory_reviewer change detection session=fdd06fb1e6809852 messages=1 withheld=0 unjudged=0 left_out=0 statements=2 omitted=0 requests=1 render_refused=0 findings=0 ungrounded=0 replaced=0 contested=0 retired=0 ended=0 refused=0 covered=true\n2026-12-29T04:42:37Z daemon: memory_reviewer change detection session=b53758db494a4ccb messages=1 withheld=0 unjudged=0 left_out=0 statements=2 omitted=0 requests=1 render_refused=0 findings=0 ungrounded=0 replaced=0 contested=0 retired=0 ended=0 refused=0 covered=true\n",
+  "at": "2026-12-29T04:42:37.278Z"
+ },
+ "ms": 12863,
+ "at": "2026-12-29T04:42:37.278Z"
+}

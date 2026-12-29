@@ -1,0 +1,26 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.63s
+     Running tests/workspace_lifecycle.rs (target/debug/deps/workspace_lifecycle-373cf8875743e59d)
+
+running 1 test
+2026-12-29T05:06:31Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T05:06:31Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T05:06:31Z daemon: search lifecycle rebuild completed: attempt=registration-2831d9f1d6f0ee4fbeabfd701b5bab77 consumer=search-projection cause=Registration target=7 elapsed_ms=189
+2026-12-29T05:06:31Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=12 elapsed_ms=unknown
+
+thread 'evidence::a_capture_past_its_deadline_ends_behind_a_rebuild_of_that_day' (79736) panicked at crates/daemon/tests/workspace_lifecycle/evidence.rs:319:5:
+assertion `left == right` failed: the capture a day past its deadline
+  left: 0
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test evidence::a_capture_past_its_deadline_ends_behind_a_rebuild_of_that_day ... FAILED
+
+failures:
+
+failures:
+    evidence::a_capture_past_its_deadline_ends_behind_a_rebuild_of_that_day
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 79 filtered out; finished in 0.53s
+
+error: test failed, to rerun pass `-p daemon --test workspace_lifecycle`
+exit 101

@@ -1,0 +1,13 @@
+r33 from state0n: 8.0M
+lab e1n pid 129089
+{ "ok": true, "result": {  "fixture": "/data/tsw/checkout/target/release/examples/direct_host_fixture",  "dataRoot": "/data/tsw/tmp/h232.s3sLaR/r33/d",  "connectionFile": "/data/tsw/tmp/h232.s3sLaR/r33/d/eidnara/run/connection.json",  "startMs": 744,  "startedAt": "2026-12-29T05:50:48.931Z",  "daemo
+
+{ "ok": true, "result": {  "act": "erase-rule",  "commands": [   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h232.s3sLaR/proj --key mem_2b88cdfdff1c6d01fab6c8c2bca20dec --operator h232-seat\nstdout: {\"joined\":[],\"state\":\"done\"}\nstderr: eidnara-host wor
+
+{ "ok": true, "result": {  "tag": "erase-rule",  "search": "not caught up: Error: the search projection did not catch up within 2000ms: {\"kind\":\"terminal\",\"terminal\":\"unavailable\"}\n{\"cat
+
+{ "ok": true, "result": {  "search": "Error: the search projection did not catch up within 2000ms: {\"kind\":\"terminal\",\"terminal\":\"unavailable\"}\n{\"catalog\":[\"context\",\"local_embeddings\",\"model_execution\"],\"debug_assertions\":false,\"model_workers\":8,\"status\":\"ready\"}\n2026-1
+
+state-e1n: 22M
+e1n: 93 files, 3 SQLite files, 4 Git stores, 54 needles
+RUN-ACT-DONE e1n 05:51:13

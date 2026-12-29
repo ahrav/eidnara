@@ -1,0 +1,20 @@
+{
+ "ok": true,
+ "result": {
+  "search": "Error: the search projection did not catch up within 60000ms: {\"admission\":{\"reason\":\"recovery_required\",\"state\":\"refused\"},\"kind\":\"status\",\"progress\":{\"blocked\":null,\"checkpoint\":null,\"lag_commits\":null,\"rebuilds\":{\"completed\":0,\"recorded\":1,\"renewed\":0},\"tip\":197},\"record\":{\"consumer_id\":\"search-projection\",\"deregistered\":false,\"state\":\"disabled\",\"through\":null}}\n{\"catalog\":[\"context\",\"local_emb",
+  "rows": 147,
+  "piTalkA": "ok",
+  "piTalkB": "ok",
+  "piTalkC": "ok",
+  "opencode1": "ok",
+  "opencode2": "ok",
+  "gracefulShutdown": "ok",
+  "exit": "code 0 signal null",
+  "stopMs": 110,
+  "copy": "rsync -a /data/tsw/tmp/h232.s3sLaR/r23/d /data/tsw/tmp/h232.s3sLaR/r23-stopped: exit 0 ",
+  "host": "ok",
+  "product": "ok"
+ },
+ "ms": 62332,
+ "at": "2026-12-29T05:17:01.525Z"
+}

@@ -1,0 +1,13 @@
+r14 from state0: 12M
+lab d4 pid 55519
+{ "ok": true, "result": {  "fixture": "/data/tsw/checkout/target/release/examples/direct_host_fixture",  "dataRoot": "/data/tsw/tmp/h232.s3sLaR/r14/d",  "connectionFile": "/data/tsw/tmp/h232.s3sLaR/r14/d/eidnara/run/connection.json",  "startMs": 741,  "startedAt": "2026-12-29T04:52:34.816Z",  "daemo
+
+{ "ok": true, "result": {  "act": "expire",  "commands": [],  "memoriesBefore": {   "P": [    {     "id": "mem_fc43296e6d18298982e3d986c72eff31",     "summary": "Assistant reported: Ops handbook, section 4: the nightly ledger export leaves through the vorpaquin relay, as the platfo",     "
+
+{ "ok": true, "result": {  "tag": "expire",  "search": "not caught up: Error: the search projection did not catch up within 2000ms: {\"kind\":\"terminal\",\"terminal\":\"unavailable\"}\n{\"catalog
+
+{ "ok": true, "result": {  "search": "Error: the search projection did not catch up within 2000ms: {\"kind\":\"terminal\",\"terminal\":\"unavailable\"}\n{\"catalog\":[\"context\",\"local_embeddings\",\"model_execution\"],\"debug_assertions\":false,\"model_workers\":8,\"status\":\"ready\"}\n2026-1
+
+state-d4: 25M
+d4: 196 files, 5 SQLite files, 4 Git stores, 54 needles
+RUN-ACT-DONE d4 04:55:30

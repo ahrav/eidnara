@@ -1,0 +1,71 @@
+{
+ "ok": true,
+ "result": {
+  "tag": "everything",
+  "search": "not caught up: Error: the search projection did not catch up within 2000ms: {\"kind\":\"terminal\",\"terminal\":\"unavailable\"}\n{\"catalog\":[\"context\",\"local_embeddings\",\"model_execution\"],\"debug_assertions\":false,\"model_workers\":8,\"status\":\"ready\"}\n2026-12-29T05:50:48Z daemon: the user's configuration file /data/tsw/tmp/h232.s3sLaR/r34/d/fixture-config/eidnara/eidnara.jsonc was read whole and leaves memory on\n2026-12-29T05:50:48Z daemon: memory_reviewer activation gate closed: no activation record\n2026-12-29T05:50:48Z daemon: the user's configuration file /data/tsw/tmp/h232.s3sLaR/r34/d/fixture-config/eidnara/eidnara.jsonc was read whole and leaves memory on\n2026-12-29T05:50:48Z daemon: memory_reviewer activation",
+  "pi": {
+   "sessionId": "01a2c05a-238e-7070-b379-b966316a8084",
+   "list vorpaquin": [
+    "> /eidnara-memory-mark list vorpaquin",
+    "[notify info] ## Eidnara Memory\n\n/data/tsw/tmp/h232.s3sLaR/proj has no memory to list yet: 1 message waits to be read for memory, the oldest since Dec 29, 2026, 5:51 AM. /eidnara-status says why. A rejected memory is not listed, and files that a session named are no part of this list.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here."
+   ],
+   "list selmbrudak": [
+    "> /eidnara-memory-mark list selmbrudak",
+    "[notify info] ## Eidnara Memory\n\n/data/tsw/tmp/h232.s3sLaR/proj has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here."
+   ],
+   "list": [
+    "> /eidnara-memory-mark list",
+    "[notify info] ## Eidnara Memory\n\n/data/tsw/tmp/h232.s3sLaR/proj has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here."
+   ],
+   "status": [
+    "> /eidnara-status",
+    "[notify info] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: unknown\n- Context: 10 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 16 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h232.s3sLaR/proj\n- Memories: 0 (unavailable:no_required_consumer)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+   ],
+   "capture": {
+    "completed": 50,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   },
+   "rows": []
+  },
+  "oc": {
+   "sessionId": "ses_d3fa5ab63ffeIIeqT5OBLzhd4o",
+   "list selmbrudak": "400 Eidnara Memory\n\n/data/tsw/tmp/h232.s3sLaR/proj has no memory to list yet: 5 messages wait to be read for memory, the oldest since Dec 29, 2026, 5:51 AM. /eidnara-status says why. A rejected memory is not listed, and files that a session named are no part of this list.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.",
+   "list vorpaquin": "400 Eidnara Memory\n\n/data/tsw/tmp/h232.s3sLaR/proj has no memory to list yet: 6 messages wait to be read for memory, the oldest since Dec 29, 2026, 5:51 AM. /eidnara-status says why. A rejected memory is not listed, and files that a session named are no part of this list.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.",
+   "list": "400 Eidnara Memory\n\n/data/tsw/tmp/h232.s3sLaR/proj has no memory to list yet: 6 messages wait to be read for memory, the oldest since Dec 29, 2026, 5:51 AM. /eidnara-status says why. A rejected memory is not listed, and files that a session named are no part of this list.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.",
+   "status": "400 Eidnara Status\n\n### Module Cache\n- Usage: 10 / 22,500 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 6 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: unknown\n- Passes: 4 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h232.s3sLaR/r34/d/fixture-config/eidnara/eidnara.jsonc; session ses_d3fa5ab6 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 6 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~2k,ctx_limit=22500}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h232.s3sLaR/r34/d/fixture-config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h232.s3sLaR/r34-oc/config/eidnara/eidnara.jsonc\n- ⚠ configuration root mismatch: the daemon reads /data/tsw/tmp/h232.s3sLaR/r34/d/fixture-config/eidnara/eidnara.jsonc and this plugin reads /data/tsw/tmp/h232.s3sLaR/r34-oc/config/eidnara/eidnara.jsonc; run `eidnara daemon restart`.\n- Context: 10 / 22.5k usable (0.0%) — window 30k − 7.5k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×2\n\n### Tail Hygiene\n- Reclaimable / eligible: 55.6% · 20 / 36 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h232.s3sLaR/proj\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 6 messages wait to be read for memory, the oldest since Dec 29, 2026, 5:51 AM. A long one counts as several.",
+   "capture": {
+    "completed": 56,
+    "failed": 0,
+    "pending": 0,
+    "prepared": 0,
+    "state": "available"
+   }
+  },
+  "gateway-v1": [
+   "{\"query\":\"vorpaquin\",\"find\":{\"request_id\":\"f-1\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}}",
+   "{\"query\":\"selmbrudak\",\"find\":{\"request_id\":\"f-2\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}}",
+   "{\"query\":\"kestrimol\",\"find\":{\"request_id\":\"f-3\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}}",
+   "{\"query\":\"tamberlux\",\"find\":{\"request_id\":\"f-4\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}}",
+   "{\"query\":\"ledger export\",\"find\":{\"request_id\":\"f-5\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}}",
+   "{\"query\":\"invoice archive\",\"find\":{\"request_id\":\"f-6\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}}"
+  ],
+  "gateway-v2": [
+   "{\"query\":\"vorpaquin\",\"find\":{\"request_id\":\"f-1\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}}",
+   "{\"query\":\"selmbrudak\",\"find\":{\"request_id\":\"f-2\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}}",
+   "{\"query\":\"kestrimol\",\"find\":{\"request_id\":\"f-3\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}}",
+   "{\"query\":\"tamberlux\",\"find\":{\"request_id\":\"f-4\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}}",
+   "{\"query\":\"ledger export\",\"find\":{\"request_id\":\"f-5\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}}",
+   "{\"query\":\"invoice archive\",\"find\":{\"request_id\":\"f-6\",\"results\":[],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}}"
+  ],
+  "searchStatus": {
+   "kind": "terminal",
+   "terminal": "unavailable"
+  },
+  "at": "2026-12-29T05:51:17.386Z"
+ },
+ "ms": 15427,
+ "at": "2026-12-29T05:51:17.387Z"
+}

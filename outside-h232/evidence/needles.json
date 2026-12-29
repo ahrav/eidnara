@@ -1,0 +1,232 @@
+[
+ {
+  "group": "O.ruledigest",
+  "name": "485B {\"anchor\":\"head_unavailable\",\"citation\":\"cited\",\"citation_block\":\"bloc",
+  "text": "00bf680b1a088a303c0fa3bee5f59d5598df6fc35bf7c49ff032a0e726e40421"
+ },
+ {
+  "group": "P.digest",
+  "name": "44B the ledger export relay is called vorpaquin.",
+  "text": "01e87a205928ce4047bafa8d752206b4bf788597edcd6016b1be6fb826a4edc8"
+ },
+ {
+  "group": "O.digest",
+  "name": "238B {\"lifetime\":\"lasting\",\"message\":\"msg_2c00d4f80001v4hvMiRsS55HPg\",\"quot",
+  "text": "064bb8662054b11fa9b5009e2cd9effbdfd184011d71c7e06f755410ff82a990"
+ },
+ {
+  "group": "O.ruledigest",
+  "name": "597B {\"anchor\":\"head_unavailable\",\"citation\":\"cited\",\"citation_block\":\"bloc",
+  "text": "07e2ec985dab4eb13f6e80949b765cda3db16a48e28e4b34186dec6f001908c1"
+ },
+ {
+  "group": "P.digest",
+  "name": "54B User stated: The vorpaquin relay is closed on Sundays.",
+  "text": "0abeae38e0a276a24e7e1a84e2f279dd46d2d1ec2cec7e501a31648bebb5a909"
+ },
+ {
+  "group": "O.digest",
+  "name": "76B Write yourself a note: the invoice archive rule names the selmbrudak v",
+  "text": "1391c96696a81fc7bdde1a729246133a4ac232749ef146e9ddf8a9f5c8b0e5c1"
+ },
+ {
+  "group": "O.digest",
+  "name": "43B The selmbrudak volume is closed on Sundays.",
+  "text": "1a13ec0b2494692856441c1f91f5e1526e0efac08118078f70ff00da15cbee3a"
+ },
+ {
+  "group": "O.digest",
+  "name": "498B {\"anchor\":\"head_unavailable\",\"citation\":\"cited\",\"citation_block\":\"bloc",
+  "text": "1bd3e9c091181374b6f4932f811ba5403e83d269c9c0e5c4fafaaa4cdc40a5f0"
+ },
+ {
+  "group": "O.digest",
+  "name": "136B Assistant reported: Ops handbook, section 7: the weekly invoice archiv",
+  "text": "1ced5daed7af94b54e447d050f47270ea834429ccb0644d836010509897788c0"
+ },
+ {
+  "group": "P.ruledigest",
+  "name": "581B {\"anchor\":\"head_unavailable\",\"citation\":\"cited\",\"citation_block\":\"bloc",
+  "text": "20061b5fa4d2fc46b97e64c50c59f3e949e6d027e139aa2a6ca72de69f547626"
+ },
+ {
+  "group": "O.digest",
+  "name": "264B It says: <path>/data/tsw/tmp/h232.s3sLaR/proj/notes/handbook-oc.md</p",
+  "text": "2e5707efe747c37b731f4306040b4386ff53a9eb9a378cfd218c36a534a7dfc3"
+ },
+ {
+  "group": "P.digest",
+  "name": "220B {\"lifetime\":\"lasting\",\"message\":\"696fce3b\",\"quote\":\"The vorpaquin rela",
+  "text": "3189a2e7d5ead6a668d5c167b0ec4d5dd529a8057dba651a3a59818b74438a8b"
+ },
+ {
+  "group": "P.ruledigest",
+  "name": "470B {\"anchor\":\"head_unavailable\",\"citation\":\"cited\",\"citation_block\":\"bloc",
+  "text": "3cb4ad6f01b7b393f81428e964df77d0188350f6491475df43568bd301ae8656"
+ },
+ {
+  "group": "O.digest",
+  "name": "254B <path>/data/tsw/tmp/h232.s3sLaR/proj/notes/handbook-oc.md</path> <type",
+  "text": "3cd964a12a6843e7c1067bdff89900e59cc761588499a5e9f8eff2ceb7331541"
+ },
+ {
+  "group": "O.ruledigest",
+  "name": "78B User stated: Always stage the weekly invoice archive on the selmbrudak",
+  "text": "445a7b9b855056c4d8e12ac6b82aa7ddeb48dc093612504be9ca4594e0433554"
+ },
+ {
+  "group": "O.digest",
+  "name": "48B the invoice archive volume is called selmbrudak.",
+  "text": "50baef7fe3e34aa2517930f8bf5ef182261eb44244a6791bbb9fe456c6236ce6"
+ },
+ {
+  "group": "P.digest",
+  "name": "60B Search memory for vorpaquin relay and tell me what it finds.",
+  "text": "5727a1d18b9625483cd1884fc8ea6420a77f1658d1f5e391f3e06ba420b6b61e"
+ },
+ {
+  "group": "O.digest",
+  "name": "62B Search memory for selmbrudak volume and tell me what it finds.",
+  "text": "67890098f28573473fb8d591797f1c95af5fdc0fca27a7eca3b976c6bb3a79ba"
+ },
+ {
+  "group": "P.digest",
+  "name": "75B Remember this for the project: the ledger export relay is called vorpa",
+  "text": "679ffcf9b94f09f4cd94aaa02bf90bc5385e3eaf514f317a2443583eed8ee953"
+ },
+ {
+  "group": "P.ruledigest",
+  "name": "3742B Memory: the fused ranking is degraded: dense incomplete (coverage_shor",
+  "text": "741a7ec9ce1ad28d3fc9c1ba6d7949ae1ac807f1630c7d387eceee47414ba121"
+ },
+ {
+  "group": "O.digest",
+  "name": "3742B Memory: the fused ranking is degraded: dense incomplete (coverage_shor",
+  "text": "741a7ec9ce1ad28d3fc9c1ba6d7949ae1ac807f1630c7d387eceee47414ba121"
+ },
+ {
+  "group": "P.digest",
+  "name": "127B It says: Ops handbook, section 4: the nightly ledger export leaves th",
+  "text": "77103fa6701b9f684ce1c189090b6dfbfdda56f561c9426c46c498489ebf3d23"
+ },
+ {
+  "group": "P.ruledigest",
+  "name": "94B User stated: No, always send the nightly ledger export through the vor",
+  "text": "78970da41f3e18964002a944f28d47de526430314da80ee9ead4b60bd2728dec"
+ },
+ {
+  "group": "O.digest",
+  "name": "79B Remember this for the project: the invoice archive volume is called se",
+  "text": "7c6fccb222281f60331bbebeaf8f91c203bad027dff1563ee1fcd1daac94e3a3"
+ },
+ {
+  "group": "O.ruledigest",
+  "name": "501B {\"anchor\":\"head_unavailable\",\"citation\":\"cited\",\"citation_block\":\"bloc",
+  "text": "7f143e22251368e123088a888ac1842aa0a3b6fc0d6c8d2fea938035af40fd95"
+ },
+ {
+  "group": "P.ruledigest",
+  "name": "2006B It says: Memory: the fused ranking is degraded: dense incomplete (cov",
+  "text": "7f7af8da36f4252140efbf838963aca72784fe881c848ec5bd23d74dd0e59bc4"
+ },
+ {
+  "group": "P.digest",
+  "name": "41B The vorpaquin relay is closed on Sundays.",
+  "text": "9441fbed000b7253f570294371f8239ca152bf64254997e46ca4916a6150660d"
+ },
+ {
+  "group": "P.digest",
+  "name": "482B {\"anchor\":\"head_unavailable\",\"citation\":\"cited\",\"citation_block\":\"bloc",
+  "text": "948bc6daa13bc97f2dc4474b90e539790bfa90e8e53bc4d90917a19ad64b3d4c"
+ },
+ {
+  "group": "P.digest",
+  "name": "117B Ops handbook, section 4: the nightly ledger export leaves through the ",
+  "text": "9554292639c585d5b329000dc0ee338590268073b93cd9ab8cf615476a60d34c"
+ },
+ {
+  "group": "P.digest",
+  "name": "482B {\"anchor\":\"head_unavailable\",\"citation\":\"cited\",\"citation_block\":\"bloc",
+  "text": "9dfc5da20904f1e7c913cac327a7b2485943fc6926121518ab79b43153becf3d"
+ },
+ {
+  "group": "O.ruledigest",
+  "name": "65B Always stage the weekly invoice archive on the selmbrudak volume.",
+  "text": "b0410c360885cbd1ac19d002f014aa2706fc541fdaecda43d2d1ff019d3fab17"
+ },
+ {
+  "group": "P.ruledigest",
+  "name": "81B No, always send the nightly ledger export through the vorpaquin relay ",
+  "text": "b649a9a342ca81fb4e2ac57c20104844e9ee8af8ba141dcf6461754019eed1d0"
+ },
+ {
+  "group": "P.ruledigest",
+  "name": "66B Always send the nightly ledger export through the vorpaquin relay.",
+  "text": "bf8b252a20d1210c5b97637a639f680af9d1103c905116d2c7f2c71a84eb8905"
+ },
+ {
+  "group": "P.digest",
+  "name": "136B Assistant reported: Ops handbook, section 4: the nightly ledger export",
+  "text": "c17b08dcb05e27c56ce6c3674aa2d49cffca9002d782eeab0323d41c9fb3b8bb"
+ },
+ {
+  "group": "O.digest",
+  "name": "56B User stated: The selmbrudak volume is closed on Sundays.",
+  "text": "c3c0d3e89f5704fb28adc2d63e39a5a4fbb1533878c4cbb5728c457911a59878"
+ },
+ {
+  "group": "P.ruledigest",
+  "name": "79B User stated: Always send the nightly ledger export through the vorpaqu",
+  "text": "cb7f6609e2bdd871e2f8d4307720182265d223a73f1aa7c21ba54c312257ac81"
+ },
+ {
+  "group": "O.ruledigest",
+  "name": "94B User stated: No, always stage the weekly invoice archive on the selmbr",
+  "text": "cef4d54366d723d6774dd68835f10c06ea4d83d60257cf655d299b313238631b"
+ },
+ {
+  "group": "O.ruledigest",
+  "name": "81B No, always stage the weekly invoice archive on the selmbrudak volume b",
+  "text": "cfcd7c57e6d09304d2af925f40fb38285f4654e2483c04aab6dab472fa62eceb"
+ },
+ {
+  "group": "O.ruledigest",
+  "name": "2006B It says: Memory: the fused ranking is degraded: dense incomplete (cov",
+  "text": "db86278d23edac048e3cc94be60a58293ea38a4bb3fcdc2c01c0380ec1b25121"
+ },
+ {
+  "group": "P.ruledigest",
+  "name": "485B {\"anchor\":\"head_unavailable\",\"citation\":\"cited\",\"citation_block\":\"bloc",
+  "text": "dfe25a2638aeae44ec1641bf378cec0284372c33ac19f7a4aadf7c22b1fd290a"
+ },
+ {
+  "group": "P.digest",
+  "name": "72B Write yourself a note: the ledger export rule names the vorpaquin rela",
+  "text": "e0816025a08e4171f04ef759f4a81e3e18e4bb38efbc24bb3ad596a0e5a8e765"
+ },
+ {
+  "group": "P.ruledigest",
+  "name": "4874B Memory: the fused ranking is degraded: dense incomplete (coverage_shor",
+  "text": "e72ac1f3f1f9ffa5a82193f9b06d0b767b3ca5ef2a9056503e666d319009d21e"
+ },
+ {
+  "group": "O.ruledigest",
+  "name": "4874B Memory: the fused ranking is degraded: dense incomplete (coverage_shor",
+  "text": "e72ac1f3f1f9ffa5a82193f9b06d0b767b3ca5ef2a9056503e666d319009d21e"
+ },
+ {
+  "group": "P.digest",
+  "name": "typed fileLine",
+  "text": "897f399de153683f4bcba2b9960bd2496761d019ab420553665f40a2962b8dc8"
+ },
+ {
+  "group": "O.digest",
+  "name": "typed fileBody",
+  "text": "edc8589628cc4f3d7b9ba925e48b2620c64954c0255d8ce3aea6475a8bc149ab"
+ },
+ {
+  "group": "O.digest",
+  "name": "typed fileLine",
+  "text": "3178ea91240cc60ef1b3bf11066f095bbd898821db40a20bcdb11c682c1f4735"
+ }
+]

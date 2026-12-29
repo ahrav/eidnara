@@ -1,0 +1,14 @@
+r26 from state0: 12M
+removed search-families and search-lifecycle of r26
+lab f11 pid 87239
+{ "ok": true, "result": {  "fixture": "/data/tsw/checkout/target/release/examples/direct_host_fixture",  "dataRoot": "/data/tsw/tmp/h232.s3sLaR/r26/d",  "connectionFile": "/data/tsw/tmp/h232.s3sLaR/r26/d/eidnara/run/connection.json",  "startMs": 732,  "startedAt": "2026-12-29T05:17:30.751Z",  "daemo
+
+{ "ok": true, "result": {  "act": "erase-rule",  "commands": [   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h232.s3sLaR/proj --key mem_25ba72ac10e2680af61ebb3e8f4f18b4 --operator h232-seat\nstdout: {\"cause\":\"search_projection\",\"joined\":[],\"state\":\"p
+
+{ "ok": true, "result": {  "tag": "erase-rule",  "search": "not caught up: Error: the search projection did not catch up within 20000ms: {\"admission\":{\"reason\":\"no_family\",\"state\":\"refuse
+
+{ "ok": true, "result": {  "search": "Error: the search projection did not catch up within 20000ms: {\"admission\":{\"reason\":\"no_family\",\"state\":\"refused\"},\"kind\":\"status\",\"progress\":{\"blocked\":\"did not advance: every episode of the allowance is consumed\",\"checkpoint\":null,\"l
+
+state-f11: 24M
+f11: 185 files, 4 SQLite files, 4 Git stores, 54 needles
+RUN-ACT-DONE f11 05:19:21

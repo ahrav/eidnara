@@ -1,0 +1,131 @@
+{
+ "ok": true,
+ "result": {
+  "act": "none",
+  "commands": [],
+  "memoriesBefore": {
+   "P": [
+    {
+     "id": "mem_fc43296e6d18298982e3d986c72eff31",
+     "summary": "Assistant reported: Ops handbook, section 4: the nightly ledger export leaves through the vorpaquin relay, as the platfo",
+     "labeled": true,
+     "rule": false
+    },
+    {
+     "id": "mem_25ba72ac10e2680af61ebb3e8f4f18b4",
+     "summary": "User stated: No, always send the nightly ledger export through the vorpaquin relay before six.",
+     "labeled": false,
+     "rule": true
+    },
+    {
+     "id": "mem_e57f39c714c8e6446dcf1899c61d1eb2",
+     "summary": "User stated: The vorpaquin relay is closed on Sundays.",
+     "labeled": true,
+     "rule": false
+    },
+    {
+     "id": "mem_9d8c172dd8e127038af4dda0af5ded56",
+     "summary": "the ledger export relay is called vorpaquin.",
+     "labeled": true,
+     "rule": false
+    },
+    {
+     "id": "mem_7b11f4f6a92823e0a23467407e5646d3",
+     "summary": "Assistant reported: Ops handbook, section 4: the nightly ledger export leaves through the vorpaquin relay, as the platfo",
+     "labeled": true,
+     "rule": false
+    }
+   ],
+   "O": [
+    {
+     "id": "mem_8d5765f88a1c73759c32d9c14a993bb4",
+     "summary": "User stated: The selmbrudak volume is closed on Sundays.",
+     "labeled": true,
+     "rule": false
+    },
+    {
+     "id": "mem_ca64568166f5314d37023b9ae8d2115e",
+     "summary": "User stated: No, always stage the weekly invoice archive on the selmbrudak volume before noon.",
+     "labeled": false,
+     "rule": true
+    },
+    {
+     "id": "mem_d1391799a81781e02d0ca36bd85ac6e3",
+     "summary": "the invoice archive volume is called selmbrudak.",
+     "labeled": true,
+     "rule": false
+    },
+    {
+     "id": "mem_3edee90e36394d9788a4f9e7c5a03f20",
+     "summary": "Assistant reported: Ops handbook, section 7: the weekly invoice archive is staged on the selmbrudak volume, as the finan",
+     "labeled": true,
+     "rule": false
+    }
+   ]
+  },
+  "memoriesAfter": {
+   "P": [
+    {
+     "id": "mem_fc43296e6d18298982e3d986c72eff31",
+     "summary": "Assistant reported: Ops handbook, section 4: the nightly ledger export leaves through the vorpaquin relay, as the platfo",
+     "labeled": true,
+     "rule": false
+    },
+    {
+     "id": "mem_25ba72ac10e2680af61ebb3e8f4f18b4",
+     "summary": "User stated: No, always send the nightly ledger export through the vorpaquin relay before six.",
+     "labeled": false,
+     "rule": true
+    },
+    {
+     "id": "mem_e57f39c714c8e6446dcf1899c61d1eb2",
+     "summary": "User stated: The vorpaquin relay is closed on Sundays.",
+     "labeled": true,
+     "rule": false
+    },
+    {
+     "id": "mem_9d8c172dd8e127038af4dda0af5ded56",
+     "summary": "the ledger export relay is called vorpaquin.",
+     "labeled": true,
+     "rule": false
+    },
+    {
+     "id": "mem_7b11f4f6a92823e0a23467407e5646d3",
+     "summary": "Assistant reported: Ops handbook, section 4: the nightly ledger export leaves through the vorpaquin relay, as the platfo",
+     "labeled": true,
+     "rule": false
+    }
+   ],
+   "O": [
+    {
+     "id": "mem_8d5765f88a1c73759c32d9c14a993bb4",
+     "summary": "User stated: The selmbrudak volume is closed on Sundays.",
+     "labeled": true,
+     "rule": false
+    },
+    {
+     "id": "mem_ca64568166f5314d37023b9ae8d2115e",
+     "summary": "User stated: No, always stage the weekly invoice archive on the selmbrudak volume before noon.",
+     "labeled": false,
+     "rule": true
+    },
+    {
+     "id": "mem_d1391799a81781e02d0ca36bd85ac6e3",
+     "summary": "the invoice archive volume is called selmbrudak.",
+     "labeled": true,
+     "rule": false
+    },
+    {
+     "id": "mem_3edee90e36394d9788a4f9e7c5a03f20",
+     "summary": "Assistant reported: Ops handbook, section 7: the weekly invoice archive is staged on the selmbrudak volume, as the finan",
+     "labeled": true,
+     "rule": false
+    }
+   ]
+  },
+  "hostLogTail": "{\"catalog\":[\"context\",\"local_embeddings\",\"model_execution\"],\"debug_assertions\":false,\"model_workers\":8,\"status\":\"ready\"}\ndirect_host_fixture: search route production, embedding model gte-modernbert-base-f32, payload /data/tsw/checkout/packages/host-linux-x64-gnu/payload-manifest.json, admission from fixture records\n2026-12-29T05:20:13Z daemon: the user's configuration file /data/tsw/tmp/h232.s3sLaR/r27/d/fixture-config/eidnara/eidnara.jsonc was read whole and leaves memory on\n2026-12-29T05:20:13Z daemon: memory_reviewer activation gate closed: no activation record\n2026-12-29T05:20:13Z daemon: search lifecycle admission closed: the local embeddings lane is not ready: starting\ndirect_host_fixture: search route production, embedding model gte-modernbert-base-f32, payload /data/tsw/checkout/packages/host-linux-x64-gnu/payload-manifest.json, admission from fixture records\n2026-12-29T05:20:13Z daemon: the user's configuration file /data/tsw/tmp/h232.s3sLaR/r27/d/fixture-config/eidnara/eidnara.jsonc was read whole and leaves memory on\n2026-12-29T05:20:13Z daemon: memory_reviewer activation gate closed: no activation record\n2026-12-29T05:20:13Z daemon: search lifecycle admission closed: the local embeddings lane is not ready: starting\n",
+  "at": "2026-12-29T05:20:16.798Z"
+ },
+ "ms": 2936,
+ "at": "2026-12-29T05:20:16.798Z"
+}

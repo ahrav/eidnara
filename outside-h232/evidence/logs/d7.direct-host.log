@@ -1,0 +1,6 @@
+direct_host_fixture: search route production, embedding model gte-modernbert-base-f32, payload /data/tsw/checkout/packages/host-linux-x64-gnu/payload-manifest.json, admission from fixture records
+2026-12-29T05:53:41Z daemon: the user's configuration file /data/tsw/tmp/h232.s3sLaR/r37/d/fixture-config/eidnara/eidnara.jsonc was read whole and leaves memory on
+2026-12-29T05:53:41Z daemon: memory_reviewer activation gate closed: no activation record
+2026-12-29T05:53:41Z daemon: search lifecycle admission closed: the local embeddings lane is not ready: starting
+2026-12-29T05:53:46Z daemon: search lifecycle rebuild required: CatchUpHoldLost
+2026-12-29T05:53:46Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-4 consumer=search-projection-4 cause=CatchUpHoldLost target=184 elapsed_ms=191

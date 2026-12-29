@@ -1,0 +1,13 @@
+r15 from state-e1: 13M
+lab f3 pid 55504
+{ "ok": true, "result": {  "fixture": "/data/tsw/checkout/target/release/examples/direct_host_fixture",  "dataRoot": "/data/tsw/tmp/h232.s3sLaR/r15/d",  "connectionFile": "/data/tsw/tmp/h232.s3sLaR/r15/d/eidnara/run/connection.json",  "startMs": 763,  "startedAt": "2026-12-29T04:52:34.838Z",  "daemo
+
+{ "ok": true, "result": {  "act": "none",  "commands": [],  "memoriesBefore": {   "P": [    {     "id": "mem_cd52bfb4732a67a507483785ae69acab",     "summary": "Assistant reported: Ops handbook, section 4: the nightly ledger export leaves through the vorpaquin relay, as the platfo",     "la
+
+{ "ok": true, "result": {  "tag": "none",  "search": {   "admission": {    "state": "admitted"   },   "kind": "status",   "progress": {    "blocked": null,    "checkpoint": 210,    "lag_co
+
+{ "ok": true, "result": {  "search": {   "admission": {    "state": "admitted"   },   "kind": "status",   "progress": {    "blocked": null,    "checkpoint": 235,    "lag_commits": 0,    "rebuilds": {     "completed": 1,     "recorded": 1,     "renewed": 0    },    "tip": 235   }, 
+
+state-f3: 27M
+f3: 219 files, 5 SQLite files, 5 Git stores, 54 needles
+RUN-ACT-DONE f3 04:52:58

@@ -1,0 +1,50 @@
+{
+ "ok": true,
+ "result": {
+  "search": {
+   "admission": {
+    "state": "admitted"
+   },
+   "kind": "status",
+   "progress": {
+    "blocked": null,
+    "checkpoint": 211,
+    "lag_commits": 0,
+    "rebuilds": {
+     "completed": 1,
+     "recorded": 1,
+     "renewed": 0
+    },
+    "tip": 211
+   },
+   "record": {
+    "attempt_id": "rebuild-search-projection-1",
+    "cause": "Corruption",
+    "consumer_id": "search-projection-1",
+    "episodes": {
+     "allowance": 3,
+     "consumed": 2,
+     "deadline": 1798533748884
+    },
+    "generation_id": "gen-1",
+    "recovery_target": 177,
+    "state": "current",
+    "transition": "Rebuilding"
+   }
+  },
+  "rows": 153,
+  "piTalkA": "ok",
+  "piTalkB": "ok",
+  "piTalkC": "ok",
+  "opencode1": "ok",
+  "opencode2": "ok",
+  "gracefulShutdown": "ok",
+  "exit": "code 0 signal null",
+  "stopMs": 130,
+  "copy": "rsync -a /data/tsw/tmp/h232.s3sLaR/r2/d /data/tsw/tmp/h232.s3sLaR/r2-stopped: exit 0 ",
+  "host": "ok",
+  "product": "ok"
+ },
+ "ms": 4906,
+ "at": "2026-12-29T04:42:56.318Z"
+}

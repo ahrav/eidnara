@@ -1,0 +1,58 @@
+   Compiling kernel v0.1.0 (/data/tsw/checkout/crates/kernel)
+   Compiling retrieval v0.1.0 (/data/tsw/checkout/crates/retrieval)
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.00s
+     Running tests/workspace_lifecycle.rs (target/debug/deps/workspace_lifecycle-373cf8875743e59d)
+
+running 9 tests
+2026-12-29T05:42:24Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T05:42:24Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T05:42:24Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T05:42:24Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T05:42:25Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T05:42:25Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T05:42:25Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T05:42:25Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-29T05:42:25Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-29T05:42:25Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-29T05:42:25Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T05:42:25Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T05:42:25Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T05:42:25Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T05:42:25Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T05:42:25Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T05:42:25Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-29T05:42:25Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T05:42:25Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T05:42:25Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T05:42:25Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T05:42:25Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test evidence::a_session_delete_in_one_workspace_leaves_the_others_capture_of_equal_bytes ... ok
+test evidence::an_expiry_in_one_workspace_leaves_the_others_capture_of_equal_bytes ... ok
+test evidence::an_erase_leaves_one_digest_of_the_erased_text ... ok
+test evidence::an_erase_in_one_workspace_leaves_the_others_capture_of_equal_bytes ... ok
+2026-12-29T05:42:25Z daemon: search lifecycle rebuild completed: attempt=registration-c72ddb639fea41be6bf071edae4a2325 consumer=search-projection cause=Registration target=7 elapsed_ms=251
+2026-12-29T05:42:25Z daemon: search lifecycle rebuild completed: attempt=registration-97b77c8c0beff9ecfc5c586eceb2dc0f consumer=search-projection cause=Registration target=8 elapsed_ms=261
+2026-12-29T05:42:25Z daemon: search lifecycle rebuild completed: attempt=registration-6dae67e9b1744a9cc497b575e125a80f consumer=search-projection cause=Registration target=8 elapsed_ms=274
+2026-12-29T05:42:25Z daemon: search lifecycle rebuild completed: attempt=registration-dca29ce293239fffb40e86a7d80087a4 consumer=search-projection cause=Registration target=10 elapsed_ms=268
+2026-12-29T05:42:25Z daemon: search lifecycle rebuild completed: attempt=registration-5a58c908b4af9cc3cc9e206e59a65f70 consumer=search-projection cause=Registration target=10 elapsed_ms=268
+2026-12-29T05:42:25Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=11 elapsed_ms=unknown
+2026-12-29T05:42:25Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=12 elapsed_ms=unknown
+2026-12-29T05:42:25Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=12 elapsed_ms=unknown
+2026-12-29T05:42:25Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=12 elapsed_ms=unknown
+2026-12-29T05:42:25Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=12 elapsed_ms=unknown
+test evidence::a_capture_past_its_deadline_ends_behind_a_rebuild_of_that_day ... ok
+2026-12-29T05:42:25Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=15 elapsed_ms=unknown
+2026-12-29T05:42:25Z daemon: search lifecycle catch-up blocked: Cancelled
+2026-12-29T05:42:25Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=15 elapsed_ms=unknown
+2026-12-29T05:42:25Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=16 elapsed_ms=unknown
+2026-12-29T05:42:25Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=OperatorRequest target=15 elapsed_ms=unknown
+2026-12-29T05:42:25Z daemon: search lifecycle catch-up blocked: Cancelled
+test evidence::a_deleted_sessions_object_stands_under_the_hold_of_a_current_projection ... ok
+test evidence::a_rebuild_and_a_copy_behind_an_expiry_hold_nothing_of_its_text ... ok
+test evidence::a_rebuild_behind_a_session_delete_holds_nothing_of_its_text ... ok
+test evidence::a_rebuild_and_a_copy_behind_an_erase_hold_nothing_of_its_text ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 71 filtered out; finished in 1.26s
+
+exit 0

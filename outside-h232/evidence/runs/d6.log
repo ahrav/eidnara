@@ -1,0 +1,61 @@
+r21 from state0: 12M
+lab d6 pid 62000
+{ "ok": true, "result": {  "fixture": "/data/tsw/checkout/target/release/examples/direct_host_fixture",  "dataRoot": "/data/tsw/tmp/h232.s3sLaR/r21/d",  "connectionFile": "/data/tsw/tmp/h232.s3sLaR/r2
+
+{
+ "ok": true,
+ "result": {
+  "running": {
+   "captures": 93,
+   "due": 0,
+   "retired": 0,
+   "live_holds": 1,
+   "pinned": 130
+  },
+  "stopped": {
+   "captures": 93,
+   "due": 0,
+   "retired": 0,
+   "live_holds": 1,
+   "pinned": 130
+  },
+  "moved": {
+   "retain_until": 93,
+   "pins": 1,
+   "pin_refs": 130
+  },
+  "aged": {
+   "captures": 93,
+   "due": 93,
+   "retired": 0,
+   "live_holds": 0,
+   "pinned": 0
+  },
+  "startMs": 242,
+  "series": [
+   "0s {\"captures\":93,\"due\":93,\"retired\":0,\"live_holds\":0,\"pinned\":0}",
+   "15s {\"captures\":93,\"due\":93,\"retired\":0,\"live_holds\":0,\"pinned\":0}",
+   "30s {\"captures\":93,\"due\":93,\"retired\":0,\"live_holds\":0,\"pinned\":0}",
+   "45s {\"captures\":93,\"due\":93,\"retired\":88,\"live_holds\":0,\"pinned\":0}",
+   "60s {\"captures\":93,\"due\":93,\"retired\":88,\"live_holds\":0,\"pinned\":0}",
+   "75s {\"captures\":93,\"due\":93,\"retired\":88,\"live_holds\":0,\"pinned\":0}",
+   "90s {\"captures\":93,\"due\":93,\"retired\":88,\"live_holds\":0,\"pinned\":0}",
+   "105s {\"captures\":93,\"due\":93,\"retired\":88,\"live_holds\":0,\"pinned\":0}",
+   "120s {\"captures\":93,\"due\":93,\"retired\":88,\"live_holds\":0,\"pinned\":0}",
+   "135s {\"captures\":93,\"due\":93,\"retired\":88,\"live_holds\":0,\"pinned\":0}",
+   "150s {\"captures\":93,\"due\":93,\"retired\":88,\"live_holds\":0,\"pinned\":0}",
+   "165s {\"captures\":93,\"due\":93,\"retired\":88,\"live_holds\":0,\"pinned\":0}",
+   "180s {\"captures\":93,\"due\":93,\"retired\":88,\"live_holds\":0,\"pinned\":0}",
+   "195s {\"captures\":93,\"due\":93,\"retired\":88,\"live_holds\":0,\"pinned\":0}",
+   "210s {\"captures\":93,\"due\":93,\"retired\":88,\"live_holds\":0,\"pinned\":0}",
+   "225s {\"captures\":93,\"due\":93,\"retired\":88,\"live_holds\":0,\"pinned\":0}"
+  ],
+  "hostLog": [],
+  "at": "2026-12-29T05:00:57.886Z"
+ },
+ "ms": 248339,
+ "at": "2026-12-29T05:00:57.886Z"
+}
+{ "ok": true, "result": {  "search": "Error: the search projection did not catch up within 240000ms: {\"kind\":\"terminal\",\"terminal\":\"unavailable\"}\n{\"catalog\":[\"context\",\"local_embeddings\",\"model_execution\"],\"debug_assertions\":false,\"model_workers\":8,\"status\":\"ready\"}\n2026
+
+RUN-INPLACE-DONE d6 05:05:00

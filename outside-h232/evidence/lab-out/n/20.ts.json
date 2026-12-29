@@ -1,0 +1,102 @@
+{
+ "ok": true,
+ "result": {
+  "pi": {
+   "sessionId": "01a2c058-83bb-71ac-a195-1ed9232f3c99",
+   "segments": 3,
+   "summarizer": {
+    "consecutive_publish_failures": 0,
+    "counters": {
+     "connect_failed": 0,
+     "firings": 1,
+     "invalidated": 0,
+     "published": 1,
+     "superseded_before_activation": 0,
+     "validation_rejected": 0
+    },
+    "pending_eligibility": null,
+    "publish_health_degraded": false,
+    "recent_firings": [
+     {
+      "activated_at_ms": 1798523364972,
+      "activated_by_first_fold": true,
+      "clock": "daemon_wall_ms",
+      "eligible_at_ms": 1798523364985,
+      "fired_at_ms": 1798523364985,
+      "firing_seq": 1,
+      "last_no_fire": {
+       "detail": "trigger_false{eligible~12k,bar~15k,protected_n~2k,ctx_limit=22500}",
+       "reason": "trigger_false"
+      },
+      "outcome": {
+       "kind": "published",
+       "sequence": 3
+      },
+      "output_received_at_ms": 1798523365584,
+      "producer_started_at_ms": 1798523365066,
+      "published_at_ms": 1798523365597,
+      "source": "pressure_path",
+      "trigger_reason": "force_band",
+      "usage": {
+       "context_limit_tokens": 22500,
+       "execute_threshold_percentage": 25,
+       "input_tokens": 27000,
+       "usage_percentage": 120
+      }
+     }
+    ],
+    "run_alive": false
+   }
+  },
+  "piSaid": [],
+  "oc": {
+   "sessionId": "ses_d3fa768fbffebFB0faCoFzni2t",
+   "segments": 3,
+   "summarizer": {
+    "consecutive_publish_failures": 0,
+    "counters": {
+     "connect_failed": 0,
+     "firings": 1,
+     "invalidated": 0,
+     "published": 1,
+     "superseded_before_activation": 0,
+     "validation_rejected": 0
+    },
+    "pending_eligibility": null,
+    "publish_health_degraded": false,
+    "recent_firings": [
+     {
+      "activated_at_ms": 1798523366977,
+      "activated_by_first_fold": true,
+      "clock": "daemon_wall_ms",
+      "eligible_at_ms": 1798523366991,
+      "fired_at_ms": 1798523366991,
+      "firing_seq": 1,
+      "last_no_fire": {
+       "detail": "trigger_false{eligible~12k,bar~15k,protected_n~2k,ctx_limit=22500}",
+       "reason": "trigger_false"
+      },
+      "outcome": {
+       "kind": "published",
+       "sequence": 3
+      },
+      "output_received_at_ms": 1798523369170,
+      "producer_started_at_ms": 1798523367115,
+      "published_at_ms": 1798523369181,
+      "source": "pressure_path",
+      "trigger_reason": "force_band",
+      "usage": {
+       "context_limit_tokens": 22500,
+       "execute_threshold_percentage": 25,
+       "input_tokens": 27000,
+       "usage_percentage": 120
+      }
+     }
+    ],
+    "run_alive": false
+   }
+  }
+ },
+ "ms": 4819,
+ "at": "2026-12-29T05:49:29.341Z"
+}

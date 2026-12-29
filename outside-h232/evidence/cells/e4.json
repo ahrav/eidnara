@@ -1,0 +1,394 @@
+{
+ "K1 kernel.sqlite decisions: memory revisions": {
+  "P": {
+   "rule": 3,
+   "word": 5,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 3,
+   "word": 4,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "K2 kernel.sqlite decisions: statement records (stm_)": {
+  "P": {
+   "rule": 2,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 2,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "K6 kernel.sqlite evidence_meta.artifact_digest": {
+  "P": {
+   "rule": 0,
+   "word": 0,
+   "digest": 14,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 0,
+   "word": 0,
+   "digest": 13,
+   "fresh": 0
+  }
+ },
+ "K7 kernel.sqlite observations.observation_payload (source descriptors)": {
+  "P": {
+   "rule": 0,
+   "word": 0,
+   "digest": 14,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 0,
+   "word": 0,
+   "digest": 13,
+   "fresh": 0
+  }
+ },
+ "K8 kernel.sqlite, bytes of the file (free pages too)": {
+  "P": {
+   "rule": 8,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 8,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "K3 artifact objects: a memory's summary or rationale": {
+  "P": {
+   "rule": 5,
+   "word": 6,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 5,
+   "word": 5,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "K4 artifact objects: a captured message or tool result": {
+  "P": {
+   "rule": 2,
+   "word": 6,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 2,
+   "word": 6,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "K5 artifact objects: a captured tool output or reply that shows the memory": {
+  "P": {
+   "rule": 6,
+   "word": 1,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 4,
+   "word": 2,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "M1 store.db tags.source_bytes (a session's stored history)": {
+  "P": {
+   "rule": 7,
+   "word": 7,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 2,
+   "word": 2,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "M2 store.db history_segments (the fold's summary)": {
+  "P": {
+   "rule": 2,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 0,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "M3 store.db cache_state.core_state (the block a session was given)": {
+  "P": {
+   "rule": 3,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 4,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "M4 store.db notes.content": {
+  "P": {
+   "rule": 0,
+   "word": 1,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 0,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "M5 store.db changefeed.full_row_snapshot": {
+  "P": {
+   "rule": 0,
+   "word": 1,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 0,
+   "word": 2,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "M7 store.db, bytes of the file (free pages too)": {
+  "P": {
+   "rule": 20,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 7,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "S1 payloads.bytes": {
+  "P": {
+   "rule": 9,
+   "word": 13,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 4,
+   "word": 8,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "S2 lexical (full-text index)": {
+  "P": {
+   "rule": 10,
+   "word": 21,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 5,
+   "word": 13,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "S3 occurrence_vectors (an embedding of the text)": {
+  "P": {
+   "rule": 5,
+   "word": 20,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 3,
+   "word": 11,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "S4 occurrences (digests)": {
+  "P": {
+   "rule": 0,
+   "word": 0,
+   "digest": 7,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 0,
+   "word": 0,
+   "digest": 3,
+   "fresh": 0
+  }
+ },
+ "S5 retirement_dispositions.artifact_digest": {
+  "P": {
+   "rule": 0,
+   "word": 0,
+   "digest": 14,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 0,
+   "word": 0,
+   "digest": 13,
+   "fresh": 0
+  }
+ },
+ "G1 payloads.bytes": {
+  "P": {
+   "rule": 6,
+   "word": 12,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 2,
+   "word": 6,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "G2 lexical (full-text index)": {
+  "P": {
+   "rule": 7,
+   "word": 17,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 3,
+   "word": 9,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "G4 occurrences (digests)": {
+  "P": {
+   "rule": 0,
+   "word": 0,
+   "digest": 7,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 0,
+   "word": 0,
+   "digest": 3,
+   "fresh": 0
+  }
+ },
+ "O1 opencode.db part.data (OpenCode's transcript)": {
+  "P": {
+   "rule": 1,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 2,
+   "word": 1,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "O2 opencode.db and its log, bytes of the files": {
+  "P": {
+   "rule": 29,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 128,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "P1 Pi's session files": {
+  "P": {
+   "rule": 1,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 0,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "L1 logs: the daemon's, the plugins', OpenCode's": {
+  "P": {
+   "rule": 0,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 0,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "L2 the temporary directory": {
+  "P": {
+   "rule": 0,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 0,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  }
+ },
+ "L3 the daemon's model runs (eidnara/model_execution)": {
+  "P": {
+   "rule": 0,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  },
+  "O": {
+   "rule": 0,
+   "word": 0,
+   "digest": 0,
+   "fresh": 0
+  }
+ }
+}

@@ -1,0 +1,21 @@
+{
+ "ok": true,
+ "result": {
+  "fixture": "/data/tsw/checkout/target/release/examples/direct_host_fixture",
+  "dataRoot": "/data/tsw/tmp/h232.s3sLaR/r26/d",
+  "connectionFile": "/data/tsw/tmp/h232.s3sLaR/r26/d/eidnara/run/connection.json",
+  "startMs": 732,
+  "startedAt": "2026-12-29T05:17:30.751Z",
+  "daemonConfig": {
+   "memory_reviewer": {
+    "enabled": true,
+    "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+   },
+   "source_capture": {
+    "enabled": true
+   }
+  }
+ },
+ "ms": 735,
+ "at": "2026-12-29T05:17:30.751Z"
+}
