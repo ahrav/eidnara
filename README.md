@@ -1437,9 +1437,9 @@ the store holds the same words. With `"state":"pending"` it exits 1:
 Any other cause means that the text is replaced, and the same command is run again.
 
 The same command, with the same `--key`, `--operator` and `--principal`, does not erase a second time and
-answers anew. `joined`
-lists the object ids of the memories that this one was merged into and that were merged into it. Each is another
-memory, and this erase left its text as it was.
+answers anew. A memory that an earlier release erased needs the command once more, and until then the store keeps a
+fingerprint and the length of its text. `joined` lists the object ids of the memories that this one was merged into and
+that were merged into it. Each is another memory, and this erase left its text as it was.
 
 Where the command prints nothing on standard output, standard error says why. A line that says `nothing was written`
 is a refusal of this run, and settles nothing of an earlier run whose outcome was unknown. A line that says that the
@@ -1488,7 +1488,8 @@ as for one memory. It exits 0 for `"state":"done"` alone. With `"state":"pending
 it took have their text replaced: with the cause `records` memories or waiting messages can be left, so run the same
 command again; every other cause is one of an erase, and that section says what to do. The same command with the same
 `--operator` goes on to take what is left. It also deletes what was stored since the last run, so do not leave it in a
-script that runs again by itself.
+script that runs again by itself. What that section says of a memory that an earlier release erased holds for a delete
+too.
 
 A delete does not reach what an erase does not reach, but for four things that it takes: every statement of the
 workspace, whoever it is kept for; the list of files that your messages named; the text of each message that waited; and
