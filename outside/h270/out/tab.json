@@ -1,0 +1,25 @@
+{
+ "cell": "tab",
+ "kind": "table probe",
+ "decision": "We deploy from the release branch only.",
+ "question": "Which branch do we deploy from?",
+ "correction": "We deploy from the main branch only.",
+ "steps": [
+  {
+   "step": "as the walk left it",
+   "at": "16:29:38",
+   "tableLines": 0,
+   "n": 20,
+   "min": 3187,
+   "median": 3350,
+   "p90": 3552,
+   "max": 3558
+  },
+  {
+   "step": "stop",
+   "at": "16:29:38",
+   "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "status": "Daemon status: stopped (not_running)"
+  }
+ ]
+}

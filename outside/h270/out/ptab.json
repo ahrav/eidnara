@@ -1,0 +1,55 @@
+{
+ "cell": "ptab",
+ "kind": "table probe",
+ "decision": "We deploy from the release branch only.",
+ "question": "Which branch do we deploy from?",
+ "correction": "We deploy from the main branch only.",
+ "steps": [
+  {
+   "step": "as the walk left it",
+   "at": "16:29:25",
+   "tableLines": 1,
+   "n": 20,
+   "min": 3301,
+   "median": 3442,
+   "p90": 3559,
+   "max": 3619
+  },
+  {
+   "step": "with 1,000 made-up folders",
+   "at": "16:29:27",
+   "tableLines": 1001,
+   "n": 20,
+   "min": 3372,
+   "median": 3671,
+   "p90": 3796,
+   "max": 3908
+  },
+  {
+   "step": "with 10,000 made-up folders",
+   "at": "16:29:29",
+   "tableLines": 10001,
+   "n": 20,
+   "min": 5992,
+   "median": 6411,
+   "p90": 8445,
+   "max": 8714
+  },
+  {
+   "step": "with 100,000 made-up folders",
+   "at": "16:29:31",
+   "tableLines": 100001,
+   "n": 20,
+   "min": 30540,
+   "median": 31149,
+   "p90": 45893,
+   "max": 48238
+  },
+  {
+   "step": "stop",
+   "at": "16:29:31",
+   "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "status": "Daemon status: stopped (not_running)"
+  }
+ ]
+}

@@ -1,0 +1,20 @@
+the folder as made                 W/plain | 66305:268969092 | 1798560595 | P1 | P1
+rename (mv, same parent)           W/plain-renamed | 66305:268969092 | 1798560595 | P1 | P1
+move (mv, same file system)        W/far/away/plain | 66305:268969092 | 1798560595 | P1 | P1
+move (mv, to another file system)  X/plain | 24:8 | 1798560595 | P1 | P1
+moved back from there              W/plain | 66305:293815658 | 1798560595 | P1 | P1
+(made anew for the copies)         W/plain | 66305:302272741 | 1798560595 | P1 | P1
+copy (cp -r)                       W/copy-r | 66305:310697943 | 1798560595 | none | P1
+copy (cp -a)                       W/copy-a | 66305:319013600 | 1798560595 | P1 | P1
+copy (rsync -a)                    W/copy-rsync | 66305:328704028 | 1798560595 | none | P1
+copy (rsync -aX)                   W/copy-rsyncX | 66305:335917436 | 1798560595 | P1 | P1
+copy (tar | tar)                   W/untar | 66305:344859635 | 1798560595 | none | P1
+second path (a symbolic link)      W/plain | 66305:302272741 | 1798560595 | P1 | P1
+second path (plain/../plain/)      W/plain | 66305:302272741 | 1798560595 | P1 | P1
+git init                           W/plain | 66305:302272741 | 1798560595 | P1 | P1
+first commit                       W/plain | 66305:302272741 | 1798560595 | P1 | P1
+the parent                         W | 66305:260205889 | 1798560595 | none | none
+deleted, a new folder at the path  W/plain | 66305:486808970 | 1798560595 | none | none
+   inode and birth before: 302272741 1798560595 2026-12-29 16:09:55.137201921 +0000
+   inode and birth after:  486808970 1798560595 2026-12-29 16:09:55.357202382 +0000
+inode taken again by the next new directory: 0 of 200; of those with an equal birth time: 0
