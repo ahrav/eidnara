@@ -2908,6 +2908,9 @@ pub struct TransformOverlayBatch<'a> {
     /// recorded identities no native pass reads.
     pub clear_identities: bool,
     pub covered_systems: Option<&'a CoveredSystemMessageDelta>,
+    /// The lowest number in the tail of a pass that a new summary cut. The rows below it keep number, kind and size, and
+    /// lose the text: it tells an edit of a block that the request holds, and nothing reads it behind a summary.
+    pub folded_below: Option<i64>,
     pub created_at_ms: i64,
 }
 
@@ -2923,6 +2926,7 @@ impl TransformOverlayBatch<'_> {
             && self
                 .covered_systems
                 .is_none_or(CoveredSystemMessageDelta::is_empty)
+            && self.folded_below.is_none()
     }
 }
 
@@ -12319,6 +12323,7 @@ impl MemoryStore {
             identities,
             clear_identities,
             covered_systems,
+            folded_below,
             created_at_ms,
         } = overlays;
         // Canonicalize before scanning, because the canonical form is what the row stores.
@@ -12732,6 +12737,20 @@ impl MemoryStore {
                         input.source_bytes,
                     ],
                 )?;
+            }
+
+            if let Some(first) = folded_below {
+                // A row with a size and no text speaks for a block of its size, as one that had no room does. The rows
+                // are written anew, since an update in place leaves their pages half empty.
+                tx.prepare_cached(
+                    "INSERT OR REPLACE INTO tags
+                         (session_id, tag_number, block_id, kind, token_count, created_at_ms, source_bytes)
+                     SELECT session_id, tag_number, block_id, kind, token_count, created_at_ms, X''
+                       FROM tags
+                      WHERE session_id = ?1 AND tag_number < ?2
+                        AND token_count > 0 AND source_bytes <> X''",
+                )?
+                .execute(params![session_id, first])?;
             }
 
             let previous_frontier = tx
@@ -24824,6 +24843,7 @@ mod tests {
                         identities: None,
                         clear_identities: false,
                         covered_systems: None,
+                        folded_below: None,
                         created_at_ms: 10,
                     },
                     ..base_commit(
@@ -24901,6 +24921,7 @@ mod tests {
                         identities: None,
                         clear_identities: false,
                         covered_systems: None,
+                        folded_below: None,
                         created_at_ms: 1,
                     },
                     ..base_commit(stale.row_version, &stale.core, &stale.meta)
@@ -25309,6 +25330,74 @@ mod tests {
         ]));
         let scans = field_scan_ids(&store, "ses", &["tag_source_bytes"]);
         assert_eq!(scans.len(), 1, "of the text that the store has: {scans:?}");
+    }
+
+    /// A summary that takes messages leaves their numbers without a text. A number, its kind and its size stand, and so do
+    /// the rows of the tail and those of another session.
+    #[test]
+    fn a_numbered_block_behind_a_summary_keeps_its_row_and_no_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let mint = |block_id: &str, text: &str| TagMintInput {
+            block_id: block_id.to_string(),
+            kind: "message".to_string(),
+            token_count: 7,
+            source_bytes: text.as_bytes().to_vec(),
+        };
+        let mints = [
+            mint("m1#0", "first"),
+            mint("m2#0", "second"),
+            mint("m3#0", "third"),
+        ];
+        let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+        for session in ["ses", "other"] {
+            let overlays = TransformOverlayBatch {
+                tag_mints: &mints,
+                created_at_ms: 1,
+                ..TransformOverlayBatch::default()
+            };
+            let commit = TransformCommit {
+                overlays,
+                ..base_commit(None, &core, &meta)
+            };
+            store.commit_transform(session, commit).unwrap();
+        }
+        let version = store.load("ses").unwrap().row_version;
+        let commit = TransformCommit {
+            overlays: TransformOverlayBatch {
+                folded_below: Some(3),
+                ..TransformOverlayBatch::default()
+            },
+            ..base_commit(version, &core, &meta)
+        };
+        store.commit_transform("ses", commit).unwrap();
+        let texts = |session: &str| -> Vec<(i64, String, i64, String)> {
+            let rows = store.load_tags_for_session(session).unwrap();
+            rows.into_iter()
+                .map(|row| {
+                    let text = String::from_utf8(row.source_bytes).unwrap();
+                    (row.tag_number, row.block_id, row.token_count, text)
+                })
+                .collect()
+        };
+        let row =
+            |number, block: &str, text: &str| (number, block.to_string(), 7, text.to_string());
+        assert_eq!(
+            texts("ses"),
+            [
+                row(1, "m1#0", ""),
+                row(2, "m2#0", ""),
+                row(3, "m3#0", "third")
+            ]
+        );
+        assert_eq!(
+            texts("other"),
+            [
+                row(1, "m1#0", "first"),
+                row(2, "m2#0", "second"),
+                row(3, "m3#0", "third")
+            ]
+        );
     }
 
     /// The bound has an exception for a tagged text, and nothing else that is wrong with one has.

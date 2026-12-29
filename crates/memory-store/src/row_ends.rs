@@ -87,8 +87,13 @@ const PASS_ENDS: &[RowEnd] = &[DELETE, RESET, DESCENT, Displaced("commit_transfo
 /// The result of a tool that the user lists as transient has a fixed word here in the place of its digest.
 const IDENTITIES: FamilyRows = All("block_identities", Digest("identities"), PASS_ENDS);
 const FRONTIERS: FamilyRows = All("overlay_frontiers", Neither, &[DELETE, DESCENT]);
+/// A summary of its block empties a row of its words.
 /// The row of a result of a tool that the user lists as transient holds none of its words.
-const TAGS: FamilyRows = All("tags", Words, &[DELETE, DESCENT]);
+const TAGS: FamilyRows = All(
+    "tags",
+    Words,
+    &[DELETE, DESCENT, Displaced("commit_transform")],
+);
 const MARKS: FamilyRows = All("temporal_marks", Words, &[DELETE, DESCENT]);
 const HINTS: FamilyRows = All("user_hints", Words, &[DELETE, DESCENT, SYNC]);
 const NUDGES: FamilyRows = All("channel1_appends", Words, &[DELETE, DESCENT]);

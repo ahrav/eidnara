@@ -6860,6 +6860,10 @@ fn apply_once(
     }
     let commit_required =
         state_changed || !consumed_drop_ids.is_empty() || !pending_overlays.is_empty();
+    // A summary that took messages of the tail leaves the numbers under the tail's first one behind it.
+    let folded_below = (meta.coverage_ordinal != loaded.meta.coverage_ordinal)
+        .then(|| first_tail_tag(&projection, &tag_rows, meta.coverage_ordinal))
+        .flatten();
     // The store assigns tag numbers and timestamps; it takes the mint inputs alone.
     let tag_mint_inputs: Vec<TagMintInput> = pending_overlays
         .tag_mints
@@ -6905,6 +6909,7 @@ fn apply_once(
                     identities: Some(&window_identities.delta),
                     clear_identities: false,
                     covered_systems: Some(&covered_system_delta),
+                    folded_below,
                     created_at_ms: ctx.now_ms,
                 },
             },
@@ -9212,6 +9217,22 @@ fn load_window_tags(
         .into_iter()
         .map(Arc::new)
         .collect())
+}
+
+/// The lowest tag number of a block behind `coverage`, where the tail has a numbered block.
+fn first_tail_tag(
+    projection: &FlatProjection,
+    tag_rows: &[Arc<TagRow>],
+    coverage: Option<u64>,
+) -> Option<i64> {
+    let tail: HashSet<&str> = (projection.blocks.iter())
+        .filter(|block| is_tail(block.ordinal, coverage))
+        .map(|block| block.id.as_str())
+        .collect();
+    (tag_rows.iter())
+        .filter(|row| tail.contains(row.block_id.as_str()))
+        .map(|row| row.tag_number)
+        .min()
 }
 
 #[derive(Debug, Default)]
