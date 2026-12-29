@@ -109,6 +109,22 @@ describe("prepareExplicitQuery", () => {
         });
     });
 
+    it("takes the id that an accepted proposal of the memory reviewer writes for a whole id, five of them at most", () => {
+        const digest = "0123456789abcdef".repeat(4);
+        const reviewed = `memreview-decision-${digest}`;
+        expect(prepareExplicitQuery(reviewed)).toMatchObject({ ok: true, ids: [reviewed] });
+        const others = [digest.slice(1), `${digest}0`, digest.toUpperCase(), `g${digest.slice(1)}`];
+        for (const other of others) {
+            const query = `memreview-decision-${other}`;
+            expect(prepareExplicitQuery(query)).toMatchObject({ ok: true, ids: null });
+        }
+        // Each `-` ends an operand, so one such id counts as three of the 16.
+        const several = (count: number) =>
+            Array.from({ length: count }, (_, at) => `${reviewed.slice(0, -1)}${at}`).join(" ");
+        expect(prepareExplicitQuery(several(5))).toMatchObject({ ok: true, snapshotOnly: false });
+        expect(rejection(several(6))).toMatchObject({ violation: "atoms", actual: 18 });
+    });
+
     it("rejects a whole list of quoted selectors separated by commas and semicolons", () => {
         const id = `mem_${"a".repeat(32)}`;
         const query = Array.from({ length: 9 }, () => `id:"${id}"`).join(",;");

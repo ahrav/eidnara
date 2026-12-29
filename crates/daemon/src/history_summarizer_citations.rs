@@ -1,6 +1,6 @@
 //! Frozen native aliases for History Summarizer fact citations (Q30).
 //!
-//! Every message part the chunk renders carries an alias `sN` that names the native message, the blocks whose text produced the part, their content hashes, and the exact presented bytes. A fact cites `[sN:start-end]`, a half-open UTF-8 byte range inside that presented text; validation accepts a citation only when the alias exists, the range lies on character boundaries inside the presented bytes, and the alias's message falls inside the finally accepted history segment. The table travels with the chunk; a reattachment rebuilds it from the same frozen messages under the same budget, which the builder's tests hold byte-identical.
+//! Every message part the chunk renders carries an alias `sN` that names the native message, the blocks whose text produced the part, their content hashes, and the exact presented bytes. A fact cites `[sN:start-end]`, a half-open UTF-8 byte range inside that presented text; validation accepts a citation only when the alias exists and the range lies on character boundaries inside the presented bytes, and one that fails refuses every fact of the answer. Of a set that passes, a fact that cites a message behind the last history segment that stays is left out by itself, since the next run reads that message again. The table travels with the chunk; a reattachment rebuilds it from the same frozen messages under the same budget, which the builder's tests hold byte-identical.
 
 use std::ops::{Range, RangeInclusive};
 
@@ -96,7 +96,7 @@ pub enum ExtractionOutcome {
     /// The run was extraction-free or memory-disabled: no fact material was requested or emitted.
     #[default]
     NotRequested,
-    /// The model emitted an empty fact set on purpose.
+    /// The model emitted an empty fact set on purpose, or each fact of a set that passed cites a message that the next run reads again.
     NoFacts,
     /// Every proposed fact and citation checked; these are the accepted facts.
     Accepted { count: usize },
@@ -153,7 +153,7 @@ fn parse_offset(text: &str) -> Option<usize> {
         .flatten()
 }
 
-/// Checks every fact's citations against the alias table and the ordinals of the finally accepted segments. Any failure rejects the whole set (Q30); a set with no failure is accepted whole.
+/// Checks every fact's citations against the alias table and `accepted`, the ordinals that a fact may cite. Any failure rejects the whole set (Q30). The validator gives every ordinal that an alias of its chunk can have, so `OutsideAcceptedSegment` comes from no answer of a model: it guards against a table of another chunk.
 pub fn check_fact_set(
     facts: &[FactCandidate],
     table: &FrozenAliasTable,

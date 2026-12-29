@@ -682,7 +682,10 @@ export class FakeKernel {
      * scripted state, the envelope limits, class resolution, then the receipt
      * lookup, so an over-declared class cannot replay a receipt.
      */
-    private commitPreflight(body: Record<string, unknown>):
+    private commitPreflight(
+        body: Record<string, unknown>,
+        projectRoot: string | null,
+    ):
         | { reply: WireReply }
         | {
               operations: Operation[];
@@ -691,6 +694,7 @@ export class FakeKernel {
               /** The resolved taint class, which decides whether a disposition may touch the user's authority. */
               taint: string;
               intent: { operation_key: string; request_digest: string };
+              receiptKey: string;
               replayed: Receipt | null;
           } {
         if (this.nextCommitState) {
@@ -714,7 +718,9 @@ export class FakeKernel {
             return { reply: invalid("invalid_input") };
         }
         const intent = body.intent as { operation_key: string; request_digest: string };
-        const replayed = this.receipts.get(intent.operation_key) ?? null;
+        // The daemon keeps the operation keys of two projects apart.
+        const receiptKey = JSON.stringify([projectRoot, intent.operation_key]);
+        const replayed = this.receipts.get(receiptKey) ?? null;
         if (replayed && replayed.request_digest !== intent.request_digest) {
             return { reply: invalid("operation_key_reused") };
         }
@@ -724,14 +730,15 @@ export class FakeKernel {
             sourceKind: classes.sourceKind,
             taint: classes.taint,
             intent,
+            receiptKey,
             replayed,
         };
     }
 
     private commitReply(body: Record<string, unknown>, projectRoot: string | null): WireReply {
-        const preflight = this.commitPreflight(body);
+        const preflight = this.commitPreflight(body, projectRoot);
         if ("reply" in preflight) return preflight.reply;
-        const { operations, tokens, sourceKind, taint, intent, replayed } = preflight;
+        const { operations, tokens, sourceKind, taint, intent, receiptKey, replayed } = preflight;
         if (replayed) {
             return {
                 state: { kind: "available" },
@@ -912,7 +919,7 @@ export class FakeKernel {
             merged: [...merged].sort(),
             dispositions,
         };
-        this.receipts.set(intent.operation_key, receipt);
+        this.receipts.set(receiptKey, receipt);
         return {
             state: { kind: "available" },
             receipt: { commit_seq: seq, replayed: false },
@@ -1006,7 +1013,7 @@ export class FakeKernel {
         if (operations.some((operation) => operation.op !== "disposition")) {
             throw invalidParams("kernel.commit preview supports disposition operations only");
         }
-        const preflight = this.commitPreflight(body);
+        const preflight = this.commitPreflight(body, projectRoot);
         if ("reply" in preflight) return preflight.reply;
         if (preflight.replayed) {
             return {
@@ -1044,21 +1051,52 @@ export class FakeKernel {
         return { state: { kind: "available" }, known_as_of: this.tip, previews };
     }
 
-    /** `kernel.chain` for live objects of the project that head their chains: the caution alone tells one label from another. */
-    private chainReply(ids: string[]): WireReply {
+    /** Seeds the version that corrects `replaced`, as `seedDecision` seeds a row, and retires the one that it corrects. */
+    seedCorrection(replaced: string, input: Parameters<FakeKernel["seedDecision"]>[0]): FakeObject {
+        const before = this.objects.get(replaced) as FakeObject;
+        const { domain_id, source_kind, source_id, sensitivity, project_root } = before;
+        const object = this.seedDecision({
+            domain_id,
+            source_kind,
+            source_id,
+            sensitivity,
+            source_revision: before.source_revision + 1,
+            ...(project_root === null ? {} : { projectRoot: project_root }),
+            ...input,
+        });
+        before.invalidated_commit_seq = object.created_commit_seq;
+        before.superseded_by = object.object_id;
+        this.lastChange.set(replaced, object.created_commit_seq);
+        return object;
+    }
+
+    /** `kernel.chain` for the project alone: the head that each id's corrections lead to, `absent` for an id that the project does not hold or whose chain leaves it. */
+    private chainReply(ids: string[], projectRoot: string | null): WireReply {
         if (ids.length === 0 || ids.length > 64)
             throw invalidParams("kernel.chain takes 1 to 64 ids");
+        const held = (id: string): FakeObject | undefined => {
+            const object = this.objects.get(id);
+            return object && FakeKernel.inProject(object, projectRoot) ? object : undefined;
+        };
         const chains = ids.map((id) => {
-            const { disposition, labeled } = this.objects.get(id) as FakeObject;
+            let head = held(id);
+            while (head?.superseded_by) head = held(head.superseded_by);
+            if (!head) return { state: "absent" };
+            const head_live = head.invalidated_commit_seq === null;
+            const labeled = FakeKernel.visibilityOn(head, "explicit_search") === "labeled";
+            const { disposition } = head;
             const caution =
                 disposition === "stale"
                     ? "outdated"
                     : disposition === "disputed"
                       ? "disputed"
-                      : labeled
-                        ? "inferred"
-                        : undefined;
-            return { state: "resolved", head_id: id, caution };
+                      : "inferred";
+            return {
+                state: "resolved",
+                head_id: head.object_id,
+                head_live,
+                ...(head_live && labeled ? { caution } : {}),
+            };
         });
         return { state: { kind: "available" }, chains };
     }
@@ -1074,7 +1112,7 @@ export class FakeKernel {
             case "kernel.read":
                 return this.readReply(body, projectRoot);
             case "kernel.chain":
-                return this.chainReply(body.ids as string[]);
+                return this.chainReply(body.ids as string[], projectRoot);
             case "retrieval.query":
                 checkQueryRequest(body);
                 return this.routeReply(body);

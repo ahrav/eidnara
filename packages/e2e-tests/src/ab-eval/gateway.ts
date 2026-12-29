@@ -53,6 +53,8 @@ export interface CallRecord {
     delivered?: { answer: boolean; stale: boolean; inLastUser: boolean };
     invalidToolPairing?: boolean;
     toolsUsed?: string[];
+    /** The names of the tools the request offers the model. */
+    toolsOffered?: string[];
     error?: string;
 }
 
@@ -107,6 +109,8 @@ export interface ConverseBody {
     [field: string]: unknown;
 }
 
+type Messages = NonNullable<ConverseBody["messages"]>;
+
 const ROUTE = /^\/model\/([^/]+)\/(converse-stream|converse)$/;
 
 function flatHeaders(headers: IncomingHttpHeaders | Http2Headers): Record<string, string> {
@@ -145,6 +149,49 @@ export function classify(body: ConverseBody): Caller {
     }
     if (tools.some((tool) => tool.toolSpec?.name === "bash")) return "main";
     return "other";
+}
+
+/** One tool call of a turn: `output` is the text of its result, empty where none has come back. */
+export interface ToolExchange {
+    name: string;
+    input: unknown;
+    output: string;
+}
+
+/** The index of the user's last text, which a turn starts with, or -1; tool results are user messages too. */
+function turnStart(messages: Messages): number {
+    let at = messages.length - 1;
+    for (; at >= 0; at--) {
+        const { role, content } = messages[at];
+        const hasText = content.some((b) => typeof b.text === "string" && b.text.length > 0);
+        if (role === "user" && hasText && !content.some((b) => b.toolResult !== undefined)) break;
+    }
+    return at;
+}
+
+/** The index of the newest user message that holds `prompt`, or -1; the results of an earlier turn can stand beside it. */
+function promptAt(messages: Messages, prompt = ""): number {
+    return messages
+        .map((m) => prompt !== "" && m.role === "user" && blockText(m.content).includes(prompt))
+        .lastIndexOf(true);
+}
+
+/** The tool calls a request holds behind the message at `start`. */
+function turnExchanges(messages: Messages, start: number): ToolExchange[] {
+    const blocks = messages.slice(start + 1).flatMap((m) => m.content) as Array<{
+        toolUse?: { toolUseId: string; name: string; input: unknown };
+        toolResult?: { toolUseId: string; content?: Array<Record<string, unknown>> };
+    }>;
+    const text = (b: Record<string, unknown>) =>
+        b.json === undefined ? b : { text: JSON.stringify(b.json) };
+    const outputs = new Map(
+        blocks.flatMap(({ toolResult: r }) =>
+            r ? [[r.toolUseId, blockText(r.content?.map(text))]] : [],
+        ),
+    );
+    return blocks.flatMap(({ toolUse: use }) =>
+        use ? [{ name: use.name, input: use.input, output: outputs.get(use.toolUseId) ?? "" }] : [],
+    );
 }
 
 function orphanToolResult(body: ConverseBody): boolean {
@@ -243,6 +290,12 @@ export interface TurnScope {
 
 const REQUEST_DEADLINE_MS = 900_000;
 
+/** Sends a request that the gateway forwards and resolves to the provider's response. */
+export type Upstream = (
+    command: ConverseStreamCommand | ConverseCommand,
+    options: { abortSignal: AbortSignal },
+) => Promise<unknown>;
+
 export interface GatewayOptions {
     arm: string;
     role: "main" | "closure";
@@ -252,6 +305,15 @@ export interface GatewayOptions {
     /** Refuses a request whose estimated input exceeds this many tokens, as a model with that window does. */
     windowTokens?: number;
     onCall: (record: CallRecord) => void;
+    /** The Bedrock client's `send` by default. */
+    upstream?: Upstream;
+}
+
+/** The agent's requests of one turn: what the first one offered, and the exchanges the last one holds. */
+interface MainTurn {
+    turn: string | null;
+    offered: string[];
+    exchanges: ToolExchange[];
 }
 
 export class BedrockGateway {
@@ -263,6 +325,8 @@ export class BedrockGateway {
     private http1: Server | undefined;
     private h2: Http2Server | undefined;
     private readonly client: BedrockRuntimeClient;
+    private readonly upstream: Upstream;
+    private newest: MainTurn = { turn: null, offered: [], exchanges: [] };
     private toolSeq = 0;
     private dumped = 0;
     retries = 0;
@@ -273,6 +337,9 @@ export class BedrockGateway {
             region: process.env.AWS_REGION ?? "us-west-2",
             maxAttempts: 1,
         });
+        this.upstream =
+            options.upstream ??
+            ((command, sent) => this.client.send(command as ConverseStreamCommand, sent));
     }
 
     get http1Url(): string {
@@ -358,6 +425,11 @@ export class BedrockGateway {
         return this.forwardedByTurn.get(turn) ?? 0;
     }
 
+    /** What the agent's requests under `turn` held, or undefined where none came or a later turn made one. */
+    mainTurn(turn: string): MainTurn | undefined {
+        return this.newest.turn === turn ? this.newest : undefined;
+    }
+
     private record(record: CallRecord): void {
         if (record.caller !== "main_scripted") {
             this.forwardedCalls++;
@@ -413,6 +485,9 @@ export class BedrockGateway {
         }
         const caller = classify(body);
         const scope = this.scope;
+        const toolsOffered = (body.toolConfig?.tools ?? []).flatMap((tool) =>
+            tool.toolSpec ? [tool.toolSpec.name] : [],
+        );
         const base: CallBase = {
             invalidToolPairing: orphanToolResult(body),
             ts: Date.now(),
@@ -422,7 +497,21 @@ export class BedrockGateway {
             turn: scope?.key ?? null,
             estimatedInputTokens: estimateTokens(received.body.length),
             requestBytes: received.body.length,
+            toolsOffered,
         };
+        // The agent's own requests hold the driver's prompt, and so do a title's and a compaction's. A
+        // subagent's does not, unless its task quotes the prompt whole, nor does a late one of an earlier
+        // turn, unless that turn had the same prompt, or one whose compaction cut the prompt. A request
+        // without the prompt leaves what the turn has.
+        const messages = body.messages ?? [];
+        const start = promptAt(messages, scope?.turn?.user);
+        if (start >= 0 && caller !== "title" && caller !== "native_compaction") {
+            this.newest = {
+                turn: base.turn,
+                offered: this.newest.turn === base.turn ? this.newest.offered : toolsOffered,
+                exchanges: turnExchanges(messages, start),
+            };
+        }
         // Scripted turns report the same estimate as their usage, so a harness compacts on the
         // count this gate refuses at.
         const window = this.options.windowTokens;
@@ -479,7 +568,6 @@ export class BedrockGateway {
         const probe = scope?.probe;
         if (probe && caller === "main") {
             const text = received.body.toString("utf8");
-            const messages = body.messages ?? [];
             const lastUserIndex = messages.map((m) => m.role).lastIndexOf("user");
             const lastUser = JSON.stringify(messages[lastUserIndex] ?? {});
             base.delivered = {
@@ -487,22 +575,7 @@ export class BedrockGateway {
                 stale: deliveredToken(text, probe.stale),
                 inLastUser: deliveredToken(lastUser, probe.answer),
             };
-            let anchor = -1;
-            for (let i = messages.length - 1; i >= 0; i--) {
-                const m = messages[i] as { role: string; content: Array<Record<string, unknown>> };
-                if (
-                    m.role === "user" &&
-                    m.content.some((b) => typeof b.text === "string") &&
-                    !m.content.some((b) => b.toolResult !== undefined)
-                ) {
-                    anchor = i;
-                    break;
-                }
-            }
-            base.toolsUsed = messages
-                .slice(anchor + 1)
-                .flatMap((m) => m.content)
-                .flatMap((b) => (b.toolUse ? [String((b.toolUse as { name?: string }).name)] : []));
+            base.toolsUsed = turnExchanges(messages, turnStart(messages)).map((use) => use.name);
         }
         const deadlineAt = Math.min(
             scope?.deadlineAt ?? Number.POSITIVE_INFINITY,
@@ -513,19 +586,7 @@ export class BedrockGateway {
 
     private scriptedStep(body: ConverseBody, turn: Turn): Array<[string, unknown]> | null {
         const messages = body.messages ?? [];
-        let anchor = -1;
-        for (let i = messages.length - 1; i >= 0; i--) {
-            const m = messages[i] as { role: string; content: Array<Record<string, unknown>> };
-            if (m.role !== "user") continue;
-            const hasText = m.content.some(
-                (b) => typeof b.text === "string" && (b.text as string).length > 0,
-            );
-            const hasResult = m.content.some((b) => b.toolResult !== undefined);
-            if (hasText && !hasResult) {
-                anchor = i;
-                break;
-            }
-        }
+        const anchor = turnStart(messages);
         if (anchor < 0) return null;
         const anchorText = blockText(messages[anchor]?.content);
         if (
@@ -606,20 +667,14 @@ export class BedrockGateway {
         }
         let localRetries = 0;
         const send = (command: ConverseStreamCommand | ConverseCommand): Promise<any> =>
-            sendWithRetry(
-                () =>
-                    this.client.send(command as ConverseStreamCommand, {
-                        abortSignal: sink.signal,
-                    }),
-                {
-                    deadlineAt,
-                    signal: sink.signal,
-                    onRetry: () => {
-                        this.retries++;
-                        localRetries++;
-                    },
+            sendWithRetry(() => this.upstream(command, { abortSignal: sink.signal }), {
+                deadlineAt,
+                signal: sink.signal,
+                onRetry: () => {
+                    this.retries++;
+                    localRetries++;
                 },
-            );
+            });
         try {
             if (streaming) {
                 const response = await send(

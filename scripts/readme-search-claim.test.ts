@@ -92,7 +92,7 @@ describe("README search claim", () => {
 
     test("the bullet on moved and copied checkouts says that another worktree, clone or submodule has none of a project's statements", () => {
         expect(bullet(read("README.md"), "Moved and copied checkouts")).toContain(
-            "a second clone, a second worktree (`git worktree add`), a submodule. No command copies the statements of another one. A new project at the path of an earlier one is given the earlier one's statements.",
+            "a second clone, a second worktree (`git worktree add`), a submodule. No command copies the statements of another one. To take one along, open the old folder in a session, find it with `/eidnara-memory-mark list`, which shows how it starts, and state it again in the new folder.",
         );
     });
 
@@ -153,9 +153,9 @@ describe("README kept-text claim", () => {
         );
     });
 
-    test("says what a correction replaces and keeps, directly behind the sentence on a stale rule stated again", () => {
+    test("says what a correction replaces and keeps, directly behind the sentences on a stale rule stated again and on where it is named", () => {
         expect(bullet(read("README.md"), "Scope and lifetime")).toContain(
-            "stating it again can store it as a new rule. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. To have a value out of the block, mark the rule that holds it stale and state the new rule without the value. The text of a replaced rule stays in the store. ",
+            "stating it again can store it as a new rule. The list and the status dialog name it stale. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. To have a value out of the block, mark the rule that holds it stale and state the new rule without the value. The text of a replaced rule stays in the store. ",
         );
     });
 

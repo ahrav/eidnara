@@ -25,7 +25,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
-use host_runtime::{CancelSignal, RouteHandle};
+use host_runtime::RouteHandle;
 use kernel::{KernelError, KernelStore, ScopeListSlot};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -775,12 +775,12 @@ const WRITE_GATE_POLL: Duration = Duration::from_millis(5);
 
 /// Keeps the existing mutex and its poison policy. A stop leaves no waiter or guard behind.
 pub(crate) fn wait_write_gate<T>(
-    cancel: &CancelSignal,
+    stopped: &dyn Fn() -> bool,
     mut try_lock: impl FnMut() -> Option<T>,
 ) -> Option<T> {
-    while !cancel.is_cancelled() {
+    while !stopped() {
         if let Some(held) = try_lock() {
-            return (!cancel.is_cancelled()).then_some(held);
+            return (!stopped()).then_some(held);
         }
         std::thread::sleep(WRITE_GATE_POLL);
     }
@@ -1615,10 +1615,13 @@ mod tests {
 /// ([`crate::attestation_verifier::attest::ID_PREFIXES`]), which the verifier
 /// derives from `(model decision, oid)`, an id of the named-file recorder
 /// ([`crate::named_files::is_reserved_id`]), an id of the block-order
-/// marks ([`crate::block_order::is_reserved_id`]), or an id of a source
-/// publication's evidence. `kernel.commit` and
-/// artifact ingest refuse a caller's row under one: it would occupy the
-/// writer's id for good.
+/// marks ([`crate::block_order::is_reserved_id`]), an id of a source
+/// publication's evidence, of a capture job's anchor, of a captured file or
+/// of a memory's classification, or an id a route derives for a row of its own: a
+/// scope's under [`project::SCOPE_ID_PREFIX`] or a domain's under
+/// [`commit::DOMAIN_OBJECT_PREFIX`], each made by the first commit that needs
+/// it. `kernel.commit` and artifact ingest refuse a caller's row under one,
+/// whether or not the id is held: it would occupy the writer's id for good.
 #[allow(clippy::items_after_test_module)]
 pub(crate) fn is_writer_reserved_id(id: &str) -> bool {
     crate::attestation_verifier::attest::ID_PREFIXES
@@ -1627,6 +1630,11 @@ pub(crate) fn is_writer_reserved_id(id: &str) -> bool {
         || crate::named_files::is_reserved_id(id)
         || crate::block_order::is_reserved_id(id)
         || id.starts_with(crate::harness_sources::EVIDENCE_ID_PREFIX)
+        || id.starts_with(crate::memory_capture::cite::ANCHOR_OBJECT_ID_PREFIX)
+        || id.starts_with(crate::memory_reviewer::project_text::CAPTURE_OBJECT_ID_PREFIX)
+        || id.starts_with(crate::CLASSIFICATION_ID_PREFIX)
+        || id.starts_with(project::SCOPE_ID_PREFIX)
+        || id.starts_with(commit::DOMAIN_OBJECT_PREFIX)
 }
 
 /// Whether `domain_id` is a domain whose records the daemon alone writes

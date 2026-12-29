@@ -430,6 +430,11 @@ pub(crate) fn is_typed_text(block: &crate::wire::WireBlock, text: &str) -> bool 
         && !is_editor_attachment(metadata)
 }
 
+/// Whether `block` was decoded from an OpenCode part that an editor attached.
+pub(crate) fn is_attached_by_an_editor(block: &crate::wire::WireBlock) -> bool {
+    is_editor_attachment(opencode_metadata(block))
+}
+
 /// The `metadata` of the OpenCode part that `block` was decoded from. The codec copies it into the
 /// `opencode` namespace of the block and leaves the part's `synthetic` flag out, so a part that is
 /// marked `synthetic` alone reads as typed here; the codec's mark
@@ -601,6 +606,11 @@ fn injected_notice_ranges(text: &str) -> Vec<std::ops::Range<usize>> {
     ranges
 }
 
+/// White space, and the byte order mark, which an editor on Windows leaves ahead of a file's first line.
+fn is_blank(ch: char) -> bool {
+    ch.is_whitespace() || ch == '\u{FEFF}'
+}
+
 /// Where the notice that opens at `start` ends.
 fn notice_end(text: &str, start: usize) -> usize {
     let is_directive = text[start..].starts_with(DIRECTIVE_MARKER);
@@ -612,7 +622,7 @@ fn notice_end(text: &str, start: usize) -> usize {
         from += close;
     }
     while let Some(blank) = blank_line_regex().find_at(text, from) {
-        let behind = text[blank.end()..].trim_start();
+        let behind = text[blank.end()..].trim_start_matches(is_blank);
         if !is_directive || !opens_list_item(behind) {
             return blank.start();
         }
@@ -628,6 +638,62 @@ fn opens_list_item(text: &str) -> bool {
         .is_some_and(|item| item.is_empty() || item.starts_with([' ', '\t', '\r', '\n']))
 }
 
+/// `text` without the whole reminders in it, for the model that reads an older message again; `None` where nothing goes.
+/// A reminder is one whose opening tag begins a line and whose closing tag ends one. No other text of a plugin goes, since
+/// nothing tells where it ends and the user's begins.
+///
+/// In doubt all of it stays: a reminder costs tokens, and a word that goes can be the user's. So a text that can hold a
+/// paste is left alone: one with a code fence, with a line that opens like a tag, with a first line in square brackets, as
+/// an editor's file has, or with tags of reminders that do not come in plain pairs. Nor is one read that is too long for
+/// the store, which bounds what is laid out here.
+pub(crate) fn without_whole_reminders(text: &str) -> Option<String> {
+    const TAGS: [&str; 2] = ["<system-reminder>", "</system-reminder>"];
+    // Asked first, for nearly each text holds none.
+    if !text.contains(TAGS[0]) || text.len() > memory_store::MAX_DURABLE_TEXT_BYTES {
+        return None;
+    }
+    let opens_like_a_tag = |line: &str| {
+        let line = line.trim_matches(is_blank);
+        line.starts_with('<') && !line.starts_with(TAGS[0]) && line != TAGS[1]
+    };
+    let heading = text.trim_start_matches(is_blank).lines().next();
+    let heading = heading.unwrap_or_default().trim_matches(is_blank);
+    let tags: Vec<regex::Match<'_>> = injected_reminder_tag_regex().find_iter(text).collect();
+    if text.contains("```")
+        || text.contains("~~~")
+        || text.lines().any(opens_like_a_tag)
+        || (heading.starts_with('[') && heading.ends_with(']'))
+        || tags.len() % 2 == 1
+        || (tags.iter().enumerate()).any(|(at, tag)| tag.as_str() != TAGS[at % 2])
+    {
+        return None;
+    }
+    let mut kept = String::with_capacity(text.len());
+    let mut from = 0;
+    for pair in tags.chunks(2) {
+        let ahead = &text[from..pair[0].start()];
+        let behind = text[pair[1].end()..].trim_start_matches([' ', '\t', '\r']);
+        if (ahead.is_empty() || ahead.ends_with('\n'))
+            && (behind.is_empty() || behind.starts_with('\n'))
+        {
+            kept.push_str(ahead);
+            from = text.len() - behind.strip_prefix('\n').unwrap_or(behind).len();
+        }
+    }
+    if from == 0 {
+        return None;
+    }
+    kept.push_str(&text[from..]);
+    // The blank lines around a reminder go with it, and each other line keeps its own blanks.
+    let Some(first) = kept.find(|ch: char| !ch.is_whitespace()) else {
+        return Some(String::new());
+    };
+    let start = kept[..first].rfind('\n').map_or(0, |at| at + 1);
+    let last = kept.trim_end().len();
+    let end = kept[last..].find('\n').map_or(kept.len(), |at| last + at);
+    Some(kept[start..end].trim_end_matches('\r').to_owned())
+}
+
 fn is_user_written(text: &str) -> bool {
     !is_system_directive(text) && !system_reminder_tag_regex().is_match(text)
 }
@@ -638,7 +704,7 @@ fn is_user_written(text: &str) -> bool {
 const MAX_USER_PROSE_BYTES: usize = 1024 * 1024;
 
 /// The byte ranges the user's words take in the text the chunk builder presents for a message:
-/// the parts joined by `" / "`, with alias marker characters escaped. A part is its text and, for
+/// the parts joined by `" / "`, each as `escape_native` leaves it. A part is its text and, for
 /// a block of typed text, the native text its ranges are read from ([`presented_prose`]) and the
 /// count of bytes at its start that were typed: the whole text, or the typed line where an adapter
 /// marks the block, which is judged as if nothing stood behind it. A message with another role
@@ -654,7 +720,7 @@ pub(crate) fn user_text_ranges(
     let mut ranges = Vec::new();
     let mut start = 0;
     for (text, source) in parts {
-        let escaped = crate::history_summarizer_chunk::escape_markers(text);
+        let escaped = crate::history_summarizer_chunk::escape_native(text);
         let end = start + escaped.map_or(text.len(), |escaped| escaped.len());
         // Typed whole, the part's text is this block already cleaned and normalized.
         if let Some((native, typed_bytes)) = *source
@@ -738,10 +804,89 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        MAX_COMMITS_PER_BLOCK, clean_user_text, holds_injected_block, injected_notice_ranges,
-        is_user_written, merge_commit_hashes, normalize_text, user_text_ranges,
+        MAX_COMMITS_PER_BLOCK, OMO_INTERNAL_INITIATOR_MARKER, clean_user_text,
+        holds_injected_block, injected_notice_ranges, is_user_written, merge_commit_hashes,
+        normalize_text, replaced_reminders, user_text_ranges,
     };
-    use crate::history_summarizer_chunk::escape_markers;
+    use crate::history_summarizer_chunk::escape_native;
+
+    #[test]
+    fn an_older_message_loses_a_whole_reminder_and_nothing_else() {
+        const REMINDER: &str = "<system-reminder>x</system-reminder>";
+        for whole in [
+            "Use tabs.",
+            // No other text of a plugin goes.
+            "[SYSTEM DIRECTIVE: OH-MY-OPENCODE - TODO]\nGo on.\n\nUse tabs.",
+            "[EDIT ERROR - IMMEDIATE ACTION REQUIRED]\nAgain.\n\nUse tabs.",
+            "Unstable background agent appears idle too. Use tabs.",
+            "Go on.\n<!-- OMO_INTERNAL_INITIATOR -->",
+            // A reminder that somebody writes about.
+            "What do <system-reminder> and </system-reminder> do?",
+            &*format!("{REMINDER} is what I see."),
+            &*format!("I see {REMINDER}"),
+            &*format!("  {REMINDER}\nUse tabs."),
+            // A fence, closed or not, and a line that opens like a tag, wherever it stands.
+            &*format!("{REMINDER}\n\n```\nx\n```\nUse tabs."),
+            &*format!("{REMINDER}\n\n- ```\nUse tabs."),
+            &*format!("{REMINDER}\n\n~~~\nUse tabs."),
+            &*format!("{REMINDER}\n<log>\nport 4321\n</log>\nUse tabs."),
+            &*format!("{REMINDER}\n\n  <build-step />\nUse tabs."),
+            &*format!("{REMINDER}\n\n<a title=\"x > y\">\nUse tabs."),
+            &*format!("{REMINDER}\n\n<system-reminder source=\"fixture\">\nUse tabs."),
+            "<log>\n<system-reminder>\n</log>\nUse tabs.\n<log>\n</system-reminder>\n</log>",
+            // A byte order mark hides neither of the two, and the name of a file from neither side.
+            &*format!("\u{FEFF}[/work/notes.txt]\n\n{REMINDER}\nRead these notes."),
+            &*format!("[/work/notes.txt]\u{FEFF}\n\n{REMINDER}\nRead these notes."),
+            &*format!("{REMINDER}\n\u{FEFF}<notes>\nUse tabs.\n\u{FEFF}</notes>"),
+            // The tags do not come in plain pairs.
+            &*format!("<system-reminder> is what I see.\n\n{REMINDER}"),
+            &*format!("{REMINDER}\n\nWhat does </system-reminder> do?"),
+            &*format!("<system-reminder>\na\n{REMINDER}\nb\n</system-reminder>\nUse tabs."),
+            "<system-reminder>\na <SYSTEM-REMINDER> b\n</system-reminder>\nUse tabs.",
+            "<SYSTEM-REMINDER>\na\n</SYSTEM-REMINDER>\n<system-reminder>",
+            // Only their count says so, and only their order.
+            &*format!("{REMINDER}\n\n<system-reminder>\nUse tabs."),
+            "<system-reminder>\n<system-reminder>\na\n</system-reminder>\n</system-reminder>\nUse tabs.",
+            // An editor names its file so, whatever stands in the name.
+            &*format!("[/repo/[CI] Output.log]\n\n{REMINDER}\nPort 4321."),
+        ] {
+            assert_eq!(super::without_whole_reminders(whole), None, "{whole}");
+        }
+        for (text, later) in [
+            (&*format!("{REMINDER}\n\nUse tabs."), "Use tabs."),
+            (&*format!("Use tabs.\r\n\r\n{REMINDER}\r\n"), "Use tabs."),
+            (
+                &*format!("Use tabs.\n{REMINDER} \r\nGo on."),
+                "Use tabs.\nGo on.",
+            ),
+            (
+                "Use tabs.\n\n<system-reminder>\na\n\nb\n</system-reminder>",
+                "Use tabs.",
+            ),
+            (
+                &*format!("{REMINDER}\n{REMINDER}\n\nUse tabs."),
+                "Use tabs.",
+            ),
+            // Each line that stays has the blanks that it had.
+            (
+                &*format!("\n    if ready:  \n        run()  \n \n{REMINDER}"),
+                "    if ready:  \n        run()  ",
+            ),
+            // Only the first of the two begins a line.
+            (
+                &*format!("{REMINDER}\n\nI see <system-reminder>\nUse tabs.\n</system-reminder>"),
+                "I see <system-reminder>\nUse tabs.\n</system-reminder>",
+            ),
+            (REMINDER, ""),
+        ] {
+            let cut = super::without_whole_reminders(text);
+            assert_eq!(cut.as_deref(), Some(later), "{text}");
+        }
+        // Too long by its reminder alone.
+        let words = "word ".repeat(memory_store::MAX_DURABLE_TEXT_BYTES / 5 + 1);
+        let long = format!("<system-reminder>{words}</system-reminder>\n\nUse tabs.");
+        assert_eq!(super::without_whole_reminders(&long), None);
+    }
 
     /// The plugin's test of `removeInjectedBlocks` reads its own copy of the fixture.
     #[test]
@@ -763,18 +908,20 @@ mod tests {
         }
     }
 
-    /// Where the fixture's texts hold neither a reminder nor the initiator's comment, the ranges are what the plugin
-    /// takes out, white space aside.
+    /// Reminders and white space aside, the ranges are what the plugin takes out, but of a text with the initiator's
+    /// comment.
     #[test]
     fn a_notice_ends_where_the_plugin_ends_it() {
         let fixture: serde_json::Value =
             serde_json::from_str(include_str!("../tests/fixtures/injected-blocks.json")).unwrap();
-        let words =
-            |text: &str| -> Vec<String> { text.split_whitespace().map(String::from).collect() };
+        let words = |text: &str| -> Vec<String> {
+            let text = replaced_reminders(text, " ");
+            text.split_whitespace().map(String::from).collect()
+        };
         let mut notices = 0;
         for case in fixture["cases"].as_array().unwrap() {
             let text = case["text"].as_str().unwrap();
-            if text.to_ascii_lowercase().contains("system-reminder>") || text.contains("<!--") {
+            if text.contains(OMO_INTERNAL_INITIATOR_MARKER) {
                 continue;
             }
             let ranges = injected_notice_ranges(text);
@@ -830,7 +977,7 @@ mod tests {
     /// The presented text each range of a user message's second part holds, behind an attachment.
     fn user_words(native: &str) -> Vec<String> {
         let text = normalize_text(&clean_user_text(native));
-        let presented = escape_markers(&text).unwrap_or_else(|| text.clone());
+        let presented = escape_native(&text).unwrap_or_else(|| text.clone());
         let presented = format!("file / {presented}");
         let part = (text, Some((native, native.len())));
         user_text_ranges("user", "m", &[("file".into(), None), part])

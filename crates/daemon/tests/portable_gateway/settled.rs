@@ -57,6 +57,7 @@ impl Entry {
                 "source_kind": "assistant",
                 "source_revision": 1,
             },
+            "scope_id": "project:scope",
             "visibility": "visible",
         })
     }
@@ -136,7 +137,7 @@ impl Surface<'_> {
 impl Daemon for Surface<'_> {
     type Route = ();
 
-    async fn open(&self, _root: &Path, _session: &str) -> Result<(), Unreachable> {
+    async fn open(&self, _root: &Path, _session: &str, _: Option<&str>) -> Result<(), Unreachable> {
         Ok(())
     }
 

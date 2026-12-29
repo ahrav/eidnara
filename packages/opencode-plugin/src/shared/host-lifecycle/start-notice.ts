@@ -6,11 +6,15 @@ import {
     selectAwsSource,
 } from "../host-client/aws-source";
 import { logFact } from "../logger";
+import { REST } from "../notice-limit";
 import { readRegularFileSync } from "../regular-file";
 import { isPersistentStartRefusal, RETRIED_TIMEOUT_REASONS } from "./contract";
-import { OTHER_INSTALL_REMEDY, unconfirmedDaemon } from "./unconfirmed-daemon";
+import { OTHER_INSTALL_REMEDY, STOP_THE_DAEMON, unconfirmedDaemon } from "./unconfirmed-daemon";
 
-export { OTHER_INSTALL_REMEDY, unconfirmedDaemon };
+export { OTHER_INSTALL_REMEDY, STOP_THE_DAEMON, unconfirmedDaemon };
+
+/** What {@link unconfirmedDaemon} says, as a notice that comes by itself has it: a stop serves every update. The log and the statuses have the whole. */
+export const UNCONFIRMED_DAEMON_NOTICE = `The daemon that runs is not confirmed as this install's, as after an update. ${STOP_THE_DAEMON} If this comes back and you use two harnesses, install the same release for both. ${REST}`;
 
 const REPEATED_TIMEOUT_ANNOUNCE_COUNT = 3;
 
@@ -255,7 +259,8 @@ export function createStartRefusalAnnouncer(
             state?: string,
             obstacle?: string,
         ): void {
-            if (announced.has(unconfirmedDaemon(state, reason) ?? reason)) return;
+            const unconfirmed = unconfirmedDaemon(state, reason);
+            if (announced.has(unconfirmed ?? reason)) return;
             let attempts = 1;
             if (RETRIED_TIMEOUT_REASONS.has(reason)) {
                 if (attempt) {
@@ -268,13 +273,17 @@ export function createStartRefusalAnnouncer(
             } else if (!isPersistentStartRefusal(reason)) {
                 return;
             }
-            announced.add(unconfirmedDaemon(state, reason) ?? reason);
+            announced.add(unconfirmed ?? reason);
             logFact("start_refused", { reason });
             const advice = adviceBeside(reason, remediation, obstacle);
             const notice = (known?: string): string =>
                 managedStartNotice(reason, advice, env(), attempts, state, known);
             const shown = obstacle && shownPlainText(obstacle, Number.POSITIVE_INFINITY);
-            emit(notice(shown), notice(), isPersistentStartRefusal(reason));
+            const logged = notice();
+            const told = unconfirmed
+                ? logged.replace(unconfirmed, UNCONFIRMED_DAEMON_NOTICE)
+                : notice(shown);
+            emit(told, logged, isPersistentStartRefusal(reason));
         },
         storageUnavailable: () => once("storage", STORAGE_UNAVAILABLE_NOTICE, true),
         foreignDaemon: () => once("foreign daemon", NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE, true),
