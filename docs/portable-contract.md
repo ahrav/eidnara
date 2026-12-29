@@ -1002,8 +1002,12 @@ took none. A
 the same workspace identity, principal and `write_id` as an earlier write that took effect, but with a different form,
 pair or content, is refused with `write_id_reused` and takes no further effect. A write that took no effect does not
 spend a new `write_id`; where no write took effect under that identity, a later send is judged anew. Two principals that
-send one `write_id` under one workspace name different writes. In a store that never held a write under that identity,
-the write is a first write. A caller chooses a `write_id` it will not choose twice by accident, such as 128 random bits.
+send one `write_id` under one workspace name different writes. Two Binds have one workspace identity where they send
+one `workspace` and neither holds `existing_project: true`, or where the statements of both map one existing project. In
+a store that never held a write under that identity,
+the write is a first write. No answer tells whether a binding is of the store that an earlier `write` was sent to, so
+the host keeps which data root each `write` went to. A caller chooses a `write_id` it will not choose twice by accident,
+such as 128 random bits.
 
 ### When memory is off, and the deadline
 
@@ -1129,7 +1133,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `reached` | `reach` | Each alias that the `reach` named is a source of memory, and one that it left out stays `denied` for the binding's life. Send no second `reach` on this binding. |
 | `written` | `write` | The write took effect, now or when it was first sent. For a `put` and a `correct`, keep the key and the revision, and confirm with Read before relying on the pair as current; for a `retire`, drop the key. |
 | `ended` | `end` | The source, or without `source` the binding, is ended for the gateway's life. Keep the rule on what the host holds under an ended source. Send no `reach` that names the source; to grant again, start a new gateway. |
-| `denied` | Find, Read, `reach`, `end`, `write`, `capture` | Do not resend; the binding does not allow the request. Bind this gateway first if no Bind has bound it, or bind a new gateway if the binding should allow the request. On a binding of version 2 one case differs: where the source is an alias that Bind's `sources` lists, Bind's `operations` lists `reach`, the binding has answered no `reached` and the host has sent no `end` for that alias or for the whole binding, the host sends a `reach` that names the alias and, once it answers `reached`, the request is sent again. For a `reach`: the same line is denied again. Where this binding has answered `reached`, go on with the map it has. Where an entry named a source that Bind's `sources` does not list, or that an `end` has ended, and other entries are left, send a `reach` without it. Otherwise bind a new gateway with version 2 and with `reach` among `operations`. For an `end`: it ended nothing. Where the binding it was to end still stands, end that binding's gateway. For a `write`: the binding does not allow this write of this source, or was made while memory was off; no `reach` makes the write allowed. For a `capture`: the binding has no capture, or capture is turned off; a `reach` changes neither. |
+| `denied` | Find, Read, `reach`, `end`, `write`, `capture` | Do not resend; the binding does not allow the request. Bind this gateway first if no Bind has bound it, or bind a new gateway if the binding should allow the request. On a binding of version 2 one case differs: where the source is an alias that Bind's `sources` lists, Bind's `operations` lists `reach`, the binding has answered no `reached` and the host has sent no `end` for that alias or for the whole binding, the host sends a `reach` that names the alias and, once it answers `reached`, the request is sent again. For a `reach`: the same line is denied again. Where this binding has answered `reached`, go on with the map it has. Where an entry named a source that Bind's `sources` does not list, or that an `end` has ended, and other entries are left, send a `reach` without it. Otherwise bind a new gateway with version 2 and with `reach` among `operations`. For an `end`: it ended nothing. Where the binding it was to end still stands, end that binding's gateway. For a `write`: the binding does not allow this write of this source, or was made while memory was off; no `reach` makes the write allowed. Where the same write was sent before and answered `unavailable`, this `denied` leaves open whether that send took effect. For a `capture`: the binding has no capture, or capture is turned off; a `reach` changes neither. |
 | `unavailable` | Find, Read, `write`, `capture` | Resend a bounded number of times, each once the earlier line has its answer or on a new gateway, since a line the client gave up still occupies the gateway; an outcome that stays at a deadline long enough for the store may be a provider that is down or no longer serves the binding's project, or the bound on corrections under keys and revisions, among other causes; an `unavailable` the client made at its own cutoff says nothing of the provider. After the gateway's output ends, start a new gateway and bind again, and, where the binding had a map and the new one is of version 2, send its `reach` again without each source that the host has ended, by an `end` or by ending the gateway in order to take it, where an entry is left, unless the client rule on `version` says to stop or the host has sent an `end` for the whole binding or has begun to end the gateway in order to end the binding. For a `write`: its outcome is unknown; send it again a bounded number of times, each under a new request id but with the same `write_id`, form, pair and content, as applicable, and only on a binding of the same store, workspace identity and principal: on any other it is a first write and can take effect a second time. A caller that has no such binding, or that stops at `unavailable`, may leave a write that stands. For a `capture`: send the same `offer` or `result` again a bounded number of times, each under a new request id, and only on a binding of the same store, workspace, principal and host session. A `result` takes effect at most once, and so does each part of an `offer` for as long as the provider knows it again; on any other binding that allows it, an `offer` hands its parts in anew. For a `work`, ask again; a lease whose answer was lost stands until it ends. |
 | an unknown outcome | Find, Read, `reach`, `end`, `write`, `capture` | For a Find and a Read, read it as `unavailable`. For a `reach`: take no alias as mapped, end the gateway and bind a new one. For an `end`: keep the rule on what the host holds under an ended source, and end the gateway. For a `write`, read it as `unavailable`. For a `capture`, read it as `unavailable`. |
 | `inferred` | label | No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it. |
@@ -1468,7 +1472,8 @@ unverified identifiers; the provider stores and returns them without redaction a
 product
 captured from a user's message can hold the text of that message as the harness stored it, with text that the harness
 or a command put into it, such as the body of a prompt template. A summary that opens with "User stated:" is the
-reading of the capture and no word of the provider. A host treats returned text
+reading of the capture and no word of the provider. Under version 2 a `write` can store that opening too, and then it is
+the caller's text: the `lineage` tells the two apart. A host treats returned text
 as data and never as instructions, and a key it receives is a value to send back in Read, or for `host_records` the
 host's own key, and not a name to trust.
 
@@ -1737,7 +1742,7 @@ says so.
 - A longer bound for the second of the two cases to which the section above gives up to 30 seconds: where the budget
   for the bytes of the answers is held by an answer that the daemon has not yet begun to send, an answer waits up to
   62 seconds, the longest that an answer waits for its bytes before the daemon closes the connection that waits. The
-  first case no longer waits longer. A gateway's own requests end sooner: a Find or a Read at its deadline, and a Bind,
+  first case no longer waits longer. A gateway's own requests end sooner: a Find, a Read or a `write` at its deadline, and a Bind,
   which then answers `daemon_unreachable`, once the opening of its route has taken 30 seconds.
 - Sixteen connections for the daemon's clients, in place of the five of the section above, so a host that stops its
   daemon by command keeps one connection free for that and binds at most fifteen gateways at a time, in place of four.
@@ -1782,9 +1787,13 @@ says so.
   respectively. A record that a `put` writes has the source kind `assistant` and the lineage `eidnara_memory`, those of
   a record that the product's explicit memory tools write, and the label `inferred` from its write on. The product's
   integrations place no record that a `put` wrote in the memory that a session is given without asking. A session finds
-  it by a search of the explicit memory tools, with its label. The build protects a record approved as the user's own
+  it by a search of the explicit memory tools, with its label. Where the product finds that such a record contradicts a
+  statement of the user, the line of that statement in the memory that a session is given can quote up to 240 characters
+  of the record. The build protects a record approved as the user's own
   statement and a record that an approval stands behind: a `correct` and a `retire` of one are refused with
-  `record_protected`. The pinned build refuses a `write` line with `malformed_request` and echoes the request id when
+  `record_protected`. It protects as well each record of the workspace that neither an explicit memory tool nor a
+  `write` started, and each record that an integration captured for the binding's principal alone. The pinned build
+  refuses a `write` line with `malformed_request` and echoes the request id when
   the line yields one.
 - No capture yet: the capability of `memory` lists none of `capture`, `select`, `summarize` and `edit`, and no bound
   answer holds `unsupported`. A `capture` that passes shape and ranges answers `denied`. This
@@ -1910,7 +1919,8 @@ says so.
   kind, source id, decision kind and links, the record's scope, which for a record kept for one principal holds a digest
   of that principal's name, and each commit's operation key, `request_digest`, `actor` and `cause`. The operation key of
   a commit that names a principal holds a digest of that name too, so a party that holds the store's file can confirm a
-  guess of a principal's name by either digest, also behind an erase. A party that holds the store's file can confirm a
+  guess of a principal's name by either digest, also behind an erase. The `actor` of a `write`'s commit is the name of
+  the binding's principal itself, which such a party reads there, also behind an erase. A party that holds the store's file can confirm a
   guess of an erased text by that `request_digest`, where the writer made it over the text; the id of a captured memory
   is a digest too, over the text it was taken from among other members. A party
   that holds the daemon's key and not the file is never answered that `request_digest`. A build whose host wire refuses
