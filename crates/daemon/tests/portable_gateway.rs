@@ -10,6 +10,8 @@
 
 mod support;
 
+#[path = "portable_gateway/bytes_in_common.rs"]
+mod bytes_in_common;
 #[path = "portable_gateway/captured.rs"]
 mod captured;
 #[path = "portable_gateway/config_faults.rs"]

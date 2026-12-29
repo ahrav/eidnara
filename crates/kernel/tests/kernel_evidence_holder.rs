@@ -5,10 +5,10 @@ use std::os::unix::ffi::OsStrExt as _;
 
 use kernel::source_identity::Occurrence;
 use kernel::{
-    ArtifactErrorKind, ArtifactHandle, ArtifactIngestRequest, ArtifactStorageStep, CommitIntent,
-    DomainSpec, Envelope, KernelError, KernelStore, ObservationPayload, ObservationSpec,
-    ProjectScope, ProviderEgress, ScopeSpec, ScopeTermSpec, Sensitivity, SourceDescriptorPolicy,
-    SourceDescriptorRequest,
+    ArtifactDestination, ArtifactErrorKind, ArtifactHandle, ArtifactIngestRequest,
+    ArtifactStorageStep, CommitIntent, DomainSpec, Envelope, KernelError, KernelStore,
+    ObservationPayload, ObservationSpec, ProjectScope, ProviderEgress, ScopeSpec, ScopeTermSpec,
+    Sensitivity, SourceDescriptorPolicy, SourceDescriptorRequest,
 };
 use rusqlite::{Connection, OpenFlags};
 use sha2::{Digest, Sha256};
@@ -546,6 +546,25 @@ fn a_damaged_row_or_descriptor_names_no_holder() {
     // A descriptor that stands under an object id which its own identity does not encode is no writer's word.
     let renamed = store.evidence_holder("renamed");
     assert_eq!(renamed, Err(KernelError::CorruptCanonicalRow));
+
+    // A project that holds none of these bytes is refused nothing for the damage. Each refused row names no holder, so
+    // where it alone is live its class is read by that project as by every one.
+    let neither = ProjectScope::new(&"f".repeat(64)).unwrap();
+    let handle = ArtifactHandle {
+        digest: format!("{:x}", Sha256::digest(TEXT)),
+        evidence_id: "other".to_owned(),
+    };
+    for refused in ["other", "renamed"] {
+        db.execute(
+            "UPDATE evidence_meta SET invalidated_commit_seq=
+                 CASE WHEN evidence_id<>?1 THEN (SELECT MAX(commit_seq)+1 FROM commit_log) END",
+            [refused],
+        )
+        .unwrap();
+        let facts = store.artifact_egress_facts_for(&neither, &handle, ArtifactDestination::Local);
+        let class = Some((Sensitivity::Sensitive, ProviderEgress::LocalOnly));
+        assert_eq!(facts.unwrap().stored_class, class, "{refused}");
+    }
 }
 
 /// A held batch that meets a full device at a commit names it as a single ingest does, and is stored when it is sent

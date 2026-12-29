@@ -1388,7 +1388,7 @@ impl EvidenceBroker {
         })
     }
 
-    /// The Kernel's egress verdict folds every live reference to the digest for this destination; default-Sensitive policy means unproven evidence never reaches a remote model.
+    /// The Kernel's egress verdict folds, for this destination, the live references to the digest that the run's project counts: its own and those with no readable holder. Default-Sensitive policy means unproven evidence never reaches a remote model. Bytes with no such reference are refused for each destination: the Kernel's verdict allows them to a local reader, and another project may hold them.
     fn egress_allowed(
         &self,
         store: &KernelStore,
@@ -1397,12 +1397,12 @@ impl EvidenceBroker {
     ) -> Result<(), Refusal> {
         // A digest with no live reference is a denial, not an error; the errors left are a malformed digest and a store that could not answer.
         let facts = store
-            .artifact_egress_facts(handle, self.binding.destination)
+            .artifact_egress_facts_for(&self.project, handle, self.binding.destination)
             .map_err(|error| match error.kind() {
                 ArtifactErrorKind::InvalidInput => refuse(alias, RefusalCode::ExpectationChanged),
                 _ => refuse(alias, RefusalCode::Store),
             })?;
-        if facts.eligibility != ArtifactEligibility::Allowed {
+        if facts.eligibility != ArtifactEligibility::Allowed || facts.stored_class.is_none() {
             return Err(refuse(alias, RefusalCode::PolicyBlocked));
         }
         Ok(())

@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
-use super::cas::{ArtifactDestination, ArtifactEgressFacts};
+pub(crate) use super::cas::{ArtifactDestination, ArtifactEgressFacts, ArtifactFacts};
 use super::envelope::{
     DomainSpec, Envelope, OBJECT_ROW_COLUMNS, ObjectRow, ObjectState, PendingChange, Preview,
     SnapshotReader, load_object_states, object_row_from,
@@ -3821,8 +3821,8 @@ impl KernelStore {
     /// Everything a dispatch decision for `candidates` needs, read in one
     /// snapshot at the tip: each object's state, the sensitivity the serving
     /// view folds onto it from its admission history, and the egress facts of
-    /// the artifact the candidate names. The tip is returned so the caller can
-    /// key its answer to the snapshot every part of it came from.
+    /// the artifact the candidate names, over every holder's evidence. The tip is returned so the caller can key its
+    /// answer to the snapshot every part of it came from.
     pub fn egress_candidates(
         &self,
         candidates: &[(String, Option<String>)],
@@ -3833,7 +3833,7 @@ impl KernelStore {
             .map(|(object_id, digest)| (object_id.as_str(), digest.as_deref()))
             .collect();
         self.egress_read(|tx, tip| {
-            egress_candidates_tx(tx, tip, &named, destination, ArtifactFacts::Always)
+            egress_candidates_tx(tx, tip, &named, destination, ArtifactFacts::OfEveryHolder)
         })
     }
 
@@ -4267,18 +4267,19 @@ fn walk_commits(
     Ok(())
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ArtifactFacts {
-    Always,
-    WhenServed,
-}
-
+/// The state, the served class and the artifact's facts of each of
+/// `candidates`, in their order, as `tx` sees them at `tip`. `artifact_facts`
+/// says whose evidence the facts are read from. Under
+/// [`ArtifactFacts::Judged`] an object that no surface serves gets none, since
+/// its verdict is settled ahead of them.
+///
+/// Returns `InvalidInput` where any candidate names a malformed digest.
 pub(crate) fn egress_candidates_tx(
     tx: &Transaction<'_>,
     tip: i64,
     candidates: &[(&str, Option<&str>)],
     destination: ArtifactDestination,
-    artifact_facts: ArtifactFacts,
+    artifact_facts: ArtifactFacts<'_>,
 ) -> Result<Vec<EgressCandidate>, KernelError> {
     let ids: Vec<&str> = candidates.iter().map(|(id, _)| *id).collect();
     let ids = serde_json::to_string(&ids).map_err(|_| KernelError::InvalidInput)?;
@@ -4313,7 +4314,7 @@ pub(crate) fn egress_candidates_tx(
                     return Err(KernelError::InvalidInput);
                 }
                 Some(_)
-                    if artifact_facts == ArtifactFacts::WhenServed
+                    if matches!(artifact_facts, ArtifactFacts::Judged(_))
                         && served.is_none_or(|served| {
                             served.visibility == SurfaceVisibility::Hidden
                         }) =>
@@ -4323,8 +4324,7 @@ pub(crate) fn egress_candidates_tx(
                 Some(digest) => Some(match artifacts.get(digest) {
                     Some(facts) => *facts,
                     None => {
-                        let facts = crate::cas::egress_facts_tx(tx, digest, destination)
-                            .map_err(map_sqlite)?;
+                        let facts = artifact_facts.read(tx, digest, destination)?;
                         artifacts.insert(digest, facts);
                         facts
                     }
@@ -4346,7 +4346,7 @@ pub(crate) fn stable_generation(before: u64, after: u64) -> Option<u64> {
     (before == after && before.is_multiple_of(2)).then_some(before)
 }
 
-/// Identifies the state [`KernelStore::egress_candidates`] read. Every write that changes an egress fact (registry state, admission and serving rows, scope terms, artifact classification, purge tombstones) appends to the commit log or runs inside a classification window, so two equal snapshots of one incarnation describe the same egress facts; eligibility verdict caches and exact final use rely on that.
+/// Identifies the state [`KernelStore::egress_candidates`] read. Every write that changes an egress fact (registry state, admission and serving rows, scope terms, artifact classification, the holder of an evidence row, purge tombstones) appends to the commit log or runs inside a classification window, so two equal snapshots of one incarnation describe the same egress facts; eligibility verdict caches and exact final use rely on that.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EgressSnapshot {
     /// The commit-log tip the snapshot observed.

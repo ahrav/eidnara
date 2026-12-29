@@ -9,7 +9,7 @@ use rusqlite::{OptionalExtension, Transaction, params};
 use crate::local_file::CAPTURE_ID_PREFIX;
 use crate::scope::load_scope_terms;
 use crate::source_descriptor::{SOURCE_DESCRIPTOR_KIND, stored_detail};
-use crate::{CachedSql, KernelError, KernelStore, ProjectScope, map_sqlite};
+use crate::{CachedSql, Envelope, KernelError, KernelStore, ProjectScope, map_sqlite};
 
 /// The project whose digest `key` opens with, as a route's operation key does.
 fn project_of_key(key: &str) -> Option<ProjectScope> {
@@ -75,6 +75,22 @@ fn holder_in(tx: &Transaction<'_>, id: &str) -> Result<Option<ProjectScope>, Ker
     Ok(holder)
 }
 
+/// Whether the evidence row `id` is another project's than `project`'s, live or retired. A row whose holder is not
+/// readable is nobody's elsewhere, since the store can hide it from no project it may belong to, and so is one never
+/// written. So is a row or a descriptor that [`holder_in`] refuses as [`KernelError::CorruptCanonicalRow`]: another
+/// project's damaged row fails this project's read only where the damage fails a statement or a column's type.
+pub(crate) fn held_elsewhere(
+    tx: &Transaction<'_>,
+    id: &str,
+    project: &ProjectScope,
+) -> Result<bool, KernelError> {
+    match holder_in(tx, id) {
+        Ok(holder) => Ok(holder.is_some_and(|holder| holder.digest() != project.digest())),
+        Err(KernelError::CorruptCanonicalRow) => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
 /// Refuses the commit in work, `tx`, where the evidence row that it wrote does not read back as `holder`'s.
 pub(crate) fn check_holder(
     tx: &Transaction<'_>,
@@ -87,6 +103,19 @@ pub(crate) fn check_holder(
     match holder_in(tx, evidence_id)? {
         Some(read) if read.digest() == holder.digest() => Ok(()),
         _ => Err(KernelError::Conflict),
+    }
+}
+
+impl Envelope<'_> {
+    /// Whether another project than `project` holds the evidence row `evidence_id`, live or retired. It is `false`
+    /// where the holder is not readable ([`KernelStore::evidence_holder`]), as for an id never written, and where that
+    /// read answers [`KernelError::CorruptCanonicalRow`]. Its other errors are returned.
+    pub fn evidence_held_elsewhere(
+        &self,
+        evidence_id: &str,
+        project: &ProjectScope,
+    ) -> Result<bool, KernelError> {
+        held_elsewhere(self.tx, evidence_id, project)
     }
 }
 

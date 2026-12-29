@@ -32,14 +32,14 @@ pub enum RefusalReason {
     UnderDeclared,
     /// The owning object is the route's own but backs no `Allowed`: no surface
     /// serves it, or it cites the artifact by its events alone. For a local
-    /// destination also one that is not the route's own (`not_held`).
+    /// destination also each case of `not_held`.
     WrongScope,
     /// The owning object's served class bars the destination: secret for any
     /// destination, or above normal for a remote one.
     OwnerSensitive,
     /// The denial of the artifact's stored facts. `UnknownSensitive` is also the
-    /// answer for a remote destination where the owner is not the route's own,
-    /// whatever the store holds of the digest.
+    /// answer for a remote destination in each case of `not_held`, whatever the
+    /// store holds of the digest.
     Eligibility(EligibilityDeniedReason),
 }
 
@@ -85,7 +85,7 @@ impl EgressDecision {
 /// than the stored class is refused as under-declaration before the
 /// destination-specific denial it would otherwise map to, so the caller
 /// learns its assertion was wrong rather than only that the destination was.
-/// The facts fold every project's evidence, so this judges the route's own owner
+/// `facts` are those of the route's project, and this judges its own owner
 /// alone: live, under the route's project scope and citing the digest.
 /// `owner_backs` says whether a surface serves it and its own row names the
 /// evidence. `Allowed` does not judge the class the owner is served with, which
@@ -137,6 +137,8 @@ fn parse_destination(value: &str) -> Option<ArtifactDestination> {
 /// The decision of a store that holds neither the artifact nor its owner. It
 /// answers a route whose memory is off, and one that names an owner that is not
 /// its own: unwritten, scoped elsewhere, not citing the artifact, or not live.
+/// It answers too for an owner of its own whose citation is of another
+/// project's evidence, where the project counts no live row of the bytes.
 fn not_held(destination: ArtifactDestination) -> EgressDecision {
     EgressDecision::Refused(match destination {
         ArtifactDestination::Local => RefusalReason::WrongScope,
@@ -155,6 +157,7 @@ fn evaluate(
     // The artifact's class and the owner's citation are read in one snapshot,
     // so an ingest that reclassifies the digest cannot land between them.
     let (candidate, cites_by_event) = store.egress_owner(
+        project.scope(),
         &request.owning_object_id,
         &request.artifact_digest,
         destination,
@@ -169,9 +172,8 @@ fn evaluate(
         state.artifact_digest.as_deref() == Some(request.artifact_digest.as_str())
     });
     let scope_id = owner.and_then(|state| state.scope_id.as_deref());
-    // Scope is judged ahead of `facts`, which fold every project's evidence of
-    // the digest and a purge of it: any answer drawn from them would tell this
-    // route that another project holds or held the bytes. It is judged ahead of
+    // Scope is judged ahead of `facts`, so an owner that is not the route's own
+    // answers alike whatever the project holds of the bytes, and ahead of
     // the citation too, and by the scope's `exact` project value where that
     // settles it: another project's owner whose scope does not load answers as
     // an id never written, whatever it cites. The route's own scope that does
@@ -185,6 +187,11 @@ fn evaluate(
         return Ok(not_held(destination));
     }
     let facts = candidate.artifact.ok_or(KernelError::Io)?;
+    // The owner cites live evidence, so the project reads a class of it unless
+    // the evidence is another project's, as an earlier build let an owner cite.
+    if facts.stored_class.is_none() {
+        return Ok(not_held(destination));
+    }
     // An owner that no surface serves backs no otherwise allowed decision:
     // `kernel.read` serves none of its rows. Nor does one that cites the bytes
     // by its events alone, as a captured memory does: it is told their class

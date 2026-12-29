@@ -6915,7 +6915,7 @@ async fn a_dispute_relaxes_a_contradicted_prior_only_with_a_valid_approval() {
 /// The visibility check reads the envelope's own writes: an insert earlier in
 /// the same commit that cites evidence makes it citable by a dispute later in
 /// that commit. This records how the definition composes with the insert
-/// path, which accepts any live evidence id.
+/// path, which accepts live evidence whose row names no holder.
 #[tokio::test]
 async fn an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit() {
     let daemon = Daemon::start().await;
@@ -10834,6 +10834,8 @@ async fn others_are_served_beside(hold: Hold) {
     daemon.handler.shutdown().await.unwrap();
 }
 
+#[path = "kernel_routes/asking_project.rs"]
+mod asking_project;
 #[path = "kernel_routes/matching_pages.rs"]
 mod matching_pages;
 #[path = "support/user_tier_child.rs"]

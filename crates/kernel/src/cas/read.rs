@@ -1,4 +1,4 @@
-use rusqlite::{OptionalExtension, TransactionBehavior};
+use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
 
 use super::{
@@ -7,11 +7,12 @@ use super::{
     read_capped,
 };
 use crate::durable_fs::open_regular_nofollow;
-use crate::{KernelStore, Sensitivity, note_corrupt};
+use crate::evidence_holder::held_elsewhere;
+use crate::{CachedSql, KernelError, KernelStore, ProjectScope, Sensitivity, map_sqlite};
 
 /// What an artifact read answers for an engine error on its metadata, whose corrupt class it notes.
 pub(crate) fn metadata_unavailable(error: rusqlite::Error) -> ArtifactError {
-    note_corrupt(&error);
+    crate::note_corrupt(&error);
     ArtifactError::new(ArtifactErrorKind::ReferenceUnavailable)
 }
 
@@ -135,9 +136,35 @@ impl KernelStore {
 
     /// The egress verdict together with the class it was derived from, read
     /// in one snapshot so a caller comparing its own assertion against the
-    /// stored class judges the same rows the verdict did.
+    /// stored class judges the same rows the verdict did. It names no project
+    /// and folds every holder's rows; a reader that answers one project asks
+    /// [`Self::artifact_egress_facts_for`].
     pub fn artifact_egress_facts(
         &self,
+        handle: &ArtifactHandle,
+        destination: ArtifactDestination,
+    ) -> Result<ArtifactEgressFacts, ArtifactError> {
+        self.egress_facts(ArtifactFacts::OfEveryHolder, handle, destination)
+    }
+
+    /// [`Self::artifact_egress_facts`] as `asker` holds the bytes: by the live
+    /// rows of its own project and those whose holder is not readable
+    /// ([`Self::evidence_holder`]). Bytes of which it holds none read as bytes
+    /// that nobody holds, which for a local destination is `Allowed` with no
+    /// class: a caller that gives bytes out refuses it. A purge is told only
+    /// where a row of the digest, live or ended, is one of those.
+    pub fn artifact_egress_facts_for(
+        &self,
+        asker: &ProjectScope,
+        handle: &ArtifactHandle,
+        destination: ArtifactDestination,
+    ) -> Result<ArtifactEgressFacts, ArtifactError> {
+        self.egress_facts(ArtifactFacts::Of(asker), handle, destination)
+    }
+
+    fn egress_facts(
+        &self,
+        whose: ArtifactFacts<'_>,
         handle: &ArtifactHandle,
         destination: ArtifactDestination,
     ) -> Result<ArtifactEgressFacts, ArtifactError> {
@@ -150,51 +177,118 @@ impl KernelStore {
         let snapshot = reader
             .transaction_with_behavior(TransactionBehavior::Deferred)
             .map_err(metadata_unavailable)?;
-        let facts = egress_facts_tx(&snapshot, &handle.digest, destination)
-            .map_err(metadata_unavailable)?;
+        let facts = whose
+            .read(&snapshot, &handle.digest, destination)
+            .map_err(|_| ArtifactError::new(ArtifactErrorKind::ReferenceUnavailable))?;
         drop(snapshot);
         drop(reader);
         Ok(facts)
     }
 }
 
-/// The egress facts for `digest` as `tx` sees them. The caller has already
-/// checked the digest's shape.
-pub(crate) fn egress_facts_tx(
+/// Whose evidence the facts of an artifact are read from.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum ArtifactFacts<'a> {
+    /// Every holder's, for a reader that answers no project.
+    OfEveryHolder,
+    /// What the project reads of its own: the verdict and the class behind it.
+    Of(&'a ProjectScope),
+    /// [`Self::Of`] for a judge, which reads the verdict alone: the class can be missing where one is stored.
+    Judged(&'a ProjectScope),
+}
+
+impl ArtifactFacts<'_> {
+    /// The egress facts for `digest` as `tx` sees them. The caller has already checked the digest's shape.
+    pub(crate) fn read(
+        self,
+        tx: &rusqlite::Transaction<'_>,
+        digest: &str,
+        destination: ArtifactDestination,
+    ) -> Result<ArtifactEgressFacts, KernelError> {
+        match self {
+            Self::OfEveryHolder => egress_facts_tx(tx, digest, destination, None),
+            Self::Of(asker) => egress_facts_tx(tx, digest, destination, Some(asker)),
+            Self::Judged(asker) => {
+                // Rows that allow the bytes to a local reader allow them by any part of the rows and by none, so whose
+                // they are is not read. This is the read behind each memory served, and a holder costs more than the
+                // rest of it.
+                if destination == ArtifactDestination::Local {
+                    let facts = egress_facts_tx(tx, digest, destination, None)?;
+                    if facts.eligibility == ArtifactEligibility::Allowed {
+                        return Ok(ArtifactEgressFacts {
+                            stored_class: None,
+                            ..facts
+                        });
+                    }
+                }
+                egress_facts_tx(tx, digest, destination, Some(asker))
+            }
+        }
+    }
+}
+
+/// The facts over the rows that `asker` counts among its own, or with none over every holder's rows.
+fn egress_facts_tx(
     tx: &rusqlite::Transaction<'_>,
     digest: &str,
     destination: ArtifactDestination,
-) -> rusqlite::Result<ArtifactEgressFacts> {
+    asker: Option<&ProjectScope>,
+) -> Result<ArtifactEgressFacts, KernelError> {
     let tombstoned = tx
-        .prepare_cached("SELECT 1 FROM artifact_purge_tombstones WHERE artifact_digest=?1")?
-        .query_row([digest], |_| Ok(()))
-        .optional()?
+        .query_row_cached(
+            "SELECT 1 FROM artifact_purge_tombstones WHERE artifact_digest=?1",
+            [digest],
+            |_| Ok(()),
+        )
+        .optional()
+        .map_err(map_sqlite)?
         .is_some();
-    if tombstoned {
-        return Ok(ArtifactEgressFacts {
-            eligibility: ArtifactEligibility::Denied(EligibilityDeniedReason::Tombstoned),
-            stored_class: None,
-        });
+    let told_of_the_purge = ArtifactEgressFacts {
+        eligibility: ArtifactEligibility::Denied(EligibilityDeniedReason::Tombstoned),
+        stored_class: None,
+    };
+    if tombstoned && asker.is_none() {
+        return Ok(told_of_the_purge);
     }
-    let mut statement = tx.prepare_cached(
-        "SELECT sensitivity_class,provider_egress_class FROM evidence_meta
-         WHERE artifact_digest=?1 AND invalidated_commit_seq IS NULL",
-    )?;
-    let rows = statement.query_map([digest], |row| {
-        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-    })?;
+    // The ended rows of purged bytes count too. The first row that the asker counts ends that read, so none of them
+    // enters the fold.
+    let mut statement = tx
+        .prepare_cached(
+            "SELECT evidence_id,sensitivity_class,provider_egress_class FROM evidence_meta
+             WHERE artifact_digest=?1 AND (?2 OR invalidated_commit_seq IS NULL)",
+        )
+        .map_err(map_sqlite)?;
+    let mut rows = statement
+        .query(params![digest, tombstoned])
+        .map_err(map_sqlite)?;
     let mut stored_class: Option<(Sensitivity, ProviderEgress)> = None;
-    for row in rows {
-        let (sensitivity, egress) = row?;
-        let sensitivity = Sensitivity::from_stored(&sensitivity);
-        let egress = ProviderEgress::from_stored(&egress);
-        stored_class = Some(match stored_class {
-            Some((current_sensitivity, current_egress)) => (
-                current_sensitivity.restrictive(sensitivity),
-                current_egress.restrictive(egress),
-            ),
-            None => (sensitivity, egress),
+    while let Some(row) = rows.next().map_err(map_sqlite)? {
+        let sensitivity: String = row.get(1).map_err(map_sqlite)?;
+        let egress: String = row.get(2).map_err(map_sqlite)?;
+        let class = (
+            Sensitivity::from_stored(&sensitivity),
+            ProviderEgress::from_stored(&egress),
+        );
+        let folded = stored_class.map_or(class, |(sensitivity, egress)| {
+            (
+                sensitivity.restrictive(class.0),
+                egress.restrictive(class.1),
+            )
         });
+        // A row that tightens nothing changes no answer, so its holder is not read.
+        if stored_class == Some(folded) {
+            continue;
+        }
+        if let Some(asker) = asker {
+            let evidence_id: String = row.get(0).map_err(map_sqlite)?;
+            if held_elsewhere(tx, &evidence_id, asker)? {
+                continue;
+            }
+        }
+        if tombstoned {
+            return Ok(told_of_the_purge);
+        }
+        stored_class = Some(folded);
     }
     Ok(ArtifactEgressFacts {
         eligibility: eligibility_for(stored_class, destination),

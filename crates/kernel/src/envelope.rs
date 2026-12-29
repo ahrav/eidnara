@@ -2811,11 +2811,13 @@ impl KernelStore {
         })
     }
 
-    /// The owner and the artifact that a route's egress decision names, as [`Self::egress_candidates`] reads a
-    /// candidate, and whether an event of that owner, a live decision, cites live evidence of the artifact, as
-    /// [`Envelope::evidence_cited_in`] counts one. Both are of one snapshot.
+    /// The owner and the artifact that a route's egress decision names, with the artifact's facts as the project
+    /// `asker` holds the bytes, read also where no surface serves the owner, and whether an event of that owner, a live
+    /// decision, cites live evidence of the artifact, as [`Envelope::evidence_cited_in`] counts one. All are of one
+    /// snapshot.
     pub fn egress_owner(
         &self,
+        asker: &ProjectScope,
         object_id: &str,
         digest: &str,
         destination: crate::ArtifactDestination,
@@ -2824,7 +2826,7 @@ impl KernelStore {
         let named = [(object_id, Some(digest))];
         let read = |tx: &Transaction<'_>, tip| {
             let candidate =
-                egress_candidates_tx(tx, tip, &named, destination, ArtifactFacts::Always)?
+                egress_candidates_tx(tx, tip, &named, destination, ArtifactFacts::Of(asker))?
                     .pop()
                     .ok_or(KernelError::Io)?;
             let cites_by_event = tx

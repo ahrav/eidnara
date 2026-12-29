@@ -8,8 +8,8 @@ use std::os::unix::fs::PermissionsExt;
 use kernel::{
     ArtifactDestination, ArtifactEgressFacts, ArtifactEligibility, ArtifactErrorKind,
     ArtifactHandle, ArtifactIngestFault, ArtifactIngestRequest, CommitIntent, DomainSpec,
-    EligibilityDeniedReason, KernelStore, MAX_PAYLOAD_BYTES, ProviderEgress, RepositoryProvenance,
-    Sensitivity,
+    EligibilityDeniedReason, KernelStore, MAX_PAYLOAD_BYTES, ProjectScope, ProviderEgress,
+    RepositoryProvenance, Sensitivity,
 };
 use rusqlite::{Connection, params};
 use sha2::{Digest, Sha256};
@@ -638,6 +638,183 @@ fn egress_facts_carry_the_eligibility_verdict_and_the_stored_class() {
             .eligibility,
         ArtifactEligibility::Denied(EligibilityDeniedReason::UnknownSensitive)
     );
+}
+
+/// The scopes of three projects: W, X and Y.
+fn three_projects() -> [ProjectScope; 3] {
+    ["a", "b", "c"].map(|digit| ProjectScope::new(&digit.repeat(64)).unwrap())
+}
+
+/// [`request`] under the operation key that a route of `holder` gives the store.
+fn held(holder: &ProjectScope, key: &str, payload: &[u8]) -> ArtifactIngestRequest {
+    let mut ingest = request(key, payload.to_vec());
+    ingest.intent.operation_key = format!("{}:artifact_ingest:{key}", holder.digest());
+    ingest
+}
+
+type Facts = (ArtifactEligibility, Option<(Sensitivity, ProviderEgress)>);
+
+/// What `project` reads of `handle`'s bytes for each destination: the verdict and the stored class.
+fn read_by(store: &KernelStore, project: &ProjectScope, handle: &ArtifactHandle) -> [Facts; 3] {
+    [
+        ArtifactDestination::Local,
+        ArtifactDestination::Remote,
+        ArtifactDestination::ConfiguredModel,
+    ]
+    .map(|destination| {
+        let facts = store.artifact_egress_facts_for(project, handle, destination);
+        let facts = facts.unwrap();
+        (facts.eligibility, facts.stored_class)
+    })
+}
+
+const UNKNOWN: Facts = (
+    ArtifactEligibility::Denied(EligibilityDeniedReason::UnknownSensitive),
+    None,
+);
+
+/// The answer for bytes that nobody holds, for the three destinations of [`read_by`].
+const NOBODYS: [Facts; 3] = [(ArtifactEligibility::Allowed, None), UNKNOWN, UNKNOWN];
+
+const TOMBSTONED: [Facts; 3] = [(
+    ArtifactEligibility::Denied(EligibilityDeniedReason::Tombstoned),
+    None,
+); 3];
+
+fn retire_evidence(store: &KernelStore, key: &str) {
+    let object_id = format!("evidence-object-{key}");
+    let retired = store.commit(intent(&format!("retire-{key}"), b"retire"), |envelope| {
+        envelope.retire_evidence(&object_id)?;
+        Ok(String::new())
+    });
+    retired.unwrap();
+}
+
+fn purge(store: &KernelStore, handle: &ArtifactHandle) {
+    let purged = store.delete_artifact(kernel::ArtifactDeletionRequest {
+        intent: intent(&format!("purge-{}", handle.evidence_id), b"purge"),
+        identity: kernel::ArtifactDeletionIdentity::Digest(handle.digest.clone()),
+        kind: kernel::ArtifactDeletionKind::Purge,
+        operator_id: Some("operator".to_string()),
+        target_locator: Some("incident://made-up".to_string()),
+        reason: Some("purged".to_string()),
+        deleted_at: 1,
+    });
+    purged.unwrap();
+}
+
+/// A purge is told to a project that held the bytes, also where its reference had ended ahead of the purge, and to no
+/// other: that one reads what it reads of bytes nobody holds. A reader that names a principal of the project reads as
+/// the project does. It rejects a tombstone read by the digest alone, one that is hidden from every project or from one
+/// whose reference ended first, and a holder compared with the reader's whole scope.
+#[test]
+fn tombstoned_is_told_to_a_project_that_held_the_bytes_alone() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let [w, x, y] = three_projects();
+    let bytes = b"made-up bytes that two projects hold";
+    let handle = store.ingest_artifact(held(&w, "w", bytes)).unwrap();
+    store.ingest_artifact(held(&x, "x", bytes)).unwrap();
+    retire_evidence(&store, "x");
+    let ahead_of_it = read_by(&store, &y, &handle);
+    purge(&store, &handle);
+    let behind_it = read_by(&store, &y, &handle);
+    assert_eq!([ahead_of_it, behind_it], [NOBODYS, NOBODYS]);
+    assert_eq!(read_by(&store, &w, &handle), TOMBSTONED);
+    assert_eq!(read_by(&store, &x, &handle), TOMBSTONED);
+    let hers = w.with_entity("principal:hers");
+    assert_eq!(read_by(&store, &hers, &handle), TOMBSTONED);
+}
+
+/// A project whose every reference has ended reads what it reads of bytes nobody holds, whatever the live reference of
+/// another project says. The later ingest writes its class onto the ended row too, so a fold over ended rows reads
+/// `secret` here as a fold over the other project's live row does.
+#[test]
+fn a_project_whose_references_are_all_ended_reads_no_live_reference() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let [w, x, _] = three_projects();
+    let bytes = b"made-up bytes that one project let go of";
+    let handle = store.ingest_artifact(held(&w, "w", bytes)).unwrap();
+    let open = Some((Sensitivity::Normal, ProviderEgress::RemoteAllowed));
+    let allowed = [(ArtifactEligibility::Allowed, open); 3];
+    assert_eq!(read_by(&store, &w, &handle), allowed);
+    retire_evidence(&store, "w");
+    let mut theirs = held(&x, "x", bytes);
+    theirs.asserted_sensitivity = Sensitivity::Secret;
+    store.ingest_artifact(theirs).unwrap();
+    assert_eq!(read_by(&store, &w, &handle), NOBODYS);
+    let secret = Some((Sensitivity::Secret, ProviderEgress::RemoteAllowed));
+    let denied = ArtifactEligibility::Denied(EligibilityDeniedReason::Secret);
+    assert_eq!(read_by(&store, &x, &handle), [(denied, secret); 3]);
+}
+
+/// The strictest of the project's own rows on each axis is what it reads, whichever row the store lists first, and
+/// another project's stricter row beside them adds nothing. An ingest writes one class onto every row of the bytes, so
+/// the classes are laid by hand. It rejects a fold that ends at the first row it counts, or that passes over a row
+/// which tightens one axis alone.
+#[test]
+fn a_projects_own_rows_fold_to_the_strictest_on_each_axis() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let [w, x, _] = three_projects();
+    let bytes = b"made-up bytes under differing classes";
+    let handle = store.ingest_artifact(held(&w, "1", bytes)).unwrap();
+    store.ingest_artifact(held(&x, "2", bytes)).unwrap();
+    store.ingest_artifact(held(&w, "3", bytes)).unwrap();
+    let db = Connection::open(root.path().join("kernel.sqlite")).unwrap();
+    let (sensitive, local_only) = (["sensitive", "remote_allowed"], ["normal", "local_only"]);
+    for [first, last] in [[sensitive, local_only], [local_only, sensitive]] {
+        for (id, [sensitivity, egress]) in [
+            ("evidence-1", first),
+            ("evidence-2", ["secret", "local_only"]),
+            ("evidence-3", last),
+        ] {
+            let laid = db.execute(
+                "UPDATE evidence_meta SET sensitivity_class=?1,provider_egress_class=?2 WHERE evidence_id=?3",
+                [sensitivity, egress, id],
+            );
+            assert_eq!(laid.unwrap(), 1);
+        }
+        let class = Some((Sensitivity::Sensitive, ProviderEgress::LocalOnly));
+        let remote = ArtifactEligibility::Denied(EligibilityDeniedReason::SensitiveRemote);
+        let folded = [
+            (ArtifactEligibility::Allowed, class),
+            (remote, class),
+            (ArtifactEligibility::Allowed, class),
+        ];
+        assert_eq!(read_by(&store, &w, &handle), folded, "{first:?} first");
+    }
+}
+
+/// A live reference whose row names no holder keeps its class for each project, and its purge is told to each: the
+/// store cannot say whose it is, so it is hidden from nobody. It rejects a read that skips such a row.
+#[test]
+fn a_reference_with_no_readable_holder_is_read_by_every_project() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let [w, x, _] = three_projects();
+    let mut unnamed = request("unnamed", b"made-up bytes of no named holder".to_vec());
+    unnamed.asserted_sensitivity = Sensitivity::Sensitive;
+    let handle = store.ingest_artifact(unnamed).unwrap();
+    let class = Some((Sensitivity::Sensitive, ProviderEgress::RemoteAllowed));
+    let remote = ArtifactEligibility::Denied(EligibilityDeniedReason::SensitiveRemote);
+    let sensitive = [
+        (ArtifactEligibility::Allowed, class),
+        (remote, class),
+        (ArtifactEligibility::Allowed, class),
+    ];
+    for project in [&w, &x] {
+        assert_eq!(read_by(&store, project, &handle), sensitive);
+    }
+    purge(&store, &handle);
+    for project in [&w, &x] {
+        assert_eq!(read_by(&store, project, &handle), TOMBSTONED);
+    }
 }
 
 /// The configured model is the destination a user chose for memory work. It

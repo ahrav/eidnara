@@ -2700,6 +2700,93 @@ fn a_row_whose_digest_disagrees_with_its_canonical_occurrence_is_not_permitted()
     assert!(after.accounting.permitted_objects.is_empty());
 }
 
+/// A claim's row whose artifact another project alone holds is judged, in each class and behind a purge, as one whose
+/// artifact nobody holds: a local reader finds it stale beside the claim's own occurrence, and a remote one is refused
+/// it for bytes that carry no class. The project's own secret is refused to a local reader.
+#[test]
+fn bytes_the_project_does_not_hold_are_bytes_nobody_holds() {
+    let dir = tempfile::tempdir().unwrap();
+    let (corpus, _projection, batch, _) = one_decision_validated(dir.path());
+    let ingest = |project: &str, key: &str, class: Sensitivity| {
+        let ingested = corpus
+            .kernel
+            .ingest_artifact(kernel::ArtifactIngestRequest {
+                intent: intent(&format!("{project}:artifact_ingest:{key}")),
+                payload: format!("made-up bytes, {key}").into_bytes(),
+                evidence_id: format!("evidence-{key}"),
+                object_id: format!("evidence-object-{key}"),
+                object_kind: "evidence".to_string(),
+                domain_id: MEMORY.to_string(),
+                source_kind: "repository".to_string(),
+                source_id: format!("src/{key}"),
+                source_revision: 1,
+                media_type: "text/plain".to_string(),
+                retention_class: "canonical".to_string(),
+                retain_until: None,
+                asserted_sensitivity: class,
+                provider_egress: ProviderEgress::RemoteAllowed,
+                provenance: Some(kernel::RepositoryProvenance {
+                    repository_id: "repo".to_string(),
+                    revision: "abc123".to_string(),
+                }),
+            });
+        ingested.unwrap().digest
+    };
+    let judged = |digest: &str, destination| {
+        let mut row = batch.candidates[0].clone();
+        row.row.artifact_digest = digest.to_string();
+        let validation = validate_for_surface(
+            &corpus.kernel,
+            &[row],
+            &ProjectScope::new(PROJECT).unwrap(),
+            destination,
+            Surface::ExplicitSearch,
+            candidate_bounds().facts,
+            batch.incarnation,
+            &EvalBudget::unbounded(),
+        );
+        validation.unwrap().candidates[0].verdict
+    };
+    let theirs = "b".repeat(64);
+    let mut asked = vec![("nobody's", "d".repeat(64))];
+    for (key, class) in [
+        ("normal", Sensitivity::Normal),
+        ("sensitive", Sensitivity::Sensitive),
+        ("secret", Sensitivity::Secret),
+        ("purged", Sensitivity::Normal),
+    ] {
+        asked.push((key, ingest(&theirs, key, class)));
+    }
+    let purged = corpus.kernel.delete_artifact(ArtifactDeletionRequest {
+        intent: intent("purge:theirs"),
+        identity: ArtifactDeletionIdentity::Digest(asked[4].1.clone()),
+        kind: ArtifactDeletionKind::Purge,
+        operator_id: Some("operator-1".to_string()),
+        target_locator: Some("incident://made-up".to_string()),
+        reason: Some("purged".to_string()),
+        deleted_at: NOW,
+    });
+    purged.unwrap();
+    let withheld = UseVerdict::Denied(UseDenial::Verdict(EligibilityVerdict::ProviderSensitive));
+    let stale = UseVerdict::Denied(UseDenial::State(CandidateState::Stale));
+    let mut report = String::new();
+    for (held, digest) in &asked {
+        for (destination, expected) in [
+            (ArtifactDestination::Local, stale),
+            (ArtifactDestination::Remote, withheld),
+            (ArtifactDestination::ConfiguredModel, withheld),
+        ] {
+            let verdict = judged(digest, destination);
+            if verdict != expected {
+                report += &format!("{held}, {destination:?}: {verdict:?}\n");
+            }
+        }
+    }
+    assert!(report.is_empty(), "{report}");
+    let own_secret = ingest(PROJECT, "own-secret", Sensitivity::Secret);
+    assert_eq!(judged(&own_secret, ArtifactDestination::Local), withheld);
+}
+
 /// Retiring one representation's descriptor after classification denies that
 /// row at the validation snapshot while the projection still holds it.
 #[test]
