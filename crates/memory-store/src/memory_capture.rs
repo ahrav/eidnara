@@ -90,6 +90,9 @@ const CAPTURE_DROPPED: &str = "dropped_by_user";
 /// What a source keeps there that waited when an operator deleted its project's memory; no status counts it as failed
 /// either.
 const CAPTURE_PROJECT_DELETED: &str = "project_deleted";
+/// What a source keeps there that was first queued while an operator had its project archived, once the project is
+/// restored; no status counts it as failed either.
+const CAPTURE_PROJECT_RESTORED: &str = "project_restored";
 /// The queue is pruned at most this often, in the caller's clock.
 const CAPTURE_PRUNE_INTERVAL_MS: i64 = 60 * 60 * 1000;
 /// The longest step of the caller's clock from one prune to the next at which the
@@ -102,9 +105,17 @@ const MAX_CAPTURE_EXPIRY_BATCH: i64 = 256;
 /// caller's clock.
 pub const GIVEN_UP_NOTICE_INTERVAL_MS: i64 = 24 * 60 * 60 * 1000;
 
-/// `pending` excludes abandoned jobs; they still count as failed, but for those the user dropped or a delete of the
-/// project abandoned.
-const STATUS_SQL: &str = "SELECT COALESCE(SUM(commit_seq IS NULL AND abandoned_at_ms IS NULL),0),COALESCE(SUM(prepared_json IS NOT NULL),0),COALESCE(SUM(commit_seq IS NOT NULL),0),COALESCE(SUM(commit_seq IS NULL AND last_error IS NOT NULL AND NOT (abandoned_at_ms IS NOT NULL AND last_error IN ('dropped_by_user','project_deleted'))),0) FROM memory_capture_jobs WHERE project=?1";
+/// `pending` excludes abandoned jobs; they still count as failed, but for those the user dropped or an operator's act on
+/// the project abandoned.
+const STATUS_SQL: &str = "SELECT COALESCE(SUM(commit_seq IS NULL AND abandoned_at_ms IS NULL),0),COALESCE(SUM(prepared_json IS NOT NULL),0),COALESCE(SUM(commit_seq IS NOT NULL),0),COALESCE(SUM(commit_seq IS NULL AND last_error IS NOT NULL AND NOT (abandoned_at_ms IS NOT NULL AND last_error IN ('dropped_by_user','project_deleted','project_restored'))),0) FROM memory_capture_jobs WHERE project=?1";
+/// The act of an operator on a project that abandons sources of its queue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OperatorAct {
+    /// The delete of the project's memory takes each source that waits.
+    Delete,
+    /// The end of an archive takes those that were first queued at the archive's time or later.
+    Restore { archived_at_ms: i64 },
+}
 /// The ripe jobs that a window offers.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PendingWindow {
@@ -175,10 +186,10 @@ fn ripe_sources_sql() -> String {
 }
 const GOT_NO_ANSWER_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?1 AND job_id=?2 AND rowid=?3 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL AND last_error='provider_unavailable')";
 const AWAITS_EXTRACTION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE project=?1 AND job_id=?2 AND rowid=?3 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL)";
-/// The pending sources of the project `?1` and of each principal in it, whose key is the project's digest, a `:` and the
+/// The pending sources, first queued at `?2` or later, of the project `?1` and of each principal in it, whose key is the project's digest, a `:` and the
 /// principal's term. No other project's key begins so: each digest has 64 characters, and none of them is a `:`. The first
 /// two bounds let the index find the keys, since `;` is the character behind `:`.
-const PENDING_OF_PROJECT_SQL: &str = "SELECT project,job_id FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project>=?1 AND project<?1||';' AND (project=?1 OR substr(project,length(?1)+1,1)=':') AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
+const PENDING_OF_PROJECT_SQL: &str = "SELECT project,job_id FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project>=?1 AND project<?1||';' AND (project=?1 OR substr(project,length(?1)+1,1)=':') AND created_at_ms>=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 const QUEUED_ROWIDS_SQL: &str = "SELECT rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE project=?1 AND harness=?2 AND commit_seq IS NULL AND abandoned_at_ms IS NULL";
 /// Without statistics the planner prefers the covering project index, which
 /// holds every completed row; the partial index holds only the pending ones.
@@ -776,8 +787,8 @@ impl MemoryStore {
     }
 
     /// No source that awaits extraction leaves the queue unread while the guard lives. A claim asks the queue for the
-    /// last time and hands its work out under one guard. The user's drop, the deletion of a session and the
-    /// delete of a project's memory hold it for their one write. So each of them ends ahead of that question, or it comes
+    /// last time and hands its work out under one guard. The user's drop, the deletion of a session, and the
+    /// delete and the restore of a project's memory hold it for their one write. So each of them ends ahead of that question, or it comes
     /// behind the hand-out and cannot call it back. An expiry waits for nobody: while the guard lives, it is left to a later prune. A source that a failed
     /// extraction gives up has been read, and its lease keeps other claims away.
     ///
@@ -1804,7 +1815,7 @@ impl MemoryStore {
         })
     }
 
-    /// Abandons every pending source of `project`, of each harness and principal, as an operator's delete of its memory does. Unlike
+    /// Abandons the pending sources of `project` that `act` names, of each harness and principal. Unlike
     /// [`Self::drop_unprepared_captures`] it takes a source with a frozen plan too, and the plan with it. The text
     /// goes from the row and stands in the write-ahead log until [`Self::truncate_write_ahead_log`]. The identity
     /// stays as [`CAPTURE_REPLAY_RETENTION_MS`] says, and none counts as failed or as given up. Answers whether any waited.
@@ -1816,10 +1827,15 @@ impl MemoryStore {
     pub fn abandon_captures_of_project(
         &self,
         project: &str,
+        act: OperatorAct,
         now_ms: i64,
         deadline: Instant,
         stopped: &dyn Fn() -> bool,
     ) -> Result<bool, MemoryStoreError> {
+        let (first_queued_from, ended) = match act {
+            OperatorAct::Delete => (i64::MIN, CAPTURE_PROJECT_DELETED),
+            OperatorAct::Restore { archived_at_ms } => (archived_at_ms, CAPTURE_PROJECT_RESTORED),
+        };
         let _unread = loop {
             if stopped() || Instant::now() >= deadline {
                 return Err(StoreError::Deadline.into());
@@ -1834,10 +1850,10 @@ impl MemoryStore {
             let tx = tx.tx();
             let jobs: Vec<(String, String)> = tx
                 .prepare_cached(PENDING_OF_PROJECT_SQL)?
-                .query_map([project], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .query_map(params![project, first_queued_from], |row| Ok((row.get(0)?, row.get(1)?)))?
                 .collect::<rusqlite::Result<_>>()?;
             for (project, job) in &jobs {
-                let changed = tx.execute_cached("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='',prepared_json=NULL,last_error=?4 WHERE project=?1 AND job_id=?2", params![project, job, now_ms, CAPTURE_PROJECT_DELETED])?;
+                let changed = tx.execute_cached("UPDATE memory_capture_jobs SET abandoned_at_ms=?3,text='',prepared_json=NULL,last_error=?4 WHERE project=?1 AND job_id=?2", params![project, job, now_ms, ended])?;
                 // A row that an index misses, or that a trigger keeps, still waits with its text.
                 if changed != 1 {
                     return Err(rusqlite::Error::StatementChangedRows(changed));
@@ -5317,6 +5333,50 @@ mod tests {
         }
     }
 
+    /// A restore takes what was first queued at the archive's time or later, of each principal and with a frozen plan too,
+    /// and what a harness offered again meanwhile counts from its first time. Rejects a restore that leaves a message of
+    /// the archive's own millisecond, one that takes the project's own queue alone, and a status that counts what it took
+    /// as failed.
+    #[test]
+    fn a_restored_projects_sources_are_kept_where_they_waited_at_the_archive() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let offer = |project: &str, message_id: &str, at_ms: i64| {
+            let source = CaptureSource {
+                project,
+                session_id: project,
+                message_id,
+                ..source("An unread project fact.")
+            };
+            accepted(store.enqueue_memory_capture(source, at_ms).unwrap())
+        };
+        let queues = ["/project", "/project:principal:a", "/projects"];
+        for project in queues {
+            offer(project, "waited", 9);
+            let planned = offer(project, "inside", 10);
+            let row = store.capture_row_for_test(project, &planned);
+            store.begin_memory_capture_attempt(row, 0).unwrap();
+            store.prepare_memory_capture(row, "[]").unwrap();
+            offer(project, "waited", 11);
+        }
+        let act = OperatorAct::Restore { archived_at_ms: 10 };
+        let restore = || {
+            let deadline = Instant::now() + Duration::from_secs(60);
+            store.abandon_captures_of_project("/project", act, 12, deadline, &|| false)
+        };
+        assert!(restore().unwrap());
+        assert!(!restore().unwrap());
+        let status = |project: &str| {
+            let status = store.memory_capture_status(project).unwrap();
+            [status.pending, status.prepared, status.failed]
+        };
+        assert_eq!(queues.map(status), [[1, 0, 0], [1, 0, 0], [2, 1, 0]]);
+        let waits = store.pending_memory_captures("/project", "pi", 12).unwrap();
+        let waits: Vec<_> = waits.iter().map(|job| job.message_id.as_str()).collect();
+        assert_eq!(waits, ["waited"]);
+        assert_eq!(store.take_given_up_captures(12, false), None);
+    }
+
     /// A delete of a project takes what waits in it, of both harnesses, with a frozen plan and without, and nothing
     /// of another project. No row it ended counts as failed, where one that expired does; the message offered again
     /// is a replay. It waits for a claim that is about to hand a source out, and a wait for that claim or for another
@@ -5364,7 +5424,9 @@ mod tests {
         );
         let abandon = |within_ms: u64, stopped: bool| {
             let deadline = Instant::now() + Duration::from_millis(within_ms);
-            store.abandon_captures_of_project("/project", 5, deadline, &|| stopped)
+            store.abandon_captures_of_project("/project", OperatorAct::Delete, 5, deadline, &|| {
+                stopped
+            })
         };
         let file = "SELECT file FROM pragma_database_list";
         let file: String = store

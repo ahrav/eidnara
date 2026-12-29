@@ -1559,7 +1559,8 @@ fn run_and_settle(
                 .map_err(behind_the_commit)
         }
         Order::SetArchived(archived) => {
-            super::archive::set(store, project, (operator_id, archived), bindings, budget)
+            let to = (operator_id, archived);
+            super::archive::set(store, project, to, waiting, bindings, budget)
                 .map(|archive| ("archive", archive))
                 .map_err(behind_the_commit)
         }

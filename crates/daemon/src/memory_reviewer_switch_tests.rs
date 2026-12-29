@@ -679,6 +679,7 @@ fn new_worker(
         switched: SwitchedReview::through(
             producers,
             handler.capture_consent.clone(),
+            Arc::clone(&handler.bindings),
             handler.review_reads.clone(),
             memory_by_root(handler.config_loader()),
             // As the daemon builds it: the coordinator says whether a search lifecycle owner runs the claim consumer.
@@ -6534,8 +6535,9 @@ async fn no_memory_is_reviewed_while_a_file_that_decides_for_its_project_has_mem
 }
 
 /// The review worker passes an archived project over in either mode, whatever its files say, with its routes open and
-/// behind the close of the last one, and the review that waited comes behind the restore. Rejects a worker that asks the
-/// configuration files alone, and one that counts a session as read whose messages the archive kept from it.
+/// behind the close of the last one, and the review of a memory that waited comes behind the restore. A session's message
+/// that no review had read by the restore is read by none. Rejects a worker that asks the configuration files alone, and
+/// a session review that asks the user's file alone since when it may read.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn no_memory_of_an_archived_project_is_reviewed() {
     let close = |rig: &Rig| {
@@ -6573,6 +6575,11 @@ async fn no_memory_of_an_archived_project_is_reviewed() {
     let rig = thursday_stated().await;
     let later = "Branches are cut on Tuesdays from now on.";
     rig.publish_later("later-1", 1_700_000_000_000, later).await;
+    let behind = "Branches are cut on Fridays from now on.";
+    // Source capture takes a time up to an hour ahead of the clock.
+    let half_an_hour_ahead = u64::try_from(crate::now_ms()).unwrap() + 30 * 60 * 1000;
+    rig.publish_later("later-2", half_an_hour_ahead, behind)
+        .await;
     rig.settle_capture().await;
     // A pass that listed the project ahead of the archive reads no session of it either.
     let kernel = rig.handler.kernel.kernel_store().unwrap();
@@ -6585,10 +6592,13 @@ async fn no_memory_of_an_archived_project_is_reviewed() {
     set_archive(&rig.handler, &rig.project, true).await;
     rig.drain().await;
     assert_eq!(detection_attempts(&rig).len(), 1, "no session is read");
+    // Of the session's two messages the one that bears a time behind the restore is read.
     set_archive(&rig.handler, &rig.project, false).await;
-    rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
+    rig.answers(&[&change("s1", "replaced", "m1", behind, "user", "high")]);
     rig.drain().await;
-    assert_eq!(detection_attempts(&rig).len(), 2);
+    let attempts = detection_attempts(&rig);
+    assert_eq!(attempts.len(), 2);
+    assert!(attempts[1].prompt.contains(behind) && !attempts[1].prompt.contains(later));
 }
 
 /// A project whose directory is away, as on a disk that is not mounted, can have a no to memory that nobody reads. Its

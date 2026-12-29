@@ -1602,9 +1602,7 @@ impl HandlerCore {
             });
         }
         Some(FailureCheckpoint {
-            consent: self
-                .capture_consent
-                .for_session(&binding.config.session_keys),
+            consent: self.intake_consent(binding),
             kernel: Arc::clone(&self.kernel),
             commit_gate: Arc::clone(&self.capture_commit_gate),
             project: binding.kernel_project.clone(),

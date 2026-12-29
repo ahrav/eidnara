@@ -2379,6 +2379,13 @@ impl CaptureCheckpoint {
 }
 
 impl HandlerCore {
+    /// The user's consent for what the route of `binding` takes in, with the times from which its messages are read.
+    pub(crate) fn intake_consent(&self, binding: &SessionBinding) -> UserConsent<CaptureWord> {
+        self.capture_consent
+            .for_session(&binding.config.session_keys)
+            .for_project(&self.bindings, binding.kernel_project.digest())
+    }
+
     /// Checkpoints admitted raw text before any transform can fold it away.
     /// Reasoning/tool blocks and synthetic summaries never enter extraction.
     ///
@@ -2499,9 +2506,7 @@ impl HandlerCore {
             memo.epoch(&binding.session)
         };
         Some(CaptureCheckpoint {
-            consent: self
-                .capture_consent
-                .for_session(&binding.config.session_keys),
+            consent: self.intake_consent(binding),
             store,
             commit_gate: Arc::clone(&self.capture_commit_gate),
             project: project.clone(),
@@ -2625,9 +2630,7 @@ impl HandlerCore {
         let project = capture_project(&binding);
         let harness = binding.harness.clone();
         let gate = Arc::clone(&self.capture_commit_gate);
-        let consent = self
-            .capture_consent
-            .for_session(&binding.config.session_keys);
+        let consent = self.intake_consent(&binding);
         // Session deletion sweeps under the same gate and leaves the session's id there. So none
         // comes between two messages of a batch, and a batch behind one stores nothing.
         //

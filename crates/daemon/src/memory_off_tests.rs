@@ -7,6 +7,7 @@ use super::use_outcome_writer_tests::seed_memories;
 use super::*;
 use crate::canonical_memory::Observed;
 use crate::memory_reviewer::classifier_wire::{NEXT, SUBMIT};
+use memory_store::memory_capture::{CaptureEnqueue, CaptureSource};
 
 /// The project's own file as a refused write leaves it, as one that sets nothing, and as one that turns memory off.
 const EMPTIED: &str = "";
@@ -1259,7 +1260,8 @@ async fn a_pass_under_an_archive_composes_no_memory() {
 }
 
 /// A route that was bound while the Kernel store was still closed is a route of an archived project once the store is
-/// open. Rejects a load that a later Bind alone meets.
+/// open, and the open brings back when another project was restored. Rejects a load that a later Bind alone meets, and one
+/// of the archives that stand alone, behind which a restart reads what was typed under an earlier one.
 #[tokio::test]
 async fn a_route_bound_ahead_of_the_stores_open_meets_the_stored_archive() {
     let data = tempfile::tempdir().unwrap();
@@ -1270,7 +1272,13 @@ async fn a_route_bound_ahead_of_the_stores_open_meets_the_stored_archive() {
         panic!("the test's descriptor is SQLite's");
     };
     let held = kernel::KernelStore::open(kernel_routes::kernel_root_for(path)).unwrap();
-    kernel_routes::archive::tests::log_archive(&held, &capture_key(&project), "archived", 0);
+    for (digest, state) in [
+        (capture_key(&project).as_str(), "archived"),
+        ("restored", "archived"),
+        ("restored", "open"),
+    ] {
+        kernel_routes::archive::tests::log_archive(&held, digest, state, 0);
+    }
 
     let handler = Handler::new();
     handler.begin_store_open(descriptor).unwrap();
@@ -1287,11 +1295,146 @@ async fn a_route_bound_ahead_of_the_stores_open_meets_the_stored_archive() {
         assert!(Instant::now() < until, "the Kernel store opens");
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
+    let restored_at = (handler.bindings.lock().unwrap()).restored_at_ms("restored");
+    assert!(restored_at.is_some());
     let behind = ask().await;
     assert_eq!(behind["state"]["kind"], "available", "{behind}");
-    // The store's tip is 1, so a page at snapshot 0 is one that read no store.
+    // The store's tip is 3, so a page at snapshot 0 is one that read no store.
     assert_eq!(
         (&behind["known_as_of"], &behind["rows"]),
         (&json!(0), &json!([]))
     );
+}
+
+/// What is typed while an operator has the project archived is refused, and behind the restore it is passed over for good
+/// where the harness offers it again, also behind a second archive, as is what was said ahead of the archive and is offered
+/// behind the restore for the first time; what is said behind the restore is queued. A message of another workspace that
+/// is as old is queued, and so is one that a project's own no refused, once that file says yes. Rejects a state that stops
+/// the reading and not the intake, a floor at the archive's time, one that covers the last archive or all of them and not
+/// what came before, one kept for the whole data root, and one that a project's own file sets too.
+#[tokio::test]
+async fn what_is_typed_while_archived_is_not_read_into_memory_later() {
+    /// Ahead of each archive of the test, and in the year 2100, behind each restore.
+    const EARLY: i64 = 1_000;
+    const LATE: i64 = 4_102_444_800_000;
+    let typed = |port: u32| format!("Use port {port} for staging.");
+    let replied = |port: u32| format!("Staging uses port {port}.");
+    let request = |session: &str, port: u32, said_at_ms: i64| {
+        json!({"method": "memory.capture", "session_id": session, "messages": [
+            {"id": format!("u{port}"), "role": "user", "text": typed(port), "created_at_ms": said_at_ms},
+        ]})
+    };
+    for archives in [true, false] {
+        let (handler, _producer, store, dir, project) = session_over(Some(WHOLE)).await;
+        let queued = || queued_texts(&store, &capture_key(&project));
+        // By the harness's own request and by a pass's checkpoint.
+        let offer = async |port, said_at_ms| {
+            let asked = handler.dispatch_value(test_route(7), request("ses", port, said_at_ms));
+            let answer = tool_body(asked.await);
+            let reply = capture_ingress(&format!("m{port}"), "assistant", &replied(port), 1);
+            let mut pass = serde_json::to_value(capture_transform_request(&[reply])).unwrap();
+            pass["native_messages"][0]["message"]["timestamp"] = json!(said_at_ms);
+            let served = call_transform_request(&handler, pass).await;
+            assert_eq!(served["status"], "ok", "{served}");
+            handler.tasks.close();
+            handler.tasks.wait().await;
+            answer
+        };
+        let close = async |closed: bool| {
+            if archives {
+                set_archive(&handler, &project, closed).await;
+            } else {
+                let text = if closed { OFF } else { WHOLE };
+                std::fs::write(project.join(".eidnara/eidnara.jsonc"), text).unwrap();
+                bind_session(&handler, &project).await;
+            }
+        };
+        close(true).await;
+        let meanwhile = now_ms();
+        assert_eq!(offer(4321, meanwhile).await["state"], "disabled");
+        assert_eq!(queued(), [""; 0]);
+        close(false).await;
+        let again = offer(4321, meanwhile).await;
+        assert_eq!(again["state"], "accepted", "{again}");
+        if !archives {
+            assert_eq!(queued(), [typed(4321), replied(4321)]);
+            continue;
+        }
+        assert_eq!(again["jobs"], json!([]));
+        offer(6543, EARLY).await;
+        assert_eq!(queued(), [""; 0]);
+        let elsewhere = dir.path().join("elsewhere");
+        std::fs::create_dir(&elsewhere).unwrap();
+        let identity = kernel_route_fixtures::route_identity(&elsewhere, "pi", "ses-2");
+        let bound = handler.bind(test_route(OTHER), identity).await;
+        assert!(matches!(bound, BindOutcome::Accept));
+        let asked = handler.dispatch_value(test_route(OTHER), request("ses-2", 4321, meanwhile));
+        assert_eq!(tool_body(asked.await)["state"], "accepted");
+        assert_eq!(
+            queued_texts(&store, &capture_key(&elsewhere)),
+            [typed(4321)]
+        );
+        offer(5432, LATE).await;
+        assert_eq!(queued(), [typed(5432), replied(5432)]);
+
+        close(true).await;
+        close(false).await;
+        let again = offer(4321, meanwhile).await;
+        assert_eq!(
+            (&again["state"], &again["jobs"]),
+            (&json!("accepted"), &json!([]))
+        );
+        assert!(!queued().contains(&typed(4321)));
+    }
+}
+
+/// A message that waited at the archive is handed out behind the restore. One that was first queued while the project was
+/// archived, as a route that was bound ahead of the Kernel store's open can queue one, is abandoned there: it goes to
+/// nobody, and no status counts it. One of another workspace waits on, and so does one that is queued behind the restore
+/// where the restore is sent again. Rejects a state that drops what waited, a restore that reads in what was queued under
+/// the archive, and one that abandons for the whole data root or on a repeat.
+#[tokio::test]
+async fn what_waited_before_the_archive_is_kept_until_the_restore() {
+    const HOUR_MS: i64 = 60 * 60 * 1000;
+    let (handler, _producer, store, dir, project) = session_over(Some(WHOLE)).await;
+    let elsewhere = dir.path().join("elsewhere");
+    let queue = |project: &Path, session_id: &str, id: &str, text: &str, at_ms: i64| {
+        let source = CaptureSource {
+            project: &capture_key(project),
+            harness: "pi",
+            session_id,
+            message_id: id,
+            role: "user",
+            text,
+        };
+        let queued = store.enqueue_memory_capture(source, at_ms).unwrap();
+        assert!(matches!(queued, CaptureEnqueue::Accepted { .. }), "{id}");
+    };
+    let ask = async |request| tool_body(handler.dispatch_value(test_route(7), request).await);
+    let next = json!({"method": "memory.capture.next", "session_id": "ses", "model": "test/model"});
+    let (waited, inside) = ("Use port 4321 for staging.", "Use port 5432 for staging.");
+    queue(&project, "ses", "u1", waited, now_ms() - HOUR_MS);
+    let archived = set_archive(&handler, &project, true).await;
+    let archived_at = archived["archive"]["at_ms"].as_i64().unwrap();
+    queue(&project, "ses", "u2", inside, archived_at);
+    queue(&elsewhere, "ses-2", "u2", inside, archived_at);
+    assert_eq!(ask(next.clone()).await["state"], "disabled");
+
+    set_archive(&handler, &project, false).await;
+    let handed_out = ask(next).await.to_string();
+    assert!(handed_out.contains(waited), "{handed_out}");
+    assert!(!handed_out.contains(inside), "{handed_out}");
+    let counts = async || {
+        let request = json!({"method": "memory.capture.status", "session_id": "ses"});
+        let status = ask(request).await;
+        [status["pending"].clone(), status["failed"].clone()]
+    };
+    assert_eq!(counts().await, [1, 0]);
+    let others = store.memory_capture_status(&capture_key(&elsewhere));
+    assert_eq!(others.unwrap().pending, 1);
+
+    let later = "Use port 6543 for staging.";
+    queue(&project, "ses", "u3", later, now_ms());
+    set_archive(&handler, &project, false).await;
+    assert_eq!(counts().await, [2, 0]);
 }

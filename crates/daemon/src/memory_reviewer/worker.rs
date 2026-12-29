@@ -145,6 +145,8 @@ pub struct SwitchedReview {
     pub classifiers: Arc<ClassifierExchange>,
     /// The user's consent to capture, which a session review asks for as capture does.
     pub(crate) capture_consent: UserConsent<CaptureWord>,
+    /// The daemon's routes, which hold when each project was restored last from an archive.
+    bindings: Arc<Mutex<RouteBindings>>,
     /// The review that the user's own file has on as it stands. A pass can last for minutes, and its projects and their settings are those of its start.
     pub(crate) review_reads: UserConsent<ReviewReads>,
     /// Whether the files that decide for a root have memory on as they stand. While memory is off no stored one is reviewed.
@@ -172,6 +174,7 @@ impl SwitchedReview {
     pub(crate) fn through(
         producers: Arc<dyn HistorySummarizerProducerFactory>,
         capture_consent: UserConsent<CaptureWord>,
+        bindings: Arc<Mutex<RouteBindings>>,
         review_reads: UserConsent<ReviewReads>,
         memory_by_root: MemoryByRoot,
         claims_published: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
@@ -180,6 +183,7 @@ impl SwitchedReview {
         Self {
             producers: Some(producers),
             capture_consent,
+            bindings,
             review_reads,
             memory_by_root: Some(memory_by_root),
             claims_published,
@@ -862,7 +866,8 @@ impl Worker {
                     &self.switched.detection,
                     super::change_detection::PassSettings {
                         moment,
-                        consent: &self.switched.capture_consent,
+                        consent: &(self.switched.capture_consent)
+                            .for_project(&self.switched.bindings, &root.project_digest),
                         review_reads: &self.switched.review_reads,
                         memory_budget_tokens: f64::from_bits(switch.memory_budget_bits),
                         numbered_block: switch.numbered_block,

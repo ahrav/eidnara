@@ -32,6 +32,7 @@ use memory_store::{CaptureMark, MemoryStore};
 use serde_json::json;
 
 use super::{USER_FILE_ANSWERS, UserConsent, look_time};
+use crate::RouteBindings;
 use crate::config::{
     CaptureConsent, CaptureModels, CaptureSetting, Changed, SessionKeys, SummaryWord,
 };
@@ -63,7 +64,7 @@ pub enum CaptureWord {
     Failed,
 }
 
-/// Which messages are read: those said later than both times. Two looks at one file and one mark give equal values, by which
+/// Which messages are read: those said later than each of the times. Two looks at one file and one mark give equal values, by which
 /// the session review tells that nothing changed since it chose its messages. So no value here is of the look itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReadFrom {
@@ -73,15 +74,20 @@ pub struct ReadFrom {
     /// the look, also where it is ahead of the clock: a cut one lets through what was said under a no where the clock was set
     /// back behind the change.
     changed_ms: Option<i64>,
+    /// When the message's project was restored last from an archive. Absent where it never was, and in an answer that is
+    /// not of one project ([`UserConsent::for_project`]).
+    restored_ms: Option<i64>,
     is_untold: bool,
 }
 
 impl ReadFrom {
-    /// Whether a message said at `said_at_ms` is read. One whose harness gives no time is not where capture was seen off.
+    /// Whether a message said at `said_at_ms` is read. One whose harness gives no time is not where capture was seen off or
+    /// the project was restored.
     pub(crate) fn takes(self, said_at_ms: Option<i64>) -> bool {
+        let since = self.since_ms.max(self.restored_ms);
         match said_at_ms {
-            Some(said) => self.since_ms.max(self.changed_ms) < Some(said),
-            None => self.since_ms.is_none(),
+            Some(said) => since.max(self.changed_ms) < Some(said),
+            None => since.is_none(),
         }
     }
 
@@ -131,6 +137,21 @@ impl UserConsent<CaptureWord> {
     pub(crate) fn for_session(&self, keys: &SessionKeys) -> Self {
         let (consent, keys) = (self.clone(), keys.clone());
         Self(Arc::new(move || consent.word().for_session(&keys)))
+    }
+
+    /// This consent as it holds for the project `digest`: a yes reads nothing of it that was said at or before its last
+    /// restore, which each look takes from `bindings`.
+    pub(crate) fn for_project(&self, bindings: &Arc<Mutex<RouteBindings>>, digest: &str) -> Self {
+        let (consent, bindings) = (self.clone(), Arc::clone(bindings));
+        let digest = digest.to_owned();
+        Self(Arc::new(move || {
+            let mut word = consent.word();
+            if let CaptureWord::Yes { read_from, .. } = &mut word {
+                let bindings = bindings.lock().unwrap_or_else(PoisonError::into_inner);
+                read_from.restored_ms = bindings.restored_at_ms(&digest);
+            }
+            word
+        }))
     }
 }
 
@@ -238,6 +259,7 @@ impl CaptureSwitch {
                 let read_from = ReadFrom {
                     since_ms: mark.on_since_ms,
                     changed_ms: (changed != Changed::NEVER).then_some(changed.over_by_ms),
+                    restored_ms: None,
                     is_untold: mark.is_untold,
                 };
                 Ok((mark, CaptureWord::Yes { read_from, models }))
@@ -414,6 +436,30 @@ mod tests {
             models: CaptureModels::Any,
         };
         read_from(&switch.found_at(setting, now_ms, now_ms))
+    }
+
+    /// A message of a restored project is read where it was said behind the restore, and where the user's file lets it: one
+    /// said at the restore's own time and one that gives no time are passed over. Rejects a floor that reads either of the
+    /// two, and one that takes the place of the file's own.
+    #[test]
+    fn nothing_said_by_the_projects_last_restore_is_read() {
+        let (switch, _store, _dir) = switch_of_a_store();
+        let takes_of = |changed: Changed| {
+            let word = yes_of(&switch, changed, 9_000);
+            let restored = ReadFrom {
+                restored_ms: Some(1_000),
+                ..word
+            };
+            [None, Some(999), Some(1_000), Some(1_001), Some(6_000)]
+                .map(|said| restored.takes(said))
+        };
+        for changed in [Changed::NEVER, change(500, false)] {
+            assert_eq!(takes_of(changed), [false, false, false, true, true]);
+        }
+        assert_eq!(
+            takes_of(change(5_000, false)),
+            [false, false, false, false, true]
+        );
     }
 
     #[test]
