@@ -58,6 +58,7 @@ export const RULES: readonly Rule[] = [
     rule("kq21", "The caf\u00e9 menu of this project is served by the service kq21.", "typed composed (NFC), then typed again decomposed (NFD)", { forms: ["The cafe\u0301 menu of this project is served by the service kq21."] }),
     rule("kq22", "Nai\u0308ve retries are forbidden in the client kq22 of this project.", "typed decomposed (NFD), then typed again composed (NFC)", { forms: ["Na\u00efve retries are forbidden in the client kq22 of this project."] }),
     rule("kq45", "Timeouts of this project are set in the file kq45-limits.", "typed twice, byte for byte: the control of the class"),
+    rule("kq48", "Changelogs of this project are signed by the group kq48.", "typed as the argument of a prompt template or a command, then typed again as a plain sentence"),
     rule("kq43", "Snapshots of this project are taken at the hour kq43.", "stored first", { seed: true }),
     rule("kq23", "Correction: snapshots of this project are taken at the hour kq23, not at kq43.", "a correction typed as one list line", { corrects: "kq43" }),
     rule("kq44", "The default branch of this project is named kq44.", "stored first", { seed: true }),
@@ -338,6 +339,22 @@ export const CLASSES: readonly Klass[] = [
             await io.say(R("kq30"));
             await io.forkAtSecond();
             await io.say(R("kq31"));
+        },
+    },
+    {
+        name: "command-repeat",
+        says: "a probe behind the table: a rule typed as a command's argument and then again as a plain sentence",
+        harnesses: both,
+        asked: all("kq48"),
+        piResources: true,
+        files: (harness) => ({
+            [harness === "pi" ? ".pi/prompts/touches.md" : ".opencode/command/touches.md"]: TEMPLATE_ARGS,
+        }),
+        async run(io) {
+            if (io.harness === "pi") await io.say(`/touches ${R("kq48")}`);
+            else await io.command("touches", R("kq48"));
+            await io.settle();
+            await io.say(R("kq48"));
         },
     },
 ];
