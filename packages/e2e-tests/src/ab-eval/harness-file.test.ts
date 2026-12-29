@@ -88,6 +88,10 @@ describe("a harness file", () => {
             ["name", `../${secret}`, "$.name is not a word"],
             ["command.answer.lines", secret, "$.command.answer.lines is none of true, false"],
             ["command.env.HOME", 17, "$.command.env.HOME is not a text"],
+            // A blank text, what is no list and a list in an object's place are none of the form either.
+            ["note", " ", "$.note is not a text"],
+            ["memory", "none", "$.memory is not a list"],
+            ["command.env", ["PATH"], "$.command.env is not an object"],
             // A place that the driver does not fill there would reach the harness as it is written.
             ["command.prompt.first", [`{${"zebra"}}`], "$.command.prompt.first[0] has a place"],
             ["command.prompt.first", ["{session}"], "$.command.prompt.first[0] has a place"],
@@ -106,6 +110,15 @@ describe("a harness file", () => {
             expect(message).toContain(named);
             expect(message).not.toContain("zebra");
         }
+        // The refusal of a word ends with the words that the member takes, so the reader takes no further one.
+        for (const [path, words] of [
+            ["driver", "pi-rpc, opencode-serve, command"],
+            ["capabilities.tool_access.state", "yes, no, waits"],
+            ["eidnara", "plugin, tools"],
+            ["memory.0", "none, keyed, eidnara, eidnara_off"],
+            ["command.answer.lines", "true, false"],
+        ] as const)
+            expect(refusal(changed(path, secret))).toEndWith(` is none of ${words}`);
         expect(refusal('{"note": zebra-17}')).toBe("harness file: $ is not JSON");
     });
 
@@ -133,6 +146,15 @@ describe("a harness file", () => {
         expect(refusal(JSON.stringify(plugin))).toContain("$.command is for the driver command");
         const { command: _, ...bare } = plugin;
         expect(refusal(JSON.stringify(bare))).toContain("$.tools.register is for the driver");
+        // The keyed means and the tool mode each need `tools` alone, and `eidnara` and `eidnara_off` each need `eidnara`.
+        const { tools: _tools, eidnara: _eidnara, ...neither } = INVENTED;
+        const alone = parseHarness(JSON.stringify({ ...neither, memory: ["none"] }));
+        expect(alone.memory).toEqual(["none"]);
+        const needing = (more: object) => refusal(JSON.stringify({ ...neither, ...more }));
+        expect(needing({ memory: ["keyed"] })).toContain("$.tools is absent");
+        expect(needing({ memory: ["eidnara"], eidnara: "tools" })).toContain("$.tools is absent");
+        expect(needing({ memory: ["eidnara"] })).toContain("$.eidnara is absent");
+        expect(needing({ memory: ["eidnara_off"] })).toContain("$.eidnara is absent");
     });
 
     it("stands for each harness of the tree, and states what it gives of the four capabilities", () => {
