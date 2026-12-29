@@ -6275,9 +6275,11 @@ async fn ended_by_a_later_statement(done: &str, lifetime: &'static str) {
     .await;
 }
 
-/// The user replaces a plan with a newer one. The newer plan is delivered
-/// as the work in progress, and the older plan stays on explicit search as
-/// ended by it.
+/// The user replaces a plan with a newer one. A newer plan that is itself
+/// work in progress is delivered as the work in progress and takes the older
+/// plan's place, as a correction takes a rule's: explicit search serves it
+/// alone. A newer statement of another class ends the older plan, which
+/// stays on explicit search as ended by it.
 #[tokio::test]
 async fn a_newer_plan_replaces_an_older_one() {
     let newer = "Put the retry budget in the server config instead.";
@@ -6317,10 +6319,11 @@ async fn a_newer_plan_replaces_an_older_one() {
         assert!(delivered.contains(&stated(newer)), "{lifetime}: {block}");
         let mut rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
         rows.sort();
-        let mut expected = vec![
-            (stated(RETRY_PLAN), "labeled".to_string()),
-            (stated(newer), "visible".to_string()),
-        ];
+        let ends = lifetime != "current_work";
+        let mut expected = vec![(stated(newer), "visible".to_string())];
+        if ends {
+            expected.push((stated(RETRY_PLAN), "labeled".to_string()));
+        }
         expected.sort();
         assert_eq!(rows, expected, "{lifetime}");
         assert_eq!(
@@ -6329,15 +6332,16 @@ async fn a_newer_plan_replaces_an_older_one() {
             "{lifetime}"
         );
         let stored = memory_rows(&handler, &project);
-        let older = stored
-            .iter()
-            .find(|row| row.1 == stated(RETRY_PLAN))
-            .unwrap();
-        assert_eq!(
-            older.3["ended_by"]["memory"],
-            memory_id(&handler, &project, &stated(newer)).as_str(),
-            "{lifetime}"
-        );
+        let older = stored.iter().find(|row| row.1 == stated(RETRY_PLAN));
+        if ends {
+            assert_eq!(
+                older.unwrap().3["ended_by"]["memory"],
+                memory_id(&handler, &project, &stated(newer)).as_str(),
+                "{lifetime}"
+            );
+        } else {
+            assert!(older.is_none(), "{lifetime}: {stored:?}");
+        }
     }
 }
 

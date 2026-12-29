@@ -3146,7 +3146,12 @@ exception or correction is stored labeled when its class is `request` or `status
 whole statement of the user of any class that names live work in progress as
 its `replaces` target, or as an `also_replaces` target beside a `replaces`
 target it keeps, ends it: a remark that the work is finished, a
-cancellation, and a newer plan each do. Lines capture appends to the
+cancellation, and a newer statement of another class each do. A newer plan,
+a whole statement classed `current_work` whose approval the Kernel accepts,
+ends nothing: it supersedes the work in progress it names under `replaces`
+as a correction supersedes a rule, with the next revision, retires each
+further `also_replaces` target that is work in progress, and the earlier
+plan is served on no surface. Lines capture appends to the
 statement's stored text leave that judgment as it is, since it reads the
 quotation. The other checks of a replacement apply as they do to any
 statement: a `replaces` target of another category is released with its
