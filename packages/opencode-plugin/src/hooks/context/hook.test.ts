@@ -4251,23 +4251,27 @@ describe("eidnara hook", () => {
             expect(await turn()).toEqual([3, first]);
         });
 
-        it("counts no reading by a model that OpenCode does not list toward the notice of failed extractions", async () => {
+        it("counts no failure of a model that OpenCode does not list toward the third, and tells of that model once", async () => {
             useTempDataHome("capture-unlisted-counts-nothing-");
             delete (globalThis as Record<symbol, unknown>)[UNLISTED_TOLD];
             const { asked, client, showToast, read } = unlisting();
-            const told = () =>
-                showToast.mock.calls.filter(([toast]) => toast.body.message === EXTRACTION_FAILED);
-            await read();
-            await read();
-            asked.model = "provider/listed";
             client.session.prompt = (async () => {
                 throw new Error("the endpoint is gone");
             }) as never;
-            await read();
-            await read();
-            expect(told()).toHaveLength(0);
-            await read();
-            expect(told()).toHaveLength(1);
+            const [listed, unlisted] = ["provider/listed", "provider/model"];
+            const shown: string[][] = [];
+            for (asked.model of [listed, unlisted, unlisted, listed, listed]) {
+                await read();
+                shown.push(showToast.mock.calls.map(([toast]) => toast.body.message));
+            }
+            const ofModel = expect.stringMatching(/^A message of yours .* by provider\/model\. /);
+            expect(shown).toEqual([
+                [],
+                [ofModel],
+                [ofModel],
+                [ofModel],
+                [ofModel, EXTRACTION_FAILED],
+            ]);
         });
 
         it("tells it once for all directories of the process, and counts no toast that nobody can see", async () => {

@@ -3477,9 +3477,13 @@ whatever the project and also where the opening of a session began the drain,
 with the kind of cause: Pi, where it has a UI, at the first, and OpenCode at
 the third since a drain of the project last ended with no work left. One that
 was not shown, as where a call would be `unattended` (above), leaves the notice
-to a later failure. Both tell of sources given up (`given_up`, above), and
-leave a failed extraction and the age of what still waits to a later pass where
-one pass has told of a loss. Notification failure never discards the answer.
+to a later failure. A failed extraction whose model OpenCode does not list is
+no part of that count: OpenCode names the model to its user at the first, once
+in a process for each such model, or at a later one where that was not shown.
+An extraction that ended as `cancelled` is neither counted nor told. Both tell
+of sources given up (`given_up`, above), and leave a failed extraction and the
+age of what still waits to a later pass where one pass has told of a loss.
+Notification failure never discards the answer.
 
 A later session is asked what went wrong the last time a command failed, and
 the error a command printed stands in its tool result, which capture's
