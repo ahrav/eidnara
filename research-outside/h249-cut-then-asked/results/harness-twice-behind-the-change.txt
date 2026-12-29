@@ -1,0 +1,10 @@
+H249 pi turn 1: {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_0eec40288ed5202a090f8fcc858b8cfe","served":"search_only","objects":["mem_0eec40288ed5202a090f8fcc858b8cfe"]}
+H249 pi live memories of the text behind turn 1: 1
+H249 pi turn 2: {"action":"create","outcome":"already stored","commitSeq":1,"knownAsOf":1,"objectId":"mem_0eec40288ed5202a090f8fcc858b8cfe","served":"search_only","objects":["mem_0eec40288ed5202a090f8fcc858b8cfe"]}
+H249 pi live memories of the text behind turn 2: 1
+(pass) a create asked again in a new turn, in a real harness > Pi [1683.82ms]
+H249 opencode turn 1: {"action":"create","outcome":"applied","commitSeq":1,"knownAsOf":1,"objectId":"mem_0d7bc99d0d769e17cc78ba0252ee4e94","served":"search_only","objects":["mem_0d7bc99d0d769e17cc78ba0252ee4e94"]}
+H249 opencode live memories of the text behind turn 1: 1
+H249 opencode turn 2: {"action":"create","outcome":"already stored","commitSeq":1,"knownAsOf":2,"objectId":"mem_0d7bc99d0d769e17cc78ba0252ee4e94","served":"search_only","objects":["mem_0d7bc99d0d769e17cc78ba0252ee4e94"]}
+H249 opencode live memories of the text behind turn 2: 1
+(pass) a create asked again in a new turn, in a real harness > OpenCode [6966.05ms]

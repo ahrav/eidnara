@@ -26,3 +26,8 @@ The scripts read the seat's scratch directory from `~/research/outside/scratch-p
 
 Columns of the sweeps stand at the head of each script. An effect is counted as rows of `decisions` in the kernel
 store whose text holds the trial's made-up word, `all|live`.
+
+`harness-twice.test.ts` runs the second ask in the two real harnesses with the suite's rig (a real Pi in RPC mode and
+a real OpenCode, the suite's mock provider, the plugin's built bundles): one create in one turn, the same create in
+the next. `results/harness-twice-tip.txt` is its run on bundles built from the tip's `execute.ts`,
+`results/harness-twice-behind-the-change.txt` on bundles built from this branch.
