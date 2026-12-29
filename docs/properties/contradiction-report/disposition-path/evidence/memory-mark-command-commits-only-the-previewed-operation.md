@@ -53,7 +53,7 @@ today.
 - Client: `targetIds` collects tokens for `supersede_decision` and
   `retire_decision` only (`client.ts:764-771`), so a disposition commit
   sends no tokens; `previewDispositions` sends `commitBody(.., true)`,
-  which adds `preview: true` (`:716-761`, `:899`, `:929`).
+  which adds `preview: true` (`:716-761`, `:899`, `:915`).
 - Tests: the suite at `memory-mark-command.test.ts:488`, with the mismatched-
   verdict matrix at `:1539` and that of the advisory preview at `:1296`; PR A adds `:330` (both bodies carry the same
   operation with its evidence and `source_kind: "user"`), `:357`, and

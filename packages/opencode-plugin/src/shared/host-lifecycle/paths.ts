@@ -259,6 +259,19 @@ export function managedSubtreePath(dataRoot: string): string {
     return path.join(dataRoot, hostRelease.layout.managed_subtree);
 }
 
+/** Where setup has npm lay a pinned Pi and its Node.js for the daemon's own Pi calls. */
+export function fetchedPiPath(dataRoot: string): string {
+    return path.join(managedSubtreePath(dataRoot), "pi-runner");
+}
+
+/** Such a directory by the names that the daemon's manifests have: of Pi's packages, and of the program of Node.js. */
+export function fetchedPiRoots(directory: string): { "pi-install": string; runtime: string } {
+    return {
+        "pi-install": directory,
+        runtime: path.join(directory, "node_modules", "node-linux-x64", "bin"),
+    };
+}
+
 /** The directory of the daemon's lifecycle record; the host's `lifecycle.rs` holds the name. */
 export function lifecycleDirPath(dataRoot: string): string {
     return path.join(managedSubtreePath(dataRoot), "lifecycle");

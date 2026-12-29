@@ -77,8 +77,8 @@ pub enum SeedStanding {
     /// In the name of the Bind's principal, which the route names and the daemon stores as the record's author. Every
     /// principal of the workspace reads it.
     Authored,
-    /// In the name of the Bind's principal, who alone reads the record. A correction or a retirement of such a record
-    /// states this too.
+    /// In the name of the Bind's principal, who alone reads the record. A correction of such a record states this too; a
+    /// retirement needs the route's principal alone, which [`Self::Authored`] names as well.
     Own,
 }
 
