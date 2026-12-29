@@ -153,7 +153,7 @@ function npmGlobalInstall(prefix: string, manifest: ClosureManifest): void {
             prefix,
             `${manifest.package}@${manifest.version}`,
         ],
-        { encoding: "utf8", timeout: 300_000 },
+        { encoding: "utf8", timeout: 300_000, killSignal: "SIGKILL" },
     );
     if (installed.status !== 0) {
         throw new Error(

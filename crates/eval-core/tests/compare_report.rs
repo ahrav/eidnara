@@ -4,11 +4,12 @@
 //! beside it.
 
 use eval_core::{
-    ComparisonFault, ComparisonKind, IsolationClass, IsolationDaemon, IsolationRecord, LivedRun,
-    MemoryMeans, ProbeReport, ProjectAge, ReportRefused, ReportedRun, ScoredMeans, StageText,
-    StoredMemories, WorkTurnsBasis, parse_comparison_labels, parse_comparison_manifest,
-    parse_comparison_record, parse_comparison_scores, parse_comparison_thresholds,
-    parse_fault_registry, parse_isolation_record, report_comparison, score_comparison,
+    CellDisagreement, ComparisonFault, ComparisonKind, IsolationClass, IsolationDaemon,
+    IsolationRecord, LivedRun, LivedSearchRoute, MemoryMeans, ProbeReport, ProjectAge,
+    ReportRefused, ReportedRun, StageText, StoredMemories, ThresholdVerdict, WorkTurnsBasis,
+    parse_comparison_labels, parse_comparison_manifest, parse_comparison_record,
+    parse_comparison_scores, parse_comparison_thresholds, parse_fault_registry,
+    parse_isolation_record, report_comparison, score_comparison,
 };
 use serde_json::{Value, json};
 
@@ -56,6 +57,16 @@ fn text_of(plant: impl FnOnce(&mut ReportedRun)) -> String {
     let mut run = run();
     plant(&mut run);
     report_comparison(&run).unwrap().text
+}
+
+/// Scores the records of `run` anew with the invented labels, for a plant that changes an answer or
+/// a stage. The verdicts stay as they were.
+fn rescore(run: &mut ReportedRun) {
+    let labels = include_str!("../testdata/compare/labels.json");
+    let mut labels = parse_comparison_labels(labels).unwrap();
+    labels.workflow = run.scores.workflow.clone();
+    let scores = score_comparison(&run.manifest, run.records.clone(), &labels, None);
+    run.scores.scores = scores.unwrap().scores;
 }
 
 fn causes_of(plant: impl FnOnce(&mut ReportedRun)) -> Vec<Value> {
@@ -262,7 +273,10 @@ fn the_report_says_what_each_arm_lived() {
         // An answer that never came is no answer, whether a deadline cut the task or not.
         run.records[2].rows[0].answer = None;
         run.records[0].head.run = None;
+        rescore(run);
     });
+    // The harness's four answers of the fresh project were all correct, and one of them is gone.
+    assert!(planted.contains("| correctness | 2/4 | 3/4 |"), "{planted}");
     let fresh = under(&planted, FRESH);
     let other_form =
         "the daemon reported denominator 2, numerator 1, of (none), state later; the fused route";
@@ -279,7 +293,7 @@ fn the_report_says_what_each_arm_lived() {
     assert_eq!(fresh[4..], answers);
     // The fused route answered a search of an arm, or the daemon admitted its route: its figures are
     // none of an installation by the README alone. Of an arm with neither the report says nothing.
-    for (admission, fused, apart) in [
+    for (place, (admission, fused, apart)) in [
         (Some(json!({"state": "admitted"})), None, true),
         (
             Some(json!({"state": "refused", "reason": "coverage_stale"})),
@@ -292,9 +306,17 @@ fn the_report_says_what_each_arm_lived() {
             false,
         ),
         (None, Some(vec![false]), false),
-    ] {
+        // Under the fixture's own scan no admission makes the route the production one.
+        (Some(json!({"state": "admitted"})), None, false),
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let text = text_of(|run| {
             let lived = run_at(run, 2);
+            if place == 4 {
+                lived.search_route = Some(LivedSearchRoute::FixtureScan);
+            }
             (lived.search_admission, lived.fused_searches) = (admission.clone(), fused);
         });
         assert_eq!(
@@ -303,6 +325,15 @@ fn the_report_says_what_each_arm_lived() {
             "{admission:?}"
         );
     }
+    // An admission with a further member is printed whole, and it is one.
+    let further = text_of(|run| {
+        let admission = json!({"state": "admitted", "until": 7});
+        let lived = run_at(run, 2);
+        (lived.search_admission, lived.fused_searches) = (Some(admission), None);
+    });
+    let whole = "the daemon reported state admitted, until 7; the fused route";
+    assert!(under(&further, FRESH)[1].contains(whole), "{further}");
+    assert_eq!(under(&further, FRESH)[2], README);
     let silent = [
         "- sandbox: not stated",
         "- search route: not stated; the daemon reported not stated; the fused route answered not stated",
@@ -334,7 +365,8 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     assert_eq!(row("means"), "| means | keyed | eidnara |");
     assert_eq!(row("correctness"), "| correctness | 3/4 | 2/4 |");
     assert_eq!(row("stale_answers"), "| stale_answers | 0/2 | 1/2 |");
-    assert_eq!(row("missed_evidence"), "| missed_evidence | 1/3 | 2/3 |");
+    let missed = "| missed_evidence | 1/3, unseen_inputs 0 | 2/3, unseen_inputs 0 |";
+    assert_eq!(row("missed_evidence"), missed);
     assert_eq!(row("duplicate_actions"), "| duplicate_actions | 1 | 0 |");
     let tokens = "| tokens | lower_bound false, tokens_in 1100, tokens_out 28 \
                   | lower_bound true, tokens_in 1660, tokens_out 22 |";
@@ -344,13 +376,30 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     assert_eq!(row("upkeep_tokens"), upkeep);
     // The deadline cut the harness's call of one aged task. In the fresh project one call of the
     // harness has no output figure, and one of the product no figure at all.
-    let unmetered = "| calls_without_usage | harness 0, product 0 | harness 1, product 0 |";
-    assert_eq!(row("calls_without_usage"), unmetered);
+    let unmetered = "| calls_missing_a_figure | harness 0, product 0 | harness 1, product 0 |";
+    assert_eq!(row("calls_missing_a_figure"), unmetered);
     let fresh = under(&text, "### invented-harness, fresh");
-    let unmetered = "| calls_without_usage | harness 0, product 0 | harness 1, product 1 |";
+    let unmetered = "| calls_missing_a_figure | harness 0, product 0 | harness 1, product 1 |";
     assert!(fresh.contains(&unmetered), "{fresh:?}");
-    // The scores of an arm, its three names apart, and the count beside them.
-    assert_eq!(scores.len(), 2 + 13);
+    for missing in 0..4 {
+        let text = text_of(|run| {
+            let call = &mut run.records[1].rows[0].model_calls[0];
+            let figures = [
+                &mut call.tokens_in,
+                &mut call.cache_read,
+                &mut call.cache_write,
+                &mut call.tokens_out,
+            ];
+            *figures.into_iter().nth(missing).unwrap() = None;
+            rescore(run);
+        });
+        assert!(text.contains("| calls_missing_a_figure | harness 1, product 0 | harness 1"));
+    }
+    // The scores of an arm, its three names apart, and the count beside them, with the count of
+    // unseen inputs in the row of the share that it is of.
+    assert_eq!(scores.len(), 2 + 12);
+    let place = |name: &str| scores.iter().position(|line| *line == row(name));
+    assert_eq!(place("upkeep_tokens"), place("tokens").map(|at| at + 1));
     let verdicts = "- cost (calls_beside_none not_measured, tokens not_met), quality (answers met, \
                     stale_when_aged met)";
     assert_eq!(under(&text, "### Verdicts"), [verdicts]);
@@ -364,9 +413,30 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
         (run.faults, run.scores.verdicts) = (None, None);
         run.isolation.clear();
     });
-    for title in ["### Verdicts", "### Fault cases", "### Isolation cases"] {
+    let no_bound = "- No bound was given: no figure here is held against one.";
+    assert_eq!(under(&bare, "### Verdicts"), [no_bound]);
+    for title in ["### Fault cases", "### Isolation cases"] {
         assert_eq!(under(&bare, title), ["- not stated"], "{title}");
     }
+    // A verdict stands under its key, also where two keys are the names of a share's members.
+    let keyed = text_of(|run| {
+        let quality = &mut run.scores.verdicts.as_mut().unwrap().quality;
+        quality.clear();
+        quality.insert("numerator".to_string(), ThresholdVerdict::Met);
+        quality.insert("denominator".to_string(), ThresholdVerdict::NotMet);
+    });
+    assert!(
+        keyed.contains("quality (denominator not_met, numerator met)"),
+        "{keyed}"
+    );
+    // The passage on reading the scores says what a memory turned off compares, where one was.
+    let off = "`eidnara_off` less `none` is what the installation adds";
+    assert!(text.contains(off));
+    let without_off = text_of(|run| {
+        run.records.pop();
+        run.scores.scores.pop();
+    });
+    assert!(!without_off.contains(off));
     let short = text_of(|run| {
         run.isolation.retain(|record| record.case != 2);
         run.isolation.remove(1);
@@ -375,23 +445,25 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
     assert_eq!(cases[2], "| two-users | build | (1.8), (1.9) | no |");
     assert_eq!(cases[3], "| two-overlapping-teams |  | none | no |");
     assert_eq!(cases[4], "| two-organizations | build | none | yes |");
+    let partial = [
+        "- unauthorized_disclosures: 0 (partial: a case is short)",
+        "- prohibited_retention: 3 (partial: a case is short)",
+        "- duplicate_effects: 0 (partial: a case is short)",
+    ];
+    assert_eq!(cases[8..], partial);
 
     let refused = |plant: fn(&mut ReportedRun)| {
         let mut run = run();
         plant(&mut run);
         report_comparison(&run).unwrap_err()
     };
-    let of = |means| {
-        let (harness, age) = ("invented-harness".to_string(), ProjectAge::Fresh);
-        ReportRefused::Means(ScoredMeans {
-            harness,
-            age,
-            means,
-        })
-    };
+    let of = |means| ReportRefused::Means("invented-harness".to_string(), ProjectAge::Fresh, means);
     // Each score of cost is the record's own: the median, a tool call, a token of the harness, one
-    // of the product, and the store.
-    let other_runs: [fn(&mut ReportedRun); 5] = [
+    // of the product, and the store. No more tasks are correct than have an answer in time, over
+    // all that the record holds.
+    let other_runs: [fn(&mut ReportedRun); 7] = [
+        |run| run.records[2].rows[0].answer = None,
+        |run| run.scores.scores[0].quality.correctness.denominator += 1,
         |run| run.records[2].rows[1].elapsed_ms += 1,
         |run| run.scores.scores[0].calls.tool_calls += 1,
         |run| run.scores.scores[0].tokens.tokens_in += 1,
@@ -411,6 +483,58 @@ fn the_report_prints_the_scores_and_the_cases_of_its_own_run() {
         run.scores.scores.remove(1);
     };
     assert_eq!(refused(unscored), of(MemoryMeans::None));
+    // Scores of a cell that was asked for and left no record.
+    let recordless = |run: &mut ReportedRun| {
+        let mut scores = run.scores.scores[4].clone();
+        scores.scored.age = ProjectAge::Aged;
+        run.scores.scores.push(scores);
+    };
+    let second = "invented-second".to_string();
+    let refusal = ReportRefused::Means(second, ProjectAge::Aged, MemoryMeans::Eidnara);
+    assert_eq!(refused(recordless), refusal);
+    // Asked for twice, the keyed arm would stand in the count for the one that nobody asked for.
+    let asked_twice = |run: &mut ReportedRun| {
+        run.manifest.asked[1].means = vec![MemoryMeans::Keyed, MemoryMeans::Keyed];
+    };
+    // Nor is an arm asked for twice that left nothing, or that two entries ask for.
+    let lacking_twice =
+        |run: &mut ReportedRun| run.manifest.asked[3].means = vec![MemoryMeans::Eidnara; 2];
+    let two_entries = |run: &mut ReportedRun| {
+        let cell = run.manifest.asked[2].clone();
+        run.manifest.asked.push(cell);
+    };
+    let member = "asked";
+    for twice in [asked_twice, lacking_twice, two_entries] {
+        assert_eq!(refused(twice), ReportRefused::Manifest { member });
+    }
+    let listed_twice = |run: &mut ReportedRun| {
+        let workflow = run.manifest.workflows[0].clone();
+        run.manifest.workflows.push(workflow);
+    };
+    let member = "workflow";
+    assert_eq!(refused(listed_twice), ReportRefused::Scores { member });
+    // What the scorer refuses to compare the report does not compare either.
+    let other_input =
+        |run: &mut ReportedRun| run.records[1].head.fixed.evidence.digest = "f".repeat(64);
+    let member = "evidence";
+    let refusal = ReportRefused::Cell(CellDisagreement::Head { member });
+    assert_eq!(refused(other_input), refusal);
+    // The cell is one where two entries ask for its means.
+    let over_two_entries = |run: &mut ReportedRun| {
+        run.records[1].head.fixed.evidence.digest = "f".repeat(64);
+        let mut cell = run.manifest.asked[1].clone();
+        cell.means.remove(0);
+        run.manifest.asked[1].means.pop();
+        run.manifest.asked.push(cell);
+    };
+    assert_eq!(refused(over_two_entries), refusal);
+    let other_prompt =
+        |run: &mut ReportedRun| run.records[1].rows[2].prompt_digest = "f".repeat(64);
+    let task = "task-3".to_string();
+    assert_eq!(
+        refused(other_prompt),
+        ReportRefused::Cell(CellDisagreement::Prompt { task })
+    );
     let nothing_asked = |run: &mut ReportedRun| run.manifest.asked[3].means.clear();
     let member = "means";
     assert_eq!(refused(nothing_asked), ReportRefused::Manifest { member });
@@ -443,10 +567,7 @@ fn the_misses_of_every_arm_are_printed_by_their_stage() {
             row.stages.model_input = nothing();
             (row.answer, row.stages.final_action) = (None, nothing());
         }
-        let labels = include_str!("../testdata/compare/labels.json");
-        let labels = parse_comparison_labels(labels).unwrap();
-        let records = run.records.clone();
-        run.scores = score_comparison(&run.manifest, records, &labels, None).unwrap();
+        rescore(run);
     });
     let stages = |capture, retrieval, model_input| {
         format!(
@@ -480,7 +601,7 @@ fn a_report_is_of_the_one_workflow_of_its_scores() {
     // The same arm as the scored one, with other figures.
     let mut record = run.records[2].clone();
     record.head.workflow = "invented-later".to_string();
-    record.rows.pop();
+    record.rows[0].elapsed_ms += 1;
     run.records.insert(0, record);
     let of_two = report_comparison(&run).unwrap();
     assert_eq!(of_two.gate, of_one.gate);
@@ -489,6 +610,15 @@ fn a_report_is_of_the_one_workflow_of_its_scores() {
         .text
         .replace(named, &format!("{named}, invented-later"));
     assert_eq!(of_two.text, expected);
+    // The other call, with the scores of the other workflow.
+    run.scores.workflow = "invented-later".to_string();
+    run.manifest.asked[0].means = vec![MemoryMeans::Eidnara];
+    rescore(&mut run);
+    let of_other = report_comparison(&run).unwrap();
+    let ran = "- invented-harness, invented-later, fresh: run (eidnara)";
+    assert_eq!(under(&of_other.text, "## What ran"), [ran]);
+    let pair = json!({"harness": "invented-harness", "workflow": "invented-later"});
+    assert_eq!(of_other.gate.unwrap()["combinations"], json!([pair]));
 }
 
 fn isolation(
@@ -584,6 +714,13 @@ fn a_run_that_is_short_has_no_gate_object_and_names_the_cause() {
         run.isolation.remove(0);
     });
     assert_eq!(fixture_alone.len(), 6);
+    // The build's record leaves out a probe that the fixture daemon ran: that is no `not_run`.
+    let left_out = causes_of(|run| {
+        run.isolation[0].probes.remove("1.1");
+    });
+    assert_eq!(left_out, [case_1(&["build", "fixture"], &["1.1"])]);
+    let empty = causes_of(|run| run.isolation[4].probes.clear());
+    assert_eq!(empty.len(), 1);
     let no_records = causes_of(|run| run.isolation.clear());
     assert_eq!(no_records.len(), 6);
 
@@ -613,6 +750,31 @@ fn a_run_that_is_short_has_no_gate_object_and_names_the_cause() {
         report
             .text
             .contains("invented-harness, invented-workflow, fresh: not run")
+    );
+
+    // One run with every kind of cause names each.
+    let mut run = self::run();
+    run.records.remove(3);
+    run.scores.scores.remove(1);
+    (run.manifest.kind, run.manifest.checkout) = (None, None);
+    run.isolation.remove(0);
+    let causes = report_comparison(&run).unwrap().gate.unwrap_err();
+    let words = ["kind_not_stated", "checkout_not_stated"];
+    assert_eq!(causes[..2], words);
+    let of = |cause: &Value| cause.as_object().unwrap().keys().next().unwrap().clone();
+    assert_eq!(
+        causes[2..].iter().map(of).collect::<Vec<_>>(),
+        ["case_short", "no_whole_pair"]
+    );
+
+    // Two whole pairs stand in the order in which the manifest asks for them.
+    let mut run = self::run();
+    run.manifest.asked[3].means.pop();
+    let gate = report_comparison(&run).unwrap().gate.unwrap();
+    let pair = |harness: &str| json!({"harness": harness, "workflow": "invented-workflow"});
+    assert_eq!(
+        gate["combinations"],
+        json!([pair("invented-harness"), pair("invented-second")])
     );
 
     let mut run = self::run();
@@ -653,6 +815,23 @@ fn a_file_of_another_form_is_refused_by_its_member() {
     assert_eq!(scores("scores/v1", "scores/v2"), "schema");
     assert_eq!(scores(r#""unseen_inputs""#, r#""later""#), "unseen_inputs");
     assert_eq!(scores(r#""workflow""#, r#""later":1,"workflow""#), "later");
+
+    // A key that stands twice, and scores with no verdict, as a scoring with no bounds writes them.
+    assert_eq!(
+        scores(r#""tokens":"not_met""#, r#""calls_beside_none":"met""#),
+        "calls_beside_none"
+    );
+    assert_eq!(
+        scores(r#""stale_when_aged":"met""#, r#""answers":"met""#),
+        "answers"
+    );
+    let text = stored!("scores.json");
+    let (figures, _) = text.split_once(r#","verdicts""#).unwrap();
+    let without = parse_comparison_scores(&format!("{figures}}}")).unwrap();
+    assert_eq!(
+        (without.scores, without.verdicts),
+        (run().scores.scores, None)
+    );
 
     let row = ["a", "b", "c", "d", "e", "f"].join("\t");
     let registry = |line: &str| parse_fault_registry(&format!("# a comment\n{row}\n{line}\n"));

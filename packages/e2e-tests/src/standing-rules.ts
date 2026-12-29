@@ -55,7 +55,7 @@ export interface Talk {
 export function memoryBlock(request: Pick<CapturedBedrockRequest, "request">): string {
     const text = `${request.request?.system ?? ""}\n${request.request?.messages ?? ""}`;
     const end = text.lastIndexOf("</project-memory>");
-    const start = text.lastIndexOf("<project-memory>", end);
+    const start = text.lastIndexOf("<project-memory>\n", end);
     return end < 0 || start < 0 ? "" : text.slice(start, end);
 }
 
@@ -67,7 +67,8 @@ export function standingRules(request: CapturedBedrockRequest): string[] {
     const section = /<PROJECT_RULES(?: [^>]*)?>\n([\s\S]*?)\n<\/PROJECT_RULES>/.exec(
         memoryBlock(request),
     )?.[1];
-    return (section ?? "").split("\n").map((row) => row.replace(/^\S+: /, ""));
+    // A row goes on in the lines below it that are indented.
+    return (section ?? "").split(/\n(?! )/).map((row) => row.replace(/^\S+: /, ""));
 }
 
 const FIRST_FILLER = "filler turn 1:";

@@ -597,10 +597,17 @@ fn prompts(record: &ComparisonRecord) -> BTreeSet<(&str, &str)> {
 /// the digest is compared alone, so a record that also states the value agrees with one that
 /// does not.
 pub fn cell_agreement(records: &[ComparisonRecord]) -> Result<(), CellDisagreement> {
-    let Some((first, others)) = records.split_first() else {
+    records_agree(records.iter())
+}
+
+/// [`cell_agreement`] of records that do not stand in one slice.
+pub(crate) fn records_agree<'a>(
+    mut records: impl Iterator<Item = &'a ComparisonRecord>,
+) -> Result<(), CellDisagreement> {
+    let Some(first) = records.next() else {
         return Ok(());
     };
-    for other in others {
+    for other in records {
         let (a, b) = (&first.head.fixed, &other.head.fixed);
         let members = [
             ("harness", first.head.harness == other.head.harness),
@@ -1072,7 +1079,9 @@ pub struct ScoredMeans {
 /// A verdict under each key of a thresholds file, in the file's two sections.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ComparisonVerdicts {
+    #[serde(deserialize_with = "names_once")]
     pub quality: BTreeMap<String, ThresholdVerdict>,
+    #[serde(deserialize_with = "names_once")]
     pub cost: BTreeMap<String, ThresholdVerdict>,
 }
 

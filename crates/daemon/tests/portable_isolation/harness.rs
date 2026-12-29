@@ -934,12 +934,13 @@ impl Table {
     /// [`RECORD_VARIABLE`] names a directory. This is the case's last step.
     pub fn finish(self, pinned: &[&str]) {
         // The harness's own tests finish tables of a case 0, which the registry does not have.
-        let directory = std::env::var_os(RECORD_VARIABLE).filter(|_| self.case != "0");
-        self.finish_into(pinned, directory.as_deref().map(Path::new), &findings());
+        let directory = std::env::var_os(RECORD_VARIABLE);
+        let directory = directory.filter(|named| self.case != "0" && !named.is_empty());
+        self.finish_into(pinned, directory.as_deref().map(Path::new));
     }
 
-    /// [`Self::finish`] with the directory of the record and the registry's `rows` for its classes.
-    fn finish_into(mut self, pinned: &[&str], directory: Option<&Path>, rows: &[Finding]) {
+    /// [`Self::finish`] with the directory of the record.
+    fn finish_into(mut self, pinned: &[&str], directory: Option<&Path>) {
         println!(
             "\n### Case {}: {} ({})\n\n\
              | row | probe | answered today | isolation requires, or the contract says | verdict | class | unit |\n\
@@ -951,7 +952,7 @@ impl Table {
         );
         assert_eq!(self.faults(pinned), Vec::<String>::new());
         if let Some(directory) = directory {
-            self.write_record(directory, rows);
+            self.write_record(directory, &findings());
         }
     }
 
@@ -1316,7 +1317,7 @@ fn a_case_writes_its_record_once_its_probes_are_checked() {
     let finish = |pinned: &[&str], directory: Option<&Path>| {
         let mut table = Table::new("0", "a case that holds no row");
         table.same("0.1", "", "", "");
-        table.finish_into(pinned, directory, &[]);
+        table.finish_into(pinned, directory);
     };
     let files = || {
         std::fs::read_dir(directory.path())
@@ -1332,6 +1333,39 @@ fn a_case_writes_its_record_once_its_probes_are_checked() {
     assert_eq!(files(), 0);
     finish(&["0.1"], Some(directory.path()));
     assert_eq!(files(), 1);
+}
+
+/// The variable alone makes a case write its record: this test runs itself as a process with the variable set, where it
+/// ends a table of case 1 by the step that each case test ends with.
+#[test]
+fn a_case_writes_its_record_where_the_variable_names_a_directory() {
+    const CHILD: &str = "PORTABLE_ISOLATION_RECORD_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        let mut table = Table::new("1", "the registry's rows of case 1");
+        let rows = findings().into_iter().filter(|row| row.case == "1");
+        let names: Vec<&'static str> = rows.map(|row| row.name).collect();
+        for name in &names {
+            table.report(name, Report::Registered, String::new());
+        }
+        return table.finish(&names);
+    }
+    let written_under = |variable: &str| {
+        let directory = private_dir();
+        let own = std::env::current_exe().expect("this test's program");
+        let mut child = std::process::Command::new(own);
+        child.args([
+            "harness::a_case_writes_its_record_where_the_variable_names_a_directory",
+            "--exact",
+        ]);
+        child.env_remove("PORTABLE_ISOLATION_RECORD");
+        child.env(CHILD, "1").env(variable, directory.path());
+        let ended = child.output().expect("the child runs");
+        assert!(ended.status.success(), "{ended:?}");
+        let files = std::fs::read_dir(directory.path()).expect("the directory");
+        files.count()
+    };
+    assert_eq!(written_under("PORTABLE_ISOLATION_RECORD"), 1);
+    assert_eq!(written_under("PORTABLE_ISOLATION_RECORDS"), 0);
 }
 
 /// A case that ends without its last step fails, which the same case with that step does not; one that fails at a
