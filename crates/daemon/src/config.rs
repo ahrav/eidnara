@@ -10403,6 +10403,24 @@ mod tier_cache_consent {
         }
     }
 
+    /// The plugins refuse each of these files, and the daemon still reviews sessions by it. `eidnara review status` therefore calls such a switch not certain (`review.test.ts` in `packages/cli/src/commands` reads the same files).
+    #[test]
+    fn sessions_are_reviewed_by_these_files_that_the_plugins_refuse() {
+        let cases: Vec<Value> = serde_json::from_str(include_str!(
+            "../../../packages/opencode-plugin/src/config/__fixtures__/refused-files-the-daemon-reviews-by.json"
+        ))
+        .unwrap();
+        assert_eq!(cases.len(), 3);
+        for case in cases {
+            let home = tempfile::tempdir().unwrap();
+            let user = home.path().join("eidnara").join("eidnara.jsonc");
+            std::fs::create_dir_all(user.parent().unwrap()).unwrap();
+            std::fs::write(&user, case["file"].to_string()).unwrap();
+            let reads = ConfigCache::default().review_reads(home.path().to_str(), None);
+            assert_eq!(reads, ReviewReads::Sessions, "{}", case["name"]);
+        }
+    }
+
     #[test]
     fn what_a_review_reads_goes_by_its_settings_and_follows_the_file() {
         let home = tempfile::tempdir().unwrap();

@@ -422,16 +422,20 @@ not say that no session was served the decision. Each count is exact through
 prints `unavailable`, never zero, and exits `1`. On a route whose memory is off
 both counts are 0.
 
-`status` reads `host.status` only and names no project: the MemoryReviewer
-store state, the activation state, and every counter the wire document lists.
+`status` asks the daemon for `host.status` only and names no project: the
+MemoryReviewer store state, the activation state, whether your own
+configuration file turns the session review on, and every counter the wire
+document lists. `--json` prints the daemon's block alone.
 A counter prints as `unavailable` when the store is not ready or the value is
 missing or outside its domain, never as zero; a store or activation state the
 host did not report prints as `unreported`, which is not a state the wire
-defines. Counters are overlapping
+defines. The other counters are overlapping
 populations over the whole data home; no total or ratio is derived. An `open`
 activation state means model disclosure for review is admitted, by the
 deployment owner's activation record or by the user's `memory_reviewer.enabled`
-switch; it is not compaction status, and it applies nothing.
+switch; it is not compaction status, and it applies nothing. Its line "Session
+review" says whether your own configuration file turns the session review on;
+that review changes memory without asking.
 
 Integers print with their exact digits in text and as exact number tokens in
 JSON. Text output strips control and escape sequences; `--json` output is for
