@@ -6,6 +6,7 @@ import type {
     Theme,
 } from "@earendil-works/pi-coding-agent";
 import { type Component, type TUI, truncateToWidth } from "@earendil-works/pi-tui";
+import { shownPlainText } from "@eidnara/opencode/config/schema/eidnara";
 import { normalizeText } from "@eidnara/opencode/hooks/context/read-session-formatting";
 import {
     TITLE_DONE_STATUSES,
@@ -194,13 +195,22 @@ function formatCounts(counts: TodoCounts): string {
     return parts.join(" · ");
 }
 
+/**
+ * An id or a text of a task as one row of plain text. A control character in it would act on the terminal, and a line
+ * break would draw a row that the widget does not report. Only control characters take the escape, since that of a whole
+ * text would take the joiners of an emoji as well.
+ */
+function shownInRow(text: string): string {
+    return normalizeText(text).replace(/\p{Cc}/gu, (control) =>
+        shownPlainText(control, Number.POSITIVE_INFINITY),
+    );
+}
+
 function formatTodoLine(todo: TodoItem, theme: Theme, options: { showId?: boolean } = {}): string {
     const glyph = theme.fg(STATUS_COLOR[todo.status], STATUS_GLYPH[todo.status]);
-    const id = options.showId && todo.id ? `${theme.fg("accent", `#${todo.id}`)} ` : "";
+    const id = options.showId && todo.id ? `${theme.fg("accent", `#${shownInRow(todo.id)}`)} ` : "";
     const color = todo.status === "pending" || todo.status === "in_progress" ? "text" : "dim";
-    // The widget reports one terminal row per returned string, so a line
-    // break inside `content` would draw rows the widget does not report.
-    let content = theme.fg(color, normalizeText(todo.content));
+    let content = theme.fg(color, shownInRow(todo.content));
     if (todo.status === "completed" || todo.status === "cancelled") {
         content = theme.strikethrough(content);
     }
@@ -208,8 +218,8 @@ function formatTodoLine(todo: TodoItem, theme: Theme, options: { showId?: boolea
 }
 
 function formatCommandLine(todo: TodoItem): string {
-    const id = todo.id ? `#${todo.id} ` : "";
-    return `  ${STATUS_GLYPH[todo.status]} ${id}${normalizeText(todo.content)}`;
+    const id = todo.id ? `#${shownInRow(todo.id)} ` : "";
+    return `  ${STATUS_GLYPH[todo.status]} ${id}${shownInRow(todo.content)}`;
 }
 
 function lineComponent(renderLines: (width: number) => string[]): Component {

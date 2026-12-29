@@ -26,6 +26,7 @@ import {
     registerTodoOverlay,
     registerTodosCommand,
     rememberTodowriteToolCallTodos,
+    renderTodowriteResult,
     setTodoSnapshot,
     TodoOverlay,
 } from "./todo-view-pi";
@@ -864,6 +865,33 @@ describe("the list of the branch the person stands on", () => {
         } finally {
             setWidget.mockRestore();
         }
+    });
+
+    it("shows a control character or a line break of a task as text, in each place", async () => {
+        const task = {
+            id: "a\u0007b\nc",
+            content: "Draw\u001b[2J it\u0007 \u007f\u009b\nagain ❤️ 👩‍💻",
+            status: "pending",
+        };
+        const shownTask = "○ #a\\u0007b c Draw\\u001b[2J it\\u0007 \\u007f\\u009b again ❤️ 👩‍💻";
+        const { session, respond } = await start(sessionOf(answerWith([task])));
+        const command = ["0/1 completed · 1 pending", "── Pending ──", `  ${shownTask}`].join("\n");
+        const rows = ["○ Todos — 0/1 completed · 1 pending", `└─ ${shownTask}`];
+        expect(await todos()).toBe(command);
+        expect(widget).toEqual(rows);
+        respond([answerWith([]), answerWith([task])]);
+        await session.prompt("Write it anew.");
+        expect(await todos()).toBe(command);
+        expect(widget).toEqual(rows);
+        // The theme's own codes stay as they are.
+        const dim = {
+            ...identityTheme,
+            fg: (_: string, text: string) => `\u001b[2m${text}\u001b[22m`,
+        };
+        const transcript = renderTodowriteResult({ details: { todos: [task] } }, dim as never);
+        const [row] = transcript.render(200);
+        expect(row).toStartWith("\u001b[2m○\u001b[22m \u001b[2m#a");
+        expect(row?.replaceAll("\u001b[2m", "").replaceAll("\u001b[22m", "")).toBe(shownTask);
     });
 
     it("logs a branch that cannot be read and keeps the list", async () => {
