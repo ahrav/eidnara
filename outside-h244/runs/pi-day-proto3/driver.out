@@ -1,0 +1,52 @@
+[pi-day-proto3] 2026-12-29T08:40:47.113Z daemon up, data root /data/tsw/tmp/h244-d-zIh1Wm
+[pi-day-proto3] 2026-12-29T08:40:47.874Z open A1 = 01a2c0f5-8d46-771a-ba57-b561af016587 in /data/tsw/tmp/pi-e2e-1798533646371-rrxlfm/work
+[pi-day-proto3] 2026-12-29T08:40:48.053Z turn A1 "Standing rule 1: Keep every temporary fi" 179 ms
+[pi-day-proto3] 2026-12-29T08:40:48.095Z turn A1 "filler turn 2: ballast words ballast wor" 41 ms
+[pi-day-proto3] 2026-12-29T08:40:48.133Z turn A1 "Standing rule 2: Run the linter before e" 38 ms
+[pi-day-proto3] 2026-12-29T08:40:48.174Z turn A1 "filler turn 4: ballast words ballast wor" 41 ms
+[pi-day-proto3] 2026-12-29T08:40:48.213Z turn A1 "Standing rule 3: Keep every migration re" 39 ms
+[pi-day-proto3] 2026-12-29T08:40:48.258Z turn A1 "Standing rule 2: Run the linter and the " 45 ms
+[pi-day-proto3] 2026-12-29T08:40:48.293Z turn A1 "filler turn 7: ballast words ballast wor" 35 ms
+[pi-day-proto3] 2026-12-29T08:40:48.328Z turn A1 "the turn that fills the window: ballast " 35 ms
+[pi-day-proto3] 2026-12-29T08:40:48.977Z turn A1 "Standing rule 4: Write one test for ever" 649 ms
+[pi-day-proto3] 2026-12-29T08:40:48.984Z waitFold A1 1: reached, 2 segments, 7 ms
+[pi-day-proto3] 2026-12-29T08:40:49.022Z turn A1 "filler turn 10: ballast words ballast wo" 38 ms
+[pi-day-proto3] 2026-12-29T08:40:49.049Z turn A1 "Standing rule 5: Keep module boundaries " 27 ms
+[pi-day-proto3] 2026-12-29T08:40:49.082Z turn A1 "filler turn 12: ballast words ballast wo" 33 ms
+[pi-day-proto3] 2026-12-29T08:40:49.112Z turn A1 "Standing rule 6: Log no customer text at" 30 ms
+[pi-day-proto3] 2026-12-29T08:40:49.146Z turn A1 "filler turn 14: ballast words ballast wo" 34 ms
+[pi-day-proto3] 2026-12-29T08:40:49.177Z turn A1 "Standing rule 4: Write one test for ever" 31 ms
+[pi-day-proto3] 2026-12-29T08:40:49.217Z turn A1 "the second turn that fills the window: b" 40 ms
+[pi-day-proto3] 2026-12-29T08:40:49.864Z turn A1 "behind the second fold, turn 17: go on." 647 ms
+[pi-day-proto3] 2026-12-29T08:40:49.867Z waitFold A1 2: reached, 5 segments, 3 ms
+[pi-day-proto3] 2026-12-29T08:40:49.903Z turn A1 "behind the second fold, turn 18: go on." 36 ms
+[pi-day-proto3] 2026-12-29T08:40:49.940Z turn A1 "behind the second fold, turn 19: go on." 37 ms
+[pi-day-proto3] 2026-12-29T08:40:49.975Z turn A1 "behind the second fold, turn 20: go on." 35 ms
+[pi-day-proto3] 2026-12-29T08:40:50.011Z turn A1 "behind the second fold, turn 21: go on." 36 ms
+[pi-day-proto3] 2026-12-29T08:40:50.041Z turn A1 "behind the second fold, turn 22: go on." 30 ms
+[pi-day-proto3] 2026-12-29T08:40:50.075Z turn A1 "behind the second fold, turn 23: go on." 34 ms
+[pi-day-proto3] 2026-12-29T08:40:50.971Z turn A1 "/eidnara-aug Which prefix do temporary f" 896 ms
+[pi-day-proto3] 2026-12-29T08:40:51.733Z open A2 = 01a2c0f5-9c58-770c-bd83-f392473062c8 in /data/tsw/tmp/pi-e2e-1798533646371-rrxlfm/work
+[pi-day-proto3] 2026-12-29T08:40:51.890Z turn A2 "Standing rule 7: Pin every dependency to" 157 ms
+[pi-day-proto3] 2026-12-29T08:40:51.948Z turn A2 "second session, turn 2: what is left to " 58 ms
+[pi-day-proto3] 2026-12-29T08:40:51.989Z turn A2 "Standing rule 8: Review every schema cha" 41 ms
+[pi-day-proto3] 2026-12-29T08:40:52.036Z turn A2 "Standing rule 9: Keep the changelog in t" 47 ms
+[pi-day-proto3] 2026-12-29T08:40:52.074Z turn A2 "Standing rule 7: Pin every dependency to" 38 ms
+[pi-day-proto3] 2026-12-29T08:40:52.116Z turn A2 "second session, turn 6: go on." 42 ms
+[pi-day-proto3] 2026-12-29T08:40:52.163Z turn A2 "Standing rule 10: Prefer plain functions" 47 ms
+[pi-day-proto3] 2026-12-29T08:40:52.198Z turn A2 "second session, turn 8: go on." 35 ms
+[pi-day-proto3] 2026-12-29T08:40:52.964Z open B1 = 01a2c0f5-a124-7218-8b54-8fccb93a4514 in /data/tsw/tmp/pi-e2e-1798533646371-rrxlfm/work-b
+[pi-day-proto3] 2026-12-29T08:40:53.116Z turn B1 "Standing rule 21: Deploy the other proje" 151 ms
+[pi-day-proto3] 2026-12-29T08:40:53.155Z turn B1 "other project, turn 2: go on." 39 ms
+[pi-day-proto3] 2026-12-29T08:40:53.187Z turn B1 "Standing rule 22: Keep the other project" 32 ms
+[pi-day-proto3] 2026-12-29T08:40:53.217Z turn B1 "other project, turn 4: go on." 30 ms
+[pi-day-proto3] 2026-12-29T08:40:53.251Z turn B1 "Standing rule 23: Document every public " 34 ms
+[pi-day-proto3] 2026-12-29T08:40:53.285Z turn B1 "other project, turn 6: go on." 34 ms
+[pi-day-proto3] 2026-12-29T08:40:53.312Z turn B1 "Standing rule 21: Deploy the other proje" 27 ms
+[pi-day-proto3] 2026-12-29T08:40:53.352Z turn B1 "other project, turn 8: go on." 40 ms
+[pi-day-proto3] 2026-12-29T08:40:53.353Z waitCapture A2: drained pending=0 completed=64 failed=0, 1 ms
+[pi-day-proto3] 2026-12-29T08:40:53.606Z waitCapture B1: drained pending=0 completed=16 failed=0, 253 ms
+[pi-day-proto3] 2026-12-29T08:40:54.110Z waitSortingIdle: at rest, 504 ms
+[pi-day-proto3] 2026-12-29T08:41:21.236Z read end
+[pi-day-proto3] 2026-12-29T08:41:21.376Z done
+EXIT 0

@@ -1,0 +1,21 @@
+[oc-refuse-storm] 2026-12-29T07:50:40.995Z daemon up, data root /data/tsw/tmp/opencode-e2e-my8epfmur30r/data
+[oc-refuse-storm] 2026-12-29T07:50:46.910Z open A1 = ses_d3f383c87ffep0yCQ5MgsMNNFo in /data/tsw/tmp/opencode-e2e-my8epfmur30r/work
+[oc-refuse-storm] 2026-12-29T07:50:47.991Z turn A1 "Standing rule 1: Keep every temporary fi" 1081 ms
+[oc-refuse-storm] 2026-12-29T07:50:48.099Z turn A1 "filler turn 2: ballast words ballast wor" 108 ms
+[oc-refuse-storm] 2026-12-29T07:50:48.170Z turn A1 "filler turn 3: ballast words ballast wor" 71 ms
+[oc-refuse-storm] 2026-12-29T07:50:48.581Z turn A1 "filler turn 4: ballast words ballast wor" 410 ms
+[oc-refuse-storm] 2026-12-29T07:50:48.651Z turn A1 "filler turn 5: ballast words ballast wor" 70 ms
+[oc-refuse-storm] 2026-12-29T07:50:48.739Z turn A1 "filler turn 6: ballast words ballast wor" 88 ms
+[oc-refuse-storm] 2026-12-29T07:50:49.127Z turn A1 "filler turn 7: ballast words ballast wor" 388 ms
+[oc-refuse-storm] 2026-12-29T07:50:49.201Z turn A1 "the turn that fills the window: ballast " 74 ms
+[oc-refuse-storm] 2026-12-29T07:50:49.202Z control {"fail":{"history_summarizer_fold":{"times":100000,"status":429}}}
+[oc-refuse-storm] 2026-12-29T07:50:49.202Z turn A1 "behind the full window: go on." 0 ms
+[oc-refuse-storm] 2026-12-29T07:52:29.243Z read storm
+[oc-refuse-storm] 2026-12-29T07:52:29.243Z control {"fail":{}}
+[oc-refuse-storm] 2026-12-29T07:52:29.244Z turn A1 "behind the full window: go on." 1 ms
+[oc-refuse-storm] 2026-12-29T07:52:49.245Z turn A1 "behind the full window: go on." 1 ms
+[oc-refuse-storm] 2026-12-29T07:56:49.420Z NOT REACHED within 240000 ms: fold 1 of A1
+[oc-refuse-storm] 2026-12-29T07:56:49.420Z waitFold A1 1: NOT reached, 0 segments, 240175 ms
+[oc-refuse-storm] 2026-12-29T07:56:52.442Z read end
+[oc-refuse-storm] 2026-12-29T07:56:52.570Z done
+EXIT 0

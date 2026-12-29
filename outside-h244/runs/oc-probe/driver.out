@@ -1,0 +1,15 @@
+[oc-probe] 2026-12-29T07:49:13.963Z daemon up, data root /data/tsw/tmp/opencode-e2e-my8enki5zron/data
+[oc-probe] 2026-12-29T07:49:19.714Z open A1 = ses_d3f399124ffeznGUWZBsaG3Duq in /data/tsw/tmp/opencode-e2e-my8enki5zron/work
+[oc-probe] 2026-12-29T07:49:20.785Z turn A1 "Standing rule 1: Keep every temporary fi" 1071 ms
+[oc-probe] 2026-12-29T07:49:20.887Z turn A1 "filler turn 2: ballast words ballast wor" 102 ms
+[oc-probe] 2026-12-29T07:49:20.965Z turn A1 "filler turn 3: ballast words ballast wor" 78 ms
+[oc-probe] 2026-12-29T07:49:21.362Z turn A1 "filler turn 4: ballast words ballast wor" 397 ms
+[oc-probe] 2026-12-29T07:49:21.417Z turn A1 "filler turn 5: ballast words ballast wor" 55 ms
+[oc-probe] 2026-12-29T07:49:21.486Z turn A1 "filler turn 6: ballast words ballast wor" 69 ms
+[oc-probe] 2026-12-29T07:49:21.848Z turn A1 "filler turn 7: ballast words ballast wor" 362 ms
+[oc-probe] 2026-12-29T07:49:21.916Z turn A1 "the turn that fills the window: ballast " 68 ms
+[oc-probe] 2026-12-29T07:49:24.204Z turn A1 "behind the full window: go on." 2288 ms
+[oc-probe] 2026-12-29T07:49:24.211Z waitFold A1 1: reached, 2 segments, 7 ms
+[oc-probe] 2026-12-29T07:49:27.248Z read end
+[oc-probe] 2026-12-29T07:49:27.444Z done
+EXIT 0

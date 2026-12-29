@@ -1,0 +1,38 @@
+[oc-garbled-answer] 2026-12-29T07:59:48.190Z daemon up, data root /data/tsw/tmp/opencode-e2e-my8f15utycxc/data
+[oc-garbled-answer] 2026-12-29T07:59:53.381Z open A1 = ses_d3f2fe5e1ffe13bCdAHMELxqmZ in /data/tsw/tmp/opencode-e2e-my8f15utycxc/work
+[oc-garbled-answer] 2026-12-29T07:59:54.439Z turn A1 "Standing rule 1: Keep every temporary fi" 1058 ms
+[oc-garbled-answer] 2026-12-29T07:59:54.538Z turn A1 "filler turn 2: ballast words ballast wor" 99 ms
+[oc-garbled-answer] 2026-12-29T07:59:54.956Z turn A1 "filler turn 3: ballast words ballast wor" 418 ms
+[oc-garbled-answer] 2026-12-29T07:59:55.012Z turn A1 "filler turn 4: ballast words ballast wor" 56 ms
+[oc-garbled-answer] 2026-12-29T07:59:55.078Z turn A1 "filler turn 5: ballast words ballast wor" 66 ms
+[oc-garbled-answer] 2026-12-29T07:59:55.509Z turn A1 "filler turn 6: ballast words ballast wor" 431 ms
+[oc-garbled-answer] 2026-12-29T07:59:55.566Z turn A1 "filler turn 7: ballast words ballast wor" 57 ms
+[oc-garbled-answer] 2026-12-29T07:59:55.667Z turn A1 "the turn that fills the window: ballast " 101 ms
+[oc-garbled-answer] 2026-12-29T07:59:55.668Z control {"garble":{"history_summarizer_fold":{"times":100000}}}
+[oc-garbled-answer] 2026-12-29T07:59:55.668Z turn A1 "behind the full window: go on." 0 ms
+[oc-garbled-answer] 2026-12-29T08:00:15.669Z turn A1 "behind the full window: go on." 0 ms
+[oc-garbled-answer] 2026-12-29T08:00:35.670Z turn A1 "behind the full window: go on." 0 ms
+[oc-garbled-answer] 2026-12-29T08:00:55.671Z turn A1 "behind the full window: go on." 0 ms
+[oc-garbled-answer] 2026-12-29T08:01:15.672Z turn A1 "behind the full window: go on." 0 ms
+[oc-garbled-answer] 2026-12-29T08:01:35.673Z turn A1 "behind the full window: go on." 0 ms
+[oc-garbled-answer] 2026-12-29T08:01:55.674Z turn A1 "behind the full window: go on." 0 ms
+[oc-garbled-answer] 2026-12-29T08:02:15.675Z turn A1 "behind the full window: go on." 0 ms
+[oc-garbled-answer] 2026-12-29T08:02:35.676Z turn A1 "behind the full window: go on." 0 ms
+[oc-garbled-answer] 2026-12-29T08:02:55.677Z turn A1 "behind the full window: go on." 0 ms
+[oc-garbled-answer] 2026-12-29T08:03:15.678Z turn A1 "behind the full window: go on." 0 ms
+[oc-garbled-answer] 2026-12-29T08:03:35.679Z turn A1 "behind the full window: go on." 0 ms
+[oc-garbled-answer] 2026-12-29T08:03:55.680Z turn A1 "behind the full window: go on." 0 ms
+[oc-garbled-answer] 2026-12-29T08:04:15.681Z turn A1 "behind the full window: go on." 0 ms
+[oc-garbled-answer] 2026-12-29T08:04:35.682Z turn A1 "behind the full window: go on." 0 ms
+[oc-garbled-answer] 2026-12-29T08:04:55.683Z turn A1 "behind the full window: go on." 1 ms
+[oc-garbled-answer] 2026-12-29T08:05:15.684Z turn A1 "behind the full window: go on." 1 ms
+[oc-garbled-answer] 2026-12-29T08:05:35.684Z turn A1 "behind the full window: go on." 0 ms
+[oc-garbled-answer] 2026-12-29T08:05:55.685Z turn A1 "behind the full window: go on." 0 ms
+[oc-garbled-answer] 2026-12-29T08:06:15.686Z turn A1 "behind the full window: go on." 0 ms
+[oc-garbled-answer] 2026-12-29T08:06:35.687Z turn A1 "behind the full window: go on." 1 ms
+[oc-garbled-answer] 2026-12-29T08:06:55.688Z turn A1 "behind the full window: go on." 1 ms
+[oc-garbled-answer] 2026-12-29T08:07:15.688Z turn A1 "behind the full window: go on." 0 ms
+[oc-garbled-answer] 2026-12-29T08:07:35.689Z turn A1 "behind the full window: go on." 0 ms
+[oc-garbled-answer] 2026-12-29T08:07:55.739Z read end
+[oc-garbled-answer] 2026-12-29T08:07:55.948Z done
+EXIT 0

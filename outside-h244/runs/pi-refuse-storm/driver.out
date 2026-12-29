@@ -1,0 +1,20 @@
+[pi-refuse-storm] 2026-12-29T07:50:41.003Z daemon up, data root /data/tsw/tmp/h244-d-KSRr3l
+[pi-refuse-storm] 2026-12-29T07:50:41.780Z open A1 = 01a2c0c7-aeb3-7607-8030-8fd2d67233f5 in /data/tsw/tmp/pi-e2e-1798530640217-citxzr/work
+[pi-refuse-storm] 2026-12-29T07:50:41.964Z turn A1 "Standing rule 1: Keep every temporary fi" 184 ms
+[pi-refuse-storm] 2026-12-29T07:50:42.008Z turn A1 "filler turn 2: ballast words ballast wor" 44 ms
+[pi-refuse-storm] 2026-12-29T07:50:42.050Z turn A1 "filler turn 3: ballast words ballast wor" 42 ms
+[pi-refuse-storm] 2026-12-29T07:50:42.100Z turn A1 "filler turn 4: ballast words ballast wor" 49 ms
+[pi-refuse-storm] 2026-12-29T07:50:42.147Z turn A1 "filler turn 5: ballast words ballast wor" 47 ms
+[pi-refuse-storm] 2026-12-29T07:50:42.191Z turn A1 "filler turn 6: ballast words ballast wor" 44 ms
+[pi-refuse-storm] 2026-12-29T07:50:42.226Z turn A1 "filler turn 7: ballast words ballast wor" 34 ms
+[pi-refuse-storm] 2026-12-29T07:50:42.260Z turn A1 "the turn that fills the window: ballast " 34 ms
+[pi-refuse-storm] 2026-12-29T07:50:42.261Z control {"fail":{"history_summarizer_fold":{"times":100000,"status":429}}}
+[pi-refuse-storm] 2026-12-29T07:50:42.262Z turn A1 "behind the full window: go on." 1 ms
+[pi-refuse-storm] 2026-12-29T07:52:26.315Z read storm
+[pi-refuse-storm] 2026-12-29T07:52:26.315Z control {"fail":{}}
+[pi-refuse-storm] 2026-12-29T07:52:26.321Z turn A1 "behind the full window: go on." 6 ms
+[pi-refuse-storm] 2026-12-29T07:52:46.327Z turn A1 "behind the full window: go on." 5 ms
+[pi-refuse-storm] 2026-12-29T07:52:47.088Z waitFold A1 1: reached, 2 segments, 761 ms
+[pi-refuse-storm] 2026-12-29T07:52:54.113Z read end
+[pi-refuse-storm] 2026-12-29T07:52:54.206Z done
+EXIT 0

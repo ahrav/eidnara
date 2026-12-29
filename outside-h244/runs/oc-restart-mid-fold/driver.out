@@ -1,0 +1,23 @@
+[oc-restart-mid-fold] 2026-12-29T07:50:40.998Z daemon up, data root /data/tsw/tmp/opencode-e2e-my8epfmr11x5/data
+[oc-restart-mid-fold] 2026-12-29T07:50:46.895Z open A1 = ses_d3f383c96ffePN6Fi9HV48cmhl in /data/tsw/tmp/opencode-e2e-my8epfmr11x5/work
+[oc-restart-mid-fold] 2026-12-29T07:50:47.943Z turn A1 "Standing rule 1: Keep every temporary fi" 1047 ms
+[oc-restart-mid-fold] 2026-12-29T07:50:48.047Z turn A1 "filler turn 2: ballast words ballast wor" 104 ms
+[oc-restart-mid-fold] 2026-12-29T07:50:48.127Z turn A1 "filler turn 3: ballast words ballast wor" 80 ms
+[oc-restart-mid-fold] 2026-12-29T07:50:48.550Z turn A1 "filler turn 4: ballast words ballast wor" 423 ms
+[oc-restart-mid-fold] 2026-12-29T07:50:48.610Z turn A1 "filler turn 5: ballast words ballast wor" 60 ms
+[oc-restart-mid-fold] 2026-12-29T07:50:48.718Z turn A1 "filler turn 6: ballast words ballast wor" 108 ms
+[oc-restart-mid-fold] 2026-12-29T07:50:49.095Z turn A1 "filler turn 7: ballast words ballast wor" 377 ms
+[oc-restart-mid-fold] 2026-12-29T07:50:49.194Z turn A1 "the turn that fills the window: ballast " 99 ms
+[oc-restart-mid-fold] 2026-12-29T07:50:49.195Z control {"stallMidStream":{"history_summarizer_fold":{"ms":60000,"times":1}}}
+[oc-restart-mid-fold] 2026-12-29T07:50:49.195Z turn A1 "behind the full window: go on." 0 ms
+[oc-restart-mid-fold] 2026-12-29T07:50:51.452Z waitMeter history_summarizer_fold/arrived x1: reached (1), 2257 ms
+[oc-restart-mid-fold] 2026-12-29T07:50:56.484Z read held
+[oc-restart-mid-fold] 2026-12-29T07:50:56.734Z daemon restarted, 250 ms
+[oc-restart-mid-fold] 2026-12-29T07:52:06.766Z read restarted
+[oc-restart-mid-fold] 2026-12-29T07:52:06.767Z turn A1 "behind the full window: go on." 1 ms
+[oc-restart-mid-fold] 2026-12-29T07:52:16.769Z turn A1 "behind the full window: go on." 1 ms
+[oc-restart-mid-fold] 2026-12-29T07:54:16.857Z NOT REACHED within 120000 ms: fold 1 of A1
+[oc-restart-mid-fold] 2026-12-29T07:54:16.857Z waitFold A1 1: NOT reached, 0 segments, 120088 ms
+[oc-restart-mid-fold] 2026-12-29T07:54:19.890Z read end
+[oc-restart-mid-fold] 2026-12-29T07:54:20.066Z done
+EXIT 0

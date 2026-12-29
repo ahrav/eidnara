@@ -1,0 +1,16 @@
+[pi-reset-1] 2026-12-29T07:50:40.997Z daemon up, data root /data/tsw/tmp/h244-d-zeejrd
+[pi-reset-1] 2026-12-29T07:50:41.776Z open A1 = 01a2c0c7-aeac-7219-9197-316e1b75a502 in /data/tsw/tmp/pi-e2e-1798530640221-878phy/work
+[pi-reset-1] 2026-12-29T07:50:41.963Z turn A1 "Standing rule 1: Keep every temporary fi" 187 ms
+[pi-reset-1] 2026-12-29T07:50:42.010Z turn A1 "filler turn 2: ballast words ballast wor" 46 ms
+[pi-reset-1] 2026-12-29T07:50:42.054Z turn A1 "filler turn 3: ballast words ballast wor" 44 ms
+[pi-reset-1] 2026-12-29T07:50:42.098Z turn A1 "filler turn 4: ballast words ballast wor" 43 ms
+[pi-reset-1] 2026-12-29T07:50:42.144Z turn A1 "filler turn 5: ballast words ballast wor" 45 ms
+[pi-reset-1] 2026-12-29T07:50:42.188Z turn A1 "filler turn 6: ballast words ballast wor" 44 ms
+[pi-reset-1] 2026-12-29T07:50:42.220Z turn A1 "filler turn 7: ballast words ballast wor" 32 ms
+[pi-reset-1] 2026-12-29T07:50:42.253Z turn A1 "the turn that fills the window: ballast " 33 ms
+[pi-reset-1] 2026-12-29T07:50:42.254Z control {"resetMidStream":{"history_summarizer_fold":{"times":1}}}
+[pi-reset-1] 2026-12-29T07:50:42.257Z turn A1 "behind the full window: go on." 3 ms
+[pi-reset-1] 2026-12-29T07:50:45.049Z waitFold A1 1: reached, 2 segments, 2792 ms
+[pi-reset-1] 2026-12-29T07:50:52.092Z read end
+[pi-reset-1] 2026-12-29T07:50:52.182Z done
+EXIT 0

@@ -1,0 +1,16 @@
+[oc-fault-500] 2026-12-29T07:50:40.998Z daemon up, data root /data/tsw/tmp/opencode-e2e-my8epfmuuq3o/data
+[oc-fault-500] 2026-12-29T07:50:46.898Z open A1 = ses_d3f383c94ffeN2hdB2LC1VGsDU in /data/tsw/tmp/opencode-e2e-my8epfmuuq3o/work
+[oc-fault-500] 2026-12-29T07:50:47.922Z turn A1 "Standing rule 1: Keep every temporary fi" 1024 ms
+[oc-fault-500] 2026-12-29T07:50:48.032Z turn A1 "filler turn 2: ballast words ballast wor" 110 ms
+[oc-fault-500] 2026-12-29T07:50:48.112Z turn A1 "filler turn 3: ballast words ballast wor" 80 ms
+[oc-fault-500] 2026-12-29T07:50:48.523Z turn A1 "filler turn 4: ballast words ballast wor" 411 ms
+[oc-fault-500] 2026-12-29T07:50:48.585Z turn A1 "filler turn 5: ballast words ballast wor" 62 ms
+[oc-fault-500] 2026-12-29T07:50:48.662Z turn A1 "filler turn 6: ballast words ballast wor" 77 ms
+[oc-fault-500] 2026-12-29T07:50:49.090Z turn A1 "filler turn 7: ballast words ballast wor" 428 ms
+[oc-fault-500] 2026-12-29T07:50:49.168Z turn A1 "the turn that fills the window: ballast " 78 ms
+[oc-fault-500] 2026-12-29T07:50:49.168Z control {"fail":{"history_summarizer_fold":{"times":3,"status":500,"type":"InternalServerException","message":"The system encountered an unexpected error."}}}
+[oc-fault-500] 2026-12-29T07:50:49.169Z turn A1 "behind the full window: go on." 1 ms
+[oc-fault-500] 2026-12-29T07:51:06.346Z waitFold A1 1: reached, 2 segments, 17177 ms
+[oc-fault-500] 2026-12-29T07:51:09.382Z read end
+[oc-fault-500] 2026-12-29T07:51:09.615Z done
+EXIT 0
