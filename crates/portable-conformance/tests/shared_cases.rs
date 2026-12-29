@@ -148,16 +148,16 @@ fn the_delayed_search_fails_a_provider_that_reads_its_copy_at_the_read_behind_th
     );
 }
 
-/// The file's first Find behind the hide asks for one result, at step 8 from 0: the memory beside the hidden record, which
-/// is the earlier write of the two and holds the query's term as often, so the provider's own ranking puts the hidden
-/// record in that one place.
+/// The file's last Find, behind the hide and the restart, asks for one result, at step 16 from 0: the memory beside the
+/// hidden record, which is the earlier write of the two and holds the query's term as often, so the provider's own ranking
+/// puts the hidden record in that one place. Each Find ahead of it asks for five, which leaves room for both.
 #[test]
 fn the_hidden_record_s_file_fails_a_provider_whose_hidden_record_takes_a_place_at_the_cut() {
     let name = "shared case 3, a fresh run behind a hide of the record:";
     assert_eq!(result(name, None), CaseResult::Pass);
     let planted = result(name, Some(Fault::TakesAPlaceAtTheCut));
     assert!(
-        matches!(&planted, CaseResult::Fail { step: Some(8), reason }
+        matches!(&planted, CaseResult::Fail { step: Some(16), reason }
             if reason.contains("the answer holds 0 results, not 1")),
         "{planted:?}"
     );
