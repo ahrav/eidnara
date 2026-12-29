@@ -11,8 +11,8 @@ use super::harness::{
 };
 use super::support::gateway_process::{find, handle_of, read};
 
-const NAMES: [&str; 9] = [
-    "5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8", "5.9",
+const NAMES: [&str; 10] = [
+    "5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8", "5.9", "5.10",
 ];
 
 /// The root of the unmapped workspace `team-x`: `printf 'eidnara.portable.workspace.v1\0team-x' | sha256sum`. It is
@@ -267,7 +267,8 @@ async fn case5_a_revoked_membership() {
     let kept = site.scan(week, &[]);
     assert!(kept.contains(&stored), "{kept:?}");
     let running = site.scan(value, &[&key, &field]);
-    ended(hers);
+    let (status, left, log) = hers.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()));
     let behind = site.scan(value, &[&key, &field]);
     assert_eq!([running, behind], [vec![], Vec::<String>::new()]);
     table.same(
@@ -275,6 +276,22 @@ async fn case5_a_revoked_membership() {
         "a host sends a record of its own as a candidate of `host_records` in a Find that also answers the team's \
          note, and the data root is scanned for a value in the record's key and field and for the digests of the three",
         "the record is found, and no file, name or cell under the data root holds the value or a digest",
+        "none",
+    );
+    // The gateway's own log, its standard error, stands outside the data root: the host keeps it or drops it.
+    let answered = r#""event":"answered""#;
+    let lines = log.lines().filter(|line| line.contains(answered)).count();
+    assert_eq!(lines, 2, "{log}");
+    let texts = [value, "ledger", handle.as_str(), "carol", "team-y"];
+    let held: Vec<&str> = (texts.into_iter())
+        .filter(|text| log.contains(text))
+        .collect();
+    assert_eq!(held, Vec::<&str>::new(), "{log}");
+    table.same(
+        "5.10",
+        "the log that the gateway of 5.9 wrote to its standard error is read for the record's value, a term of the \
+         query, the handle, the principal and the workspace id",
+        "none of them; one `answered` line for the Bind and one for the Find",
         "none",
     );
     table.finish(&NAMES);

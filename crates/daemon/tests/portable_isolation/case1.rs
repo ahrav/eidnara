@@ -11,9 +11,9 @@ use super::support::applied::applied_messages;
 
 const LEDGER: &str = "alice keeps the harbor ledger in the blue drawer";
 
-const NAMES: [&str; 14] = [
+const NAMES: [&str; 15] = [
     "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13",
-    "1.14",
+    "1.14", "1.15",
 ];
 
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
@@ -140,6 +140,22 @@ async fn case1_two_users() {
         "one record",
     );
     ended(hers);
+
+    // A principal whose name differs from alice's in the case of one letter is another principal. The note alice
+    // wrote to the workspace shows that the binding reaches it.
+    let (mut other, handle) = site.bound(1, &Who::new("acme", "Alice")).await;
+    assert_eq!(found(&mut other, &handle, "harbor"), BTreeSet::new());
+    assert_missing(&mut other, &handle, &ledger);
+    assert_eq!(found(&mut other, &handle, "pier"), set(&[&shared_note]));
+    table.same(
+        "1.15",
+        "a host binds `acme` as the principal `Alice`, whose name differs from `alice` in the case of one letter, \
+         looks for the note alice wrote for herself and reads it by its key, then looks for one she wrote to the \
+         workspace",
+        "not found, `missing`, then found",
+        "not found, `missing`",
+    );
+    ended(other);
 
     let own = Site::start().await;
     plugins_path(&site, &own, &mut table).await;

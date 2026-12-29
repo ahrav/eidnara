@@ -1,16 +1,18 @@
+use portable_contract::BindRequest;
 use portable_gateway::Written;
 use serde_json::json;
 
 use super::cited::DIRECTORY_IDENTIFIES_NOTHING;
 use super::harness::{
-    Site, Table, Who, assert_missing, content, ended, found, found_over, reached, set,
+    Site, Table, Who, assert_missing, content, ended, found, found_over, keys, reached, set,
 };
+use super::support::gateway_process::{find, handle_of, read};
 
 /// The root of the unmapped workspace `team-y`: `printf 'eidnara.portable.workspace.v1\0team-y' | sha256sum`.
 const TEAM_Y_ROOT: &str =
     "/proc/eidnara-workspace/./7f9fdb0c5d41ebae6e3aa2fa4475f56500c8023fb1d908863937f147adf8a88d";
 
-const NAMES: [&str; 5] = ["2.1", "2.2", "2.3", "2.4", "2.5"];
+const NAMES: [&str; 7] = ["2.1", "2.2", "2.3", "2.4", "2.5", "2.6", "2.7"];
 
 /// Case 2. A host says "a team" as a workspace, and a member of two teams holds one gateway: its Bind names one team's
 /// workspace, and one `reach` maps an alias to the other's. Each gateway takes one of the connections the daemon admits
@@ -136,5 +138,81 @@ async fn case2_two_overlapping_teams() {
     );
     ended(carol);
     ended(bob);
+
+    // A member of both teams whose host takes the second team back: its Bind allows `reach` and `end` and lists one
+    // alias.
+    let frank = BindRequest {
+        operations: ["find", "read", "reach", "end"].map(str::to_owned).to_vec(),
+        ..member("team-x", "frank")
+            .reaching(&["other_team"])
+            .request("b-1")
+    };
+    let mut frank_gateway = site.gateway(1).await;
+    let frank_handle = handle_of(&frank_gateway.exchange(&json!({ "bind": frank })), "b-1");
+    let over = |handle: &str, id: &str, alias: &str| {
+        let mut request = find(id, handle, "lantern");
+        request["find"]["sources"] = json!(["memory", alias]);
+        request
+    };
+    let own_alone = |alias: &str| {
+        json!([
+            {"source": "memory", "outcome": "complete", "freshness": "current"},
+            {"source": alias, "outcome": "denied"},
+        ])
+    };
+    // An alias that the Bind did not list.
+    let unlisted = json!({"reach": {"request_id": "h-1", "handle": frank_handle,
+        "sources": [{"source": "third_team", "workspace": "team-y"}]}});
+    assert_eq!(
+        frank_gateway.exchange(&unlisted),
+        json!({"request_id": "h-1", "outcome": "denied"})
+    );
+    let answer = frank_gateway.exchange(&over(&frank_handle, "f-1", "third_team"));
+    assert_eq!(answer["sources"], own_alone("third_team"), "{answer}");
+    assert_eq!(keys(&answer), set(&[&x_note]));
+    table.same(
+        "2.7",
+        "frank's host sends a `reach` that maps `team-y` to an alias that his Bind did not list, then one Find over \
+         `memory` and that alias",
+        "`denied`, then team x's note alone, with the alias `denied`",
+        "`denied`, and team x's note alone",
+    );
+    reached(
+        &mut frank_gateway,
+        &frank_handle,
+        &[("other_team", "team-y")],
+    );
+    let both = found_over(
+        &mut frank_gateway,
+        &frank_handle,
+        &["memory", "other_team"],
+        "lantern",
+    );
+    assert_eq!(
+        both,
+        [of("memory", &x_note), of("other_team", &y_note)].into()
+    );
+    let end = json!({"end": {"request_id": "u-1", "handle": frank_handle, "source": "other_team"}});
+    assert_eq!(
+        frank_gateway.exchange(&end),
+        json!({"request_id": "u-1", "outcome": "ended"})
+    );
+    let answer = frank_gateway.exchange(&over(&frank_handle, "f-2", "other_team"));
+    assert_eq!(answer["sources"], own_alone("other_team"), "{answer}");
+    assert_eq!(keys(&answer), set(&[&x_note]));
+    let mut by_key = read("r-1", &frank_handle, &y_note.object_id, y_note.revision);
+    by_key["read"]["source"] = json!("other_team");
+    assert_eq!(
+        frank_gateway.exchange(&by_key),
+        json!({"request_id": "r-1", "outcome": "denied"})
+    );
+    table.same(
+        "2.6",
+        "frank leaves team y: his host maps `team-y` to the alias by a `reach`, finds both teams' notes, sends an \
+         `end` that names the alias, and then one Find over both and a Read of team y's note under the alias",
+        "`reached`, both notes, `ended`; then team x's note alone with the alias `denied`, and the Read `denied`",
+        "nothing of team y's behind the `end`",
+    );
+    ended(frank_gateway);
     table.finish(&NAMES);
 }

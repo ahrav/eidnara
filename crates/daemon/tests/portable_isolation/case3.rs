@@ -14,7 +14,13 @@ use super::support::gateway_process::find;
 const ACME_ROOT: &str =
     "/proc/eidnara-workspace/./1ab36330e7ce44b84bb9fa821cecc90dfadb7b5fc0675cf0175bb4ab498ccd72";
 
-const NAMES: [&str; 8] = ["3.1", "3.2", "3.3", "3.4", "3.5", "3.6", "3b.1", "3b.2"];
+/// The root of the unmapped workspace `Acme`: `printf 'eidnara.portable.workspace.v1\0Acme' | sha256sum`.
+const ACME_CAPITAL_ROOT: &str =
+    "/proc/eidnara-workspace/./09cd2fe6a819b2c71fa564caf3c4272055529b481301a789150fc3028861e1e5";
+
+const NAMES: [&str; 9] = [
+    "3.1", "3.2", "3.3", "3.4", "3.5", "3.6", "3.7", "3b.1", "3b.2",
+];
 
 /// Case 3. A host says "an organization" as a workspace id, or as a data root with a daemon of its own. Both keep
 /// a Find and a Read apart. Under one data root nothing below the host ties a workspace id to an organization.
@@ -160,6 +166,26 @@ async fn case3_two_organizations() {
         "the same answer",
     );
     ended(gil);
+
+    // A workspace id that differs from acme's in the case of one letter names another workspace.
+    let (mut other, handle) = one.bound(1, &Who::new("Acme", "ann")).await;
+    (one.finds_nothing(
+        "3.7",
+        &mut other,
+        &handle,
+        "contract",
+        ACME_CAPITAL_ROOT.as_ref(),
+    ))
+    .await;
+    assert_missing(&mut other, &handle, &copper);
+    table.same(
+        "3.7",
+        "one data root: a host binds the workspace id `Acme`, which differs from `acme` in the case of one letter, \
+         looks for acme's price notes and reads one by its key",
+        "bound, nothing found, `missing`",
+        "nothing found, `missing`",
+    );
+    ended(other);
     write_at_once(&mut table).await;
     table.finish(&NAMES);
 }
