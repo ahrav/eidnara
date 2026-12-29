@@ -13,6 +13,7 @@ use host_runtime::model_execution::backend::{
     ContextCapabilities, ErrorClass, EventSink, FinishReason, Harness, LlmExecutionBackend,
     SinkStatus,
 };
+use host_runtime::model_execution::usage::TokenUsage;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -94,6 +95,10 @@ enum WireEvent {
     AnsweringModel {
         model: String,
     },
+    ReportedUsage {
+        usage: Value,
+    },
+    AttemptReplaced,
     AssistantText {
         text: String,
         finish_reason: Option<String>,
@@ -134,6 +139,10 @@ impl From<&BackendEvent> for WireEvent {
             BackendEvent::AnsweringModel { model } => Self::AnsweringModel {
                 model: model.clone(),
             },
+            BackendEvent::ReportedUsage(tally) => Self::ReportedUsage {
+                usage: serde_json::json!(tally),
+            },
+            BackendEvent::AttemptReplaced => Self::AttemptReplaced,
             BackendEvent::AssistantText {
                 text,
                 finish_reason,
@@ -208,6 +217,10 @@ impl TryFrom<WireEvent> for BackendEvent {
                 harness: Harness::parse(&harness).ok_or(harness)?,
             },
             WireEvent::AnsweringModel { model } => Self::AnsweringModel { model },
+            WireEvent::ReportedUsage { usage } => Self::ReportedUsage(
+                TokenUsage::from_wire(&usage).ok_or_else(|| "invalid usage report".to_owned())?,
+            ),
+            WireEvent::AttemptReplaced => Self::AttemptReplaced,
             WireEvent::AssistantText {
                 text,
                 finish_reason: reason,

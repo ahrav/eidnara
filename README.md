@@ -1074,10 +1074,10 @@ correction counting as a write.
 
 Version 2's cases stand in `crates/portable-conformance/fixtures-version-2` of a checkout of the default branch, where
 `fixtures_version_2_dir()` names that directory; the crates at the tag `contract-release-1` hold neither. No release
-names these cases yet. The suite's own test runs them on its scripted provider of both versions
-(`ScriptedProvider::both_versions()`), and a test of the daemon's crate runs them on a build of the default branch,
-whose gateway binds version 2; they are part of no run against the pinned build of release 1, which binds version 1
-alone.
+names these cases yet. The suite's own test runs them on its scripted provider that lists every operation they need
+(`ScriptedProvider::optional_operations()`), and a test of the daemon's crate runs them on a build of the default
+branch, whose gateway binds version 2 and which leaves the cases that need `capture`, `select`, `summarize` or `edit`
+not served; they are part of no run against the pinned build of release 1, which binds version 1 alone.
 
 A client that is a program, in any language, runs through `ThroughProgram`: in the block above, the lines from
 `let mut provider` to `provider.stop().unwrap();` become these.
@@ -1674,6 +1674,7 @@ notice at the refusal says which of the two helps.
 | Memory extraction | in the background after turns; Pi also tries queued, due text when a TUI or RPC session opens | the summarizer chain |
 | Standing or remark sorting | when a poll finds the capture queue drained and the project's lasting statements take more than three quarters of the smallest memory block of its open sessions, in the background; up to 40 statements a call | the same |
 | History summarization | when a session's history is folded | the same |
+| Hosted memory review | when an enabled reviewer reads a session or a stored memory | the configured review models |
 | `/eidnara-aug` | each time that you type it, whatever the settings for memory and summaries say | those that `context_researcher` names |
 
 The daemon folds and sorts with its own credentials. For OpenAI capture, Pi uses its ChatGPT login if the model is
@@ -1684,8 +1685,14 @@ On public evaluation data, with a build of 2 December 2026 and Claude Opus 5.5 a
 about 0.05 USD per user turn and the sorting about 0.002 USD per session. Neither an opening attempt nor a first
 request guarantees that new memory is available.
 
-Pi and OpenCode leave these calls out of their session totals. Check your provider's usage or billing records for
-charges to each account.
+Pi and OpenCode leave these calls out of their session totals. `/eidnara-status` shows the daemon calls Eidnara saw:
+summary calls for this session, and sorting and hosted review calls for the project. There is no row for a kind it
+has not seen run. These counts stay in the running daemon. The status does not count direct reviews under an owner's
+recorded approval or calls made by your harness, such as memory extraction and `/eidnara-aug`. In Pi the status is a
+dialog, and where the terminal has too few rows for it, the status stands in the session as a text.
+
+Some calls or token reports can be missing. A report describes the deciding run, and Pi and OpenCode can both fill
+in missing token counts with zeros. Check your provider's usage or billing records for charges to each account.
 
 In OpenCode each extraction runs in a session of its own, without your standing instructions and your MCP servers; a
 server that another plugin adds can still start. OpenCode before 1.19.1 can publish a session by itself

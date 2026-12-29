@@ -2020,6 +2020,7 @@ async fn a_live_summarizer_settles_open_items_across_two_folds() {
     let factory = Arc::new(RealHistorySummarizerProducerFactory {
         cancellation: CancellationToken::new(),
         own: crate::history_summarizer_producer::OwnConnection::new(required(LIVE_CONNECTION_FILE)),
+        usage_supervisor: Arc::default(),
     });
     let wait = Duration::from_secs(required(LIVE_WAIT_SECONDS).parse().unwrap());
     let config = DaemonConfig {
