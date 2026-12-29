@@ -2205,8 +2205,8 @@ keeps in memory for each waiting source: one for each plan the store took for th
 `provider_unavailable` was too large for a slow model, was refused with no fault of
 the model named, or reached nobody. It moves the failure stage of each of its
 sources as a recorded failure does, in the daemon's memory: the next extraction of
-the source goes alone and to the next model of the chain, the one behind it without
-the stored rows as well, and such an end that makes three, recorded failures
+the source goes alone and to the next model of the chain, the one behind it also with the
+reference memories, and under the duplicate rule, of a source's last attempt, and such an end that makes three, recorded failures
 included, holds the source back for the six hours of a pause. A recorded failure
 pauses a source by its own count alone and leaves these ends counted. Behind its third
 hold the source goes behind all ripe ones of its queue that had
