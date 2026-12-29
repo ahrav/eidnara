@@ -10,7 +10,7 @@ Seat h260 (explore, fields), 29 December 2026, host x86_64 (`uname -m`), 96 core
 
 ### 1. The list
 
-57 rules of the form "for each X in this store there is exactly one Y in that one" (25 of the kernel store and its evidence objects, 1 of the erase, 3 of the Memory Store, 5 of the capture queue against the kernel, 7 of the session delete and the use records against both stores, 14 of the search projection and its lifecycle record against the kernel, 2 of the run files). 39 are breaks, 13 residue, 5 notes. The 57th, S14, came in the seat's last hour and was read on the 74 roots still held, not on the kill roots. Each stands in `RULES.md` with the line that makes it true, what can break it, and where the daemon checks it.
+57 rules of the form "for each X in this store there is exactly one Y in that one" (25 of the kernel store and its evidence objects, 1 of the erase, 3 of the Memory Store, 5 of the capture queue against the kernel, 7 of the session delete and the use records against both stores, 14 of the search projection and its lifecycle record against the kernel, 2 of the run files). 39 are breaks, 13 residue, 5 notes. The 57th, S14, came in the seat's last hour and was read on the 76 roots still held, not on the kill roots. Each stands in `RULES.md` with the line that makes it true, what can break it, and where the daemon checks it.
 
 | Where the daemon checks the rule | Count | Rules |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ Each root was made by the product's own roads, stopped, copied, and read by the 
 | A copy of `eidnara/context` put back beside an admitted search (my run) | `rsc-pre-start`, `rsc-after` | **S04, S05 (260), S06 (60, then 180), S07 (260) broken** before the start and behind it; S13 before it |
 | Release `eidnara-2026.12.28.4` (`a932e6fb7f44`) writes 300 memories and 6 sessions, the tip starts it once | `update-pre`, `update` | clean; K13 144 |
 | 16 erases of a record, each cut by a kill 0 to 120 ms behind its send and then sent again; one more cut and left (my run) | `ek-final`, `ek-half-after` | clean once each erase was carried to `done`; **E01 broken** (the object file and the search payload) for the one left, behind the next start |
-| Three daemon lives in a row, each ended by a kill inside the restart's rebuild of the search (my runs `sh`, `si`; controls `sf`, `sg` with clean stops) | `sh-blocked`, `sh-final`, `si-blocked`, `si-final` | **S14 broken** behind the three lives and behind the next start, 40 new memories and `search rebuild`; the controls clean |
+| Three daemon lives in a row, each ended by a kill inside the restart's rebuild of the search (my runs `sh`, `si`, `sj`; controls `sf`, `sg` with clean stops) | `sh-`, `si-`, `sj-blocked` and `-final` | **S14 broken** behind the three lives and behind the next start, 40 new memories and `search rebuild`; the controls clean |
 | 445 kills under load, each before the next start and behind it | section 3 | **U01** in 38 and 38; the search's checkpoint standing for good in all eight lineages |
 | A delete cut by a kill, then capture with a model (my run) | `hc-half-deleted`, `hc-after-week` | **U01** 1, Q03 60; then **Q05** 59, U01 1 |
 | 20 OpenCode sessions deleted through OpenCode, the daemon killed 0 to 101 ms behind each (my run) | `week-hd-final` | clean, nothing left |

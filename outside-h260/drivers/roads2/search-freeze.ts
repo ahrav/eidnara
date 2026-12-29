@@ -66,6 +66,20 @@ const status = async (label: string, session: string): Promise<void> => {
     const answer = await searchLifecycleStatus(root.connectionFile, repo, session).catch((error: unknown) => `error ${String(error).slice(0, 200)}`);
     log(label, isSearchLifecycleStatus(answer) ? { record: answer.record, admission: answer.admission, progress: answer.progress } : answer);
 };
+/** True where the record in work holds a staged seed that the search profile names as current (the staged family is selected). */
+const stagedSelected = (): "selected" | "completed" | "no" => {
+    try {
+        const whole = JSON.parse(readFileSync(join(root.dataDir, "search-lifecycle", "intent.json"), "utf8"));
+        if (whole.current !== undefined) return "completed";
+        const profile = JSON.parse(readFileSync(join(root.dataDir, "eidnara/lifecycle/search-profile.json"), "utf8"));
+        return typeof whole.staged_seed_digest === "string" && profile.current === whole.staged_seed_digest ? "selected" : "no";
+    } catch {
+        return "no";
+    }
+};
+const early = new Map<number, string>();
+const earlyRetired = new Set<string>();
+const EARLY = `marlinspike${NAME}`;
 const created = new Map<number, string>();
 const retired = new Set<string>();
 const query = async (label: string, wire: Wire): Promise<void> => {
@@ -86,6 +100,14 @@ log("copy", `cp -a ${SOURCE}: exit ${spawnSync("cp", ["-a", `${SOURCE}/.`, `${ro
 start(root);
 let wire = await openWire(root, repo, `h260-${NAME}-a`);
 await waitForSearchAdmitted(host, repo, wire.sessionId, 180_000);
+if (END === "kill-selected") {
+    for (let i = 0; i < 20; i += 1) {
+        const call = `call_${NAME}_early_${i}`;
+        const answer = await wire.memory("create", call, { category: "NAMING", content: `h260 ${NAME} ${EARLY} naming rule ${i}: crate ${i * 17 + 2} takes the prefix of its owner` });
+        if (/"outcome":"(applied|already applied)"/.test(answer)) early.set(i, wire.objectId(call));
+    }
+    log("early memories", early.size);
+}
 log("caught up", (await waitForSearchCaughtUp(host, repo, wire.sessionId, 600_000)).progress);
 log("record, caught up", record());
 await wire.close();
@@ -116,7 +138,16 @@ for (let life = 1; life <= 10; life += 1) {
             }
             await Bun.sleep(25);
         }
-        if (END === "kill-staged") {
+        if (END === "kill-selected") {
+            // Wait until the staged family is selected while the record is still in work, at most 3 s.
+            const waited = Date.now();
+            let state = stagedSelected();
+            while (state === "no" && Date.now() - waited < 3_000) {
+                await Bun.sleep(1);
+                state = stagedSelected();
+            }
+            log(`short life ${life}`, `the staged family: ${state}, ${Date.now() - waited} ms behind the record's change`);
+        } else if (END === "kill-staged") {
             // Wait until the record in work (not yet under `current`) holds a staged seed, at most 3 s.
             const waited = Date.now();
             while (Date.now() - waited < 3_000) {
@@ -129,7 +160,7 @@ for (let life = 1; life <= 10; life += 1) {
     } else await Bun.sleep(Math.max(0, LIFE_MS - (Date.now() - began)));
     const lived = Date.now() - began;
     const seen = record();
-    if (END === "kill" || END === "kill-staged") {
+    if (END === "kill" || END === "kill-staged" || END === "kill-selected") {
         const pid = daemonPid();
         if (pid === undefined) log(`short life ${life}`, "no pid of a running daemon found; stopping instead");
         else {
@@ -177,10 +208,27 @@ for (let i = 0; i < 10; i += 1) {
         retired.add(id);
     }
 }
-log("behind the freeze", { created: applied, retired: gone });
+let earlyGone = 0;
+for (let i = 0; i < 10; i += 1) {
+    const id = early.get(i);
+    if (!id) continue;
+    if (/"outcome":"(applied|already applied)"/.test(await wire.memory("archive", `call_${NAME}_early_${i}_retire`, { objectId: id, reason: "h260 retired behind the freeze" }))) {
+        earlyGone += 1;
+        earlyRetired.add(id);
+    }
+}
+log("behind the freeze", { created: applied, retired: gone, early_retired: earlyGone });
 await Bun.sleep(20_000);
 await status("status 20 s behind the new writes", wire.sessionId);
 await query("retrieval.query for the new word", wire);
+const earlyQuery = async (label: string): Promise<void> => {
+    if (early.size === 0) return;
+    const answer = await wire.raw({ method: "retrieval.query", project_root: repo, query: `${EARLY} naming rule`, destination: "local", remaining_ms: 20_000 }, 30_000).catch((error: unknown) => `error ${String(error).slice(0, 300)}`);
+    const flat = typeof answer === "string" ? answer : JSON.stringify(answer);
+    const code = typeof answer === "string" ? "error" : String((answer as Record<string, unknown>)?.terminal ?? (answer as Record<string, unknown>)?.kind);
+    log(label, `kind or terminal: ${code}; bytes ${flat.length}; of the ${early.size - earlyRetired.size} live early memories the answer names ${[...early.values()].filter((id) => !earlyRetired.has(id) && flat.includes(id)).length}; of the ${earlyRetired.size} early ones retired behind the block it names ${[...earlyRetired].filter((id) => flat.includes(id)).length}`);
+};
+await earlyQuery("retrieval.query for the early word");
 
 // 5
 log("eidnara-host status", launch(root, ["status"]).stdout.slice(0, 420));
@@ -190,6 +238,7 @@ log("eidnara-host search rebuild", `exit ${rebuild.status} ${rebuild.stdout.slic
 await Bun.sleep(30_000);
 await status("status 30 s behind `search rebuild`", wire.sessionId);
 await query("retrieval.query behind `search rebuild`", wire);
+await earlyQuery("retrieval.query for the early word behind `search rebuild`");
 log("record at the end", record());
 await wire.close();
 await stop(root);
