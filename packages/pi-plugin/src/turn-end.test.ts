@@ -98,7 +98,7 @@ async function openPi() {
     undo.push(() => module.__test.clearPiEidnaraActive());
 
     const open = async (sessionId: string) => {
-        const { pi, allHandlers } = createCountingPi();
+        const { pi, allHandlers, commandHandlers } = createCountingPi();
         await module.default(pi);
         const branch: Entry[] = [entry("first", "user", "Production uses port 4567.")];
         const notify = mock((_text: string, _level: string) => undefined);
@@ -136,7 +136,7 @@ async function openPi() {
         });
         const footer = () =>
             setStatus.mock.calls.filter(([key]) => key === "eidnara-capture").at(-1);
-        return { branch, ctx, emit, footer, notify };
+        return { branch, commandHandlers, ctx, emit, footer, notify, root };
     };
     const { endWait } = module.__test;
     return { ...(await open(SESSION)), demandStart, endWait, open, refuseStart };
@@ -239,6 +239,60 @@ it("agent_end_returns_with_the_answer_where_the_daemon_is_not_connected", async 
         expect.objectContaining({ event: "pending" }),
         SESSION,
     ]);
+});
+
+it("a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_else", async () => {
+    const pi = await openPi();
+    const transport = moduleTransport.HostModuleTransport.prototype;
+    const route = spyOn(transport, "hasSessionRoute").mockReturnValue(true);
+    const deleted: unknown[] = [];
+    let isOff = true;
+    const file = join(pi.root, `2026-12-28_${SESSION}.jsonl`);
+    const call = spyOn(transport, "call").mockImplementation(async (sent) => {
+        if (sent.method === "session.delete") {
+            // The file is back in the moment ahead of the send, and gone again.
+            writeFileSync(file, "{}\n");
+            const mayGoThen = sent.mayGo?.();
+            rmSync(file);
+            deleted.push([sent.sessionId, sent.projectRoot, mayGoThen, sent.mayGo?.()]);
+            if (isOff) throw new Error("the daemon is off");
+            return { ok: true };
+        }
+        return { state: sent.method === "memory.capture" ? "accepted" : "ready" };
+    });
+    undo.push(() => {
+        call.mockRestore();
+        route.mockRestore();
+    });
+    const { sessionManager, ui } = pi.ctx;
+    const ofPi = { ...sessionManager, getSessionFile: () => file };
+    const forget = async (typed: string) => {
+        const input = mock(async (_title: string) => typed);
+        const another = { ...sessionManager, getSessionId: () => "another" };
+        const ctx = { ...pi.ctx, ui: { ...ui, input }, sessionManager: another };
+        await pi.commandHandlers.get("eidnara-forget")?.("", ctx);
+        return input.mock.calls.length;
+    };
+    await pi.emit("agent_end", {}, { ...pi.ctx, sessionManager: ofPi });
+    // Pi writes the file with the first message, and until then there is nothing to note.
+    expect(await forget("yes")).toBe(0);
+    writeFileSync(file, "{}\n");
+    await pi.emit("agent_end", {}, { ...pi.ctx, sessionManager: ofPi });
+    expect(await forget("yes")).toBe(0);
+    rmSync(file);
+    await pi.emit("agent_end");
+    expect(await forget("no")).toBe(1);
+    expect(deleted).toEqual([]);
+    expect(await forget("yes")).toBe(1);
+    expect(deleted).toEqual([[SESSION, pi.root, false, true]]);
+    // Nothing is sent again by itself, and the session is shown until the daemon says that it is gone.
+    isOff = false;
+    for (let turn = 0; turn < 2; turn += 1) await pi.emit("agent_end");
+    await Bun.sleep(20);
+    expect(deleted).toHaveLength(1);
+    expect(await forget("yes")).toBe(1);
+    expect(deleted).toHaveLength(2);
+    expect(await forget("yes")).toBe(0);
 });
 
 it("with_the_daemon_up_agent_end_keeps_its_order", async () => {

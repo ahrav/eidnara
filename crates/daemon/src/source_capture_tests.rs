@@ -592,6 +592,7 @@ async fn capture_job(
             epoch: handler.source_capture.epoch(),
             documents: None,
             candidates: false,
+            transient_tools: Default::default(),
         })
         .unwrap()
         .into_job(
@@ -863,6 +864,7 @@ async fn the_capture_report_carries_no_unit_text() {
             epoch: handler.source_capture.epoch(),
             documents: None,
             candidates: false,
+            transient_tools: Default::default(),
         })
     };
     let foreign = vec![Arc::new(json!({
@@ -1453,6 +1455,7 @@ async fn a_window_past_the_remaining_budget_is_refused_resident_short() {
             epoch: handler.source_capture.epoch(),
             documents: None,
             candidates: false,
+            transient_tools: Default::default(),
         })
     };
     let held = offer().expect("the first window fits");
@@ -1652,6 +1655,7 @@ async fn identity_keys_past_the_remaining_budget_end_resident_short() {
             epoch: handler.source_capture.epoch(),
             documents: None,
             candidates: false,
+            transient_tools: Default::default(),
         })
         .expect("the filler fits");
     let parts: Vec<Value> = (0..9_000)
@@ -2395,6 +2399,44 @@ async fn a_delete_before_the_first_publication_drops_the_pending_capture() {
         "the released job commits nothing"
     );
     assert!(live_for_session(&store, SESSION).is_empty());
+}
+
+/// A pass that is refused on a root without the session's lineage offers nothing to capture. The control: the same window at the session's own root is captured.
+#[tokio::test]
+async fn a_pass_refused_on_another_root_queues_no_capture() {
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    let own = [opencode_user(
+        "msg_u1",
+        1_700_000_000_000,
+        "please run the tests",
+    )];
+    pass(&handler, transform_with(&own, "base-1")).await;
+    settle(&handler).await;
+    let elsewhere = dir.path().join("project-b");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    for (channel, root) in [(8, &elsewhere), (9, &project)] {
+        let mut bound = binding_with_harness(root.to_str().unwrap(), "opencode", SESSION);
+        bound.config = capture_config(true);
+        handler.bind_route(test_route(channel), bound);
+    }
+    let store = kernel_store(&handler);
+    let captured = || live_for_session(&store, SESSION).len();
+    let before = (captured(), report(&handler));
+    let theirs = [opencode_user(
+        "msg_x1",
+        1_700_000_000_000,
+        "tidy the readme",
+    )];
+    let request = handler.test_client_prepare_request(transform_with(&theirs, "base-b"));
+    let refused = handler
+        .handle_transform_for_test(test_route(8), request)
+        .await;
+    assert_eq!(error_code(refused), "session_unresolved");
+    settle(&handler).await;
+    assert_eq!((captured(), report(&handler)), before);
+    pass_on(&handler, test_route(9), transform_with(&theirs, "base-b")).await;
+    settle(&handler).await;
+    assert!(captured() > before.0);
 }
 
 /// D11 scope and the cut between pages: the delete retires exactly the bound project, harness, and session; the same session id under another project or another harness keeps its descriptors and its captures, those of replaced runs and revisions included. A retirement stopped after its first page has ended that page's captures and leaves the rest live, and one `session.delete` then answers `ok` with nothing of the session live; pages of one row walk another project's messages, tool results and replaced runs to the end, each capture in its descriptor's commit.
@@ -4352,7 +4394,8 @@ async fn an_answer_and_a_line_comment_of_more_than_48_hours_ago_are_not_retained
     push_answer(&mut asked, "prt_q2", "A young answer.", young);
     let mut second = opencode_user("msg_u2", young + 2_000, "and here");
     push_comment(&mut second, "prt_c2", "A young comment.");
-    pass(&handler, transform_with(&[first, asked, second], "base-1")).await;
+    let window = [first, asked, second];
+    pass(&handler, transform_with(&window, "base-1")).await;
     settle(&handler).await;
 
     let rows = live(&kernel_store(&handler), OccurrenceClass::Messages);
@@ -4368,6 +4411,27 @@ async fn an_answer_and_a_line_comment_of_more_than_48_hours_ago_are_not_retained
             "opencode-question-answer#prt_q2#0#0",
         ]
     );
+    let ids = message_ids_where_question_is_transient(&window).await;
+    assert_eq!(
+        ids,
+        ["msg_a1", "msg_u1", "msg_u2", "opencode-line-comment#prt_c2"]
+    );
+}
+
+/// The ids of the messages that a pass over `window` publishes where the user lists the question tool, whose results are left out with what the user typed into them.
+async fn message_ids_where_question_is_transient(window: &[Value]) -> Vec<String> {
+    let mut config = capture_config(true);
+    let list = json!({ "retention": { "transient_tools": ["question"] } });
+    config.transient_tools = crate::transient::TransientTools::read(Some(&list)).unwrap();
+    let (handler, _dir, _project) = capture_handler(config, true).await;
+    pass(&handler, transform_with(window, "base-1")).await;
+    settle(&handler).await;
+    let rows = live(&kernel_store(&handler), OccurrenceClass::Messages);
+    let mut ids: Vec<String> = (rows.iter())
+        .map(|row| identity_of(row)[3].1.to_owned())
+        .collect();
+    ids.sort_unstable();
+    ids
 }
 
 /// What the user typed in answer to OpenCode's question tool, and their comment on a line in the app, are published under the ids the plugin offers them by: a memory of either cites its own text. The answer's text is the user's and is dated by the reply.
@@ -4389,6 +4453,11 @@ async fn an_answer_and_a_line_comment_are_cited_by_the_ids_the_plugin_offers() {
     ];
     pass(&handler, transform_with(&window, "base-1")).await;
     settle(&handler).await;
+
+    assert_eq!(
+        message_ids_where_question_is_transient(&window).await,
+        ["msg_a1", "msg_u1", "msg_u2", "opencode-line-comment#prt_c"]
+    );
 
     let store = kernel_store(&handler);
     let sources = [

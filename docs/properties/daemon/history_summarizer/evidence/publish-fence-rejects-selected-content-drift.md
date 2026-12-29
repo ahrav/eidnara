@@ -172,3 +172,29 @@ Dependencies:
 - Missing evidence: None.
 - Conclusion: resolved with answer: the guarantee holds; only the
   "readable diagnostic" evidence is superseded.
+
+### Q: What does the fence see of a transient tool's result (#2054)?
+
+- Sources examined: `crates/daemon/src/wire.rs#kept_digest`,
+  `crates/daemon/src/tool_outcome.rs#shown_outcome`, and
+  `crates/daemon/src/transient_tests.rs#a_listed_tools_result_is_stored_in_no_row`.
+- Findings: The identity entry of a transient result is the fixed word
+  `transient`. The selected range copies the entry, so the comparison is equal
+  whatever the result says by then, also where a completed result has become a
+  failed one: `kind_tag` is `tool_result` for both. The chunk fingerprint counts
+  no byte of such a block. The summary holds none of the result's text: the
+  summarizer is shown the call, the status and the size. Where a pass
+  under a changed list takes the message in between the fire and the commit, the
+  entries differ, a word against a digest, and the commit is rejected. A pass
+  that meets the message with a late blank stores the entries of the new list
+  too, without the blank
+  (`crates/daemon/src/transform.rs#a_strip_of_a_message_stays_beside_a_transient_result`).
+  An earlier build has no rule for the word: over a store of this one it takes
+  each live message with such a result for edited once, lets go of what it froze
+  of that block and of a fold over it that no request has held, and stores the
+  digest from then on.
+- Missing evidence: None.
+- Conclusion: resolved with answer: the fence is silent on such an edit by
+  design, since the daemon keeps nothing to compare it with. The summary can hold
+  a stale status or size, or name the result with the call that it answered
+  before. The call's own block keeps its digest, so an edit of that is seen.

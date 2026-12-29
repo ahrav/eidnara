@@ -636,6 +636,9 @@ describe("createEidnaraSearchTools", () => {
         ]) {
             expect(description).toContain(`\`${tag}\``);
             expect(description).toContain("can hold the user's own words");
+            expect(description).toContain(
+                " A result tagged `trust=[stale]` is a rule that was marked stale: it no longer holds, so do not follow it.",
+            );
         }
     });
 });
@@ -745,7 +748,7 @@ describe("eidnara_search with no query", () => {
             ? "No query given: one memory of this project, the first in the order newest first, those marked stale last."
             : `No query given: the ${shown} newest memories of this project, newest first, those marked stale last.`;
 
-    /** Five memories, `a` the oldest and the only unlabeled one, whose texts share no word. `b` and `e` are marked stale. */
+    /** Five memories, `a` the oldest and the only unlabeled one, whose texts share no word. `b` and `e` are marked stale, and `d` is a finding. */
     function fiveMemories() {
         const harness = kernelHarness();
         for (const [letter, summary, disposition] of [
@@ -757,8 +760,9 @@ describe("eidnara_search with no query", () => {
         ] as const) {
             harness.kernel.seedDecision({
                 object_id: id(letter),
-                decision_kind: "PROJECT_RULES",
+                decision_kind: letter === "d" ? "FINDING" : "PROJECT_RULES",
                 summary,
+                ...(letter === "d" && { rationale: "The gauge read zero at dawn." }),
                 disposition,
                 labeled: letter !== "a",
             });
@@ -796,6 +800,14 @@ describe("eidnara_search with no query", () => {
                 expect(text).toStartWith(`${listed(order.length)}\n\n[1] `);
                 expect(idsOf(text)).toBe(order);
                 expect(text).not.toContain("Hidden");
+                // A finding shows what showed it, and a stale rule says that it is stale.
+                expect(text).toContain(
+                    `[1] [memory] score=1.00 id=${id("d")} category=FINDING match=newest trust=[labeled] (kept for search; no line of its own in <project-memory>)\nQueues drain overnight.\nEvidence: The gauge read zero at dawn.`,
+                );
+                if (order.includes("e"))
+                    expect(text).toContain(
+                        `[4] [memory] score=1.00 id=${id("e")} category=PROJECT_RULES match=newest trust=[stale] (marked stale: it no longer holds)\nBadges expire yearly.`,
+                    );
             }
         }
         expect(scopes).toEqual(

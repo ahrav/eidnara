@@ -4,15 +4,18 @@
 //!
 //! Each test builds its case as far as a host can express it today: through the members of Bind (`workspace`,
 //! `principal`, `host_session`, `directory` with and without `existing_project`), through a data root of its own for a
-//! daemon and, in 1.8 and 1.9, through the sessions of a plugin's route. A reader is an `eidnara-host gateway` process
-//! that is sent request lines, as a host sends them; probes 1.8, 1.9, 5.6, 6.4 and 6.8 read through a route of the
-//! test's own daemon client, as a plugin reads. Probes 1.4, 1.7, 1.9, 5.3, 5.6, 5.7, 5.8, 5.9, 6.2, 6.3, 6.4 and 6.8 also
-//! look into the kernel's store or the files under the data root, which no host is given. A writer is the gateway
-//! library's `seed_as`, bound as the writing principal, named as the note's author and the commit's actor, for a note to
-//! the workspace or for one of its own, a route with the harness `opencode` at a project's root, in 2.5, 3.5, 4.8, 5.8
-//! and 6.5 at an unmapped workspace's and in 6.4 at two absent paths, as a plugin's memory tool writes, or, in
-//! 1.8, a route with the harness `pi` that captures what its user typed, as a plugin does. Version 1 of the contract
-//! defines no write, so these three are the writes a host has.
+//! daemon and, in 1.8 to 1.14 and 6.11 to 6.21, through the sessions of a plugin's route. A reader is an `eidnara-host
+//! gateway` process that is sent request lines, as a host sends them. Probes 1.8 to 1.14, 5.6, 6.4, 6.8 and 6.11 to 6.21
+//! read through a route of the test's own daemon client, as a plugin reads. Probe 5.10 reads through the contract crate's
+//! client over the gateway library, which serves in the test's process on the site's daemon, a real build's with
+//! `PORTABLE_ISOLATION_DAEMON=build`. Probes 1.4, 1.7, 1.9, 1.12, 1.14, 5.3, 5.6,
+//! 5.7, 5.8, 5.9, 6.2, 6.3, 6.4, 6.8 and 6.11 to 6.21 also look into a store or the files under the data root, which no
+//! host is given. A writer is the gateway library's `seed_as`, bound as the writing principal, named as the note's author
+//! and the commit's actor, for a note to the workspace or for one of its own, a route with the harness `opencode` at a
+//! project's root, in 2.5, 3.5, 4.8, 5.8 and 6.5 at an unmapped workspace's and in 6.4 at two absent paths, as a
+//! plugin's memory tool writes, or, in 1.8, 1.10, 1.11 and 1.13, a route with the harness `pi` that captures what its
+//! user typed, as a plugin does. Version 1 of the contract defines no write, so these three are the ways a host writes a
+//! memory. The plugin's routes of 1.12, 1.14 and 6.11 to 6.21 also write, import and delete the state of sessions.
 //!
 //! A probe is one named row of its case's test. It asserts the answer the build gives today, so a changed answer
 //! fails there, and it reports itself as `same` or as registered. It is `same` where isolation requires that answer,
@@ -21,8 +24,9 @@
 //! the contract describes it. A probe that is `same` by such a ruling cites its sentence from
 //! `portable_isolation/cited.rs`: its report fails without that sentence, and the module's tests fail once the
 //! document no longer holds it. A registered probe has a row in `portable_isolation/findings.tsv` with its verdict,
-//! its class, the unit or ticket that removes the row and today's answer. On a real build's daemon alone, probes 1.8 and 1.9
-//! report instead that they did not run there, with the reason.
+//! its class, the unit, ticket or issue that removes the row and today's answer, and names the class that its own
+//! assertions show: a row of another class fails it. On a real build's daemon alone, probes
+//! 1.8, 1.9, 1.10, 1.11 and 1.13 report instead that they did not run there, with the reason.
 //!
 //! The last step of each test holds the names that reported against the case's pinned list and against the case's
 //! rows, and a test that drops its table without that step fails. A pull request that fixes an answer changes the
@@ -49,12 +53,17 @@
 //! daemon that this crate's debug-profile `eidnara-host start` starts with a development payload, as the
 //! conformance suite's real-build provider starts one. The switch serves Linux x64 gnu alone: on another Linux
 //! `start` answers `unsupported_platform`, and off Linux a case fails before it starts a daemon. Both daemons print
-//! the same rows but for 1.8 and 1.9, which do not run on a real build's daemon: it gets no user configuration here,
-//! and capture issues no lease until one names a model. Two probes differ: a real build's daemon also
-//! publishes source descriptors of the memories it serves, with copies of their text, which the fixture daemon does not,
-//! and serves a plugin's route the descriptors. So behind the switch alone 5.6 waits for them and expects its own note's
-//! and no other team's, and 5.8 sees the note's copies ahead of the erase and repeats the erase until it is `done`; a run
-//! on the fixture daemon shows nothing of descriptors and their copies.
+//! the same rows but for 1.8, 1.9, 1.10, 1.11 and 1.13, which do not run on a real build's daemon: it gets no user
+//! configuration here, and capture issues no lease until one names a model; and but for 6.20, whose cell `answered
+//! today` says there that the wrap-up and the drop do not act. Four probes differ. With no model a real
+//! build's daemon folds no session: behind the switch the first's session of 6.13 holds no history segment and the
+//! second's pass leaves out the last message, and in the control 6.20 the
+//! daemon fails the wrap-up, answers `bad_request` to the drop of a message with no number, and changes no row for
+//! either. A real build's daemon also publishes source descriptors of the memories it serves, with copies of their text,
+//! which the fixture daemon does
+//! not, and serves a plugin's route the descriptors. So behind the switch alone 5.6 waits for them and expects its own
+//! note's and no other team's, and 5.8 sees the note's copies ahead of the erase and repeats the erase until it is
+//! `done`; a run on the fixture daemon shows nothing of descriptors and their copies.
 
 #![cfg(unix)]
 #![forbid(unsafe_code)]

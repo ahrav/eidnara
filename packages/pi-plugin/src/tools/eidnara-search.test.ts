@@ -1,8 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import { KernelClient, renderToolStateText } from "@eidnara/opencode/shared/kernel-client";
 import { checkoutTree } from "@eidnara/opencode/testing/checkout-tree";
+import { createEidnaraMemoryTools } from "@eidnara/opencode/tools/eidnara-memory/tools";
 import { EIDNARA_SEARCH_DESCRIPTION } from "@eidnara/opencode/tools/eidnara-search/constants";
+import { createEidnaraSearchTools } from "@eidnara/opencode/tools/eidnara-search/tools";
 import { fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
+import { createEidnaraMemoryTool } from "./eidnara-memory";
 import { createEidnaraSearchTool } from "./eidnara-search";
 
 const OBJECT_A = `mem_${"a".repeat(32)}`;
@@ -162,6 +165,51 @@ describe("createEidnaraSearchTool", () => {
         expect(read.object_ids).toEqual([OBJECT_A]);
     });
 
+    it("finds what the other harness recorded of an investigation, with its evidence once on its own line", async () => {
+        const fake = fakeKernelResolver();
+        const deps = { kernelClient: fake.kernelClient, resolveProjectPath: () => "git:test" };
+        const args = (content: string, evidence: string) =>
+            ({ action: "create", category: "FINDING", content, evidence }) as never;
+        const openCode = (sessionID: string) =>
+            ({ sessionID, directory: process.cwd(), callID: "call-1", agent: "primary" }) as never;
+        const pi = (session: string) => fakeContext(session, process.cwd()) as never;
+        // A file and its line, twice, and a command and its output: evidence of several lines is stored and shown whole, whichever harness wrote it.
+        const lines = "src/queue.rs:41 returns AttemptsExhausted\nsrc/queue.rs:57 gives up";
+        const output = "cargo test -p exporter\ntest export::drains_the_queue ... FAILED";
+        await createEidnaraMemoryTools(deps).eidnara_memory.execute(
+            args("The nightly import stops.", lines),
+            openCode("ses-1"),
+        );
+        await createEidnaraMemoryTool(deps).execute(
+            "call-1",
+            args("The weekly export hangs.", output),
+            undefined,
+            undefined,
+            pi("ses-2"),
+        );
+
+        const search = createEidnaraSearchTool(deps);
+        const inPi = await search.execute(
+            "call-2",
+            { query: "nightly import" } as never,
+            undefined,
+            undefined,
+            pi("ses-3"),
+        );
+        const inOpenCode = await createEidnaraSearchTools(deps).eidnara_search.execute(
+            { query: "weekly export" },
+            openCode("ses-4"),
+        );
+        for (const [text, body] of [
+            [textOf(inPi), `The nightly import stops.\nEvidence: ${lines}`],
+            [String(inOpenCode), `The weekly export hangs.\nEvidence: ${output}`],
+        ] as const) {
+            const [block = ""] = text.split("\n\n").filter((part) => part.startsWith("[1]"));
+            expect(block).toContain(" category=FINDING ");
+            expect(block.slice(block.indexOf("\n") + 1)).toBe(body);
+        }
+    });
+
     it("rejects unknown sources instead of searching nothing", async () => {
         const tool = harness();
         const result = await tool.execute({ query: "appear", sources: ["message"] });
@@ -287,13 +335,12 @@ describe("createEidnaraSearchTool", () => {
             tool.transport.calls.length = 0;
             const result = await tool.execute(args);
             expect(result.isError).toBeUndefined();
-            const tail =
-                "category=PROJECT_RULES match=newest trust=[labeled] (kept for search; no line of its own in <project-memory>)";
+            const kind = "category=PROJECT_RULES match=newest";
             expect(textOf(result)).toBe(
                 [
                     "No query given: the 2 newest memories of this project, newest first, those marked stale last.",
-                    `[1] [memory] score=1.00 id=${OBJECT_A} ${tail}\nInvoices close monthly.`,
-                    `[2] [memory] score=1.00 id=${OBJECT_B} ${tail}\nTokens rotate weekly.`,
+                    `[1] [memory] score=1.00 id=${OBJECT_A} ${kind} trust=[labeled] (kept for search; no line of its own in <project-memory>)\nInvoices close monthly.`,
+                    `[2] [memory] score=1.00 id=${OBJECT_B} ${kind} trust=[stale] (marked stale: it no longer holds)\nTokens rotate weekly.`,
                 ].join("\n\n"),
             );
             expect(tool.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);

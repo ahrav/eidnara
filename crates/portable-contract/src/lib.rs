@@ -1,8 +1,10 @@
 //! The portable contract: the messages of Bind, Find and Read, which version 1 defines, and what version 2 adds: `reach`,
-//! `end` and `write`, and in the answers of Find and Read who wrote a record, who reads it and whom it applies to.
+//! `end`, `write` and `capture`, and in the answers of Find and Read who wrote a record, who reads it and whom it applies
+//! to.
 //!
-//! `docs/portable-contract.md` is the normative text; this crate holds the same messages as types, and they change
-//! only together with it. Requests are closed: [`decode_request`], whose check of a line's shape and ranges every
+//! `docs/portable-contract.md` is the normative text; this crate holds the same messages as types, and they change only
+//! together with it. Of a `capture` it does not hold the forms `work` and `result`, nor the outcomes that only those
+//! forms can answer. Requests are closed: [`decode_request`], whose check of a line's shape and ranges every
 //! entry point shares, refuses every line the contract does not define, and nothing is clamped; its documentation
 //! names the checks that it leaves to a provider. Answers are open:
 //! [`decode_answer`], the one entry point for an answer line's own bytes, ignores unknown fields and capabilities
@@ -44,10 +46,11 @@ mod rank;
 mod request;
 
 pub use answer::{
-    Answer, Attribution, BindAnswer, BindBody, BindingScope, Capability, Coverage, EndAnswer,
-    EndBody, EndOutcome, FindAnswer, FindBody, FindResult, Freshness, Gap, Label, MemoryContent,
-    Provenance, ReachAnswer, ReachBody, ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal,
-    Retention, Scope, SourceReport, WriteAnswer, WriteBody, WriteOutcome, decode_answer,
+    Answer, Attribution, BindAnswer, BindBody, BindingScope, Capability, CaptureAnswer,
+    CaptureBody, CaptureOutcome, Coverage, EndAnswer, EndBody, EndOutcome, FindAnswer, FindBody,
+    FindResult, Freshness, Gap, Label, MemoryContent, Provenance, ReachAnswer, ReachBody,
+    ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal, Retention, Scope, SourceReport,
+    Unsupported, UnsupportedReason, WriteAnswer, WriteBody, WriteOutcome, decode_answer,
 };
 pub use client::{BindReply, Canceller, Client, Reply};
 pub use expiry::{REJECTED_APPROACH, expired};
@@ -57,16 +60,18 @@ pub use rank::{
     matched_terms, query_terms, rank, rank_counted,
 };
 pub use request::{
-    BindRequest, Candidate, CorrectForm, EndRequest, Fault, FindRequest, Malformed, Operation,
-    PutForm, ReachRequest, ReachSource, ReadRequest, Request, RetireForm, Rule, WriteForm,
-    WriteRequest, decode_request, decode_request_or_fault, request_fault,
+    Author, BindRequest, Candidate, CaptureForm, CaptureRequest, CorrectForm, EndRequest, Fault,
+    FindRequest, Malformed, OfferForm, Operation, Part, PutForm, ReachRequest, ReachSource,
+    ReadRequest, Request, RetireForm, Rule, WriteForm, WriteRequest, decode_request,
+    decode_request_or_fault, request_fault,
 };
 
 /// The contract version that release 1 states and serves.
 pub const CONTRACT_VERSION: u32 = 1;
 
-/// The contract version that adds `reach`, `end`, `write` and the [`Attribution`] of a record, and to a capability of
-/// Bind's answer its retention class.
+/// The contract version that adds `reach`, `end`, `write`, `capture` and the [`Attribution`] of a record, the words `capture`,
+/// `select`, `summarize`, `edit` and `infer` of Bind's `operations`, and to Bind's answer a capability's retention class
+/// and `unsupported`.
 pub const CONTRACT_VERSION_2: u32 = 2;
 
 /// The versions a provider built on this crate serves.
@@ -134,15 +139,24 @@ pub const WRITE_CATEGORY_BYTES: (usize, usize) = (1, 256);
 /// The most bytes of the three texts of a `write`'s content together.
 pub const MAX_WRITE_CONTENT_BYTES: usize = 128 * 1024;
 
+/// The most parts of an `offer`, which holds one at least.
+pub const MAX_OFFER_PARTS: usize = 32;
+
+/// The fewest and most bytes of a part's id.
+pub const PART_ID_BYTES: (usize, usize) = (1, 128);
+
+/// The most bytes of the texts of one `offer` together. Each text holds one byte at least.
+pub const MAX_OFFER_TEXT_BYTES: usize = 64 * 1024;
+
 /// The most bytes of a provenance's source kind.
 pub const MAX_SOURCE_KIND_BYTES: usize = 4096;
 
 /// The most bytes of a provenance's lineage.
 pub const MAX_LINEAGE_BYTES: usize = 4096;
 
-/// The client answers a pending Find, Read or `write` `unavailable` itself at its deadline plus `CLIENT_GRACE_MS`
-/// milliseconds on a monotonic clock, measured from the client's handoff of the line for writing, whether or not the
-/// write has ended, and drops a later answer.
+/// The client answers a pending Find, Read, `write` or `capture` `unavailable` itself at its deadline plus
+/// `CLIENT_GRACE_MS` milliseconds on a monotonic clock, measured from the client's handoff of the line for writing,
+/// whether or not the write has ended, and drops a later answer.
 pub const CLIENT_GRACE_MS: u32 = 250;
 
 /// The most times a client follows `changed` for one Read of its caller's, whatever keys the answers name.

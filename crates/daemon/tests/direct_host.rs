@@ -8,14 +8,14 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use base64::Engine;
-use host_runtime::TargetKind;
+use host_runtime::{RouteTarget, TargetKind};
 use memory_store::{MemoryStore, StoredHistorySegment};
 use serde_json::{Value, json};
 use support::applied::applied_messages;
 use support::direct_host::cargo_build::without_the_tests_package;
 use support::direct_host::{
-    BUDGET, FixtureProcess, REDACTION_SENTINEL, fixture_binary, mode, request_json, send_body,
-    wait_for_store, workspace_root,
+    BUDGET, FixtureProcess, REDACTION_SENTINEL, fixture_binary, identity, mode, request_json,
+    send_body, wait_for_store, workspace_root,
 };
 
 fn base64(bytes: &[u8]) -> String {
@@ -459,7 +459,14 @@ async fn control_shutdown_cleans_state_and_redacts_all_fixture_surfaces() {
 /// `history-summarizer-live` control answers false; once the call is
 /// released the run ends, with one backend call started. The backend's
 /// answer names no judgement, so the store holds no record of the
-/// `block-order` domain.
+/// `block-order` domain. A contract host's route drains its own queue ahead
+/// of that through the client, over the same memories and the same named model,
+/// and no run is live behind its reply nor has reached the backend. The host's
+/// model execution refuses that harness, so a run that ended at once would not
+/// show here; the library's
+/// `a_hosts_waiting_part_holds_back_the_judging_of_its_own_queue_alone` counts
+/// each one. What the daemon has written to its standard output and error by
+/// its shutdown holds no text of the host's part.
 #[tokio::test]
 async fn a_drained_capture_queue_runs_the_judging_on_the_hosts_model_execution() {
     use daemon::kernel_route_fixtures::{commit_request, read_request};
@@ -534,6 +541,39 @@ async fn a_drained_capture_queue_runs_the_judging_on_the_hosts_model_execution()
 
     assert!(!live(2, "block-order-judging-live"));
     assert_eq!(fixture.control(3, "block-next-call")["ok"], true);
+
+    let harness = daemon::OBSERVATIONAL_HARNESS;
+    let target = RouteTarget {
+        module_id: "context".to_owned(),
+        kind: TargetKind::ToolProvider,
+    };
+    let host = client
+        .open_route(target, identity(fixture.root(), harness, "contract-host"))
+        .await
+        .expect("the contract host's route opens");
+    let call = |method: &str, fields: Value| {
+        let mut body = json!({"method": method, "session_id": "contract-host"});
+        let fields = fields.as_object().expect("fields").clone();
+        body.as_object_mut().expect("a request").extend(fields);
+        request_json(&client, host, body)
+    };
+    let asked = "Which branch is tagged?";
+    let message = json!({"id": "m1", "role": "user", "text": asked});
+    let offered = call("memory.capture", json!({"messages": [message]})).await;
+    assert_eq!(offered["state"], "accepted", "{offered}");
+    let work = call("memory.capture.next", json!({})).await;
+    assert_eq!(work["state"], "work", "{work}");
+    assert_eq!(work.get("model"), None, "{work}");
+    let output = json!({"version": 1, "decisions": [{"message_id": "source_1", "memories": []}]});
+    let answer = json!({"lease": work["lease"], "output": output.to_string()});
+    let taken = call("memory.capture.submit", answer).await;
+    assert_eq!(taken["state"], "processed", "{taken}");
+    let drained = call("memory.capture.next", json!({})).await;
+    assert_eq!(drained["state"], "ready", "{drained}");
+    assert_eq!(drained["pending"], 0, "{drained}");
+    assert!(!live(11, "block-order-judging-live"));
+    assert_eq!(fixture.counters(12)["started"], 0);
+
     let reply = request_json(
         &client,
         route,
@@ -587,6 +627,58 @@ async fn a_drained_capture_queue_runs_the_judging_on_the_hosts_model_execution()
             .all(|row| row["object"]["domain_id"] == "memory"),
         "a reply that names no judgement records none: {read}"
     );
+    drop(client);
+    let output = fixture.shutdown();
+    // The captured stream is the one that the daemon reports to: it holds the lines of its start.
+    assert!(output.stderr.contains(" daemon: "), "{}", output.stderr);
+    for written in [&output.stdout, &output.stderr] {
+        assert!(
+            !written.contains(asked),
+            "the daemon wrote the host's part: {written}"
+        );
+    }
+}
+
+/// The plugins' memory tool commits a finding of an investigation under the kind `FINDING`, which is on no list of the
+/// daemon, with what showed it as the rationale. The surface that a search reads serves both as they were sent.
+#[tokio::test]
+async fn a_finding_commits_through_the_route_and_is_read_back_with_its_evidence() {
+    use daemon::kernel_route_fixtures::{commit_request, read_request};
+
+    let fixture = FixtureProcess::start();
+    let client = fixture.client().await;
+    let session = "finding";
+    let route = fixture
+        .open_route(&client, "context", TargetKind::ToolProvider, session)
+        .await;
+    wait_for_store(&client, route, session).await;
+    let project = fixture.root().join("project");
+    let payload = json!({
+        "summary": "The nightly import stops at the staging queue.",
+        "rationale": "src/queue.rs:41 returns AttemptsExhausted",
+    });
+    let spec = json!({
+        "decision_id": "finding-decision",
+        "object_id": "finding-object",
+        "domain_id": "memory",
+        "decision_kind": "FINDING",
+        "payload": payload,
+        "source_id": "eidnara_memory",
+        "source_revision": 1,
+    });
+    let operations = vec![json!({"op": "insert_decision", "spec": spec})];
+    let commit = commit_request(&project, session, "finding", operations, vec![]);
+    let committed = request_json(&client, route, commit).await;
+    assert_eq!(committed["state"]["kind"], "available", "{committed}");
+
+    let search = read_request(&project, session, "explicit_search", None);
+    let read = request_json(&client, route, search).await;
+    let rows = read["rows"].as_array().expect("the read answers rows");
+    assert_eq!(rows.len(), 1, "{read}");
+    assert_eq!(rows[0]["object"]["object_id"], "finding-object", "{read}");
+    assert_eq!(rows[0]["decision"]["decision_kind"], "FINDING", "{read}");
+    assert_eq!(rows[0]["decision"]["payload"], payload, "{read}");
+    assert_eq!(rows[0]["labeled"], true, "{read}");
     drop(client);
     fixture.shutdown();
 }
@@ -812,6 +904,42 @@ async fn refused_bodies_emit_one_terminal_and_leave_no_dispatch_state() {
         .expect("primary route closes");
     client.close().await.expect("managed client closes");
     fixture.shutdown();
+}
+
+/// A daemon started under a configuration home that its starter could not decode, so that U+FFFD stands in the name,
+/// answers a bound route with memory off, although a file under that very name turns memory on. Under a name in UTF-8 the
+/// same file leaves it on. Rejects a daemon that reads the first file or takes it for missing.
+#[tokio::test]
+async fn a_daemon_under_a_home_that_was_not_decoded_serves_no_memory() {
+    for (home, expected) in [
+        (
+            "home-plain",
+            "memory reads are served from canonical kernel state",
+        ),
+        ("home-\u{fffd}", "memory is off for this project"),
+    ] {
+        let root = tempfile::tempdir().expect("fixture state root");
+        let config_home = root.path().join(home);
+        fs::create_dir_all(config_home.join("eidnara")).expect("user tier directory");
+        let on = r#"{ "memory": { "enabled": true } }"#;
+        fs::write(config_home.join("eidnara/eidnara.jsonc"), on).expect("user tier");
+        let fixture = support::direct_host::Launch::at(root.path().to_path_buf())
+            .config_home(&config_home)
+            .start();
+        let client = fixture.client().await;
+        let session = "undecoded-home";
+        let route = fixture
+            .open_route(&client, "context", TargetKind::ToolProvider, session)
+            .await;
+        wait_for_store(&client, route, session).await;
+
+        let get = json!({"name": "eidnara_memory", "arguments": {"action": "get"}});
+        let answer = request_json(&client, route, get).await.to_string();
+
+        assert!(answer.contains(expected), "{home}: {answer}");
+        client.close().await.expect("managed client closes");
+        fixture.shutdown();
+    }
 }
 
 /// A kernel store whose file is no database, which no later attempt opens, settles at `store_unsupported`, also where

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "bun:test";
+import { plain } from "../testing/plain";
 import {
     createMemoryCaptureDrain,
     flushMemoryCapture,
     type MemoryCaptureScope,
     NativeCaptureError,
+    noteLossTold,
     rejectedRepeatNotice,
 } from "./memory-capture";
 
@@ -510,12 +512,21 @@ describe("memory capture drain", () => {
     it("hands the rejected memories a drain's end names to the hook, with the session that asked", async () => {
         const [first, second] = ["a", "b"].map((digit) => `mem_${digit.repeat(32)}`);
         const answers = [
-            { state: "ready", rejected_repeats: [first, "mem_short", 7, second, first] },
-            { state: "pending", rejected_repeats: [second] },
+            {
+                state: "ready",
+                rejected_repeats: [first, "mem_short", 7, second, first],
+                rejected_repeat_starts: { [first]: "Use tabs", [second]: 7, mem_short: "Use" },
+            },
+            {
+                state: "pending",
+                rejected_repeats: [second, first],
+                rejected_repeat_starts: { [first]: "Tabs, please", [second]: "Deploy on Fri" },
+            },
             { state: "disabled", rejected_repeats: [first] },
             { state: "ready", rejected_repeats: first },
             { state: "ready", rejected_repeats: [] },
             { state: "stale", rejected_repeats: [first] },
+            { state: "ready", rejected_repeats: [first] },
         ];
         const repeats: unknown[] = [];
         const failed: unknown[] = [];
@@ -523,23 +534,102 @@ describe("memory capture drain", () => {
             onSettled: () => undefined,
             onFailed: (_scope, error) => failed.push(error),
             onGivenUp: () => undefined,
-            onRepeats: (asked, memories) => repeats.push([asked.sessionId, memories]),
+            onRepeats: (asked, memories, _isUnattended, starts) =>
+                repeats.push([asked.sessionId, memories, [...starts]]),
         });
-        for (const sessionId of ["first", "second", "third", "fourth", "fifth", "sixth"]) {
+        for (const sessionId of [
+            "first",
+            "second",
+            "third",
+            "fourth",
+            "fifth",
+            "sixth",
+            "seventh",
+        ]) {
             drain.schedule({ ...scope, sessionId });
             await drain.settle();
         }
         expect(failed).toEqual([]);
         expect(repeats).toEqual([
-            ["first", [first, second]],
-            ["second", [second]],
+            ["first", [first, second], [[first, "Use tabs"]]],
+            [
+                "second",
+                [second, first],
+                [
+                    [second, "Deploy on Fri"],
+                    [first, "Tabs, please"],
+                ],
+            ],
+            ["seventh", [first], []],
         ]);
-        expect(rejectedRepeatNotice([first])).toBe(
-            `You took this rule out of memory before, so it stays out. To bring it back, try this and then state it again:\n/eidnara-memory-mark mark_stale ${first}`,
+    });
+
+    it("quotes how each repeat starts, and shows the id alone of one without a start", () => {
+        const [first, second] = ["a", "b"].map((digit) => `mem_${digit.repeat(32)}`);
+        const back = "/eidnara-memory-mark mark_stale";
+        const one = (quoted: string) =>
+            `You took this rule out of memory before, so it stays out${quoted}. To bring it back, try this and then state it again:\n${back} ${first}`;
+        expect(rejectedRepeatNotice([first])).toBe(one(""));
+        expect(rejectedRepeatNotice([first], new Map([[first, 'Use tabs in "Make']]))).toBe(
+            one(': "Use tabs in "Make…"'),
         );
-        expect(rejectedRepeatNotice([first, second])).toBe(
-            `You took these rules out of memory before, so they stay out. To bring one back, try this with its id in place of ID and then state it again:\n/eidnara-memory-mark mark_stale ID\n${first}\n${second}`,
+
+        const several = (...lines: string[]) =>
+            [
+                "You took these rules out of memory before, so they stay out. To bring one back, try this with its id in place of ID and then state it again:",
+                `${back} ID`,
+                ...lines,
+            ].join("\n");
+        const both = [first, second];
+        const starts = [
+            [first, "Use tabs"],
+            [second, "Deploy on Fri"],
+        ] as const;
+        expect(rejectedRepeatNotice(both)).toBe(several(first, second));
+        expect(rejectedRepeatNotice(both, new Map(starts))).toBe(
+            several(first, '  "Use tabs…"', second, '  "Deploy on Fri…"'),
         );
+        expect(rejectedRepeatNotice(both, new Map([starts[1]]))).toBe(
+            several(first, second, '  "Deploy on Fri…"'),
+        );
+    });
+
+    it.each<[string, unknown, boolean]>([
+        ["of 80 characters", "é".repeat(80), true],
+        ["of 80 characters that take two units each", "\u{1f600}".repeat(80), true],
+        ["with a tab and a placeholder", plain("The api_key¦: <REDACTED:api_key>\tprod"), true],
+        ["of 81 characters", "é".repeat(81), false],
+        ["that is no string", ["Use tabs"], false],
+        ["without a character", "", false],
+        ["with an emoji of two that are joined", "Ask \u{1f469}\u200d\u{1f4bb} first", true],
+        ["with letters that run from right to left", "Use \u05d8\u05d0\u05d1\u200f", true],
+        ...[
+            ..."\n\r\u0085\u2028\u2029\u001b\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\ud83d",
+        ].map((sign): [string, unknown, boolean] => [
+            `with ${JSON.stringify(sign)}`,
+            `Use${sign}tabs`,
+            false,
+        ]),
+    ])("reads a start %s as the ruled member allows", async (_what, start, isRead) => {
+        const id = `mem_${"a".repeat(32)}`;
+        const other = `mem_${"b".repeat(32)}`;
+        const heard: unknown[] = [];
+        await flushMemoryCapture(
+            {
+                call: async () => ({
+                    state: "ready",
+                    rejected_repeats: [id],
+                    rejected_repeat_starts: { [id]: start, [other]: "Of no id of the array" },
+                }),
+            },
+            scope,
+            noExecutor,
+            undefined,
+            undefined,
+            undefined,
+            (memories, isUnattended, starts) => heard.push(memories, isUnattended, [...starts]),
+        );
+        expect(heard).toEqual([[id], false, isRead ? [[id, start]] : []]);
     });
 
     it("coalesces schedules for one project into a single rerun", async () => {
@@ -656,7 +746,7 @@ describe("memory capture drain", () => {
         const reported: Array<[string, number]> = [];
         const outcomes: unknown[] = [];
         const drain = createMemoryCaptureDrain({ call: async () => replies.shift() }, noExecutor, {
-            onGivenUp: (passScope, count) => {
+            onGivenUp: (passScope, { count }) => {
                 reported.push([passScope.sessionId, count]);
                 throw new Error("hook bug");
             },
@@ -789,8 +879,7 @@ describe("memory capture drain", () => {
             {
                 onSettled: () => undefined,
                 onFailed: () => undefined,
-                onGivenUp: (_scope, count, _unopened, _elsewhere, wasUnattended) =>
-                    heard.push([count, wasUnattended]),
+                onGivenUp: (_scope, { count }, wasUnattended) => heard.push([count, wasUnattended]),
             },
         );
         drain.schedule({ ...scope, isUnattended: () => isUnattended });
@@ -827,7 +916,7 @@ describe("memory capture drain", () => {
                 onSettled: (_scope, result) => told.push(result),
                 onFailed: () => told.push("failed"),
                 onUnread: () => told.push("waits"),
-                onGivenUp: (_scope, count, unopened, elsewhere, isUnattended) => {
+                onGivenUp: (_scope, { count, unopened, elsewhere }, isUnattended) => {
                     const where = `${unopened} unopened, ${elsewhere} elsewhere`;
                     told.push(`${count} given up, ${where}${isUnattended ? ", unattended" : ""}`);
                     throw new Error("the context has ended");
@@ -846,6 +935,32 @@ describe("memory capture drain", () => {
         expect(submitted).toEqual([["submit", true, "cancelled"]]);
     });
 
+    // Rejects a count or a time alone, and a pass that is silent on what waits though it told of no loss.
+    it("passes over a loss that this process has shown, and no later one, and none that goes to a log", async () => {
+        const waits = { state: "pending", oldest_unread_at_ms: 1_798_000_000_000 };
+        const loss = (given_up: number, given_up_last_at_ms: number) => ({
+            ...waits,
+            given_up,
+            given_up_last_at_ms,
+        });
+        const replies = [loss(2, 5), loss(2, 5), loss(2, 7), loss(3, 7), loss(3, 7)];
+        const told: string[] = [];
+        const drain = createMemoryCaptureDrain({ call: async () => replies.shift() }, noExecutor, {
+            onSettled: () => undefined,
+            onFailed: () => told.push("failed"),
+            onUnread: () => told.push("waits"),
+            onGivenUp: (_scope, lost, isUnattended) => {
+                told.push(`${lost.count} at ${lost.lastAtMs}${isUnattended ? ", unattended" : ""}`);
+                if (!isUnattended) noteLossTold(lost);
+            },
+        });
+        for (const isUnattended of [false, false, false, false, true]) {
+            drain.schedule({ ...scope, isUnattended: () => isUnattended });
+            await drain.settle();
+        }
+        expect(told).toEqual(["2 at 5", "waits", "2 at 7", "3 at 7", "3 at 7, unattended"]);
+    });
+
     it("tells what was given up alone, and what waits by a later pass", async () => {
         const waiting = { state: "pending", oldest_unread_at_ms: 1_798_000_000_000 };
         const replies = [{ ...waiting, given_up: 2, given_up_unopened: 1 }, waiting];
@@ -854,7 +969,7 @@ describe("memory capture drain", () => {
             onSettled: (_scope, result) => told.push(result),
             onFailed: () => told.push("failed"),
             onUnread: (_scope, { oldestAtMs }) => told.push(`waits since ${oldestAtMs}`),
-            onGivenUp: (_scope, count, unopened) =>
+            onGivenUp: (_scope, { count, unopened }) =>
                 told.push(`${count} given up, ${unopened} unopened`),
         });
         for (const _pass of [1, 2]) {

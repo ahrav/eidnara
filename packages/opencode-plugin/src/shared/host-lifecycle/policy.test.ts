@@ -3411,6 +3411,59 @@ describe("native result labeling and indeterminate effects", () => {
         }
     }, 20_000);
 
+    test("a start whose child gives another command's valid answer is internal_error", async () => {
+        const root = tempDir("eidnara-policy-another-answer-");
+        try {
+            expect(parseDaemonResult(restartResultJson()).command).toBe("restart");
+            const binary = path.join(root, "restarting-host.sh");
+            writeFileSync(binary, `#!/bin/sh\necho '${restartResultJson()}'\n`);
+            chmodSync(binary, 0o700);
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+            });
+            expect(await policy.start()).toMatchObject({
+                command: "start",
+                ok: false,
+                reason: "internal_error",
+                effects: null,
+            });
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    }, 20_000);
+
+    test("a start that another signal ended ahead of its deadline has run out of its time, and no other command has", async () => {
+        const root = tempDir("eidnara-policy-cut-by-a-signal-");
+        try {
+            const binary = path.join(root, "cut-host.sh");
+            for (const signal of ["KILL", "TERM"]) {
+                writeFileSync(binary, `#!/bin/sh\nkill -${signal} $$\n`);
+                chmodSync(binary, 0o700);
+                const policy = policyFor({
+                    env: { XDG_DATA_HOME: root },
+                    launchTarget: { kind: "test-binary", path: binary },
+                });
+                for (const op of ["start", "restart", "stop", "status", "doctor"] as const) {
+                    const result = await policy[op]();
+                    expect([signal, result]).toMatchObject([
+                        signal,
+                        {
+                            command: op,
+                            ok: false,
+                            state: "stopped",
+                            reason: op === "start" ? "startup_timeout" : "internal_error",
+                            effects: null,
+                        },
+                    ]);
+                    expect(() => parseDaemonResult(JSON.stringify(result))).not.toThrow();
+                }
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    }, 20_000);
+
     test("a child killed at the deadline reports the reason its command earned", async () => {
         const root = tempDir("eidnara-policy-timeout-reasons-");
         try {
@@ -3667,6 +3720,16 @@ describe("the zone handed to the daemon", () => {
         expect(configLocationEnv({ HOME: "relative" }, { TZ: "Europe/Berlin" })).toEqual({
             TZ: "Europe/Berlin",
         });
+    });
+
+    // A home that no reader reads goes to the daemon as it is, so that it reads none either. Rejects a start that leaves the
+    // variable out, whose daemon would go by the file under `HOME`.
+    test("a home that was not decoded or leads nowhere is handed on beside a usable one", () => {
+        for (const home of ["/home/u/cfg-\uFFFD", "/home/u/missing/../cfg"])
+            expect(configLocationEnv({ HOME: "/home/u", XDG_CONFIG_HOME: home }, {})).toEqual({
+                HOME: "/home/u",
+                XDG_CONFIG_HOME: home,
+            });
     });
 
     test("a zone is a name, also where a colon or the path of its file stands for it, and no other file is named", () => {

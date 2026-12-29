@@ -1,5 +1,5 @@
 //!
-//! Each run uses a private per-run `OPENCODE_DB`, inline zero-tool-agent config, disabled project config, the ModelExecution-child guard, and a stdin prompt; it never accesses the user's database or project-controlled config.
+//! Each run uses a private per-run `OPENCODE_DB`, inline zero-tool-agent config, disabled project config, the ModelExecution-child guard, and a stdin prompt; it never accesses the user's database.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -19,6 +19,7 @@ use super::subprocess::group_registry::StateRoot;
 use super::subprocess::{
     self, EnvSnapshot, PrivateDir, StdoutFilter, SubprocessLimits, SubprocessSpec, commit_terminal,
 };
+use super::usage::TokenUsage;
 use crate::harness_closure::ValidatedHarnessClosure;
 
 /// `EIDNARA_MODEL_EXECUTION_CHILD_ENV` makes a ModelExecution child exit plugin initialization before migration, database access, hooks, timers, or RPC startup.
@@ -273,18 +274,18 @@ async fn run_opencode(
         Ok(credentials) => credentials,
         Err(terminal) => return terminal,
     };
-    let mut create = std::pin::pin!(PrivateDir::create_async(
+    let mut create = std::pin::pin!(PrivateDir::create_with_own_work_dir_async(
         state_root.clone(),
         "model_execution-opencode"
     ));
-    let dir = match subprocess::race_setup(&cancel, setup_deadline, &mut create).await {
-        Ok(Ok(dir)) => dir,
+    let made = match subprocess::race_setup(&cancel, setup_deadline, &mut create).await {
+        Ok(Ok(made)) => made,
         Ok(Err(err)) => return subprocess::spawn_failure(Harness::OpenCode, &err),
         Err(abort) => {
             // The in-flight creation gets a grace period to return its directory for cleanup.
             // A creation still pending after the grace is reported as unproven cleanup; its `Drop` removes the directory best-effort.
             let cleanup = match tokio::time::timeout(limits.termination_grace, &mut create).await {
-                Ok(Ok(dir)) => subprocess::bounded_cleanup(dir, limits.termination_grace).await,
+                Ok(Ok(made)) => subprocess::bounded_cleanup(made.0, limits.termination_grace).await,
                 Ok(Err(_)) => Ok(()),
                 Err(_) => Err(subprocess::cleanup_unproven()),
             };
@@ -294,6 +295,7 @@ async fn run_opencode(
             );
         }
     };
+    let (dir, working_dir, held) = made;
     // The subprocess receives only the budget remaining after setup, so setup plus execution stay within one `run_timeout`.
     let remaining = setup_deadline.saturating_duration_since(tokio::time::Instant::now());
     if remaining.is_zero() {
@@ -326,7 +328,7 @@ async fn run_opencode(
         OsString::from("OPENCODE_CONFIG_CONTENT"),
         OsString::from(config_content),
     ));
-    // `OpenCodeBackend` never reads project configuration, `.opencode/` directories, or local rule files.
+    // The flag ends OpenCode's own reading of a project's configuration, `.opencode/` directories and local rule files. A second loader of 1.19.6 passes it over: it imports the plugins that `opencode.json` or `.opencode/` name in the working directory, where no other run has left anything, and in the directories above it.
     child_env.push((
         OsString::from("OPENCODE_DISABLE_PROJECT_CONFIG"),
         OsString::from("1"),
@@ -363,13 +365,15 @@ async fn run_opencode(
         executable: executable_node.path().to_path_buf(),
         args,
         env: child_env,
-        working_dir: dir.path().to_path_buf(),
+        // OpenCode names its working directory in the system text, ahead of the cache point, so a run that no other one overlaps starts in the state root's one working directory.
+        working_dir,
         stdin: Zeroizing::new(request.prompt.clone().into_bytes()),
         // The closure directory descriptor is absent because no argument references it.
         // The harness receives a rename-immune handle for writing into the validated closure tree.
         inherit_fds: vec![executable_node.inherited_fd()],
         state_root,
-        rlimits: Vec::new(),
+        // The shared working directory outlives the run, so a crashing child writes no core file with the run's text there.
+        rlimits: vec![(rustix::process::Resource::Core, 0)],
     };
 
     if let Err(terminal) =
@@ -380,41 +384,74 @@ async fn run_opencode(
             subprocess::bounded_cleanup(dir, limits.termination_grace).await,
         );
     }
+    // The lock on the shared directory stays with this process wherever the child is not proven gone: behind an end that is not confirmed, behind a spawn error of that kind, and where this future is dropped or panics from here on. Nothing empties the directory under what survives the run, and every later OpenCode run of this process starts in its private directory.
+    let mut held = std::mem::ManuallyDrop::new(held);
     // The OpenCode CLI closes its streams and exits when the run finishes, so EOF and the drain grace bound the tail without a terminal probe.
-    let result = match subprocess::run(spec, &limits, &cancel, StdoutFilter::default()).await {
+    let result = match subprocess::run_with_child_release(
+        spec,
+        &limits,
+        &cancel,
+        StdoutFilter::default(),
+        events.child_release(),
+    )
+    .await
+    {
         Ok(result) => result,
         Err(err) => {
+            if !subprocess::spawn_error_residue(&err).0 {
+                drop(held.take());
+            }
             return subprocess::merge_cleanup(
                 subprocess::spawn_failure(Harness::OpenCode, &err),
                 subprocess::bounded_cleanup(dir, limits.termination_grace).await,
             );
         }
     };
+    let gone = result.end != subprocess::SubprocessEnd::TeardownUnconfirmed;
+    let held = if gone { held.take() } else { None };
 
     // `finalize` trusts a transcript only after a clean end and maps every abnormal end to one canonical failure regardless of printed output.
     let parsed = subprocess::parse_clean_transcript(&result, &events, |stdout| {
         parse_opencode_transcript(stdout, false)
     });
     let failure = failure_before_exit_1(&result);
+    if let Some((_, Some(usage))) = &failure {
+        events.emit(BackendEvent::ReportedUsage(*usage));
+    }
+    let run_dir = dir.path().to_path_buf();
     let cleanup = subprocess::bounded_cleanup(dir, limits.termination_grace).await;
+    let cleanup = cleanup.and(subprocess::leave_work_dir(held, run_dir, &limits).await);
     match failure {
-        Some(terminal) => subprocess::settle(Harness::OpenCode, &result, terminal, cleanup),
+        Some((error, _)) => subprocess::settle(
+            Harness::OpenCode,
+            &result,
+            BackendTerminal::Failed(error),
+            cleanup,
+        ),
         None => subprocess::finalize(Harness::OpenCode, &result, parsed, &limits, cleanup),
     }
 }
 
-/// The failure that a run which exited with 1 wrote to its output. OpenCode writes the error of a session there, leaves stderr empty and exits with 1, so the exit status alone would hide what the provider said. The whole transcript has to parse and to end in an error; an answer in it is worth nothing behind that status, and no part of one is published.
-fn failure_before_exit_1(result: &subprocess::SubprocessResult) -> Option<BackendTerminal> {
+/// OpenCode writes the session error to stdout before exiting with 1. The whole transcript must
+/// parse and end in an error. No answer text is admitted; a recognized filter stop can still have
+/// a complete tally on its deciding step.
+fn failure_before_exit_1(
+    result: &subprocess::SubprocessResult,
+) -> Option<(BackendError, Option<TokenUsage>)> {
     if result.end != subprocess::SubprocessEnd::Exited(1) || !result.prompt_delivered {
         return None;
     }
-    let (_, BackendTerminal::Failed(mut error)) =
+    let (events, BackendTerminal::Failed(mut error)) =
         parse_opencode_transcript(&result.stdout, true).ok()?
     else {
         return None;
     };
+    let usage = events.into_iter().find_map(|event| match event {
+        BackendEvent::ReportedUsage(usage) => Some(usage),
+        _ => None,
+    });
     error.message.push_str(backend::BEFORE_EXIT_1);
-    Some(BackendTerminal::Failed(error))
+    Some((error, usage))
 }
 
 /// The parser accepts only `step_start`, `text`, `step_finish`, and `error`; it rejects `tool_use` because a tool invocation violates the zero-tool contract.
@@ -426,6 +463,8 @@ fn parse_opencode_transcript(
 ) -> Result<(Vec<BackendEvent>, BackendTerminal), String> {
     let mut events = Vec::new();
     let mut terminal: Option<BackendTerminal> = None;
+    // An accepted step can have no report. A repeated filter stop cannot replace that first result.
+    let mut step_report = None;
     for (index, line) in stdout.split(|byte| *byte == b'\n').enumerate() {
         if line.is_empty() {
             continue;
@@ -477,10 +516,14 @@ fn parse_opencode_transcript(
                 });
             }
             "step_finish" => {
-                let reason = value
-                    .get("part")
+                let part = value.get("part");
+                let reason = part
                     .and_then(|part| part.get("reason"))
                     .and_then(serde_json::Value::as_str);
+                let read_report = || {
+                    part.and_then(|part| part.get("tokens"))
+                        .and_then(TokenUsage::from_opencode)
+                };
                 let finish_reason = match reason {
                     // A tool-calling step is tool activity, equivalent to the `tool_use` event rejected above; accepting it would also publish the pre-tool text beside the final answer.
                     Some("tool-calls") => {
@@ -499,6 +542,9 @@ fn parse_opencode_transcript(
                         if terminal.as_ref() != Some(&content_filter_stop()) {
                             commit_terminal(&mut terminal, content_filter_stop(), line_no)?;
                         }
+                        if step_report.is_none() {
+                            step_report = Some(read_report());
+                        }
                         continue;
                     }
                     Some(_) => {
@@ -510,6 +556,7 @@ fn parse_opencode_transcript(
                     BackendTerminal::Completed { finish_reason },
                     line_no,
                 )?;
+                step_report = Some(read_report());
             }
             "error" => {
                 let failure = error_terminal(&value);
@@ -539,9 +586,15 @@ fn parse_opencode_transcript(
     let Some(terminal) = terminal else {
         return Err("output ended without a terminal event".to_owned());
     };
-    // What the model wrote ahead of the stop is no answer, and nobody is given it.
+    // A filter stop admits no answer. If a different failure won, it cannot take that step's tally.
     if terminal == content_filter_stop() {
         events.clear();
+    } else if !matches!(&terminal, BackendTerminal::Completed { .. }) {
+        step_report = None;
+    }
+    // The tally goes first so a failed replay append cannot hide it.
+    if let Some(usage) = step_report.flatten() {
+        events.insert(0, BackendEvent::ReportedUsage(usage));
     }
     Ok((events, terminal))
 }
@@ -678,6 +731,40 @@ fn error_terminal(value: &serde_json::Value) -> BackendTerminal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_written_usage_enters_replay_ahead_of_the_selected_text() {
+        for written in [0, 5] {
+            let step = serde_json::json!({
+                "type": "step_finish", "part": { "reason": "stop", "tokens": {
+                    "input": 12, "output": written, "reasoning": 2,
+                    "cache": { "read": 4, "write": 0 }
+                }}
+            });
+            let transcript = format!("{}\n{step}", r#"{"type":"text","part":{"text":"answer"}}"#,);
+            let (events, terminal) =
+                parse_opencode_transcript(transcript.as_bytes(), false).unwrap();
+            assert_eq!(
+                terminal,
+                BackendTerminal::Completed {
+                    finish_reason: FinishReason::Completed
+                }
+            );
+            let text = BackendEvent::AssistantText {
+                text: "answer".to_owned(),
+                finish_reason: None,
+            };
+            if written == 0 {
+                assert_eq!(events, [text]);
+            } else {
+                let tally = TokenUsage::from_wire(&serde_json::json!({
+                    "input": 12, "output": 7, "cache_read": 4, "cache_write": 0
+                }))
+                .unwrap();
+                assert_eq!(events, [BackendEvent::ReportedUsage(tally), text]);
+            }
+        }
+    }
 
     #[test]
     fn inline_config_neutralizes_opencode_substitution_tokens() {
@@ -856,6 +943,27 @@ mod tests {
             assert!(backend::is_content_filter(&told.message), "{lines:?}");
             assert!(backend::is_provider_stop(&told.message), "{lines:?}");
             assert!(backend::is_provider_answer(&told.message), "{lines:?}");
+        }
+        let reported_step = |output| {
+            let mut step = step("content-filter");
+            step["part"]["tokens"] = serde_json::json!({
+                "input": 10, "output": output, "reasoning": 0,
+                "cache": {"read": 0, "write": 0}
+            });
+            step
+        };
+        let report = TokenUsage::from_wire(&serde_json::json!({
+            "input": 10, "output": 10, "cache_read": 0, "cache_write": 0
+        }))
+        .unwrap();
+        for (first, expected) in [(10, vec![BackendEvent::ReportedUsage(report)]), (0, vec![])] {
+            let lines = [text(), filtered(), reported_step(first), reported_step(99)];
+            let stdout: String = lines.iter().map(|line| format!("{line}\n")).collect();
+            assert_eq!(
+                parse_opencode_transcript(stdout.as_bytes(), true).unwrap(),
+                (expected, content_filter_stop()),
+                "a later step must not supply or replace the first step's tally"
+            );
         }
         for (cause, message) in [
             ("read ECONNRESET", "connection to the provider failed"),
@@ -1174,10 +1282,7 @@ mod tests {
             prompt_delivered: true,
             record_retained: false,
         };
-        match failure_before_exit_1(&result)? {
-            BackendTerminal::Failed(error) => Some(error),
-            other => panic!("expected a failed terminal: {other:?}"),
-        }
+        failure_before_exit_1(&result).map(|(error, _)| error)
     }
 
     /// The error counts behind exit code 1 alone: every other end keeps its own terminal, whatever the output holds.
