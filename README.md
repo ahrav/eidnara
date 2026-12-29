@@ -1379,7 +1379,8 @@ There is no way back. `eidnara-host` is `payload/bin/eidnara-host` in the instal
 contract release's pinned build does not have the command. `--key` is the memory's object id, or the object id of
 any correction of it. The harness's `/eidnara-memory-mark list` shows object ids for the records it lists; the list
 is not exhaustive; one that it shows as `--id=` stands behind that prefix percent-encoded, and `--key` takes it
-without the prefix, decoded, as one quoted argument. For a memory of a project that a harness works in, add
+without the prefix, decoded, as one quoted argument; the id of a memory that you archived is the one that the archive's
+answer named. For a memory of a project that a harness works in, add
 `--directory` with a directory of that project and give any id for `--workspace`: the directory alone then names the
 project, as in a Bind with `existing_project` set to `true`, so a project that has moved is named by a directory at
 its old path. The project is the Git worktree root that holds the directory, or the directory itself outside a
