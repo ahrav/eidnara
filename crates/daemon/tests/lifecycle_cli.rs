@@ -4129,6 +4129,43 @@ fn a_full_standard_error_that_nobody_reads_withholds_no_result() {
     }
 }
 
+#[cfg(target_os = "linux")]
+const ENVELOPE_TIMED_OUT: &str = "eidnara-host: launcher envelope read timed out\n";
+
+/// Runs `command` for a caller that keeps its end of standard input open and writes nothing, and says how long it took.
+/// One that has not ended behind 30 seconds is killed and fails the test.
+#[cfg(target_os = "linux")]
+fn run_with_held_input(command: &str, data: &Path) -> (CliOutput, Duration) {
+    let asked = Instant::now();
+    let mut child = Command::new(BIN)
+        .arg(command)
+        .env_clear()
+        .env("XDG_DATA_HOME", data)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("eidnara-host spawns");
+    let held = child.stdin.take();
+    while child.try_wait().expect("the command's status").is_none() {
+        if asked.elapsed() >= Duration::from_secs(30) {
+            child.kill().expect("the command ends");
+            child.wait().expect("the command is reaped");
+            panic!("{command} waited for its caller's input without end");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let took = asked.elapsed();
+    let output = child.wait_with_output().expect("the command's output");
+    drop(held);
+    let ended = CliOutput {
+        code: output.status.code().expect("an exit code"),
+        stdout: String::from_utf8(output.stdout).expect("stdout is UTF-8"),
+        stderr: String::from_utf8(output.stderr).expect("stderr is UTF-8"),
+    };
+    (ended, took)
+}
+
 /// A path of `bytes` bytes below `root`, which is not created.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 fn data_root_of(root: &Path, bytes: usize) -> PathBuf {
@@ -4233,23 +4270,10 @@ fn a_data_root_too_long_for_the_setup_socket_is_refused_before_anything_is_writt
 
     // A caller that keeps its end of standard input open gets the same answer: no launcher envelope is waited for.
     for command in ["start", "restart"] {
-        let asked = Instant::now();
-        let mut child = Command::new(BIN)
-            .arg(command)
-            .env_clear()
-            .env("XDG_DATA_HOME", &too_long)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("eidnara-host spawns");
-        let held = child.stdin.take();
-        let output = child.wait_with_output().expect("eidnara-host exits");
-        let took = asked.elapsed();
-        drop(held);
+        let (refused, took) = run_with_held_input(command, &too_long);
         assert!(took < Duration::from_secs(1), "{command} took {took:?}");
-        assert_eq!(output.status.code(), Some(1), "{command}");
-        let answer: Value = serde_json::from_slice(&output.stdout).expect("one result line");
+        assert_eq!(refused.code, 1, "{command}");
+        let answer = refused.json();
         assert_result(&answer, command, false, "unavailable", "data_dir_too_long");
         assert_eq!(answer["remediation"], "set_data_directory");
     }
@@ -4732,8 +4756,9 @@ fn a_look_without_a_daemon_judges_the_directories_as_a_start_does() {
 /// A caller that keeps its end of standard input open is refused an insecure data root as a caller that hands the
 /// command no input is: `start` and `restart` wait for no launcher envelope and answer the root's reason and
 /// remediation, with the directory in the one line of standard error. A command that looks at the root only behind
-/// the envelope answers another reason after the five seconds it waits for one. A directory above the root that does
-/// not open is refused by the same look, so a look that takes the rule's refusals alone waits there for an envelope.
+/// the envelope answers the end of its wait of five seconds in place of the root's reason. A directory above the root
+/// that does not open is refused by the same look, so a look that takes the rule's refusals alone waits there for an
+/// envelope.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_once() {
@@ -4743,28 +4768,6 @@ fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_o
     std::fs::create_dir(&shared).expect("directory");
     std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o777)).expect("its mode");
 
-    let ask = |command: &str, data: &Path| {
-        let asked = Instant::now();
-        let mut child = Command::new(BIN)
-            .arg(command)
-            .env_clear()
-            .env("XDG_DATA_HOME", data)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .expect("eidnara-host spawns");
-        let held = child.stdin.take();
-        let output = child.wait_with_output().expect("eidnara-host exits");
-        let took = asked.elapsed();
-        drop(held);
-        let refused = CliOutput {
-            code: output.status.code().expect("an exit code"),
-            stdout: String::from_utf8(output.stdout).expect("stdout is UTF-8"),
-            stderr: String::from_utf8(output.stderr).expect("stderr is UTF-8"),
-        };
-        (refused, took)
-    };
     // An envelope is waited for five seconds, so half a second less tells the two answers apart under any load.
     let at_once = |command: &str, took: Duration| {
         assert!(
@@ -4773,7 +4776,7 @@ fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_o
         );
     };
     for command in ["start", "restart"] {
-        let (refused, took) = ask(command, &shared);
+        let (refused, took) = run_with_held_input(command, &shared);
         assert_insecure_root(&refused, command, &shared);
         assert_eq!(refused.stderr.lines().count(), 1, "{:?}", refused.stderr);
         at_once(command, took);
@@ -4790,7 +4793,7 @@ fn a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_o
     std::fs::create_dir_all(&below).expect("directories");
     for command in ["start", "restart"] {
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).expect("close");
-        let (refused, took) = ask(command, &below);
+        let (refused, took) = run_with_held_input(command, &below);
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).expect("open");
         assert_eq!(refused.code, 1, "{command}: {}", refused.stdout);
         let answer = refused.json();
@@ -5033,46 +5036,31 @@ fn an_invalid_launcher_envelope_reports_harness_unavailable_not_internal_error()
 }
 
 /// The wait of a start that got no envelope ends by itself, as a start that ran out of its time, which a harness asks
-/// for again. A restart that got none answers as for any envelope that it could not read.
+/// for again.
 #[cfg(target_os = "linux")]
 #[test]
 fn an_open_envelope_pipe_with_no_writer_cannot_hold_start_indefinitely() {
     let root = tempfile::tempdir().expect("root");
-    let data = root.path().join("data");
-    let started = Instant::now();
-    // Side by side, so that the two waits of five seconds are one.
-    let waiting =
-        [("start", "startup_timeout"), ("restart", "internal_error")].map(|(command, reason)| {
-            let mut child = Command::new(BIN)
-                .arg(command)
-                .env_clear()
-                .env("XDG_DATA_HOME", &data)
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .spawn()
-                .expect("eidnara-host spawns");
-            // The parent keeps its end of stdin open and writes nothing, like a supervisor that supplies no envelope.
-            let held_stdin = child.stdin.take().expect("launcher stdin");
-            (command, reason, child, held_stdin)
-        });
-    for (command, reason, child, held_stdin) in waiting {
-        let output = child.wait_with_output().expect("the command exits");
-        drop(held_stdin);
-        assert!(
-            started.elapsed() < Duration::from_secs(30),
-            "{command} must give up on the envelope read, took {:?}",
-            started.elapsed()
-        );
-        assert_eq!(output.status.code(), Some(1));
-        let value: Value = serde_json::from_slice(&output.stdout).expect("one JSON result");
-        assert_result(&value, command, false, "stopped", reason);
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(
-            stderr.contains("launcher envelope read timed out"),
-            "stderr must name the cause: {stderr:?}"
-        );
-    }
+    let (cut, _) = run_with_held_input("start", &root.path().join("data"));
+    assert_eq!(cut.code, 1);
+    let answer = cut.json();
+    assert_result(&answer, "start", false, "stopped", "startup_timeout");
+    assert_eq!(answer["remediation"], "inspect_daemon_process");
+    assert_eq!(answer["effects"], Value::Null);
+    assert_eq!(cut.stderr, ENVELOPE_TIMED_OUT);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_restart_whose_envelope_never_came_is_an_internal_error() {
+    let root = tempfile::tempdir().expect("root");
+    let (cut, _) = run_with_held_input("restart", &root.path().join("data"));
+    assert_eq!(cut.code, 1);
+    let answer = cut.json();
+    assert_result(&answer, "restart", false, "stopped", "internal_error");
+    assert_eq!(answer["remediation"], "report_bug");
+    assert_eq!(effects(&answer), (false, false));
+    assert_eq!(cut.stderr, ENVELOPE_TIMED_OUT);
 }
 
 /// A start whose standard input no read can read got no time to run out of: it is no start that was cut.

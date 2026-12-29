@@ -19,7 +19,6 @@ import { createMessagesTransformHandler } from "../../plugin/messages-transform"
 import { pluginFoldAuthority } from "../../shared/fold-authority-status";
 import { HostClient, RouteHandle } from "../../shared/host-client";
 import { HostCallError } from "../../shared/host-client/errors";
-import { closeProcessHostClients } from "../../shared/host-client/owner";
 import * as hostLifecycle from "../../shared/host-lifecycle";
 import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import {
@@ -5683,6 +5682,7 @@ describe("eidnara hook", () => {
                 ["internal_error", { starts: 1, handedIn: [], notices: 1 }],
             ])("behind a first start that answered %s a session asks again ahead of its next turn or not, and hands in what was typed once", async (reason, ahead) => {
                 useTempDataHome("capture-cut-start-");
+                jest.useFakeTimers();
                 const daemonId = Uint8Array.of(1);
                 const seen = { starts: 0, handedIn: [] as (string | undefined)[][], notices: 0 };
                 spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
@@ -5728,12 +5728,11 @@ describe("eidnara hook", () => {
                     await hook.memoryCaptureDrain.settle();
                     expect([seen.starts, seen.handedIn]).toEqual([1, []]);
                     transcript.push(typed(1));
-                    transport.endBackoff();
-                    await hook.checkpointWaitingSessions();
+                    jest.advanceTimersByTime(5_000);
+                    await settle();
                     await hook.memoryCaptureDrain.settle();
                     expect(seen).toEqual(ahead as typeof seen);
                     // The end of the next turn asks for a daemon behind either answer.
-                    transport.endBackoff();
                     await hook.event(idleOf(SESSION));
                     await hook.memoryCaptureDrain.settle();
                     expect(seen).toEqual({
@@ -5742,7 +5741,10 @@ describe("eidnara hook", () => {
                         notices: ahead.notices,
                     });
                 } finally {
-                    closeProcessHostClients();
+                    const closing = hook.closeMemoryCapture().finally(() => transport.end());
+                    await settle();
+                    jest.advanceTimersByTime(0);
+                    await closing;
                 }
             });
 

@@ -1718,17 +1718,17 @@ fn read_envelope() -> Result<StartupEnvelope, &'static str> {
     Ok(envelope)
 }
 
-/// The launcher writes the whole envelope and closes its end before the command's lifecycle work starts, so a read that has brought nothing after this long has a writer that does not finish, or a process that stood still.
+/// The launcher writes the whole envelope and closes its end before the command's lifecycle work starts, so a read that has not ended after this long has a writer that holds its end open, or a process that stood still.
 const LAUNCHER_ENVELOPE_READ: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Separates an envelope the launcher wrote incorrectly from one the command could not read and from one that did not come in time, because the result of a `start` has a reason for each.
 #[derive(Debug, PartialEq, Eq)]
 pub enum LauncherEnvelopeError {
-    /// The read had not brought its bytes when `LAUNCHER_ENVELOPE_READ` was over.
+    /// The read had not ended when `LAUNCHER_ENVELOPE_READ` was over.
     TimedOut,
     /// The read failed, or its bytes exceeded the size bound, were not JSON, or carry an unknown schema.
     Unreadable(&'static str),
-    /// The envelope decoded as schema 1 but a harness descriptor or credential failed validation; `subreason` is the contract's closed `harness_unavailable` id for it.
+    /// The envelope decoded with the schema `LAUNCHER_ENVELOPE_SCHEMA` but failed `LauncherEnvelope::validate`; `subreason` is the contract's closed `harness_unavailable` id for it.
     Invalid {
         message: &'static str,
         subreason: &'static str,
@@ -1765,9 +1765,9 @@ fn envelope_subreason(message: &'static str) -> &'static str {
 ///
 /// A terminal, empty input yields [`LauncherEnvelope::empty`]. `Unreadable` covers
 /// I/O failure, input above `MAX_ENVELOPE_BYTES`, malformed JSON, or an unknown schema;
-/// `TimedOut` covers a read that has not brought its bytes within
-/// `LAUNCHER_ENVELOPE_READ`; `Invalid` covers a schema-1 envelope whose harness
-/// descriptors or credentials fail validation. The read runs on a helper thread so a
+/// `TimedOut` covers a read that has not ended within `LAUNCHER_ENVELOPE_READ`;
+/// `Invalid` covers an envelope of the schema `LAUNCHER_ENVELOPE_SCHEMA` that fails
+/// `LauncherEnvelope::validate`. The read runs on a helper thread so a
 /// writer that never closes its end cannot hold the command before it emits a result.
 pub fn read_launcher_envelope() -> Result<LauncherEnvelope, LauncherEnvelopeError> {
     use LauncherEnvelopeError::{TimedOut, Unreadable};
