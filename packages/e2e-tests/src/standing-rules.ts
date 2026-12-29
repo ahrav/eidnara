@@ -52,7 +52,7 @@ export interface Talk {
 }
 
 /** The last `<project-memory>` block of a request. The guidance in the system prompt names the tag as well. */
-export function memoryBlock(request: CapturedBedrockRequest): string {
+export function memoryBlock(request: Pick<CapturedBedrockRequest, "request">): string {
     const text = `${request.request?.system ?? ""}\n${request.request?.messages ?? ""}`;
     const end = text.lastIndexOf("</project-memory>");
     const start = text.lastIndexOf("<project-memory>", end);

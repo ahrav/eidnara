@@ -1123,7 +1123,7 @@ export function initRepo(dir: string, commitDate?: string): void {
     }
 }
 
-export function writeRepo(world: World, dir: string): void {
+export function writeRepo(world: Pick<World, "files">, dir: string): void {
     for (const [path, content] of Object.entries(world.files)) {
         const full = join(dir, path);
         mkdirSync(dirname(full), { recursive: true });
