@@ -284,6 +284,9 @@ fn one(seed: u64, kind: Kind, settings: &Settings) -> Value {
 
 /// Runs what the environment names and returns the number of schedules with a difference or a failure.
 pub fn run() -> usize {
+    if std::env::var_os("NEIGHBOUR_GATEWAY_ID").is_some() {
+        return gateway_id();
+    }
     if std::env::var_os("NEIGHBOUR_PLANT").is_some() {
         return plant();
     }
@@ -749,5 +752,81 @@ fn plant() -> usize {
             found += usize::from(given[0] != given[1]);
         }
         found
+    })
+}
+
+/// A directed run with `NEIGHBOUR_GATEWAY_ID=1`: a plugin's route of a second project carries the session id that a
+/// gateway derives for the first tenant's binding, `gw-` and a digest of the workspace id, the principal and the host
+/// session, which Pi takes by `--session-id`. The route sends the calls that name a session; the first tenant's Find
+/// and Read through its gateway are held against those on a data root with no neighbour.
+fn gateway_id() -> usize {
+    use super::site::{Site, open_route};
+    use super::support::direct_host::try_request_json;
+    use super::support::gateway_process::GatewayProcess;
+    use daemon::kernel_route_fixtures::route_request;
+    use portable_contract::BindRequest;
+    use portable_gateway::{SeedMemory, SeedStatement, internal_session, seed_as};
+    runtime().block_on(async {
+        let dirs = Dirs::new();
+        let (workspace, principal, host_session) = ("acme", "ada", "s-1");
+        let derived = internal_session(workspace, principal, host_session);
+        let mut answers = Vec::new();
+        for neighbour in [false, true] {
+            let site = Site::start(&dirs).await;
+            let client = site.client();
+            let list = |word: &str| vec![word.to_owned()];
+            let bind = BindRequest {
+                request_id: "b-1".to_owned(),
+                versions: vec![1, 2],
+                workspace: workspace.to_owned(),
+                principal: principal.to_owned(),
+                host_session: host_session.to_owned(),
+                sources: list("memory"),
+                operations: [list("find"), list("read")].concat(),
+                directory: None,
+                existing_project: false,
+            };
+            let statement = SeedStatement::Put {
+                name: "launch",
+                memory: SeedMemory::tool("FACT", "the harbor opens at six"),
+                writer: principal,
+            };
+            let written = seed_as(&site.config(&dirs), &bind, &statement, portable_gateway::SeedStanding::Unnamed).await;
+            let written = written.expect("the tenant's memory is written");
+            let mut process = GatewayProcess::start(&site.root, &[]);
+            let bound = process.exchange(&json!({"bind": serde_json::to_value(&bind).expect("a Bind encodes")}));
+            let handle = bound["handle"].as_str().expect("a binding").to_owned();
+            let mut said = Vec::new();
+            if neighbour {
+                let root = &dirs.projects[1];
+                let route = open_route(client, root, "pi", &derived, None).await;
+                let mut capture = route_request("memory.capture", &derived, root);
+                capture["messages"] = json!([{"id": "typed-0", "role": "user", "text": "use tabs in the harbor scripts"}]);
+                let calls = [
+                    capture,
+                    json!({"method": "todo_state.set", "session_id": derived, "owner_message_id": "p-0",
+                        "state_json": r#"[{"content":"mail the ledger","status":"pending","priority":"high"}]"#}),
+                    json!({"method": "session.flush", "session_id": derived}),
+                    json!({"method": "session.status", "session_id": derived}),
+                    json!({"method": "session.delete", "session_id": derived}),
+                ];
+                for call in calls {
+                    let answer = try_request_json(client, route, call.clone()).await;
+                    let answer = answer.unwrap_or_else(|error| json!({"error": error.to_string()}));
+                    said.push(json!({"method": call["method"], "ok": answer["ok"], "state": answer["state"],
+                        "error": answer["error"], "deleted_rows": answer["deleted_rows"]}));
+                }
+                client.close_route(route).await.expect("the neighbour's route closes");
+            }
+            let find = json!({"find": {"request_id": "f-1", "handle": handle, "query": "harbor", "sources": ["memory"],
+                "limit": 8, "deadline_ms": 5000}});
+            let read = json!({"read": {"request_id": "r-1", "handle": handle, "source": "memory",
+                "key": written.object_id, "revision": written.revision, "deadline_ms": 5000}});
+            let (found, content) = (plain(&process.exchange(&find)), plain(&process.exchange(&read)));
+            println!("neighbour-gateway-id {}", json!({"neighbour": neighbour, "session": derived, "said": said,
+                "find": found, "read": content}));
+            answers.push((found, content));
+        }
+        usize::from(answers[0] != answers[1])
     })
 }
