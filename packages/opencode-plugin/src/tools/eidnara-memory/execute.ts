@@ -252,6 +252,57 @@ function rationaleOf(args: EidnaraMemoryArgs): string {
     return args.evidence?.trim() || (args.reason?.trim() ?? "");
 }
 
+/** Capture's lead before a statement's own words, which a restatement does not carry. */
+const STATEMENT_LEAD = /^(?:User stated|Relayed text): /;
+/** The least share of an own statement's words that a note carries where it restates the statement. */
+const RESTATED_SHARE = 0.5;
+
+/** The words of `text` that a restatement can carry: three letters or more, lowered, a possessive or plural ending off. */
+function carriedWords(text: string): Set<string> {
+    const words =
+        text
+            .replace(STATEMENT_LEAD, "")
+            .toLowerCase()
+            .match(/[\p{L}\p{N}]+(?:'s)?/gu) ?? [];
+    return new Set(
+        words
+            .map((word) => word.replace(/'s$/, "").replace(/s$/, ""))
+            .filter((word) => word.length >= 3),
+    );
+}
+
+/**
+ * The row kept for the route's principal alone that `content` restates, with the share of that row's words which
+ * `content` carries. A statement's applicability travels with a restatement of it: a note that carries at least
+ * `RESTATED_SHARE` of an own statement's words, and three of them, is that statement in other words. A route that
+ * names nobody is served no such row, so its notes restate none.
+ */
+function restatedOwnRow(
+    content: string,
+    own: readonly ReadRow[],
+): { row: ReadRow; share: number } | undefined {
+    const note = carriedWords(content);
+    let best: { row: ReadRow; share: number } | undefined;
+    for (const row of own) {
+        const statement = carriedWords(row.decision?.payload.summary ?? "");
+        let carried = 0;
+        for (const word of statement) if (note.has(word)) carried += 1;
+        const share = statement.size === 0 ? 0 : carried / statement.size;
+        if (carried >= 3 && share >= RESTATED_SHARE && (best === undefined || share > best.share)) {
+            best = { row, share };
+        }
+    }
+    return best;
+}
+
+/** Whether a successor of `predecessors` is its principal's own: a successor stands under its predecessors' scope. */
+function ownSuccessor(predecessors: readonly ReadRow[]): { principal_only?: true } {
+    return predecessors.length > 0 &&
+        predecessors.every((row) => row.decision?.payload.applies_to !== undefined)
+        ? { principal_only: true }
+        : {};
+}
+
 function decisionSpec(
     args: EidnaraMemoryArgs,
     category: string,
@@ -447,6 +498,8 @@ export interface ExecuteEidnaraMemoryArgs {
     signal?: AbortSignal;
     /** Whether the tool's allowlist admits `dispute`; `candidates` replies name who can file their confirm forms. */
     disputeAdmitted: boolean;
+    /** The person that the session's route names, or none where it names nobody. */
+    principal?: string;
 }
 
 /** `objectIds` scopes the read to the named objects, so a preflight or replay probe reaches a target beyond the daemon's row cap. */
@@ -810,6 +863,30 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             sourceRevision: 1,
         });
         const createMutation = sourceKind === undefined ? mutation : { ...mutation, sourceKind };
+        // On a route that names a person, the applicability of that person's own statement travels with a note that
+        // restates it: such a note is written as the person's own, where every other note of the route is the
+        // workspace's. A route that names nobody reads nothing more and writes as before. `EIDNARA_H271_NOTES` is
+        // the prototype's measuring switch: `off` writes every note as the workspace's, as before, and `all` keeps
+        // every note of a named route for its person.
+        const notes = process.env.EIDNARA_H271_NOTES ?? "restated";
+        const name = input.principal;
+        let kept: { name: string; restates?: string; share?: number } | undefined;
+        if (name !== undefined && notes !== "off" && args.antiMemory === undefined) {
+            const served = notes === "all" ? undefined : await readMemoryRows(client, signal);
+            const own = served?.ok
+                ? served.rows.filter((row) => row.decision?.payload.applies_to === name)
+                : [];
+            const restated = restatedOwnRow(contentOf(args), own);
+            if (restated !== undefined || notes === "all") {
+                spec.principal_only = true;
+                kept = {
+                    name,
+                    ...(restated === undefined
+                        ? {}
+                        : { restates: restated.row.object.object_id, share: restated.share }),
+                };
+            }
+        }
         const result = await client.create(spec, createMutation);
         // A redelivery of a generated-expiry create answers `operation_key_reused` because its digest drifted, and `outcome_unknown` where the client sent it again behind a lost answer. The object id derives from the same project root and identity, so a visible object under it proves the first delivery committed; answer the replay the daemon would have given. An object that an earlier build wrote stands under another id, so its create keeps the rejection.
         if (
@@ -829,7 +906,22 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                     : `${renderCommit(action, result, [])} ${unmatchedWriteText(spec.object_id)}`;
             }
         }
-        const answer = renderCommit(action, result, [], spec.object_id);
+        const committed = renderCommit(action, result, [], spec.object_id);
+        // The answer says for whom the note is kept, and which statement it restates.
+        const answer =
+            kept === undefined || !isAvailable(result)
+                ? committed
+                : JSON.stringify({
+                      ...(JSON.parse(committed) as Record<string, unknown>),
+                      keptFor: kept.name,
+                      keptNote:
+                          kept.restates === undefined
+                              ? `Kept for ${kept.name} alone, as every note of this session is: no other person of this project is given it.`
+                              : `Kept for ${kept.name} alone: it restates ${kept.restates}, which is kept for ${kept.name} alone, so no other person of this project is given it. Say so to the user where they meant a rule for everybody.`,
+                      ...(kept.share === undefined
+                          ? {}
+                          : { restatedShare: Number(kept.share.toFixed(2)) }),
+                  });
         // A create sent again as a new call stores a second memory, so the answer names the one that an earlier delivery would have stored.
         return stateKey(result.state) === "unavailable:lane_full"
             ? `${answer} If an earlier delivery of this call was stored, its memory is \`${spec.object_id}\`: read it before you send the call again.`
@@ -923,6 +1015,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 sourceRevision: nextSourceRevision(predecessors),
             }),
             sensitivity: strictestSensitivity(predecessors),
+            ...ownSuccessor(predecessors),
         };
         return renderCommit(
             action,
@@ -1015,6 +1108,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             sourceRevision: nextSourceRevision(predecessors),
         }),
         sensitivity: strictestSensitivity(predecessors),
+        ...ownSuccessor(predecessors),
     };
     return renderCommit(
         action,

@@ -1232,3 +1232,95 @@ describe("executeEidnaraMemory get on a truncated read", () => {
         }
     });
 });
+
+describe("a note on a route that names a person", () => {
+    const STATEMENT = "mem_a0000000000000000000000000000001";
+
+    /** A transport whose reads serve `STATEMENT` as kept for `ana` alone, as the daemon serves ana's route. */
+    class AnasRoute extends FakeKernelTransport {
+        override async call(args: Parameters<FakeKernelTransport["call"]>[0]): Promise<unknown> {
+            const reply = (await super.call(args)) as {
+                rows?: { object: { object_id: string }; decision?: { payload: object } }[];
+            };
+            for (const row of args.method === "kernel.read" ? (reply.rows ?? []) : []) {
+                if (row.object.object_id === STATEMENT && row.decision) {
+                    Object.assign(row.decision.payload, { author: "ana", applies_to: "ana" });
+                }
+            }
+            return reply;
+        }
+    }
+
+    function anasRoute() {
+        const kernel = new FakeKernel();
+        kernel.seedDecision({
+            object_id: STATEMENT,
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: I prefer tabs over spaces in the files I touch.",
+            source_id: "memory_capture",
+            labeled: false,
+        });
+        const transport = new AnasRoute(kernel);
+        const client = new KernelClient({
+            transport,
+            enabled: true,
+            sessionId: SESSION,
+            projectRoot: PROJECT,
+        });
+        const note = async (content: string, toolCallId: string, principal?: string) => {
+            const text = await executeEidnaraMemory({
+                client,
+                args: { action: "create", category: "PROJECT_RULES", content },
+                action: "create",
+                identity: { sessionId: SESSION, toolCallId },
+                actor: EIDNARA_MEMORY_ACTOR,
+                disputeAdmitted: false,
+                ...(principal === undefined ? {} : { principal }),
+            });
+            const commit = transport.calls.findLast((call) => call.method === "kernel.commit");
+            const spec = (commit?.body as Commit).operations[0]?.spec as {
+                principal_only?: boolean;
+            };
+            return { reply: JSON.parse(text) as Record<string, unknown>, spec };
+        };
+        return { transport, note };
+    }
+
+    // The statement holds seven words of three letters or more (prefer, tabs, over, spaces, the, files, touch). The
+    // restatement carries six of them, since "touches" is none of "touch": six of seven is past the half that the
+    // rule asks for. The fact of the project carries "the" alone.
+    test("a note that restates a statement kept for that person is written as that person's own, and says so", async () => {
+        const { note } = anasRoute();
+        const restated = await note(
+            "Ana prefers tabs over spaces in the files she touches.",
+            "call-restated",
+            "ana",
+        );
+        expect(restated.spec.principal_only).toBe(true);
+        expect(restated.reply.keptFor).toBe("ana");
+        expect(restated.reply.keptNote).toContain(STATEMENT);
+        expect(restated.reply.restatedShare).toBe(0.86);
+    });
+
+    test("a note that restates no statement of the person is the workspace's, as before", async () => {
+        const { note } = anasRoute();
+        const fact = await note(
+            "The CI job named lint runs on the runner wren.",
+            "call-fact",
+            "ana",
+        );
+        expect(fact.spec.principal_only).toBeUndefined();
+        expect(fact.reply.keptFor).toBeUndefined();
+    });
+
+    test("a route that names nobody reads nothing more for a note and writes it as before", async () => {
+        const { note, transport } = anasRoute();
+        const nameless = await note(
+            "Ana prefers tabs over spaces in the files she touches.",
+            "call-nameless",
+        );
+        expect(nameless.spec.principal_only).toBeUndefined();
+        expect(nameless.reply.keptFor).toBeUndefined();
+        expect(transport.methods()).toEqual(["kernel.commit"]);
+    });
+});

@@ -482,6 +482,11 @@ export function configurePrincipal(principal: string | undefined): void {
     configuredPrincipal = principal;
 }
 
+/** The person that the routes this process opens from now on name, or `undefined` where they name nobody. */
+export function configuredPrincipalName(): string | undefined {
+    return configuredPrincipal;
+}
+
 function errorChainSome(
     error: unknown,
     predicate: (value: Record<string, unknown>) => boolean,

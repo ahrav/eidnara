@@ -1,5 +1,6 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
+import { configuredPrincipalName } from "@eidnara/opencode/hooks/context/module-transport";
 import { MemoryInputError } from "@eidnara/opencode/shared/kernel-client/anti-memory";
 import { CANDIDATES_PAGE_MAX } from "@eidnara/opencode/shared/kernel-client/wire";
 import {
@@ -217,6 +218,9 @@ export function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefini
                     identity: { sessionId, toolCallId: toolCallId || "read" },
                     actor: PI_EIDNARA_MEMORY_ACTOR,
                     disputeAdmitted: actions.includes("dispute"),
+                    ...(configuredPrincipalName() === undefined
+                        ? {}
+                        : { principal: configuredPrincipalName() }),
                     ...(signal ? { signal } : {}),
                 });
                 return text.startsWith("Error:") ? err(text) : ok(text);

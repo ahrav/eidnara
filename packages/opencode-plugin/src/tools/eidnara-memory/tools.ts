@@ -1,6 +1,7 @@
 import { type ToolDefinition, tool } from "@opencode-ai/plugin";
 import { CONTEXT_RESEARCHER_AGENT } from "../../agents/context-researcher";
 import { resolveProjectRootDirectory } from "../../features/context/project-identity";
+import { configuredPrincipalName } from "../../hooks/context/module-transport";
 import { toolCallIdFromContext } from "../../plugin/rust-tool-backends";
 import { MemoryInputError } from "../../shared/kernel-client/anti-memory";
 import { CANDIDATES_PAGE_MAX } from "../../shared/kernel-client/wire";
@@ -187,6 +188,9 @@ function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition {
                     },
                     actor: EIDNARA_MEMORY_ACTOR,
                     disputeAdmitted: primaryActions.includes("dispute"),
+                    ...(configuredPrincipalName() === undefined
+                        ? {}
+                        : { principal: configuredPrincipalName() }),
                     ...(toolContext.abort ? { signal: toolContext.abort } : {}),
                 });
             } catch (error) {
