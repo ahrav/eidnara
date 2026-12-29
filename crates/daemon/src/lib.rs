@@ -4712,6 +4712,10 @@ impl HandlerCore {
                             let worker = Arc::new(memory_reviewer::worker::Worker {
                                 host,
                                 home,
+                                open_routes: memory_reviewer::worker::open_routes(
+                                    Arc::clone(&store),
+                                    Arc::clone(&bindings),
+                                ),
                                 store,
                                 kernel: Arc::new(move || {
                                     memory_reviewer::worker::ready_kernel(&kernel_source)
@@ -17190,7 +17194,7 @@ fn classification_object_id(operation_key: &str, memory_object_id: &str) -> Stri
     hasher.update(operation_key.as_bytes());
     hasher.update([0u8]);
     hasher.update(memory_object_id.as_bytes());
-    format!("memory-classification:{:x}", hasher.finalize())
+    format!("{CLASSIFICATION_ID_PREFIX}{:x}", hasher.finalize())
 }
 
 pub(crate) enum MemoriesAuthority {
@@ -45184,6 +45188,258 @@ mod tests {
         );
     }
 
+    /// The calls under the owner's record go by what each open route of Pi or OpenCode in the project states: each route of a root and not its newest alone, one that is held from the models, one that spells the root another way, and one of another root of the project. A route of another harness, a closed one and one of another project say nothing for it. A root goes by its own row in the store, and by its directory only where it has none.
+    #[tokio::test(flavor = "current_thread")]
+    async fn each_open_route_of_a_project_has_a_say_in_its_recorded_review() {
+        const PROJECT: &str = "git:identity";
+        let producer = Arc::new(ProducerState::default());
+        let harness = MemoryClassifierHarness::start(&producer).await;
+        harness.handler.unbind_route(test_route(7));
+        let store = &harness.store;
+        let root = harness.route_root.as_str();
+        let path = |name: &str| harness._dir.path().join(name);
+        let spelled = |name: &str| path(name).to_str().unwrap().to_owned();
+        let directory = |name: &str| {
+            std::fs::create_dir_all(path(name)).unwrap();
+            spelled(name)
+        };
+        let link = |to: &str, name: &str| {
+            let _ = std::fs::remove_file(path(name));
+            std::os::unix::fs::symlink(to, path(name)).unwrap();
+            spelled(name)
+        };
+        let names = |root: &str, project: &str| {
+            store
+                .bind_authority_route("context", project, root)
+                .unwrap();
+        };
+        let (worktree, elsewhere) = (directory("worktree"), directory("elsewhere"));
+        names(&worktree, PROJECT);
+        activate_module_authority(store, "context", "git:other", &elsewhere, "memories");
+        let stating =
+            |channel: u16| StatedAddresses([("anthropic".to_owned(), channel.to_string())].into());
+        let bind = |channel: u16, root: &str, harness_name: &str| {
+            let mut route = binding_with_harness(root, harness_name, &format!("ses-{channel}"));
+            route.provider_addresses = stating(channel);
+            harness.handler.bind_route(test_route(channel), route);
+        };
+        let close = |channel: u16| harness.handler.unbind_route(test_route(channel));
+        // The channel of each route that has a say for `project`.
+        let said = |project: &str| {
+            let bindings = &harness.handler.bindings;
+            let routes =
+                memory_reviewer::worker::open_routes(Arc::clone(store), Arc::clone(bindings));
+            let stated = routes(project)?;
+            let mut routes: Vec<u16> = (stated.iter())
+                .map(|stated| stated.0["anthropic"].parse().unwrap())
+                .collect();
+            routes.sort_unstable();
+            Some(routes)
+        };
+
+        bind(10, root, "claude-code");
+        bind(11, root, OBSERVATIONAL_HARNESS);
+        bind(12, &elsewhere, "pi");
+        assert_eq!(said(PROJECT), Some(vec![]));
+        assert_eq!(said("git:other"), Some(vec![12]));
+        bind(13, root, "pi");
+        bind(14, root, "opencode");
+        let respelled = link(root, "another-spelling");
+        bind(15, &respelled, "pi");
+        bind(16, &worktree, "opencode");
+        // Held from the models at its bind, by an address that is not the kept one.
+        let mut held = kernel_route_fixtures::route_identity(Path::new(&worktree), "pi", "ses-17");
+        held.provider_addresses = stating(17).0;
+        let differs = host_runtime::RouteDifferences {
+            addresses: [("anthropic", host_runtime::AddressDifference::Differs)].into(),
+            ..Default::default()
+        };
+        let mut config = default_test_config();
+        config.model_chain = vec!["anthropic/claude-sonnet-5".to_string()];
+        let loaded = (
+            Arc::new(config),
+            kernel_routes::ProjectBinding::new(Path::new(&worktree)),
+        );
+        harness
+            .handler
+            .bind_session(test_route(17), held, Some(&differs), loaded);
+        assert_eq!(said(PROJECT), Some(vec![13, 14, 15, 16, 17]));
+        [14, 17].into_iter().for_each(close);
+        assert_eq!(said(PROJECT), Some(vec![13, 15, 16]));
+        // The last sessions on the root's own spelling close, and the one on the other spelling still has its say.
+        [10, 11, 13].into_iter().for_each(close);
+        assert_eq!(said(PROJECT), Some(vec![15, 16]));
+
+        // The store has two spellings of one directory under two projects, so each goes by its own.
+        let shared = link(&worktree, "of-the-other-project");
+        names(&shared, "git:other");
+        bind(18, &shared, "pi");
+        assert_eq!(said(PROJECT), Some(vec![15, 16]));
+        assert_eq!(said("git:other"), Some(vec![12, 18]));
+
+        // A link that is moved under an open session. A route in its older directory is beside that session still.
+        let (first, second) = (directory("v1"), directory("v2"));
+        let moving = link(&first, "moving");
+        names(&moving, PROJECT);
+        bind(19, &moving, "pi");
+        bind(20, &first, "pi");
+        link(&second, "moving");
+        bind(21, &moving, "pi");
+        assert_eq!(said(PROJECT), Some(vec![15, 16, 19, 20, 21]));
+
+        // A spelling with a slash behind it is a root of its own in the store, and the newest route hides no other.
+        let slashed = format!("{}/", directory("slashed"));
+        names(&slashed, PROJECT);
+        bind(22, &slashed, "pi");
+        bind(23, slashed.trim_end_matches('/'), "pi");
+        assert_eq!(said(PROJECT), Some(vec![15, 16, 19, 20, 21, 22, 23]));
+
+        // The review switch gives a root without an owner's authority one of its own, and it stays of its directory.
+        let switched = link(root, "under-the-switch");
+        memory_reviewer::review_cycle::grant_authority(store, &switched).unwrap();
+        bind(24, &switched, "pi");
+        assert_eq!(said(PROJECT), Some(vec![15, 16, 19, 20, 21, 22, 23, 24]));
+
+        // A store that does not answer once is asked again.
+        store.fail_next_authority_route_read_for_test();
+        assert_eq!(said(PROJECT), Some(vec![15, 16, 19, 20, 21, 22, 23, 24]));
+
+        // A route that opens or closes while the store is asked: the reading is done again. The store is held for as long
+        // as the reading needs to come to it.
+        let said_across = |change: &dyn Fn()| {
+            let (held, holds) = std::sync::mpsc::channel();
+            let (release, released) = std::sync::mpsc::channel::<()>();
+            std::thread::scope(|scope| {
+                scope.spawn(move || {
+                    let held = store.with_conn_for_test(|_| {
+                        held.send(()).unwrap();
+                        let _ = released.recv();
+                        Ok(())
+                    });
+                    held.unwrap();
+                });
+                holds.recv().unwrap();
+                let reading = scope.spawn(|| said(PROJECT));
+                std::thread::sleep(Duration::from_millis(200));
+                change();
+                release.send(()).unwrap();
+                reading.join().unwrap().unwrap()
+            })
+        };
+        assert!(said_across(&|| bind(25, root, "pi")).contains(&25));
+        assert!(!said_across(&|| close(25)).contains(&25));
+        // The third reading is the last: one that the store does not answer and one that a route opens under leave it.
+        store.fail_next_authority_route_read_for_test();
+        assert!(said_across(&|| bind(26, root, "pi")).contains(&26));
+
+        // One that never answers leaves nobody who can tell.
+        let db = rusqlite::Connection::open(sqlite_store_path(&spelled("data"), DEFAULT_MODULE_ID))
+            .unwrap();
+        db.execute_batch("ALTER TABLE authority_route_bindings RENAME TO out_of_reach")
+            .unwrap();
+        assert_eq!(said(PROJECT), None);
+    }
+
+    /// A route whose root the store does not name is of the project that has its directory in the store under another spelling, also where no session is open on that spelling: with a slash behind it, through a link above it, and of a directory that is gone since. So the last session on the store's spelling closes, and each one on another spelling still has its say: one at a gateway holds the reviewer's call.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_root_that_the_store_spells_another_way_hides_no_open_route_of_its_directory() {
+        use host_runtime::model_execution::provider_address::NOT_MOVED;
+        use host_runtime::model_execution::supervisor::Supervisor;
+        use memory_reviewer::worker::{MemoryReviewerHost, Worker, open_routes};
+        const PROJECT: &str = "git:identity";
+        const GATEWAY: &str = "https://gateway.test/key";
+        let producer = Arc::new(ProducerState::default());
+        let harness = MemoryClassifierHarness::start(&producer).await;
+        harness.handler.unbind_route(test_route(7));
+        let store = &harness.store;
+        let top = harness._dir.path().canonicalize().unwrap();
+        let spelled = |path: PathBuf| path.to_str().unwrap().to_owned();
+        let routes = open_routes(Arc::clone(store), Arc::clone(&harness.handler.bindings));
+        let worker = Worker {
+            host: Arc::new(MemoryReviewerHost {
+                supervisor: Arc::new(Supervisor::new(Arc::new(
+                    memory_reviewer_switch_tests::IdleBackend,
+                ))),
+                credentials: Default::default(),
+                credential_identities: Default::default(),
+                worker_instance: "worker".to_owned(),
+                names_bedrock_endpoint: false,
+            }),
+            home: top.clone(),
+            store: Arc::clone(store),
+            kernel: Arc::new(|| None),
+            projects: Arc::new(Vec::new),
+            open_routes: Arc::clone(&routes),
+            status: Default::default(),
+            permits: Default::default(),
+            providers: memory_reviewer::model_request::Providers::production(None),
+            rejection: Default::default(),
+            switched: Default::default(),
+        };
+        let states =
+            |entry: &str| StatedAddresses([("anthropic".to_owned(), entry.to_owned())].into());
+        let bind = |channel: u16, root: &str, entry: &str| {
+            let mut route = binding_with_harness(root, "pi", &format!("ses-{channel}"));
+            route.provider_addresses = states(entry);
+            harness.handler.bind_route(test_route(channel), route);
+        };
+        let close = |channel: u16| harness.handler.unbind_route(test_route(channel));
+        std::fs::create_dir(top.join("above")).unwrap();
+        std::os::unix::fs::symlink(top.join("above"), top.join("link")).unwrap();
+        // The directory of a session at a gateway, and how the store spells it.
+        for (channel, name, directory, stored) in [
+            (30, "a slash behind it", "app", "app/"),
+            (40, "a link above it", "above/app", "link/app"),
+            (50, "gone since", "gone", "gone/"),
+        ] {
+            let (directory, stored) = (top.join(directory), spelled(top.join(stored)));
+            let worktree = spelled(top.join(format!("worktree-{channel}")));
+            for created in [directory.as_path(), Path::new(&worktree)] {
+                std::fs::create_dir(created).unwrap();
+            }
+            for root in [&stored, &worktree] {
+                store
+                    .bind_authority_route("context", PROJECT, root)
+                    .unwrap();
+            }
+            bind(channel, &stored, NOT_MOVED);
+            bind(channel + 1, &spelled(directory.clone()), GATEWAY);
+            bind(channel + 2, &worktree, NOT_MOVED);
+            // A third spelling of the directory, which the store does not have either.
+            let respelled = top.join(format!("respelled-{channel}"));
+            std::os::unix::fs::symlink(&directory, &respelled).unwrap();
+            bind(channel + 3, &spelled(respelled), NOT_MOVED);
+            if name == "gone since" {
+                std::fs::remove_dir(&directory).unwrap();
+            }
+            // The session on the store's spelling closes. The one at the gateway is of the project still.
+            close(channel);
+            let stated = routes(PROJECT).expect("the store answers");
+            assert!(stated.contains(&states(GATEWAY)), "{name}");
+            assert_eq!(stated.len(), 3, "{name}");
+            assert!(!worker.may_call_for(PROJECT, "anthropic"), "{name}");
+            // The control: behind its close the project's other sessions let the reviewer call.
+            close(channel + 1);
+            assert!(worker.may_call_for(PROJECT, "anthropic"), "{name}");
+            [channel + 2, channel + 3].into_iter().for_each(close);
+        }
+
+        // A root that the store has under the project's name with no authority of its own is none of the project's, and
+        // neither is another spelling of its directory.
+        let (unowned, worktree) = (top.join("unowned"), spelled(top.join("worktree-60")));
+        for created in [unowned.as_path(), Path::new(&worktree)] {
+            std::fs::create_dir(created).unwrap();
+        }
+        let stored = format!("{}/", spelled(unowned.clone()));
+        for (identity, root) in [("another-store", &stored), ("context", &worktree)] {
+            store.bind_authority_route(identity, PROJECT, root).unwrap();
+        }
+        bind(61, &spelled(unowned), GATEWAY);
+        bind(62, &worktree, NOT_MOVED);
+        assert_eq!(routes(PROJECT), Some(vec![states(NOT_MOVED)]));
+        assert!(worker.may_call_for(PROJECT, "anthropic"));
+    }
+
     /// Several route roots can bind to one authority project; the scheduler
     /// reports that project once, under its most recently bound root.
     #[tokio::test(flavor = "current_thread")]
@@ -57348,3 +57604,7 @@ mod release_contract_tests {
 // Brings `reportln!` into scope in every module of the crate.
 #[macro_use(reportln)]
 extern crate host_runtime;
+
+// Placed at the end so the cited lines above keep their numbers.
+/// What precedes the digest in the id of a classification's row.
+pub(crate) const CLASSIFICATION_ID_PREFIX: &str = "memory-classification:";
