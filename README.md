@@ -1157,7 +1157,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":
   ```
 
 - A `key` is the first id of a memory and stays through its corrections; Pi and OpenCode list a corrected memory under the id of its newest version. Under either id their list, a search and a `get` of `eidnara_memory` answer for the newest version; a mark under the first id writes nothing and names the command for the newest id; and a revision, an archive and a merge refuse the first id.
-- **What this release gives.** A harness with tool access alone gets retrieval, through Find and Read. Explicit memory waits for the contract's writes. A harness with tool access alone is given no rule unasked: a standing rule of yours reaches it only through a Find that holds a word of the rule's record. Have it ask Find once for the words of what it is about to change (a path, a tool, a file type) and once for the act, such as a commit or a push, before it acts. Under version 1, as in the launches above, no Find reaches a rule that was captured under a `principal` of your configuration.
+- **What this release gives.** A harness with tool access alone gets retrieval, through Find and Read. Explicit memory waits for the contract's writes. A harness with tool access alone is given no rule unasked: a standing rule of yours reaches it only through a Find for a word of the rule's record or for a part of one, or through a Read of its key. Have it ask Find once for the words of what it is about to change (a path, a tool, a file type) and once for the act, such as a commit or a push, before it acts. Under version 1, as in the launches above, no Find reaches a rule that was captured under a `principal` of your configuration.
 
 **In Claude Code.** From the root of the project in which you will run it, register the server once:
 
@@ -1343,8 +1343,10 @@ rejected the erased one. In Pi that can happen without a word of yours: a fork o
 closed and opened again within 48 hours of the message, offers the message once more. Look at the list behind it, or go
 on in a new session. A write of the memory tool, a seeding statement or any other `kernel.commit` that stored the
 memory or a correction of it, sent again behind the erase, is refused with `operation_key_reused`, whatever it holds, so
-a writer that lost the answer to its first send learns that the key is used and not that its write was applied. The
-memory tool's own second send of a write whose answer was lost says that the request may have been applied.
+a writer that lost the answer to its first send learns that the key is used and not that its write was applied. A seeding
+`put` that another build sent first can be taken in place of that refusal, and then it stores the erased words once more:
+send it no more once you have erased them. The memory tool's own second send of a write whose answer was lost says that
+the request may have been applied.
 
 A memory of one principal is erased under that principal's route: a route that names nobody answers it as an id
 never written, and its text stays.
