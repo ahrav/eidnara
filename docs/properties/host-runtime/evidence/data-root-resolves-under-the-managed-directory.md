@@ -141,16 +141,15 @@ Three more run the built host under a root spelled with `..`:
 
 - `a_data_root_spelled_with_a_parent_component_is_refused_by_its_variable_and_left_as_it_is`
   asserts, for each of the two variables, the answer and the line of the five
-  commands over an empty root, which stays empty, and beside a healthy daemon,
-  which keeps its identity.
+  commands over an empty root within the length bound and one past it, which stay
+  empty, and beside a healthy daemon, which keeps its identity.
 - `the_refusal_of_a_parent_component_takes_that_component_alone` asserts that
   `status` finds the daemon behind a trailing slash, a `.` component and a doubled
   slash, takes a name that begins or ends with `..`, refuses `../share` as a value
-  that is not absolute, and refuses a value past the length bound that holds `..`
-  by that component, with a line break in a value escaped.
+  that is not absolute, and escapes a line break in a value that it refuses.
 - `a_gateway_under_a_data_root_spelled_with_a_parent_component_says_why_it_is_unreachable`
-  asserts the first line of a gateway's log and the refusals of a seeding and of
-  `workspace erase-record`.
+  asserts, for both such lengths, the first line of a gateway's log and the
+  refusals of a seeding and of `workspace erase-record`.
 
 ## Failure scenario
 

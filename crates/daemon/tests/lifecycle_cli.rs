@@ -3795,20 +3795,22 @@ fn climbing_roots(home: &Path) -> [(&'static str, PathBuf, String); 2] {
 }
 
 /// Each command refuses a data root spelled with `..` in the words that the plugins give that spelling, with a line that
-/// names the variable: over an empty root, which stays empty, and beside a daemon that runs healthy under the plain
-/// spelling, which runs on. A build that answers `wedged` with the four causes of insecure evidence fails here, and so
-/// does one that folds the `..` out and serves.
+/// names the variable: over an empty root, which stays empty, also where it is past the bound on the length, and beside a
+/// daemon that runs healthy under the plain spelling, which runs on. A build that answers `wedged` with the four causes
+/// of insecure evidence fails here, and so does one that checks the length first and one that folds the `..` out and
+/// serves.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_data_root_spelled_with_a_parent_component_is_refused_by_its_variable_and_left_as_it_is() {
     let root = tempfile::tempdir().expect("root");
     let (home, janitor) = daemon_under_home(root.path());
     let incumbent = daemon_id(&janitor.root);
-    let unused = root.path().join("unused");
-    let empty = unused.join(".local/share");
-    std::fs::create_dir_all(&empty).expect("an empty data root");
+    let unused = ["unused".to_owned(), "x".repeat(90)].map(|name| root.path().join(name));
+    for unused in &unused {
+        std::fs::create_dir_all(unused.join(".local/share")).expect("an empty data root");
+    }
 
-    for (variable, value, line) in [&unused, &home]
+    for (variable, value, line) in [&unused[0], &unused[1], &home]
         .into_iter()
         .flat_map(|at| climbing_roots(at))
     {
@@ -3834,8 +3836,10 @@ fn a_data_root_spelled_with_a_parent_component_is_refused_by_its_variable_and_le
         }
     }
 
-    let made = std::fs::read_dir(&empty).expect("data root").count();
-    assert_eq!(made, 0, "a refused command wrote under the root");
+    for unused in &unused {
+        let made = std::fs::read_dir(unused.join(".local/share")).expect("data root");
+        assert_eq!(made.count(), 0, "a refused command wrote under the root");
+    }
     let observed = run(&janitor.root, &["status"]).json();
     assert_result(&observed, "status", true, "running", "healthy");
     assert_eq!(
@@ -3845,16 +3849,15 @@ fn a_data_root_spelled_with_a_parent_component_is_refused_by_its_variable_and_le
     );
 }
 
-/// The refusal of a `..` takes that component alone, behind the refusal of a value that is not absolute and ahead of the
-/// bound on the length. A check by the text `..` fails here at a name that begins or ends with it, and a refusal ahead of
-/// the one for a value that is not absolute fails at `../share`.
+/// The refusal of a `..` takes that component alone, behind the refusal of a value that is not absolute. A check by the
+/// text `..` fails here at a name that begins or ends with it, and a refusal ahead of the one for a value that is not
+/// absolute fails at `../share`.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn the_refusal_of_a_parent_component_takes_that_component_alone() {
     let root = tempfile::tempdir().expect("root");
     let (_home, janitor) = daemon_under_home(root.path());
     let above = janitor.root.parent().expect("a parent").display();
-    let long = format!("/{}/../share", "x".repeat(100));
     let serves = (true, "running", "healthy");
     let fresh = (false, "stopped", "not_running");
     let insecure = (false, "unavailable", "data_dir_insecure");
@@ -3871,7 +3874,6 @@ fn the_refusal_of_a_parent_component_takes_that_component_alone() {
             (false, "unavailable", "no_data_dir"),
             Some(relative),
         ),
-        (long, insecure, Some(climbs)),
         ("/up\n/../share".to_owned(), insecure, Some(climbs)),
     ] {
         let out = host_command(Path::new(&value), &["status"])
@@ -3893,7 +3895,7 @@ fn the_refusal_of_a_parent_component_takes_that_component_alone() {
 
 /// Under a data root spelled with `..` the first line of a gateway's log says why its Bind answers `daemon_unreachable`,
 /// and a seeding and a `workspace` command end with 1 and a line of their own. A build whose log says of such a Bind
-/// only that discovery failed fails here.
+/// only that discovery failed fails here, and so does one that names the bound where the root is longer too.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_gateway_under_a_data_root_spelled_with_a_parent_component_says_why_it_is_unreachable() {
@@ -3902,10 +3904,11 @@ fn a_gateway_under_a_data_root_spelled_with_a_parent_component_says_why_it_is_un
     };
 
     let root = tempfile::tempdir().expect("root");
-    let home = root.path().join("home");
-    let empty = home.join(".local/share");
-    std::fs::create_dir_all(&empty).expect("an empty data root");
-    for (variable, value, line) in climbing_roots(&home) {
+    let homes = ["home".to_owned(), "x".repeat(90)].map(|name| root.path().join(name));
+    for home in &homes {
+        std::fs::create_dir_all(home.join(".local/share")).expect("an empty data root");
+    }
+    for (variable, value, line) in homes.iter().flat_map(|home| climbing_roots(home)) {
         let under = |mut command: Command| {
             command.env_remove("XDG_DATA_HOME").env(variable, &value);
             command
@@ -3944,8 +3947,10 @@ fn a_gateway_under_a_data_root_spelled_with_a_parent_component_says_why_it_is_un
             assert_eq!(ended(under(command)), (1, String::new(), said.to_owned()));
         }
     }
-    let made = std::fs::read_dir(&empty).expect("data root").count();
-    assert_eq!(made, 0, "a refused launch wrote under the root");
+    for home in &homes {
+        let made = std::fs::read_dir(home.join(".local/share")).expect("data root");
+        assert_eq!(made.count(), 0, "a refused launch wrote under the root");
+    }
 }
 
 /// A home directory behind a link has one daemon by either spelling, with its files in the directory that the link
