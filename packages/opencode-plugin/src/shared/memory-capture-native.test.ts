@@ -602,13 +602,13 @@ describe("memory capture drain", () => {
         ["without a character", "", false],
         ["with an emoji of two that are joined", "Ask \u{1f469}\u200d\u{1f4bb} first", true],
         ["with letters that run from right to left", "Use \u05d8\u05d0\u05d1\u200f", true],
-        ...[..."\n\r\u0085\u2028\u2029\u001b\u202a\u202e\u2066\u2069\ud83d"].map(
-            (sign): [string, unknown, boolean] => [
-                `with ${JSON.stringify(sign)}`,
-                `Use${sign}tabs`,
-                false,
-            ],
-        ),
+        ...[
+            ..."\n\r\u0085\u2028\u2029\u001b\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\ud83d",
+        ].map((sign): [string, unknown, boolean] => [
+            `with ${JSON.stringify(sign)}`,
+            `Use${sign}tabs`,
+            false,
+        ]),
     ])("reads a start %s as the ruled member allows", async (_what, start, isRead) => {
         const id = `mem_${"a".repeat(32)}`;
         const other = `mem_${"b".repeat(32)}`;
