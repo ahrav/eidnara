@@ -42,11 +42,11 @@
     "capabilities": {
         "tool_access": {
             "state": "yes",
-            "reason": "Find and Read"
+            "reason": "Find and Read through the tool mode; release 2.1.358 names the two tools to its model and loads their listing on the model's own search"
         },
         "memory_writes": {
             "state": "no",
-            "reason": "this build serves no write through the contract"
+            "reason": "no tool of the tool mode writes; the harness keeps a memory of its own, which Eidnara neither reads nor writes"
         },
         "automatic_capture": {
             "state": "no",
