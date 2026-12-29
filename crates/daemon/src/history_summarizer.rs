@@ -44,7 +44,7 @@ use crate::summarizer_failures::AdmittedRun;
 use crate::transform::MAX_CAS_RETRIES;
 use host_runtime::model_execution::backend::{
     HARNESS_UNAVAILABLE_DETAIL, is_content_filter, is_provider_answer, is_provider_stop,
-    is_provider_unavailable, is_provider_unreached,
+    is_provider_unavailable, is_provider_unreached, is_stream_error,
 };
 use host_runtime::model_execution::protocol::ErrorScope;
 use host_runtime::model_execution::subprocess::canonical_provider;
@@ -1626,6 +1626,14 @@ impl From<MemoryStoreError> for HistorySummarizerDriveError {
 
 #[async_trait::async_trait]
 pub trait HistorySummarizerProducerDriver: Send {
+    /// One local accounting receipt for an acknowledged run. No transport read is needed.
+    fn claim_usage_receipt(
+        &self,
+        _run_id: &str,
+    ) -> Option<host_runtime::model_execution::usage::UsageReceipt> {
+        None
+    }
+
     async fn bind_session(
         &mut self,
         session_id: &str,
@@ -1705,6 +1713,13 @@ pub trait HistorySummarizerProducerDriver: Send {
 
 #[async_trait::async_trait]
 impl HistorySummarizerProducerDriver for HistorySummarizerProducer {
+    fn claim_usage_receipt(
+        &self,
+        run_id: &str,
+    ) -> Option<host_runtime::model_execution::usage::UsageReceipt> {
+        HistorySummarizerProducer::claim_usage_receipt(self, run_id)
+    }
+
     async fn bind_session(
         &mut self,
         session_id: &str,
@@ -1826,6 +1841,8 @@ pub struct HistorySummarizerFireRequest<'a> {
     pub harness: &'a str,
     /// Told how the firing ended as soon as the session's row holds it, ahead of any cleanup that a cancellation can cut off. It is told nothing of the daemon's own placeholder, which is no run of a model.
     pub(crate) summarizer_run: Option<&'a AdmittedRun>,
+    /// Reservation from the live session scope. Each actual attempt borrows a separate slot.
+    pub(crate) usage_scope: Option<&'a crate::model_usage::PendingCall>,
     /// The producer sends `HISTORY_SUMMARIZER_SYSTEM_PROMPT` through `system`, never concatenates it into `prompt`, and omits `system` when the value is empty.
     pub system: &'a str,
     pub prompt: &'a str,
@@ -2165,7 +2182,7 @@ fn model_failure_cause(
                     ModelFailureCause::UnusableAnswer
                 }
                 HistorySummarizerProducerError::RunFailed { detail, .. }
-                    if is_provider_answer(detail) =>
+                    if is_provider_answer(detail) && !is_stream_error(detail) =>
                 {
                     ModelFailureCause::Refused
                 }
@@ -2605,6 +2622,9 @@ where
             request.session_id,
             fired.firing_seq,
         );
+        let pending_usage = request
+            .usage_scope
+            .and_then(crate::model_usage::PendingCall::fork);
         let started = match producer
             .start(&producer_session_id, request.system, request.prompt, model)
             .await
@@ -2691,6 +2711,9 @@ where
             }
         };
 
+        let mut accounting = crate::model_usage::attach(pending_usage, || {
+            producer.claim_usage_receipt(&handle.run_id)
+        });
         let mut awaiting = producer_started(
             &fired,
             producer_session_id.clone(),
@@ -2901,6 +2924,12 @@ where
         let row_version = match publish_result {
             Ok(row_version) => row_version,
             Err(HistorySummarizerDriveError::Validation(err)) => {
+                if let Some(credit) = accounting
+                    .as_mut()
+                    .and_then(crate::model_usage::AttachedCall::settle)
+                {
+                    credit.refuse();
+                }
                 if falls_back {
                     let cleanup = producer.close_attempt().await;
                     log_cleanup_failure(request.session_id, "attempt close", &cleanup);
@@ -4469,6 +4498,7 @@ mod tests {
             memory_reviewer_handoff: None,
             producer_started: None,
             summarizer_run: None,
+            usage_scope: None,
             trigger: Default::default(),
         }
     }
@@ -7820,7 +7850,8 @@ mod tests {
                 );
             }
         }
-        // Permanent as well, but nobody refused anything: the host or the harness lost the run.
+        // Permanent as well, but nobody is known to have refused anything: the host or the harness lost the run, or an error
+        // event of a stream has a text that names no other class.
         for lost in [
             "pi backend was terminated by a signal",
             "pi backend exited with status 1",
@@ -7829,6 +7860,8 @@ mod tests {
             "opencode backend exceeded its bounded output limit",
             "pi connection to the provider failed or broke off",
             "pi reported an error without a reason",
+            "opencode provider reported an error inside its answer (invalid_request_error) before it exited with status 1",
+            "opencode provider reported an error inside its answer (response.failed)",
         ] {
             let lost = run(ErrorClass::Permanent, ErrorScope::Model, lost);
             assert_eq!(
@@ -7837,10 +7870,14 @@ mod tests {
                 "{lost:?}"
             );
         }
-        // A second run is worth a try behind each of these, and only the first three tell of the provider.
+        // A second run is worth a try behind each of these, and only the first four tell of the provider.
         for (detail, expected) in [
             (
                 "opencode provider reported an error (status 429) before it exited with status 1",
+                ModelFailureCause::Unavailable,
+            ),
+            (
+                "opencode provider reported an error inside its answer (overloaded_error) before it exited with status 1",
                 ModelFailureCause::Unavailable,
             ),
             (

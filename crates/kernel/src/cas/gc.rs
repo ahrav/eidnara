@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use rusqlite::{TransactionBehavior, params};
 use rustix::fs::{self as rfs, AtFlags};
@@ -32,6 +32,8 @@ pub(crate) enum ObjectPresence {
 
 pub(crate) const REFERENCED_GRACE_MS: i64 = 14 * 24 * HOUR_MS;
 const ORPHAN_GRACE_MS: i64 = HOUR_MS;
+/// The least time that the look of a named reclaim waits for a reader: a passed deadline hides no absence.
+const LOOK_WAIT: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ArtifactGcResult {
@@ -96,8 +98,8 @@ impl From<ArtifactGcFault> for GcFaults {
 struct Candidate {
     digest: String,
     modified_at: Option<i64>,
-    /// Set where [`KernelStore::reclaim_artifact`] asked for this one digest: the two grace clocks are waived, and the
-    /// wait for the writer ends at this instant.
+    /// Set where [`KernelStore::reclaim_artifact`] asked for this one digest: the two grace clocks and the retention
+    /// deadlines of ended rows are waived, and the wait for the writer ends at this instant.
     asked_until: Option<Instant>,
 }
 
@@ -246,11 +248,12 @@ impl KernelStore {
 
     /// Reclaims the artifact `digest` by the collector's own step and returns whether the store holds neither an object
     /// file nor a temporary entry of it. It writes no tombstone, so the same bytes can be published again. Of what the
-    /// collector asks it waives the two grace clocks alone, that behind the last reference and that of an orphan. The
-    /// artifact stays, as in a collection, under a live reference, an active pin, a live reservation, a `retain_until`
-    /// ahead of `now`, a citing source descriptor that a registered consumer has yet to pass or that no consumer is
-    /// registered to pass, and a lost fence, which answers [`KernelError::FenceLost`]. It stays too where the writer
-    /// was not free by `deadline`. A temporary entry ends with its ingest or with the next open of the store.
+    /// collector asks it waives the clocks alone: the graces behind the last reference, behind the end of a pin and of an
+    /// orphan, and the `retain_until` of a reference that has ended. The artifact stays, as in a collection, under a live
+    /// reference, an active pin, a live reservation, a citing source descriptor that a registered consumer has yet to
+    /// pass or that no consumer is registered to pass, and a lost fence, which answers [`KernelError::FenceLost`]. It
+    /// stays too where the writer was not free by `deadline`, or no reader by then or within a second of the call. A
+    /// temporary entry ends with its ingest or with the next open of the store.
     ///
     /// `now` is Unix epoch milliseconds.
     ///
@@ -269,7 +272,13 @@ impl KernelStore {
             return Err(KernelError::InvalidInput);
         }
         // A call that failed behind its unlink left the digest `Reclaiming`: the bytes are refused until that ends.
-        let owed = artifact_is_reclaiming(&*self.lock_reader()?, digest)?;
+        // Over the whole pool, so that one long read decides nothing.
+        let look = AcquireLimit::until(deadline.max(Instant::now() + LOOK_WAIT));
+        let owed = match self.lock_reader_within(&look) {
+            Ok(reader) => artifact_is_reclaiming(&reader, digest)?,
+            Err(KernelError::Deadline) => return Ok(false),
+            Err(error) => return Err(error),
+        };
         if owed || self.artifact_object_is_present(digest) {
             let candidate = Candidate {
                 digest: digest.to_owned(),
@@ -641,9 +650,7 @@ fn prepare_reclaim(
         )
         .map_err(|_| KernelError::Io)?;
     if candidate.asked_until.is_some() {
-        if retain_until.is_some_and(|deadline| now < deadline) {
-            return Ok(Some(Withheld::Retained));
-        }
+        // No live row, pin or reservation names the digest here, and an artifact that is asked for waits for no clock.
     } else if invalidated_at.is_some() || pin_released_at.is_some() {
         let mut deadline = retain_until;
         for timestamp in [invalidated_at, pin_released_at].into_iter().flatten() {
@@ -702,7 +709,8 @@ fn has_unacknowledged_replay(
     tx: &rusqlite::Transaction<'_>,
     digest: &str,
 ) -> Result<bool, KernelError> {
-    // An absent consumer set gives no replay horizon, so descriptor evidence is kept.
+    // An absent consumer set gives no replay horizon, so descriptor evidence is kept. Neither does one with a checkpoint above
+    // the committed tip, which only a damaged row holds.
     tx.query_row(
         &format!(
             "SELECT EXISTS(
@@ -711,7 +719,8 @@ fn has_unacknowledged_replay(
                  WHERE e.artifact_digest=?1
                    AND b.observation_kind='{}'
                    AND b.created_commit_seq>COALESCE(
-                       (SELECT MIN(checkpoint_commit_seq) FROM outbox_consumers),-1)
+                       (SELECT MIN(checkpoint_commit_seq) FROM outbox_consumers
+                        HAVING MAX(checkpoint_commit_seq)<=(SELECT MAX(commit_seq) FROM commit_log)),-1)
              )",
             crate::source_descriptor::SOURCE_DESCRIPTOR_KIND
         ),

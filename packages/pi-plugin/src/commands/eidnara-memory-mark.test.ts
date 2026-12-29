@@ -6,7 +6,10 @@ import { type ExtensionAPI, SessionManager } from "@earendil-works/pi-coding-age
 import type { MemoryOffSource } from "@eidnara/opencode/config/project-security";
 import { createEidnaraCommandHandler } from "@eidnara/opencode/hooks/context/command-handler";
 import { kernelClientResolver } from "@eidnara/opencode/hooks/context/kernel-transport";
-import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
+import {
+    type CommandLifetimes,
+    createCommandLifetimes,
+} from "@eidnara/opencode/shared/command-lifetimes";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
 import { answerOf } from "@eidnara/opencode/testing/command-answer";
 import {
@@ -42,6 +45,10 @@ async function loggedBy(act: () => Promise<unknown>): Promise<unknown[][]> {
 function harness(
     options: {
         memoryNotice?: string;
+        /** What the daemon answers to `session.status`. */
+        status?: unknown;
+        /** Runs as that call comes. */
+        onStatus?: (lifetimes: CommandLifetimes) => void;
         /** With these the plugin reads memory as off. */
         memoryOffSources?: readonly MemoryOffSource[];
         /** Pi refuses to register the renderer of our entries. */
@@ -49,6 +56,8 @@ function harness(
         project?: string | null;
         mode?: "tui" | "rpc" | "json" | "print";
         sessionManager?: SessionManager;
+        /** The `memory.auto_inject.enabled` that the plugin loaded. */
+        autoInject?: boolean;
     } = {},
 ) {
     const fake = createFakePi();
@@ -77,10 +86,17 @@ function harness(
     const lifetimes = createCommandLifetimes();
     /** What the daemon got for `drop-waiting`. */
     const drops: unknown[] = [];
+    /** The calls of `session.status`. */
+    const statuses: unknown[] = [];
     registerEidnaraMemoryMarkCommand(pi, {
         daemon: {
             moduleClient: {
-                call: async ({ body }) => {
+                call: async ({ body, ...request }) => {
+                    if (request.method === "session.status") {
+                        statuses.push({ ...request, body });
+                        options.onStatus?.(lifetimes);
+                        return { result: options.status ?? {} };
+                    }
                     drops.push(body);
                     const { preview } = body as { preview: boolean };
                     const bound = preview ? { through: THROUGH } : { since: 0 };
@@ -103,6 +119,7 @@ function harness(
         lifetimes,
         projectRoot: () => (options.project === null ? undefined : PROJECT),
         memoryNotice: () => options.memoryNotice,
+        autoInject: options.autoInject,
     });
     const run = async (args: string, hasUI = true, replaceSessionOnConfirm = false) => {
         drawn = undefined;
@@ -144,6 +161,7 @@ function harness(
     };
     return {
         drops,
+        statuses,
         kernel: resolver.kernel,
         entries,
         notified,
@@ -558,6 +576,104 @@ describe("Pi /eidnara-memory-mark", () => {
         });
     }
 
+    it.each([
+        "tui",
+        "rpc",
+        "json",
+        "print",
+    ] as const)("shows where a memory came from, and neither the session nor the log keeps it: %s", async (mode) => {
+        const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
+        try {
+            const h = harness({ mode });
+            h.kernel.seedDecision({
+                object_id: "mem_rule",
+                decision_kind: "PROJECT_RULES",
+                summary: "User stated: Always run clippy.",
+                labeled: false,
+                source_id: "memory_capture",
+                rationale: JSON.stringify({
+                    source: "memory_capture",
+                    session: "ses-source",
+                    message: "msg-source",
+                    quote: "Always run clippy.",
+                    speaker: "user",
+                }),
+            });
+            let drawn: CtxStatusEntryData | undefined;
+            const logged = await loggedBy(async () => {
+                drawn = await h.run("show mem_rule", mode === "tui" || mode === "rpc");
+            });
+            expect(logged).toEqual([["pi-status", "/eidnara-memory-mark: showed a stored memory"]]);
+            const text = [
+                "## Eidnara Memory",
+                "",
+                "- mem_rule",
+                "  block: User stated: Always run clippy.",
+                "",
+                "Source, as the stored line names it:",
+                "  who spoke: the user",
+                "  session: ses-source",
+                "  message: msg-source",
+                '  quoted sentence: "Always run clippy."',
+                "",
+                "It can enter the block.",
+                "This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.",
+            ].join("\n");
+            expect(drawn?.text).toBe(mode === "tui" ? text : undefined);
+            expect(h.notified).toEqual(mode === "rpc" ? [[text, "info"]] : []);
+            expect(stderr.mock.calls).toEqual(mode === "print" ? [[`${text}\n`]] : []);
+            // The events of the JSON mode are its only output, and the session keeps each.
+            const standIn =
+                "## Eidnara Memory\n\nWhat show answered is not kept in the session, whose exports and shares would carry what it quotes. The terminal, print mode and RPC mode show it when the command runs, and JSON mode does not. To see it, run /eidnara-memory-mark show with the memory's id.";
+            const kept = mode === "tui" || mode === "json" ? [standIn] : [];
+            expect(h.entries.map((entry) => entry.text)).toEqual(kept);
+            for (const word of ["mem_rule", "clippy", "ses-source", "msg-source"])
+                expect(JSON.stringify(h.entries)).not.toContain(word);
+            expect(h.transport.methods()).toEqual(["kernel.read"]);
+        } finally {
+            stderr.mockRestore();
+        }
+    });
+
+    it("says of a memory that can enter the block that no session is given it, where the plugin loaded the block as off", async () => {
+        const h = harness({ autoInject: false });
+        h.kernel.seedDecision({
+            object_id: "mem_rule",
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Always run clippy.",
+            labeled: false,
+        });
+        expect((await h.run("show mem_rule")).text).toContain(
+            "\nIt can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.\n",
+        );
+    });
+
+    it("answers a wrong line of the show form with the usage, and no line in a home directory without a project", async () => {
+        const h = harness();
+        for (const line of ["show", "show mem_rule --yes"]) {
+            const wrong = await h.run(line);
+            expect(wrong.level).toBe("error");
+            expect(wrong.text).toStartWith("## Eidnara Memory: Invalid Arguments\n\nUsage: ");
+        }
+        const homeless = harness({ project: null });
+        expect((await homeless.run("show mem_rule")).text).toContain("no project");
+        expect([...h.transport.calls, ...homeless.transport.calls]).toEqual([]);
+    });
+
+    it("answers nowhere when the session's routes go while a memory is shown", async () => {
+        const h = harness();
+        const reply = h.transport.call.bind(h.transport);
+        h.transport.call = async (args) => {
+            const answer = await reply(args);
+            h.releaseRoutes();
+            return answer;
+        };
+        expect(await loggedBy(() => h.run(`show mem_${"a".repeat(32)}`))).toEqual([]);
+        expect(h.transport.methods()).toEqual(["kernel.read"]);
+        expect(h.entries).toEqual([]);
+        expect(h.notified).toEqual([]);
+    });
+
     for (const mode of ["tui", "rpc", "json"] as const) {
         it(`asks with the id alone in the entry that stands for a missing dialog: ${mode}`, async () => {
             const h = harness({ mode });
@@ -823,9 +939,12 @@ describe("Pi /eidnara-memory-mark", () => {
         expect((await h.run("quarantine mem_verified")).text).toContain("active -> quarantined");
     });
 
-    it("answers nowhere when the session is replaced while the list is read", async () => {
+    it.each([
+        "list",
+        "show mem_rule",
+    ])("answers nowhere when the session is replaced while the memories are read: %s", async (line) => {
         const h = harness();
-        const running = h.run("list");
+        const running = h.run(line);
         h.leaveSession();
         expect(await running).toBeUndefined();
         expect(h.entries).toEqual([]);
@@ -857,10 +976,38 @@ describe("Pi /eidnara-memory-mark", () => {
                 `## Eidnara Memory: Preview Refused\n\n${off} A mark needs memory on. (disabled)`,
             );
         }
-        expect(h.drops).toEqual([]);
+        expect([h.drops, h.statuses]).toEqual([[], []]);
         const unknown = (await harness().run("mark_stale mem_unknown")).text;
         expect(unknown).toContain("(invalid:not_found)");
         expect(unknown).not.toContain("needs memory on");
+    });
+
+    it("says how many messages wait where the list is empty, by a status on the session's route", async () => {
+        const waiting_messages = { count: 3, oldest_at_ms: Date.UTC(2026, 11, 23, 12, 5) };
+        const h = harness({ status: { waiting_messages } });
+        const { text } = await h.run("list");
+        expect(text).toStartWith(
+            `## Eidnara Memory\n\n${PROJECT} has no memory to list yet: 3 messages wait to be read for memory, the oldest since `,
+        );
+        expect(text).not.toContain("may read memory as off");
+        // Without `looks` it brings no look at the user's file for capture, and no write of what one found.
+        expect(h.statuses).toEqual([
+            {
+                sessionId: "ses-1",
+                projectRoot: PROJECT,
+                method: "session.status",
+                body: { method: "session.status", session_id: "ses-1" },
+                timeoutMs: 2_000,
+                signal: expect.any(AbortSignal),
+            },
+        ]);
+    });
+
+    it("ends the status that an empty list asks for with its session", async () => {
+        const h = harness({ onStatus: (lifetimes) => lifetimes.end("ses-1") });
+        await h.run("list");
+        expect(h.statuses).toMatchObject([{ signal: { aborted: true } }]);
+        expect(h.entries).toEqual([]);
     });
 
     it("tells the user of an empty project what memory waits for", async () => {

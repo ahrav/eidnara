@@ -2113,6 +2113,7 @@ fn a_replacement_record_of_another_shape_marks_nothing() {
             summary: stated(TUESDAY),
             rationale: rationale.to_string(),
         },
+        attribution: Default::default(),
         created_commit_seq: 9,
         sensitivity: kernel::Sensitivity::Normal,
     };
@@ -8385,7 +8386,7 @@ async fn record_failures(handler: &Handler, project: &Path, session: &str, runs:
 }
 
 /// The memory rows explicit search serves, as the route returns them.
-async fn served_memory_rows(
+pub(super) async fn served_memory_rows(
     handler: &Handler,
     (channel, session): (u16, &str),
     project: &Path,

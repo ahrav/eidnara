@@ -26,6 +26,11 @@
 //! newest row on that lineage is the command's record: a later marked result
 //! supersedes it, and a later unmarked result rewrites it as resolved.
 //!
+//! A result of a tool that the route lists as transient
+//! ([`crate::transient`]), by the name that the result itself has, is none
+//! that is read here: a marked one writes no row and is counted as left out,
+//! and an unmarked one resolves none while the tool is listed.
+//!
 //! A record's id derives from the session entry that holds the result and
 //! from the tool call's id, so the daemon records the results of a harness
 //! whose result rows carry an entry id of their own. Pi's do.
@@ -52,6 +57,7 @@ use super::{
 };
 use crate::healing::SerializerProfile;
 use crate::kernel_routes::{self, ProjectBinding};
+use crate::source_capture::Count;
 use crate::tool_vocabulary::command_line;
 use crate::{HandlerCore, SessionBinding};
 
@@ -224,6 +230,8 @@ struct Candidate<'a> {
     /// The id of the tool call the result answers: Pi's native id.
     call: &'a str,
     tool: &'a str,
+    /// The tool that the result itself names, by which it is a transient one.
+    result_of: &'a str,
     /// The command line the call carries, as written.
     command: &'a str,
     output: &'a OutputKind,
@@ -1455,7 +1463,12 @@ fn command_results<'a>(
                         turn.calls.insert(id, waiting);
                     }
                 }
-                BlockKind::ToolResult { id, output, .. } => {
+                BlockKind::ToolResult {
+                    id,
+                    tool_name,
+                    output,
+                    ..
+                } => {
                     let call = execution_id(block, id);
                     if !held || native_result_id(row) != Some(call) {
                         continue;
@@ -1468,6 +1481,7 @@ fn command_results<'a>(
                             entry: message.mid.as_str(),
                             call,
                             tool: waiting.tool,
+                            result_of: tool_name.as_str(),
                             command: waiting.command,
                             output: &output.kind,
                             called_at_ms: waiting.called_at_ms,
@@ -1535,6 +1549,20 @@ impl HandlerCore {
         // A Pi window reaches the daemon as the session's rows.
         let native = request.native_messages.as_deref()?;
         let mut considered = command_results(&request.messages, native)?;
+        let tools = &binding.config.transient_tools;
+        let mut left_out = 0;
+        considered.retain(|candidate| {
+            if !tools.matches(candidate.result_of) {
+                return true;
+            }
+            // By the harness's mark alone: a count by the text would tell of it.
+            left_out += usize::from(matches!(
+                candidate.output,
+                OutputKind::ErrorText { .. } | OutputKind::ErrorContent { .. }
+            ));
+            false
+        });
+        (self.source_capture).leave_out(Count::TransientFailedCommand, tools, left_out);
         let digest =
             |candidate: &Candidate<'_>| call_digest(scope, candidate.entry, candidate.call);
         let (epoch, history) = {
@@ -2428,6 +2456,7 @@ mod tests {
             entry: "entry-1",
             call: "call-1",
             tool: "bash",
+            result_of: "bash",
             command,
             output: &output,
             called_at_ms: Some(900),
@@ -4273,6 +4302,7 @@ mod tests {
             entry,
             call: call_id,
             tool,
+            result_of: tool,
             command: "make",
             output: &output,
             called_at_ms: Some(900),
@@ -4336,6 +4366,7 @@ mod tests {
                 entry: "entry-1",
                 call: "call-1",
                 tool: "bash",
+                result_of: "bash",
                 command: call,
                 output: &output,
                 called_at_ms: Some(900),
@@ -4372,6 +4403,7 @@ mod tests {
                 entry: "entry-1",
                 call: "call-1",
                 tool: "bash",
+                result_of: "bash",
                 command,
                 output,
                 called_at_ms: Some(900),

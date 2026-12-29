@@ -44,6 +44,9 @@ export interface MutationToken {
 export interface DecisionPayload {
     summary: string;
     rationale: string;
+    /** The stored names of who wrote the decision and of whom it applies to; a row that names neither carries neither. */
+    author?: string;
+    applies_to?: string;
 }
 
 /** The decision row a `decision` object carries; other object kinds carry none. */
@@ -282,9 +285,18 @@ function parseReadDecision(raw: unknown): ReadDecision | undefined | null {
     const payload = raw.payload;
     if (!isRecord(payload)) return null;
     if (typeof payload.summary !== "string" || typeof payload.rationale !== "string") return null;
+    // A name that is present is a string: read as absent, a broken `applies_to` would say the whole workspace.
+    const { author, applies_to } = payload;
+    if (author !== undefined && typeof author !== "string") return null;
+    if (applies_to !== undefined && typeof applies_to !== "string") return null;
     return {
         decision_kind: raw.decision_kind,
-        payload: { summary: payload.summary, rationale: payload.rationale },
+        payload: {
+            summary: payload.summary,
+            rationale: payload.rationale,
+            ...(author === undefined ? {} : { author }),
+            ...(applies_to === undefined ? {} : { applies_to }),
+        },
     };
 }
 
@@ -358,9 +370,10 @@ export function parseReadResponse(raw: unknown): Parsed<ReadPayload> {
 }
 
 const CAUTIONS = ["inferred", "outdated", "disputed"] as const;
+type StaleMarks = { stale: string[]; disputed: string[] };
 
-/** Which of `ids` a `kernel.chain` answer says are marked stale (host wire protocol, section 7.12). An answer that leaves one of them `unresolved`, or gives an entry of no documented form, does not say it of all, so it is refused. */
-export function parseStaleMarks(raw: unknown, ids: readonly string[]): Parsed<{ stale: string[] }> {
+/** Which of `ids` a `kernel.chain` answer says are marked stale, and which disputed (host wire protocol, section 7.12). An answer that leaves one of them `unresolved`, or gives an entry of no documented form, does not say it of all, so it is refused. */
+export function parseStaleMarks(raw: unknown, ids: readonly string[]): Parsed<StaleMarks> {
     const { state, payload: chains } = parseChainEntries(raw, ids);
     if (chains === null) return { state, payload: null };
     const isResolved = ({ state, head_id, caution }: Record<string, unknown>) =>
@@ -369,11 +382,12 @@ export function parseStaleMarks(raw: unknown, ids: readonly string[]): Parsed<{ 
         (caution === undefined || oneOf(CAUTIONS, caution));
     if (!chains.every((chain) => chain.state === "absent" || isResolved(chain))) return failed();
     // A caution is the chain head's own, so it speaks only for a named id that is the head.
-    const stale = ids.filter((id, at) => {
+    const marked = (caution: string) => (id: string, at: number) => {
         const chain = chains[at];
-        return chain?.state === "resolved" && chain.head_id === id && chain.caution === "outdated";
-    });
-    return { state, payload: { stale } };
+        return chain?.state === "resolved" && chain.head_id === id && chain.caution === caution;
+    };
+    const stale = ids.filter(marked("outdated"));
+    return { state, payload: { stale, disputed: ids.filter(marked("disputed")) } };
 }
 
 /** Own-head marks at the tip, and ids whose same live head could not be checked. */

@@ -158,8 +158,8 @@ pub use review_staging::{
     REVIEW_WITNESS_KIND, ReviewBinding, ReviewDependencies, ReviewLifecycle, ReviewOwner,
     ReviewPayload, ReviewProposal, ReviewQuestionTemplate, ReviewReadError, ReviewReadRefusal,
     ReviewStageError, ReviewStageRefusal, ReviewStagedReference, ReviewStagedRow,
-    ReviewStagingSpec, ReviewSubject, SourceDependency, SourceSpan, SubjectOrigin, Uncertainty,
-    provisional_result_identity,
+    ReviewStagingSpec, ReviewSubject, SourceDependency, SourceSpan, SubjectOrigin,
+    TRANSIENT_DIGEST, Uncertainty, provisional_result_identity,
 };
 pub use scope::{
     CanonicalScope, Dimension, GraphOracle, MatchOutcome, ScopeFormError, ScopeMatchContext,
@@ -175,7 +175,7 @@ pub use slice::{
     DecisionSpec, DecisionWriteOutcome, EvidenceStanding, LINKED_EVENT_WINDOW, LinkedEvidence,
     OPERATOR_REMEDIATION_KIND, ObservationDependencySpec, ObservationPayload, ObservationRow,
     ObservationSpec, ObservationWriteOutcome, PagedDecision, PayloadScan, RetirementOutcome,
-    SliceSnapshot,
+    SliceSnapshot, StoredDecision,
 };
 pub use snapshot_read::SnapshotRead;
 pub use source_descriptor::{

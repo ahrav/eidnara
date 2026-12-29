@@ -1020,6 +1020,20 @@ fn payload_bounds_are_enforced_at_the_boundary() {
         facts: vec![fact("f")],
         origins: vec![misaligned],
     }));
+    // A hash is a digest, or the word for a block that the daemon keeps none of, and no other word.
+    for (hash, is_taken) in [
+        (kernel::TRANSIENT_DIGEST, true),
+        ("durable", false),
+        ("", false),
+    ] {
+        let mut worded = origin(vec![ByteRange { start: 0, end: 12 }]);
+        worded.block_hashes = vec![hash.to_string()];
+        let subject = ReviewPayload::Subject(ReviewSubject {
+            facts: vec![fact("f")],
+            origins: vec![worded],
+        });
+        assert_eq!(subject.encode().is_ok(), is_taken, "{hash:?}");
+    }
     // And the reverse: a range or origin no fact cites asserts provenance nothing supports.
     refused(ReviewPayload::Subject(ReviewSubject {
         facts: vec![fact("f")],

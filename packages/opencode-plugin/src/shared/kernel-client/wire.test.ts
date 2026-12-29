@@ -146,6 +146,30 @@ describe("parseReadResponse", () => {
         expect(parsed.payload?.rows[1]).not.toHaveProperty("decision");
     });
 
+    test("a decision's stored author and applies_to are carried, and one that is present and no string fails the reply", () => {
+        const texts = { summary: "s", rationale: "r" };
+        const read = (names: object) => {
+            const decision = { decision_kind: "memory", payload: { ...texts, ...names } };
+            return parseReadResponse({ ...good, rows: [{ ...readRow("o1", 7), decision }] });
+        };
+        for (const names of [
+            { author: "alice", applies_to: "bob" },
+            { author: "alice" },
+            { applies_to: "bob" },
+        ]) {
+            const payload = read(names).payload?.rows[0]?.decision?.payload;
+            expect(payload).toStrictEqual({ ...texts, ...names });
+        }
+        for (const names of [
+            { author: null },
+            { applies_to: null },
+            { author: 7 },
+            { applies_to: ["bob"] },
+        ]) {
+            expect(read(names).state).toEqual(UNRECOGNIZED);
+        }
+    });
+
     test("a non-available state carries no payload", () => {
         const parsed = parseReadResponse({
             state: { kind: "abstained", lag_positions: 9, oldest_unconsumed_age_ms: 1 },
@@ -251,7 +275,7 @@ describe("parseReadResponse", () => {
 });
 
 describe("parseStaleMarks", () => {
-    test("names the ids whose own head is outdated, and refuses an answer that does not stand beside the ids", () => {
+    test("names the ids whose own head is outdated and those whose own head is disputed, and refuses an answer that does not stand beside the ids", () => {
         const resolved = (head_id: string, caution?: string) => ({
             state: "resolved",
             head_id,
@@ -263,15 +287,26 @@ describe("parseStaleMarks", () => {
             resolved("inferred", "inferred"),
             // The caution is the one of the memory that replaced this one.
             resolved("successor", "outdated"),
+            resolved("successor", "disputed"),
             resolved("plain"),
             // An id that is absent has no caution, whatever stands beside it.
             { state: "absent", head_id: "gone", caution: "outdated" },
+            { state: "absent", head_id: "away", caution: "disputed" },
         ];
-        const ids = ["disputed", "stale", "inferred", "replaced", "plain", "gone"];
+        const ids = [
+            "disputed",
+            "stale",
+            "inferred",
+            "replaced",
+            "redone",
+            "plain",
+            "gone",
+            "away",
+        ];
         const state = { kind: "available" };
         expect(parseStaleMarks({ state, chains }, ids)).toEqual({
             state: { kind: "available" },
-            payload: { stale: ["stale"] },
+            payload: { stale: ["stale"], disputed: ["disputed"] },
         });
         for (const wrong of [
             undefined,

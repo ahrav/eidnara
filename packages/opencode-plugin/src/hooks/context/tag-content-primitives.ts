@@ -32,25 +32,25 @@ const LEADING_TAG_RULES: readonly RegExp[] = [
     new RegExp(String.raw`${DANGLING_TAG_CORE}[\s\u0085]*`, "uy"),
 ];
 
-/** A whole tag. A digit right behind it makes it two citations, as in `§823§826`: a tag has a space there. */
-const TAG_PAIR = /\u00a7\d+\u00a7(?!\d)/g;
-const LEADING_TAG_PAIRS = /^(?:\u00a7\d+\u00a7(?!\d)\s*)+/;
-
-/** The ways in which models were seen to break a tag off. A quotation mark alone is none: it can close "§433". */
-const BROKEN_TAG = /\u00a7\d+(?:">(?:\u00a7(?:\d+\u00a7)?)?|[$\u04a9])/gu;
+/**
+ * A whole tag, or one that a model broke off in a way that was seen. A digit right behind a whole one makes it two
+ * citations, as in `§823§826`: a tag has a space there. `">` breaks no tag off where it closes the attribute of an
+ * element. A quotation mark alone breaks none off either: it can close "§433".
+ */
+const TAG = String.raw`\u00a7\d+(?:\u00a7(?!\d)|">(?<!=\s*"[^"]*">)(?:\u00a7\d+\u00a7(?!\d)|\u00a7(?![\s\u00a7]*\d))?|[$\u04a9])`;
+const LEADING_TAGS = new RegExp(String.raw`^\s*(?:${TAG}\s*)*${TAG} ?`, "u");
+const SPACED_TAGS = new RegExp(String.raw`(?<!\S)${TAG}`, "gu");
 
 /**
- * The agent's finished answer without the tags of Eidnara's that it repeats. Every other `§` stays, with the number behind
- * it: a law, a contract or a specification is cited so, and the answer is stored and read as it leaves here. So a tag that
- * a model leaves open, `§42`, stays too. Pi's plugin has the same rule (`stream-tag-strip.ts`), but for these two:
- * a digit behind a pair, and the closers `$` and `ҩ`.
+ * The agent's finished answer without the tags of Eidnara's that it repeats. A tag goes where it begins the answer or has
+ * white space ahead of it. So the `§` of a pattern, a string or an address, `/§433$/` or `"#§433"`, stays, and so does each
+ * citation of a law, a contract or a specification: the answer is stored and read as it leaves here. A tag that a model
+ * leaves open, `§42`, stays too. White space stays but for one space behind the leading tags. Pi's plugin has a rule of its
+ * own for a text that streams (`stream-tag-strip.ts`).
  */
 export function stripPersistedAssistantText(value: string): string {
-    return value
-        .replace(LEADING_TAG_PAIRS, "")
-        .replace(TAG_PAIR, "")
-        .replace(BROKEN_TAG, "")
-        .trim();
+    const kept = value.replace(LEADING_TAGS, "").replace(SPACED_TAGS, "");
+    return kept.trim() === "" ? "" : kept;
 }
 
 export function byteSize(value: string): number {
