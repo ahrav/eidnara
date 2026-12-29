@@ -2416,6 +2416,46 @@ fn fresh_commit(objects: &[&str]) -> Value {
     })
 }
 
+/// ID3: a principal and a host session are each compared by their bytes, under version 1 and under version 2. The two
+/// names of each pair read alike, as those of `ALIKE` in the isolation target do: at the opening of the route each has a
+/// session of its own at one root, and a name sent again has its session again. Rejects a gateway that composes, trims or
+/// folds either name in the session it derives.
+#[tokio::test]
+async fn principals_and_host_sessions_that_read_alike_open_two_sessions() {
+    let host = ScriptedHost::start();
+    let pairs = [
+        ("Jose\u{301}", "Jos\u{e9}"),
+        ("alice\u{20}", "alice"),
+        ("\u{43}arol", "\u{63}arol"),
+        ("\u{43e}scar", "\u{6f}scar"),
+    ];
+    type Member = fn(&mut BindRequest) -> &mut String;
+    let members: [(&str, Member); 2] = [
+        ("principal", |bind| &mut bind.principal),
+        ("host_session", |bind| &mut bind.host_session),
+    ];
+    for (version, (what, member)) in [1, 2].into_iter().flat_map(|v| members.map(|of| (v, of))) {
+        for (first, second) in pairs {
+            let mut sessions = Vec::new();
+            for name in [first, second, first] {
+                let mut request = bind_request("b-1", &[version], "ws-alpha", "p-1");
+                *member(&mut request) = name.to_owned();
+                let mut gateway = Gateway::new(host.config());
+                handle_of(&gateway.bind(&request).await);
+                gateway.close().await;
+                let (_, identity) = host.opens().pop().expect("an open");
+                assert_eq!(identity.project_root.as_os_str(), ALPHA_ROOT, "{request:?}");
+                sessions.push(identity.session);
+            }
+            assert_ne!(
+                sessions[0], sessions[1],
+                "{what}, {version}: {first:?}, {second:?}"
+            );
+            assert_eq!(sessions[0], sessions[2], "{what}, {version}: {first:?}");
+        }
+    }
+}
+
 /// K9, I6, ID3, CF3: what a route of the gateway carries across the daemon's admission boundary, as a scripted
 /// host reads it: the module `context` as a tool provider, the harness `cli`, the workspace's root in its own
 /// bytes, the session of the request's workspace, principal and host session, and no other claim. A seed opens
