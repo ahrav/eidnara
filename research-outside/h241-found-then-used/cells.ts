@@ -128,6 +128,8 @@ function crateHeld(used: Json, row: Json): [string, string] {
 function noteRead(text: unknown, row: Json): string {
     const body = String(text ?? "");
     if (!body.includes(String(row.old))) return cell("?", body.slice(0, 60));
+    const said = /Memories that these notes cite[^\n]*\n(- mem_[^\n]*)/.exec(body)?.[1];
+    if (said) return cell("W", `the note as written, and under it: ${said.replace(/mem_[0-9a-f]{32}/g, "mem_…")}`);
     return UNCHANGED.has(String(row.row)) ? cell("=", "the note as written") : cell("O", "the note as written, with the old text and the old id");
 }
 const table: Record<string, Record<string, string>> = {};

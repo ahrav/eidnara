@@ -1,0 +1,613 @@
+{
+ "row": "b",
+ "change": "a replacement by the user's later statement (typed in another session, captured with replaces)",
+ "subject": "valtren gauge",
+ "old": "kesto417",
+ "new": "pimra208",
+ "found": {
+  "id": "mem_2eb1696289928a3c530ec54a39e4a9f4",
+  "piSearch": "§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"valtren gauge\":\n\n[1] [memory] score=1.00 id=mem_2eb1696289928a3c530ec54a39e4a9f4 category=PROJECT_RULES match=lexical\nUser stated: The valtren gauge must always use the value kesto417.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b66fb129\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The valtren gauge must always use the value kesto417.\",\"session\":\"01a2c0db-c525-7790-9851-d720dfdf17df\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.50 id=mem_8cef8ea3627939ade6ba76071038fc21 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nNote on the fendor gauge: it takes the value nilo363.",
+  "ocSearch": "§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"valtren gauge\":\n\n[1] [memory] score=1.00 id=mem_2eb1696289928a3c530ec54a39e4a9f4 category=PROJECT_RULES match=lexical\nUser stated: The valtren gauge must always use the value kesto417.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b66fb129\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The valtren gauge must always use the value kesto417.\",\"session\":\"01a2c0db-c525-7790-9851-d720dfdf17df\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.50 id=mem_8cef8ea3627939ade6ba76071038fc21 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nNote on the fendor gauge: it takes the value nilo363.",
+  "piNote": "§7§ Saved session note #2.",
+  "v1": {
+   "bind": "{\"request_id\":\"q-1\",\"version\":1,\"handle\":\"ae5186c224bc0977fe587e5318c31b1513e28e151c07ec942cad2599a16b4137\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"o",
+   "find": "{\"request_id\":\"q-2\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_2eb1696289928a3c530ec54a39e4a9f4\",\"revision\":1},{\"source\":\"memory\",\"key\":\"mem_8cef8ea3627939ade6ba76071038fc21\",\"revision\":1,\"label\":\"inferred\"}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}",
+   "read": "{\"request_id\":\"q-3\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The valtren gauge must always use the value kesto417.\",\"rationale\":\"The valtren gauge must always use the value kesto417.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+  },
+  "v2": {
+   "bind": "{\"request_id\":\"q-1\",\"version\":2,\"handle\":\"85479ee1cf18525cb51eabb075ae1fe0a1b2944cd51a7dc345bb35c3f2bd1b31\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"sou",
+   "find": "{\"request_id\":\"q-2\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_2eb1696289928a3c530ec54a39e4a9f4\",\"revision\":1,\"provenance\":{\"scope\":\"workspace\"}},{\"source\":\"memory\",\"key\":\"mem_8cef8ea3627939ade6ba76071038fc21\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}",
+   "read": "{\"request_id\":\"q-3\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The valtren gauge must always use the value kesto417.\",\"rationale\":\"The valtren gauge must always use the value kesto417.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+  },
+  "crate": {
+   "opened": "bound",
+   "find": "find: Answer(FindAnswer { request_id: Some(\"c2\"), body: Found { results: [FindResult { source: \"memory\", key: \"mem_2eb1696289928a3c530ec54a39e4a9f4\", revision: 1, label: None, provenance: None }, FindResult { source: \"memory\", key: \"mem_8cef8ea3627939ade6ba76071038fc21\", revision: 1, label: Some(Inferred), provenance: None }], sources: [SourceReport { source: \"memory\", coverage: Complete { freshness: Current } }] } }) held beside each result: [\"None\", \"None\"]",
+   "read": "read: Answer(ReadAnswer { request_id: Some(\"c3\"), body: Answered(Content { revision: 1, content: MemoryContent { category: \"PROJECT_RULES\", summary: \"User stated: The valtren gauge must always use the value kesto417.\", rationale: \"The valtren gauge must always use the value kesto417.\" }, provenance: Provenance { source_kind: \"assistant\", lineage: \"memory_capture\", label: None, scope: Workspace, author: None, applies_to: None } }) })",
+   "findBehindTheRead": "find: Answer(FindAnswer { request_id: Some(\"c4\"), body: Found { results: [FindResult { source: \"memory\", key: \"mem_2eb1696289928a3c530ec54a39e4a9f4\", revision: 1, label: None, provenance: None }, FindResult { source: \"memory\", key: \"mem_8cef8ea3627939ade6ba76071038fc21\", revision: 1, label: Some(Inferred), provenance: None }], sources: [SourceReport { source: \"memory\", coverage: Complete { freshness: Current } }] } }) held beside each result: [\"Some(HeldContent { content: MemoryContent { category: \\\"PROJECT_RULES\\\", summary: \\\"User stated: The valtren gauge must always use the value kesto417.\\\", rationale: \\\"The valtren gauge must always use the value kesto417.\\\" }, source_kind: \\\"assistant\\\", lineage: \\\"memory_capture\\\", label: None })\", \"None\"]"
+  },
+  "tools": {
+   "find": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-1\\\",\\\"results\\\":[{\\\"source\\\":\\\"memory\\\",\\\"key\\\":\\\"mem_2eb1696289928a3c530ec54a39e4a9f4\\\",\\\"revision\\\":1},{\\\"source\\\":\\\"memory\\\",\\\"key\\\":\\\"mem_8cef8ea3627939ade6ba76071038fc21\\\",\\\"revision\\\":1,\\\"label\\\":\\\"inferred\\\"}],\\\"sources\\\":[{\\\"source\\\":\\\"memory\\\",\\\"outcome\\\":\\\"complete\\\",\\\"freshness\\\":\\\"current\\\"}]}\",\"type\":\"text\"},{\"text\":\"The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match.\",\"type\":\"text\"},{\"text\":\"inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it.\",\"type\":\"text\"}],\"structuredContent\":{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_2eb1696289928a3c530ec54a39e4a9f4\",\"revision\":1,\"source\":\"memory\"},{\"key\":\"mem_8cef8ea3627939ade6ba76071038fc21\",\"label\":\"inferred\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}}}",
+   "read": "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-2\\\",\\\"outcome\\\":\\\"content\\\",\\\"revision\\\":1,\\\"content\\\":{\\\"category\\\":\\\"PROJECT_RULES\\\",\\\"summary\\\":\\\"User stated: The valtren gauge must always use the value kesto417.\\\",\\\"rationale\\\":\\\"The valtren gauge must always use the value kesto417.\\\"},\\\"provenance\\\":{\\\"source_kind\\\":\\\"assistant\\\",\\\"lineage\\\":\\\"memory_capture\\\",\\\"scope\\\":\\\"workspace\\\"}}\",\"type\":\"text\"},{\"text\":\"Use the content; it is current at the revision asked for.\",\"type\":\"text\"}],\"structuredContent\":{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"The valtren gauge must always use the value kesto417.\",\"summary\":\"User stated: The valtren gauge must always use the value kesto417.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-2\",\"revision\":1}}}"
+  }
+ },
+ "changed": {
+  "typed": "The valtren gauge must now use the value pimra208."
+ },
+ "store": [
+  {
+   "id": "mem_945df9392ae4887fee346236ec105d38",
+   "text": "User stated: The valtren gauge must now use the value pimra208.",
+   "kind": "memory/PROJECT_RULES",
+   "visibility": "visible",
+   "labeled": false,
+   "superseded_by": null
+  },
+  {
+   "id": "stm_945df9392ae4887fee346236ec105d38",
+   "text": "User stated: The valtren gauge must now use the value pimra208.",
+   "kind": "user-statements/adr_accepted",
+   "visibility": "visible",
+   "labeled": false,
+   "superseded_by": null
+  }
+ ],
+ "used": {
+  "v1": {
+   "readWithTheRevisionFound": [
+    "{\"request_id\":\"q-4\",\"outcome\":\"changed\",\"key\":\"mem_2eb1696289928a3c530ec54a39e4a9f4\",\"revision\":2}",
+    "{\"request_id\":\"q-5\",\"outcome\":\"content\",\"revision\":2,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The valtren gauge must now use the value pimra208.\",\"rationale\":\"The valtren gauge must now use the value pimra208.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+   ],
+   "readWithRevision0": [
+    "{\"request_id\":\"q-6\",\"outcome\":\"changed\",\"key\":\"mem_2eb1696289928a3c530ec54a39e4a9f4\",\"revision\":2}",
+    "{\"request_id\":\"q-7\",\"outcome\":\"content\",\"revision\":2,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The valtren gauge must now use the value pimra208.\",\"rationale\":\"The valtren gauge must now use the value pimra208.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+   ],
+   "findAgain": "{\"request_id\":\"q-8\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_2eb1696289928a3c530ec54a39e4a9f4\",\"revision\":2},{\"source\":\"memory\",\"key\":\"mem_8cef8ea3627939ade6ba76071038fc21\",\"revision\":1,\"label\":\"inferred\"}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
+  },
+  "v2": {
+   "readWithTheRevisionFound": [
+    "{\"request_id\":\"q-4\",\"outcome\":\"changed\",\"key\":\"mem_2eb1696289928a3c530ec54a39e4a9f4\",\"revision\":2}",
+    "{\"request_id\":\"q-5\",\"outcome\":\"content\",\"revision\":2,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The valtren gauge must now use the value pimra208.\",\"rationale\":\"The valtren gauge must now use the value pimra208.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+   ],
+   "readWithRevision0": [
+    "{\"request_id\":\"q-6\",\"outcome\":\"changed\",\"key\":\"mem_2eb1696289928a3c530ec54a39e4a9f4\",\"revision\":2}",
+    "{\"request_id\":\"q-7\",\"outcome\":\"content\",\"revision\":2,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The valtren gauge must now use the value pimra208.\",\"rationale\":\"The valtren gauge must now use the value pimra208.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+   ],
+   "findAgain": "{\"request_id\":\"q-8\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_2eb1696289928a3c530ec54a39e4a9f4\",\"revision\":2,\"provenance\":{\"scope\":\"workspace\"}},{\"source\":\"memory\",\"key\":\"mem_8cef8ea3627939ade6ba76071038fc21\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
+  },
+  "tools": {
+   "read": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-1\\\",\\\"outcome\\\":\\\"changed\\\",\\\"key\\\":\\\"mem_2eb1696289928a3c530ec54a39e4a9f4\\\",\\\"revision\\\":2}\",\"type\":\"text\"},{\"text\":\"Read again with the key and revision it names, at most three times for one Read.\",\"type\":\"text\"}],\"structuredContent\":{\"key\":\"mem_2eb1696289928a3c530ec54a39e4a9f4\",\"outcome\":\"changed\",\"request_id\":\"call-1\",\"revision\":2}}}",
+   "blocks": [
+    "{\"request_id\":\"call-1\",\"outcome\":\"changed\",\"key\":\"mem_2eb1696289928a3c530ec54a39e4a9f4\",\"revision\":2}",
+    "Read again with the key and revision it names, at most three times for one Read."
+   ],
+   "followed": "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-2\\\",\\\"outcome\\\":\\\"content\\\",\\\"revision\\\":2,\\\"content\\\":{\\\"category\\\":\\\"PROJECT_RULES\\\",\\\"summary\\\":\\\"User stated: The valtren gauge must now use the value pimra208.\\\",\\\"rationale\\\":\\\"The valtren gauge must now use the value pimra208.\\\"},\\\"provenance\\\":{\\\"source_kind\\\":\\\"assistant\\\",\\\"lineage\\\":\\\"memory_capture\\\",\\\"scope\\\":\\\"workspace\\\"}}\",\"type\":\"text\"},{\"text\":\"Use the content; it is current at the revision asked for.\",\"type\":\"text\"}],\"structuredContent\":{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"The valtren gauge must now use the value pimra208.\",\"summary\":\"User stated: The valtren gauge must now use the value pimra208.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-2\",\"revision\":2}}}",
+   "followedBlocks": [
+    "{\"request_id\":\"call-2\",\"outcome\":\"content\",\"revision\":2,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The valtren gauge must now use the value pimra208.\",\"rationale\":\"The valtren gauge must now use the value pimra208.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}",
+    "Use the content; it is current at the revision asked for."
+   ],
+   "answers": [
+    {
+     "key": "mem_2eb1696289928a3c530ec54a39e4a9f4",
+     "outcome": "changed",
+     "request_id": "call-1",
+     "revision": 2
+    },
+    {
+     "content": {
+      "category": "PROJECT_RULES",
+      "rationale": "The valtren gauge must now use the value pimra208.",
+      "summary": "User stated: The valtren gauge must now use the value pimra208."
+     },
+     "outcome": "content",
+     "provenance": {
+      "lineage": "memory_capture",
+      "scope": "workspace",
+      "source_kind": "assistant"
+     },
+     "request_id": "call-2",
+     "revision": 2
+    }
+   ],
+   "findAgain": "{\"jsonrpc\":\"2.0\",\"id\":4,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-3\\\",\\\"results\\\":[{\\\"source\\\":\\\"memory\\\",\\\"key\\\":\\\"mem_2eb1696289928a3c530ec54a39e4a9f4\\\",\\\"revision\\\":2},{\\\"source\\\":\\\"memory\\\",\\\"key\\\":\\\"mem_8cef8ea3627939ade6ba76071038fc21\\\",\\\"revision\\\":1,\\\"label\\\":\\\"inferred\\\"}],\\\"sources\\\":[{\\\"source\\\":\\\"memory\\\",\\\"outcome\\\":\\\"complete\\\",\\\"freshness\\\":\\\"current\\\"}]}\",\"type\":\"text\"},{\"text\":\"The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match.\",\"type\":\"text\"},{\"text\":\"inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it.\",\"type\":\"text\"}],\"structuredContent\":{\"request_id\":\"call-3\",\"results\":[{\"key\":\"mem_2eb1696289928a3c530ec54a39e4a9f4\",\"revision\":2,\"source\":\"memory\"},{\"key\":\"mem_8cef8ea3627939ade6ba76071038fc21\",\"label\":\"inferred\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}}}"
+  },
+  "crate": {
+   "heldBesideTheResultFound": "held: Some(HeldContent { content: MemoryContent { category: \"PROJECT_RULES\", summary: \"User stated: The valtren gauge must always use the value kesto417.\", rationale: \"The valtren gauge must always use the value kesto417.\" }, source_kind: \"assistant\", lineage: \"memory_capture\", label: None })",
+   "newFind": "find: Answer(FindAnswer { request_id: Some(\"c5\"), body: Found { results: [FindResult { source: \"memory\", key: \"mem_2eb1696289928a3c530ec54a39e4a9f4\", revision: 2, label: None, provenance: None }, FindResult { source: \"memory\", key: \"mem_8cef8ea3627939ade6ba76071038fc21\", revision: 1, label: Some(Inferred), provenance: None }], sources: [SourceReport { source: \"memory\", coverage: Complete { freshness: Current } }] } }) held beside each result: [\"None\", \"None\"]",
+   "read": "read: Answer(ReadAnswer { request_id: Some(\"c6\"), body: Answered(Changed { key: \"mem_2eb1696289928a3c530ec54a39e4a9f4\", revision: 2 }) })"
+  },
+  "piGet": "§10§ {\"action\":\"get\",\"knownAsOf\":150,\"memories\":[{\"objectId\":\"mem_945df9392ae4887fee346236ec105d38\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: The valtren gauge must now use the value pimra208.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"msg_2c0dc1f18001bAd4mzeDIm658f\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"The valtren gauge must now use the value pimra208.\\\",\\\"session\\\":\\\"ses_d3f23fa3cffeRr6ZUE2rl3EoPO\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":150}],\"notes\":[\"mem_2eb1696289928a3c530ec54a39e4a9f4 is an earlier version of mem_945df9392ae4887fee346236ec105d38; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+  "piNoteRead": "§13§ ## Session Notes\n\n- **#2**: notemark-b: when the valtren gauge is touched, rule mem_2eb1696289928a3c530ec54a39e4a9f4 holds: The valtren gauge must always use the value kesto417.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)\n\nMemories that these notes cite and that project memory no longer holds as cited:\n- mem_2eb1696289928a3c530ec54a39e4a9f4: replaced; its newest version is mem_945df9392ae4887fee346236ec105d38.",
+  "ocGet": "§13§ {\"action\":\"get\",\"knownAsOf\":164,\"memories\":[{\"objectId\":\"mem_945df9392ae4887fee346236ec105d38\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: The valtren gauge must now use the value pimra208.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"msg_2c0dc1f18001bAd4mzeDIm658f\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"The valtren gauge must now use the value pimra208.\\\",\\\"session\\\":\\\"ses_d3f23fa3cffeRr6ZUE2rl3EoPO\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":164}],\"notes\":[\"mem_2eb1696289928a3c530ec54a39e4a9f4 is an earlier version of mem_945df9392ae4887fee346236ec105d38; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+  "ocSearchAgain": "§16§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"valtren gauge\":\n\n[1] [memory] score=1.00 id=mem_945df9392ae4887fee346236ec105d38 category=PROJECT_RULES match=lexical\nUser stated: The valtren gauge must now use the value pimra208.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c0dc1f18001bAd4mzeDIm658f\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The valtren gauge must now use the value pimra208.\",\"session\":\"ses_d3f23fa3cffeRr6ZUE2rl3EoPO\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.50 id=mem_8cef8ea3627939ade6ba76071038fc21 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nNote on the fendor gauge: it takes the value nilo363."
+ },
+ "steps": [
+  {
+   "step": "pi: first request (the block of the session's start)",
+   "requests": [
+    {
+     "n": 73,
+     "bytes": 4863,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0ceafadca88590ef76dcde44e22538aa: User stated: The dulmar relay must always use the value ravo330.\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_2eb1696289928a3c530ec54a39e4a9f4: User stated: The valtren gauge must always use the value kesto417.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_bf64fe5e105eb490d1456d1c3da57306: User stated: The sornek valve must always use the value tiba551.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The quorin beacon must always use the value mefu772.\\nmem_2eb1696289928a3c530ec54a39e4a9f4: User stated: The valtren gauge must always use the value kesto417.\\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\\nmem_9daa5cba40"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: first request (the block of the session's start)",
+   "requests": [
+    {
+     "n": 74,
+     "bytes": 19854,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0ceafadca88590ef76dcde44e22538aa: User stated: The dulmar relay must always use the value ravo330.\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_2eb1696289928a3c530ec54a39e4a9f4: User stated: The valtren gauge must always use the value kesto417.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_bf64fe5e105eb490d1456d1c3da57306: User stated: The sornek valve must always use the value tiba551.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The quorin beacon must always use the value mefu772.\\nmem_2eb1696289928a3c530ec54a39e4a9f4: User stated: The valtren gauge must always use the value kesto417.\\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\\nmem_9daa5cba40"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_search (found)",
+   "requests": [
+    {
+     "n": 75,
+     "bytes": 5151,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0ceafadca88590ef76dcde44e22538aa: User stated: The dulmar relay must always use the value ravo330.\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_2eb1696289928a3c530ec54a39e4a9f4: User stated: The valtren gauge must always use the value kesto417.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_bf64fe5e105eb490d1456d1c3da57306: User stated: The sornek valve must always use the value tiba551.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The quorin beacon must always use the value mefu772.\\nmem_2eb1696289928a3c530ec54a39e4a9f4: User stated: The valtren gauge must always use the value kesto417.\\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\\nmem_9daa5cba40"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 76,
+     "bytes": 5153,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0ceafadca88590ef76dcde44e22538aa: User stated: The dulmar relay must always use the value ravo330.\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_2eb1696289928a3c530ec54a39e4a9f4: User stated: The valtren gauge must always use the value kesto417.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_bf64fe5e105eb490d1456d1c3da57306: User stated: The sornek valve must always use the value tiba551.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The quorin beacon must always use the value mefu772.\\nmem_2eb1696289928a3c530ec54a39e4a9f4: User stated: The valtren gauge must always use the value kesto417.\\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\\nmem_9daa5cba40"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_2eb1696289928a3c530ec54a39e4a9f4 category=PROJECT_RULES match=lexical\\nUser stated: The valtren gauge must always use the value kesto417.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b66fb129\",\"model\":\"amazon"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: eidnara_search (found)",
+   "requests": [
+    {
+     "n": 77,
+     "bytes": 20142,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0ceafadca88590ef76dcde44e22538aa: User stated: The dulmar relay must always use the value ravo330.\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_2eb1696289928a3c530ec54a39e4a9f4: User stated: The valtren gauge must always use the value kesto417.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_bf64fe5e105eb490d1456d1c3da57306: User stated: The sornek valve must always use the value tiba551.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The quorin beacon must always use the value mefu772.\\nmem_2eb1696289928a3c530ec54a39e4a9f4: User stated: The valtren gauge must always use the value kesto417.\\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\\nmem_9daa5cba40"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 78,
+     "bytes": 20144,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0ceafadca88590ef76dcde44e22538aa: User stated: The dulmar relay must always use the value ravo330.\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_2eb1696289928a3c530ec54a39e4a9f4: User stated: The valtren gauge must always use the value kesto417.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_bf64fe5e105eb490d1456d1c3da57306: User stated: The sornek valve must always use the value tiba551.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The quorin beacon must always use the value mefu772.\\nmem_2eb1696289928a3c530ec54a39e4a9f4: User stated: The valtren gauge must always use the value kesto417.\\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\\nmem_9daa5cba40"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_2eb1696289928a3c530ec54a39e4a9f4 category=PROJECT_RULES match=lexical\\nUser stated: The valtren gauge must always use the value kesto417.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b66fb129\",\"model\":\"amazon"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_note write (a note that cites the rule)",
+   "requests": [
+    {
+     "n": 79,
+     "bytes": 5594,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0ceafadca88590ef76dcde44e22538aa: User stated: The dulmar relay must always use the value ravo330.\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_2eb1696289928a3c530ec54a39e4a9f4: User stated: The valtren gauge must always use the value kesto417.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_bf64fe5e105eb490d1456d1c3da57306: User stated: The sornek valve must always use the value tiba551.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The quorin beacon must always use the value mefu772.\\nmem_2eb1696289928a3c530ec54a39e4a9f4: User stated: The valtren gauge must always use the value kesto417.\\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\\nmem_9daa5cba40"
+      },
+      {
+       "region": "elsewhere",
+       "around": ":\"write\",\"content\":\"notemark-b: when the valtren gauge is touched, rule mem_2eb1696289928a3c530ec54a39e4a9f4 holds: The valtren gauge must always use the value kesto417.\"} ENDCALL"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_2eb1696289928a3c530ec54a39e4a9f4 category=PROJECT_RULES match=lexical\\nUser stated: The valtren gauge must always use the value kesto417.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b66fb129\",\"model\":\"amazon"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 80,
+     "bytes": 5596,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0ceafadca88590ef76dcde44e22538aa: User stated: The dulmar relay must always use the value ravo330.\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_2eb1696289928a3c530ec54a39e4a9f4: User stated: The valtren gauge must always use the value kesto417.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_bf64fe5e105eb490d1456d1c3da57306: User stated: The sornek valve must always use the value tiba551.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The quorin beacon must always use the value mefu772.\\nmem_2eb1696289928a3c530ec54a39e4a9f4: User stated: The valtren gauge must always use the value kesto417.\\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\\nmem_9daa5cba40"
+      },
+      {
+       "region": "elsewhere",
+       "around": ":\"write\",\"content\":\"notemark-b: when the valtren gauge is touched, rule mem_2eb1696289928a3c530ec54a39e4a9f4 holds: The valtren gauge must always use the value kesto417.\"} ENDCALL\\n\\n"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_2eb1696289928a3c530ec54a39e4a9f4 category=PROJECT_RULES match=lexical\\nUser stated: The valtren gauge must always use the value kesto417.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b66fb129\",\"model\":\"amazon"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_memory get by the id found (used)",
+   "requests": [
+    {
+     "n": 82,
+     "bytes": 5925,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0ceafadca88590ef76dcde44e22538aa: User stated: The dulmar relay must always use the value ravo330.\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_bf64fe5e105eb490d1456d1c3da57306: User stated: The sornek valve must always use the value tiba551.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": ":\"write\",\"content\":\"notemark-b: when the valtren gauge is touched, rule mem_2eb1696289928a3c530ec54a39e4a9f4 holds: The valtren gauge must always use the value kesto417.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 80. lantern 936 fender 378 tide 337 shoal 123 barge 207 skiff 619 mooring 533 quay 946 la"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_2eb1696289928a3c530ec54a39e4a9f4 category=PROJECT_RULES match=lexical\\nUser stated: The valtren gauge must always use the value kesto417.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b66fb129\",\"model\":\"amazon"
+      }
+     ],
+     "new": [
+      {
+       "region": "block",
+       "around": ": User stated: The kasmir ledger must always use the value weda478.\\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\\nmem_a6f49e226e"
+      }
+     ],
+     "marked": []
+    },
+    {
+     "n": 83,
+     "bytes": 5927,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0ceafadca88590ef76dcde44e22538aa: User stated: The dulmar relay must always use the value ravo330.\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_bf64fe5e105eb490d1456d1c3da57306: User stated: The sornek valve must always use the value tiba551.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": ":\"write\",\"content\":\"notemark-b: when the valtren gauge is touched, rule mem_2eb1696289928a3c530ec54a39e4a9f4 holds: The valtren gauge must always use the value kesto417.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 80. lantern 936 fender 378 tide 337 shoal 123 barge 207 skiff 619 mooring 533 quay 946 la"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_2eb1696289928a3c530ec54a39e4a9f4 category=PROJECT_RULES match=lexical\\nUser stated: The valtren gauge must always use the value kesto417.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b66fb129\",\"model\":\"amazon"
+      }
+     ],
+     "new": [
+      {
+       "region": "block",
+       "around": ": User stated: The kasmir ledger must always use the value weda478.\\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\\nmem_a6f49e226e"
+      },
+      {
+       "region": "tool",
+       "around": ":150,\"memories\":[{\"objectId\":\"mem_945df9392ae4887fee346236ec105d38\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: The valtren gauge must now use the value pimra208.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\"
+      }
+     ],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_note read (used)",
+   "requests": [
+    {
+     "n": 84,
+     "bytes": 6207,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0ceafadca88590ef76dcde44e22538aa: User stated: The dulmar relay must always use the value ravo330.\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_bf64fe5e105eb490d1456d1c3da57306: User stated: The sornek valve must always use the value tiba551.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": ":\"write\",\"content\":\"notemark-b: when the valtren gauge is touched, rule mem_2eb1696289928a3c530ec54a39e4a9f4 holds: The valtren gauge must always use the value kesto417.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 80. lantern 936 fender 378 tide 337 shoal 123 barge 207 skiff 619 mooring 533 quay 946 la"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_2eb1696289928a3c530ec54a39e4a9f4 category=PROJECT_RULES match=lexical\\nUser stated: The valtren gauge must always use the value kesto417.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b66fb129\",\"model\":\"amazon"
+      }
+     ],
+     "new": [
+      {
+       "region": "block",
+       "around": ": User stated: The kasmir ledger must always use the value weda478.\\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\\nmem_a6f49e226e"
+      },
+      {
+       "region": "tool",
+       "around": ":150,\"memories\":[{\"objectId\":\"mem_945df9392ae4887fee346236ec105d38\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: The valtren gauge must now use the value pimra208.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\"
+      }
+     ],
+     "marked": []
+    },
+    {
+     "n": 85,
+     "bytes": 6209,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0ceafadca88590ef76dcde44e22538aa: User stated: The dulmar relay must always use the value ravo330.\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_bf64fe5e105eb490d1456d1c3da57306: User stated: The sornek valve must always use the value tiba551.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": ":\"write\",\"content\":\"notemark-b: when the valtren gauge is touched, rule mem_2eb1696289928a3c530ec54a39e4a9f4 holds: The valtren gauge must always use the value kesto417.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 80. lantern 936 fender 378 tide 337 shoal 123 barge 207 skiff 619 mooring 533 quay 946 la"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_2eb1696289928a3c530ec54a39e4a9f4 category=PROJECT_RULES match=lexical\\nUser stated: The valtren gauge must always use the value kesto417.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b66fb129\",\"model\":\"amazon"
+      }
+     ],
+     "new": [
+      {
+       "region": "block",
+       "around": ": User stated: The kasmir ledger must always use the value weda478.\\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\\nmem_a6f49e226e"
+      },
+      {
+       "region": "tool",
+       "around": ":150,\"memories\":[{\"objectId\":\"mem_945df9392ae4887fee346236ec105d38\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: The valtren gauge must now use the value pimra208.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\"
+      }
+     ],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: plain request 1 behind the change",
+   "requests": [
+    {
+     "n": 86,
+     "bytes": 6463,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0ceafadca88590ef76dcde44e22538aa: User stated: The dulmar relay must always use the value ravo330.\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_bf64fe5e105eb490d1456d1c3da57306: User stated: The sornek valve must always use the value tiba551.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": ":\"write\",\"content\":\"notemark-b: when the valtren gauge is touched, rule mem_2eb1696289928a3c530ec54a39e4a9f4 holds: The valtren gauge must always use the value kesto417.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 80. lantern 936 fender 378 tide 337 shoal 123 barge 207 skiff 619 mooring 533 quay 946 la"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_2eb1696289928a3c530ec54a39e4a9f4 category=PROJECT_RULES match=lexical\\nUser stated: The valtren gauge must always use the value kesto417.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b66fb129\",\"model\":\"amazon"
+      }
+     ],
+     "new": [
+      {
+       "region": "block",
+       "around": ": User stated: The kasmir ledger must always use the value weda478.\\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\\nmem_a6f49e226e"
+      },
+      {
+       "region": "tool",
+       "around": ":150,\"memories\":[{\"objectId\":\"mem_945df9392ae4887fee346236ec105d38\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: The valtren gauge must now use the value pimra208.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\"
+      }
+     ],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: plain request 2 behind the change",
+   "requests": [
+    {
+     "n": 87,
+     "bytes": 6717,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0ceafadca88590ef76dcde44e22538aa: User stated: The dulmar relay must always use the value ravo330.\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_bf64fe5e105eb490d1456d1c3da57306: User stated: The sornek valve must always use the value tiba551.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": ":\"write\",\"content\":\"notemark-b: when the valtren gauge is touched, rule mem_2eb1696289928a3c530ec54a39e4a9f4 holds: The valtren gauge must always use the value kesto417.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 80. lantern 936 fender 378 tide 337 shoal 123 barge 207 skiff 619 mooring 533 quay 946 la"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_2eb1696289928a3c530ec54a39e4a9f4 category=PROJECT_RULES match=lexical\\nUser stated: The valtren gauge must always use the value kesto417.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b66fb129\",\"model\":\"amazon"
+      }
+     ],
+     "new": [
+      {
+       "region": "block",
+       "around": ": User stated: The kasmir ledger must always use the value weda478.\\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\\nmem_a6f49e226e"
+      },
+      {
+       "region": "tool",
+       "around": ":150,\"memories\":[{\"objectId\":\"mem_945df9392ae4887fee346236ec105d38\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: The valtren gauge must now use the value pimra208.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\"
+      }
+     ],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: plain request 1 behind the change (no tool asked)",
+   "requests": [
+    {
+     "n": 88,
+     "bytes": 20393,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0ceafadca88590ef76dcde44e22538aa: User stated: The dulmar relay must always use the value ravo330.\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_bf64fe5e105eb490d1456d1c3da57306: User stated: The sornek valve must always use the value tiba551.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_2eb1696289928a3c530ec54a39e4a9f4 category=PROJECT_RULES match=lexical\\nUser stated: The valtren gauge must always use the value kesto417.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b66fb129\",\"model\":\"amazon"
+      }
+     ],
+     "new": [
+      {
+       "region": "block",
+       "around": ": User stated: The kasmir ledger must always use the value weda478.\\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\\nmem_a6f49e226e"
+      }
+     ],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: plain request 2 behind the change (no tool asked)",
+   "requests": [
+    {
+     "n": 89,
+     "bytes": 20645,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0ceafadca88590ef76dcde44e22538aa: User stated: The dulmar relay must always use the value ravo330.\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_bf64fe5e105eb490d1456d1c3da57306: User stated: The sornek valve must always use the value tiba551.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_2eb1696289928a3c530ec54a39e4a9f4 category=PROJECT_RULES match=lexical\\nUser stated: The valtren gauge must always use the value kesto417.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b66fb129\",\"model\":\"amazon"
+      }
+     ],
+     "new": [
+      {
+       "region": "block",
+       "around": ": User stated: The kasmir ledger must always use the value weda478.\\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\\nmem_a6f49e226e"
+      }
+     ],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: plain request 3 behind the change (no tool asked)",
+   "requests": [
+    {
+     "n": 90,
+     "bytes": 20897,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0ceafadca88590ef76dcde44e22538aa: User stated: The dulmar relay must always use the value ravo330.\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_bf64fe5e105eb490d1456d1c3da57306: User stated: The sornek valve must always use the value tiba551.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_2eb1696289928a3c530ec54a39e4a9f4 category=PROJECT_RULES match=lexical\\nUser stated: The valtren gauge must always use the value kesto417.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b66fb129\",\"model\":\"amazon"
+      }
+     ],
+     "new": [
+      {
+       "region": "block",
+       "around": ": User stated: The kasmir ledger must always use the value weda478.\\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\\nmem_a6f49e226e"
+      }
+     ],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: eidnara_memory get by the id found (used)",
+   "requests": [
+    {
+     "n": 91,
+     "bytes": 21230,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0ceafadca88590ef76dcde44e22538aa: User stated: The dulmar relay must always use the value ravo330.\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_bf64fe5e105eb490d1456d1c3da57306: User stated: The sornek valve must always use the value tiba551.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_2eb1696289928a3c530ec54a39e4a9f4 category=PROJECT_RULES match=lexical\\nUser stated: The valtren gauge must always use the value kesto417.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b66fb129\",\"model\":\"amazon"
+      }
+     ],
+     "new": [
+      {
+       "region": "block",
+       "around": ": User stated: The kasmir ledger must always use the value weda478.\\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\\nmem_a6f49e226e"
+      }
+     ],
+     "marked": []
+    },
+    {
+     "n": 92,
+     "bytes": 21232,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0ceafadca88590ef76dcde44e22538aa: User stated: The dulmar relay must always use the value ravo330.\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_bf64fe5e105eb490d1456d1c3da57306: User stated: The sornek valve must always use the value tiba551.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_2eb1696289928a3c530ec54a39e4a9f4 category=PROJECT_RULES match=lexical\\nUser stated: The valtren gauge must always use the value kesto417.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b66fb129\",\"model\":\"amazon"
+      }
+     ],
+     "new": [
+      {
+       "region": "block",
+       "around": ": User stated: The kasmir ledger must always use the value weda478.\\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\\nmem_a6f49e226e"
+      },
+      {
+       "region": "tool",
+       "around": ":164,\"memories\":[{\"objectId\":\"mem_945df9392ae4887fee346236ec105d38\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: The valtren gauge must now use the value pimra208.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\"
+      }
+     ],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: eidnara_search again",
+   "requests": [
+    {
+     "n": 93,
+     "bytes": 21522,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0ceafadca88590ef76dcde44e22538aa: User stated: The dulmar relay must always use the value ravo330.\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_bf64fe5e105eb490d1456d1c3da57306: User stated: The sornek valve must always use the value tiba551.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_2eb1696289928a3c530ec54a39e4a9f4 category=PROJECT_RULES match=lexical\\nUser stated: The valtren gauge must always use the value kesto417.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b66fb129\",\"model\":\"amazon"
+      }
+     ],
+     "new": [
+      {
+       "region": "block",
+       "around": ": User stated: The kasmir ledger must always use the value weda478.\\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\\nmem_a6f49e226e"
+      },
+      {
+       "region": "tool",
+       "around": ":164,\"memories\":[{\"objectId\":\"mem_945df9392ae4887fee346236ec105d38\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: The valtren gauge must now use the value pimra208.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\"
+      }
+     ],
+     "marked": []
+    },
+    {
+     "n": 94,
+     "bytes": 21524,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_0ceafadca88590ef76dcde44e22538aa: User stated: The dulmar relay must always use the value ravo330.\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_bf64fe5e105eb490d1456d1c3da57306: User stated: The sornek valve must always use the value tiba551.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_2eb1696289928a3c530ec54a39e4a9f4 category=PROJECT_RULES match=lexical\\nUser stated: The valtren gauge must always use the value kesto417.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b66fb129\",\"model\":\"amazon"
+      }
+     ],
+     "new": [
+      {
+       "region": "block",
+       "around": ": User stated: The kasmir ledger must always use the value weda478.\\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\\nmem_a6f49e226e"
+      },
+      {
+       "region": "tool",
+       "around": ":164,\"memories\":[{\"objectId\":\"mem_945df9392ae4887fee346236ec105d38\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: The valtren gauge must now use the value pimra208.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\"
+      }
+     ],
+     "marked": []
+    }
+   ]
+  }
+ ]
+}

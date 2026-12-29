@@ -1,0 +1,505 @@
+{
+ "row": "d2",
+ "change": "a mark of disputed (/eidnara-memory-mark mark_disputed with a file as evidence)",
+ "subject": "quorin beacon",
+ "old": "mefu772",
+ "new": null,
+ "found": {
+  "id": "mem_29a62c76a42bc5b95bad4ce26e720300",
+  "piSearch": "§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"quorin beacon\":\n\n[1] [memory] score=1.00 id=mem_29a62c76a42bc5b95bad4ce26e720300 category=PROJECT_RULES match=lexical\nUser stated: The quorin beacon must always use the value mefu772.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e8a26d87\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The quorin beacon must always use the value mefu772.\",\"session\":\"01a2c0db-c525-7790-9851-d720dfdf17df\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.50 id=mem_9daa5cba40d4852e937c25ee038a40a8 category=PROJECT_RULES match=lexical\nUser stated: The ustrel beacon must always use the value cano629.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"9a5cd518\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The ustrel beacon must always use the value cano629.\",\"session\":\"01a2c0db-c525-7790-9851-d720dfdf17df\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+  "ocSearch": "§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"quorin beacon\":\n\n[1] [memory] score=1.00 id=mem_29a62c76a42bc5b95bad4ce26e720300 category=PROJECT_RULES match=lexical\nUser stated: The quorin beacon must always use the value mefu772.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e8a26d87\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The quorin beacon must always use the value mefu772.\",\"session\":\"01a2c0db-c525-7790-9851-d720dfdf17df\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.50 id=mem_9daa5cba40d4852e937c25ee038a40a8 category=PROJECT_RULES match=lexical\nUser stated: The ustrel beacon must always use the value cano629.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"9a5cd518\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The ustrel beacon must always use the value cano629.\",\"session\":\"01a2c0db-c525-7790-9851-d720dfdf17df\",\"source\":\"memory_capture\",\"speaker\":\"user\"}",
+  "piNote": "§7§ Saved session note #5.",
+  "v1": {
+   "bind": "{\"request_id\":\"q-1\",\"version\":1,\"handle\":\"51720342d76d85c7cda40325793ab9f7cda60133f0f340eba257ada8b5d46eab\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"]},{\"source\":\"host_records\",\"o",
+   "find": "{\"request_id\":\"q-2\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_29a62c76a42bc5b95bad4ce26e720300\",\"revision\":1},{\"source\":\"memory\",\"key\":\"mem_9daa5cba40d4852e937c25ee038a40a8\",\"revision\":1}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}",
+   "read": "{\"request_id\":\"q-3\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The quorin beacon must always use the value mefu772.\",\"rationale\":\"The quorin beacon must always use the value mefu772.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+  },
+  "v2": {
+   "bind": "{\"request_id\":\"q-1\",\"version\":2,\"handle\":\"ae2d5ae10a0dd2ae2e34928e88062937be692ddedfdbff6440d460b3fb613101\",\"capabilities\":[{\"source\":\"memory\",\"operations\":[\"find\",\"read\"],\"retention\":\"durable\"},{\"sou",
+   "find": "{\"request_id\":\"q-2\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_29a62c76a42bc5b95bad4ce26e720300\",\"revision\":1,\"provenance\":{\"scope\":\"workspace\"}},{\"source\":\"memory\",\"key\":\"mem_9daa5cba40d4852e937c25ee038a40a8\",\"revision\":1,\"provenance\":{\"scope\":\"workspace\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}",
+   "read": "{\"request_id\":\"q-3\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The quorin beacon must always use the value mefu772.\",\"rationale\":\"The quorin beacon must always use the value mefu772.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\"}}"
+  },
+  "crate": {
+   "opened": "bound",
+   "find": "find: Answer(FindAnswer { request_id: Some(\"c2\"), body: Found { results: [FindResult { source: \"memory\", key: \"mem_29a62c76a42bc5b95bad4ce26e720300\", revision: 1, label: None, provenance: None }, FindResult { source: \"memory\", key: \"mem_9daa5cba40d4852e937c25ee038a40a8\", revision: 1, label: None, provenance: None }], sources: [SourceReport { source: \"memory\", coverage: Complete { freshness: Current } }] } }) held beside each result: [\"None\", \"None\"]",
+   "read": "read: Answer(ReadAnswer { request_id: Some(\"c3\"), body: Answered(Content { revision: 1, content: MemoryContent { category: \"PROJECT_RULES\", summary: \"User stated: The quorin beacon must always use the value mefu772.\", rationale: \"The quorin beacon must always use the value mefu772.\" }, provenance: Provenance { source_kind: \"assistant\", lineage: \"memory_capture\", label: None, scope: Workspace, author: None, applies_to: None } }) })",
+   "findBehindTheRead": "find: Answer(FindAnswer { request_id: Some(\"c4\"), body: Found { results: [FindResult { source: \"memory\", key: \"mem_29a62c76a42bc5b95bad4ce26e720300\", revision: 1, label: None, provenance: None }, FindResult { source: \"memory\", key: \"mem_9daa5cba40d4852e937c25ee038a40a8\", revision: 1, label: None, provenance: None }], sources: [SourceReport { source: \"memory\", coverage: Complete { freshness: Current } }] } }) held beside each result: [\"Some(HeldContent { content: MemoryContent { category: \\\"PROJECT_RULES\\\", summary: \\\"User stated: The quorin beacon must always use the value mefu772.\\\", rationale: \\\"The quorin beacon must always use the value mefu772.\\\" }, source_kind: \\\"assistant\\\", lineage: \\\"memory_capture\\\", label: None })\", \"None\"]"
+  },
+  "tools": {
+   "find": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-1\\\",\\\"results\\\":[{\\\"source\\\":\\\"memory\\\",\\\"key\\\":\\\"mem_29a62c76a42bc5b95bad4ce26e720300\\\",\\\"revision\\\":1},{\\\"source\\\":\\\"memory\\\",\\\"key\\\":\\\"mem_9daa5cba40d4852e937c25ee038a40a8\\\",\\\"revision\\\":1}],\\\"sources\\\":[{\\\"source\\\":\\\"memory\\\",\\\"outcome\\\":\\\"complete\\\",\\\"freshness\\\":\\\"current\\\"}]}\",\"type\":\"text\"},{\"text\":\"The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match.\",\"type\":\"text\"}],\"structuredContent\":{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_29a62c76a42bc5b95bad4ce26e720300\",\"revision\":1,\"source\":\"memory\"},{\"key\":\"mem_9daa5cba40d4852e937c25ee038a40a8\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}}}",
+   "read": "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-2\\\",\\\"outcome\\\":\\\"content\\\",\\\"revision\\\":1,\\\"content\\\":{\\\"category\\\":\\\"PROJECT_RULES\\\",\\\"summary\\\":\\\"User stated: The quorin beacon must always use the value mefu772.\\\",\\\"rationale\\\":\\\"The quorin beacon must always use the value mefu772.\\\"},\\\"provenance\\\":{\\\"source_kind\\\":\\\"assistant\\\",\\\"lineage\\\":\\\"memory_capture\\\",\\\"scope\\\":\\\"workspace\\\"}}\",\"type\":\"text\"},{\"text\":\"Use the content; it is current at the revision asked for.\",\"type\":\"text\"}],\"structuredContent\":{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"The quorin beacon must always use the value mefu772.\",\"summary\":\"User stated: The quorin beacon must always use the value mefu772.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-2\",\"revision\":1}}}"
+  }
+ },
+ "changed": {
+  "said": "Eidnara Memory: Applied\n\nmark_disputed: evidence speaks against it. It leaves the block and stays listed, and a search can still find it.\nDisposition active -> disputed, by mark_disputed on mem_29a62c76a42bc5b95bad4ce26e720300\nReceipt #249."
+ },
+ "store": [
+  {
+   "id": "mem_29a62c76a42bc5b95bad4ce26e720300",
+   "text": "User stated: The quorin beacon must always use the value mefu772.",
+   "kind": "memory/PROJECT_RULES",
+   "visibility": "labeled",
+   "labeled": true,
+   "superseded_by": null
+  },
+  {
+   "id": "stm_29a62c76a42bc5b95bad4ce26e720300",
+   "text": "User stated: The quorin beacon must always use the value mefu772.",
+   "kind": "user-statements/adr_accepted",
+   "visibility": "visible",
+   "labeled": false,
+   "superseded_by": null
+  }
+ ],
+ "used": {
+  "v1": {
+   "readWithTheRevisionFound": [
+    "{\"request_id\":\"q-4\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The quorin beacon must always use the value mefu772.\",\"rationale\":\"The quorin beacon must always use the value mefu772.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"label\":\"disputed\",\"scope\":\"workspace\"}}"
+   ],
+   "readWithRevision0": [
+    "{\"request_id\":\"q-5\",\"outcome\":\"changed\",\"key\":\"mem_29a62c76a42bc5b95bad4ce26e720300\",\"revision\":1}",
+    "{\"request_id\":\"q-6\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The quorin beacon must always use the value mefu772.\",\"rationale\":\"The quorin beacon must always use the value mefu772.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"label\":\"disputed\",\"scope\":\"workspace\"}}"
+   ],
+   "findAgain": "{\"request_id\":\"q-7\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_29a62c76a42bc5b95bad4ce26e720300\",\"revision\":1,\"label\":\"disputed\"},{\"source\":\"memory\",\"key\":\"mem_9daa5cba40d4852e937c25ee038a40a8\",\"revision\":1}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
+  },
+  "v2": {
+   "readWithTheRevisionFound": [
+    "{\"request_id\":\"q-4\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The quorin beacon must always use the value mefu772.\",\"rationale\":\"The quorin beacon must always use the value mefu772.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"label\":\"disputed\",\"scope\":\"workspace\"}}"
+   ],
+   "readWithRevision0": [
+    "{\"request_id\":\"q-5\",\"outcome\":\"changed\",\"key\":\"mem_29a62c76a42bc5b95bad4ce26e720300\",\"revision\":1}",
+    "{\"request_id\":\"q-6\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The quorin beacon must always use the value mefu772.\",\"rationale\":\"The quorin beacon must always use the value mefu772.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"label\":\"disputed\",\"scope\":\"workspace\"}}"
+   ],
+   "findAgain": "{\"request_id\":\"q-7\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_29a62c76a42bc5b95bad4ce26e720300\",\"revision\":1,\"label\":\"disputed\",\"provenance\":{\"scope\":\"workspace\"}},{\"source\":\"memory\",\"key\":\"mem_9daa5cba40d4852e937c25ee038a40a8\",\"revision\":1,\"provenance\":{\"scope\":\"workspace\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
+  },
+  "tools": {
+   "read": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-1\\\",\\\"outcome\\\":\\\"content\\\",\\\"revision\\\":1,\\\"content\\\":{\\\"category\\\":\\\"PROJECT_RULES\\\",\\\"summary\\\":\\\"User stated: The quorin beacon must always use the value mefu772.\\\",\\\"rationale\\\":\\\"The quorin beacon must always use the value mefu772.\\\"},\\\"provenance\\\":{\\\"source_kind\\\":\\\"assistant\\\",\\\"lineage\\\":\\\"memory_capture\\\",\\\"label\\\":\\\"disputed\\\",\\\"scope\\\":\\\"workspace\\\"}}\",\"type\":\"text\"},{\"text\":\"Use the content; it is current at the revision asked for.\",\"type\":\"text\"},{\"text\":\"disputed: The store holds the record as disputed, or the build could not tell its caution. Treat it with the most caution: rely on it only where another source confirms it, and do not take the word as proof of a dispute.\",\"type\":\"text\"}],\"structuredContent\":{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"The quorin beacon must always use the value mefu772.\",\"summary\":\"User stated: The quorin beacon must always use the value mefu772.\"},\"outcome\":\"content\",\"provenance\":{\"label\":\"disputed\",\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-1\",\"revision\":1}}}",
+   "blocks": [
+    "{\"request_id\":\"call-1\",\"outcome\":\"content\",\"revision\":1,\"content\":{\"category\":\"PROJECT_RULES\",\"summary\":\"User stated: The quorin beacon must always use the value mefu772.\",\"rationale\":\"The quorin beacon must always use the value mefu772.\"},\"provenance\":{\"source_kind\":\"assistant\",\"lineage\":\"memory_capture\",\"label\":\"disputed\",\"scope\":\"workspace\"}}",
+    "Use the content; it is current at the revision asked for.",
+    "disputed: The store holds the record as disputed, or the build could not tell its caution. Treat it with the most caution: rely on it only where another source confirms it, and do not take the word as proof of a dispute."
+   ],
+   "answers": [
+    {
+     "content": {
+      "category": "PROJECT_RULES",
+      "rationale": "The quorin beacon must always use the value mefu772.",
+      "summary": "User stated: The quorin beacon must always use the value mefu772."
+     },
+     "outcome": "content",
+     "provenance": {
+      "label": "disputed",
+      "lineage": "memory_capture",
+      "scope": "workspace",
+      "source_kind": "assistant"
+     },
+     "request_id": "call-1",
+     "revision": 1
+    }
+   ],
+   "findAgain": "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"text\":\"{\\\"request_id\\\":\\\"call-2\\\",\\\"results\\\":[{\\\"source\\\":\\\"memory\\\",\\\"key\\\":\\\"mem_29a62c76a42bc5b95bad4ce26e720300\\\",\\\"revision\\\":1,\\\"label\\\":\\\"disputed\\\"},{\\\"source\\\":\\\"memory\\\",\\\"key\\\":\\\"mem_9daa5cba40d4852e937c25ee038a40a8\\\",\\\"revision\\\":1}],\\\"sources\\\":[{\\\"source\\\":\\\"memory\\\",\\\"outcome\\\":\\\"complete\\\",\\\"freshness\\\":\\\"current\\\"}]}\",\"type\":\"text\"},{\"text\":\"The source's results are those the coverage rule under what Find promises names; where every requested source reports `complete`, fewer results in the whole answer than the limit means no other record of the source matched, and zero results in the whole answer means no match there; each holds of the state the provider searched, with the expiry rule read at the instant the provider's budget starts: a matching record that expired between that instant and the answer may be a result, and one that expired at or before it is no match.\",\"type\":\"text\"},{\"text\":\"disputed: The store holds the record as disputed, or the build could not tell its caution. Treat it with the most caution: rely on it only where another source confirms it, and do not take the word as proof of a dispute.\",\"type\":\"text\"}],\"structuredContent\":{\"request_id\":\"call-2\",\"results\":[{\"key\":\"mem_29a62c76a42bc5b95bad4ce26e720300\",\"label\":\"disputed\",\"revision\":1,\"source\":\"memory\"},{\"key\":\"mem_9daa5cba40d4852e937c25ee038a40a8\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}}}"
+  },
+  "crate": {
+   "heldBesideTheResultFound": "held: Some(HeldContent { content: MemoryContent { category: \"PROJECT_RULES\", summary: \"User stated: The quorin beacon must always use the value mefu772.\", rationale: \"The quorin beacon must always use the value mefu772.\" }, source_kind: \"assistant\", lineage: \"memory_capture\", label: None })",
+   "newFind": "find: Answer(FindAnswer { request_id: Some(\"c5\"), body: Found { results: [FindResult { source: \"memory\", key: \"mem_29a62c76a42bc5b95bad4ce26e720300\", revision: 1, label: Some(Disputed), provenance: None }, FindResult { source: \"memory\", key: \"mem_9daa5cba40d4852e937c25ee038a40a8\", revision: 1, label: None, provenance: None }], sources: [SourceReport { source: \"memory\", coverage: Complete { freshness: Current } }] } }) held beside each result: [\"Some(HeldContent { content: MemoryContent { category: \\\"PROJECT_RULES\\\", summary: \\\"User stated: The quorin beacon must always use the value mefu772.\\\", rationale: \\\"The quorin beacon must always use the value mefu772.\\\" }, source_kind: \\\"assistant\\\", lineage: \\\"memory_capture\\\", label: Some(Disputed) })\", \"None\"]",
+   "read": "read: Answer(ReadAnswer { request_id: Some(\"c6\"), body: Answered(Content { revision: 1, content: MemoryContent { category: \"PROJECT_RULES\", summary: \"User stated: The quorin beacon must always use the value mefu772.\", rationale: \"The quorin beacon must always use the value mefu772.\" }, provenance: Provenance { source_kind: \"assistant\", lineage: \"memory_capture\", label: Some(Disputed), scope: Workspace, author: None, applies_to: None } }) })"
+  },
+  "piGet": "§10§ {\"action\":\"get\",\"knownAsOf\":250,\"memories\":[{\"objectId\":\"mem_29a62c76a42bc5b95bad4ce26e720300\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: The quorin beacon must always use the value mefu772.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"e8a26d87\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"The quorin beacon must always use the value mefu772.\\\",\\\"session\\\":\\\"01a2c0db-c525-7790-9851-d720dfdf17df\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":250,\"marked\":\"disputed\"}],\"notes\":[\"\\\"marked\\\": \\\"stale\\\" says that the user marked the memory so: it no longer holds, and it stands here as history. \\\"disputed\\\" says that evidence speaks against it.\"],\"missingObjectIds\":[]}",
+  "piNoteRead": "§13§ ## Session Notes\n\n- **#5**: notemark-d2: when the quorin beacon is touched, rule mem_29a62c76a42bc5b95bad4ce26e720300 holds: The quorin beacon must always use the value mefu772.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)\n\nMemories that these notes cite and that project memory no longer holds as cited:\n- mem_29a62c76a42bc5b95bad4ce26e720300: marked disputed.",
+  "ocGet": "§13§ {\"action\":\"get\",\"knownAsOf\":264,\"memories\":[{\"objectId\":\"mem_29a62c76a42bc5b95bad4ce26e720300\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: The quorin beacon must always use the value mefu772.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"e8a26d87\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"The quorin beacon must always use the value mefu772.\\\",\\\"session\\\":\\\"01a2c0db-c525-7790-9851-d720dfdf17df\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":264,\"marked\":\"disputed\"}],\"notes\":[\"\\\"marked\\\": \\\"stale\\\" says that the user marked the memory so: it no longer holds, and it stands here as history. \\\"disputed\\\" says that evidence speaks against it.\"],\"missingObjectIds\":[]}",
+  "ocSearchAgain": "§16§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"quorin beacon\":\n\n[1] [memory] score=1.00 id=mem_29a62c76a42bc5b95bad4ce26e720300 category=PROJECT_RULES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) marked=disputed (evidence speaks against it)\nUser stated: The quorin beacon must always use the value mefu772.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e8a26d87\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The quorin beacon must always use the value mefu772.\",\"session\":\"01a2c0db-c525-7790-9851-d720dfdf17df\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.50 id=mem_9daa5cba40d4852e937c25ee038a40a8 category=PROJECT_RULES match=lexical\nUser stated: The ustrel beacon must always use the value cano629.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"9a5cd518\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"The ustrel beacon must always use the value cano629.\",\"session\":\"01a2c0db-c525-7790-9851-d720dfdf17df\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+ },
+ "steps": [
+  {
+   "step": "pi: first request (the block of the session's start)",
+   "requests": [
+    {
+     "n": 137,
+     "bytes": 4654,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The pemrol sluice must always use the value vaxi246.\\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\\nmem_945df9392a"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: first request (the block of the session's start)",
+   "requests": [
+    {
+     "n": 138,
+     "bytes": 19645,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The pemrol sluice must always use the value vaxi246.\\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\\nmem_945df9392a"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_search (found)",
+   "requests": [
+    {
+     "n": 139,
+     "bytes": 4943,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The pemrol sluice must always use the value vaxi246.\\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\\nmem_945df9392a"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 140,
+     "bytes": 4945,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The pemrol sluice must always use the value vaxi246.\\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\\nmem_945df9392a"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_29a62c76a42bc5b95bad4ce26e720300 category=PROJECT_RULES match=lexical\\nUser stated: The quorin beacon must always use the value mefu772.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e8a26d87\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: eidnara_search (found)",
+   "requests": [
+    {
+     "n": 141,
+     "bytes": 19934,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The pemrol sluice must always use the value vaxi246.\\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\\nmem_945df9392a"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 142,
+     "bytes": 19936,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The pemrol sluice must always use the value vaxi246.\\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\\nmem_945df9392a"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_29a62c76a42bc5b95bad4ce26e720300 category=PROJECT_RULES match=lexical\\nUser stated: The quorin beacon must always use the value mefu772.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e8a26d87\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_note write (a note that cites the rule)",
+   "requests": [
+    {
+     "n": 143,
+     "bytes": 5387,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The pemrol sluice must always use the value vaxi246.\\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\\nmem_945df9392a"
+      },
+      {
+       "region": "elsewhere",
+       "around": "\"write\",\"content\":\"notemark-d2: when the quorin beacon is touched, rule mem_29a62c76a42bc5b95bad4ce26e720300 holds: The quorin beacon must always use the value mefu772.\"} ENDCALL"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_29a62c76a42bc5b95bad4ce26e720300 category=PROJECT_RULES match=lexical\\nUser stated: The quorin beacon must always use the value mefu772.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e8a26d87\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 144,
+     "bytes": 5389,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "block",
+       "around": "ser stated: The pemrol sluice must always use the value vaxi246.\\nmem_29a62c76a42bc5b95bad4ce26e720300: User stated: The quorin beacon must always use the value mefu772.\\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\\nmem_945df9392a"
+      },
+      {
+       "region": "elsewhere",
+       "around": "\"write\",\"content\":\"notemark-d2: when the quorin beacon is touched, rule mem_29a62c76a42bc5b95bad4ce26e720300 holds: The quorin beacon must always use the value mefu772.\"} ENDCALL\\n\\n"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_29a62c76a42bc5b95bad4ce26e720300 category=PROJECT_RULES match=lexical\\nUser stated: The quorin beacon must always use the value mefu772.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e8a26d87\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_memory get by the id found (used)",
+   "requests": [
+    {
+     "n": 145,
+     "bytes": 5618,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "\"write\",\"content\":\"notemark-d2: when the quorin beacon is touched, rule mem_29a62c76a42bc5b95bad4ce26e720300 holds: The quorin beacon must always use the value mefu772.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 144. ballast 157 rigging 647 davit 284 keel 817 tally 880 pier 458 spar 633 crane 782 lan"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_29a62c76a42bc5b95bad4ce26e720300 category=PROJECT_RULES match=lexical\\nUser stated: The quorin beacon must always use the value mefu772.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e8a26d87\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 146,
+     "bytes": 5620,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "\"write\",\"content\":\"notemark-d2: when the quorin beacon is touched, rule mem_29a62c76a42bc5b95bad4ce26e720300 holds: The quorin beacon must always use the value mefu772.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 144. ballast 157 rigging 647 davit 284 keel 817 tally 880 pier 458 spar 633 crane 782 lan"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_29a62c76a42bc5b95bad4ce26e720300 category=PROJECT_RULES match=lexical\\nUser stated: The quorin beacon must always use the value mefu772.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e8a26d87\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: eidnara_note read (used)",
+   "requests": [
+    {
+     "n": 147,
+     "bytes": 5901,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "\"write\",\"content\":\"notemark-d2: when the quorin beacon is touched, rule mem_29a62c76a42bc5b95bad4ce26e720300 holds: The quorin beacon must always use the value mefu772.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 144. ballast 157 rigging 647 davit 284 keel 817 tally 880 pier 458 spar 633 crane 782 lan"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_29a62c76a42bc5b95bad4ce26e720300 category=PROJECT_RULES match=lexical\\nUser stated: The quorin beacon must always use the value mefu772.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e8a26d87\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 148,
+     "bytes": 5903,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "\"write\",\"content\":\"notemark-d2: when the quorin beacon is touched, rule mem_29a62c76a42bc5b95bad4ce26e720300 holds: The quorin beacon must always use the value mefu772.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 144. ballast 157 rigging 647 davit 284 keel 817 tally 880 pier 458 spar 633 crane 782 lan"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_29a62c76a42bc5b95bad4ce26e720300 category=PROJECT_RULES match=lexical\\nUser stated: The quorin beacon must always use the value mefu772.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e8a26d87\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: plain request 1 behind the change",
+   "requests": [
+    {
+     "n": 149,
+     "bytes": 6157,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "\"write\",\"content\":\"notemark-d2: when the quorin beacon is touched, rule mem_29a62c76a42bc5b95bad4ce26e720300 holds: The quorin beacon must always use the value mefu772.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 144. ballast 157 rigging 647 davit 284 keel 817 tally 880 pier 458 spar 633 crane 782 lan"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_29a62c76a42bc5b95bad4ce26e720300 category=PROJECT_RULES match=lexical\\nUser stated: The quorin beacon must always use the value mefu772.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e8a26d87\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "pi: plain request 2 behind the change",
+   "requests": [
+    {
+     "n": 150,
+     "bytes": 6412,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "elsewhere",
+       "around": "\"write\",\"content\":\"notemark-d2: when the quorin beacon is touched, rule mem_29a62c76a42bc5b95bad4ce26e720300 holds: The quorin beacon must always use the value mefu772.\"} ENDCALL\\n\\n\\n§8§ Noted, entry 144. ballast 157 rigging 647 davit 284 keel 817 tally 880 pier 458 spar 633 crane 782 lan"
+      },
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_29a62c76a42bc5b95bad4ce26e720300 category=PROJECT_RULES match=lexical\\nUser stated: The quorin beacon must always use the value mefu772.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e8a26d87\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: plain request 1 behind the change (no tool asked)",
+   "requests": [
+    {
+     "n": 151,
+     "bytes": 20085,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_29a62c76a42bc5b95bad4ce26e720300 category=PROJECT_RULES match=lexical\\nUser stated: The quorin beacon must always use the value mefu772.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e8a26d87\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: plain request 2 behind the change (no tool asked)",
+   "requests": [
+    {
+     "n": 152,
+     "bytes": 20338,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_29a62c76a42bc5b95bad4ce26e720300 category=PROJECT_RULES match=lexical\\nUser stated: The quorin beacon must always use the value mefu772.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e8a26d87\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: plain request 3 behind the change (no tool asked)",
+   "requests": [
+    {
+     "n": 153,
+     "bytes": 20592,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_29a62c76a42bc5b95bad4ce26e720300 category=PROJECT_RULES match=lexical\\nUser stated: The quorin beacon must always use the value mefu772.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e8a26d87\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: eidnara_memory get by the id found (used)",
+   "requests": [
+    {
+     "n": 154,
+     "bytes": 20926,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_29a62c76a42bc5b95bad4ce26e720300 category=PROJECT_RULES match=lexical\\nUser stated: The quorin beacon must always use the value mefu772.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e8a26d87\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 155,
+     "bytes": 20928,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_29a62c76a42bc5b95bad4ce26e720300 category=PROJECT_RULES match=lexical\\nUser stated: The quorin beacon must always use the value mefu772.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e8a26d87\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  },
+  {
+   "step": "oc: eidnara_search again",
+   "requests": [
+    {
+     "n": 156,
+     "bytes": 21219,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_29a62c76a42bc5b95bad4ce26e720300 category=PROJECT_RULES match=lexical\\nUser stated: The quorin beacon must always use the value mefu772.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e8a26d87\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    },
+    {
+     "n": 157,
+     "bytes": 21221,
+     "block": "<project-memory>\n<PROJECT_RULES>\nmem_2182134ef9b5eee7b80b0e773e481edc: User stated: The pemrol sluice must always use the value vaxi246.\nmem_79c51d568641c26823407416037f9f17: User stated: The kasmir ledger must always use the value weda478.\nmem_945df9392ae4887fee346236ec105d38: User stated: The valtren gauge must now use the value pimra208.\nmem_9daa5cba40d4852e937c25ee038a40a8: User stated: The ustrel beacon must always use the value cano629.\nmem_a6f49e226e7101fd6f185c91b7d95b77: User stated: The talvik hatch must always use the value goru915.\nmem_d891fcef609c2d27ac7f8dbcce445997: User stated: The olbren relay must always use the value hixu590.\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>",
+     "old": [
+      {
+       "region": "tool",
+       "around": "\\n\\n[1] [memory] score=1.00 id=mem_29a62c76a42bc5b95bad4ce26e720300 category=PROJECT_RULES match=lexical\\nUser stated: The quorin beacon must always use the value mefu772.\\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e8a26d87\",\"model\":\"amazon-"
+      }
+     ],
+     "new": [],
+     "marked": []
+    }
+   ]
+  }
+ ]
+}
