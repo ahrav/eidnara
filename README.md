@@ -109,9 +109,10 @@ sessions, and a long session keeps working inside its context window.
   those among them that have left the request. An answer has up to three of them behind the memories, and says that a
   model wrote them and that a later message holds over them. Where memory is off or gives no answer, it says so and has
   the summaries alone. A rule marked stale leaves the block and the tool's ranked results; for a question of more than
-  16 words, and while ranked search is not available, the tool reads the stored rows and can still return it. A
-  statement stored under a name that you set is not in the ranked results, as [Configuration](#configuration) says. The list
-  of named files is not searchable. On Pi the tool searches the session's project, the one its block and capture use. On
+  16 words, for a call with no question, and while ranked search is not available, the tool reads the stored rows and can
+  still return it. A statement stored under a name that you set is not in the ranked results, as
+  [Configuration](#configuration) says. The list of named files is not searchable.
+  On Pi the tool searches the session's project, the one its block and capture use. On
   OpenCode it searches the project of the Git worktree root that holds the session's directory, or of that directory
   outside a repository, while the block and capture use the directory itself, so a session started below a checkout's
   root searches another project than its block and capture use. In the memories a question of more than 16 words is
