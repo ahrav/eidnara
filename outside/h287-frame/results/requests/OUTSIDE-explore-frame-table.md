@@ -38,7 +38,7 @@ The cells of o1 that are not zero, each looked at:
 - delete: 251 files of A leave (artifact objects), none of B's and none under a shared name; the objects on disk equal the live evidence rows before and behind (378 and 378, then 127 and 127: `objects.sh`). No artifact that both held was taken from B.
 - the last line: the first life's statements sent again behind the delete store nothing (0 rows of A), as the contract says of a repeated operation key.
 - times: no step moves B's medians beyond the idle spread except the version 2 Find behind the copy (0.94 ms against 0.77 to 0.82), which is the slope that order o4 measures.
-- no line of A's operator (`{"joined":[],"state":"done"}`, `{"cause":"claim_artifacts","joined":[],"state":"pending"}`) names anything of B; `grep -c zeta` over the walk's logs is 0 on both builds.
+- no line of A's operator (`{"joined":[],"state":"done"}`, `{"cause":"claim_artifacts","joined":[],"state":"pending"}`) names anything of B; `grep -c zeta` over the walk's logs is 0 on both builds. One answer to A's session is B's: A's note call in its session `gone` repeated the call id of B's deleted session and was answered `Saved session note #5.` from the command ledger, B's deleted note's number, with no note of A stored. Finding `OUTSIDE-explore-ledger-answers-across-folders` (seat h265's replay, still standing behind #2234).
 
 ### tip, order o2 (from the snapshot behind the 300 records, a root of its own): idle, delete, erase the deleted record, the statements again, session delete, a new principal, then the whole data root moved while stopped
 

@@ -2,29 +2,31 @@
 # tip = default branch at 205b64e83, release build, x86_64; two copies of the snapshot b1 (B alone, its session "gone"
 # deleted by B's own session.delete); control root r5c (A does nothing), treatment root r5t (A opens one session).
 # S = the seat's scratch, T = outside/h287-frame; wire.ts sends one request of the Pi plugin's kind on B's route.
+# H287_CALL_PREFIX gives each scripted session call ids of its own: a call id that a session of the same id sent before
+# is answered from the command ledger and stores nothing (seat h265's finding), which a first run of this pair met.
 
 --- before, both roots: B reads the notes of its deleted session gone
-$ bun $T/wire.ts $S/tp/r5c/eidnara/run/connection.json $S/tp/w/zeta/app pi gone '{"name":"eidnara_note","arguments":{"action":"read"}}'
-{"content":[{"text":"## Notes\n\nNo session notes or conditional notes.","type":"text"}],"isError":false}
-$ bun $T/wire.ts $S/tp/r5t/eidnara/run/connection.json $S/tp/w/zeta/app pi gone '{"name":"eidnara_note","arguments":{"action":"read"}}'
-{"content":[{"text":"## Notes\n\nNo session notes or conditional notes.","type":"text"}],"isError":false}
+$ bun $T/wire.ts $S/tp/<root>/eidnara/run/connection.json $S/tp/w/zeta/app pi gone '{"name":"eidnara_note","arguments":{"action":"read"}}'
+{"content":[{"text":"## Notes\n\nNo session notes or conditional notes.","type":"text"}],"isError":false}      (r5c and r5t)
 
 --- treatment root alone: A opens a session of its own, in its own folder, under the id gone
-$ $T/day.sh r5t acme $S/tp/w/acme/app pi gone $S/tp/fx/pi-gone.json
-{"session":"gone","steps":2,"requests":4,"notices":1}
+$ H287_CALL_PREFIX=a- $T/day.sh r5t acme $S/tp/w/acme/app pi gone $S/tp/fx/pi-gone.json
+{"session":"gone","steps":2,"requests":5,"notices":1}
+"Saved session note #6."
 
 --- after: B reads the notes of gone again (control, then treatment)
 {"content":[{"text":"## Notes\n\nNo session notes or conditional notes.","type":"text"}],"isError":false}
 {"error":"HostCallError: this session is not open on this route; start a new session.","code":"session_unresolved","kind":"terminal"}
 
---- B opens a new Pi session under its own old id gone (steps: a typed rule, a note written, the notes read)
-$ $T/day.sh r5c zeta $S/tp/w/zeta/app pi gone $S/tp/fx/pi-again.json      # control
+--- B opens a new Pi session in its own folder under its own old id gone (a typed rule, a note written, the notes read)
+$ H287_CALL_PREFIX=again- $T/day.sh r5c zeta $S/tp/w/zeta/app pi gone $S/tp/fx/pi-again.json      # control
 {"session":"gone","steps":4,"requests":10,"notices":1}
-notices: the one warning that every session of this fixture gets (the daemon has no copy of Pi for its model calls)
-{"tool":"eidnara_note","result":"Saved session note #5."}
-{"tool":"eidnara_note","result":"## Notes\n\nNo session notes or conditional notes."}
-$ $T/day.sh r5t zeta $S/tp/w/zeta/app pi gone $S/tp/fx/pi-again.json      # treatment
+"Saved session note #6."   "## Session Notes\n\n- **#6**: A note in the session that B opens again. ..."
+   notes rows of session gone: 6 p/w/zeta/app A note in the session that B opens again.
+   capture jobs of session gone by project: 8c4259944e1b x6; decisions that hold Reviews and Thursdays: 2
+$ H287_CALL_PREFIX=again- $T/day.sh r5t zeta $S/tp/w/zeta/app pi gone $S/tp/fx/pi-again.json      # treatment
 {"session":"gone","steps":4,"requests":6,"notices":2}
-notices, the second: "warning: This session's memory belongs to another folder, so its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, fork this session."
-{"tool":"eidnara_note","result":"Error: Rust module eidnara_note failed. this session is not open on this route; start a new session."}
-{"tool":"eidnara_note","result":"Error: Rust module eidnara_note failed. this session is not open on this route; start a new session."}
+   second notice: "warning: This session's memory belongs to another folder, so its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, fork this session."
+"Error: Rust module eidnara_note failed. this session is not open on this route; start a new session."   (both note calls)
+   notes rows of session gone: 6 p/w/acme/app A note of a session that goes.          (A's; none of B's)
+   capture jobs of session gone by project: 080172056893 x4; decisions that hold Reviews and Thursdays: 0

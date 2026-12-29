@@ -88,7 +88,9 @@ try {
             out.push({ say: step.say });
         } else if (step.tool !== undefined) {
             calls += 1;
-            const id = `call-${sessionId}-${calls}`;
+            // H287_CALL_PREFIX sets a session's call ids apart from those of an earlier session of the same id: the
+            // product answers a repeated call id of a session from its ledger and stores nothing again.
+            const id = `call-${process.env.H287_CALL_PREFIX ?? ""}${sessionId}-${calls}`;
             mainQueue.push(
                 turn([{ type: "toolCall", id, name: step.tool, arguments: named(step.args) }], "toolUse"),
                 turn([{ type: "text", text: "done" }], "stop"),
