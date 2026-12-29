@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import {
+    chmodSync,
     existsSync,
     mkdtempSync,
     readdirSync,
     readFileSync,
     realpathSync,
     rmSync,
+    symlinkSync,
     utimesSync,
     writeFileSync,
 } from "node:fs";
@@ -14,7 +16,7 @@ import { join } from "node:path";
 import { getEidnaraStorageDir } from "./data-path";
 import { HostCallError } from "./host-client/errors";
 import { sessionLog } from "./logger";
-import { deleteDaemonSession, resendDeletions } from "./session-deletions";
+import { deleteDaemonSession, isDeletionOpen, resendDeletions } from "./session-deletions";
 
 const originalDataHome = process.env.XDG_DATA_HOME;
 let project = "";
@@ -209,5 +211,50 @@ describe("deletions the daemon has not confirmed", () => {
         await resendDeletions(client);
         expect(client.deleted()).toEqual(["whole"]);
         expect(noteFiles()).toEqual([]);
+    });
+
+    const open = () => [project, "/elsewhere"].map(isDeletionOpen);
+
+    it("is open for its own project until it is confirmed", async () => {
+        expect(open()).toEqual([false, false]);
+        await deleteWhileOff("gone");
+        expect(open()).toEqual([true, false]);
+        // The daemon keeps one queue for a folder, also where a link names it.
+        symlinkSync(project, join(project, "link"));
+        expect(isDeletionOpen(join(project, "link"))).toBe(true);
+        await resendDeletions(daemon());
+        expect(open()).toEqual([false, false]);
+        const deletion = deleteDaemonSession(off(), "by-link", join(project, "link"));
+        await expect(deletion).rejects.toThrow("off");
+        expect(open()).toEqual([true, false]);
+    });
+
+    // A mode stops no read of root's.
+    it.if(process.getuid?.() !== 0)(
+        "is open for each project while it cannot be read",
+        async () => {
+            await deleteWhileOff("gone");
+            for (const path of [...noteFiles(), join(getEidnaraStorageDir(), "deletions")]) {
+                chmodSync(path, 0);
+                try {
+                    expect(open()).toEqual([true, true]);
+                } finally {
+                    chmodSync(path, 0o700);
+                }
+            }
+        },
+    );
+
+    it("is open while the round that sends it is still out", async () => {
+        await deleteWhileOff("gone");
+        const answer = Promise.withResolvers<void>();
+        await resendDeletions(
+            daemon(() => answer.promise),
+            0,
+        );
+        expect(isDeletionOpen(project)).toBe(true);
+        answer.resolve();
+        await resendDeletions(daemon());
+        expect(isDeletionOpen(project)).toBe(false);
     });
 });
