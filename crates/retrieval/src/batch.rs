@@ -721,11 +721,12 @@ fn apply_batch_inner(
         }
     }
     // Work queued for an occurrence that stopped being live is obsolete,
-    // whatever generation queued it.
+    // whatever generation queued it and whether or not it was stopped: a
+    // stopped row left as it is would keep the occurrence from message cleanup.
     for occurrence_id in tombstoned {
         outcome.pending_obsoleted += conn.execute(
             "UPDATE embedding_jobs SET state='obsolete',updated_at=?2
-             WHERE occurrence_id=?1 AND state IN ('pending','admitted')",
+             WHERE occurrence_id=?1 AND state IN ('pending','admitted','failed')",
             params![occurrence_id, now],
         )?;
     }
