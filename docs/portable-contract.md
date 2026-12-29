@@ -558,6 +558,9 @@ of the output then holds. Where the output ends ahead of the answer, as it can w
 `end` ends what one gateway holds. Another gateway that reaches the same workspace serves it until its own `end`, or
 until it ends. So a host that takes a workspace from a principal sends `end` to each gateway that reaches it for that
 principal, or ends that gateway.
+No answer lists the bindings that stand, so the host keeps its own record of the gateways it started and of the sources
+it ended; where that record is lost, a stop of the daemon ends each binding at its next Find or Read that calls the
+daemon.
 
 A build of release 1 refuses the line with `malformed_request` and the request id the line yields, and its binding
 serves on; there the host ends the gateway instead. On a binding of version 1 the host cancels each pending Find and
