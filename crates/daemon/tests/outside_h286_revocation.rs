@@ -1433,3 +1433,91 @@ async fn h286_l_no_end_at_all() {
         }
     }
 }
+
+/// One Find in work while the host writes the `end`: the host writes the Find, waits, and writes the `end`. Each answer
+/// is stamped as a thread of the test reads it, so the Find's answers that reach the host behind its write of the `end`
+/// are counted apart from those that reached it ahead, and of the former those that hold a marked key.
+#[tokio::test]
+async fn h286_m_an_end_while_a_find_is_in_work() {
+    use std::io::BufRead as _;
+    use std::sync::mpsc;
+    let world = World::lay().await;
+    let site = &world.site;
+    let road = "gateway, version 2";
+    let repetitions: usize = (std::env::var("H286_REPS").ok())
+        .and_then(|count| count.parse().ok())
+        .unwrap_or(40);
+    for wait_us in [0_u64, 2_000, 4_000, 6_000, 8_000, 9_000, 10_000, 12_000] {
+        let (mut behind, mut leaked, mut holding) = (0, 0, 0);
+        for _ in 0..repetitions {
+            site.settled(1).await;
+            let mut command = gateway_command(site.data_root(), &[]);
+            let command = command
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null());
+            let mut child = command.spawn().expect("eidnara-host gateway starts");
+            let mut input = child.stdin.take().expect("the input");
+            let mut output = BufReader::new(child.stdout.take().expect("the output"));
+            let (stamped, answers) = mpsc::channel();
+            std::thread::spawn(move || {
+                loop {
+                    let mut text = String::new();
+                    if output.read_line(&mut text).unwrap_or(0) == 0 {
+                        break;
+                    }
+                    if stamped.send((Instant::now(), text)).is_err() {
+                        break;
+                    }
+                }
+            });
+            let next = || -> (Instant, Value) {
+                let (at, text) = answers.recv_timeout(WAIT).expect("an answer line");
+                (
+                    at,
+                    serde_json::from_str(&text).expect("an answer line is JSON"),
+                )
+            };
+            let mut bind = world.reader("s-1").request("b-1");
+            bind.operations = V2_WORDS.iter().map(|word| (*word).to_owned()).collect();
+            writeln!(input, "{}", json!({ "bind": bind })).expect("a line is written");
+            let handle = next().1["handle"].as_str().expect("a handle").to_owned();
+            let sources = json!([{"source": ALIAS, "workspace": "team-a"}]);
+            let reach =
+                json!({"reach": {"request_id": "h-1", "handle": handle, "sources": sources}});
+            writeln!(input, "{reach}").expect("a line is written");
+            assert_eq!(word_of(&next().1), "reached");
+            let find = json!({"find": {"request_id": "f-1", "handle": handle, "query": QUERY, "sources": BOTH,
+                "limit": 32, "deadline_ms": 5000}});
+            let end = json!({"end": {"request_id": "u-1", "handle": handle, "source": ALIAS}});
+            let (find, end) = (format!("{find}\n"), format!("{end}\n"));
+            input
+                .write_all(find.as_bytes())
+                .expect("the Find is written");
+            std::thread::sleep(Duration::from_micros(wait_us));
+            input
+                .write_all(end.as_bytes())
+                .expect("the `end` is written");
+            let written = Instant::now();
+            let (at, found) = next();
+            assert_eq!(found["request_id"], "f-1", "{found}");
+            let marked = world.marked_keys(&found) > 0;
+            holding += usize::from(marked);
+            if at > written {
+                behind += 1;
+                leaked += usize::from(marked);
+            }
+            assert_eq!(word_of(&next().1), "ended");
+            drop(input);
+            let _ = child.wait();
+        }
+        let detail = format!(
+            "{repetitions} repetitions, the `end` written {wait_us} us behind the Find: the Find's answer reached the \
+             host behind its write of the `end` in {behind}, and held marked keys in {leaked} of those; it held \
+             marked keys in {holding} of all {repetitions}"
+        );
+        let place = "one Find in work at the host's write of the `end`";
+        let column = format!("the `end` {wait_us} us behind the Find");
+        row(place, road, "`end` of the source", &column, leaked, &detail);
+    }
+}
