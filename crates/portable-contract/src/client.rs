@@ -395,13 +395,15 @@ impl Client {
     /// `host_records` is never held, and no Read serves it: the host rereads its own record.
     ///
     /// Held content says what the pair names and not that the pair is still current, so it confirms nothing where
-    /// the caller's action for a word asks for a Read, and a later Read that answers `changed` or `missing` does not
+    /// the caller's action for a word asks for a Read, and a later Read that answers `changed` does not
     /// withdraw it: it stands until the next Find, which decides anew. A pair the latest Find does not name stays held
-    /// for a later one. [`Client::end`] withdraws what is held under the source it ends, at the call.
+    /// for a later one. What takes a record from the binding withdraws what is held of it at once: a Read of its key
+    /// that answers `missing`, a Read or a Find's report that answers `denied` for its source, and [`Client::end`]
+    /// for its source.
     /// The client holds at most 8 MiB of text: a record that would pass the bound is not held, and
-    /// what is held stays until the next Bind, an `end` or the gateway's end, or until a Read answers a held pair with
-    /// another content, source kind, lineage, scope, author or applicability, which drops all of it and holds nothing
-    /// more before the next Bind.
+    /// what is held stays until the next Bind, an `end`, a `missing` or a `denied` as above, or the gateway's end, or
+    /// until a Read answers a held pair with another content, source kind, lineage, scope, author or applicability,
+    /// which drops all of it and holds nothing more before the next Bind.
     #[must_use]
     pub fn held(&self, result: &FindResult) -> Option<HeldContent> {
         if self.closed.load(Ordering::SeqCst) {
