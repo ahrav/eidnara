@@ -749,11 +749,15 @@ describe("registerRpcHandlers", () => {
                 expect((await poll(`ses-off-${at.length}`)).notice).toStartWith(said);
                 end();
             }
-            // Nothing that is said in a subagent's session is ever taken.
-            const { terminal, other, poll, end } = two(() => otherAt, { capture: "off" });
+            // Nothing that is said in a subagent's session is ever taken, and the daemon summarizes none of it.
+            const summary = "fold authority eidnara; user config none; session ses: idle";
+            const { terminal, other, poll, end } = two(() => otherAt, { capture: "off", summary });
             for (const { live } of [terminal, other]) live.subagentSessions.add("ses-off-child");
-            expect((await poll("ses-off-child")).notice).toStartWith(
-                "Automatic capture is off: it takes nothing",
+            expect((await poll("ses-off-child")).notice).toBe(
+                "Automatic capture is off: it takes nothing from what you say in this session now.",
+            );
+            expect((await poll("ses-off-main")).notice).toEndWith(
+                " A long session is still summarized by the summarizer model, and what you type is still kept with its history.",
             );
             end();
         });

@@ -1,6 +1,5 @@
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
-import { sessionConfigRoot } from "../config";
 import { isCompactionEnabled } from "../config/agent-disable";
 import { type ConfigAdmission, compactionOffText } from "../config/fold-authority";
 import type { LoadedOffSources } from "../config/project-security";
@@ -68,6 +67,7 @@ import { getLoggerDiagnostics, sessionLog } from "../shared/logger";
 import {
     captureStatusText,
     isMemoryOffUnread,
+    isOfLoadedProject,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
     memoryOffBeside,
@@ -958,12 +958,10 @@ export function registerRpcHandlers(
         false,
     );
     // A session of no instance here has none of this one's settings but its no to memory: the user's own file counts for each
-    // session, and the project's for one whose directory is known to lie in the project.
-    const memoryOffWithoutOwner = (sessionId: string): string | undefined => {
+    // session, and the project's for one of the project.
+    const memoryOffWithoutOwner = (sessionId: string) => {
         const named = liveSessionState.namedDirectoryBySession.get(sessionId);
-        const isOfProject =
-            named !== undefined && sessionConfigRoot(named) === sessionConfigRoot(directory);
-        return memoryOffWrittenNotice(config, isOfProject);
+        return memoryOffWrittenNotice(config, isOfLoadedProject(named, directory));
     };
     const home = realDirectory(directory);
     ownersByDirectory.set(home, own);
@@ -1105,7 +1103,12 @@ export function registerRpcHandlers(
             owner?.memoryOffUnread,
             memoryOffBeside(inputs.moduleStatus, memoryOff, projectOff),
             standing,
-            memoryStatusText(inputs.moduleStatus, owner?.memoryNotice, projectOff),
+            memoryStatusText(
+                inputs.moduleStatus,
+                owner?.memoryNotice,
+                projectOff,
+                detail.isSubagent,
+            ),
         ].filter((text) => text !== undefined);
         if (memory.length > 0) detail.memoryNotice = memory.join(" ");
         const offers = owner?.offersCapture === true && !detail.isSubagent;

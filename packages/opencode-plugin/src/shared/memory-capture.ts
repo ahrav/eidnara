@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
-import { unknownUserKeyRefusal } from "../config";
+import { sessionConfigRoot, unknownUserKeyRefusal } from "../config";
 import { resolveEidnaraUserConfigPath } from "../config/config-paths";
 import {
     type ConfigAdmission,
@@ -322,7 +322,8 @@ export function projectCaptureOffText(
  * handed in, when the store can drop one. Where none waits: `notice` alone. `undefined` where none of these is.
  * While capture is off, by `capture`, it says so and neither `notice` nor that rule stands, also where nothing waits: the
  * user has no other place to see it. Its words then are `projectOff`, of {@link projectCaptureOffText}, where there is one,
- * and behind them that a session which Eidnara folds is still summarized.
+ * and behind them that the session is still summarized, by {@link isStillSummarized} and not where it `isSubagent`: the
+ * daemon summarizes none of a subagent.
  * This session gives nothing to a model for it then, so a model that is missing does not matter. What the store of sources
  * and the reviews do goes by switches of their own, of which this says nothing.
  */
@@ -330,33 +331,41 @@ export function memoryStatusText(
     status: unknown,
     notice: string | undefined,
     projectOff?: string,
+    isSubagent = false,
 ): string | undefined {
     const lost = givenUpIn(status);
     const loss = lost && wholeNotice(givenUpParts(lost, undefined, true));
-    const texts = [waitingStatusText(status, notice, projectOff), loss];
+    const texts = [waitingStatusText(status, notice, projectOff, isSubagent), loss];
     return texts.filter((text) => text !== undefined).join(" ") || undefined;
 }
 
-/** Behind the sentence on capture that is off: the history of a session that Eidnara folds goes to a model all the same. */
+/** Behind the sentence on capture that is off, which is no word on the history. */
 const STILL_SUMMARIZED =
     "A long session is still summarized by the summarizer model, and what you type is still kept with its history.";
 
-/** Whether Eidnara folds the session of this `session.status` and its summarizer has not stalled. */
-function isFolding(status: unknown): boolean {
-    const { applied, stalled } = parseDaemonFoldAuthority(record(status)?.summary);
-    return applied === "eidnara" && !stalled;
+/**
+ * Whether nothing in this `session.status` keeps the daemon from a next summary. Eidnara folds the session, and no change
+ * to the harness's own compaction waits, which comes of a user's no or of no model; no stall is noted, and Pi has a model
+ * of the chain. A stall is noted once a summary is due, so a no of the user's shows here later than it holds.
+ */
+function isStillSummarized(status: unknown): boolean {
+    const { summary, refused_models: refused } = record(status) ?? {};
+    const { applied, pending, stalled } = parseDaemonFoldAuthority(summary);
+    const isStopped = stalled || record(refused)?.summarizer_stopped === true;
+    return applied === "eidnara" && pending?.target !== "native" && !isStopped;
 }
 
 function waitingStatusText(
     status: unknown,
     notice: string | undefined,
-    projectOff?: string,
+    projectOff: string | undefined,
+    isSubagent: boolean,
 ): string | undefined {
     const isOff = saysCaptureOff(status);
     const own =
         projectOff ??
         "Automatic capture is off: it takes nothing from what you say in this session now.";
-    const off = isFolding(status) ? `${own} ${STILL_SUMMARIZED}` : own;
+    const off = !isSubagent && isStillSummarized(status) ? `${own} ${STILL_SUMMARIZED}` : own;
     const waits = waitingIn(status);
     if (waits === undefined) return isOff ? off : notice;
     const { count, since, others } = waits;
@@ -489,6 +498,14 @@ export function storedMemoryOffNotice(config: KernelClientConfig): string | unde
 /** Whether memory is off since a settings file could not be read, and not by a switch that somebody wrote. */
 export function isMemoryOffUnread(config: KernelClientConfig): boolean {
     return config.memoryOffSources?.some(({ unread }) => unread) === true;
+}
+
+/**
+ * Whether the project's file that an instance of `directory` loaded counts for a session that OpenCode has in `named`. A
+ * terminal can open a session of another project, and one whose directory could not be read is taken for such a one.
+ */
+export function isOfLoadedProject(named: string | undefined, directory: string): boolean {
+    return named !== undefined && sessionConfigRoot(named) === sessionConfigRoot(directory);
 }
 
 /**

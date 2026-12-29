@@ -11838,22 +11838,34 @@ describe("eidnara hook", () => {
         }
     });
 
-    it("/eidnara-status says that a session is still summarized while capture is off", async () => {
+    it("/eidnara-status says that a session is still summarized while capture is off, and not of a subagent's", async () => {
         useTempDataHome("hook-status-summarized-");
         const summary = "fold authority eidnara; user config none; session ses: idle";
         const fake = createFakeModuleClient(() => ({ result: { capture: "off", summary } }));
-        const hook = requireHook(
-            createEidnaraHook(createDeps({ rustModeModuleClient: fake.client })),
-        );
-        const answer = await answerOf(
-            hook["command.execute.before"](
-                { command: "eidnara-status", sessionID: "ses-summarized", arguments: "" },
-                { parts: [{ type: "text", text: "" }] },
-            ),
-        );
-        expect(answer).toContain(
-            "**Memory:** Automatic capture is off: it takes nothing from what you say in this session now. A long session is still summarized by the summarizer model, and what you type is still kept with its history.",
-        );
+        const off =
+            "Automatic capture is off: it takes nothing from what you say in this session now.";
+        for (const [parentID, said] of [
+            [
+                undefined,
+                `${off} A long session is still summarized by the summarizer model, and what you type is still kept with its history.`,
+            ],
+            ["ses-parent", off],
+        ] as const) {
+            const client = createClientMock();
+            client.session.get = mock(async () => ({
+                data: { ...hostSession("ses-summarized", "/tmp"), parentID },
+            })) as never;
+            const hook = requireHook(
+                createEidnaraHook(createDeps({ client, rustModeModuleClient: fake.client })),
+            );
+            const answer = await answerOf(
+                hook["command.execute.before"](
+                    { command: "eidnara-status", sessionID: "ses-summarized", arguments: "" },
+                    { parts: [{ type: "text", text: "" }] },
+                ),
+            );
+            expect(answer.match(/^\*\*Memory:\*\* (.*)$/m)?.[1]).toBe(said);
+        }
     });
 
     // In a web page, the desktop and an editor no toast says it.

@@ -940,7 +940,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         memoryOffBeside(rustStatus, deps.memoryOffWritten?.(sessionId), projectOff),
                     deps.standingNotice?.(sessionId),
                     captureStatusText(rustStatus, offers),
-                    memoryStatusText(rustStatus, deps.memoryNotice, projectOff),
+                    memoryStatusText(rustStatus, deps.memoryNotice, projectOff, isSubagent),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
                 const named = await deps.namedProjectRoot?.(sessionId);

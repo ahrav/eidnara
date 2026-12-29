@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { sessionConfigRoot } from "../../config";
 import {
     contextResearcherOffText,
     isCompactionEnabled,
@@ -46,6 +45,7 @@ import {
     givenUpNotice,
     givenUpToast,
     isMemoryOffUnread,
+    isOfLoadedProject,
     type MemoryCaptureDrain,
     type MemoryCaptureScope,
     markEditorAttachments,
@@ -1798,14 +1798,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         },
     });
 
-    // The project's settings are those of this directory, and a terminal can open a session of another project. One whose
-    // directory could not be read is taken for such a session.
-    const isOfThisProject = (sessionId: string): boolean => {
-        const named = namedDirectoryBySession.get(sessionId);
-        return (
-            named !== undefined && sessionConfigRoot(named) === sessionConfigRoot(deps.directory)
-        );
-    };
+    const isOfThisProject = (sessionId: string) =>
+        isOfLoadedProject(namedDirectoryBySession.get(sessionId), deps.directory);
 
     const commandHandler = createEidnaraCommandHandler({
         moduleClient,

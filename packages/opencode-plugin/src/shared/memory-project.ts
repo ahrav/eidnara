@@ -107,10 +107,7 @@ function isHomeWithoutProject(directory: string, allowsHome?: boolean): boolean 
 }
 
 /** What a doctor warns of in a directory whose sessions have no project, since it goes by the home directory. */
-export function doctorNoProjectWarning(
-    directory: string,
-    allowsHome?: boolean,
-): string | undefined {
+export function noProjectWarning(directory: string, allowsHome?: boolean): string | undefined {
     return isHomeWithoutProject(directory, allowsHome)
         ? 'Eidnara has no project for a session in this directory: its project root is your home directory, which is a project only where your own file sets "allow_home_project": true.'
         : undefined;

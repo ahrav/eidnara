@@ -846,10 +846,8 @@ describe("what a status says of memory", () => {
         const summary = (authority: string) =>
             `fold authority ${authority}; user config none; session ses: idle`;
         const folded = summary("eidnara");
-        for (const status of [
-            { capture: "off", summary: folded },
-            { capture: "off", summary: summary("eidnara; fold authority pending native") },
-        ]) {
+        for (const authority of ["eidnara", "eidnara; fold authority pending eidnara"]) {
+            const status = { capture: "off", summary: summary(authority) };
             expect(memoryStatusText(status, "A notice.")).toBe(`${off} ${still}`);
             expect(memoryStatusText(status, undefined, "The project's no.")).toBe(
                 `The project's no. ${still}`,
@@ -858,6 +856,10 @@ describe("what a status says of memory", () => {
         for (const other of [
             summary("eidnara, summarizer stalled (no models at the last pass)"),
             summary("eidnara, summarizer stalled (Eidnara off at the last pass)"),
+            // The change that waits comes of the user's no to compaction or of no model, and no summary is made under either.
+            summary(
+                "eidnara; fold authority pending native: another binding is open on this session",
+            ),
             summary("native"),
             summary("native; fold authority pending eidnara"),
             summary("unadopted (intent eidnara)"),
@@ -868,6 +870,19 @@ describe("what a status says of memory", () => {
                 other,
                 memoryStatusText({ capture: "off", summary: other }, undefined),
             ]).toEqual([other, off]);
+        // Pi has no model of the chain, and the same status says that the session gets no new summary.
+        const refused_models = { models: [], summarizer_stopped: true };
+        const stopped = { capture: "off", summary: folded, refused_models };
+        expect(memoryStatusText(stopped, undefined)).toBe(off);
+        const going = {
+            ...stopped,
+            refused_models: { ...refused_models, summarizer_stopped: false },
+        };
+        expect(memoryStatusText(going, undefined)).toBe(`${off} ${still}`);
+        // The daemon summarizes no session of a subagent.
+        expect(
+            memoryStatusText({ capture: "off", summary: folded }, undefined, undefined, true),
+        ).toBe(off);
         for (const capture of ["on", "unanswered", undefined])
             expect(memoryStatusText({ capture, summary: folded }, "A notice.")).toBe("A notice.");
         // It stands directly behind the sentence on capture, ahead of what is still stored.
