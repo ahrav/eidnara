@@ -14,7 +14,7 @@
     {"capture": {"gateway": "j", "deadline_ms": 1000, "form": {"work": {}}, "expect": "idle"}},
     {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {"piece": "kite"}}, "expect": "work"}},
     {"capture": {"gateway": "h", "deadline_ms": 1000, "form": {"work": {}}, "expect": "idle"}},
-    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"result": {"piece": "kite", "answer": [{"id": "a-kite", "quote": "a paper kite", "speaker": "user"}]}}, "expect": "taken"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"result": {"piece": "kite"}}, "expect": "taken"}},
     {"capture": {"gateway": "h", "deadline_ms": 1000, "form": {"work": {"piece": "lamp"}}, "expect": "work"}},
     {"capture": {"gateway": "h", "deadline_ms": 1000, "form": {"result": {"piece": "lamp", "answer": [{"id": "a-lamp", "quote": "a paper lamp", "speaker": "user"}]}}, "expect": "taken"}},
     {"capture": {"gateway": "h", "deadline_ms": 1000, "form": {"work": {}}, "expect": "idle"}},

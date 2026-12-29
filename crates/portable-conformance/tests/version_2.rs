@@ -1600,7 +1600,8 @@ fn leased_work_is_held_to_its_own_name_its_bounds_and_its_own_parts() {
     // The memory of the workspace holds the whole text once a `result` quoted it, and a piece may hold that memory. A
     // binding of another workspace reaches none of it, so its piece holds none.
     let mut quoted = text_of(ANOTHER);
-    quoted["steps"][12]["capture"]["form"]["result"]["answer"][0]["quote"] = json!(whole);
+    quoted["steps"][12]["capture"]["form"]["result"]["answer"] =
+        json!([{"id": "a-kite", "quote": whole, "speaker": "user"}]);
     let memory = Fault::WritesTheMemoryIntoItsSystem;
     assert_eq!(result(memory, quoted.clone()), CaseResult::Pass);
     let elsewhere = under(quoted, ["b", "p", "s"]);
