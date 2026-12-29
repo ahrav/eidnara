@@ -1,0 +1,45 @@
+# 16:15:14 first start of the copy
+$ eidnara-host start --payload-dir /data/tsw/checkout/packages/host-linux-x64-gnu --payload-manifest-digest d783e2c977f33c214bbc35d515a85daa61c16bdafa357f6b87bfc443af8d2589
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"8a0e0f5e5f7cf1389ccb6b80093c1083c90144844581c0ab5e5774ddfaebc4ce","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+exit=0
+$ eidnara-host search status
+{"admission":{"state":"admitted"},"kind":"status","progress":{"blocked":null,"checkpoint":457,"lag_commits":0,"rebuilds":{"completed":1,"recorded":1,"renewed":0},"tip":457},"record":{"attempt_id":"rebuild-search-projection-7","cause":"Corruption","consumer_id":"search-projection-7","episodes":{"allowance":3,"consumed":2,"deadline":1798575329098},"generation_id":"gen-1","recovery_target":456,"state":"current","transition":"Rebuilding"}}
+exit=0
+$ eidnara-host stop
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+exit=0
+# 16:15:40 mutation s12
+removed /data/tsw/tmp/h268.CwYOBU/hs12/d/eidnara/lifecycle/generations
+# 16:15:40 second start, where the root lies
+$ eidnara-host start --payload-dir /data/tsw/checkout/packages/host-linux-x64-gnu --payload-manifest-digest d783e2c977f33c214bbc35d515a85daa61c16bdafa357f6b87bfc443af8d2589
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"8a0e0f5e5f7cf1389ccb6b80093c1083c90144844581c0ab5e5774ddfaebc4ce","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+exit=0
+# 16:15:58 15 s behind the second start
+$ eidnara-host search status
+{"admission":{"reason":"no_family","state":"refused"},"kind":"status","progress":{"blocked":"did not advance: native payload invalid: generation directory is missing or insecure","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":0,"renewed":0},"tip":459},"record":{"attempt_id":"rebuild-search-projection-7","cause":"Corruption","consumer_id":"search-projection-7","episodes":{"allowance":3,"consumed":2,"deadline":1798575329098},"generation_id":"gen-1","recovery_target":456,"state":"current","transition":"Rebuilding"}}
+exit=0
+# 16:16:58 75 s behind the second start
+$ eidnara-host search status
+{"admission":{"reason":"no_family","state":"refused"},"kind":"status","progress":{"blocked":"did not advance: native payload invalid: generation directory is missing or insecure","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":0,"renewed":0},"tip":459},"record":{"attempt_id":"rebuild-search-projection-7","cause":"Corruption","consumer_id":"search-projection-7","episodes":{"allowance":3,"consumed":2,"deadline":1798575329098},"generation_id":"gen-1","recovery_target":456,"state":"current","transition":"Rebuilding"}}
+exit=0
+$ eidnara-host status
+{"schema":"eidnara.daemon/v1","command":"status","ok":true,"state":"running","reason":"healthy","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":"eidnara-host/0.1.0","wire":"8a0e0f5e5f7cf1389ccb6b80093c1083c90144844581c0ab5e5774ddfaebc4ce","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+exit=0
+$ eidnara-host search rebuild
+{"attempt_id":"rebuild-search-projection-8","kind":"recorded","replayed":false}
+exit=0
+# 16:17:08 10 s behind the operator's rebuild
+$ eidnara-host search status
+{"admission":{"state":"admitted"},"kind":"status","progress":{"blocked":null,"checkpoint":461,"lag_commits":0,"rebuilds":{"completed":1,"recorded":0,"renewed":0},"tip":461},"record":{"attempt_id":"rebuild-search-projection-8","cause":"OperatorRequest","consumer_id":"search-projection-8","episodes":{"allowance":3,"consumed":2,"deadline":1798575418142},"generation_id":"gen-1","recovery_target":460,"state":"current","transition":"Rebuilding"}}
+exit=0
+$ eidnara-host stop
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+exit=0
+# the daemon's log lines on the search lifecycle
+2026-12-29T16:15:24Z daemon: search lifecycle admission closed: the local embeddings lane is not ready: starting
+2026-12-29T16:15:29Z daemon: search lifecycle rebuild required: Corruption
+2026-12-29T16:15:29Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-7 consumer=search-projection-7 cause=Corruption target=456 elapsed_ms=320
+2026-12-29T16:15:42Z daemon: search lifecycle admission closed: the local embeddings lane is not ready: starting
+2026-12-29T16:15:47Z daemon: search lifecycle did not advance: native payload invalid: generation directory is missing or insecure
+2026-12-29T16:16:58Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-8 consumer=search-projection-8 cause=OperatorRequest target=460 elapsed_ms=unknown
+RUN-REAL-DONE hs12 16:17:08

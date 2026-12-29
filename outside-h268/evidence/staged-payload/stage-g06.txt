@@ -1,0 +1,30 @@
+# 16:25:52 first start of the copy
+$ eidnara-host start --payload-dir /data/tsw/checkout/packages/host-linux-x64-gnu --payload-manifest-digest d783e2c977f33c214bbc35d515a85daa61c16bdafa357f6b87bfc443af8d2589
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"8a0e0f5e5f7cf1389ccb6b80093c1083c90144844581c0ab5e5774ddfaebc4ce","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+exit=0 after 11.446 s
+$ eidnara-host stop
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+exit=0 after .23810 s
+# 16:26:17 mutation g06
+-rw-------. 1 tsw tsw 0 Dec 29 16:26 /data/tsw/tmp/h268.CwYOBU/g06/d/eidnara/lifecycle/generations/c714138710d7ab240797a06db721fb11dafa75b5b255ac41e0819e123431ee50/payload/model/gte-modernbert-base-f32/model.onnx
+# 16:26:17 second start, where the root lies
+$ eidnara-host start --payload-dir /data/tsw/checkout/packages/host-linux-x64-gnu --payload-manifest-digest d783e2c977f33c214bbc35d515a85daa61c16bdafa357f6b87bfc443af8d2589
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"8a0e0f5e5f7cf1389ccb6b80093c1083c90144844581c0ab5e5774ddfaebc4ce","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+exit=0 after 6.7606 s
+# 16:26:44 20 s behind the second start
+$ eidnara-host status
+{"schema":"eidnara.daemon/v1","command":"status","ok":true,"state":"running","reason":"healthy","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":"eidnara-host/0.1.0","wire":"8a0e0f5e5f7cf1389ccb6b80093c1083c90144844581c0ab5e5774ddfaebc4ce","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+exit=0 after .01020 s
+$ eidnara-host search status
+{"admission":{"state":"admitted"},"kind":"status","progress":{"blocked":null,"checkpoint":461,"lag_commits":0,"rebuilds":{"completed":1,"recorded":1,"renewed":0},"tip":461},"record":{"attempt_id":"rebuild-search-projection-8","cause":"CatchUpHoldLost","consumer_id":"search-projection-8","episodes":{"allowance":3,"consumed":2,"deadline":1798575988916},"generation_id":"gen-1","recovery_target":460,"state":"current","transition":"Rebuilding"}}
+exit=0 after .01042 s
+$ eidnara-host stop
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+exit=0 after .23754 s
+# the daemon's log, second start on
+2026-12-29T16:26:23Z daemon: the user's configuration file /data/tsw/tmp/h268.CwYOBU/g06/config/eidnara/eidnara.jsonc was read whole and leaves memory on
+2026-12-29T16:26:23Z daemon: memory_reviewer activation gate closed: no activation record
+2026-12-29T16:26:23Z daemon: search lifecycle admission closed: the local embeddings lane is not ready: starting
+2026-12-29T16:26:28Z daemon: search lifecycle rebuild required: CatchUpHoldLost
+2026-12-29T16:26:29Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-8 consumer=search-projection-8 cause=CatchUpHoldLost target=460 elapsed_ms=305
+RUN-STAGE-DONE g06 16:26:44

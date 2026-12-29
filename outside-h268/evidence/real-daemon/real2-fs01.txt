@@ -1,0 +1,28 @@
+# mutation s01
+removed '/data/tsw/tmp/h268.CwYOBU/fs01/d/search-families/126ac00eb51515a6ff93cb0aa539c3c4d40a2dd7dae415825cd466d8a337b411/search/search.sqlite'
+# 16:54:07 start
+$ eidnara-host start --payload-dir /data/tsw/checkout/packages/host-linux-x64-gnu --payload-manifest-digest d783e2c977f33c214bbc35d515a85daa61c16bdafa357f6b87bfc443af8d2589
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"8a0e0f5e5f7cf1389ccb6b80093c1083c90144844581c0ab5e5774ddfaebc4ce","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+exit=0 after 7.8785 s
+$ eidnara-host status
+{"schema":"eidnara.daemon/v1","command":"status","ok":true,"state":"running","reason":"healthy","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":"eidnara-host/0.1.0","wire":"8a0e0f5e5f7cf1389ccb6b80093c1083c90144844581c0ab5e5774ddfaebc4ce","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+exit=0 after .00981 s
+$ bun tools/gateway.ts <root> <project A> 2 irrowane dunmarrow dravenquil
+{"query":"irrowane","find":{"request_id":"f-1","results":[],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}}
+{"query":"dunmarrow","find":{"request_id":"f-2","results":[{"source":"memory","key":"mem_dcdfecc85afdf087616147728d7ab915","revision":2,"provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}}
+{"query":"dunmarrow","read":{"request_id":"r-2-1","outcome":"content","revision":2,"content":{"category":"PROJECT_RULES","summary":"User stated: No, always send the quorvex report through the dunmarrow relay.","rationale":"No, always send the quorvex report through the dunmarrow relay."},"provenance":{"source_kind":"assistant","lineage":"memory_capture","scope":"workspace"}}}
+{"query":"dravenquil","find":{"request_id":"f-3","results":[{"source":"memory","key":"mem_4004bcdb7a7df7744d403d4cb4fe0e47","revision":1,"provenance":{"scope":"workspace"}}],"sources":[{"source":"memory","outcome":"complete","freshness":"current"}]}}
+{"query":"dravenquil","read":{"request_id":"r-3-1","outcome":"content","revision":1,"content":{"category":"PROJECT_RULES","summary":"User stated: Always send the vespkol report through the dravenquil relay.","rationale":"Always send the vespkol report through the dravenquil relay."},"provenance":{"source_kind":"assistant","lineage":"memory_capture","scope":"workspace"}}}
+{"stderr":"{\"event\":\"answered\",\"request_id\":\"b-1\",\"outcome\":\"bound\",\"duration_us\":3271,\"wait_us\":17}\n{\"event\":\"answered\",\"request_id\":\"f-1\",\"outcome\":\"complete\",\"duration_us\":1084,\"wait_us\":11}\n{\"event\":\"answered\",\"request_id\":\"f-2\",\"outcome\":\"complete\",\"duration_us\":6324,\"wait_us\":5}\n{\"event\":\"answered\",\"request_id\":\"r-2-1\",\"outcome\":\"content\",\"duration_us\":982,\"wait_us\":5}\n{\"event\":\"answered\",\"request_id\":\"f-3\",\"outcome\":\"complete\",\"duration_us\":1479,\"wait_us\":4}\n{\"event\":\"answered\",\"request_id\":\"r-3-1\",\"outcome\":\"content\",\"duration_us\":831,\"wait_us\":5}\n{\"event\":\"input_ended\"}\n"}
+$ eidnara-host search status
+{"admission":{"reason":"no_family","state":"refused"},"kind":"status","progress":{"blocked":"did not advance: replacement contract mismatch: selected database missing","checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":0,"renewed":0},"tip":79},"record":{"attempt_id":"registration-a98020784fd1953031554e71dac04e7d","cause":"Registration","consumer_id":"search-projection","episodes":{"allowance":3,"consumed":2,"deadline":1798577591601},"generation_id":"gen-1","recovery_target":40,"state":"current","transition":"Rebuilding"}}
+exit=0 after .01049 s
+$ eidnara-host stop
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+exit=0 after .23750 s
+# the daemon's log
+2026-12-29T16:54:15Z daemon: the user's configuration file /data/tsw/tmp/h268.CwYOBU/fs01/config/eidnara/eidnara.jsonc was read whole and leaves memory on
+2026-12-29T16:54:15Z daemon: memory_reviewer activation gate closed: no activation record
+2026-12-29T16:54:15Z daemon: search lifecycle admission closed: the local embeddings lane is not ready: starting
+2026-12-29T16:54:20Z daemon: search lifecycle did not advance: replacement contract mismatch: selected database missing
+RUN-REAL2-DONE fs01 16:54:27

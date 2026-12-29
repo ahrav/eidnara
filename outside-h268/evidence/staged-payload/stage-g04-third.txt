@@ -1,0 +1,10 @@
+# 16:28:46 third start of g04, nothing touched since the second
+$ eidnara-host start --payload-dir /data/tsw/checkout/packages/host-linux-x64-gnu --payload-manifest-digest d783e2c977f33c214bbc35d515a85daa61c16bdafa357f6b87bfc443af8d2589
+{"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":null,"effects":null,"checks":[{"id":"artifact.current_generation","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"pass","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":"current","daemon":"eidnara-host/0.1.0","wire":"8a0e0f5e5f7cf1389ccb6b80093c1083c90144844581c0ab5e5774ddfaebc4ce","context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+exit=0 after 3.3793 s
+$ eidnara-host search status
+{"admission":{"state":"admitted"},"kind":"status","progress":{"blocked":null,"checkpoint":463,"lag_commits":0,"rebuilds":{"completed":1,"recorded":1,"renewed":0},"tip":463},"record":{"attempt_id":"rebuild-search-projection-8","cause":"CatchUpHoldLost","consumer_id":"search-projection-8","episodes":{"allowance":3,"consumed":2,"deadline":1798576135058},"generation_id":"gen-1","recovery_target":462,"state":"current","transition":"Rebuilding"}}
+exit=0 after .01115 s
+$ eidnara-host stop
+{"schema":"eidnara.daemon/v1","command":"stop","ok":true,"state":"stopped","reason":"stopped","remediation":null,"effects":null,"checks":[{"id":"lifecycle.fences","status":"pass","reason":"healthy","remediation":null},{"id":"lifecycle.publication","status":"skip","reason":"healthy","remediation":null}],"versions":{"release":"0.1.0","proof":null,"daemon":null,"wire":null,"context":"0.1.0","local_embeddings":"0.1.0","model_execution":"0.1.0"}}
+exit=0 after .23779 s

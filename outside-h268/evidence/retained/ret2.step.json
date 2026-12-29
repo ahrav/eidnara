@@ -1,0 +1,63 @@
+{
+ "ok": true,
+ "result": {
+  "commands": [
+   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h268.CwYOBU/proj --key mem_481d00e2e3950c2bd4b39cbe5260dced --operator h268-seat\nstdout: {\"cause\":\"search_projection\",\"joined\":[],\"state\":\"pending\"}\nstderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was sh\nexit=1",
+   "$ eidnara-host search rebuild\nstdout: {\"attempt_id\":\"rebuild-search-projection-8\",\"kind\":\"recorded\",\"replayed\":false}\nstderr: \nexit=0",
+   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h268.CwYOBU/proj --key mem_481d00e2e3950c2bd4b39cbe5260dced --operator h268-seat\nstdout: {\"joined\":[],\"state\":\"done\"}\nstderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earl\nexit=0",
+   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h268.CwYOBU/proj --key mem_329c7f7dc69f62f29f3b9b573af707e3 --operator h268-seat\nstdout: {\"cause\":\"search_projection\",\"joined\":[],\"state\":\"pending\"}\nstderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was sh\nexit=1",
+   "$ eidnara-host search rebuild\nstdout: {\"attempt_id\":\"rebuild-search-projection-9\",\"kind\":\"recorded\",\"replayed\":false}\nstderr: \nexit=0",
+   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h268.CwYOBU/proj --key mem_329c7f7dc69f62f29f3b9b573af707e3 --operator h268-seat\nstdout: {\"joined\":[],\"state\":\"done\"}\nstderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earl\nexit=0"
+  ],
+  "caughtUp": "caught up",
+  "sessions": {
+   "pi": "01a2c2c4-361e-772f-97de-c0ca6bc51d4f",
+   "oc": "ses_d3d3bc779ffefAILL9SRgMdS8P"
+  },
+  "pass1": {
+   "pi": "answered in 76 ms",
+   "oc": "answered in 1198 ms"
+  },
+  "erase10": "mem_481d00e2e3950c2bd4b39cbe5260dced: done",
+  "pass2": {
+   "pi": "answered in 50 ms",
+   "oc": "answered in 85 ms"
+  },
+  "erase25": "mem_329c7f7dc69f62f29f3b9b573af707e3: done",
+  "daemonExit": "code 0 signal null",
+  "mutation": "/home/tsw/research/outside/h268/lab/muts/m15.sh: exit 0\ncache_state leaf page 332 overwritten\ncache_state leaf page 333 overwritten\ncache_state leaf page 434 overwritten\ncache_state leaf page 469 overwritten\ncache_state leaf page 490 overwritten\ncache_state leaf page 600 overwritten\ncache_state leaf page 617 overwritten\ncache_state leaf page 708 overwritten\ncache_state leaf page 821 overwritten\ncache_state leaf page 825 overwritten\n",
+  "pass4": {
+   "pi": "answered in 45 ms",
+   "oc": "answered in 75 ms"
+  },
+  "pass5": {
+   "pi": "answered in 34 ms",
+   "oc": "answered in 85 ms"
+  },
+  "pass6": {
+   "pi": "answered in 30 ms",
+   "oc": "answered in 79 ms"
+  },
+  "pass7": {
+   "pi": "answered in 30 ms",
+   "oc": "answered in 63 ms"
+  },
+  "piSaid": [],
+  "requests": {
+   "ret:pi-1": "block yes; rule10 (irrowane) IN; rule25 (xanthuvel) IN; live (nackledorn) IN; 22206 bytes",
+   "ret:oc-1": "block yes; rule10 (irrowane) IN; rule25 (xanthuvel) IN; live (nackledorn) IN; 56328 bytes",
+   "ret:pi-2": "block yes; rule10 (irrowane) out; rule25 (xanthuvel) IN; live (nackledorn) IN; 22228 bytes",
+   "ret:oc-2": "block yes; rule10 (irrowane) out; rule25 (xanthuvel) IN; live (nackledorn) IN; 56350 bytes",
+   "ret:pi-4": "block yes; rule10 (irrowane) out; rule25 (xanthuvel) out; live (nackledorn) out; 18931 bytes",
+   "ret:oc-4": "block yes; rule10 (irrowane) out; rule25 (xanthuvel) IN; live (nackledorn) IN; 56491 bytes",
+   "ret:pi-5": "block yes; rule10 (irrowane) out; rule25 (xanthuvel) out; live (nackledorn) out; 19058 bytes",
+   "ret:oc-5": "block yes; rule10 (irrowane) out; rule25 (xanthuvel) IN; live (nackledorn) IN; 56618 bytes",
+   "ret:pi-6": "block yes; rule10 (irrowane) out; rule25 (xanthuvel) out; live (nackledorn) out; 19185 bytes",
+   "ret:oc-6": "block yes; rule10 (irrowane) out; rule25 (xanthuvel) IN; live (nackledorn) IN; 56745 bytes",
+   "ret:pi-7": "block yes; rule10 (irrowane) out; rule25 (xanthuvel) out; live (nackledorn) out; 19318 bytes",
+   "ret:oc-7": "block yes; rule10 (irrowane) out; rule25 (xanthuvel) IN; live (nackledorn) IN; 56878 bytes"
+  }
+ },
+ "ms": 31636,
+ "at": "2026-12-29T17:06:31.695Z"
+}

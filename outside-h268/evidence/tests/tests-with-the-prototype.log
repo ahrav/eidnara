@@ -1,0 +1,60 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 21.01s
+     Running tests/search_lifecycle_owner.rs (target/debug/deps/search_lifecycle_owner-5e9bf98799b3e072)
+
+running 5 tests
+2026-12-29T16:49:42Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:49:42Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:49:42Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:49:42Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:49:42Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:49:42Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:49:42Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:49:42Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:49:42Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:49:42Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:49:42Z daemon: search lifecycle rebuild completed: attempt=registration-4f552da9019533f9c64cb92ada365ce9 consumer=search-projection cause=Registration target=3 elapsed_ms=247
+2026-12-29T16:49:42Z daemon: search lifecycle rebuild completed: attempt=registration-b8da58ac1ad151f44a17af5aa4964dee consumer=search-projection cause=Registration target=3 elapsed_ms=246
+2026-12-29T16:49:42Z daemon: search lifecycle rebuild completed: attempt=registration-9a72c3a02dd76e5703f97a438057f013 consumer=search-projection cause=Registration target=3 elapsed_ms=247
+2026-12-29T16:49:42Z daemon: search lifecycle rebuild completed: attempt=registration-1fdb5117bcbb5399948a5f9fbceeb1df consumer=search-projection cause=Registration target=3 elapsed_ms=247
+2026-12-29T16:49:42Z daemon: search lifecycle rebuild completed: attempt=registration-928271f9adc21e3172d98a9100322367 consumer=search-projection cause=Registration target=3 elapsed_ms=249
+2026-12-29T16:49:42Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:49:42Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:49:42Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:49:42Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:49:42Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:49:42Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:49:42Z daemon: search lifecycle rebuild required: Corruption
+2026-12-29T16:49:42Z daemon: search lifecycle rebuild required: Corruption
+2026-12-29T16:49:42Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:49:42Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:49:42Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:49:42Z daemon: search lifecycle rebuild required: CatchUpHoldLost
+2026-12-29T16:49:42Z daemon: search lifecycle did not advance: CatchUpHoldLost rebuild refused: replacement budget or gate expired
+2026-12-29T16:49:42Z daemon: search lifecycle rebuild required: Corruption
+2026-12-29T16:49:42Z daemon: search lifecycle rebuild required: Corruption
+2026-12-29T16:49:42Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test a_restarted_home_serves_its_projection_again ... ok
+2026-12-29T16:49:42Z daemon: search lifecycle did not advance: No such file or directory (os error 2); reconcile: No such file or directory (os error 2)
+test a_home_without_its_seed_serves_its_projection_again ... ok
+test a_home_without_its_selection_file_serves_its_projection_again ... ok
+test a_home_without_its_family_database_serves_its_projection_again ... ok
+test a_home_without_its_family_certificate_serves_its_projection_again has been running for over 60 seconds
+test a_home_without_its_family_certificate_serves_its_projection_again ... FAILED
+
+failures:
+
+---- a_home_without_its_family_certificate_serves_its_projection_again stdout ----
+
+thread 'a_home_without_its_family_certificate_serves_its_projection_again' (314894) panicked at crates/daemon/tests/search_lifecycle_owner.rs:6682:5:
+assertion failed: serves_again_behind(remove).await
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    a_home_without_its_family_certificate_serves_its_projection_again
+
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 141 filtered out; finished in 60.61s
+
+error: test failed, to rerun pass `-p daemon --test search_lifecycle_owner`
+TEST-PROTO-EXIT 101

@@ -1,0 +1,60 @@
+{
+ "ok": true,
+ "result": {
+  "commands": [
+   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h268.CwYOBU/proj --key mem_481d00e2e3950c2bd4b39cbe5260dced --operator h268-seat\nstdout: {\"cause\":\"search_projection\",\"joined\":[],\"state\":\"pending\"}\nstderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was sh\nexit=1",
+   "$ eidnara-host search rebuild\nstdout: {\"attempt_id\":\"rebuild-search-projection-8\",\"kind\":\"recorded\",\"replayed\":false}\nstderr: \nexit=0",
+   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h268.CwYOBU/proj --key mem_481d00e2e3950c2bd4b39cbe5260dced --operator h268-seat\nstdout: {\"joined\":[],\"state\":\"done\"}\nstderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earl\nexit=0",
+   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h268.CwYOBU/proj --key mem_329c7f7dc69f62f29f3b9b573af707e3 --operator h268-seat\nstdout: {\"cause\":\"search_projection\",\"joined\":[],\"state\":\"pending\"}\nstderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was sh\nexit=1",
+   "$ eidnara-host search rebuild\nstdout: {\"attempt_id\":\"rebuild-search-projection-9\",\"kind\":\"recorded\",\"replayed\":false}\nstderr: \nexit=0",
+   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h268.CwYOBU/proj --key mem_329c7f7dc69f62f29f3b9b573af707e3 --operator h268-seat\nstdout: {\"joined\":[],\"state\":\"done\"}\nstderr: eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earl\nexit=0"
+  ],
+  "caughtUp": "caught up",
+  "sessions": {
+   "pi": "01a2c2c4-361c-753f-916b-514ab8b5fb30",
+   "oc": "ses_d3d3bc77affeTJAm2phSAxQEoG"
+  },
+  "pass1": {
+   "pi": "answered in 74 ms",
+   "oc": "answered in 1168 ms"
+  },
+  "erase10": "mem_481d00e2e3950c2bd4b39cbe5260dced: done",
+  "pass2": {
+   "pi": "answered in 50 ms",
+   "oc": "answered in 84 ms"
+  },
+  "erase25": "mem_329c7f7dc69f62f29f3b9b573af707e3: done",
+  "daemonExit": "code 0 signal null",
+  "pass3": {
+   "pi": "answered in 34 ms",
+   "oc": "answered in 71 ms"
+  },
+  "pass4": {
+   "pi": "answered in 68 ms",
+   "oc": "answered in 97 ms"
+  },
+  "pass5": {
+   "pi": "answered in 47 ms",
+   "oc": "answered in 83 ms"
+  },
+  "piSaid": [
+   "[notify warning] Eidnara is off in this process: the file that host.connection_file names is not there, so messages go out without Eidnara. Start its daemon, wait half a minute, and send the next one. Or take that setting out and open the harness again. The file: /data/tsw/tmp/h268.CwYOBU/ret3/d/eidnara/run/connection.json",
+   "[notify warning] This request went out without the project's memory: Eidnara's daemon is not up yet.",
+   "[notify warning] Eidnara's daemon is up: this request carries the project's memory again."
+  ],
+  "requests": {
+   "ret:pi-1": "block yes; rule10 (irrowane) IN; rule25 (xanthuvel) IN; live (nackledorn) IN; 22206 bytes",
+   "ret:oc-1": "block yes; rule10 (irrowane) IN; rule25 (xanthuvel) IN; live (nackledorn) IN; 56328 bytes",
+   "ret:pi-2": "block yes; rule10 (irrowane) out; rule25 (xanthuvel) IN; live (nackledorn) IN; 22228 bytes",
+   "ret:oc-2": "block yes; rule10 (irrowane) out; rule25 (xanthuvel) IN; live (nackledorn) IN; 56350 bytes",
+   "ret:pi-3": "block yes; rule10 (irrowane) out; rule25 (xanthuvel) out; live (nackledorn) out; 18931 bytes",
+   "ret:oc-3": "block yes; rule10 (irrowane) out; rule25 (xanthuvel) IN; live (nackledorn) IN; 56491 bytes",
+   "ret:pi-4": "block yes; rule10 (irrowane) out; rule25 (xanthuvel) out; live (nackledorn) IN; 22421 bytes",
+   "ret:oc-4": "block yes; rule10 (irrowane) out; rule25 (xanthuvel) out; live (nackledorn) IN; 56543 bytes",
+   "ret:pi-5": "block yes; rule10 (irrowane) out; rule25 (xanthuvel) out; live (nackledorn) IN; 22556 bytes",
+   "ret:oc-5": "block yes; rule10 (irrowane) out; rule25 (xanthuvel) out; live (nackledorn) IN; 56678 bytes"
+  }
+ },
+ "ms": 31535,
+ "at": "2026-12-29T17:06:31.589Z"
+}

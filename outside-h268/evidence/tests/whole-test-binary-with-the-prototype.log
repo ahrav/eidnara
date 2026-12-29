@@ -1,0 +1,291 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.23s
+     Running tests/search_lifecycle_owner.rs (target/debug/deps/search_lifecycle_owner-5e9bf98799b3e072)
+
+running 146 tests
+2026-12-29T16:51:37Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:37Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test a_disable_with_no_family_completes_without_admission_records ... ok
+2026-12-29T16:51:37Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:51:37Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test a_disable_waiting_for_the_manager_ends_with_its_budget ... ok
+2026-12-29T16:51:37Z daemon: search lifecycle rebuild completed: attempt=registration-1d4303f08c304c58488afcc4be7b47a4 consumer=search-projection cause=Registration target=3 elapsed_ms=431
+2026-12-29T16:51:37Z daemon: search lifecycle rebuild completed: attempt=registration-908d90e4c43aa0d99c66eaa096cef1e5 consumer=search-projection cause=Registration target=3 elapsed_ms=429
+2026-12-29T16:51:37Z daemon: search lifecycle rebuild completed: attempt=registration-4e0b553bb4e44ab145453f5d31aafc0b consumer=search-projection cause=Registration target=3 elapsed_ms=302
+2026-12-29T16:51:37Z daemon: search lifecycle rebuild completed: attempt=registration-88c50d3061021d8f61eca61337151122 consumer=search-projection cause=Registration target=3 elapsed_ms=303
+test a_disabled_record_reports_no_checkpoint ... ok
+test a_catch_up_window_spans_the_pages_its_rows_need ... ok
+2026-12-29T16:51:37Z daemon: search lifecycle did not advance: the manager is held
+test a_current_family_catches_up_under_its_hold_until_the_lease_changes ... ok
+test a_current_family_that_trails_the_kernel_past_the_limit_is_refused_to_readers_and_caught_up ... ok
+test a_blocked_catch_up_still_reconciles_maintenance ... ok
+test a_duration_refusal_keeps_the_evidence_a_cleanup_needs ... ok
+test a_foreign_kernel_request_keeps_a_record_over_the_duration_bound_closed ... ok
+test a_foreign_kernel_request_keeps_an_unfit_operation_closed ... ok
+test a_current_family_answers_direct_fts_probes_with_the_authored_rows ... ok
+test a_foreign_kernel_request_still_installs_the_reloaded_records ... ok
+test a_held_manager_may_hold_a_family_and_a_free_one_without_a_family_does_not ... ok
+test a_current_family_over_its_coverage_bound_blocks_without_a_corruption_rebuild ... ok
+2026-12-29T16:51:37Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:37Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:37Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:37Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:37Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:37Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:51:37Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:51:37Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:51:37Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test a_kernel_tip_unread_after_preparation_is_named_in_status ... ok
+test a_current_family_whose_coverage_turns_corrupt_records_its_corruption_rebuild ... ok
+2026-12-29T16:51:37Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:37Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:37Z daemon: search lifecycle rebuild completed: attempt=registration-724d1984af118d1d0c4678fa433c88f6 consumer=search-projection cause=Registration target=3 elapsed_ms=149
+2026-12-29T16:51:37Z daemon: search lifecycle rebuild completed: attempt=registration-d196304e6c54b78e3f5b6df8320d399a consumer=search-projection cause=Registration target=3 elapsed_ms=148
+2026-12-29T16:51:37Z daemon: search lifecycle rebuild completed: attempt=registration-ef07fde8740d6905b573808dc172d23e consumer=search-projection cause=Registration target=3 elapsed_ms=149
+2026-12-29T16:51:37Z daemon: search lifecycle rebuild completed: attempt=registration-4f2c40c5d3b587bdf1232bf797a46685 consumer=search-projection cause=Registration target=3 elapsed_ms=150
+2026-12-29T16:51:37Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-29T16:51:37Z daemon: search lifecycle rebuild completed: attempt=rebuild-attempt consumer=search-lifecycle cause=DeletedAfterPruning target=2 elapsed_ms=unknown
+2026-12-29T16:51:37Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:51:37Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test a_commit_between_selection_and_retirement_still_completes_the_rebuild ... ok
+test a_drain_after_the_records_vanish_keeps_the_approved_grace ... ok
+2026-12-29T16:51:38Z daemon: search lifecycle rebuild completed: attempt=registration-6a3f91349f7e35a83ee7beedbce2eb3a consumer=search-projection cause=Registration target=3 elapsed_ms=141
+test a_lowered_duration_bound_blocks_an_active_record ... ok
+test a_family_quarantined_while_selected_records_its_corruption_rebuild ... ok
+test a_manifest_that_changes_the_coverage_bounds_refreshes_the_selection ... ok
+test a_manifest_that_changes_the_maintenance_bounds_rotates_the_supervisor ... ok
+test a_drain_bound_read_on_the_rotation_path_is_retained ... ok
+test a_manifest_that_lowers_the_recovery_bound_rotates_the_supervisor ... ok
+test a_pin_refused_while_maintenance_drains_names_the_records_refusal ... ok
+test a_cancelled_loop_leaves_the_drain_to_shutdown ... ok
+test a_quarantined_family_keeps_earning_its_rebuild_until_one_is_recorded ... ok
+2026-12-29T16:51:39Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:39Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:51:39Z daemon: search lifecycle rebuild completed: attempt=registration-164f958d0f0302965f0e8408992ba619 consumer=search-projection cause=Registration target=3 elapsed_ms=124
+test a_rebuild_expired_by_a_clock_step_is_renewed_and_its_consumer_reaches_the_tip ... ok
+test a_rebuild_over_a_maintained_family_stops_maintenance_first ... ok
+test a_rebuild_recorded_ahead_of_a_clock_stepped_back_is_renewed_from_the_current_clock ... ok
+test a_rebuild_request_is_admitted_as_an_explicit_action ... ok
+test a_rebuild_request_naming_another_kernel_incarnation_records_nothing ... ok
+2026-12-29T16:51:40Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:40Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:40Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:40Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:40Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:40Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test a_rebuild_request_past_its_transition_bound_records_nothing ... ok
+2026-12-29T16:51:40Z daemon: search lifecycle rebuild required: Corruption
+2026-12-29T16:51:40Z daemon: search lifecycle rebuild required: Corruption
+2026-12-29T16:51:40Z daemon: search lifecycle rebuild required: Corruption
+2026-12-29T16:51:40Z daemon: search lifecycle rebuild required: Corruption
+2026-12-29T16:51:40Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:51:40Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:51:40Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:51:40Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:51:40Z daemon: search lifecycle rebuild required: CatchUpHoldLost
+test a_rebuild_request_under_unboundable_limits_records_nothing ... ok
+2026-12-29T16:51:40Z daemon: search lifecycle did not advance: No such file or directory (os error 2); reconcile: No such file or directory (os error 2)
+2026-12-29T16:51:41Z daemon: search lifecycle did not advance: the manager is held
+test a_recorded_rebuild_reaches_current_across_scheduled_slices ... ok
+test a_cancelled_certificate_issuance_stops_waiting_for_a_held_projection ... ok
+test a_home_without_its_seed_serves_its_projection_again ... ok
+test a_home_without_its_family_database_serves_its_projection_again ... ok
+test a_home_without_its_selection_file_serves_its_projection_again ... ok
+test a_daemon_restart_invalidates_exact_proofs_until_the_inventory_is_certified_again ... ok
+test a_cancelled_status_request_stops_waiting_for_a_kernel_reader ... ok
+test a_registration_takes_the_largest_allowance_the_installed_limits_bound ... ok
+test a_refused_manifest_closes_admission_before_maintenance_drains ... ok
+test a_refused_request_over_an_unreadable_record_closes_admission ... ok
+test a_refused_request_still_installs_the_records_it_read ... ok
+test a_refused_request_over_an_unbounded_record_names_the_limits ... ok
+test a_refused_renewal_leaves_the_expired_record_and_admits_no_reader ... ok
+test a_request_before_the_first_slice_is_judged_on_the_records ... ok
+test a_request_inside_the_start_margin_is_refused ... ok
+test a_renewal_with_no_time_past_the_start_margin_is_refused ... ok
+test a_replacement_that_fits_reduced_limits_is_recorded_when_the_current_operation_no_longer_does ... ok
+test a_request_after_an_identity_change_is_judged_under_the_new_identity ... ok
+test a_replay_after_the_deadline_still_reconciles_the_record ... ok
+test a_request_is_judged_on_the_records_it_reads_not_on_cached_evidence ... ok
+test a_request_refused_for_its_own_sizing_leaves_admission_open ... ok
+2026-12-29T16:51:42Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+test a_request_wakes_an_idle_slice_loop ... ok
+test a_request_over_running_foreign_maintenance_closes_admission_until_rotation ... ok
+test a_released_catch_up_hold_asks_for_a_rebuild_within_one_lease ... ok
+test a_request_with_no_remaining_duration_is_refused ... ok
+test a_request_waiting_for_a_running_slice_ends_with_its_budget ... ok
+test a_request_without_current_records_is_refused_and_closes_admission ... ok
+test a_partial_reload_does_not_change_the_drain_grace ... ok
+test a_restart_resumes_current_and_refuses_another_kernel ... ok
+test a_pin_waits_for_the_owner_only_within_its_budget ... ok
+2026-12-29T16:51:42Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test a_request_refused_on_the_manifest_closes_admission ... ok
+test a_disable_wakes_an_idle_slice_loop ... ok
+2026-12-29T16:51:43Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test a_refresh_that_ends_inside_the_margin_starts_no_recovery ... ok
+test a_restart_over_a_damaged_family_rebuilds_for_corruption ... ok
+2026-12-29T16:51:43Z daemon: search lifecycle rebuild completed: attempt=registration-3b8c2e21970d462b770082242d2f802e consumer=search-projection cause=Registration target=3 elapsed_ms=154
+2026-12-29T16:51:43Z daemon: search lifecycle did not advance: the manager is held
+test a_restart_over_a_family_missing_a_canonical_row_rebuilds_for_corruption ... ok
+2026-12-29T16:51:43Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:43Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:51:43Z daemon: search lifecycle rebuild required: CatchUpHoldLost
+2026-12-29T16:51:43Z daemon: search lifecycle did not advance: the manager is held
+test a_request_that_waited_for_the_manager_is_judged_after_the_wait ... ok
+test a_restarted_home_serves_its_projection_again ... ok
+test a_retried_operator_recovery_reopens_the_admission_an_unsynced_record_latched ... ok
+test a_large_source_backlog_shares_the_maintenance_loop_with_lifecycle_slices ... ok
+test a_revoked_grant_stops_a_running_catch_up_episode ... ok
+test a_restarted_family_that_trails_the_kernel_rebuilds_to_current ... ok
+test a_restarted_family_past_the_freshness_limit_rebuilds_to_current ... ok
+test a_slice_asks_for_the_model_only_behind_both_admission_records ... ok
+test a_selected_family_that_refuses_its_pin_is_named_apart_from_no_family ... ok
+test a_restore_predating_the_current_consumer_still_rebuilds_to_current ... ok
+test a_scheduled_slice_waits_for_the_manager_within_the_slice_bound ... ok
+test a_restore_behind_the_selected_checkpoint_records_a_kernel_restore_rebuild ... ok
+test a_search_consumer_registered_behind_a_prune_catches_up ... ok
+test a_slice_waiting_for_the_manager_ends_with_its_budget ... ok
+2026-12-29T16:51:43Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test a_slice_refused_on_the_lane_names_the_lane_in_status_and_pin_refusals ... ok
+test a_slice_installs_the_manifest_it_derived_its_bounds_from ... ok
+2026-12-29T16:51:43Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-29T16:51:43Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:51:43Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test a_same_lineage_kernel_restore_records_a_rebuild_of_the_current_family ... ok
+2026-12-29T16:51:43Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test a_slice_over_a_disabled_record_with_the_kernel_unread_reports_no_checkpoint ... ok
+2026-12-29T16:51:44Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test a_slice_that_finds_a_disable_reconciling_reports_no_checkpoint ... ok
+2026-12-29T16:51:44Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:51:44Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test admission_recovers_in_process_after_the_gate_denies_the_selected_family ... ok
+2026-12-29T16:51:44Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:44Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:51:44Z daemon: search lifecycle rebuild completed: attempt=registration-037272db5eb7e77315771ad628c18da9 consumer=search-projection cause=Registration target=3 elapsed_ms=154
+test a_late_retry_of_a_released_consumer_marks_the_record_and_abandons_once ... ok
+2026-12-29T16:51:44Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:44Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test a_window_of_rows_created_and_invalidated_within_it_catches_up ... ok
+2026-12-29T16:51:44Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:51:44Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:44Z daemon: search lifecycle rebuild completed: attempt=registration-e3e7889de8de3724eb59bb041b2e847e consumer=search-projection cause=Registration target=3 elapsed_ms=154
+2026-12-29T16:51:44Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:51:44Z daemon: search lifecycle rebuild completed: attempt=registration-76f462785dec2936fe508fe297121a9f consumer=search-projection cause=Registration target=3 elapsed_ms=148
+2026-12-29T16:51:44Z daemon: search lifecycle rebuild completed: attempt=registration-33b4b8ca9d33bba16d016c5d1b9846e5 consumer=search-projection cause=Registration target=3 elapsed_ms=151
+2026-12-29T16:51:44Z daemon: search lifecycle rebuild completed: attempt=registration-e99905da384d46cfd2b7e10de77ca8eb consumer=search-projection cause=Registration target=3 elapsed_ms=151
+2026-12-29T16:51:44Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=5 elapsed_ms=unknown
+2026-12-29T16:51:44Z daemon: search lifecycle rebuild completed: attempt=registration-98b7e39a9abe938d6000842649943cdd consumer=search-projection cause=Registration target=3 elapsed_ms=151
+2026-12-29T16:51:44Z daemon: search lifecycle did not advance: the admission owner is closed
+test an_at_tip_family_still_reconciles_a_lost_acknowledgement ... ok
+2026-12-29T16:51:44Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:44Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:51:44Z daemon: search lifecycle rebuild completed: attempt=registration-0149b39c788bf3319528dbb9efe82b02 consumer=search-projection cause=Registration target=3 elapsed_ms=124
+test a_restart_under_another_lane_rebuilds_with_the_dimension_it_changed ... ok
+test absent_records_register_nothing ... ok
+test an_abandonment_is_refused_where_the_kernel_is_restored_behind_its_snapshot ... ok
+test an_abandonment_waits_for_the_local_release_and_retries_replay ... ok
+test an_abandonment_serializes_with_a_concurrent_authorized_recovery ... ok
+test an_expired_disable_does_not_take_a_free_manager ... ok
+test an_expired_rebuild_holding_an_unselected_staged_seed_is_left_for_the_operator ... ok
+test an_expired_authorized_recovery_is_left_for_the_operator ... ok
+2026-12-29T16:51:45Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+test an_idle_slice_on_a_held_current_family_reopens_nothing ... ok
+2026-12-29T16:51:45Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:45Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:51:45Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:51:45Z daemon: search lifecycle rebuild completed: attempt=registration-14334f48b592b819555c77c4a65eaa5f consumer=search-projection cause=Registration target=3 elapsed_ms=144
+2026-12-29T16:51:45Z daemon: search lifecycle rebuild completed: attempt=registration-4b324c9fa5e4881233863dd912359224 consumer=search-projection cause=Registration target=3 elapsed_ms=139
+test an_operator_recovery_of_an_unfinished_build_keeps_its_registered_consumer ... ok
+test an_operator_disable_completes_under_a_cleanup_bound_shorter_than_its_request ... ok
+test an_operator_abandonment_releases_a_consumer_the_disable_left_pending ... ok
+test a_rebuild_of_a_record_that_is_not_current_leaves_the_slice_loop_idle ... ok
+test catch_up_progress_is_reported_when_maintenance_cannot_start ... ok
+test an_unselected_rebuild_behind_the_tip_releases_its_target_and_completes ... ok
+test commit_pages_are_bounded_by_the_batch_row_capacity ... ok
+test corrupt_records_and_reconciling_disables_admit_nothing ... ok
+test every_recorded_cause_keeps_the_name_a_lifecycle_record_stores ... ok
+test identity_constants_match_the_construction_contract ... ok
+test disabling_an_unregistered_home_completes ... ok
+2026-12-29T16:51:46Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:46Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test limits_too_small_to_bound_a_slice_refuse_the_specification ... ok
+2026-12-29T16:51:46Z daemon: search lifecycle rebuild completed: attempt=registration-3bbe10a760d74a9ea6a23cf1121f1349 consumer=search-projection cause=Registration target=3 elapsed_ms=137
+2026-12-29T16:51:46Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:46Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:51:46Z daemon: search lifecycle rebuild required: CatchUpHoldLost
+test disable_persists_across_restart_and_authorized_recovery_reaches_current ... ok
+test records_that_deny_the_bootstrap_register_nothing ... ok
+2026-12-29T16:51:46Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=CatchUpHoldLost target=7 elapsed_ms=146
+test a_lone_supervisor_is_renewed_when_its_grant_expires ... ok
+test installed_records_register_the_projection_and_a_restart_resumes_it ... ok
+2026-12-29T16:51:46Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:46Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+2026-12-29T16:51:46Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:51:46Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:46Z daemon: storage lease held; waiting up to 60s for predecessor exit
+test maintenance_rotates_one_supervisor_across_bound_projects ... ok
+2026-12-29T16:51:47Z daemon: storage lease released; store opened after 0.26s
+test shutdown_releases_the_owners_kernel_lease_to_a_successor ... ok
+test shutdown_and_disable_join_the_running_supervisor ... ok
+test shutdown_reports_a_manager_held_past_the_grace ... ok
+test shutdown_with_no_grace_releases_a_free_manager ... ok
+test a_slice_bounds_its_kernel_reader_wait_by_the_manifest_deadline ... ok
+test retirement_verifies_a_long_commit_span_page_by_page ... ok
+test status_reports_no_family_until_a_family_is_selected ... ok
+test shutdown_waits_for_an_in_flight_disable ... ok
+2026-12-29T16:51:47Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:47Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:47Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:51:47Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+test status_judges_the_recovered_family_on_its_transition_hook ... ok
+2026-12-29T16:51:48Z daemon: search lifecycle did not advance: the manager is held
+2026-12-29T16:51:48Z daemon: search lifecycle rebuild completed: attempt=registration-1b01a1cd1846658d65d285f6c8f124b6 consumer=search-projection cause=Registration target=3 elapsed_ms=142
+2026-12-29T16:51:48Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:48Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:51:48Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=OperatorRequest target=4 elapsed_ms=unknown
+2026-12-29T16:51:48Z daemon: search lifecycle rebuild completed: attempt=rebuild-attempt consumer=search-lifecycle cause=DeletedAfterPruning target=1 elapsed_ms=unknown
+2026-12-29T16:51:48Z daemon: search lifecycle rebuild completed: attempt=recovery-search-projection-2 consumer=search-projection-2 cause=DisabledRecovery target=7 elapsed_ms=unknown
+test slices_are_bounded_by_the_records_deadline_and_a_restart_renews_nothing ... ok
+test shutdown_spends_one_grace_across_the_disable_wait_and_the_drain ... ok
+2026-12-29T16:51:48Z daemon: the user's configuration file /home/tsw/.config/eidnara/eidnara.jsonc is absent and leaves memory on
+2026-12-29T16:51:48Z daemon: the user's configuration file (no absolute XDG_CONFIG_HOME or HOME) is absent and leaves memory on
+2026-12-29T16:51:48Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
+test caller_cancellation_interrupts_a_catch_up_waiting_for_a_kernel_reader ... ok
+test an_expired_active_record_is_still_judged_on_the_current_observation ... ok
+test the_slice_bound_covers_the_wait_for_the_manager_and_the_work ... ok
+test an_expired_record_keeps_the_evidence_a_disable_needs ... ok
+2026-12-29T16:51:49Z daemon: search lifecycle rebuild expired: its deadline passed or the wall clock stepped back past its recording
+2026-12-29T16:51:49Z daemon: search lifecycle renewed expired rebuild: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=CatchUpHoldLost renewal_attempts=1 deadline=1798564109297
+2026-12-29T16:51:49Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=CatchUpHoldLost target=8 elapsed_ms=124
+2026-12-29T16:51:49Z daemon: search lifecycle did not advance: the manager is held
+test the_slice_loop_renews_an_expired_rebuild_found_after_a_restart ... ok
+test a_slice_ends_by_the_records_deadline_while_the_projection_is_held ... ok
+test a_slice_inside_the_deadline_margin_is_bounded_by_the_record_deadline ... ok
+2026-12-29T16:51:50Z daemon: search lifecycle did not advance: the manager is held
+test an_erase_held_by_a_disabled_consumer_is_done_behind_a_late_abandonment ... ok
+test an_abandonment_settles_no_record_whose_consumer_it_cannot_tell_released ... ok
+test an_abandonment_whose_release_waits_into_the_last_second_marks_the_record ... ok
+test an_abandonment_after_the_cleanup_envelope_ends_releases_the_consumer_and_marks_the_record ... ok
+test the_running_daemon_converges_a_recorded_rebuild_and_pins_it ... ok
+test a_host_reads_stopped_only_once_a_slice_held_past_its_drain_grace_has_ended ... ok
+test the_operator_surface_rebuilds_disables_and_recovers_the_projection ... ok
+2026-12-29T16:51:51Z daemon: search maintenance did not drain at shutdown: a reader or request still held the manager after the grace period
+test the_component_reports_an_owner_that_did_not_drain ... ok
+test the_running_daemon_publishes_memories_from_before_and_after_it_started ... ok
+test a_home_without_its_family_certificate_serves_its_projection_again has been running for over 60 seconds
+test a_home_without_its_family_certificate_serves_its_projection_again ... FAILED
+
+failures:
+
+---- a_home_without_its_family_certificate_serves_its_projection_again stdout ----
+
+thread 'a_home_without_its_family_certificate_serves_its_projection_again' (315482) panicked at crates/daemon/tests/search_lifecycle_owner.rs:6682:5:
+assertion failed: serves_again_behind(remove).await
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    a_home_without_its_family_certificate_serves_its_projection_again
+
+test result: FAILED. 145 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 64.18s
+
+error: test failed, to rerun pass `-p daemon --test search_lifecycle_owner`
+TEST-PROTO-ALL-EXIT 101

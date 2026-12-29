@@ -1,0 +1,35 @@
+state0/d/eidnara/context/store.db (3358720 bytes)
+  quick_check: 269.2 ms: ok
+  integrity_check: 7.2 ms: ok
+  quick_check: 4.7 ms: ok
+  integrity_check: 7.4 ms: ok
+state-m12/d/eidnara/context/store.db (4218880 bytes)
+  quick_check: 342.5 ms: error: SQLiteError: database disk image is malformed
+  integrity_check: 10.2 ms: error: SQLiteError: database disk image is malformed
+  quick_check: 5.9 ms: error: SQLiteError: database disk image is malformed
+  integrity_check: 9.7 ms: error: SQLiteError: database disk image is malformed
+state-m13/d/eidnara/context/store.db (4210688 bytes)
+  quick_check: 331.7 ms: error: SQLiteError: database disk image is malformed
+  integrity_check: 8.3 ms: error: SQLiteError: database disk image is malformed
+  quick_check: 5.6 ms: error: SQLiteError: database disk image is malformed
+  integrity_check: 7.9 ms: error: SQLiteError: database disk image is malformed
+state-m14/d/eidnara/context/store.db (4231168 bytes)
+  quick_check: 345.8 ms: error: SQLiteError: database disk image is malformed
+  integrity_check: 7.5 ms: error: SQLiteError: database disk image is malformed
+  quick_check: 5.3 ms: error: SQLiteError: database disk image is malformed
+  integrity_check: 7.1 ms: error: SQLiteError: database disk image is malformed
+state-m06/d/eidnara/context/store.db (4239360 bytes)
+  quick_check: 348.3 ms: error: SQLiteError: database disk image is malformed
+  integrity_check: 7.6 ms: error: SQLiteError: database disk image is malformed
+  quick_check: 5.3 ms: error: SQLiteError: database disk image is malformed
+  integrity_check: 7.1 ms: error: SQLiteError: database disk image is malformed
+state0/d/eidnara/context/kernel/kernel.sqlite (6823936 bytes)
+  quick_check: 576.1 ms: ok
+  integrity_check: 14.0 ms: ok
+  quick_check: 7.3 ms: ok
+  integrity_check: 14.5 ms: ok
+state-k10/d/eidnara/context/kernel/kernel.sqlite (6823936 bytes)
+  quick_check: 572.4 ms: error: SQLiteError: database disk image is malformed
+  integrity_check: 15.3 ms: error: SQLiteError: database disk image is malformed
+  quick_check: 7.8 ms: error: SQLiteError: database disk image is malformed
+  integrity_check: 15.1 ms: error: SQLiteError: database disk image is malformed

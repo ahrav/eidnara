@@ -1,0 +1,31 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 47s
+     Running unittests src/lib.rs (target/debug/deps/daemon-ddfe3a6d250cf463)
+
+running 19 tests
+test search_lifecycle_owner::tests::a_change_of_kind_or_an_intervening_advance_prints_at_once ... ok
+test search_lifecycle_owner::tests::a_report_of_one_kind_with_moving_detail_repeats_once_per_interval ... ok
+test search_lifecycle_owner::tests::a_claim_batch_halves_after_an_empty_exhausted_slice_and_regrows_after_progress ... ok
+test search_lifecycle_owner::tests::an_expired_record_is_reported_once_until_another_outcome_intervenes ... ok
+test search_lifecycle_owner::tests::each_replacement_reads_through_the_next_registered_consumer ... ok
+test search_lifecycle_owner::tests::each_rebuilt_identity_dimension_names_its_own_cause_and_another_kernel_names_none ... ok
+test search_lifecycle_owner::tests::only_a_hold_that_cannot_cover_the_window_is_lost ... ok
+test search_lifecycle_owner::tests::renewal_attempts_double_their_spacing_to_the_cap_and_restart_at_current ... ok
+test search_lifecycle_owner::tests::the_first_differing_dimension_names_the_cause ... ok
+test search_lifecycle_owner::tests::a_zero_supervisor_slice_refuses_the_specification ... ok
+test search_lifecycle_owner::tests::a_hold_expiry_past_the_kernel_maximum_refuses_the_specification ... ok
+test search_lifecycle_owner::tests::a_zero_recovery_bound_refuses_the_maintenance_bounds ... ok
+test search_lifecycle_owner::tests::the_pending_bound_fits_the_transaction_rows ... ok
+test search_replacement::selection::tests::only_integrity_damage_to_the_family_counts_as_damage ... ok
+test search_lifecycle_owner::tests::maintenance_limits_that_do_not_fit_the_clock_refuse_the_bounds ... ok
+test search_lifecycle_owner::tests::the_catch_up_encoded_byte_charges_fit_their_limit_together ... ok
+test search_replacement::tests::run_now_rounds_a_partial_millisecond_up ... ok
+test search_replacement::selection::tests::the_readme_lists_the_directories_of_the_search_files ... ok
+2026-12-29T16:58:13Z daemon: source capture memory decisions: decisions_cited (1)
+2026-12-29T16:58:13Z daemon: source capture memory decisions: decisions_head_unavailable (1)
+2026-12-29T16:58:13Z daemon: memory_reviewer activation gate closed: no activation record
+test tests::memory_reviewer_switch_tests::the_worker_leaves_the_claim_consumer_to_a_search_lifecycle_owner ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 4478 filtered out; finished in 0.21s
+
+LIB-EXIT 0

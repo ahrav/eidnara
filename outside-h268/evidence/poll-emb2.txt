@@ -1,0 +1,23 @@
+   0.0 s  16:08:48  f8745cbc 326|245|embedded=245 failed=40 pending=12
+   4.0 s  16:08:52  c7ed8f88 326|0|pending=297
+  10.1 s  16:08:59  7c36127c 326|0|pending=297
+  20.2 s  16:09:09  7c36127c 357|4|admitted=1 embedded=4 pending=313
+  21.2 s  16:09:10  7c36127c 357|24|admitted=1 embedded=24 failed=3 pending=290
+  22.2 s  16:09:11  7c36127c 357|51|admitted=1 embedded=51 failed=8 pending=258
+  23.2 s  16:09:12  7c36127c 357|79|admitted=1 embedded=79 failed=9 pending=229
+  24.2 s  16:09:13  7c36127c 357|103|admitted=1 embedded=103 failed=9 pending=205
+  25.2 s  16:09:14  7c36127c 357|131|admitted=1 embedded=131 failed=12 pending=174
+  26.2 s  16:09:15  7c36127c 357|147|admitted=1 embedded=147 failed=18 pending=152
+  27.2 s  16:09:16  7c36127c 357|170|admitted=1 embedded=170 failed=23 pending=124
+  28.3 s  16:09:17  7c36127c 357|198|admitted=1 embedded=198 failed=28 pending=91
+  29.3 s  16:09:18  7c36127c 357|227|admitted=1 embedded=227 failed=36 pending=54
+  30.3 s  16:09:19  7c36127c 357|247|admitted=1 embedded=247 failed=40 pending=30
+  31.3 s  16:09:20  7c36127c 357|255|admitted=1 embedded=255 failed=41 pending=21
+  32.3 s  16:09:21  7c36127c 357|265|admitted=1 embedded=265 failed=42 pending=10
+  33.3 s  16:09:22  7c36127c 357|268|embedded=268 failed=42 pending=8
+  55.5 s  16:09:44  7c36127c 363|268|embedded=268 failed=42 pending=13
+  60.5 s  16:09:49  7c36127c 393|268|embedded=268 failed=42 pending=33
+  62.5 s  16:09:51  7c36127c 393|273|embedded=273 failed=43 pending=27
+  63.6 s  16:09:52  7c36127c 393|285|embedded=285 failed=50 pending=8
+  80.7 s  16:10:09  7c36127c 402|296|embedded=296 failed=50 pending=4
+  86.7 s  16:10:15  no selection file
