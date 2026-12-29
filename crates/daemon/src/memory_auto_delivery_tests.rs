@@ -15472,6 +15472,129 @@ async fn a_contest_shows_the_observation_only_while_the_kernel_serves_it() {
     );
 }
 
+/// What the two readers of a contest of `rule` by the statement `other` go by. The block says on the rule's
+/// line that it is contested. The list shows a contest that the rule's record names only while explicit
+/// search serves `other` unhidden: the second answer is that condition, and not what the list prints.
+async fn contest_line_and_served(
+    handler: &Handler,
+    project: &Path,
+    rule: &str,
+    other: &str,
+) -> [bool; 2] {
+    let block = project_memory_block(&serve(handler, THIRD, "s3").await).unwrap();
+    let served = explicit_search(handler, (THIRD, "s3"), project).await;
+    [
+        line_of(&block, rule).contains("contested"),
+        served
+            .iter()
+            .any(|(summary, visibility)| summary == other && visibility != "hidden"),
+    ]
+}
+
+/// The ways out of a contest that the list names to the user, each taken as the user takes it, with
+/// `/eidnara-memory-mark`. A reject of the statement that contests, here the agent's report of a file and a
+/// question of the user's own, leaves the rule in the block with no contest. A rule marked stale leaves the
+/// block, and the same words stated again are a row of their own that nothing contests, whether or not the
+/// extractor names the stale row as their duplicate.
+#[tokio::test]
+async fn each_way_out_of_a_contest_that_the_list_names_ends_it() {
+    let (handler, _dir, project, _, report) = contested_limit().await;
+    let reported = format!("Assistant reported: {LIMIT_OBSERVED}");
+    let shown = contest_line_and_served(&handler, &project, &stated(LIMIT_300), &reported).await;
+    assert_eq!(shown, [true, true]);
+    let rejected = mark(&handler, &project, &report, "explicit_reject").await;
+    assert_eq!(rejected, ("active".into(), "rejected".into(), false));
+    let shown = contest_line_and_served(&handler, &project, &stated(LIMIT_300), &reported).await;
+    assert_eq!(shown, [false, false]);
+
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    capture(
+        &handler,
+        FIRST,
+        "s1",
+        &[("m1", "user", THURSDAY)],
+        |_, _| vec![fact(THURSDAY)],
+    )
+    .await;
+    capture(
+        &handler,
+        SECOND,
+        "s2",
+        &[("m2", "user", FIRST_QUESTION)],
+        |_, existing| {
+            vec![Extracted {
+                quote: FIRST_QUESTION.to_string(),
+                replaces: ids_containing(existing, "Thursday"),
+                ..Extracted::default()
+            }]
+        },
+    )
+    .await;
+    let question = memory_id(&handler, &project, &stated(FIRST_QUESTION));
+    let (rule, asked) = (stated(THURSDAY), stated(FIRST_QUESTION));
+    let shown = contest_line_and_served(&handler, &project, &rule, &asked).await;
+    assert_eq!(shown, [true, true]);
+    let rejected = mark(&handler, &project, &question, "explicit_reject").await;
+    assert_eq!(rejected, ("active".into(), "rejected".into(), false));
+    let shown = contest_line_and_served(&handler, &project, &rule, &asked).await;
+    assert_eq!(shown, [false, false]);
+
+    for linked in [false, true] {
+        let (handler, _dir, project, statement, report) = contested_limit().await;
+        let stale = mark(&handler, &project, &statement, "mark_stale").await;
+        assert_eq!(stale, ("active".into(), "stale".into(), false));
+        let block = project_memory_block(&serve(&handler, THIRD, "s3").await);
+        assert!(
+            block.iter().all(|block| !block.contains("300 clients")),
+            "{linked}: {block:?}"
+        );
+        capture(
+            &handler,
+            FIRST,
+            "s1",
+            &[("m3", "user", LIMIT_300)],
+            |_, existing| {
+                let stale = ids_containing(existing, "300 clients").into_iter().next();
+                assert!(stale.is_some(), "{existing:?}");
+                vec![Extracted {
+                    duplicate_of: stale.filter(|_| linked),
+                    ..fact(LIMIT_300)
+                }]
+            },
+        )
+        .await;
+        let shown =
+            contest_line_and_served(&handler, &project, &stated(LIMIT_300), &reported).await;
+        assert_eq!(
+            shown,
+            [false, true],
+            "{linked}: the report is still served, and the rule's line names no contest"
+        );
+        let mut rules = memory_rows(&handler, &project);
+        rules.retain(|(_, summary, ..)| *summary == stated(LIMIT_300));
+        rules.sort_by_key(|(_, _, seq, _)| *seq);
+        let [(marked, _, _, record), (restated, _, _, rationale)] = rules.as_slice() else {
+            panic!("{linked}: the stale rule and the rule stated again: {rules:?}");
+        };
+        assert_eq!(
+            (marked, &record["contested_by"]["memory"]),
+            (&statement, &json!(report)),
+            "{linked}: the stale row keeps its record"
+        );
+        assert!(
+            rationale.get("contested_by").is_none(),
+            "{linked}: {rationale}"
+        );
+        // The row stated again names the stale one where the extractor did, and there alone.
+        let named = linked.then(|| json!(statement));
+        assert_eq!(rationale.get("restates"), named.as_ref(), "{linked}");
+        assert_eq!(
+            own_dispositions(&handler, &[marked, restated]),
+            ["stale", "active"]
+        );
+    }
+}
+
 async fn mark_contesting_observation(handler: &Handler, project: &Path, id: &str, event: &str) {
     let marked = body(
         handler

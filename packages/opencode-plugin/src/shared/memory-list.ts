@@ -239,7 +239,7 @@ function contestLine(result: KernelMemorySearchResult): string | undefined {
 function contestLegend(shown: readonly KernelMemorySearchResult[]): string[] {
     if (shown.every((result) => contestLine(result) === undefined)) return [];
     return [
-        '"contested": another stored statement says otherwise; the row names it. Where that one is the agent\'s report of a project file such as AGENTS.md, your rule and the file disagree: mark your rule stale, reject the report, or change the file.',
+        '"contested": another stored statement says otherwise; the row names it. To settle it, reject that statement, or mark this one stale and state again what is right. Where that statement is the agent\'s report of a project file such as AGENTS.md, your rule and the file disagree: if the file is wrong, change it and reject the report.',
     ];
 }
 

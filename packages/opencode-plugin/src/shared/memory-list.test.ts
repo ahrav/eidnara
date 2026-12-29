@@ -46,7 +46,7 @@ function quotedAsItself(): string {
 const WHOLE_CHANGE = { effect: "replaced", session: "s2", message: "m2" };
 
 const WAYS_OUT =
-    '"contested": another stored statement says otherwise; the row names it. Where that one is the agent\'s report of a project file such as AGENTS.md, your rule and the file disagree: mark your rule stale, reject the report, or change the file.';
+    '"contested": another stored statement says otherwise; the row names it. To settle it, reject that statement, or mark this one stale and state again what is right. Where that statement is the agent\'s report of a project file such as AGENTS.md, your rule and the file disagree: if the file is wrong, change it and reject the report.';
 
 const CANNOT_TELL = "Whether each of these finds room in the block cannot be told now.";
 
@@ -952,6 +952,36 @@ describe("renderMemoryList", () => {
             `\n- ${id(8)}\n  not in block: Assistant reported: Fact 8.\n- ${id(7)}\n`,
         );
         expect(newest).not.toContain("contested");
+    });
+
+    test("a reject of what contests a rule, the way out that the line names first, takes the contest off the row", async () => {
+        const RULE = "User stated: Use pnpm for installs.";
+        // What contests the rule: the agent's report of a file, and a question of the user's own that capture kept.
+        for (const other of [
+            "Assistant reported: AGENTS.md says to use npm for installs.",
+            "User stated: Do installs still use npm?",
+        ]) {
+            const h = harness();
+            h.capture(1, other, true);
+            h.capture(2, RULE, false, { contested_by: { memory: id(1), stated_seq: 1 } });
+            const before = await h.list();
+            expect(before).toContain(
+                `  block, contested: ${RULE}\n  contested by ${id(1)}: ${JSON.stringify(other)}\n`,
+            );
+            expect(before).toContain(`\n${WAYS_OUT}\n`);
+            const marked = await h.client.commit({
+                actor: "user",
+                sourceKind: "user",
+                cause: "mark",
+                operationId: "reject-1",
+                operations: [{ op: "disposition", object_id: id(1), event: "explicit_reject" }],
+            });
+            expect(marked.state.kind).toBe("available");
+            // The rule stands in the block as before, and the page holds no word of a contest.
+            const after = await h.list();
+            expect(after).toContain(`- ${id(2)}\n  block: ${RULE}\n`);
+            expect(after).not.toContain("contested");
+        }
     });
 
     for (const disposition of ["stale", "disputed"] as const) {
