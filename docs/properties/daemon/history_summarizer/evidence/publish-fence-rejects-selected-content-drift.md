@@ -52,9 +52,8 @@ each carrying that message's `block_identities` from
   using the durable block identities. An empty vector means the firing predates
   selected-range identity persistence, so it cannot establish that the selected
   content is still current." `bdf564e3a` removed this comment; at
-  `0ff62b29a` the predicate comparison is at
-  `crates/memory-store/src/lib.rs:14084-14096`, the empty rejection at
-  `:14098-14103`, and the per-mid comparison at `:14109-14131`.
+  `0ff62b29a` the predicate comparison, the empty rejection, and the per-mid
+  comparison are in `crates/memory-store/src/lib.rs#publish_history_summarizer_chunk`.
 - `:12085-12089` rejects outright when `predicate.selected_range_identities` is
   empty. This is a separate, earlier rejection from the per-mid comparison.
 - `:12090-12113` for each selected entry, reads the session's `block_identities`
@@ -138,7 +137,7 @@ Dependencies:
 
 ### Q: The fence covers only mids inside the pinned chunk range. Is permitting a tail extension safe?
 
-- Sources examined: `crates/memory-store/src/lib.rs:12085-12113`;
+- Sources examined: `crates/memory-store/src/lib.rs#publish_history_summarizer_chunk`;
   `crates/daemon/src/history_summarizer_chunk.rs:698-715`;
   `crates/daemon/src/history_summarizer.rs:2417-2457` (the permitting test) and
   `:2990-3058` (the rejecting test);
@@ -164,7 +163,7 @@ Dependencies:
 
 - Sources examined: `git show bdf564e3a -- crates/daemon/src/history_summarizer.rs
   crates/memory-store/src/lib.rs`; `crates/daemon/src/history_summarizer.rs:155-173`
-  and `crates/memory-store/src/lib.rs:14084-14131` at `0ff62b29a`.
+  and `crates/memory-store/src/lib.rs#publish_history_summarizer_chunk` at `0ff62b29a`.
 - Findings: The fingerprint is now a SHA-256 hex digest of the same
   `id:kind:byte-length` join, compared by equality, so it is no longer a
   readable diagnostic and still cannot see a same-length edit. The
