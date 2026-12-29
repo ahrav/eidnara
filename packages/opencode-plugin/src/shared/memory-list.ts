@@ -224,10 +224,23 @@ function listedRow(
 
 /** What the list says of a row: `listed` and, under a contested one, a line that names the statement that contests it. */
 function withContest({ listed, result }: Pick<ListedMemory, "listed" | "result">): string {
+    const line = contestLine(result);
+    return line === undefined ? listed : `${listed}\n${line}`;
+}
+
+/** That line, where the contest was checked: the row then reads `contested`. */
+function contestLine(result: KernelMemorySearchResult): string | undefined {
     const contest = result.source === "memory" ? result.contestedBy : undefined;
-    if (contest?.excerpt === undefined) return listed;
+    if (contest?.excerpt === undefined) return undefined;
     const quote = shownPlainText(contest.excerpt, Number.POSITIVE_INFINITY);
-    return `${listed}\n  contested by ${markableId(contest.memory)}: ${quote}`;
+    return `  contested by ${markableId(contest.memory)}: ${quote}`;
+}
+
+function contestLegend(shown: readonly KernelMemorySearchResult[]): string[] {
+    if (shown.every((result) => contestLine(result) === undefined)) return [];
+    return [
+        '"contested": another stored statement says otherwise; the row names it. Where that one is the agent\'s report of a project file such as AGENTS.md, your rule and the file disagree: mark your rule stale, reject the report, or change the file.',
+    ];
 }
 
 /** A memory that the list's read serves, and its two lines in the list. `show` words a contest itself, so `listed` holds no line for it. */
@@ -302,7 +315,7 @@ export async function readListedMemory(
     return { state, memory: { row, result, ...marks, keptForSearch: kept.has(row), listed } };
 }
 
-/** The memory as a page of the list shows it, if its read serves it. */
+/** The memory as a page of the list writes it, if its read serves it, with no word on the block's room, which it does not ask. */
 export async function listedMemory(
     client: KernelClient,
     objectId: string,
@@ -453,6 +466,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
                 newest.sentence,
                 withContest(newest),
                 ...roomLines([newest.row], newest.isRoomTold),
+                ...contestLegend([newest.result]),
             ].join("\n");
     }
     if (found.length === 0 && read.truncated) {
@@ -513,9 +527,6 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const place = paged
         ? `${count}, page ${page} of ${pages}.${room}${older}`
         : `${found.length} of ${count} with "${words}".${first}${room}${older}`;
-    const contested = results.some(
-        (result) => result.source === "memory" && result.contestedBy?.excerpt !== undefined,
-    );
     return [
         place,
         "",
@@ -541,11 +552,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
                   "A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).",
               ]
             : []),
-        ...(contested
-            ? [
-                  '"contested": another stored statement says otherwise; the row names it. Where that one is the agent\'s report of a project file such as AGENTS.md, your rule and the file disagree: mark your rule stale, reject the report, or change the file.',
-              ]
-            : []),
+        ...contestLegend(results),
         "Find one by words of its text or by its id:",
         `${command} ${LIST_WORD} WORDS`,
         "Take one out of the block. You confirm it first, and it stays listed here:",

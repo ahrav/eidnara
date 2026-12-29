@@ -2128,14 +2128,18 @@ describe("createEidnaraCommandHandler", () => {
         ])("the mark preview asks and answers nothing after routes go in reply %i", async (endsAt) => {
             const kernel = new FakeKernel();
             const observed = `mem_${"b".repeat(32)}`;
-            for (const [object_id, contest] of [
-                [observed, {}],
-                [RULE, { contested_by: { memory: observed, stated_seq: 1 } }],
+            for (const [object_id, summary, contest] of [
+                [observed, "Assistant reported: The limit is 500.", {}],
+                [
+                    RULE,
+                    "User stated: The limit is 300.",
+                    { contested_by: { memory: observed, stated_seq: 1 } },
+                ],
             ] as const)
                 kernel.seedDecision({
                     object_id,
                     decision_kind: "PROJECT_RULES",
-                    summary: "User stated: The limit is 300.",
+                    summary,
                     labeled: false,
                     rationale: JSON.stringify({
                         source: "memory_capture",
@@ -2151,7 +2155,9 @@ describe("createEidnaraCommandHandler", () => {
             if (endsAt === 0) {
                 const asked = await answerOf(marking);
                 expect(asked).toContain("  block, contested: User stated: ");
-                expect(asked).toContain(`\n  contested by ${observed}: "User stated: `);
+                expect(asked).toContain(
+                    `\n  contested by ${observed}: "Assistant reported: The limit is 500."\n`,
+                );
             } else {
                 await expectSentinel(marking, COMMAND);
             }

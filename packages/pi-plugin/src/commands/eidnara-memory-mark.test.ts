@@ -885,14 +885,18 @@ describe("Pi /eidnara-memory-mark", () => {
     ])("the mark preview asks and writes nothing after routes go in reply %i", async (endsAt) => {
         const h = harness();
         const [rule, observed] = [`mem_${"a".repeat(32)}`, `mem_${"b".repeat(32)}`];
-        for (const [object_id, contest] of [
-            [observed, {}],
-            [rule, { contested_by: { memory: observed, stated_seq: 1 } }],
+        for (const [object_id, summary, contest] of [
+            [observed, "Assistant reported: The limit is 500.", {}],
+            [
+                rule,
+                "User stated: The limit is 300.",
+                { contested_by: { memory: observed, stated_seq: 1 } },
+            ],
         ] as const)
             h.kernel.seedDecision({
                 object_id,
                 decision_kind: "PROJECT_RULES",
-                summary: "User stated: The limit is 300.",
+                summary,
                 labeled: false,
                 rationale: JSON.stringify({
                     source: "memory_capture",
@@ -915,7 +919,9 @@ describe("Pi /eidnara-memory-mark", () => {
         }
         expect(h.confirmations).toHaveLength(endsAt === 0 ? 1 : 0);
         for (const { message } of h.confirmations)
-            expect(message).toContain(`\n  contested by ${observed}: "User stated: `);
+            expect(message).toContain(
+                `\n  contested by ${observed}: "Assistant reported: The limit is 500."\n`,
+            );
         expect(h.entries).toHaveLength(endsAt === 0 ? 1 : 0);
     });
 

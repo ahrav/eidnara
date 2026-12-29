@@ -45,6 +45,9 @@ function quotedAsItself(): string {
 /** A record of a change with every member that the daemon writes beside the memory's id. */
 const WHOLE_CHANGE = { effect: "replaced", session: "s2", message: "m2" };
 
+const WAYS_OUT =
+    '"contested": another stored statement says otherwise; the row names it. Where that one is the agent\'s report of a project file such as AGENTS.md, your rule and the file disagree: mark your rule stale, reject the report, or change the file.';
+
 const CANNOT_TELL = "Whether each of these finds room in the block cannot be told now.";
 
 type ListInput = Parameters<typeof renderMemoryList>[0];
@@ -864,9 +867,7 @@ describe("renderMemoryList", () => {
             `  block, contested: User stated: The limit is 300.\n  contested by ${id(1)}: "Assistant reported: The limit is 500."\n- `,
         );
         expect(page).toContain("  block: User stated: The port is 80.\n- ");
-        const ways =
-            '"contested": another stored statement says otherwise; the row names it. Where that one is the agent\'s report of a project file such as AGENTS.md, your rule and the file disagree: mark your rule stale, reject the report, or change the file.';
-        expect(page.split("\n").filter((line) => line === ways)).toHaveLength(1);
+        expect(page.split("\n").filter((line) => line === WAYS_OUT)).toHaveLength(1);
         expect(await h.list("list port")).not.toContain("contested");
     });
 
@@ -897,7 +898,7 @@ describe("renderMemoryList", () => {
         expect(await h.list()).toContain(`${row}\n`);
         // So does the confirmation of a mark, and each answer to the id of an earlier version.
         expect(await listedMemory(h.client, id(2))).toBe(row);
-        expect(await h.list(`list ${id(1)}`)).toEndWith(`\n${row}`);
+        expect(await h.list(`list ${id(1)}`)).toEndWith(`\n${row}\n${WAYS_OUT}`);
         const refused = await memoryMarkAnswer({
             client: h.client,
             outcome: {
@@ -905,7 +906,7 @@ describe("renderMemoryList", () => {
                 step: "preview",
                 state: { kind: "invalid", reason: "not_found" },
             },
-            args: { event: "mark_stale", objectId: id(1) },
+            args: { event: "mark_stale", objectId: id(1), confirmed: false },
         });
         expect(refused.text).toContain(`\n${row}\n`);
         // What is kept in an exported session holds no word of either memory.
@@ -998,7 +999,9 @@ describe("renderMemoryList", () => {
             const page = await h.list();
             expect(page.split("\n")).toContain(`  block, ${label}: User stated: The limit is 300.`);
             expect(page.includes('"contested":')).toBe(!unread);
-            expect(page.includes("\n  contested by ")).toBe(!unread);
+            const told = `\n  contested by ${id(1)}: "Assistant reported: The limit is 500."\n`;
+            expect(page.includes(told)).toBe(!unread);
+            if (unread) for (const word of [id(1), "500"]) expect(page).not.toContain(word);
             expect(asked).toStrictEqual([
                 [undefined, null],
                 [[id(1)], snapshot],
