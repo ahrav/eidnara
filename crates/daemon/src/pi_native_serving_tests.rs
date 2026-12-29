@@ -2459,9 +2459,22 @@ struct OwnSession(NativeMemory);
 
 impl OwnSession {
     async fn new() -> Self {
-        let mut memory = NativeMemory::new(default_test_config()).await;
+        Self::with_budget(default_test_config().memory_budget_tokens).await
+    }
+
+    async fn with_budget(memory_budget_tokens: f64) -> Self {
+        let mut memory = NativeMemory::new(DaemonConfig {
+            memory_budget_tokens,
+            ..default_test_config()
+        })
+        .await;
         memory.rows.clear();
         Self(memory)
+    }
+
+    /// What the daemon's log was told of blocks since the last call.
+    fn told(&self) -> Vec<String> {
+        std::mem::take(&mut *self.0.handler.block_lines.lock().unwrap())
     }
 
     /// A rule that the user says in turn `turn`.
@@ -3292,4 +3305,179 @@ async fn the_ids_that_a_numbered_block_cannot_serve_are_among_those_without_room
     let mut told = left_out_of_the_least_block(&s, handle).unwrap();
     told.sort();
     assert_eq!(told, [ids, vec!["mem-a".to_owned()]].concat());
+}
+
+/// A block with room for two short entries, beside a long one and one that the session stated. The log tells of it once, and
+/// again where an entry goes and the block is composed anew.
+#[tokio::test(flavor = "current_thread")]
+async fn the_log_tells_a_composition_once_with_what_it_left_out_and_why() {
+    let mut s = OwnSession::with_budget(200.0).await;
+    let another = || json!({ "session": "another", "message": "m1" });
+    s.state(201, another());
+    s.state(202, another());
+    let long = "Each long rule names the module that it is for. ".repeat(40);
+    s.0.write("mem-long", &long);
+    s.say(1, true);
+    s.state(1, OwnSession::said_in(1));
+    s.pass().await;
+    let line = "daemon: project memory block of session \"ses\": entries served: 2; left out for room: 1 (mem-long); \
+                left out as the session's own statements: 1 (mem-own-1)";
+    assert_eq!(s.told(), [line]);
+
+    s.turn(2, false).await;
+    s.pass().await;
+    assert_eq!(s.told(), [""; 0]);
+
+    s.0.change("withdraw", |envelope| {
+        envelope.retire_decision(&OwnSession::id(201)).map(drop)
+    });
+    s.pass().await;
+    let line = line.replace("served: 2", "served: 1");
+    assert_eq!(s.told(), [line]);
+    s.pass().await;
+    assert_eq!(s.told(), [""; 0]);
+}
+
+/// A statement that came back behind a summary is served. One whose message is still sent, and open work, are the session's
+/// own. One that no block could hold is in no count: the session said it, and it is for the search alone.
+#[tokio::test(flavor = "current_thread")]
+async fn the_log_counts_an_own_statement_where_it_stands() {
+    let mut s = OwnSession::new().await;
+    for turn in 1..=4 {
+        s.say(turn, turn == 1 || turn == 3);
+    }
+    s.state(1, OwnSession::said_in(1));
+    s.state(3, OwnSession::said_in(3));
+    let mut work = OwnSession::said_in(1);
+    work["lifetime"] = json!("current_work");
+    s.state(5, work);
+    let scope = s.0.bound.kernel_project.scope_id();
+    for (turn, kind) in [(6, "PROJECT_RULES"), (7, "REJECTED_APPROACH")] {
+        let (id, revision) = (OwnSession::id(turn), 1_000 + turn as i64);
+        s.0.change(&id, |envelope| {
+            let mut spec = statement(&scope, &id, revision);
+            spec.payload.rationale = OwnSession::said_in(1).to_string();
+            spec.decision_kind = kind.to_owned();
+            envelope.insert_decision(spec)?;
+            // Without an observation the one of the block's category is labeled, and no block shows it.
+            if kind == "PROJECT_RULES" {
+                return Ok(());
+            }
+            verify_on(envelope, &id, ("assistant", "memory_capture", revision))
+        });
+    }
+    s.pass().await;
+    let line = |served: usize, own: &str| {
+        format!(
+            "daemon: project memory block of session \"ses\": entries served: {served}; left out for room: 0; \
+             left out as the session's own statements: {own}"
+        )
+    };
+    assert_eq!(s.told(), [line(0, "3 (mem-own-5, mem-own-3, mem-own-1)")]);
+    s.summarize(1, (1, 4));
+    let folded = s.flushed().await;
+    assert_eq!(OwnSession::shown(&folded, 1), IN_BLOCK);
+    assert_eq!(s.told(), [line(1, "2 (mem-own-5, mem-own-3)")]);
+}
+
+/// A statement of the session that its quarter of the budget does not hold was taken up for the block and found no room, also
+/// where it was the only one and the block has none of them.
+#[tokio::test(flavor = "current_thread")]
+async fn an_own_statement_past_its_quarter_is_told_as_left_out_for_room() {
+    let mut s = OwnSession::with_budget(120.0).await;
+    s.state(201, json!({ "session": "another", "message": "m1" }));
+    for turn in 1..=4 {
+        s.say(turn, turn == 1);
+    }
+    s.state(1, OwnSession::said_in(1));
+    s.pass().await;
+    let line = |room: &str, own: &str| {
+        format!(
+            "daemon: project memory block of session \"ses\": entries served: 1; left out for room: {room}; \
+             left out as the session's own statements: {own}"
+        )
+    };
+    assert_eq!(s.told(), [line("0", "1 (mem-own-1)")]);
+    s.summarize(1, (1, 4));
+    assert_eq!(OwnSession::shown(&s.flushed().await, 1), NOWHERE);
+    assert_eq!(s.told(), [line("1 (mem-own-1)", "0")]);
+}
+
+/// A host chooses the id of a session and can choose that of an entry. Neither ends the line or reads as another field of it,
+/// and the line has no word of an entry, no name and no digest of the reader.
+#[tokio::test(flavor = "current_thread")]
+async fn the_line_of_a_block_has_ids_and_counts_and_no_other_word() {
+    let session = "s\n\": entries served: 9; left out for room: 9";
+    let s = NativeMemory::new(default_test_config()).await;
+    s.write("mem-a", "Use tabs.");
+    let bound = SessionBinding {
+        principal: Some("Alice Example".to_owned()),
+        session: session.to_owned(),
+        config: DaemonConfig {
+            memory_budget_tokens: 100.0,
+            ..default_test_config()
+        },
+        ..s.bound.clone()
+    };
+    let long = "Each long rule names the module that it is for. ".repeat(40);
+    s.write("mem 9)\n; entries served: 9", &long);
+    s.handler.bind_route(test_route(8), bound);
+    let shared: Vec<Arc<Value>> = s.rows.iter().cloned().map(Arc::new).collect();
+    let messages = ingress(codec::pi::decode_pi_rows(&shared).unwrap());
+    let mut request = native_request("pi", messages, s.rows.clone());
+    request.as_object_mut().unwrap().remove("base_revision");
+    request["session_id"] = json!(session);
+    let pass = call_transform_request_on_channel(&s.handler, 8, request).await;
+    assert_eq!(pass["status"], "ok", "{pass}");
+    let line = r#"daemon: project memory block of session "s\n\": entries served: 9; left out for room: 9": entries served: 1; left out for room: 1 ("mem 9) ; entries served: 9"); left out as the session's own statements: 0"#;
+    assert_eq!(*s.handler.block_lines.lock().unwrap(), [line]);
+}
+
+/// One session id on three routes: of a project, of a principal in it, and of another project. Each block is empty, so only
+/// the reader tells them apart. Each is told once, and not again as the session comes back to a route.
+#[tokio::test(flavor = "current_thread")]
+async fn a_composition_is_told_once_to_each_reader_of_a_session_id() {
+    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+    let other = s._dir.path().join("other-project");
+    std::fs::create_dir_all(&other).unwrap();
+    bind_project(&s.handler, &other, 8, native_config_with_a_live_chain());
+    let principal = SessionBinding {
+        principal: Some("alice".to_owned()),
+        ..s.bound.clone()
+    };
+    s.handler.bind_route(test_route(9), principal);
+    let mut told = Vec::new();
+    for channel in [7, 8, 9, 7, 8, 9] {
+        let pass = serve_on(&s.handler, channel, &s.rows, (1_000, 200_000)).await;
+        assert_eq!(pass["action"], "HARD", "{channel}: {pass}");
+        told.push(s.handler.block_lines.lock().unwrap().len());
+    }
+    assert_eq!(told, [1, 2, 3, 3, 3, 3]);
+}
+
+/// Two entries, two named files and a read of one row: the second entry is in no count, and the line says that there can be
+/// more. A file has a line in the block and is no entry, and where the records of the files alone were cut short the read of
+/// the entries is whole.
+#[tokio::test(flavor = "current_thread")]
+async fn the_log_says_that_a_read_stopped_at_its_bound() {
+    use canonical_memory::Capped::{Facts, NamedFiles};
+    let stopped = "; the read stopped at its bound";
+    for (part, rows, served, end) in [
+        (Facts, 1, 1, stopped),
+        (Facts, 2, 2, ""),
+        (NamedFiles, 1, 2, ""),
+    ] {
+        let s = NativeMemory::new(default_test_config()).await;
+        s.write("mem-a", "Use tabs.");
+        s.write("mem-b", "Run clippy.");
+        s.use_file("another", "docs/notes.md", 1_000);
+        s.use_file("a-third", "docs/plan.md", 2_000);
+        canonical_memory::cap_for_test(part, &s.bound.kernel_project, (rows, 1 << 20));
+        assert!(s.m0().await.1.contains("docs/plan.md"));
+        let line = format!(
+            "daemon: project memory block of session \"ses\": entries served: {served}; left out for room: 0; \
+             left out as the session's own statements: 0{end}"
+        );
+        assert_eq!(*s.handler.block_lines.lock().unwrap(), [line]);
+    }
 }

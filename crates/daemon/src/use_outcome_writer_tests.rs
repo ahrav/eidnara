@@ -735,6 +735,7 @@ async fn a_block_past_the_durable_text_bound_commits_nothing_and_hands_off_no_se
     }
     assert!(counts(&handler).is_empty(), "{:?}", counts(&handler));
     assert!(served(&handler, &project).is_empty());
+    assert!(handler.block_lines.lock().unwrap().is_empty());
 }
 
 /// A numbered block writes no id, so the Memory Store commit no longer bounds the served ids; the numbered trim does: a
@@ -906,6 +907,9 @@ async fn the_real_failure_paths_count_their_outcomes_and_bound_the_wait() {
         "a read at sequence 0 names no commit, so no write is attempted"
     );
     assert!(served(&fresh, &fresh_project).is_empty());
+    let line = "daemon: project memory block of session \"ses\": entries served: 0; left out for room: 0; \
+                left out as the session's own statements: 0";
+    assert_eq!(*fresh.block_lines.lock().unwrap(), [line]);
 }
 
 /// A recorded served set replays from a reader while another writer holds the Kernel writer.
@@ -1127,6 +1131,15 @@ async fn an_emergency_pass_records_the_set_that_its_answer_has_and_no_other() {
         .map(|record| record.decision_object_ids.join(" "))
         .collect();
     assert_eq!(sets, ["mem-a mem-own"]);
+    // The first run's block was stored as well, so the log has both.
+    let line = |counts: &str| {
+        format!("daemon: project memory block of session \"ses\": entries served: {counts}")
+    };
+    let lines = [
+        line("1; left out for room: 0; left out as the session's own statements: 1 (mem-own)"),
+        line("2; left out for room: 0; left out as the session's own statements: 0"),
+    ];
+    assert_eq!(*handler.block_lines.lock().unwrap(), lines);
     assert_eq!(counts(&handler), [("written", 1)]);
 }
 

@@ -750,12 +750,15 @@ fn memory_render_identity(base: String, ctx: &ProducerContext<'_>) -> String {
     }
 }
 
-/// Assigns the pinned read's composition at a HARD or when a folding child's block is first written or rebuilt, and returns what a serve record of it holds. A committed Available read is still required to record a serve.
-fn freeze_project_memory(meta: &mut ModuleMeta, ctx: &ProducerContext<'_>) -> Option<ServedSet> {
+/// Assigns the pinned read's composition at a HARD or when a folding child's block is first written or rebuilt, and returns what a serve record of it holds, beside what the log tells of it. A committed Available read is still required to record a serve.
+fn freeze_project_memory(
+    meta: &mut ModuleMeta,
+    ctx: &ProducerContext<'_>,
+) -> Option<(ServedSet, String)> {
     meta.project_memory = ctx.project_memory_composition();
     meta.project_memory_reader.clone_from(&ctx.memory_reader);
     match ctx.injected_memory()? {
-        CanonicalMemoryRead::Available(read) => Some(read.served_set()),
+        CanonicalMemoryRead::Available(read) => Some((read.served_set(), read.report())),
         CanonicalMemoryRead::Withheld(_) => None,
     }
 }
@@ -2050,8 +2053,8 @@ pub struct TransformWithProjection {
     pub(crate) derived: Option<ProposedDerivedState>,
     pub(crate) boundary_read_error: Option<TransformError>,
     /// Whether this attempt assigned the pinned read's composition at a HARD or while writing or rebuilding a folding child's block. It is durable only with `response.committed`.
-    /// Within it stands what the block then holds, or `None` where the read was withheld.
-    pub(crate) froze_composition: Option<Option<ServedSet>>,
+    /// Within it stands what the block then holds and what the log tells of it, or `None` where the read was withheld.
+    pub(crate) froze_composition: Option<Option<(ServedSet, String)>>,
     /// The messages that this run saw edited.
     pub(crate) edited_mids: BTreeSet<String>,
 }
