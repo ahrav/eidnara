@@ -587,7 +587,8 @@ fn the_misses_of_every_arm_are_printed_by_their_stage() {
     assert_eq!(lost("### invented-harness, aged"), expected);
 }
 
-/// Rejects a report that joins the cells or the records of two workflows.
+/// Rejects a report that joins the cells or the records of two workflows, and one that names
+/// another workflow of the manifest than the one of its scores.
 #[test]
 fn a_report_is_of_the_one_workflow_of_its_scores() {
     let of_one = report_comparison(&run()).unwrap();
@@ -598,10 +599,13 @@ fn a_report_is_of_the_one_workflow_of_its_scores() {
     let mut cell = run.manifest.asked[0].clone();
     cell.workflow = "invented-later".to_string();
     run.manifest.asked.insert(0, cell);
-    // The same arm as the scored one, with other figures.
+    // The same arm as the scored one, with other figures: its first task is its slowest now, and its
+    // store holds another count.
     let mut record = run.records[2].clone();
     record.head.workflow = "invented-later".to_string();
-    record.rows[0].elapsed_ms += 1;
+    record.rows[0].elapsed_ms += 1_000;
+    let lived = record.head.run.get_or_insert_default();
+    lived.stored_memories = Some(StoredMemories::Count(7));
     run.records.insert(0, record);
     let of_two = report_comparison(&run).unwrap();
     assert_eq!(of_two.gate, of_one.gate);
@@ -617,6 +621,15 @@ fn a_report_is_of_the_one_workflow_of_its_scores() {
     let of_other = report_comparison(&run).unwrap();
     let ran = "- invented-harness, invented-later, fresh: run (eidnara)";
     assert_eq!(under(&of_other.text, "## What ran"), [ran]);
+    let named = "- workflow of this report: invented-later";
+    assert_eq!(under(&of_other.text, "## What the run was")[0], named);
+    // Its figures are those of the other record: 90 ms and 1,000 more, and the other store.
+    let lived = under(&of_other.text, "### invented-harness, fresh, eidnara");
+    let stored = "- stored memories: fresh project count 7, aged project not stated";
+    assert_eq!(lived[3], stored);
+    let slowest = "p 95, value 1090)";
+    assert!(of_other.text.contains(slowest), "{}", of_other.text);
+    assert!(!of_one.text.contains(slowest));
     let pair = json!({"harness": "invented-harness", "workflow": "invented-later"});
     assert_eq!(of_other.gate.unwrap()["combinations"], json!([pair]));
 }
