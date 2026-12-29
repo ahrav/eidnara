@@ -57,7 +57,11 @@ import {
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
 import { TimeoutError } from "../../shared/with-timeout";
-import { CAPTURE_OFF_FILES, writeCaptureOffFiles } from "../../testing/capture-off-files";
+import {
+    CAPTURE_OFF_FILES,
+    saidWhileOff,
+    writeCaptureOffFiles,
+} from "../../testing/capture-off-files";
 import { answerOf, expectSentinel } from "../../testing/command-answer";
 import { everyLogCall } from "../../testing/every-log-call";
 import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
@@ -11687,16 +11691,17 @@ describe("eidnara hook", () => {
     });
 
     it.each([
-        // The sign of memory that a `false` turned off is Pi's alone.
+        // The project's file counts for a session of its project, and OpenCode names no directory for this one.
         [
-            "holds no sign of its own for memory that a file turned off",
+            "names the switch and the user's own file, with no directory, for memory that the file turned off",
             {
                 memory: { enabled: false, injection_budget_tokens: 4_000 },
                 memoryOffSources: [
+                    { tier: "user", shownPath: "/home/u/eidnara.jsonc" },
                     { tier: "project", shownPath: "/project/.eidnara/eidnara.jsonc" },
                 ],
             },
-            undefined,
+            "Memory is off (memory.enabled = false in your own file eidnara.jsonc), and nothing",
             NO_SUMMARIZER_CAUSE,
         ],
         [
@@ -11775,17 +11780,20 @@ describe("eidnara hook", () => {
             // A checkout, whose root holds the file, and two directories below it.
             const [below, beside] = ["below", "beside"].map((name) => join(project, name));
             for (const made of [join(project, ".git"), below, beside]) mkdirSync(made);
-            const own = "Automatic capture is off: it takes nothing";
+            const own =
+                "Automatic capture is off: it takes nothing from what you say in this session now.";
+            const user = "eidnara.jsonc";
+            const both = { user, project: "eidnara.jsonc" };
             for (const [directory, parentID, said, launched = project] of [
                 // The answer can stand in a log, so the file has no directory in it.
-                [project, undefined, files.said("eidnara.jsonc")],
+                [project, undefined, saidWhileOff(files, files.said("eidnara.jsonc"), both)],
                 // An instance that was started below the root loaded the root's file, and so did the session beside it.
-                [beside, undefined, files.said("eidnara.jsonc"), below],
-                // The settings are not those of another project, nor of one that OpenCode did not name, and a subagent's
-                // words are never taken.
-                [other, undefined, own],
-                [undefined, undefined, own],
-                [project, "ses-parent", own],
+                [beside, undefined, saidWhileOff(files, files.said("eidnara.jsonc"), both), below],
+                // The project's settings are not those of another project, nor of one that OpenCode did not name.
+                [other, undefined, saidWhileOff(files, own, { user })],
+                [undefined, undefined, saidWhileOff(files, own, { user })],
+                // A subagent's words are never taken, so nothing says that they can be read later, and its file is named.
+                [project, "ses-parent", saidWhileOff(files, own, both)],
             ] as const) {
                 const client = createClientMock();
                 client.session.get = mock(async () => {
@@ -11803,7 +11811,7 @@ describe("eidnara hook", () => {
                 // The capture that is off is that of the session's own directory, or of the launch's where none is named.
                 expect(fake.calls.at(-1)?.projectRoot).toBe(directory ?? launched);
                 const memory = answer.match(/^\*\*Memory:\*\* (.*)$/m)?.[1];
-                expect(said === own ? memory?.slice(0, own.length) : memory).toBe(said);
+                expect(memory).toBe(said);
             }
         } finally {
             if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;

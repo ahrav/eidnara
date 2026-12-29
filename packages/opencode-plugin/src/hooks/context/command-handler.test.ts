@@ -1024,8 +1024,12 @@ describe("createEidnaraCommandHandler", () => {
                 "Memory stays off behind the start: a settings file could not be read.";
             const memoryOffUnread =
                 "Memory is off (eidnara.jsonc cannot be read), and no more of it.";
+            const memoryOffWritten = () =>
+                "Memory is off (memory.enabled = false in your own file eidnara.jsonc), and more.";
             for (const [sessionId, extra, said] of [
                 ["ses-off", { memoryOffUnread }, `${NOT_UP} ${STAYS_OFF}`],
+                // The person set that switch, so a toast of the start leaves it to the status behind it.
+                ["ses-written", { memoryOffWritten }, NOT_UP],
                 ["ses-on", {}, NOT_UP],
             ] as const) {
                 const received = connectTui(sessionId);

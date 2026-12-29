@@ -9,7 +9,11 @@ import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
 import { clip, describeError, getErrorMessage } from "@eidnara/opencode/shared/error-message";
 import { errorFields } from "@eidnara/opencode/shared/log-facts";
 import { logFact, sessionLog } from "@eidnara/opencode/shared/logger";
-import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
+import {
+    captureStatusText,
+    memoryOffBeside,
+    memoryStatusText,
+} from "@eidnara/opencode/shared/memory-capture";
 import { statusProjectLines } from "@eidnara/opencode/shared/memory-project";
 import { modelUsageLines } from "@eidnara/opencode/shared/model-usage";
 import {
@@ -199,15 +203,12 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     }
                     lines.push(...notes);
                 }
+                const projectOff = dialogDeps.storedProjectCaptureOff;
                 const memory = [
-                    dialogDeps.storedMemoryOff,
+                    memoryOffBeside(daemonStatus, dialogDeps.storedMemoryOff, projectOff),
                     dialogDeps.standingNotice,
                     captureStatusText(daemonStatus, dialogDeps.offersCapture === true),
-                    memoryStatusText(
-                        daemonStatus,
-                        dialogDeps.memoryNotice,
-                        dialogDeps.storedProjectCaptureOff,
-                    ),
+                    memoryStatusText(daemonStatus, dialogDeps.memoryNotice, projectOff),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);
                 const spent = modelUsageLines(daemonStatus, true);

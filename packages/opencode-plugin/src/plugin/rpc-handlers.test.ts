@@ -36,7 +36,11 @@ import {
 } from "../shared/rpc-types";
 import { Database } from "../shared/sqlite";
 import { closeQuietly } from "../shared/sqlite-helpers";
-import { CAPTURE_OFF_FILES, writeCaptureOffFiles } from "../testing/capture-off-files";
+import {
+    CAPTURE_OFF_FILES,
+    saidWhileOff,
+    writeCaptureOffFiles,
+} from "../testing/capture-off-files";
 import { checkoutTree, youngCheckoutSentence } from "../testing/checkout-tree";
 import { answerOf } from "../testing/command-answer";
 import { gitEntryReads } from "../testing/git-entry-reads";
@@ -318,30 +322,41 @@ describe("registerRpcHandlers", () => {
         expect(await noticeOf("ses-other")).toBe(MEMORY_EXTRACTION_WAITS_NOTICE);
     });
 
-    // The daemon that cannot read the file either says that capture is off, and a user has to hear why.
-    test("status-detail says that memory is off since a settings file cannot be read, and not for a switch that somebody wrote", async () => {
+    // The daemon that cannot read the file either says that capture is off, and a user has to hear why. Rejects a dialog
+    // that says it under an answer alone.
+    test("status-detail says that memory is off since a settings file cannot be read, or by the switch that somebody wrote", async () => {
         const capture = "Automatic capture is off";
         for (const [unread, said] of [
             [true, "Memory is off (Eidnara cannot read your own file /u/eidnara.jsonc; `eidnara"],
-            [undefined, capture],
+            [
+                undefined,
+                "Memory is off (memory.enabled = false in your own file /u/eidnara.jsonc), and nothing",
+            ],
         ] as const) {
             const source = { tier: "user" as const, shownPath: "/u/eidnara.jsonc", unread };
-            const { handlers } = register(
-                { memory: { enabled: false } },
-                { ...DAEMON_STATUS, capture: "off" },
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                undefined,
-                { memoryOffSources: [source] },
-            );
-            const detail = (await handlers.get("status-detail")?.({
-                sessionId: "ses-handler-memory-off",
-            })) as unknown as StatusDetail;
-            expect(detail.memoryNotice).toStartWith(said);
-            expect(detail.memoryNotice).toContain(capture);
+            const answerTo = async (status: Parameters<typeof register>[1]) => {
+                const { handlers } = register(
+                    { memory: { enabled: false } },
+                    status,
+                    undefined,
+                    undefined,
+                    undefined,
+                    undefined,
+                    undefined,
+                    undefined,
+                    { memoryOffSources: [source] },
+                );
+                const sessionId = "ses-handler-memory-off";
+                return (await handlers.get("status-detail")?.({ sessionId })) as never as {
+                    memoryNotice?: string;
+                    stillHolds?: string;
+                };
+            };
+            const { memoryNotice } = await answerTo({ ...DAEMON_STATUS, capture: "off" });
+            expect(memoryNotice).toStartWith(said);
+            expect(memoryNotice).toContain(capture);
+            const { stillHolds } = await answerTo(new Error("route closed"));
+            expect(stillHolds).toStartWith(said);
         }
     });
 
@@ -369,7 +384,9 @@ describe("registerRpcHandlers", () => {
             const detail = (await handlers.get("status-detail")?.({
                 sessionId: "ses-handler-capture-off",
             })) as unknown as StatusDetail;
-            expect(detail.memoryNotice).toBe(files.said(file));
+            const user = join(root, "config", "eidnara", "eidnara.jsonc");
+            const said = saidWhileOff(files, files.said(file), { user, project: file });
+            expect(detail.memoryNotice).toBe(said);
         } finally {
             if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = configHome;
@@ -621,6 +638,8 @@ describe("registerRpcHandlers", () => {
         function two(
             named: (sessionId: string) => string | null,
             status: { summary?: string; capture?: "off" } = {},
+            /** The user's own file, where it holds `memory.enabled` `false` beside each project's. */
+            userFile?: string,
         ) {
             const ends = new AbortController();
             const instance = (
@@ -640,13 +659,26 @@ describe("registerRpcHandlers", () => {
                     directory,
                     named,
                     undefined,
-                    { captureOffSources: [{ tier: "project", shownPath }] },
+                    {
+                        captureOffSources: [{ tier: "project", shownPath }],
+                        ...(userFile && {
+                            isOffByUser: true,
+                            memoryOffSources: [
+                                { tier: "user", shownPath: userFile },
+                                { tier: "project", shownPath },
+                            ],
+                        }),
+                    },
                 );
                 return { live, handlers, calls, published };
             };
             const chain = { history_summarizer: { model: "provider/summarizer" } };
             const terminal = instance(terminalAt, 70, { memory: { enabled: false } });
-            const other = instance(otherAt, 40, { ...chain, cache_ttl: "10m" });
+            const other = instance(otherAt, 40, {
+                ...chain,
+                cache_ttl: "10m",
+                ...(userFile && { memory: { enabled: false } }),
+            });
             const poll = async (sessionId: string) => {
                 const params = { sessionId, directory: terminalAt };
                 const snapshot = await terminal.handlers.get("sidebar-snapshot")?.(params);
@@ -711,6 +743,22 @@ describe("registerRpcHandlers", () => {
                 "Automatic capture is off: it takes nothing",
             );
             end();
+        });
+
+        // Rejects the terminal's project file in the dialog of a session of another project, and a user's no that is lost there.
+        test("is told of the user's own file that turned memory off wherever it runs, and of its own project's file alone", async () => {
+            const user = "in your own file /u/eidnara.jsonc";
+            const own = `${user} and in the project's file ${join(otherAt, "eidnara.jsonc")}`;
+            for (const [at, said] of [
+                [otherAt, own],
+                [join(work, "elsewhere"), user],
+                [null, user],
+            ] as const) {
+                const { poll, end } = two(() => at, { capture: "off" }, "/u/eidnara.jsonc");
+                const { notice } = await poll(`ses-memory-off-${at?.length}`);
+                expect(notice).toStartWith(`Memory is off (memory.enabled = false ${said}), and`);
+                end();
+            }
         });
 
         test("is shown with none of the terminal's settings where no instance runs its directory, or none is named", async () => {

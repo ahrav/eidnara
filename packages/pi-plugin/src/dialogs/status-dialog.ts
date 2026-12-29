@@ -30,7 +30,11 @@ import {
     readSearchMemorySnapshot,
     stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
-import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
+import {
+    captureStatusText,
+    memoryOffBeside,
+    memoryStatusText,
+} from "@eidnara/opencode/shared/memory-capture";
 import { blockMemoryCount, countMemories } from "@eidnara/opencode/shared/memory-list";
 import { ownProjectLines, shownRootEnd } from "@eidnara/opencode/shared/memory-project";
 import { modelUsageLines } from "@eidnara/opencode/shared/model-usage";
@@ -690,7 +694,7 @@ export function buildPiStatusDetail(
         ...(memoryText === undefined ? {} : { memoryNotice: memoryText }),
         unreadFileNotice: deps.unreadFileNotice,
         ...(captureText === undefined ? {} : { captureStatus: captureText }),
-        memoryOff: deps.memoryOff,
+        memoryOff: memoryOffBeside(daemonStatus, deps.memoryOff, deps.projectCaptureOff),
         modelUsage: modelUsageLines(daemonStatus, true),
         newWorkTokens: 0,
         totalInputTokens: 0,

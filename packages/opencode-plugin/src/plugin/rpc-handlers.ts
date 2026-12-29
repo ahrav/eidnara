@@ -69,7 +69,9 @@ import {
     isMemoryOffUnread,
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
+    memoryOffBeside,
     memoryOffNotice,
+    memoryOffWrittenNotice,
     memoryStatusText,
     projectCaptureOffText,
 } from "../shared/memory-capture";
@@ -140,6 +142,8 @@ interface SessionOwner {
     projectCaptureOff: string | undefined;
     /** That memory is off since a settings file could not be read. Where somebody wrote a `false`, this is absent. */
     memoryOffUnread: string | undefined;
+    /** That memory is off by a `false` that the user's own file or the project's holds. */
+    memoryOffWritten: string | undefined;
     /** Whether this instance hands in what is said in its sessions, its subagents aside. */
     offersCapture: boolean;
     ownership: CompactionOwnership;
@@ -938,6 +942,7 @@ export function registerRpcHandlers(
         },
         projectCaptureOff: projectCaptureOffText(config),
         memoryOffUnread: isMemoryOffUnread(config) ? memoryOffNotice(config) : undefined,
+        memoryOffWritten: memoryOffWrittenNotice(config, true),
         offersCapture: memoryAutoCaptureEnabled(config) && !projectConfigDisabled(),
         ownership: {
             enabled: isCompactionEnabled(config),
@@ -951,6 +956,8 @@ export function registerRpcHandlers(
         kernelClientResolver({ host: config.host }, args.lifetime),
         false,
     );
+    // The user's own file counts for such a session too.
+    const memoryOffByUser = memoryOffWrittenNotice(config, false);
     const home = realDirectory(directory);
     ownersByDirectory.set(home, own);
     args.lifetime?.addEventListener("abort", () => {
@@ -1056,8 +1063,9 @@ export function registerRpcHandlers(
         const standing = owner?.liveSessionState.standingNotices.get(sessionId);
         const cause = owner?.foldAuthority && compactionOffText(owner.foldAuthority.startup);
         const compactionOff = cause && `Compaction is disabled: ${cause}`;
+        const memoryOff = owner ? owner.memoryOffWritten : memoryOffByUser;
         if (typeof inputs === "string") {
-            const stillHolds = [owner?.memoryOffUnread, standing, compactionOff]
+            const stillHolds = [owner?.memoryOffUnread, memoryOff, standing, compactionOff]
                 .filter(Boolean)
                 .join("\n\n");
             const error = inputs || "status detail unavailable";
@@ -1088,6 +1096,7 @@ export function registerRpcHandlers(
         const projectOff = detail.isSubagent ? undefined : owner?.projectCaptureOff;
         const memory = [
             owner?.memoryOffUnread,
+            memoryOffBeside(inputs.moduleStatus, memoryOff, projectOff),
             standing,
             memoryStatusText(inputs.moduleStatus, owner?.memoryNotice, projectOff),
         ].filter((text) => text !== undefined);

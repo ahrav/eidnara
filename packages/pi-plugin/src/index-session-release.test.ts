@@ -50,7 +50,7 @@ import {
     rejectedRepeatNotice,
 } from "@eidnara/opencode/shared/memory-capture";
 import * as regularFile from "@eidnara/opencode/shared/regular-file";
-import { CAPTURE_OFF_FILES } from "@eidnara/opencode/testing/capture-off-files";
+import { CAPTURE_OFF_FILES, saidWhileOff } from "@eidnara/opencode/testing/capture-off-files";
 import { everyLogCall } from "@eidnara/opencode/testing/every-log-call";
 import { refusingInstall, UPDATED_SENTENCE } from "@eidnara/opencode/testing/updated-package";
 import { daemonBelowTransport } from "./__tests__/daemon-below-transport";
@@ -597,8 +597,16 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(texts).toHaveLength(1);
             // The session stores this answer, so the file has no directory in it.
             expect(texts[0]).toContain(
-                `**Memory:** ${saidOf("eidnara.jsonc")} Memory is off for this project (eidnara.jsonc). What you say here can still be read`,
+                "**Memory:** Memory is off for this project (eidnara.jsonc). What you say here can still be read",
             );
+            // Rejects a status that says the same no twice, in sentences that part on what comes later.
+            expect(texts[0]).not.toContain("nothing you say in this session is stored as a memory");
+            // The daemon gave no answer, so only the plugin's own load tells that memory is off.
+            call.mockImplementationOnce(async () => {
+                throw new Error("the daemon is gone");
+            });
+            await registrations.commandHandlers.get("eidnara-status")?.("", ctx);
+            expect(texts.pop()).toContain(`**Memory:** ${saidOf("eidnara.jsonc")}`);
             // The command and both tools get the file from the same load.
             const cause = `(memory.enabled = false in the project's file ${file})`;
             const mark = registrations.commandHandlers.get("eidnara-memory-mark");
@@ -661,12 +669,17 @@ describe("Pi daemon transport across runtime teardown", () => {
             const status = registrations.commandHandlers.get("eidnara-status");
             await status?.("", { ...ctx, hasUI: false });
             await status?.("", { ...ctx, hasUI: true });
-            // The session stores the text, so the file has no directory in it. The line on memory that a file turned off stays ahead.
+            // The session stores the text, so the file has no directory in it.
             expect(texts).toHaveLength(1);
-            expect(texts[0]?.match(/^\*\*Memory:\*\* .*$/m)?.[0]).toEndWith(
-                ` ${files.said("eidnara.jsonc")}`,
+            const name = "eidnara.jsonc";
+            const stored = saidWhileOff(files, files.said(name), { user: name, project: name });
+            expect(texts[0]?.match(/^\*\*Memory:\*\* (.*)$/m)?.[1]).toBe(stored);
+            const user = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", name);
+            const shown = saidWhileOff(files, files.said(file), { user, project: file });
+            expect(drawn).toContain(` ${shown} `);
+            expect(drawn.includes("nothing you say in this session is stored")).toBe(
+                shown.includes("nothing you say in this session is stored"),
             );
-            expect(drawn).toContain(` ${files.said(file)} `);
             // In the home directory, which is no project here, nothing is ever taken.
             const home = projectDirectory();
             writeFileSync(join(home, ".eidnara", "eidnara.jsonc"), readFileSync(file));

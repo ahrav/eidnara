@@ -24,6 +24,7 @@ import {
     captureStatusText,
     editorPromptMark,
     markOpenCodeCommandParts,
+    memoryOffBeside,
     memoryStatusText,
     TYPED_AT,
 } from "../../shared/memory-capture";
@@ -646,6 +647,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     projectCaptureOff?: (sessionId: string) => string | undefined;
     /** That memory is off since a settings file could not be read. Where somebody wrote a `false`, this is absent. */
     memoryOffUnread?: string;
+    /** That memory is off by a `false` that a file of the session holds. A toast of a daemon that is not up leaves it out. */
+    memoryOffWritten?: (sessionId: string) => string | undefined;
     /** The `memory.auto_inject.enabled` that this instance loaded. */
     autoInject?: boolean;
     /** What a notice said of the session's requests, as long as it holds. */
@@ -934,6 +937,7 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 const projectOff = isSubagent ? undefined : deps.projectCaptureOff?.(sessionId);
                 const memory = [
                     deps.memoryOffUnread,
+                    memoryOffBeside(rustStatus, deps.memoryOffWritten?.(sessionId), projectOff),
                     deps.standingNotice?.(sessionId),
                     captureStatusText(rustStatus, offers),
                     memoryStatusText(rustStatus, deps.memoryNotice, projectOff),

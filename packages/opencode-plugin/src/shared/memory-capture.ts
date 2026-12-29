@@ -474,6 +474,36 @@ export function isMemoryOffUnread(config: KernelClientConfig): boolean {
 }
 
 /**
+ * `memoryOffNotice` for a `false` that somebody wrote into a file that counts for the session: the user's own for each,
+ * the project's where the session `isOfProject`. `undefined` where one could not be read, which goes by
+ * {@link isMemoryOffUnread}. With `isStored` each file goes by its name alone.
+ */
+export function memoryOffWrittenNotice(
+    config: KernelClientConfig,
+    isOfProject: boolean,
+    isStored = false,
+): string | undefined {
+    const memoryOffSources = config.memoryOffSources?.filter(
+        ({ tier }) => isOfProject || tier === "user",
+    );
+    if (isMemoryOffUnread(config) || !memoryOffSources?.length) return undefined;
+    const notice = isStored ? storedMemoryOffNotice : memoryOffNotice;
+    return notice({ ...config, memoryOffSources });
+}
+
+/**
+ * The memory-off sentence of a status, which gives way where {@link memoryStatusText} says `projectOff` of the same
+ * answer: that names the file too, and also what its no leaves open for later.
+ */
+export function memoryOffBeside(
+    status: unknown,
+    memoryOff: string | undefined,
+    projectOff: string | undefined,
+): string | undefined {
+    return projectOff !== undefined && record(status)?.capture === "off" ? undefined : memoryOff;
+}
+
+/**
  * Memory extraction requires a summarizer model even when auto-capture is enabled. `admission` is the loader's word on the
  * files that `config` came from: of a refused one the user is told that, and not to choose a model.
  */

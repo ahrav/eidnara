@@ -13,6 +13,8 @@ interface CaptureOffFiles {
     beside?: Record<string, unknown>;
     /** The same of the project's file. */
     project?: Record<string, unknown>;
+    /** The files of these that hold `memory.enabled` `false`. */
+    memoryOffIn?: readonly ("user" | "project")[];
     /** The sentence, with the project's file as the status shows it. */
     said: (file: string) => string;
 }
@@ -26,6 +28,7 @@ export const CAPTURE_OFF_FILES: readonly CaptureOffFiles[] = [
     {
         name: "the project's file, memory.enabled",
         project: { enabled: false },
+        memoryOffIn: ["project"],
         said: (file) => `Memory is off for this project (${file}). ${LATER}`,
     },
     {
@@ -37,9 +40,22 @@ export const CAPTURE_OFF_FILES: readonly CaptureOffFiles[] = [
     {
         name: "the project's file, both keys",
         project: { enabled: false, auto_capture: false },
+        memoryOffIn: ["project"],
         said: (file) => `Memory is off for this project (${file}). ${LATER}`,
     },
-    { name: "the user's own file, memory.enabled", user: { enabled: false }, said: OWN_NO },
+    {
+        name: "the user's own file, memory.enabled",
+        user: { enabled: false },
+        memoryOffIn: ["user"],
+        said: OWN_NO,
+    },
+    {
+        name: "both files, memory.enabled",
+        user: { enabled: false },
+        project: { enabled: false },
+        memoryOffIn: ["user", "project"],
+        said: OWN_NO,
+    },
     {
         name: "the user's own file, memory.auto_capture",
         user: { auto_capture: false },
@@ -56,12 +72,14 @@ export const CAPTURE_OFF_FILES: readonly CaptureOffFiles[] = [
         name: "both files, each with a key of its own",
         user: { auto_capture: false },
         project: { enabled: false },
+        memoryOffIn: ["project"],
         said: OWN_NO,
     },
     {
         name: "both files, each with the other's key",
         user: { enabled: false },
         project: { auto_capture: false },
+        memoryOffIn: ["user"],
         said: OWN_NO,
     },
     // The daemon takes each of these for the user's own no.
@@ -97,6 +115,23 @@ export const CAPTURE_OFF_FILES: readonly CaptureOffFiles[] = [
         said: (file) => `Automatic capture is off for this project (${file}). ${LATER}`,
     },
 ];
+
+/**
+ * What a status says of memory while capture is off, where `files` holds the path of each file that counts for the
+ * session: the sentence that names the switch and its file, and `said`, which stands alone where it names the project's.
+ */
+export function saidWhileOff(
+    { memoryOffIn = [] }: CaptureOffFiles,
+    said: string,
+    files: { user: string; project?: string },
+): string {
+    const named = memoryOffIn.flatMap((tier) => {
+        const whose = tier === "user" ? "your own file" : "the project's file";
+        return files[tier] === undefined ? [] : [` in ${whose} ${files[tier]}`];
+    });
+    if (named.length === 0 || said.startsWith("Memory is off for this project (")) return said;
+    return `Memory is off (memory.enabled = false${named.join(" and")}), and nothing you say in this session is stored as a memory while it is off. ${said}`;
+}
 
 /** Writes the files, the user's below `configHome`, and returns the path of the project's. */
 export function writeCaptureOffFiles(
