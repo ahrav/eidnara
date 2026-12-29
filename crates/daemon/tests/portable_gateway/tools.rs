@@ -789,8 +789,9 @@ fn holds_a_handle(text: &str) -> bool {
 /// memory's text, the workspace, the principal or the project's directory, over a session with a Find, a Read, a
 /// refused call, a call of another tool and an unread line, once under a launch of a workspace alone and once under one
 /// that maps a project. The key of the memory stands in a result, as the answer has it, and in no line of the log.
-/// The launch's line names the build's version and capabilities. The control is a plain gateway, whose Bind answer
-/// holds a handle in the form looked for.
+/// The launch's line names the build's version and capabilities. I3: each line of the log holds its members of the
+/// starting head and no other, so a mode that logs a call's sentence, its tool or its text beside them fails. The
+/// control is a plain gateway, whose Bind answer holds a handle in the form looked for.
 #[tokio::test]
 async fn no_log_line_and_no_result_holds_a_handle_a_query_or_a_name() {
     let daemon = Daemon::start().await;
@@ -868,6 +869,29 @@ async fn no_log_line_and_no_result_holds_a_handle_a_query_or_a_name() {
     assert_eq!(read, 2, "each Read answered its content");
     let answered = ["bound", "complete", "content", "malformed_request"];
     assert_eq!(outcomes(&log), [answered, answered].concat());
+    // I3: a line of the log holds the members that it held ahead of the sentences, a refused call's its fault among
+    // them, and a session holds no further line.
+    let of_a_call = ["duration_us", "event", "outcome", "request_id", "wait_us"];
+    #[rustfmt::skip]
+    let of_a_session = [
+        vec!["capabilities", "duration_us", "event", "mapped", "outcome", "request_id", "version", "wait_us"],
+        vec!["event", "offered", "served"],
+        of_a_call.to_vec(),
+        of_a_call.to_vec(),
+        vec!["duration_us", "event", "fault", "outcome", "request_id", "wait_us"],
+        vec!["event"],
+    ];
+    let members = |note: &Value| {
+        let line = note.as_object().expect("a line is an object");
+        let mut members: Vec<String> = line.keys().cloned().collect();
+        members.sort();
+        members
+    };
+    let held: Vec<Vec<String>> = notes(&log).iter().map(members).collect();
+    assert!(
+        held == [of_a_session.clone(), of_a_session].concat(),
+        "the members of the log's lines: {held:?}"
+    );
     let keys = key_forms(&daemon);
     let secrets = keys.iter().map(String::as_str);
     let secrets = secrets.chain([
@@ -1425,9 +1449,11 @@ fn nothing_found() -> Value {
 /// that holds the query's stop word alone or has its word as its category alone, a record that is the binding's own
 /// principal's and is served under version 2 alone, a record that has expired, one whose word case folding keeps from the
 /// query's, both of which a Read answers, a word of one letter that a visible record holds, and a query with no word that
-/// is searched. Each is the first call of a server of its own. The controls are a Find that the hidden record was a result
+/// is searched; and under a binding of version 2 a record that is another principal's own and a word that no record
+/// holds. Each is the first call of a server of its own. The controls are a Find that the hidden record was a result
 /// of ahead of its rejection, one that the visible record is a result of, one under version 2 that finds the principal's
-/// own, and the two Reads. A sentence that tells one cause from another fails.
+/// own, one under version 2 by the other principal, which finds that one's own, and the two Reads. A sentence that tells
+/// one cause from another fails, and so does one that a binding of version 2 alone gets.
 /// `a_server_keeps_the_memory_switch_its_launch_found` has a launch whose memory is off.
 #[tokio::test]
 async fn an_empty_find_reads_the_same_for_every_cause() {
@@ -1440,6 +1466,10 @@ async fn an_empty_find_reads_the_same_for_every_cause() {
         serde_json::from_str(&put("ws-common", "own", "a beacon burns")).expect("a statement");
     (own["author"], own["own"]) = (json!("p-1"), json!(true));
     let own = seeded(&daemon, &own.to_string()).await;
+    let mut others: Value =
+        serde_json::from_str(&put("ws-common", "others", "an anchor holds")).expect("a statement");
+    (others["author"], others["own"]) = (json!("p-2"), json!(true));
+    let others = seeded(&daemon, &others.to_string()).await;
     let expired = seeded(&daemon, &expired_put("ws-common", "expired", "meadow")).await;
     let sigma = seeded(&daemon, &put("ws-common", "sigma", "ΟΔΟΣ:alpha")).await;
     let ask = async |launch: String, query: &str| {
@@ -1449,11 +1479,14 @@ async fn an_empty_find_reads_the_same_for_every_cause() {
         found
     };
     let version_2 = launch("ws-common").replace(r#""versions":[1]"#, r#""versions":[1,2]"#);
+    let of_the_other = version_2.replace(r#""principal":"p-1""#, r#""principal":"p-2""#);
+    assert_ne!(of_the_other, version_2);
     let key = |written: &Value| written["object_id"].as_str().expect("a key").to_owned();
     for (launch, query, key) in [
         (launch("ws-alpha"), "lantern", hidden.object_id.clone()),
         (launch("ws-common"), "ferry", key(&common)),
-        (version_2, "beacon", key(&own)),
+        (version_2.clone(), "beacon", key(&own)),
+        (of_the_other, "anchor", key(&others)),
     ] {
         let shown = ask(launch, query).await;
         let results = &shown["structuredContent"]["results"];
@@ -1470,7 +1503,7 @@ async fn an_empty_find_reads_the_same_for_every_cause() {
     daemon
         .dispose(root, &hidden.object_id, "explicit_reject", "rejected")
         .await;
-    for (workspace, query) in [
+    let of_version_1 = [
         ("ws-empty", "lantern"),
         ("ws-alpha", "lantern"),
         ("ws-alpha", "harbor"),
@@ -1481,9 +1514,12 @@ async fn an_empty_find_reads_the_same_for_every_cause() {
         ("ws-common", "ΟΔΟΣ"),
         ("ws-common", ""),
         ("ws-common", " ?f! "),
-    ] {
-        let found = ask(launch(workspace), query).await;
-        assert_eq!(found, nothing_found(), "{query} in {workspace}");
+    ];
+    let of_version_1 = of_version_1.map(|(workspace, query)| (launch(workspace), query));
+    let of_version_2 = ["anchor", "harbor"].map(|query| (version_2.clone(), query));
+    for (launch, query) in of_version_1.into_iter().chain(of_version_2) {
+        let found = ask(launch.clone(), query).await;
+        assert_eq!(found, nothing_found(), "{query} under {launch}");
     }
 }
 
