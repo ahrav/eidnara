@@ -655,6 +655,7 @@ describe("Pi status dialog", () => {
                 times,
             ]);
             if (contextWindow === 12_000) expect(text).toContain(line);
+            if (contextWindow === 15_999) expect(text).toContain("(15,999 tokens stated;");
             expect(text).toContain(times > 0 ? "42K / ? tokens" : "42K / 100K tokens");
             expect(text.includes("Window ")).toBe(times === 0);
         }

@@ -544,12 +544,20 @@ describe.skipIf(!rustPrereqs.ok)(
                 expect(ahead).toHaveLength(8);
                 return { h, sessionId, ahead };
             };
-            // The same turns bring a fold at a window that Eidnara reads.
-            const read = await eightTurns(30_000);
+            // The same turns bring a fold at the smallest window that Eidnara reads.
+            const read = await eightTurns(16_000);
             expect(held(read.ahead.at(-1)).fold).toBe(true);
             await read.h.dispose();
             const { h: harness, sessionId, ahead } = await eightTurns(12_000);
-            expect(held(ahead.at(-1))).toEqual({ fold: false, ownSummary: false, statement: true });
+            const typed = { fold: false, ownSummary: false, statement: true };
+            expect(ahead.map(held)).toEqual(ahead.map(() => typed));
+            const status = await harness.host.primaryStatus(
+                sessionId,
+                harness.env.workdir,
+                "session.status",
+                { include_history_segments_after_seq: -1 },
+            );
+            expect(status.history_segments).toEqual([]);
 
             harness.mock.enqueue({
                 error: {
@@ -562,10 +570,12 @@ describe.skipIf(!rustPrereqs.ok)(
             const behind = await compactAndGoOn(harness, sessionId);
             const own = { fold: false, ownSummary: true, statement: true };
             expect(behind).toEqual([own, own, own]);
-            // OpenCode offers no tools to the model that writes its summary.
-            const turns = (harness.mainRequests() as Request[]).filter(
-                ({ body }) => !JSON.stringify(body).includes("anchored summary"),
-            );
+            const summarizes = ({ body }: Request) =>
+                JSON.stringify(body).includes("anchored summary");
+            // OpenCode's summary is made from what the user typed. Its call offers the model no tools.
+            const requests = harness.mainRequests() as Request[];
+            expect(requests.filter(summarizes).map(held)).toEqual([typed]);
+            const turns = requests.filter((request) => !summarizes(request));
             expect(turns).toHaveLength(12);
             for (const { body } of turns) {
                 const tools = body.tools as { name: string }[] | undefined;

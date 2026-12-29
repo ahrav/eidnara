@@ -33,8 +33,8 @@ const inTokens = (tokens: number): string => tokens.toLocaleString("en-US");
 
 const UNDER_FLOOR_REMEDIES = {
     opencode:
-        "When the model refuses a request as too long, type /compact, and OpenCode makes one.",
-    pi: "The model can cut its answers or refuse a long session; a model with a larger window does not.",
+        "When the model refuses a request as too long, type /compact to have OpenCode make one.",
+    pi: "The model can cut its answers or refuse a long session; a model with a larger window has more room.",
 } as const;
 
 /** Shown once in a session whose model has a {@link windowUnderFloor}. */

@@ -1225,11 +1225,11 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const refusedNotices = new Map<string, string>();
     /** Sessions whose requests are refused until one is served. A request that meets no daemon says nothing of it. */
     const refusedSessions = new Set<string>();
+    const stateNoticed = new Set<string>();
     // They last as long as the runtime: a session can go on behind a switch that was called off.
     const notUpNoticed = new Set<string>();
     const upAgainNoticed = new Set<string>();
     const noWindowNoticed = new Set<string>();
-    const stateNoticed = new Set<string>();
     // The names of missing models each session has been told of.
     const refusedModelsNoticed = new Map<string, Set<string>>();
     // Pi shares these options across before_agent_start handlers. Read the override flag only

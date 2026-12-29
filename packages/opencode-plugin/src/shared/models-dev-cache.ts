@@ -56,9 +56,6 @@ interface OpencodeClientLike {
 
 type RefreshOutcome = "ok" | "failed" | "timed_out";
 
-// Pi and OpenCode reject the same out-of-range values through this one bound.
-export { isSaneLimit, MAX_SANE_LIMIT, MIN_SANE_LIMIT } from "./window-geometry";
-
 export type OutputReserveConfig = number | { default: number; [modelKey: string]: number };
 
 export interface ModelLimit {
@@ -255,6 +252,11 @@ function persistLimits(directory: string, table: Map<string, CachedModelMetadata
     const target = savedLimitsPath(directory);
     const tmp = `${target}.${process.pid}.tmp`;
     try {
+        // An empty file would take one of the places that the limits of other directories have.
+        if (Object.keys(obj).length === 0) {
+            rmSync(target, { force: true });
+            return;
+        }
         mkdirSync(dirname(target), { recursive: true });
         // `writeFileSync` applies `mode` only when it creates the file, so a stale
         // temp file from an interrupted write must go first or its mode survives.
@@ -492,6 +494,7 @@ async function refreshModelLimitsOnce(
         }
 
         const map = new Map<string, CachedModelMetadata>();
+        let hasGaps = false;
         for (const entry of providers) {
             const p = entry as {
                 id?: string;
@@ -505,7 +508,9 @@ async function refreshModelLimitsOnce(
             };
             if (!p?.id || !p.models || typeof p.models !== "object") continue;
             for (const [modelId, model] of Object.entries(p.models)) {
-                setCachedModelMetadata(map, `${p.id}/${modelId}`, model);
+                const key = `${p.id}/${modelId}`;
+                setCachedModelMetadata(map, key, model);
+                hasGaps ||= !map.has(key);
             }
         }
         if (map.size === 0) {
@@ -524,6 +529,14 @@ async function refreshModelLimitsOnce(
         }
         limits.appliedGeneration = generation;
 
+        // An answer with no limit in it and a model without a figure can be a degraded one: what it does not say stands.
+        const isDegraded =
+            hasGaps && [...map.values()].every((row) => row.underFloor !== undefined);
+        if (isDegraded) {
+            loadPersistedLimitsOnce(limits);
+            for (const [key, row] of limits.table ?? []) if (!map.has(key)) map.set(key, row);
+        }
+
         const previousSize = limits.table?.size ?? null;
         limits.table = map;
         limits.onApplied?.();
@@ -541,7 +554,7 @@ async function refreshModelLimitsOnce(
                 `models-dev-cache: API layer loaded ${map.size} model metadata entries (was ${previousSize})`,
             );
         }
-        return "ok";
+        return isDegraded ? "failed" : "ok";
     } catch (error) {
         sessionLog(
             "global",
@@ -664,7 +677,7 @@ export function getSdkContextLimit(
     }
     loadPersistedLimitsOnce(limits);
     const metadata = lookupMetadataWithTagFallback(limits.table, providerID, modelID);
-    if (!metadata) return undefined;
+    if (!metadata || metadata.underFloor !== undefined) return undefined;
     const rawContext = rawContextOf(metadata);
     const { input, contextCap } = splitDetectedLimit(
         metadata,

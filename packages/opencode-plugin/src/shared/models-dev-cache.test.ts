@@ -376,7 +376,97 @@ describe("models-dev-cache (SDK-only)", () => {
                 expect([getSdkContextLimit("p", model), under(model)]).toEqual([undefined, 12_000]);
             restart();
             expect([getSdkContextLimit("p", "m"), under("m")]).toEqual([undefined, undefined]);
-            expect(readFileSync(cache.savedLimitsPath(HERE), "utf8")).toBe("{}");
+            expect(existsSync(cache.savedLimitsPath(HERE))).toBe(false);
+        });
+
+        test("a directory with windows under the floor alone takes no other one's place among the saved", async () => {
+            const save = async (directory: string, context: number) => {
+                restart(directory);
+                await refreshModelLimitsFromApi(
+                    makeClient([{ id: "p", models: { m: { limit: { context } } } }]),
+                );
+            };
+            for (let n = 0; n < cache.MAX_SAVED_DIRECTORIES; n++) await save(`/work/${n}`, 32_000);
+            const folder = dirname(cache.savedLimitsPath(HERE));
+            const saved = readdirSync(folder).sort();
+            await save("/work/small", 12_000);
+            expect(under("m")).toBe(12_000);
+            expect(readdirSync(folder).sort()).toEqual(saved);
+        });
+
+        test("an answer with a figure under the floor and no limit leaves the limit of a model that it says nothing of", async () => {
+            const both = (context: number) => ({ limit: { context } });
+            await refreshModelLimitsFromApi(
+                makeClient([{ id: "p", models: { a: both(200_000), b: both(32_000) } }]),
+            );
+            let calls = 0;
+            const degraded = (models: Record<string, object>) => ({
+                config: {
+                    providers: async () => {
+                        calls++;
+                        return { data: { providers: [{ id: "p", models }] } };
+                    },
+                },
+            });
+            // Nothing has read the saved limits ahead of the answer.
+            restart();
+            const once = { retries: 1, retryDelayMs: 1 };
+            await refreshModelLimitsFromApi(degraded({ a: {}, b: both(12_000) }), once);
+            expect(calls).toBe(2);
+            for (const start of ["warm", "cold"]) {
+                if (start === "cold") restart();
+                expect([start, getSdkContextLimit("p", "a"), getSdkContextLimit("p", "b")]).toEqual(
+                    [start, 200_000, undefined],
+                );
+                expect(under("b")).toBe(start === "warm" ? 12_000 : undefined);
+            }
+            // Each answer with usage asks again as long as that is so.
+            for (const count of [3, 4]) {
+                await refreshModelLimitsAfterAuthOnce(degraded({ a: {}, b: both(12_000) }));
+                expect(calls).toBe(count);
+            }
+            // With a figure for each model it is a whole answer.
+            await refreshModelLimitsFromApi(degraded({ a: both(8_192), b: both(12_000) }), once);
+            expect([calls, getSdkContextLimit("p", "a"), under("a")]).toEqual([
+                5,
+                undefined,
+                8_192,
+            ]);
+        });
+
+        test("such an answer leaves the modes of that model, and the figure of a tag under the floor", async () => {
+            const models = {
+                m: { limit: { context: 200_000 }, experimental: { modes: { fast: {} } } },
+                "m:tag": { limit: { context: 12_000 } },
+                b: { limit: { context: 32_000 } },
+            };
+            await refreshModelLimitsFromApi(makeClient([{ id: "p", models }]));
+            const degraded = { m: {}, "m:tag": {}, b: { limit: { context: 8_192 } } };
+            await refreshModelLimitsFromApi(makeClient([{ id: "p", models: degraded }]));
+            const read = Object.fromEntries(
+                ["m", "m-fast", "m:tag", "b"].map((model) => [
+                    model,
+                    getSdkContextLimit("p", model) ?? under(model),
+                ]),
+            );
+            expect(read).toEqual({ m: 200_000, "m-fast": 200_000, "m:tag": 12_000, b: 8_192 });
+        });
+
+        test("no limit that a refusal states is read for a model under the floor", async () => {
+            const models = {
+                m: { limit: { context: 12_000 } },
+                capped: { limit: { context: 12_000, input: 8_000 } },
+            };
+            await refreshModelLimitsFromApi(makeClient([{ id: "p", models }]));
+            for (const reservation of ["default", "none"] as const)
+                for (const detectedLimitProvenance of ["combined", "prompt_only"] as const) {
+                    const read = (model: string) =>
+                        getSdkContextLimit("p", model, 9_000, {
+                            reservation,
+                            detectedLimitProvenance,
+                        });
+                    expect([read("m"), read("capped")]).toEqual([undefined, 8_000]);
+                }
         });
 
         test("a window that the overlay states is not read for a model under the floor", async () => {
@@ -450,8 +540,8 @@ describe("models-dev-cache (SDK-only)", () => {
         });
 
         test.each([
-            ["beside the window", { context: 32_000, input: 16_000, output: 8_000 }],
-            ["alone", { input: 16_000, output: 8_000 }],
+            ["beside the window", { context: 32_000, input: 8_000, output: 8_000 }],
+            ["alone", { input: 8_000, output: 8_000 }],
         ])("a prompt cap below the floor for a window counts %s, before and behind a restart", async (_where, limit) => {
             await refreshModelLimitsFromApi(
                 makeClient([{ id: "local", models: { m: { limit } } }]),
@@ -470,10 +560,10 @@ describe("models-dev-cache (SDK-only)", () => {
                     input: getSdkInputLimit("local", "m"),
                 }).toEqual({
                     start,
-                    soft: 16_000,
-                    hard: 16_000,
-                    unreserved: 16_000,
-                    input: 16_000,
+                    soft: 8_000,
+                    hard: 8_000,
+                    unreserved: 8_000,
+                    input: 8_000,
                 });
             }
         });

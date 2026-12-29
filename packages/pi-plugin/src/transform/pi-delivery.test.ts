@@ -1577,7 +1577,7 @@ describe("Pi context handler in compaction-off mode", () => {
         const NOTICE =
             "Eidnara has no context window for this model: the harness states 12,000 tokens, and Eidnara reads a " +
             "window from 16,000 tokens on. It makes no summary to keep this session inside that window. " +
-            "The model can cut its answers or refuse a long session; a model with a larger window does not.";
+            "The model can cut its answers or refuse a long session; a model with a larger window has more room.";
         const SMALL = "faux-small";
         let notices: string[];
 

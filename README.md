@@ -1742,9 +1742,10 @@ for the session, as with another key or address than yours, where no daemon coul
 turns summaries off or cannot be read, type `/compact` instead: OpenCode then makes room with a summary of its own. The
 notice at the refusal says which of the two helps.
 
-Eidnara's own tools and guidance are part of every request of the agent's turns, whatever the window and with nothing
-stored. Under a window of 16,000 tokens Eidnara reads no window for the model: it says so once, makes no summary to keep
-a session inside that window, and the model can refuse or cut a long session.
+Where they are on, Eidnara's own tools and guidance are part of every request of the agent's turns, whatever the window
+and with nothing stored. Under a window of 16,000 tokens Eidnara reads no window for the model: it says so once while
+the session is open, makes no summary to keep a session inside that window, and the model can refuse or cut a long
+session. Where OpenCode's entry for the model also states a limit on the input alone, Eidnara goes by that limit.
 
 ## Model calls Eidnara adds
 

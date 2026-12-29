@@ -10654,12 +10654,12 @@ describe("eidnara hook", () => {
         const NOTICE =
             "Eidnara has no context window for this model: the harness states 12,000 tokens, and Eidnara reads a " +
             "window from 16,000 tokens on. It makes no summary to keep this session inside that window. " +
-            "When the model refuses a request as too long, type /compact, and OpenCode makes one.";
+            "When the model refuses a request as too long, type /compact to have OpenCode make one.";
         const LINE =
             "Context: no window for this model (12,000 tokens stated; Eidnara reads one from 16,000 on)";
         const under = { limit: { context: 12_000 } };
 
-        async function opened(models: Record<string, object>) {
+        async function opened(models: Record<string, object>, failure?: Error) {
             useTempDataHome("hook-no-window-");
             const client = createClientMock();
             const liveSessionState = createLiveSessionState();
@@ -10672,7 +10672,6 @@ describe("eidnara hook", () => {
                     },
                 });
             await list(models);
-            let failure: Error | undefined;
             const fake = createFakeModuleClient(({ method, body }) => {
                 if (method !== "transform") return { result: {} };
                 if (failure) throw failure;
@@ -10681,9 +10680,6 @@ describe("eidnara hook", () => {
                     (body as { native_messages: unknown[] }).native_messages,
                 );
             });
-            const fails = (error: Error) => {
-                failure = error;
-            };
             const hook = requireHook(
                 createEidnaraHook(
                     createDeps({ client, liveSessionState, rustModeModuleClient: fake.client }),
@@ -10716,7 +10712,7 @@ describe("eidnara hook", () => {
                         { parts: [{ type: "text", text: "" }] },
                     ),
                 );
-            return { client, liveSessionState, list, fails, chooses, pass, toasts, status };
+            return { client, liveSessionState, list, chooses, pass, toasts, status };
         }
 
         it("is said once in a session, with the figure, and stands in its status", async () => {
@@ -10741,8 +10737,8 @@ describe("eidnara hook", () => {
         });
 
         it("is said where the daemon declines the pass as well", async () => {
-            const { fails, pass, toasts } = await opened({ under });
-            fails(new HostCallError("terminal", "refused", "store_load_failed"));
+            const refused = new HostCallError("terminal", "refused", "store_load_failed");
+            const { pass, toasts } = await opened({ under }, refused);
             await pass("ses-declined", "under");
             expect(toasts()).toEqual([NOTICE]);
         });
@@ -10802,10 +10798,14 @@ describe("eidnara hook", () => {
             await pass("ses-changes", "large");
             expect(toasts()).toEqual([]);
             expect(await status("ses-changes")).toContain("/ 200k usable");
-            for (const model of ["under", "large", "small", "under"])
-                await pass("ses-changes", model);
+            for (const model of ["under", "large", "small"]) await pass("ses-changes", model);
+            expect(await status("ses-changes")).toContain("(8,192 tokens stated;");
+            await pass("ses-changes", "under");
             expect(toasts()).toEqual([NOTICE]);
             expect(await status("ses-changes")).toContain(LINE);
+            // Another session is told the figure of its own model.
+            await pass("ses-small", "small");
+            expect(toasts()).toEqual([NOTICE, NOTICE.replace("12,000", "8,192")]);
             await pass("ses-changes", "large");
             const back = await status("ses-changes");
             expect([back.includes("/ 200k usable"), back.includes("no window")]).toEqual([
