@@ -169,7 +169,7 @@ describe("a create asked again under another call id", () => {
         expect(sentCommits(transport).length).toBe(sent);
     });
 
-    // Rejects a comparison byte for byte, one that folds one side alone, one that drops every blank or the case of the letters, and a key that holds the reason.
+    // Rejects a comparison byte for byte, one that folds one side alone, one that drops every blank or the case of the letters, one that takes a part for the whole, a key that holds the reason, and a look at labeled or normal rows alone.
     test("is the same memory where white space, the reason or the evidence alone differs", async () => {
         const { kernel, transport, client } = harness();
         const summary = " Keep\n the  queue\n";
@@ -179,6 +179,14 @@ describe("a create asked again under another call id", () => {
         const long = "r".repeat(1_030);
         kernel.seedDecision({ ...EQUAL, object_id: "mem_c", summary: "Long.", rationale: long });
         kernel.seedDecision({ ...EQUAL, object_id: "mem_d", summary: "Bare.", rationale: "" });
+        const served = { ...EQUAL, rationale: "" };
+        kernel.seedDecision({ ...served, object_id: "mem_e", summary: "E.", labeled: false });
+        kernel.seedDecision({
+            ...served,
+            object_id: "mem_f",
+            summary: "F.",
+            sensitivity: "sensitive",
+        });
         const before = kernel.liveRows();
         const queue = { ...ARGS, content: "Keep the queue" };
         for (const [args, objectId, rationale] of [
@@ -191,6 +199,8 @@ describe("a create asked again under another call id", () => {
             [{ category: "FINDING", content: CONTENT, evidence: "2nd" }, "mem_b", "first run"],
             [{ ...ARGS, content: "Long." }, "mem_c", `${"r".repeat(1_024)}… [truncated]`],
             [{ ...ARGS, content: "Bare." }, "mem_d", ""],
+            [{ ...ARGS, content: "E." }, "mem_e", ""],
+            [{ ...ARGS, content: "F." }, "mem_f", ""],
         ] as const) {
             const answer = await create(client, args, `call-${JSON.stringify(args)}`);
             const stands = { outcome: "already stored", objectId, note: STANDS(objectId) };
@@ -198,7 +208,12 @@ describe("a create asked again under another call id", () => {
         }
         expect(kernel.liveRows()).toEqual(before);
         expect(sentCommits(transport).length).toBe(0);
-        for (const content of ["Keepthe queue", "keep the queue"]) {
+        for (const content of [
+            "Keepthe queue",
+            "keep the queue",
+            "Keep the queue open",
+            "Keep the",
+        ]) {
             const other = await create(client, { ...queue, content }, `call-${content}`);
             expect(other).toMatchObject({ outcome: "applied", note: NOTE });
         }
@@ -207,6 +222,7 @@ describe("a create asked again under another call id", () => {
     // Rejects a look without the marks, over every lineage, over every reader, and over what is no longer served.
     test.each([
         ["of another category", { decision_kind: "NAMING" }, undefined],
+        ["of another domain", { domain_id: "named-files" }, undefined],
         ["marked stale", { disposition: "stale" }, undefined],
         ["held as disputed", { disposition: "disputed" }, undefined],
         ["of capture's lineage", { source_id: "memory_capture" }, undefined],
@@ -250,6 +266,21 @@ describe("a create asked again under another call id", () => {
             knownAsOf: 3,
         });
         expect(kernel.liveRows()).toHaveLength(2);
+    });
+
+    // Rejects a question for fewer marks than one takes, and one that calls a whole answer a part.
+    test.each([
+        ["the oldest stands", 63, "already stored"],
+        ["none stands", 64, "applied"],
+    ])("asks the marks of 64 equal memories, of which %s", async (_, marked, outcome) => {
+        const { kernel, client } = harness();
+        if (marked < 64) kernel.seedDecision({ ...EQUAL, object_id: "mem_a" });
+        for (let at = 0; at < marked; at += 1) {
+            kernel.seedDecision({ ...EQUAL, object_id: `mem_stale_${at}`, disposition: "stale" });
+        }
+        const answer = await create(client, ARGS, "call-1");
+        expect(answer.outcome).toBe(outcome);
+        expect(answer.note).toBe(marked < 64 ? STANDS("mem_a") : NOTE);
     });
 
     // Rejects a store that is silent about the look, a refusal, and an answer from a part of the project.
@@ -299,6 +330,18 @@ describe("a create asked again under another call id", () => {
             const again = await create(client, ARGS, "call-1");
             expect(again).toEqual({ ...first, outcome: "already applied", note: NOTE });
         }
+        expect(kernel.liveRows()).toHaveLength(2);
+    });
+
+    // Rejects a look that takes a spent call id for a new one where the call's words changed.
+    test("a call id sent again with the words of another memory is refused as before", async () => {
+        const { kernel, client } = harness();
+        await create(client, ARGS, "call-1");
+        kernel.seedDecision({ ...EQUAL, object_id: "mem_a", summary: "Another." });
+        const other = { ...ARGS, content: "Another.", reason: "another" };
+        expect(await run(client, "create", other, "call-1")).toStartWith(
+            "Error: The operation key was already used",
+        );
         expect(kernel.liveRows()).toHaveLength(2);
     });
 
