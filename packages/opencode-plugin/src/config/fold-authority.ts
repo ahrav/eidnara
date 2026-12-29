@@ -210,8 +210,9 @@ function excludedModelValues(rawText: string): ExcludedValue[] {
 /**
  * The text of a tier file as the plugins use it, and why the daemon refuses the whole file, if it does: it takes UTF-8
  * alone, and it follows no symbolic link in the place of a project's file (`FinalLink` in
- * `crates/daemon/src/config.rs`). The refusal withdraws the fold authority alone. The other settings stay in force
- * here, so a switch that the file turns off is off in the plugin.
+ * `crates/daemon/src/config.rs`). The refusal withdraws the fold authority and, where the user's `principal` lost a byte, the
+ * whole load (`lostPrincipal`). Else the other settings stay in force here, so a switch that the file turns off is off in
+ * the plugin.
  */
 export function readTierFile(
     path: string,

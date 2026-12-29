@@ -38,7 +38,19 @@ it("two_names_in_files_that_are_not_utf_8_are_refused", () => {
     for (const name of ["Jos\u{e9}", "Jos\u{e8}"]) {
         for (const token of ["{file:./name}", "{file:{env:EIDNARA_TEST_DIR}/name}"])
             expect(latin1Reads(loader, `{"principal":"${token}"}`, name)).toBe("refused");
+        expect(latin1Reads(loader, `{"principal":"${name}"}`)).toBe("refused");
     }
+}, 60_000);
+
+// Rejects a loader that is off for every user's file that is not UTF-8.
+it("a_plain_name_beside_a_byte_that_is_not_utf_8_is_read", () => {
+    const text =
+        '{"principal":"alice","temporal_awareness":false,"context_researcher":{"system_prompt":"r\u{e9}glages"}}';
+    expect(latin1Reads(loader, text)).toEqual({
+        principal: "alice",
+        others: false,
+        startsADaemon: true,
+    });
 }, 60_000);
 
 // Rejects a loader that loses the path of a connection file for a byte in it, and then starts the user's own daemon.

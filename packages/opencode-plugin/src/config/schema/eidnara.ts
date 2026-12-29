@@ -1059,9 +1059,19 @@ export function writesPrincipal(text: string): boolean {
     return /["']principal["']|\bprincipal\b["'“”‘’]?\s*[:=]/.test(written);
 }
 
-/** Whether the value of a user file's `principal` lost a token that was to be replaced. It is then set to `null` as well. */
-export function lostPrincipalToken(failures: readonly SubstituteFailure[]): boolean {
-    return failures.some(({ path }) => path?.[0] === "principal");
+/**
+ * Whether the `principal` of a user file lost a token that was to be replaced or, in a file that is not UTF-8, a byte, which
+ * reads as U+FFFD. It is then set to `null` as well. `refusals` are those of `readTierFile`, which refuses a user's file for
+ * its encoding alone.
+ */
+export function lostPrincipal(
+    principal: unknown,
+    failures: readonly SubstituteFailure[],
+    refusals: readonly string[],
+): boolean {
+    const lostByte =
+        refusals.length > 0 && typeof principal === "string" && principal.includes("\uFFFD");
+    return lostByte || failures.some(({ path }) => path?.[0] === "principal");
 }
 
 /** Keeps the name of `raw` in the defaults that stand for it, since without one the statements would be the project's. */
