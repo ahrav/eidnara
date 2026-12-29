@@ -308,6 +308,8 @@ export interface EidnaraConfig {
      */
     compaction: {
         enabled: boolean;
+        /** `eidnara_reduce` and its drops in a session that Eidnara does not summarize. User configuration alone sets it. */
+        edits: boolean;
     };
     /** Eidnara exposes its OpenCode-parity `todowrite` surface only on Pi. */
     todowrite: {
@@ -779,8 +781,14 @@ export const EidnaraConfigSchema = z
                     .describe(
                         "When false, Eidnara stops managing the context window and keeps its knowledge layer: memory and docs/user-profile/key-files injection through additive m[0]/m[1], raw-message FTS indexing, memory_classifier, notes, eidnara_search, and eidnara_memory remain available. Eidnara's history_summarizer/history_segment preparation, tagging, markers, pruning, folding, drops, strips, splicing, synthetic context-management todos, temporal markers, nudges, and fail-closed blocking stop. fail_closed_blocking is inert: a transform failure passes the input messages through without blocking or cancelling. This setting does not enable native compaction: OpenCode's compaction.auto / compaction.prune or Pi's equivalent owns the window, or nothing does. Eidnara's compaction.enabled in eidnara.jsonc is distinct from OpenCode's compaction.auto / compaction.prune in opencode.jsonc; they are different files and different owners. On the first turn after disabling, a long session may trigger one native compaction cycle; Eidnara removes only its own marker boundary, leaves native boundaries and stored history_segments intact, and does no pre-trimming mitigation. Marker cleanup is lazy per session, so an unresumed session is cleaned when it is next resumed. If compaction is enabled again, run /eidnara-wrapup when the history_summarizer is runnable to catch up. OpenCode peer verification against v1.18.4 confirms native compaction covers child sessions: subagents receive additive memory/docs injection and no Eidnara reclaim in this mode, so keep subagent tasks small or leave compaction.enabled on for long subagent runs. This is boot-resolved and requires a process restart; project-tier compaction.enabled is stripped so a cloned repository cannot disable the user's setting. The sidebar reports raw usage as Context: <pct>% · native compaction or Context: <pct>% · no active compaction and does not show an Eidnara execute-threshold fill. /eidnara-wrapup, /eidnara-recomp, and /eidnara-flush refuse without context-management side effects. Raw content hidden by a native boundary before Eidnara's first pass is not retroactively indexed.",
                     ),
+                edits: z
+                    .boolean()
+                    .default(false)
+                    .describe(
+                        "USER-LEVEL ONLY. true offers eidnara_reduce and serves its drops also where Eidnara makes no summary (no summarizer model, history_summarizer.disable, or compaction.enabled false). The harness's own compaction stays the one that summarizes. Read at the start of the harness.",
+                    ),
             })
-            .default({ enabled: true })
+            .default({ enabled: true, edits: false })
             .describe(
                 "Compaction-off mode gate. Default true (Eidnara manages the context window as today). Set compaction.enabled=false to keep the knowledge layer while letting native compaction (or nothing) own the window. Boot-resolved; requires a restart to change. A session that is open makes no new summary from the moment that the file says false.",
             ),

@@ -262,6 +262,8 @@ pub struct DaemonConfig {
     pub execute_threshold_percentage: f64,
     /// Compaction resolution determines the component that controls request context-window compaction.
     pub compaction_enabled: bool,
+    /// Whether `eidnara_reduce` is offered and its drops are served where Eidnara makes no summary.
+    pub compaction_edits: bool,
     pub memory_enabled: bool,
     /// A route's load alone sets this, and the route's open then loads once more. Set where the load's last read of a tier found no file where a held document that turns memory off was read, whether that document stood in for the file or the absence was admitted; where the user's list stands for its missing file ([`KeptList`]); and where the load, or another one less than [`REMOVAL_WAIT`] before, gave up a document that turns memory off to read its tier again, the last read of the tier found no file there, and the merged configuration otherwise leaves memory on. An `eidnara.json` read for a missing `eidnara.jsonc` counts as no file there.
     pub opt_out_missing: bool,
@@ -355,6 +357,7 @@ impl Default for DaemonConfig {
             model_chain: Vec::new(),
             execute_threshold_percentage: DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE,
             compaction_enabled: true,
+            compaction_edits: false,
             memory_enabled: true,
             opt_out_missing: false,
             memory_auto_inject: true,
@@ -562,10 +565,12 @@ impl DaemonConfig {
             .chain(self.memory_reviewer.stage1_model.as_deref())
     }
 
+    /// Whether the fold engine serves a session: where Eidnara summarizes it, and where `compaction.edits` leaves
+    /// it the marks and the drops alone. Without a summarizer no summary is made ([`Self::model_chain`] is empty or
+    /// the user's file says no), and the harness's own compaction stays the one that summarizes.
     pub fn eidnara_folds(&self) -> bool {
         self.admission == ConfigAdmission::Admitted
-            && self.compaction_enabled
-            && !self.model_chain.is_empty()
+            && ((self.compaction_enabled && !self.model_chain.is_empty()) || self.compaction_edits)
     }
 
     /// The resolver preserves whether the model walk matched an entry while resolving the effective cache TTL.
@@ -1041,6 +1046,7 @@ impl MergedConfig {
             model_chain,
             execute_threshold_percentage: _,
             compaction_enabled: _,
+            compaction_edits: _,
             memory_enabled: _,
             opt_out_missing: _,
             memory_auto_inject: _,
@@ -2558,6 +2564,7 @@ pub enum ConfigKey {
     HistorySummarizerDisable,
     ExecuteThresholdPercentage,
     CompactionEnabled,
+    CompactionEdits,
     MemoryEnabled,
     MemoryAutoInjectEnabled,
     MemoryAutoCapture,
@@ -2603,6 +2610,7 @@ impl ConfigKey {
         Self::HistorySummarizerDisable,
         Self::ExecuteThresholdPercentage,
         Self::CompactionEnabled,
+        Self::CompactionEdits,
         Self::MemoryEnabled,
         Self::MemoryAutoInjectEnabled,
         Self::MemoryAutoCapture,
@@ -2646,6 +2654,7 @@ impl ConfigKey {
             Self::HistorySummarizerDisable => "/history_summarizer/disable",
             Self::ExecuteThresholdPercentage => "/execute_threshold_percentage",
             Self::CompactionEnabled => "/compaction/enabled",
+            Self::CompactionEdits => "/compaction/edits",
             Self::MemoryEnabled => "/memory/enabled",
             Self::MemoryAutoInjectEnabled => "/memory/auto_inject/enabled",
             Self::MemoryAutoCapture => "/memory/auto_capture",
@@ -2717,6 +2726,7 @@ impl ConfigKey {
             | Self::CacheTtl => true,
             Self::ExecuteThresholdPercentage
             | Self::CompactionEnabled
+            | Self::CompactionEdits
             | Self::MemoryAutoInjectEnabled
             | Self::AutoSearchEnabled
             | Self::AutoSearchScoreThreshold
@@ -2737,6 +2747,7 @@ impl ConfigKey {
             | Self::HistorySummarizerFallbackModels
             | Self::HistorySummarizerDisable
             | Self::CompactionEnabled
+            | Self::CompactionEdits
             | Self::MemoryAutoInjectEnabled
             | Self::MemoryInjectionBudgetTokens
             | Self::HistorySummarizerContextLimitTokens
@@ -3082,6 +3093,11 @@ fn apply_key(
         ConfigKey::CompactionEnabled => {
             if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
                 cfg.compaction_enabled = enabled;
+            }
+        }
+        ConfigKey::CompactionEdits => {
+            if let Some(enabled) = tier.pointer(pointer).and_then(Value::as_bool) {
+                cfg.compaction_edits = enabled;
             }
         }
         ConfigKey::MemoryEnabled => {

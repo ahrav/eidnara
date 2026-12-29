@@ -1,6 +1,6 @@
 import type { ToolDefinition } from "@opencode-ai/plugin";
 import type { EidnaraPluginConfig } from "../config";
-import { isCompactionEnabled } from "../config/agent-disable";
+import { isCompactionEnabled, isReduceOffered } from "../config/agent-disable";
 import { resolveProjectIdentityForSession } from "../features/context/project-identity";
 import { kernelClientResolver } from "../hooks/context/kernel-transport";
 import type { SessionDirectoryResolver } from "../hooks/context/session-directory";
@@ -44,7 +44,7 @@ export function createToolRegistry(args: {
     // Registration does not depend on daemon state; each call resolves its own client.
     const kernelClient = kernelClientResolver(pluginConfig, args.lifetime);
     const allTools: Record<string, ToolDefinition> = {
-        ...(compactionOff ? {} : createEidnaraReduceTools({ rustToolBackends })),
+        ...(isReduceOffered(pluginConfig) ? createEidnaraReduceTools({ rustToolBackends }) : {}),
         ...createEidnaraNoteTools({ rustToolBackends }),
         ...createEidnaraSearchTools({
             kernelClient,

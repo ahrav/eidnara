@@ -22,7 +22,7 @@ export function contextResearcherOffText(config: {
 }
 
 interface FoldingConfig {
-    compaction?: { enabled?: boolean } | null;
+    compaction?: { enabled?: boolean; edits?: boolean } | null;
     history_summarizer?: unknown;
 }
 
@@ -36,4 +36,13 @@ export function compactionOffCause(config: FoldingConfig): string | undefined {
 
 export function isCompactionEnabled(config: FoldingConfig): boolean {
     return compactionOffCause(config) === undefined;
+}
+
+/**
+ * Whether `eidnara_reduce` is offered: where Eidnara folds, and where `compaction.edits` leaves it the marks and the
+ * drops in a session that it does not summarize. The daemon reads the same key (`eidnara_folds` in
+ * `crates/daemon/src/config.rs`) and serves such a session with its drops; the harness's own compaction stays on.
+ */
+export function isReduceOffered(config: FoldingConfig): boolean {
+    return isCompactionEnabled(config) || config.compaction?.edits === true;
 }

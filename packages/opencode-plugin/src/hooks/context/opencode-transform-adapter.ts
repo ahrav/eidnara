@@ -118,6 +118,8 @@ export interface RustModeTransformDeps extends SessionDirectoryDeps {
     autoSearch?: { enabled: boolean; scoreThreshold: number; minPromptChars: number };
     cacheTtl: string | Record<string, string>;
     compactionOff?: boolean;
+    /** Whether no `eidnara_reduce` is offered. Where it is left out, as `compactionOff`. */
+    reduceOff?: boolean;
     /** Called when a request of the session begins to wait for a running summary, and when that wait ended without it. */
     onSummaryWait?: (sessionId: string, wait: SummaryWait) => void;
     /**
@@ -932,10 +934,8 @@ export function createRustModeTransform(
                     model?.modelID === usageModel?.modelID;
                 const usageForWindow = sameModel ? usage : undefined;
                 // Both verdicts come from the session's earliest persisted user row, never the window's first user; a missing database freezes fail-open, and an unpersisted row or a read error stays provisional and fails closed.
-                let reduceAvailability = resolveEidnaraReduceAvailability(
-                    sessionId,
-                    deps.compactionOff !== true,
-                );
+                const reduceOffered = (deps.reduceOff ?? deps.compactionOff) !== true;
+                let reduceAvailability = resolveEidnaraReduceAvailability(sessionId, reduceOffered);
                 const todoAvailability = resolveTodowriteAvailability(sessionId);
                 const activeAgent = activeAgentFromMessages(messages);
                 // OpenCode's own array is read, since a row can lie ahead of the window. The daemon saves
@@ -951,7 +951,7 @@ export function createRustModeTransform(
                 if (sessionFlags().is_subagent) {
                     reduceAvailability = await readSubagentReduceAvailability(
                         sessionId,
-                        deps.compactionOff !== true,
+                        reduceOffered,
                         deps.client,
                         activeAgent,
                         assertCurrent,
