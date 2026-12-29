@@ -364,7 +364,7 @@ describe("renderMemoryList", () => {
         // Kept for search for another reason, and one whose rule no read serves.
         h.capture(3, "User stated: Use port 4321.", true, { lifetime: "request" });
         h.capture(4, "User stated: Use port 4321.", true, late(id(99)));
-        // The question for one rule has two seconds, over the two reads and the marks that it takes.
+        // The two reads that ask for a rule which no page holds have at most two seconds each.
         h.transport.calls.length = 0;
         await listedMemory(h.client, id(4));
         expect(h.transport.calls.map((call) => call.timeoutMs).slice(2)).toEqual([2_000, 2_000]);
