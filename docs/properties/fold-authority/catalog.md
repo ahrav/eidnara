@@ -1410,7 +1410,7 @@ every native writer must hold it. Falsifier: identity adoption runs through
 shared ingress; seeding repopulates forbidden state.
 Update, 2026-12-29 (#2073): where the user lists a transient tool, a native
 session has the `block_identities` rows of its transient answers and of the
-results of their to-do calls, since #2361 those of the harness's own summaries among its messages
+results of their to-do and `question` calls, since #2361 those of the harness's own summaries among its messages
 (`crates/daemon/src/transient.rs#in_window`), and of no other message (`crates/daemon/src/transform.rs#new_answer_identities`). Each
 has the word `transient` for what is withheld, by which a later pass knows the
 answer once the harness's compaction has taken its result. A reset of the folds

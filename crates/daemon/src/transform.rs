@@ -55,7 +55,7 @@ use crate::tail_hygiene::{
     CHANNEL2_SEVERITY_THRESHOLD, HygieneBand, effective_tail_hygiene, hygiene_band,
     measure_tail_hygiene, refresh_tail_hygiene_baseline,
 };
-use crate::tool_vocabulary::is_injected_todo_tool;
+use crate::tool_vocabulary::{is_injected_todo_tool, repeats_its_call};
 use crate::transient::{TRANSIENT_DIGEST, TransientAnswers, TransientTools};
 use crate::wire;
 use cache_stability::{CoreState, FrozenUnit, PassInput};
@@ -243,7 +243,7 @@ pub struct ServedMessage {
     retained_bytes: usize,
     /// The deepest container nesting in `canonical_bytes`; the root object is depth 1.
     nesting_depth: usize,
-    /// The message holds a transient answer, or the result of its to-do call, or is a harness's own summary that is withheld.
+    /// The message holds a transient answer, or the result of a call of one that it repeats, or is a harness's own summary that is withheld.
     holds_an_answer: bool,
 }
 
@@ -328,9 +328,7 @@ impl ServedMessage {
         let holds_an_answer = projected.iter().any(|block| {
             block.transient
                 && match block.wire.kind() {
-                    wire::BlockKind::ToolResult { tool_name, .. } => {
-                        is_injected_todo_tool(tool_name)
-                    }
+                    wire::BlockKind::ToolResult { tool_name, .. } => repeats_its_call(tool_name),
                     _ => true,
                 }
         });
@@ -3373,7 +3371,7 @@ fn served_output_fingerprints(
                 || (message.holds_an_answer
                     && match block.kind() {
                         wire::BlockKind::ToolResult { tool_name, .. } => {
-                            is_injected_todo_tool(tool_name)
+                            repeats_its_call(tool_name)
                         }
                         _ => true,
                     });
@@ -5283,8 +5281,13 @@ fn apply_once(
     {
         reportln!("daemon: a note of a turn that was taken back does not say so: {error}");
     }
+    // A list that is known to be superseded waits for nothing.
+    let shows_a_list = |coverage| {
+        todo_synthesis_verdict(req) == Some(false) || !newest_todo_call_is_withheld(&live, coverage)
+    };
     let todo_injection_pending = todo_active
         && !req.is_subagent
+        && shows_a_list(loaded.meta.coverage_ordinal)
         && injection_pending_after_capture(
             todo_meta,
             &tail_for_selection,
@@ -6517,7 +6520,15 @@ fn apply_once(
             .max(meta.last_execute_ordinal);
     }
 
-    if todo_active {
+    if todo_active && !shows_a_list(meta.coverage_ordinal) {
+        // The pair that stands stays in its place, and with the message of that place behind a fold it stands nowhere.
+        let pair = meta.synthetic_todo.as_ref();
+        let anchor = pair.and_then(|pair| pair.anchor_mid.as_deref());
+        let is_folded = |mid| !tail_contains_mid(req, meta.coverage_ordinal, mid);
+        if is_bust_pass && anchor.is_some_and(is_folded) {
+            meta.synthetic_todo = None;
+        }
+    } else if todo_active {
         let todo_started_at = Instant::now();
         advance_synthetic_todo(
             &mut meta,
@@ -9176,6 +9187,16 @@ fn anchor_folded_by_coverage(
                 && is_tail(msg.ordinal, old_coverage)
                 && !is_tail(msg.ordinal, new_coverage)
         })
+}
+
+/// Whether the newest to-do call of the tail stands in a transient answer. The daemon does not know its list, only that each
+/// older one is superseded, so no pass shows the model one of those behind it.
+fn newest_todo_call_is_withheld(live: &[&FlatBlock], coverage: Option<u64>) -> bool {
+    let mut tail = (live.iter().rev()).filter(|block| is_tail(block.ordinal, coverage));
+    let newest = tail.find(|block| {
+        matches!(block.wire.kind(), wire::BlockKind::ToolCall { name, .. } if is_injected_todo_tool(name))
+    });
+    newest.is_some_and(|block| block.transient)
 }
 
 fn advance_synthetic_todo(
