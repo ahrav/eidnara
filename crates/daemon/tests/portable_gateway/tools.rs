@@ -1421,10 +1421,11 @@ fn nothing_found() -> Value {
 
 /// O1.3, I2: an empty Find is one result, [`nothing_found`], whatever lies behind it: a workspace with no record, one
 /// whose record of the word is hidden from the binding, a record of the word in another workspace alone, a visible record
-/// that holds the query's stop word alone or has its word as its category alone, and a query with no word that is
-/// searched. Each is the first call of a server of its own. The controls are a Find that the hidden record was a result
-/// of ahead of its rejection and one that the visible record is a result of. A sentence that tells one cause from another
-/// fails. `a_server_keeps_the_memory_switch_its_launch_found` has a launch whose memory is off.
+/// that holds the query's stop word alone or has its word as its category alone, a record that is the binding's own
+/// principal's and is served under version 2 alone, and a query with no word that is searched. Each is the first call of
+/// a server of its own. The controls are a Find that the hidden record was a result of ahead of its rejection, one that
+/// the visible record is a result of, and one under version 2 that finds the principal's own. A sentence that tells one
+/// cause from another fails. `a_server_keeps_the_memory_switch_its_launch_found` has a launch whose memory is off.
 #[tokio::test]
 async fn an_empty_find_reads_the_same_for_every_cause() {
     let daemon = Daemon::start().await;
@@ -1432,17 +1433,23 @@ async fn an_empty_find_reads_the_same_for_every_cause() {
     let hidden = label::put(&daemon, "ws-alpha", "hidden", "a lantern stands").await;
     seeded(&daemon, &put("ws-theirs", "theirs", "a harbor opens")).await;
     let common = seeded(&daemon, &put("ws-common", "common", "the ferry waits")).await;
-    let ask = async |workspace: &str, query: &str| {
-        let mut server = server(&daemon, workspace).await;
+    let mut own: Value =
+        serde_json::from_str(&put("ws-common", "own", "a beacon burns")).expect("a statement");
+    (own["author"], own["own"]) = (json!("p-1"), json!(true));
+    let own = seeded(&daemon, &own.to_string()).await;
+    let ask = async |launch: String, query: &str| {
+        let mut server = started(&daemon, &["--tools", &launch]).await;
         let found = result(&mut server, &find_call(1, query));
         assert_eq!(server.finish().0, 0);
         found
     };
-    for (workspace, query, key) in [
-        ("ws-alpha", "lantern", &json!(hidden.object_id)),
-        ("ws-common", "ferry", &common["object_id"]),
+    let version_2 = launch("ws-common").replace(r#""versions":[1]"#, r#""versions":[1,2]"#);
+    for (launch, query, key) in [
+        (launch("ws-alpha"), "lantern", &json!(hidden.object_id)),
+        (launch("ws-common"), "ferry", &common["object_id"]),
+        (version_2, "beacon", &own["object_id"]),
     ] {
-        let shown = ask(workspace, query).await;
+        let shown = ask(launch, query).await;
         let results = &shown["structuredContent"]["results"];
         assert_eq!(results[0]["key"], *key, "{shown}");
     }
@@ -1456,10 +1463,11 @@ async fn an_empty_find_reads_the_same_for_every_cause() {
         ("ws-alpha", "harbor"),
         ("ws-common", "the harbor"),
         ("ws-common", "fact"),
+        ("ws-common", "beacon"),
         ("ws-common", ""),
         ("ws-common", " ?! "),
     ] {
-        let found = ask(workspace, query).await;
+        let found = ask(launch(workspace), query).await;
         assert_eq!(found, nothing_found(), "{query} in {workspace}");
     }
 }
@@ -1564,8 +1572,16 @@ async fn a_launch_that_allows_host_records_lets_no_call_send_one() {
     let mut server = started(&daemon, &["--tools", &both]).await;
     let asked = json!({"query": "lantern", "sources": ["memory", "host_records"], "limit": 8});
     let found = result(&mut server, &call(1, "memory_find", &asked.to_string()));
-    let reports = &found["structuredContent"]["sources"];
-    assert_eq!(reports[1]["source"], "host_records", "{found}");
+    let answer = &found["structuredContent"];
+    let reports = answer["sources"].as_array().expect("the reports");
+    let said: Vec<Value> = (reports.iter())
+        .map(|it| json!([it["source"], it["outcome"]]))
+        .collect();
+    let complete = [
+        json!(["memory", "complete"]),
+        json!(["host_records", "complete"]),
+    ];
+    assert_eq!((said, &answer["results"]), (complete.to_vec(), &json!([])));
     assert_eq!(found["content"][1]["text"], NOTHING_MATCHED, "{found}");
     assert_eq!(server.finish().0, 0);
 }
