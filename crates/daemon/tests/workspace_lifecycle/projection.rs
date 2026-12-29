@@ -13,7 +13,7 @@ use daemon::search_seed::SeedVerification;
 use kernel::KernelStore;
 use serde_json::json;
 
-use super::claims::{NOW, erased_record, late_publisher, materialize, traces};
+use super::claims::{NOW, erased_record, late_publisher, materialize, object, traces};
 use super::route::write;
 use super::scene::*;
 use super::support::data_files::holding;
@@ -263,6 +263,33 @@ async fn a_projection_that_took_up_a_late_publication_is_pending() {
     rebuild(&daemon).await;
     assert_eq!(named(), Vec::<String>::new());
     daemon.shutdown().await;
+}
+
+/// The claim consumer has passed the erase, no artifact is left and the log is clear: a projection's file of unknown origin
+/// is the one cause of `pending`. No address is overwritten beside it, so the tip stands and both rows hold theirs, and
+/// the repeat without the file overwrites them. It rejects an overwrite that waits for the claims and the log alone.
+#[tokio::test]
+async fn no_address_is_overwritten_while_a_projection_is_the_cause() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    materialize(&store);
+    write(&daemon, "erase", vec![erase("note")]).await;
+    materialize(&store);
+    let texts = [prose("note", 12), prose("notewhy", 12)];
+    let database = root.join(FAMILIES).join("lost/search/search.sqlite");
+    std::fs::create_dir_all(database.parent().unwrap()).unwrap();
+    std::fs::write(&database, b"").unwrap();
+    let tip = daemon.tip();
+    let beside = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(beside["erase"], pending("search_projection"));
+    assert_eq!((daemon.tip(), traces(root, &texts).0), (tip, 2));
+    assert!(texts.iter().all(|text| !object(&daemon, text).exists()));
+    std::fs::remove_file(&database).unwrap();
+    let answer = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(answer["erase"], done());
+    assert_eq!(traces(root, &texts), (0, 0));
 }
 
 /// A projection's file whose origin the daemon cannot tell is `pending` in each of the three places: a database of a

@@ -2427,7 +2427,8 @@ fn pass(store: &KernelStore) {
 /// The address goes from evidence that is retired, once, and from each descriptor that cites it, whose ids stay as they
 /// are, also where one is the digest. It rejects an overwrite that a caller can aim at live evidence, one of every row
 /// that names the digest or of every retired one, one of a descriptor's half alone, one that reaches its ids, a second
-/// write of an overwritten row, and one that stands as a change of the evidence.
+/// write of an overwritten row, one that stands as a change of the evidence, and one that waits for a descriptor of other
+/// evidence of the bytes.
 #[test]
 fn an_artifact_address_is_forgotten_in_retired_evidence_alone() {
     let mut fixture = source_fixture::Fixture::open();
@@ -2472,6 +2473,8 @@ fn an_artifact_address_is_forgotten_in_retired_evidence_alone() {
         evidence_id: evidence_id.clone(),
     };
 
+    // The consumer has passed each descriptor, and no pin stands: the row is refused for being live, and for that alone.
+    pass(&store);
     let stood = address_of(&root, &evidence.0);
     assert_eq!(
         forget(&store, "live", object_id),
@@ -2495,6 +2498,8 @@ fn an_artifact_address_is_forgotten_in_retired_evidence_alone() {
     });
     retired.unwrap();
     pass(&store);
+    // A descriptor that cites the twin's evidence, and that no consumer has passed, is none of this row's.
+    fixture.publish_over("canonical_claims", "twin", 1, text, twin.clone());
     assert_eq!(forget(&store, "retired", object_id), Ok(true));
     let id = format!("{:x}", Sha256::digest(object_id));
     let address = format!("{}{}", &id[..32], "0".repeat(32));
@@ -2573,7 +2578,9 @@ fn an_artifact_address_is_forgotten_in_retired_evidence_alone() {
 
 /// While the artifact is found by the row, the row keeps its address: under the pin of a backup, until each registered
 /// consumer has passed the row's descriptor where other live evidence keeps the object, and where an object or another
-/// entry stands at the path and no live evidence names it. With the reason gone the overwrite is made.
+/// entry stands at the path, or the path cannot be read, and no live evidence names it. With the reason gone the overwrite
+/// is made. It rejects an overwrite that takes an object's directory that it cannot read for a removed object, and a
+/// reclaim of the one artifact that reports an entry that is no file as removed.
 #[test]
 fn an_address_is_kept_while_the_artifact_is_found_by_it() {
     let text = "The gateway listens on 48213.";
@@ -2584,6 +2591,7 @@ fn an_address_is_kept_while_the_artifact_is_found_by_it() {
         "an object",
         "a directory",
         "a link",
+        "a closed shard",
     ] {
         let mut fixture = source_fixture::Fixture::open();
         let store = std::sync::Arc::clone(&fixture.store);
@@ -2619,17 +2627,34 @@ fn an_address_is_kept_while_the_artifact_is_found_by_it() {
             _ => pass(&store),
         }
         let path = artifact_path(&root, &evidence.1);
-        if kept_by == "a directory" || kept_by == "a link" {
+        if ["a directory", "a link", "a closed shard"].contains(&kept_by) {
             fs::remove_file(&path).unwrap();
         }
+        let shard = |mode| {
+            fs::set_permissions(path.parent().unwrap(), fs::Permissions::from_mode(mode)).unwrap();
+        };
         match kept_by {
             "a directory" => fs::create_dir(&path).unwrap(),
             "a link" => std::os::unix::fs::symlink("nowhere", &path).unwrap(),
+            "a closed shard" => {
+                let root = rustix::process::geteuid().is_root();
+                assert!(!root, "the mode stops no look of root's");
+                shard(0o000);
+            }
             _ => {}
+        }
+        if kept_by == "a directory" || kept_by == "a link" {
+            let wait = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            let removed = store.reclaim_artifact(&evidence.1, 1, wait);
+            assert_eq!(removed, Ok(false), "{kept_by}");
         }
 
         let stood = address_of(&root, &evidence.0);
         let kept = forget(&store, "kept", "evidence-object-note");
+        if kept_by == "a closed shard" {
+            // Ahead of the assertion, so that a failure leaves a directory that can be removed.
+            shard(0o700);
+        }
         assert_eq!(kept, Err(KernelError::Conflict), "{kept_by}");
         assert_eq!(address_of(&root, &evidence.0), stood, "{kept_by}");
         match kept_by {
@@ -2644,6 +2669,7 @@ fn an_address_is_kept_while_the_artifact_is_found_by_it() {
                 pass(&store);
             }
             "a directory" => fs::remove_dir(&path).unwrap(),
+            "a closed shard" => {}
             _ => fs::remove_file(&path).unwrap(),
         }
         let gone = forget(&store, "gone", "evidence-object-note");
