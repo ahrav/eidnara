@@ -669,7 +669,7 @@ describe("a contested statement in explicit search", () => {
         }),
         ...overrides,
     });
-    const client = (kernel = new FakeKernel()) => {
+    const client = (kernel = new FakeKernel(), clock?: () => number) => {
         const transport = new FakeKernelTransport(kernel);
         return {
             transport,
@@ -678,10 +678,11 @@ describe("a contested statement in explicit search", () => {
                 enabled: true,
                 sessionId: "ses-contest",
                 projectRoot: "git:contest-project",
+                clock,
             }),
         };
     };
-    const fromRows = (rows: readonly ReadRow[]) => {
+    const fromRows = (rows: readonly ReadRow[], clock?: () => number) => {
         const kernel = new FakeKernel();
         for (const row of rows) {
             if (row.decision)
@@ -692,7 +693,7 @@ describe("a contested statement in explicit search", () => {
                     labeled: row.labeled,
                 });
         }
-        return client(kernel);
+        return client(kernel, clock);
     };
     const record = { memory: OBJECT_B, stated_seq: 4 };
     const unchecked = "Memory: The memory that contradicts this could not be checked just now.";
@@ -735,6 +736,8 @@ describe("a contested statement in explicit search", () => {
 
     test("a captured memory names no writer in its header line, approved or kept for search, contested or not", async () => {
         const plain = JSON.stringify({ source: "memory_capture", session: "s1" });
+        // On a clock that stands still, a stalled runner cannot run out the time of the mark check.
+        const still = () => 0;
         for (const [visibility, tag] of [
             ["visible", ""],
             [
@@ -750,10 +753,11 @@ describe("a contested statement in explicit search", () => {
                 const row = { ...contested(rationale), visibility, labeled };
                 const hit = memoryResultFromRow(row, 1, "exact");
                 await resolveContests({
-                    client: fromRows([observed()]).client,
+                    client: fromRows([observed()], still).client,
                     results: [hit],
                     rows: [observed()],
                     asOf: null,
+                    deadline: Deadline.start(2_000, still),
                 });
                 expect(packSearchResults("q", [hit], "/repo").text.split("\n").slice(2)).toEqual([
                     `[1] [memory] score=1.00 id=${OBJECT_A} category=CONFIG_VALUES match=exact${tag}`,
