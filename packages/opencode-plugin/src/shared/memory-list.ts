@@ -47,6 +47,9 @@ const DAEMON_MAY_READ_OFF =
     "The daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.";
 /** Why a row that the memory tool wrote for the search is not in the block. */
 export const KEPT_FOR_SEARCH = "written with the memory tool; a search finds it";
+/** What follows "it can enter the block" where the plugin loaded `memory.auto_inject.enabled` as off. */
+export const BLOCK_OFF =
+    ", but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.";
 const LIST_WORD = "list";
 /** The rows of a page in both harnesses. OpenCode's dialog on a terminal of 24 lines shows the usual ids of this many at once, and of a page of five it cuts the last. */
 export const MEMORY_LIST_PAGE_ROWS = 3;
@@ -203,6 +206,10 @@ export interface ListedMemory {
     row: ReadRow;
     result: KernelMemorySearchResult;
     isStale: boolean;
+    /** Whether the daemon holds it as disputed: its user or a session review marked it, or the daemon refuses its approval. */
+    isDisputed: boolean;
+    /** Whether the question for the marks got no answer. */
+    unread: boolean;
     keptForSearch: boolean;
     listed: string;
 }
@@ -241,7 +248,8 @@ export async function readListedMemory(
     const { state } = read;
     if (!isAvailable(read) || row === undefined) return { state };
     const result = memoryResultFromRow(row, 0, "exact");
-    const stale = await readStaleMarks(client, [row], signal);
+    const disputed = new Set<string>();
+    const stale = await readStaleMarks(client, [row], signal, undefined, disputed);
     const isStale = stale?.has(objectId) === true;
     const asOf = read.known_as_of;
     const results = isStale ? [] : [result];
@@ -250,7 +258,8 @@ export async function readListedMemory(
     if (client.connectionIdentity() !== connection) return { state };
     const kept = keptForSearchByTool(client, [row], stale);
     const listed = listedRow(row, result, isStale, kept);
-    return { state, memory: { row, result, isStale, keptForSearch: kept.has(row), listed } };
+    const marks = { isStale, isDisputed: disputed.has(objectId), unread: stale === undefined };
+    return { state, memory: { row, result, ...marks, keptForSearch: kept.has(row), listed } };
 }
 
 /** The lines that `readListedMemory` has for the memory, if any. */
@@ -445,7 +454,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         ...ownProjectLines(client.projectRoot, blockMemoryCount(stored)),
         ...(paged && page < pages ? ["Next page:", `${command} ${LIST_WORD} ${page + 1}`] : []),
         input.autoInject === false
-            ? '"block": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.'
+            ? `"block": it can enter the block${BLOCK_OFF}`
             : '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
         ...(stale?.size
             ? ['"stale": you marked it so. To have it back, state the rule again.']

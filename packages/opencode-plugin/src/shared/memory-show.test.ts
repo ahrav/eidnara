@@ -47,8 +47,8 @@ function harness() {
             }),
             ...more,
         });
-    const show = async (objectId: string, signal?: AbortSignal) => {
-        const answer = await renderMemoryShow(client, PROJECT, objectId, signal);
+    const show = async (objectId: string, signal?: AbortSignal, autoInject?: boolean) => {
+        const answer = await renderMemoryShow(client, PROJECT, objectId, signal, autoInject);
         return answer?.text ?? "cancelled";
     };
     const list = async (objectId: string) => {
@@ -56,8 +56,8 @@ function harness() {
         return (await renderMemoryList({ client, projectRoot: PROJECT, request }))?.text;
     };
     /** The sentences of the block, which stand between the source and the line on the time. */
-    const block = async (n: number) => {
-        const [, , said = ""] = (await show(id(n))).split("\n\n");
+    const block = async (n: number, autoInject?: boolean) => {
+        const [, , said = ""] = (await show(id(n), undefined, autoInject)).split("\n\n");
         expect(said).toEndWith(`\n${TIME}`);
         return said.slice(0, -TIME.length - 1);
     };
@@ -195,13 +195,17 @@ describe("the source", () => {
         '["ses-source"]',
         '{"why":"The port moved.","session":"ses-source","quote":"Use port 9."}',
         '{"source":"another","session":"ses-source","quote":"Use port 9."}',
-    ])("of a captured row whose line is no record names its lineage: %p", async (rationale) => {
+    ])("of a captured row whose line is no record of capture's says so, and names nothing of the line: %p", async (rationale) => {
         const h = harness();
         h.capture(1, {}, { rationale });
         const shown = await h.show(id(1));
-        expect(shown).toContain("\n\n`show` reads the source of a captured memory alone; ");
-        expect(shown).toContain("under the lineage memory_capture.\n\nIt can enter the block.\n");
-        for (const none of ["undefined", "ses-source", "port 9"]) expect(shown).not.toContain(none);
+        // The row's lineage is capture's own, so the sentence on a memory of another lineage would be untrue of it.
+        expect(shown.split("\n\n").slice(1, 3)).toEqual([
+            "The stored line of this captured memory is not capture's record, so it names no source. An agent that revised the memory can have written a reason of its own there.",
+            `It can enter the block.\n${TIME}`,
+        ]);
+        for (const none of ["undefined", "ses-source", "port 9", "lineage"])
+            expect(shown).not.toContain(none);
     });
 });
 
@@ -252,6 +256,13 @@ describe("the block", () => {
         // An id of digits alone is printed as the command takes it back: `list` would read it as a page.
         h.capture(21, changed("replaced", "42"), out);
         h.capture(22, changed("moot", "42"), out);
+        // The daemon's word that it holds a row as disputed is said where the row gives no reason of its own: a session
+        // review marks what it replaces so, and the answer on the marks does not say who disputes.
+        h.seed(23, { ...tool, disposition: "disputed" });
+        h.capture(24, changed("moot", id(90)), { ...out, disposition: "disputed" });
+        h.capture(25, changed("replaced", id(90)), { ...out, disposition: "disputed" });
+        h.capture(26, {}, { ...out, disposition: "disputed" });
+        h.capture(27, {}, { ...pasted, disposition: "disputed" });
         h.capture(14, { ...work, ended_by, ...changed("moot") }, pasted);
         h.capture(15, { ...work, ended_by: { ...ended_by, memory: "" } }, pasted);
         const cannot = "It cannot enter the block:";
@@ -290,15 +301,48 @@ describe("the block", () => {
             ],
             [21, `${cannot} replaced by --id=42.`],
             [22, `${cannot} no longer applies. The later memory is --id=42.`],
+            [23, `${cannot} the daemon holds it as disputed.`],
+            [24, `${cannot} no longer applies. ${later}: ${said}`],
+            [25, `${cannot} replaced by ${id(90)}.`],
+            [26, `${cannot} the daemon holds it as disputed.`],
+            [27, `${cannot} the block takes no memory of the kind PASTED_TEXT.`],
         ] as const)
             expect(await h.block(n), `row ${n}`).toBe(sentence);
-        // Without an answer on the marks nobody is said to have made one.
+        // Without an answer on the marks nobody is said to have made one, and the answer says that they were not read.
         const reply = h.kernel.reply.bind(h.kernel);
         h.kernel.reply = (call) =>
             call.method === "kernel.chain"
                 ? { state: { kind: "unavailable", reason: "store_unavailable" } }
                 : reply(call);
-        expect(await h.block(16)).toBe(NOT_APPROVED);
+        const unread = "Whether it is marked stale or disputed could not be read.";
+        expect(await h.block(16)).toBe(`${NOT_APPROVED}\n${unread}`);
+        expect(await h.block(23)).toBe(`${NOT_APPROVED}\n${unread}`);
+        // What the row itself says stands, and the unread marks beside it.
+        expect(await h.block(18)).toBe(`${cannot} replaced by ${id(90)}.\n${unread}`);
+        // A row that can enter the block has no mark, so none is asked for.
+        expect(await h.block(1)).toBe("It can enter the block.");
+    });
+
+    test("is said to be given to no session where the plugin loaded memory.auto_inject.enabled as off", async () => {
+        const h = harness();
+        h.capture(1);
+        h.capture(2, {}, out);
+        const off =
+            "It can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.";
+        expect(await h.block(1, false)).toBe(off);
+        expect(await h.block(1, true)).toBe("It can enter the block.");
+        // A row that stays out of the block reads the same either way.
+        expect(await h.block(2, false)).toBe(NOT_APPROVED);
+        // The second read, behind a daemon that changed, says it as the first would have.
+        let replaced = false;
+        Object.assign(h.transport, { connectionIdentity: () => String(replaced) });
+        const reply = h.transport.call.bind(h.transport);
+        h.transport.call = async (args) => {
+            const answer = await reply(args);
+            replaced = true;
+            return answer;
+        };
+        expect(await h.block(1, false)).toBe(off);
     });
 
     test.each([

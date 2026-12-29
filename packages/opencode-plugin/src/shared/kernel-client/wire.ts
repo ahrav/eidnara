@@ -370,9 +370,10 @@ export function parseReadResponse(raw: unknown): Parsed<ReadPayload> {
 }
 
 const CAUTIONS = ["inferred", "outdated", "disputed"] as const;
+type StaleMarks = { stale: string[]; disputed: string[] };
 
-/** Which of `ids` a `kernel.chain` answer says are marked stale (host wire protocol, section 7.12). An answer that leaves one of them `unresolved`, or gives an entry of no documented form, does not say it of all, so it is refused. */
-export function parseStaleMarks(raw: unknown, ids: readonly string[]): Parsed<{ stale: string[] }> {
+/** Which of `ids` a `kernel.chain` answer says are marked stale, and which disputed (host wire protocol, section 7.12). An answer that leaves one of them `unresolved`, or gives an entry of no documented form, does not say it of all, so it is refused. */
+export function parseStaleMarks(raw: unknown, ids: readonly string[]): Parsed<StaleMarks> {
     const { state, payload: chains } = parseChainEntries(raw, ids);
     if (chains === null) return { state, payload: null };
     const isResolved = ({ state, head_id, caution }: Record<string, unknown>) =>
@@ -381,11 +382,12 @@ export function parseStaleMarks(raw: unknown, ids: readonly string[]): Parsed<{ 
         (caution === undefined || oneOf(CAUTIONS, caution));
     if (!chains.every((chain) => chain.state === "absent" || isResolved(chain))) return failed();
     // A caution is the chain head's own, so it speaks only for a named id that is the head.
-    const stale = ids.filter((id, at) => {
+    const marked = (caution: string) => (id: string, at: number) => {
         const chain = chains[at];
-        return chain?.state === "resolved" && chain.head_id === id && chain.caution === "outdated";
-    });
-    return { state, payload: { stale } };
+        return chain?.state === "resolved" && chain.head_id === id && chain.caution === caution;
+    };
+    const stale = ids.filter(marked("outdated"));
+    return { state, payload: { stale, disputed: ids.filter(marked("disputed")) } };
 }
 
 /** Own-head marks at the tip, and ids whose same live head could not be checked. */

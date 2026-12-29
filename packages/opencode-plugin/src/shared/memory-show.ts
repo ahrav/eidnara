@@ -9,11 +9,13 @@ import { EIDNARA_MEMORY_SOURCE_ID } from "../tools/eidnara-memory/execute";
 import {
     captureRecordOf,
     contestMemoryId,
+    isCaptureRow,
     type MemorySearchResult,
 } from "../tools/eidnara-search/kernel-memory-search";
 import { type KernelClient, type ReadRow, unavailable } from "./kernel-client";
 import {
     BLOCK_CATEGORIES,
+    BLOCK_OFF,
     entersBlock,
     KEPT_FOR_SEARCH,
     type ListedMemory,
@@ -28,6 +30,7 @@ import {
 import { markableId } from "./memory-mark-command";
 
 const NOT_RECORDED = "not recorded";
+const MARKS_UNREAD = "Whether it is marked stale or disputed could not be read.";
 const SPEAKER = new Map<unknown, string>(
     Object.entries({ user: "the user", other: "not the user" }),
 );
@@ -46,10 +49,13 @@ function sourceLines(row: ReadRow): string[] {
     const line = captureRecordOf(row);
     if (line === undefined) {
         const lineage = row.object.source_id;
+        // A captured memory whose line is another writer's keeps capture's lineage, and naming that would say nothing.
         return [
-            lineage === EIDNARA_MEMORY_SOURCE_ID
-                ? "No source is kept: the memory tool or a gateway wrote this memory."
-                : `\`show\` reads the source of a captured memory alone; this one was written under the lineage ${whole(lineage)}.`,
+            isCaptureRow(row)
+                ? "The stored line of this captured memory is not capture's record, so it names no source. An agent that revised the memory can have written a reason of its own there."
+                : lineage === EIDNARA_MEMORY_SOURCE_ID
+                  ? "No source is kept: the memory tool or a gateway wrote this memory."
+                  : `\`show\` reads the source of a captured memory alone; this one was written under the lineage ${whole(lineage)}.`,
         ];
     }
     const named = (value: unknown) =>
@@ -71,10 +77,11 @@ function sourceLines(row: ReadRow): string[] {
 /** Whether the row can enter the block, or the first reason that it gives why not. A contest is none: it alone takes no rule out of the block. */
 async function blockSentence(
     client: KernelClient,
-    { row, result, isStale, keptForSearch }: ListedMemory,
+    { row, result, isStale, isDisputed, keptForSearch }: ListedMemory,
     signal: AbortSignal | undefined,
+    autoInject: boolean | undefined,
 ): Promise<string> {
-    if (entersBlock(row)) return "It can enter the block.";
+    if (entersBlock(row)) return `It can enter the block${autoInject === false ? BLOCK_OFF : "."}`;
     const { changedBy, work }: Pick<MemorySearchResult, "changedBy" | "work"> =
         result.source === "memory" ? result : {};
     const cannot = "It cannot enter the block:";
@@ -102,6 +109,8 @@ async function blockSentence(
     if (row.object.sensitivity !== "normal") {
         return `${cannot} its sensitivity is ${row.object.sensitivity}, and the block takes normal alone.`;
     }
+    // The answer on the marks does not say who disputes it: a session review marks what it replaces so, and the row says that.
+    if (isDisputed) return `${cannot} the daemon holds it as disputed.`;
     if (keptForSearch) return `${cannot} ${KEPT_FOR_SEARCH}.`;
     return 'It is not approved for the block; the row does not say why. See the bullet "What stays out of the block" in the README.';
 }
@@ -115,12 +124,13 @@ function contestLines({ result }: ListedMemory): string[] {
         : [`Contested by ${id}: ${whole(contest.excerpt)}`];
 }
 
-/** The answer as plain text, or the list's own where its read serves no such memory; `undefined` once cancelled. */
+/** The answer as plain text, or the list's own where its read serves no such memory; `undefined` once cancelled. `autoInject` is the `memory.auto_inject.enabled` that the plugin loaded. */
 export async function renderMemoryShow(
     client: KernelClient,
     projectRoot: string,
     objectId: string,
     signal?: AbortSignal,
+    autoInject?: boolean,
     isAgain = false,
 ): Promise<MemoryList | undefined> {
     const connection = client.connectionIdentity();
@@ -128,12 +138,12 @@ export async function renderMemoryShow(
     if (state.kind !== "available") return signal?.aborted ? undefined : unreadList(state);
     const newest = named ? undefined : await listedNewest(client, objectId, signal);
     const memory = named ?? newest;
-    const block = memory && (await blockSentence(client, memory, signal));
+    const block = memory && (await blockSentence(client, memory, signal, autoInject));
     if (signal?.aborted) return undefined;
     // Another daemon can have answered a part of it, so it is read once more, as a page of the list is.
     if (client.connectionIdentity() !== connection) {
         if (isAgain) return unreadList(unavailable("snapshot_diverged"));
-        return renderMemoryShow(client, projectRoot, objectId, signal, true);
+        return renderMemoryShow(client, projectRoot, objectId, signal, autoInject, true);
     }
     const lines = memory
         ? [
@@ -143,6 +153,7 @@ export async function renderMemoryShow(
               ...sourceLines(memory.row),
               "",
               block,
+              ...(memory.unread ? [MARKS_UNREAD] : []),
               ...contestLines(memory),
               "This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.",
           ]

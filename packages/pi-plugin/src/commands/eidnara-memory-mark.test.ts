@@ -56,6 +56,8 @@ function harness(
         project?: string | null;
         mode?: "tui" | "rpc" | "json" | "print";
         sessionManager?: SessionManager;
+        /** The `memory.auto_inject.enabled` that the plugin loaded. */
+        autoInject?: boolean;
     } = {},
 ) {
     const fake = createFakePi();
@@ -117,6 +119,7 @@ function harness(
         lifetimes,
         projectRoot: () => (options.project === null ? undefined : PROJECT),
         memoryNotice: () => options.memoryNotice,
+        autoInject: options.autoInject,
     });
     const run = async (args: string, hasUI = true, replaceSessionOnConfirm = false) => {
         drawn = undefined;
@@ -630,6 +633,19 @@ describe("Pi /eidnara-memory-mark", () => {
         } finally {
             stderr.mockRestore();
         }
+    });
+
+    it("says of a memory that can enter the block that no session is given it, where the plugin loaded the block as off", async () => {
+        const h = harness({ autoInject: false });
+        h.kernel.seedDecision({
+            object_id: "mem_rule",
+            decision_kind: "PROJECT_RULES",
+            summary: "User stated: Always run clippy.",
+            labeled: false,
+        });
+        expect((await h.run("show mem_rule")).text).toContain(
+            "\nIt can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.\n",
+        );
     });
 
     it("answers a wrong line of the show form with the usage, and no line in a home directory without a project", async () => {

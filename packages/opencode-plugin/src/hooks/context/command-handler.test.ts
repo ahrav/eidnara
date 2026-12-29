@@ -1834,6 +1834,12 @@ describe("createEidnaraCommandHandler", () => {
                 expect(shown).toContain(said);
             expect(scopes).toEqual([{ sessionId: "ses-mark", projectRoot: "/repo/project" }]);
             expect(kernel.receipts.size).toBe(0);
+            // The block's sentence follows what the plugin loaded of memory.auto_inject.enabled, as the list's does.
+            expect(shown).toContain("\nIt can enter the block.\n");
+            const blockOff = marked(SOURCE, { autoInject: false });
+            expect(await blockOff.answer(`show ${RULE}`)).toContain(
+                "\nIt can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.\n",
+            );
 
             const usage = await answer("show");
             expect(usage).toStartWith("Eidnara Memory: Invalid Arguments\n\nUsage: ");

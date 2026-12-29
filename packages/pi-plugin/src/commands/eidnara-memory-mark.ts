@@ -199,7 +199,8 @@ export function registerEidnaraMemoryMarkCommand(
             if (show?.ok) {
                 const shown = await deps.lifetimes.run(sessionId, (signal) => {
                     const client = deps.kernelClient({ sessionId, projectRoot });
-                    return renderMemoryShow(client, projectRoot, show.objectId, signal);
+                    const { objectId } = show;
+                    return renderMemoryShow(client, projectRoot, objectId, signal, deps.autoInject);
                 });
                 if (shown === undefined || isCancelled()) return;
                 const said = `## ${shown.title}\n\n${shown.text}`;

@@ -599,10 +599,9 @@ async function executeMemoryList(
     if (projectRoot === undefined) return NO_PROJECT;
     if ("objectId" in request) {
         const client = deps.kernelClient({ sessionId, projectRoot });
-        const shown = await renderMemoryShow(client, projectRoot, request.objectId, signal);
-        return shown === undefined || isSessionDeleted()
-            ? throwSentinel(MEMORY_MARK_COMMAND)
-            : shown;
+        const { objectId } = request;
+        const said = await renderMemoryShow(client, projectRoot, objectId, signal, deps.autoInject);
+        return said === undefined || isSessionDeleted() ? throwSentinel(MEMORY_MARK_COMMAND) : said;
     }
     const list = await renderMemoryList({
         client: deps.kernelClient({ sessionId, projectRoot }),
