@@ -18,6 +18,7 @@ pub mod source_claim;
 pub mod source_health;
 pub mod subprocess;
 pub mod supervisor;
+pub mod usage;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};

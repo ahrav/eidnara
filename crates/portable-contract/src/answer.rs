@@ -18,7 +18,7 @@ use crate::{
 /// discards such a line. A client decodes answers with this function from the line's own bytes. The derived
 /// `Deserialize` of the answer types is no step of it and does not keep these rules as a set: alone it reads an
 /// object from a JSON array, a `null` `request_id` as absent, a refusal whose `versions` do not decode as the body
-/// beside it, and a capability's `retention` in an answer of any version.
+/// beside it, and a capability's `retention` and a bound answer's `unsupported` in an answer of any version.
 ///
 /// The value of an unknown member is passed over unread at every depth; the name of every member of an object
 /// the decoder reads is read as text. A value of another JSON kind than the defined one, among scalar, list
@@ -38,7 +38,11 @@ use crate::{
 /// A capability entry that is no object, lacks `source` or `operations`, or holds a defined
 /// member with no value of its type, a `candidates` member that is such a string or `null` among them, is dropped
 /// from the capabilities alone, and the answer still decodes. `retention` is a
-/// defined member under version 2 alone, and an unknown one in an answer of another version.
+/// defined member under version 2 alone, and an unknown one in an answer of another version. An entry of a bound
+/// answer's `unsupported` that is no object, that names no operation this crate knows, `infer` among the words it does
+/// not, or that holds no string as its `reason` is dropped in the same way. That member is read under version 2 alone,
+/// and one that is no list reads as absent. The decoder compares an entry with neither the Bind nor `capabilities`: a
+/// client that is to know what a binding serves reads the three together.
 /// A defined string or a read member name that is no Unicode text, a defined member that appears twice, and a
 /// present `request_id` or `refusal` that is not a string make the line undecodable, and so does a line that
 /// holds neither. A line that holds `refusal` is read from `request_id`, `refusal` and `versions` alone: these are
@@ -54,7 +58,8 @@ use crate::{
 /// grows, with each entry's strings, so the entries read before a line turns out to hold `refusal`, to lack a
 /// member or to be no JSON are allocated and dropped; a list whose every entry is required ends at the first
 /// entry that is none. A line that holds `refusal`, and one that does not decode as the type's body, is read a
-/// second time, and so is the list of `capabilities`, once `version` is known.
+/// second time, and so is the list of `capabilities`, once `version` is known, and the whole of a bound answer of version
+/// 2, for its `unsupported`.
 ///
 /// [`MAX_LINE_BYTES`]: crate::MAX_LINE_BYTES
 /// [`MAX_LIST_ENTRIES`]: crate::MAX_LIST_ENTRIES
@@ -232,6 +237,7 @@ impl Sealed for BindAnswer {
     fn body(line: &mut Reader, _: &mut u32) -> Option<Self> {
         let (mut request_id, mut version, mut handle) = (None, None, None);
         let (mut capabilities, mut scope) = (None, [None; 2]);
+        let mut whole = line.clone();
         let members = [
             "request_id",
             "version",
@@ -257,15 +263,26 @@ impl Sealed for BindAnswer {
         let (request_id, version, handle) = (request_id?, version?, handle?);
         line.ended().then_some(())?;
         // `version`, which says whether an entry's `retention` is defined, may stand behind the list.
-        let mut list = Reader::new(capabilities?);
         let classed = version == CONTRACT_VERSION_2;
+        let mut list = Reader::new(capabilities?);
         let capabilities = entries(&mut list, false, |entry| capability(entry, classed))??;
+        // `unsupported` is a member under version 2 alone, so it is read in a pass of its own once the version is known,
+        // and a line of another version may hold anything there.
+        let mut unsupported = None;
+        if classed {
+            whole.object(&["unsupported"], |line, _| {
+                unsupported = entries(line, false, self::unsupported)?;
+                Some(())
+            })?;
+        }
+        let unsupported = unsupported.unwrap_or_default();
         Some(Self {
             request_id: Some(request_id.into_string()),
             body: BindBody::Bound {
                 version,
                 handle: handle.into_string(),
                 capabilities,
+                unsupported,
                 scope: BindingScope {
                     workspace: workspace.into_string(),
                     principal: principal.into_string(),
@@ -327,6 +344,14 @@ fn capability<'a>(line: &mut Reader<'a>, classed: bool) -> Option<Option<Capabil
         candidates,
         retention,
     }))
+}
+
+/// Reads one entry of `unsupported`; `None` within stands for an entry that is left out.
+fn unsupported(line: &mut Reader) -> Option<Option<Unsupported>> {
+    let [operation, reason] = strings(line, ["operation", "reason"], [ANY_LENGTH; 2])?;
+    let operation = operation.flatten().and_then(named);
+    let entry = operation.zip(reason.flatten().and_then(named));
+    Some(entry.map(|(operation, reason)| Unsupported { operation, reason }))
 }
 
 impl Sealed for FindAnswer {
@@ -722,6 +747,16 @@ pub enum BindBody {
         handle: String,
         #[serde(deserialize_with = "known")]
         capabilities: Vec<Capability>,
+        /// What the binding does not serve though its Bind and `capabilities` both list it. Under version 1 it is empty,
+        /// also where the two list an operation that version 2 alone serves, and it does not tell of a `capture` that is
+        /// not served since Bind's `sources` lists no `memory`. The derive reads it under every version,
+        /// and [`decode_answer`] under version 2 alone.
+        #[serde(
+            default,
+            skip_serializing_if = "Vec::is_empty",
+            deserialize_with = "known"
+        )]
+        unsupported: Vec<Unsupported>,
         scope: BindingScope,
     },
 }
@@ -738,6 +773,7 @@ impl std::fmt::Debug for BindBody {
             Self::Bound {
                 version,
                 capabilities,
+                unsupported,
                 scope,
                 ..
             } => formatter
@@ -745,6 +781,7 @@ impl std::fmt::Debug for BindBody {
                 .field("version", version)
                 .field("handle", &format_args!("redacted"))
                 .field("capabilities", capabilities)
+                .field("unsupported", unsupported)
                 .field("scope", scope)
                 .finish(),
         }
@@ -793,6 +830,28 @@ pub enum Retention {
     /// Decoded also from a retention word this crate does not know.
     #[serde(other)]
     Durable,
+}
+
+/// An operation that a binding of version 2 does not serve though the build lists it, and why.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Unsupported {
+    /// One of the words of Bind's `operations`. An entry of the line with a word this crate does not know is left out.
+    #[serde(deserialize_with = "word")]
+    pub operation: Operation,
+    #[serde(deserialize_with = "word")]
+    pub reason: UnsupportedReason,
+}
+
+/// Why a binding does not serve an operation that its build lists. A client reads every reason as not served.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum UnsupportedReason {
+    /// The operation needs model work, and Bind's `operations` did not list `infer`.
+    NeedsInference,
+    /// Decoded from a reason word this crate does not know: the operation is not served. It is never encoded.
+    #[serde(other, skip_serializing)]
+    Unrecognized,
 }
 
 /// The workspace and the principal that Bind named. A `reach` gives the binding further workspaces, which this does not

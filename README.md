@@ -50,9 +50,11 @@ sessions, and a long session keeps working inside its context window.
   "for this week, skip the slow e2e suite" or "until Friday, don't push to main", is kept with those words and no
   expiry, and it stays eligible for the block after the limit passes. `/eidnara-memory-mark list` in the harness shows
   the memories stored for the project, a few a page: each one's object id, whether it can enter the block, and how its
-  text starts. A page number or words to look for may follow `list`. Both cover one read of the newest rows, which the
+  text starts. A rule that a session review (the review of whole sessions) replaced, and that you did not mark stale,
+  is listed with the id of the memory that replaced it.
+  A page number or words to look for may follow `list`. Both cover one read of the newest rows, which the
   daemon bounds: the list says when older rows were not read, and no page and no word reaches those.
-  One request reaches past that read: the whole id of an earlier version of a memory shows its newest version. Rejected,
+  One request of the list reaches past that read: the whole id of an earlier version of a memory shows its newest version. Rejected,
   contradicted and quarantined memories and the named files are not listed. No mark and no tool takes a named file out:
   later sessions can be given its path while the file exists, and again when it is back. With
   `memory.auto_inject.enabled` set to `false` in your user configuration it stays out with the whole block, and the
@@ -95,6 +97,12 @@ sessions, and a long session keeps working inside its context window.
   missing there: then the task text that the agent writes for the subagent is what carries it. Where Eidnara manages the
   context window and its memory store was still opening at the subagent's first request, the subagent has no block, and
   no notice says so.
+- **Where a rule came from.** `/eidnara-memory-mark show <object_id>` says what Eidnara holds of a memory's source: who
+  spoke, the session and the message it was captured from, the sentence it quotes, whether it can enter the block, and
+  what replaced it. It says no time; the harness keeps that, Pi in the session's file and OpenCode in `opencode export`.
+  Of a memory that the agent wrote with the memory tool it says that no source is kept; of a memory that came another
+  way, such as one that a gateway seeded under a name of its own, it says that name. Of a captured memory whose stored
+  line an agent has replaced with a reason of its own, it says that the line names no source.
 - **Moved and copied checkouts.** A project is a folder, not a repository. At a path Eidnara has no memory for, a
   checkout starts with an empty one: a checkout you moved or renamed, a second clone, a second worktree (`git worktree
   add`), a submodule. No command copies the statements of another one. To take one along, open the old folder in a
@@ -236,7 +244,8 @@ sessions, and a long session keeps working inside its context window.
   standard error, including confirmation instructions ending in `--yes`, an applied mark or a refusal, and exit status
   stays 0 regardless of the command's outcome. In RPC mode the list goes to a notification; neither mode adds a list
   entry to the session. With `--mode json` the event carries the rows, which also remain in the session. A list that an
-  earlier version kept is still in its session.
+  earlier version kept is still in its session. Of `/eidnara-memory-mark show` the session keeps a notice alone, and
+  `--mode json` gives that notice and not the answer.
   While the daemon is down, or a request goes out that it could not serve, the agent of a folded Pi session has that
   text and no project memory, and a rule given early in the session can be missing until the next request the daemon
   serves. In either harness a notice says once that a request went out without the project's memory because the daemon
@@ -1068,10 +1077,10 @@ correction counting as a write.
 
 Version 2's cases stand in `crates/portable-conformance/fixtures-version-2` of a checkout of the default branch, where
 `fixtures_version_2_dir()` names that directory; the crates at the tag `contract-release-1` hold neither. No release
-names these cases yet. The suite's own test runs them on its scripted provider of both versions
-(`ScriptedProvider::both_versions()`), and a test of the daemon's crate runs them on a build of the default branch,
-whose gateway binds version 2; they are part of no run against the pinned build of release 1, which binds version 1
-alone.
+names these cases yet. The suite's own test runs them on its scripted provider that lists every operation they need
+(`ScriptedProvider::optional_operations()`), and a test of the daemon's crate runs them on a build of the default
+branch, whose gateway binds version 2 and which leaves the cases that need `capture`, `select`, `summarize` or `edit`
+not served; they are part of no run against the pinned build of release 1, which binds version 1 alone.
 
 A client that is a program, in any language, runs through `ThroughProgram`: in the block above, the lines from
 `let mut provider` to `provider.stop().unwrap();` become these.
@@ -1668,6 +1677,7 @@ notice at the refusal says which of the two helps.
 | Memory extraction | in the background after turns; Pi also tries queued, due text when a TUI or RPC session opens | the summarizer chain |
 | Standing or remark sorting | when a poll finds the capture queue drained and the project's lasting statements take more than three quarters of the smallest memory block of its open sessions, in the background; up to 40 statements a call | the same |
 | History summarization | when a session's history is folded | the same |
+| Hosted memory review | when an enabled reviewer reads a session or a stored memory | the configured review models |
 | `/eidnara-aug` | each time that you type it, whatever the settings for memory and summaries say | those that `context_researcher` names |
 
 The daemon folds and sorts with its own credentials. For OpenAI capture, Pi uses its ChatGPT login if the model is
@@ -1678,8 +1688,14 @@ On public evaluation data, with a build of 2 December 2026 and Claude Opus 5.5 a
 about 0.05 USD per user turn and the sorting about 0.002 USD per session. Neither an opening attempt nor a first
 request guarantees that new memory is available.
 
-Pi and OpenCode leave these calls out of their session totals. Check your provider's usage or billing records for
-charges to each account.
+Pi and OpenCode leave these calls out of their session totals. `/eidnara-status` shows the daemon calls Eidnara saw:
+summary calls for this session, and sorting and hosted review calls for the project. There is no row for a kind it
+has not seen run. These counts stay in the running daemon. The status does not count direct reviews under an owner's
+recorded approval or calls made by your harness, such as memory extraction and `/eidnara-aug`. In Pi the status is a
+dialog, and where the terminal has too few rows for it, the status stands in the session as a text.
+
+Some calls or token reports can be missing. A report describes the deciding run, and Pi and OpenCode can both fill
+in missing token counts with zeros. Check your provider's usage or billing records for charges to each account.
 
 In OpenCode each extraction runs in a session of its own, without your standing instructions and your MCP servers; a
 server that another plugin adds can still start. OpenCode before 1.19.1 can publish a session by itself

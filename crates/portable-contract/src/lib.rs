@@ -47,7 +47,8 @@ pub use answer::{
     Answer, Attribution, BindAnswer, BindBody, BindingScope, Capability, Coverage, EndAnswer,
     EndBody, EndOutcome, FindAnswer, FindBody, FindResult, Freshness, Gap, Label, MemoryContent,
     Provenance, ReachAnswer, ReachBody, ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal,
-    Retention, Scope, SourceReport, WriteAnswer, WriteBody, WriteOutcome, decode_answer,
+    Retention, Scope, SourceReport, Unsupported, UnsupportedReason, WriteAnswer, WriteBody,
+    WriteOutcome, decode_answer,
 };
 pub use client::{BindReply, Canceller, Client, Reply};
 pub use expiry::{REJECTED_APPROACH, expired};
@@ -65,8 +66,9 @@ pub use request::{
 /// The contract version that release 1 states and serves.
 pub const CONTRACT_VERSION: u32 = 1;
 
-/// The contract version that adds `reach`, `end`, `write` and the [`Attribution`] of a record, and to a capability of
-/// Bind's answer its retention class.
+/// The contract version that adds `reach`, `end`, `write` and the [`Attribution`] of a record, the words `capture`,
+/// `select`, `summarize`, `edit` and `infer` of Bind's `operations`, and to Bind's answer a capability's retention class
+/// and `unsupported`.
 pub const CONTRACT_VERSION_2: u32 = 2;
 
 /// The versions a provider built on this crate serves.

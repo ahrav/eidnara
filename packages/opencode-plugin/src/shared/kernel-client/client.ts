@@ -651,10 +651,10 @@ export class KernelClient {
         return Deadline.start(timeoutMs, this.clock);
     }
 
-    /** Which of `objectIds`, 1 to 64, the daemon holds as marked stale. A read's row says that it is labeled and not why. The answer is the tip's, also for rows read at an older snapshot: a mark made since is the person's later word, and it counts for each id asked about. */
+    /** Which of `objectIds`, 1 to 64, the daemon holds as marked stale, and which as disputed. A read's row says that it is labeled and not why. The answer is the tip's, also for rows read at an older snapshot: a mark made since is the person's later word, and it counts for each id asked about. */
     async staleMarks(
         args: CallOptions & { objectIds: readonly string[] },
-    ): Promise<KernelResult<{ stale: string[] }>> {
+    ): Promise<KernelResult<{ stale: string[]; disputed: string[] }>> {
         return await this.chain(args, parseStaleMarks);
     }
 

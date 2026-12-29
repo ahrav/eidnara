@@ -258,14 +258,19 @@ export function contestExcerpt(text: string): string {
     }
 }
 
-/** Host wire protocol section 7.9 limits verbatim contesting IDs to 128 characters. */
+/** The longest ID of a memory named by a row's record that is shown verbatim (host wire protocol, section 7.9). */
 export const CONTEST_ID_CHARS = 128;
 
 const PLAIN_CONTEST_ID = new RegExp(`^[A-Za-z0-9_.:-]{1,${CONTEST_ID_CHARS}}$`);
 
+/** Whether the id of a memory that a row's record names, as what contests, ends or changes it, is shown as written. It judges the characters and the length alone. The search quotes any other id, and the memory list leaves it out. */
+export function isPlainContestId(id: string): boolean {
+    return PLAIN_CONTEST_ID.test(id);
+}
+
 /** IDs outside `PLAIN_CONTEST_ID` use `contestExcerpt`'s bounded quoting to contain writer-controlled text (host wire protocol, section 7.9). */
 export function contestMemoryId(id: string): string {
-    return PLAIN_CONTEST_ID.test(id) ? id : contestExcerpt(id);
+    return isPlainContestId(id) ? id : contestExcerpt(id);
 }
 
 /** The id of the memory a capture recorded as contradicting a user's statement. The record names the memory and holds none of its text. `undefined` for a row capture did not write and for a rationale that names no contesting memory. */
@@ -306,7 +311,7 @@ function holdsCaptureRecord(row: ReadRow): boolean {
 }
 
 /** The record that capture keeps in the rationale of its row (host wire protocol, sections 7.9 and 7.13): a JSON object whose `source` is capture's. `undefined` for every other row and rationale, such as the reason of an agent that revised a captured memory. */
-function captureRecordOf(row: ReadRow): Record<string, unknown> | undefined {
+export function captureRecordOf(row: ReadRow): Record<string, unknown> | undefined {
     if (!row.decision || !holdsCaptureRecord(row)) return undefined;
     try {
         const parsed: unknown = JSON.parse(row.decision.payload.rationale);
@@ -341,8 +346,7 @@ function workInProgressOf(row: ReadRow, decision: ReadDecision): WorkInProgress 
 
 function changeOf(row: ReadRow, decision: ReadDecision): MemoryChange | undefined {
     const { rationale } = decision.payload;
-    if (!holdsCaptureRecord(row) || !row.labeled || !rationale.includes("changed_by"))
-        return undefined;
+    if (!holdsCaptureRecord(row) || !row.labeled) return undefined;
     let parsed: unknown;
     try {
         parsed = JSON.parse(rationale);

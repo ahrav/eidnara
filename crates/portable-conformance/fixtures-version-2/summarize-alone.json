@@ -1,0 +1,17 @@
+{
+  "name": "a binding that lists summarize alone of the four lacks nothing, and it, one that lists the three others and one that lists none find and read alike",
+  "capability": {"source": "memory", "operation": "summarize"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "own", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "the memory that each binding here serves alike", "writer": "assistant", "lineage": "own"}},
+    {"bind": {"gateway": "none", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "none", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "name": "plain", "expect": {"count": 1, "includes": ["own"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "none", "source": "memory", "key": {"latest": "own"}, "deadline_ms": 1000, "name": "text", "expect": {"outcome": "content", "memory": "own"}}},
+    {"bind": {"gateway": "alone", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "summarize", "infer"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "alone", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "plain"}}},
+    {"read": {"gateway": "alone", "source": "memory", "key": {"latest": "own"}, "deadline_ms": 1000, "expect": {"equal_to": "text"}}},
+    {"bind": {"gateway": "others", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "capture", "select", "edit", "infer"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "others", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "plain"}}},
+    {"read": {"gateway": "others", "source": "memory", "key": {"latest": "own"}, "deadline_ms": 1000, "expect": {"equal_to": "text"}}}
+  ]
+}
