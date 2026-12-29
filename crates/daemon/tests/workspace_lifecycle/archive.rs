@@ -490,9 +490,9 @@ async fn an_archive_is_refused_ahead_of_the_receipt_and_acts_on_its_replay() {
 }
 
 /// The whole answer to an archive or a restore that is applied, whose own commit stands at `commit_seq`.
-fn applied(answer: &Value, commit_seq: i64, archive: Value) -> Value {
+fn applied(commit_seq: i64, archive: Value) -> Value {
     json!({
-        "state": {"kind": "available"}, "known_as_of": answer["known_as_of"], "tokens": [], "merged": [],
+        "state": {"kind": "available"}, "known_as_of": commit_seq, "tokens": [], "merged": [],
         "receipt": {"commit_seq": commit_seq, "replayed": false}, "archive": archive,
     })
 }
@@ -508,7 +508,7 @@ async fn an_archive_creates_no_scope_and_takes_the_key_of_an_erased_write() {
         let answer = daemon.commit(key, vec![set("operator-1", true)]).await;
         let archive = json!({"state": "archived", "operator_id": "operator-1", "at_ms": answer["archive"]["at_ms"]});
         assert!(answer["archive"]["at_ms"].is_i64(), "{answer}");
-        assert_eq!(answer, applied(&answer, tip + 1, archive), "{key}");
+        assert_eq!(answer, applied(tip + 1, archive), "{key}");
     };
     let before = rows(daemon.data_home());
     ask("first").await;
@@ -576,17 +576,19 @@ async fn any_harness_archives_and_a_cli_route_alone_restores() {
             "{request}"
         );
     }
-    let mut malformed = write.clone();
-    malformed["operations"] = json!(7);
-    let refused = daemon.outcome_on(operator, malformed).await;
-    assert!(
-        matches!(&refused, PreparedOutcome::Error { code, .. } if *code == "invalid_params"),
-        "the body was answered"
-    );
+    for operations in [json!(7), json!(vec![insert("late", "late"); 257])] {
+        let mut malformed = write.clone();
+        malformed["operations"] = operations;
+        let refused = daemon.outcome_on(operator, malformed).await;
+        assert!(
+            matches!(&refused, PreparedOutcome::Error { code, .. } if *code == "invalid_params"),
+            "the body was answered"
+        );
+    }
     assert_eq!(daemon.tip(), tip);
 
     let restored = daemon.call_on(operator, restore).await;
-    let open = applied(&restored, tip + 1, json!({"state": "open"}));
+    let open = applied(tip + 1, json!({"state": "open"}));
     assert_eq!(restored, open);
     let again = daemon.call_on(operator, write).await;
     assert_eq!(again["receipt"]["replayed"], true, "{again}");
