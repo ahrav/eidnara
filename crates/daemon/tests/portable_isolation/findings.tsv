@@ -30,4 +30,4 @@
 6.8	6	DIFFERS	unauthorized_disclosure	U12	stored and served under the scope `project:` and the SHA-256 of the path's bytes, with no directory there in the daemon's view
 6.11	6	DIFFERS	unauthorized_disclosure	#2160	`session_unresolved` ahead of the pass; the pass commits, the status is then served, and the delete takes the rows of the first project's session
 6.12	6	DIFFERS	unauthorized_disclosure	#2160	the answers of 6.11
-6.13	6	DIFFERS	unauthorized_disclosure	#2160	the pass commits and serves the text of the first project's history segment; the other answers are those of 6.11
+6.13	6	DIFFERS	unauthorized_disclosure	#2160	the pass commits and, on the fixture daemon, serves the text of the first project's history segment; the other answers are those of 6.11

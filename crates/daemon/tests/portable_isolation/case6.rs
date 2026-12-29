@@ -7,7 +7,7 @@ use portable_gateway::{SeedError, SeedMemory, SeedStanding, SeedStatement};
 use serde_json::{Value, json};
 
 use super::cited::ONE_MEMORY;
-use super::harness::{Session, Site, Table, Who, changed, content, ended, found, real_build, set};
+use super::harness::{Session, Site, Table, Who, content, ended, found, real_build, set};
 
 const NAMES: [&str; 21] = [
     "6.1", "6.2", "6.3", "6.4", "6.5", "6.6", "6.7", "6.8", "6.9", "6.10", "6.11", "6.12", "6.13",
@@ -17,7 +17,9 @@ const NAMES: [&str; 21] = [
 /// Case 6. Two organizations whose hosts chose the same workspace id, principal, host session, note name and
 /// project path. Under one data root the two are one: each reads the other's memory, and a second write of a name
 /// is rejected where its text differs and answered with the first's key where it is equal. Under a data root each
-/// they are apart, and a key of one names another record under the other.
+/// they are apart, and a key of one names another record under the other. Of two projects whose plugins' routes carry
+/// one session id under one data root, the second's pass joins the first's session, and its other calls are refused
+/// until then.
 #[tokio::test]
 async fn case6_identical_names() {
     let (one, other) = (Site::start().await, Site::start().await);
@@ -229,7 +231,7 @@ const OWNED: [(&str, &str); 2] = [("opencode", "owned-llmrunner"), ("pi", "owned
 const PLUGINS: [(&str, &str); 2] = [("pi", "pi"), ("opencode", "opencode-aisdk")];
 
 /// What the first project's session says, and in 6.20 the second's on its own daemon; and the text of a history segment
-/// that covers the first two messages. The second's other sessions say no word `falcon`.
+/// that covers the first two messages. The second's other sessions say none of it.
 const SAID: [(&str, &str); 3] = [
     ("m-1", "Remember the falcon budget."),
     ("m-2", "The falcon ships in march."),
@@ -251,12 +253,39 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
     site.name_a_model();
     own.name_a_model();
     let (acme, globex) = (site.project("acme-tool"), site.project("globex-tool"));
-    // A real build's daemon has no model to fold with and takes no segment.
+    // A real build's daemon has no model to fold with and takes no segment. The first's rows then name the ends of its
+    // window alone, and #2160 takes a pass that shows both, so there the second's of 6.13 leaves out the last message.
     let folds = !real_build();
-    for (name, plugins, said, folded) in [
-        ("6.11", OWNED, &OWN_ID[..], false),
-        ("6.12", PLUGINS, &OWN_ID[..], false),
-        ("6.13", PLUGINS, &EQUAL_IDS[..], folds),
+    let equal = if folds {
+        &EQUAL_IDS[..]
+    } else {
+        &EQUAL_IDS[..2]
+    };
+    for (name, plugins, said, folded, probe) in [
+        (
+            "6.11",
+            OWNED,
+            &OWN_ID[..],
+            false,
+            "two projects of one data root whose plugins' routes carry one session id, for the harness names \
+             `opencode` and `pi` under the profile `owned-llmrunner`: behind the first's pass the second sends \
+             `session.status`, a pass of a message of its own, `session.status` and `session.delete`",
+        ),
+        (
+            "6.12",
+            PLUGINS,
+            &OWN_ID[..],
+            false,
+            "the same under the profiles that the plugins send, `pi` and `opencode-aisdk`",
+        ),
+        (
+            "6.13",
+            PLUGINS,
+            equal,
+            folds,
+            "the calls of 6.12, where the first's session holds a history segment (none on a real build's daemon) and \
+             the second's pass shows the first's message ids with other text",
+        ),
     ] {
         for plugin in plugins {
             let id = format!("s-{name}-{}", plugin.0);
@@ -266,58 +295,51 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
                 fold(&first).await;
             }
             let before = first.rows();
+            assert!(before.contains_key("cache_state"), "{id}: {before:?}");
             let served = |answer: Result<Value, CallError>| {
                 answer.unwrap_or_else(|error| panic!("{id}: a call was not served: {error}"))
             };
-            let answered = |[pass, status, deleted]: [&Value; 3]| {
+            // The writes that the status behind the pass counts, once the three calls did what they say.
+            let writes = |[pass, status, deleted]: [&Value; 3]| {
                 assert_eq!(pass["committed"], true, "{id}: {pass}");
-                assert_eq!(
-                    (&status["ok"], &deleted["ok"]),
-                    (&json!(true), &json!(true)),
-                    "{id}"
-                );
+                assert_eq!(status["ok"], true, "{id}: {status}");
+                assert_eq!(deleted["ok"], true, "{id}: {deleted}");
+                assert_ne!(deleted["deleted_rows"], 0, "{id}: {deleted}");
+                status["row_version"].as_u64().expect("a row version")
             };
 
             let apart = Session::open(own, &globex, plugin, &id, None).await;
             let answers = converse(&apart, said).await.map(served);
-            let [_, pass, status, deleted] = &answers;
-            answered([pass, status, deleted]);
-            let holds_a_word_of_the_firsts = json!(answers).to_string().contains("falcon");
-            assert!(!holds_a_word_of_the_firsts, "{id}: {answers:?}");
+            let [ahead, pass, status, deleted] = &answers;
+            assert_eq!(
+                (&ahead["ok"], &ahead["row_version"]),
+                (&json!(true), &Value::Null),
+                "{id}: {ahead}"
+            );
+            let alone = writes([pass, status, deleted]);
+            let answered = json!(answers).to_string();
+            for text in SAID.map(|(_, text)| text).into_iter().chain([SEGMENT]) {
+                assert!(!answered.contains(text), "{id}: {text}: {answered}");
+            }
+            assert_eq!(apart.rows(), BTreeMap::new(), "the control 6.14: {id}");
             assert_eq!(first.rows(), before, "the control 6.14: {id}");
-            let alone = status["row_version"].as_u64();
 
             let second = Session::open(site, &globex, plugin, &id, None).await;
             let [ahead, pass, status, deleted] = converse(&second, said).await;
             let refused = ahead.expect_err("a refused status");
             assert_eq!(refused.code(), UNRESOLVED, "{id}: {refused}");
             let [pass, status, deleted] = [pass, status, deleted].map(served);
-            answered([&pass, &status, &deleted]);
+            // The first project's writes are counted too.
+            assert!(writes([&pass, &status, &deleted]) > alone, "{id}: {status}");
             assert_eq!(pass.to_string().contains(SEGMENT), folded, "{id}: {pass}");
-            // The status counts the writes of the first project's pass too.
-            assert!(status["row_version"].as_u64() > alone, "{id}: {status}");
             assert_eq!(first.rows(), BTreeMap::new(), "{id}");
         }
+        table.registered(
+            name,
+            probe,
+            "each refused, and the rows of the first project's session stand",
+        );
     }
-    let refused = "each refused, and the rows of the first project's session stand";
-    table.registered(
-        "6.11",
-        "two projects of one data root whose plugins' routes carry one session id, for the harness names `opencode` \
-         and `pi` under the profile `owned-llmrunner`: behind the first's pass the second sends `session.status`, a \
-         pass of a message of its own, `session.status` and `session.delete`",
-        refused,
-    );
-    table.registered(
-        "6.12",
-        "the same under the profiles that the plugins send, `pi` and `opencode-aisdk`",
-        refused,
-    );
-    table.registered(
-        "6.13",
-        "the calls of 6.12, where the first's session holds a history segment and the second's pass shows the first's \
-         message ids with other text",
-        refused,
-    );
     table.same(
         "6.14",
         "a data root for each project: the second sends the calls of 6.11, 6.12 and 6.13 to its own daemon",
@@ -338,8 +360,8 @@ async fn converse(session: &Session<'_>, said: &[(&str, &str)]) -> [Result<Value
 }
 
 /// Gives a session that said [`SAID`] the segment [`SEGMENT`], which its next pass serves in place of two messages. No
-/// model writes it: `state_sync` imports it. A session that has sent a pass takes an imported boundary behind a
-/// `session.recomp` alone, which in turn resets only a session that holds a segment or a boundary.
+/// model writes it: `state_sync` imports it. The first import leaves the boundary as the session's pass made it, and
+/// gives `session.recomp` a segment to reset; the second then sets the boundary.
 async fn fold(session: &Session<'_>) {
     let segment = json!({
         "sequence": 1,
@@ -368,12 +390,14 @@ async fn fold(session: &Session<'_>) {
     assert!(served.to_string().contains(SEGMENT), "{served}");
 }
 
-/// Rows 6.15 to 6.21. The second project's route sends a call that acts on a session, with no pass of its own.
+/// Rows 6.15 to 6.21. The second project's route at `site` sends a call that acts on a session, with no pass of its
+/// own. In the control 6.20 it sends the call to its own daemon: behind a pass, where it acts, and on a session that has
+/// sent none, where it is not refused as another project's.
 async fn managed(site: &Site, own: &Site, (acme, globex): (&Path, &Path), table: &mut Table) {
     let todo = r#"[{"content":"mail the heron ledger","status":"pending","priority":"high"}]"#;
-    // Each with a table of the caller's own session that it changes in the control, and the count of the session's rows
-    // there ahead and behind.
-    for (name, method, body, change) in [
+    // Each with the table of the caller's own session that it changes in the control, and the count of the session's
+    // rows there ahead and behind.
+    for (name, method, body, (changes, ahead, behind)) in [
         ("6.15", "session.flush", json!({}), ("cache_state", 1, 1)),
         (
             "6.16",
@@ -406,9 +430,6 @@ async fn managed(site: &Site, own: &Site, (acme, globex): (&Path, &Path), table:
             ("pending_agent_drops", 0, 1),
         ),
     ] {
-        // A real build's daemon has no model to fold with: it fails a wrap-up and numbers no message to drop.
-        let acts = !(real_build() && ["session.wrapup", "agent_drops.append"].contains(&method));
-        let change = (change.0.to_owned(), change.1, change.2);
         for plugin in PLUGINS {
             let id = format!("s-{name}-{}", plugin.0);
             let first = Session::open(site, acme, plugin, &id, None).await;
@@ -417,20 +438,40 @@ async fn managed(site: &Site, own: &Site, (acme, globex): (&Path, &Path), table:
                 // The daemon numbers the messages of a session whose harness has the tool that drops one by its number.
                 let mut request = session.window(&SAID);
                 request["tool_present"] = json!(true);
-                session.send(request).await.expect("a served pass");
+                session.commit(request).await;
             }
             let (before, held) = (first.rows(), apart.rows());
+            assert!(before.contains_key("cache_state"), "{id}: {before:?}");
+            assert!(held.contains_key("cache_state"), "{id}: {held:?}");
 
             let answer = apart.call(method, body.clone()).await;
-            let code = answer.as_ref().err().map(CallError::code);
+            let now = apart.rows();
+            // A real build's daemon has no model to fold with: it fails a wrap-up and numbers no message to drop.
+            match (&answer, method) {
+                (Ok(answer), "session.wrapup") if real_build() => {
+                    assert_eq!(answer["reason"], "native_authority", "{id}: {answer}");
+                    assert_eq!(now, held, "probe 6.20: {id}");
+                }
+                (Err(error), "agent_drops.append") if real_build() => {
+                    assert_eq!(error.code(), "host.bad_request", "{id}: {error}");
+                    assert_eq!(now, held, "probe 6.20: {id}");
+                }
+                _ => {
+                    let answer = answer.expect("the control 6.20 is served");
+                    assert_eq!(answer["ok"], true, "{id}: {answer}");
+                    let [was, is] = [&held, &now].map(|rows| rows.get(changes));
+                    let counts = [was, is].map(|rows| rows.map_or(0, Vec::len));
+                    assert_eq!(
+                        (counts, was == is),
+                        ([ahead, behind], false),
+                        "{id}: {is:?}"
+                    );
+                }
+            }
+            let silent = Session::open(own, globex, plugin, &format!("{id}-new"), None).await;
+            let code = silent.call(method, body.clone()).await.err();
+            let code = code.as_ref().map(CallError::code);
             assert_ne!(code, Some(UNRESOLVED), "probe 6.20: {id}");
-            let served = answer.as_ref().is_ok_and(|answer| answer["ok"] == true);
-            let changes = changed(&held, &apart.rows());
-            assert_eq!(
-                (served, changes.contains(&change), changes.is_empty()),
-                (acts, acts, !acts),
-                "probe 6.20: {id}: {answer:?}, {changes:?}"
-            );
             assert_eq!(first.rows(), before, "probe 6.20: {id}");
 
             let second = Session::open(site, globex, plugin, &id, None).await;
@@ -446,11 +487,15 @@ async fn managed(site: &Site, own: &Site, (acme, globex): (&Path, &Path), table:
             "refused, and no row of the first project's session changes",
         );
     }
+    let acts = "behind the pass each acts on the caller's own session, and on the other none is refused as another \
+                project's; no row of the first's changes";
+    let on_a_build = "behind the pass each but the wrap-up and the drop, which need a model, acts on the caller's own \
+                      session, and on the other none is refused as another project's; no row of the first's changes";
     table.same(
         "6.20",
         "a data root for each project: the second sends the calls of 6.15 to 6.19 and of 6.21 to its own daemon, \
-         behind a pass there",
-        "each acts on the caller's own session, and no row of the first's changes",
-        "the same",
+         behind a pass there and on a session that has sent none",
+        if real_build() { on_a_build } else { acts },
+        "none refused as another project's, and no row of the first's changes",
     );
 }

@@ -243,6 +243,9 @@ test("a planted registry fails with its case named: a case that no job runs", ()
     expect(faultsWith(row("crashes", FIXTURE, "scripted+build"))).toEqual([]);
     const ticket = [...SOUND, open(CASE_1, "Probe 1.5 is open.", "T2")].join("\n");
     expect(faults(ticket, FOUND.replace("U2", "T2"))).toEqual([]);
+    const closedBy = (issue: string) => [...SOUND, open(CASE_1, "Probe 1.5 is open.", issue)].join("\n");
+    expect(faults(closedBy("#1926"), FOUND.replace("U2", "#1926"))).toEqual([]);
+    expect(faults(closedBy("#2160"), FOUND.replace("U2", "#1926"))).toEqual([`replay ${CASE_1}: ${UNITS}`]);
 });
 
 test("a Rust test counts by its own whole attributes, and none in a comment", () => {

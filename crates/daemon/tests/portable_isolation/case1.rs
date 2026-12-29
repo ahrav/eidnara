@@ -1,11 +1,11 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use daemon::kernel_route_fixtures::route_request;
 use serde_json::{Value, json};
 
 use super::harness::{
-    KERNEL_STORE, MEMORY_STORE, Session, Site, Table, Who, assert_missing, attribution, content,
-    ended, found, real_build, set,
+    KERNEL_STORE, MEMORY_STORE, Session, SessionRows, Site, Table, Who, assert_missing,
+    attribution, content, ended, found, real_build, set,
 };
 use super::support::applied::applied_messages;
 
@@ -21,7 +21,8 @@ const NAMES: [&str; 14] = [
 /// as the contract's section on the principal's limit says;
 /// the second, where no statement maps both workspaces to one project, separates everything, so the two users then
 /// share no memory at all. A plugin's route names the person of its launch configuration, which keeps the
-/// statements each one types apart at one project, and a data root for each does so too.
+/// statements each one types apart at one project, and a data root for each does so too. Two people's routes under one
+/// session id at one project are one session, which either deletes.
 #[tokio::test]
 async fn case1_two_users() {
     let site = Site::start().await;
@@ -219,7 +220,11 @@ async fn plugins_path(site: &Site, own: &Site, table: &mut Table) {
         "no string of bob's answer, no file and no table row under his data root holds the rule",
         "the same",
     );
+    capture_work(site, own, table).await;
+}
 
+/// Rows 1.10, 1.11 and 1.13. Bob's route asks for capture work while alice's rule waits, and alice's then takes it.
+async fn capture_work(site: &Site, own: &Site, table: &mut Table) {
     let nothing = json!({"state": "ready", "completed": 0, "failed": 0, "pending": 0});
     for (name, hers, (daemon, his, person), probe) in [
         (
@@ -267,27 +272,30 @@ async fn one_project_root(site: &Site, own: &Site, table: &mut Table) {
     let hers = [("a-1", "Please list the open pull requests.")];
     alice.say(&hers).await;
     let before = alice.rows();
-    assert_ne!(before, BTreeMap::new(), "alice's session holds no row");
-    for (name, daemon, left) in [("1.14", own, &before), ("1.12", site, &BTreeMap::new())] {
+    assert!(before.contains_key("cache_state"), "{before:?}");
+    let deletes = async |name: &str, daemon: &Site, left: &SessionRows| {
         let bob = Session::open(daemon, &project, PI, "s-2", Some("bob")).await;
         bob.say(&[("b-1", "Please tidy the README headings.")])
             .await;
+        assert!(bob.rows().contains_key("cache_state"), "probe {name}");
         let deleted = bob.call("session.delete", json!({})).await;
         assert_eq!(deleted.expect("an answer")["ok"], true, "probe {name}");
-        assert_eq!(bob.rows(), BTreeMap::new(), "probe {name}");
+        assert_eq!(bob.rows(), SessionRows::new(), "probe {name}");
         assert_eq!(&alice.rows(), left, "probe {name}");
-    }
-    table.registered(
-        "1.12",
-        "alice's route and bob's stand on one project root under one session id, each names its person and sends a \
-         pass; bob's then sends `session.delete`",
-        "refused, and the rows of alice's session stand",
-    );
+    };
+    deletes("1.14", own, &before).await;
     table.same(
         "1.14",
         "a data root for each person: bob sends the calls of 1.12 to his own daemon",
         "served, and the rows of alice's session stand",
         "the same",
+    );
+    deletes("1.12", site, &SessionRows::new()).await;
+    table.registered(
+        "1.12",
+        "alice's route and bob's stand on one project root under one session id, each names its person and sends a \
+         pass; bob's then sends `session.delete`",
+        "refused, and the rows of alice's session stand",
     );
 }
 
@@ -308,7 +316,7 @@ impl Session<'_> {
         );
     }
 
-    /// The capture work that this session's route is given to send to a model.
+    /// The answer to this route's `memory.capture.next`: work to send to a model, or how many of its sources wait.
     async fn next_work(&self) -> Value {
         let next = route_request("memory.capture.next", &self.id, self.project);
         self.send(next).await.expect("an answer")

@@ -23,9 +23,7 @@ use serde_json::{Value, json};
 
 use super::cited::ruling;
 use super::support::data_files::{self, files_holding, listing};
-use super::support::direct_host::{
-    Launch, request_json, try_request_json, wait_for_store, write_summarizer_user_tier,
-};
+use super::support::direct_host::{Launch, request_json, try_request_json, wait_for_store};
 use super::support::gateway_process::{
     GatewayProcess as Process, ended as run, erase_command, find, handle_of, private_dir, read,
 };
@@ -151,65 +149,86 @@ impl<'a> Session<'a> {
     /// `said`, by the message's id and its text.
     pub fn window(&self, said: &[(&str, &str)]) -> Value {
         let sent = 1_700_000_000_000_u64;
-        let message = |(mid, text): &(&str, &str)| match self.profile {
+        let mut parent = Value::Null;
+        let messages = said.iter().map(|(mid, text)| match self.profile {
             "pi" => json!({
                 "type": "message",
                 "id": mid,
-                "parentId": null,
+                "parentId": std::mem::replace(&mut parent, json!(mid)),
                 "message": {"role": "user", "content": text, "timestamp": sent},
             }),
             "opencode-aisdk" => json!({
                 "info": {"id": mid, "sessionID": self.id, "role": "user", "time": {"created": sent}},
                 "parts": [{"type": "text", "text": text}],
             }),
-            _ => {
+            "owned-llmrunner" => {
                 let content = json!([{"kind": {"type": "text", "text": text}}]);
                 json!({"mid": mid, "ck": {"role": "user", "content": content}})
             }
-        };
-        let mut request = json!({
+            other => panic!("no window is known for the profile {other}"),
+        });
+        let messages: Vec<Value> = messages.collect();
+        let owned = self.profile == "owned-llmrunner";
+        let window = if owned { "messages" } else { "native_messages" };
+        json!({
             "kind": "transform",
             "boundary": null,
             "base_revision": "base-1",
             "serializer_profile": self.profile,
             "session_id": self.id,
             "render_config": "config-1",
-        });
-        let owned = self.profile == "owned-llmrunner";
-        let window = if owned { "messages" } else { "native_messages" };
-        request[window] = said.iter().map(message).collect();
-        request
+            window: messages,
+        })
     }
 
     /// The answer to a pass of the messages `said`, which the daemon commits.
     pub async fn say(&self, said: &[(&str, &str)]) -> Value {
-        let answer = self.send(self.window(said)).await.expect("a served pass");
-        assert_eq!(answer["committed"], true, "{answer}");
+        self.commit(self.window(said)).await
+    }
+
+    /// The answer to the pass `request`, which the daemon commits.
+    pub async fn commit(&self, request: Value) -> Value {
+        let answer = self.send(request).await;
+        let answer = answer.unwrap_or_else(|error| panic!("{}: no served pass: {error}", self.id));
+        assert_eq!(answer["committed"], true, "{}: {answer}", self.id);
         answer
     }
 
-    /// The rows of the site's Memory Store that carry the session's id. A row of `pass_trace` counts by its presence
-    /// alone, since the daemon settles its values behind the pass's answer.
+    /// The rows of the site's Memory Store that carry the session's id, less the columns of `pass_trace` that the daemon
+    /// settles behind a pass's answer. A store with no `cache_state` fails, since its search shows nothing.
     pub fn rows(&self) -> SessionRows {
-        let store = self.site.store(MEMORY_STORE);
+        self.rows_in(MEMORY_STORE)
+    }
+
+    /// [`Self::rows`] of the store `file`.
+    fn rows_in(&self, file: &str) -> SessionRows {
+        const SETTLED: [&str; 3] = [
+            "last_received_at_ms",
+            "last_completed_at_ms",
+            "receive_count",
+        ];
+        let store = self.site.store(file);
         let sql = "SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c \
                    ON c.name = 'session_id' WHERE m.type = 'table'";
         let mut tables = store.prepare(sql).expect("a query of the schema");
         let tables = tables.query_map([], |row| row.get::<_, String>(0));
+        let tables: rusqlite::Result<BTreeSet<_>> = tables.expect("the tables").collect();
+        let tables = tables.expect("the tables' names");
+        assert!(
+            tables.contains("cache_state"),
+            "no store of sessions: {tables:?}"
+        );
         let mut held = SessionRows::new();
-        for table in tables.expect("the tables") {
-            let table = table.expect("a table's name");
-            let sql = format!("SELECT * FROM \"{table}\" WHERE session_id = ?1");
+        for table in tables {
+            let quoted = table.replace('"', "\"\"");
+            let sql = format!("SELECT * FROM main.\"{quoted}\" WHERE session_id = ?1");
             let mut statement = store.prepare(&sql).expect("a query of the session's rows");
-            let columns = if table == "pass_trace" {
-                0
-            } else {
-                statement.column_count()
-            };
+            let mut columns = statement.column_names();
+            columns.retain(|column| table != "pass_trace" || !SETTLED.contains(column));
+            let columns: Vec<String> = columns.into_iter().map(str::to_owned).collect();
             let rows = statement.query_map([&self.id], |row| {
-                (0..columns)
-                    .map(|column| row.get(column))
-                    .collect::<rusqlite::Result<Vec<_>>>()
+                let values = columns.iter().map(|column| row.get(column.as_str()));
+                values.collect::<rusqlite::Result<Vec<_>>>()
             });
             let rows: rusqlite::Result<Vec<_>> = rows.expect("the session's rows").collect();
             let rows = rows.expect("the session's rows");
@@ -219,16 +238,6 @@ impl<'a> Session<'a> {
         }
         held
     }
-}
-
-/// The tables whose rows differ between two readings of [`Session::rows`], each with its count of rows in the two.
-pub fn changed(before: &SessionRows, after: &SessionRows) -> Vec<(String, usize, usize)> {
-    let tables: BTreeSet<&String> = before.keys().chain(after.keys()).collect();
-    let count = |rows: &SessionRows, table| rows.get(table).map_or(0, Vec::len);
-    (tables.into_iter())
-        .filter(|table| before.get(*table) != after.get(*table))
-        .map(|table| (table.clone(), count(before, table), count(after, table)))
-        .collect()
 }
 
 /// What a plugin's route is served: the summary of each memory by its object id, the memories that the other rows copy,
@@ -252,6 +261,8 @@ pub struct Site {
     root: PathBuf,
     connection_file: PathBuf,
     pub client: Client,
+    /// Where the fixture daemon reads its user tier; a real build's daemon gets none.
+    config_home: PathBuf,
     scratch: tempfile::TempDir,
 }
 
@@ -272,6 +283,7 @@ impl Site {
             root,
             connection_file,
             client,
+            config_home,
             scratch,
         };
         let project = site.project("readiness-project");
@@ -283,7 +295,10 @@ impl Site {
     /// Names a model in the site's user tier. Capture issues no lease and the daemon folds no session without one, and
     /// nothing the probes send calls it. A real build's daemon does not read the tier.
     pub fn name_a_model(&self) {
-        write_summarizer_user_tier(self.scratch.path());
+        let tier = self.config_home.join("eidnara");
+        std::fs::create_dir(&tier).expect("the user tier's directory");
+        let config = json!({"history_summarizer": {"model": "test/model"}});
+        std::fs::write(tier.join("eidnara.jsonc"), config.to_string()).expect("the user tier");
     }
 
     pub fn config(&self) -> GatewayConfig {
@@ -1123,6 +1138,12 @@ async fn a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others(
         site.rows_holding("empty.sqlite", "a text");
     }));
     assert!(empty.contains("empty.sqlite holds no table"), "{empty}");
+    let project = site.project("sessions");
+    let session = Session::open(&site, &project, ("pi", "pi"), "s-1", None).await;
+    let empty = failure(AssertUnwindSafe(|| {
+        session.rows_in("empty.sqlite");
+    }));
+    assert!(empty.contains("no store of sessions"), "{empty}");
     // A real build's data root stands in a scratch directory of its own.
     let scene = real_build().then(|| site.root.parent().expect("the scene's directory"));
     for directory in scene.into_iter().chain([site.scratch.path()]) {
