@@ -3,9 +3,7 @@
 mod support;
 
 use daemon::dispatch::PreparedOutcome;
-use daemon::memory_reviewer::settlement::{AcceptRefusal, ReadRefusal, accept_selected_proposal};
 use kernel::{ProposalAction, ProposalTarget, ReviewProposal};
-use memory_store::memory_reviewer_jobs::ReviewTarget;
 use serde_json::{Value, json};
 use support::kernel_daemon::{KernelDaemon, commit_request, envelope, insert_decision, state_kind};
 use support::memory_reviewer_publish::{
@@ -851,7 +849,10 @@ impl Accepting {
             firing,
             self.now,
         );
-        let ReviewTarget::StagedSubject { candidate_id, .. } = &begun.job.target else {
+        let memory_store::memory_reviewer_jobs::ReviewTarget::StagedSubject {
+            candidate_id, ..
+        } = &begun.job.target
+        else {
             panic!("{:?}", begun.job.target)
         };
         let mut proposed = proposal();
@@ -1035,61 +1036,64 @@ async fn only_the_erase_of_the_memory_that_an_acceptance_wrote_marks_its_settlem
     assert_eq!(scene.kernel.tip().unwrap(), tip);
 }
 
-/// An erase that commits while an acceptance of the same proposal waits for the writer is seen by it: the acceptance asked for the mark ahead of that commit, and answers `not_selected` in place of the settlement it finds.
+/// An erase that commits while an acceptance of the same proposal waits for the writer is seen by it: the acceptance asked for the mark ahead of that commit, and answers `not_selected` in place of the settlement it finds, and in place of the refusal of another target.
 #[tokio::test]
 async fn an_acceptance_that_an_erase_overtakes_answers_as_behind_it() {
-    let scene = Accepting::start().await;
-    let selected = scene.publish(1, None).await;
-    let settled = scene.accept("first", &selected).await;
-    let memory = settled["settlement"]["effect"]["object_id"].as_str();
-    let object_id = memory.unwrap().to_string();
-
-    let (kernel, store) = (&scene.kernel, &scene.store);
-    let identity = selected["causal_identity"].as_str().unwrap();
-    let receipt = store
-        .lookup_memory_reviewer_receipt(PROJECT, identity)
-        .unwrap();
-    let memstore = store.memory_reviewer_store_incarnation().unwrap();
-    let reference = serde_json::from_value(selected["reference"].clone()).unwrap();
-    let target = serde_json::from_value(selected["target"].clone()).unwrap();
-    let accept = || {
-        let live = (scene.incarnation.as_str(), memstore.as_str());
-        accept_selected_proposal(
-            kernel,
-            receipt.clone(),
-            live,
-            identity,
-            "new",
-            &reference,
-            &target,
-        )
+    use daemon::memory_reviewer::settlement::{
+        AcceptRefusal, ReadRefusal, accept_selected_proposal,
     };
-    assert!(accept().unwrap().replayed);
-    let overtaken = std::thread::scope(|scope| {
-        let mut waiting = None;
-        let intent = kernel::CommitIntent {
-            producer: "memory_reviewer-test".to_string(),
-            operation_key: "erase".to_string(),
-            request_digest: "2".repeat(64),
-            actor: "test".to_string(),
-            cause: "fixture".to_string(),
+    let scene = Accepting::start().await;
+    let (kernel, store) = (&scene.kernel, &scene.store);
+    let memstore = store.memory_reviewer_store_incarnation().unwrap();
+    let elsewhere = ProposalTarget::StagedCandidate {
+        candidate_id: "another".to_string(),
+    };
+    for (firing, other) in [(1, None), (2, Some(elsewhere))] {
+        let selected = scene.publish(firing, None).await;
+        let settled = scene.accept("first", &selected).await;
+        let memory = settled["settlement"]["effect"]["object_id"].as_str();
+        let object_id = memory.unwrap().to_string();
+        let identity = selected["causal_identity"].as_str().unwrap();
+        let receipt = store.lookup_memory_reviewer_receipt(PROJECT, identity);
+        let receipt = receipt.unwrap();
+        let reference = serde_json::from_value(selected["reference"].clone()).unwrap();
+        let own = serde_json::from_value(selected["target"].clone()).unwrap();
+        let target = other.unwrap_or(own);
+        let accept = || {
+            let live = (scene.incarnation.as_str(), memstore.as_str());
+            let receipt = receipt.clone();
+            accept_selected_proposal(kernel, receipt, live, identity, "new", &reference, &target)
         };
-        let erased = kernel.commit(intent, |envelope| {
-            let target = kernel::RemediationTarget::DecisionPayload { object_id };
-            envelope.remediate_text(target, "operator-1", scene.now)?;
-            let taken = kernel.plain_reader_acquisitions_for_test();
-            let call = waiting.insert(scope.spawn(accept));
-            // The call has asked for the mark once it takes a second reader; then it waits for the writer, which this commit holds.
-            while kernel.plain_reader_acquisitions_for_test() < taken + 2 && !call.is_finished() {
-                std::thread::yield_now();
-            }
-            Ok(String::new())
+        let not_selected = Err(AcceptRefusal::Receipt(ReadRefusal::NotSelected));
+        assert_ne!(accept(), not_selected, "ahead of the erase");
+        let overtaken = std::thread::scope(|scope| {
+            let mut waiting = None;
+            let intent = kernel::CommitIntent {
+                producer: "memory_reviewer-test".to_string(),
+                operation_key: format!("erase-{firing}"),
+                request_digest: "2".repeat(64),
+                actor: "test".to_string(),
+                cause: "fixture".to_string(),
+            };
+            let erased = kernel.commit(intent, |envelope| {
+                let target = kernel::RemediationTarget::DecisionPayload { object_id };
+                envelope.remediate_text(target, "operator-1", scene.now)?;
+                let taken = kernel.plain_reader_acquisitions_for_test();
+                let call = waiting.insert(scope.spawn(accept));
+                // The call has asked for the mark once it takes a second reader; then it waits for the writer, which this commit holds. The bound ends a call that never takes one.
+                let bound = std::time::Instant::now() + std::time::Duration::from_secs(30);
+                while kernel.plain_reader_acquisitions_for_test() < taken + 2 {
+                    let waits = !call.is_finished() && std::time::Instant::now() < bound;
+                    assert!(waits, "the call took no second reader");
+                    std::thread::yield_now();
+                }
+                Ok(String::new())
+            });
+            erased.unwrap();
+            waiting.unwrap().join().unwrap()
         });
-        erased.unwrap();
-        waiting.unwrap().join().unwrap()
-    });
-    let not_selected = AcceptRefusal::Receipt(ReadRefusal::NotSelected);
-    assert_eq!(overtaken, Err(not_selected));
+        assert_eq!(overtaken, not_selected, "proposal {firing}");
+    }
 }
 
 /// An acceptance names the proposal its caller read. A job retired ninety days after its queue deadline frees its causal identity, and a later job of the same inputs selects another proposal at the same target; an acceptance built from the read of the retired job's proposal answers `not_selected` and writes nothing, and an acceptance built from the read of the later proposal settles it.

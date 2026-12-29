@@ -42,7 +42,7 @@ the daemon's revalidation in `crates/daemon/src/memory_reviewer/dependencies.rs`
 
 `crates/daemon/src/memory_reviewer/settlement.rs#accept_selected_proposal` asks
 `KernelStore::settled_memory_remediated` ahead of the caller's reference, and once
-more ahead of an answer that rests on an earlier settlement; behind an erase of
+more behind each acceptance that did not write the settlement itself; behind an erase of
 the memory it answers `not_selected`.
 
 `crates/kernel/tests/kernel_review_acceptance.rs` and
