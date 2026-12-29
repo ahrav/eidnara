@@ -1,4 +1,4 @@
-# build tip: B's ten answer files at each asking against the first idle asking of the order's baseline
+# build tip: B's ten answer files at each asking against the first idle asking of the order's baseline (an asking with OpenCode has an eleventh file, compared apart)
 b1.c1	10 of 10 equal	
 b1.c2	10 of 10 equal	
 b1.c3	10 of 10 equal	
@@ -46,3 +46,5 @@ o4-05-create2.r.t1	5 of 10 equal	gateway-v1-sam.jsonl DIFFERENT 200 lines differ
 o4-05-create2.r.w1	10 of 10 equal	
 o4-05-create2.r.w2	10 of 10 equal	
 o4-05-create2.t1	5 of 10 equal	gateway-v1-sam.jsonl DIFFERENT 200 lines differ;gateway-v2-pat.jsonl DIFFERENT 203 lines differ;gateway-v2-unmapped.jsonl DIFFERENT 150 lines differ;gateway-v2-bound.jsonl DIFFERENT 203 lines differ;pi-kernel-read.jsonl DIFFERENT 126 lines differ;
+o5-02-bulkbig.w1	10 of 10 equal	
+o5-02-bulkbig.w2	10 of 10 equal	

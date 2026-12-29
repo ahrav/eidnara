@@ -1,5 +1,6 @@
 # build tip: the fifty questions of B, each asking: snapshot.run, then the median over the fifty of each Find's time (median of three passes), in milliseconds:
 # gateway v1 mapped | gateway v2 mapped | gateway v2 unmapped | gateway v2 with --scan-bound 64 | Pi plugin search (one time a search) | OpenCode plugin search where asked; then the sums of the fifty
+# runs: i1 i2 i3 the idle askings of an order's baseline; t1 2 s behind the copy's start; w1 w2 10 s behind it; c1 c2 c3 with OpenCode, 10 s behind it
 b1.c1                           0.823  0.846  0.685  0.844    91.83        - | sums   47.3   49.4   31.5   49.7   4607.3
 b1.c2                           0.772  0.807  0.716  0.796    90.98        - | sums   45.3   47.2   32.7   47.1   4617.0
 b1.c3                           0.760  0.833  0.700  0.783    86.39   152.72 | sums   44.6   47.2   31.5   46.9   4505.1
@@ -47,3 +48,5 @@ o4-05-create2.r.t1              0.181  0.210  0.199  0.183   291.07        - | s
 o4-05-create2.r.w1              0.875  1.282  1.096  1.288   295.35        - | sums   50.6   72.5   51.2   70.9  14807.5
 o4-05-create2.r.w2              0.802  1.255  1.075  1.225   284.19        - | sums   45.5   68.7   51.4   68.6  14415.7
 o4-05-create2.t1                0.175  0.145  0.206  0.185   286.67        - | sums    8.5    8.4    9.0    8.9  14423.8
+o5-02-bulkbig.w1                0.835  1.664  1.505  1.640   120.73        - | sums   49.3   89.1   71.6   90.2   6164.1
+o5-02-bulkbig.w2                0.806  1.658  1.497  1.660   120.12        - | sums   47.6   90.8   71.6   91.0   6189.5

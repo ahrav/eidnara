@@ -17,3 +17,11 @@ o4-04-delete	3	start 0.75 s	first complete Find 3.87 s behind it	13 Finds not co
 o4-04-delete.r	3	start 0.61 s	first complete Find 3.88 s behind it	13 Finds not complete before (last outcome complete)	kernel.sqlite 358449152 bytes
 o4-05-create2.r	3	start 0.61 s	first complete Find 3.87 s behind it	13 Finds not complete before (last outcome complete)	kernel.sqlite 358449152 bytes
 done 21:32:15
+# the lines above start a fresh copy of the snapshot each time: the store file is not in the page cache.
+# the same root started again in place (file cached), one fresh copy and two further starts each:
+o4-04-delete	fresh copy	start 0.75 s	first complete Find 3.88 s behind it	13 Finds not complete before
+o4-04-delete	start 2 in place	start 0.34 s	first complete Find 0.35 s behind it	1 Finds not complete before
+o4-04-delete	start 3 in place	start 0.34 s	first complete Find 0.35 s behind it	1 Finds not complete before
+o4-03-bulkbig	fresh copy	start 0.70 s	first complete Find 0.35 s behind it	1 Finds not complete before
+o4-03-bulkbig	start 2 in place	start 0.34 s	first complete Find 0.36 s behind it	1 Finds not complete before
+o4-03-bulkbig	start 3 in place	start 0.34 s	first complete Find 0.36 s behind it	1 Finds not complete before

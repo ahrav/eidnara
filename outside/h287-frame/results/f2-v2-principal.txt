@@ -1,0 +1,11 @@
+# Which version 2 Find pays for a neighbour's records: the one whose principal holds a record of its own.
+# tip 205b64e83, a copy of the snapshot o4-03-bulkbig (B beside A's 9,986 live records), one daemon, 8 s behind its
+# start; B's fifty questions, three passes, through `eidnara-host gateway`, one binding after another (ask.ts).
+# pat holds one record of scope principal in B ("pat prefers tabs in Makefiles."); sam and quinn hold none.
+v1-sam                             bound as version 1: Find median 0.819 ms, Read median 0.456 ms
+v1-pat                             bound as version 1: Find median 0.830 ms, Read median 0.451 ms
+v2-pat                             bound as version 2: Find median 4.496 ms, Read median 0.531 ms
+v2-sam                             bound as version 2: Find median 0.833 ms, Read median 0.455 ms
+v2-quinn-never-seen                bound as version 2: Find median 0.851 ms, Read median 0.453 ms
+v2only-pat   (versions [2])        bound as version 2: Find median 4.327 ms, Read median 0.513 ms
+v1-sam-again                       bound as version 1: Find median 0.839 ms, Read median 0.469 ms
