@@ -333,6 +333,9 @@ function notifyTodowriteTaken(ctx: ExtensionContext): void {
     shown[PI_TODOWRITE_NOTICE_SHOWN] = true;
 }
 
+/** As the ones above, for the notice of a list of transient tools that cannot be read. */
+const PI_UNREAD_LIST_NOTICE_SHOWN = Symbol.for("eidnara.pi.unread-list-notice-shown");
+
 const PI_FACTORY_SEEN = Symbol.for("eidnara.pi.factory-seen");
 
 /**
@@ -616,6 +619,9 @@ export const __test = {
     },
     resetHomeDirectoryNotice(): void {
         delete (globalThis as Record<symbol, unknown>)[PI_HOME_NOTICE_SHOWN];
+    },
+    resetUnreadListNotice(): void {
+        delete (globalThis as Record<symbol, unknown>)[PI_UNREAD_LIST_NOTICE_SHOWN];
     },
     raiseStartRefusal(reason: string, remediation: string | null): void {
         startRefusals.refused(reason, remediation);
@@ -1076,7 +1082,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 storedProjectCaptureOff: identity ? projectCaptureOffText(cfg, true) : undefined,
                 standingNotice: refusedNotices.get(readableSessionId(ctx) ?? ""),
                 memoryNotice: memoryExtractionNotice(cfg, admission),
-                unreadFileNotice: unreadProjectFileNotice(ctx.cwd),
+                unreadFileNotice: [
+                    unreadProjectFileNotice(ctx.cwd),
+                    loaded.unreadTransientTools?.stored,
+                ]
+                    .filter((text) => text !== undefined)
+                    .join("\n"),
                 beginsWithMemories: beginsWithMemories(cfg),
                 offersCapture: Boolean(identity) && memoryAutoCaptureEnabled(cfg),
             };
@@ -1150,6 +1161,18 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             unreadShownIn.add(ctx.cwd);
         } catch (error) {
             warnFailed(readableSessionId(ctx), "unread settings file notice not shown:", error);
+        }
+    });
+    pi.on("session_start", (_event, ctx) => {
+        const shown = globalThis as Record<symbol, unknown>;
+        const unread = loaded.unreadTransientTools?.shown;
+        if (!ctx.hasUI || unread === undefined || shown[PI_UNREAD_LIST_NOTICE_SHOWN] === true)
+            return;
+        try {
+            ctx.ui.notify(`Eidnara config warning: ${unread}`, "warning");
+            shown[PI_UNREAD_LIST_NOTICE_SHOWN] = true;
+        } catch (error) {
+            warnFailed(readableSessionId(ctx), "transient tools notice not shown:", error);
         }
     });
 

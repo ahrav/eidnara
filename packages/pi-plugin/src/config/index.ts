@@ -1,5 +1,6 @@
 import "@eidnara/opencode/config/prune-config-leaf";
 import { realpathSync } from "node:fs";
+import { basename } from "node:path";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
@@ -79,6 +80,11 @@ export interface LoadPiConfigResult {
     /** Whether the user's file itself says no to the home directory as a project; `config` reads the same where the key is absent. */
     isHomeDeclined: boolean;
     warnings: string[];
+    /**
+     * The sentence on the user's file where its list of transient tools cannot be read, which `warnings` holds first.
+     * `stored` is for a text that Pi's session keeps: the file by its name, with no directory.
+     */
+    unreadTransientTools?: { shown: string; stored: string } | undefined;
     loadedFromPaths: string[];
     admission: ConfigAdmission;
 }
@@ -465,6 +471,7 @@ export function loadPiConfig(opts: LoadPiConfigOptions = {}): LoadPiConfigResult
         registrationPromptSurface,
         isHomeDeclined,
         warnings,
+        unreadTransientTools,
         loadedFromPaths,
         admission,
     } = loadPiConfigDetailed(opts);
@@ -473,6 +480,7 @@ export function loadPiConfig(opts: LoadPiConfigOptions = {}): LoadPiConfigResult
         registrationPromptSurface,
         isHomeDeclined,
         warnings,
+        unreadTransientTools,
         loadedFromPaths,
         admission,
     };
@@ -627,6 +635,7 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         ),
     );
     const unread = userLoaded?.unreadTransientTools;
+    const unreadFile = userLoaded?.unreadPath ?? userLoaded?.path ?? "";
     if (unread !== undefined) warnings.unshift(`[user config] ${unread}`);
     const substitutionFailures = loadedFiles.flatMap(bindSubstitutionFailures);
     const sources = {
@@ -641,6 +650,10 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userRaw?.allow_home_project === false,
         warnings,
+        unreadTransientTools:
+            unread === undefined
+                ? undefined
+                : { shown: unread, stored: unread.replace(unreadFile, basename(unreadFile)) },
         // No user's file was looked for under a fault.
         loadedFromPaths: loadedFiles.map(({ path }) => path).filter((path) => path !== fault?.file),
         loadOutcome: combinedOutcome({
