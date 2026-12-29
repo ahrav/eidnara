@@ -50,10 +50,16 @@ const FILLER_CHARS = Number(process.env.H281_FILLER ?? 2_400);
 /**
  * Pi refuses a compaction that keeps fewer tokens than `keepRecentTokens` behind its cut. With 1, as the repository's
  * Pi cases set it, Pi writes a row for each fold; `H281_KEEP_RECENT` names another number, and with one that no
- * session reaches Pi writes no row at all and goes on holding each message itself.
+ * session reaches Pi writes no row at all and goes on holding each message itself. `default` leaves it to Pi, which
+ * wants 20,000 tokens.
  */
 const EVICTING = {
-    compaction: { enabled: true, keepRecentTokens: Number(process.env.H281_KEEP_RECENT ?? 1) },
+    compaction: {
+        enabled: true,
+        ...(process.env.H281_KEEP_RECENT === "default"
+            ? {}
+            : { keepRecentTokens: Number(process.env.H281_KEEP_RECENT ?? 1) }),
+    },
 };
 /** Whether each arm has to end with the five facts found by the search, in every process. */
 const WANTS_REACH = process.env.H281_WANT_REACH === "1";
