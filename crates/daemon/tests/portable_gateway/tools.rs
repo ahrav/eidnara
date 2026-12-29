@@ -911,39 +911,46 @@ async fn a_launch_of_version_2_logs_the_retention_classes() {
 }
 
 /// The binding is the launch's for the server's life, also under a launch of version 2 whose Bind lists an alias, `reach`
-/// and `end`. No tool sends either: each as a tool's name is an unknown tool, and the contract's own line of each is no
-/// request of the protocol, where a mode that hands the line on to the gateway answers the contract's word. Behind them
-/// the alias still answers `denied`, and the Find of the bound workspace the same results and reports. A mode that takes
-/// `reach` or `end` for a tool, with the handle it holds itself, serves the alias or ends the binding.
+/// and `end`. No tool and no method sends either: each as a tool's name is an unknown tool, as a method an unknown
+/// method, and the contract's own line of each is no request of the protocol, where a mode that hands the line on to the
+/// gateway answers the contract's word. Behind them the alias still answers `denied` and no record, and the Find of the
+/// bound workspace the same results and reports. A mode that takes `reach` or `end` for a tool or a method, with the
+/// handle it holds itself, serves the alias or ends the binding.
 #[tokio::test]
 async fn no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it() {
     let daemon = Daemon::start().await;
     place_marker(&daemon);
     seeded(&daemon, &put("ws-bound", "mine", "a lantern of mine")).await;
-    let mut bind: Value = serde_json::from_str(&launch("ws-bound")).expect("the launch's Bind");
+    let mut bind = bind("launch", "ws-bound")["bind"].take();
     bind["versions"] = json!([2]);
     bind["sources"] = json!(["memory", "team"]);
     bind["operations"] = json!(["find", "read", "reach", "end"]);
     let mut server = started(&daemon, &["--tools", &bind.to_string()]).await;
-    let search = |server: &mut Process, source: &str| {
+    let search = |server: &mut Process, id: u64, source: &str| {
         let arguments = json!({"query": "lantern", "sources": [source], "limit": 8});
-        let line = call(1, "memory_find", &arguments.to_string());
+        let line = call(id, "memory_find", &arguments.to_string());
         result(server, &line)["structuredContent"].take()
     };
-    let ahead = search(&mut server, "memory");
+    let ahead = search(&mut server, 1, "memory");
     assert_eq!(
         ahead["results"].as_array().map(Vec::len),
         Some(1),
         "{ahead}"
     );
 
+    let mut ids = 2..;
+    let mut next = || ids.next().expect("an id");
     let reach = json!({"sources": [{"source": "team", "workspace": "ws-further"}]});
     for (operation, arguments) in [("reach", reach), ("end", json!({}))] {
         for name in [operation.to_owned(), format!("memory_{operation}")] {
-            server.send(call(2, &name, &arguments.to_string()).as_bytes());
+            server.send(call(next(), &name, &arguments.to_string()).as_bytes());
             let error = json!({"code": -32602, "message": "Unknown tool"});
             assert_eq!(server.answer()["error"], error, "{name}");
         }
+        let method = request(next(), operation, arguments.clone());
+        server.send(method.to_string().as_bytes());
+        let error = json!({"code": -32601, "message": "Method not found"});
+        assert_eq!(server.answer()["error"], error, "{operation}");
         let mut line = json!({operation: arguments});
         line[operation]["request_id"] = json!("mine");
         line[operation]["handle"] = json!("h");
@@ -951,9 +958,11 @@ async fn no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it() {
         assert_eq!(server.answer()["error"]["code"], -32600, "{operation}");
     }
 
-    let alias = search(&mut server, "team");
-    assert_eq!(alias["sources"][0]["outcome"], "denied", "{alias}");
-    let behind = search(&mut server, "memory");
+    let alias = search(&mut server, next(), "team");
+    assert_eq!(alias["results"], json!([]), "{alias}");
+    let denied = json!([{"source": "team", "outcome": "denied"}]);
+    assert_eq!(alias["sources"], denied, "{alias}");
+    let behind = search(&mut server, next(), "memory");
     assert_eq!(
         (&behind["results"], &behind["sources"]),
         (&ahead["results"], &ahead["sources"])
@@ -961,47 +970,70 @@ async fn no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it() {
     assert_eq!(server.finish().0, 0);
 }
 
-/// A statement that `alice` keeps for herself is read only through a launch that names her and offers version 2, beside
-/// the workspace's own, and each result says whose it is. The launch under version 1 and the one of another name each
-/// answer the workspace's statement alone and `complete`, on the same store. A mode that binds version 1 whatever its
-/// launch offers fails at her own launch, and one whose route names no principal too.
+/// A statement that `alice` keeps for herself in a project is found and read only through a launch that maps the
+/// project, names her and offers version 2, beside the project's own, and each result says whose it is. The launch under
+/// version 1 and the one of another name each answer the project's statement alone and `complete`, on the same store, and
+/// one that maps no project finds neither. A mode that binds version 1 whatever its launch offers fails at her own
+/// launch, and one whose route names no principal too.
 #[tokio::test]
 async fn a_statement_of_one_principal_answers_the_launch_that_names_it_under_version_2() {
     let daemon = Daemon::start().await;
     place_marker(&daemon);
-    let mut hers: Value = serde_json::from_str(&put("ws-own", "hers", "a lantern of alice alone"))
-        .expect("a statement");
+    let project = checkout(&daemon, "named");
+    let in_project = |statement: String| {
+        let mut statement: Value = serde_json::from_str(&statement).expect("a statement");
+        statement["directory"] = json!(project);
+        statement["existing_project"] = json!(true);
+        statement
+    };
+    let mut hers = in_project(put("ws-own", "hers", "a lantern of alice alone"));
     hers["author"] = json!("alice");
     hers["own"] = json!(true);
     let hers = seeded(&daemon, &hers.to_string()).await["object_id"].take();
-    let shared = seeded(&daemon, &put("ws-own", "shared", "a lantern of us all")).await;
-    let shared = shared["object_id"].as_str().expect("an id");
+    let shared = in_project(put("ws-own", "shared", "a lantern of us all"));
+    let shared = seeded(&daemon, &shared.to_string()).await["object_id"].take();
     let of_all = json!({"scope": "workspace"});
     let of_hers = json!({"scope": "principal", "author": "alice", "applies_to": "alice"});
-    for (principal, versions, reads_hers, provenance) in [
-        ("alice", json!([1, 2]), true, &of_all),
-        ("alice", json!([1]), false, &Value::Null),
-        ("bob", json!([1, 2]), false, &of_all),
+    for (principal, versions, maps, expected) in [
+        (
+            "alice",
+            json!([1, 2]),
+            true,
+            vec![(&hers, Some(&of_hers)), (&shared, Some(&of_all))],
+        ),
+        ("alice", json!([1]), true, vec![(&shared, None)]),
+        ("bob", json!([1, 2]), true, vec![(&shared, Some(&of_all))]),
+        ("alice", json!([1, 2]), false, vec![]),
     ] {
-        let mut bind: Value = serde_json::from_str(&launch("ws-own")).expect("the launch's Bind");
+        let mut bind = bind("launch", "ws-own")["bind"].take();
         bind["principal"] = json!(principal);
         bind["versions"] = versions;
+        if maps {
+            bind["directory"] = json!(project);
+            bind["existing_project"] = json!(true);
+        }
         let mut server = started(&daemon, &["--tools", &bind.to_string()]).await;
         let found = result(&mut server, &find_call(1, "lantern"))["structuredContent"].take();
         let results = found["results"].as_array().expect("results");
-        let of = |key: &str| {
-            let hit = results.iter().find(|it| it["key"] == key)?;
-            Some(&hit["provenance"])
-        };
-        assert_eq!(of(shared), Some(provenance), "{bind}: {found}");
-        let expected = reads_hers.then_some(&of_hers);
-        assert_eq!(
-            of(hers.as_str().expect("an id")),
-            expected,
-            "{bind}: {found}"
-        );
-        assert_eq!(results.len(), 1 + usize::from(reads_hers), "{found}");
+        assert_eq!(results.len(), expected.len(), "{bind}: {found}");
+        for (key, provenance) in &expected {
+            let hit = results.iter().find(|it| it["key"] == **key);
+            let hit = hit.unwrap_or_else(|| panic!("{bind}: no {key}: {found}"));
+            assert_eq!(hit.get("provenance"), *provenance, "{bind}: {found}");
+        }
         assert_eq!(found["sources"][0]["outcome"], "complete", "{bind}");
+        let read = result(&mut server, &read_call(2, &hers, 1))["structuredContent"].take();
+        if expected.iter().any(|(key, _)| *key == &hers) {
+            assert_eq!(
+                read["content"]["summary"], "a lantern of alice alone",
+                "{read}"
+            );
+            for (member, value) in of_hers.as_object().expect("an object") {
+                assert_eq!(&read["provenance"][member], value, "{read}");
+            }
+        } else {
+            assert_eq!(read["outcome"], "missing", "{bind}: {read}");
+        }
         assert_eq!(server.finish().0, 0);
     }
 }

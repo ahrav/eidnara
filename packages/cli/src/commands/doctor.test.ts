@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import { checkPlatform } from "@eidnara/opencode/shared/host-lifecycle/bootstrap";
 import * as adapters from "../adapters";
 import { getAdapter } from "../adapters";
+import { dispatchCli } from "../dispatch";
 import * as harnessSelect from "../lib/harness-select";
 import * as prompts from "../lib/prompts";
 import type { DaemonStorageObservation } from "./daemon";
@@ -104,7 +105,7 @@ describe("eidnara doctor", () => {
             spyOn(prompts.log, "step").mockImplementation(() => undefined),
         ];
         try {
-            const outcome = await runDoctor({ argv: [] }).catch((error: Error) => error.message);
+            const outcome = await dispatchCli(["doctor"]).catch((error: Error) => error.message);
             expect(outcome).toBe(said ?? 1);
             expect(checked).toHaveBeenCalledTimes(said === undefined ? 1 : 0);
             for (const question of asked) expect(question).not.toHaveBeenCalled();
