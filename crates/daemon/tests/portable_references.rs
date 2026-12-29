@@ -1477,3 +1477,86 @@ fn two_writers_one_ranked_list_and_an_alias_under_the_sources_name() {
     assert_eq!(gateway.finish().0, 0);
     build.provider.stop().expect("the daemon stops");
 }
+
+/// How the prototype's whole-file index grows: the time of a Find of the references alone, of a Find beside the
+/// memory, of a Find with the shortest deadline, and of one more hand-in, with 1,000, 10,000 and 100,000 references of
+/// one principal in one workspace. The test writes the index in the prototype's own form in place of the file that one
+/// real hand-in made, so that the larger sizes take no thousands of hand-ins.
+#[test]
+fn a_find_and_a_hand_in_as_the_prototypes_index_grows() {
+    let mut build = Build::started();
+    let root = build.root();
+    let memory = statement(
+        "ws-grown",
+        "memory-1",
+        ["FACT", "the harbor note", "", "eidnara_memory"],
+        None,
+        false,
+    );
+    seed(&root, &memory);
+    let sources = ["memory", "host_references"];
+    let (mut gateway, handle, _) = keeping(&root, "ws-grown", "p-1", &[2], &sources);
+    let first = gateway.exchange(&refer(&handle, "w-first", 0, 41));
+    assert_eq!(first["outcome"], "written", "{first}");
+    let directory = root.join("eidnara/portable-references");
+    let index = (std::fs::read_dir(&directory).expect("the index's directory"))
+        .map(|entry| entry.expect("an entry").path())
+        .find(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "json")
+        })
+        .expect("the index file");
+    for count in [1_000_usize, 10_000, 100_000] {
+        let references: Vec<Value> = (0..count)
+            .map(|at| {
+                json!({"principal": "p-1", "key": format!("doc/{at:06}"), "revision": 41 + at,
+                "fields": [title(at)]})
+            })
+            .collect();
+        let written = json!({"references": references, "effects": []}).to_string();
+        std::fs::write(&index, &written).expect("the grown index");
+        println!(
+            "h224 grown index: {count} references in a file of {} bytes",
+            written.len()
+        );
+        let alone = find(&handle, TOP_REFERENCES, &["host_references"], 32);
+        timed(
+            &mut gateway,
+            &alone,
+            &format!("grown-{count}-references-alone"),
+            10,
+        );
+        let beside = find(&handle, TOP_REFERENCES, &sources, 32);
+        timed(
+            &mut gateway,
+            &beside,
+            &format!("grown-{count}-references-beside-memory"),
+            10,
+        );
+        let mut short = find(&handle, TOP_REFERENCES, &["host_references"], 32);
+        short["find"]["request_id"] = json!(format!("short-{count}"));
+        short["find"]["deadline_ms"] = json!(1);
+        let started = Instant::now();
+        let answer = gateway.exchange(&short);
+        println!(
+            "h224 grown index: {count} references, a Find with a deadline of 1 ms answers {} after {:.2} ms",
+            answer["sources"],
+            started.elapsed().as_secs_f64() * 1000.0
+        );
+        let mut spent = Vec::new();
+        for at in 0..5 {
+            let started = Instant::now();
+            let handed =
+                gateway.exchange(&refer(&handle, &format!("w-{count}-{at}"), count + at, 7));
+            spent.push(started.elapsed().as_secs_f64() * 1000.0);
+            assert_eq!(handed["outcome"], "written", "{handed}");
+        }
+        spent.sort_by(f64::total_cmp);
+        println!(
+            "h224 grown index: {count} references, one more hand-in takes a median {:.2} ms (n=5)",
+            spent[2]
+        );
+    }
+    assert_eq!(gateway.finish().0, 0);
+    build.provider.stop().expect("the daemon stops");
+}
