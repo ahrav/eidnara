@@ -2124,20 +2124,23 @@ impl World {
     }
 }
 
-/// The acceptance test of the finding `OUTSIDE-explore-order-of-ends`. A session's delete and the erase of the memory
-/// that cites one of its messages, in both orders, and one pass of the daemon's own maintenance behind them: the
-/// message's evidence reads nothing and its file is gone. It rejects an end of a citation that leaves the evidence of
-/// a deleted session live to its deadline, which the default branch does in the order of the delete first; with the
-/// process started under `EIDNARA_H273_RELEASE` it passes.
+/// The acceptance test of the finding `OUTSIDE-explore-order-of-ends`. A session's delete and the end of the memory
+/// that cites one of its messages, by an erase, by a correction and by a retirement, each in both orders, and one
+/// pass of the daemon's own maintenance behind them: the message's evidence reads nothing and its file is gone. It
+/// rejects an end of a citation that leaves the evidence of a deleted session live to its deadline, which the default
+/// branch does in the order of the delete first for all three ends, and the head of #2286 for the correction and the
+/// retirement; with the process started under `EIDNARA_H273_RELEASE` it passes.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 #[ignore = "fails on the default branch in the order of the delete first"]
 async fn acceptance_a_delete_and_an_erase_take_the_cited_message_in_either_order() {
     let _clock = CLOCK.lock().await;
     let mut left = Vec::new();
-    let orders = [
-        [(0, SessionDelete), (1, EraseRecord)],
-        [(1, EraseRecord), (0, SessionDelete)],
-    ];
+    let orders = [EraseRecord, Correct, Retire].into_iter().flat_map(|end| {
+        [
+            [(0, SessionDelete), (1, end)],
+            [(1, end), (0, SessionDelete)],
+        ]
+    });
     for steps in orders {
         let mut world = World::start(false).await;
         let holders = world.plant(Plant::CaptureAndCiter, 0).await;

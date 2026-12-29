@@ -1,16 +1,18 @@
 # holders::acceptance --ignored, as the default branch behaves (exit 101):
 test holders::acceptance_a_correction_leaves_no_evidence_without_an_owner ... FAILED
-test holders::acceptance_a_delete_and_an_erase_take_the_cited_message_in_either_order ... FAILED
 test holders::acceptance_a_deleted_sessions_file_goes_once_the_projection_is_rebuilt ... FAILED
+test holders::acceptance_a_delete_and_an_erase_take_the_cited_message_in_either_order ... FAILED
 assertion `left == right` failed: 1 live evidence rows that nothing owns or cites, 107 bytes
   left: (1, true)
  right: (0, false)
-    "[(0, SessionDelete), (1, EraseRecord)]: the file stands: true; the evidence read answers the text: yes",
 the file stands behind the daemon's own pass: sweep retired 0 kept 0, healthy true
-test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 89 filtered out; finished in 1.20s
+    "[(0, SessionDelete), (1, EraseRecord)]: the file stands: true; the evidence read answers the text: yes",
+    "[(0, SessionDelete), (1, Correct)]: the file stands: true; the evidence read answers the text: yes",
+    "[(0, SessionDelete), (1, Retire)]: the file stands: true; the evidence read answers the text: yes",
+test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 89 filtered out; finished in 1.95s
 
 # the same with EIDNARA_H273_RELEASE=1 (exit 0):
 test holders::acceptance_a_correction_leaves_no_evidence_without_an_owner ... ok
-test holders::acceptance_a_deleted_sessions_file_goes_once_the_projection_is_rebuilt ... ok
 test holders::acceptance_a_delete_and_an_erase_take_the_cited_message_in_either_order ... ok
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 89 filtered out; finished in 1.21s
+test holders::acceptance_a_deleted_sessions_file_goes_once_the_projection_is_rebuilt ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 89 filtered out; finished in 2.04s
