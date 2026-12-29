@@ -631,8 +631,8 @@ describe("bootstrap staging (U3 scenarios 3 and 6)", () => {
         });
     });
 
-    // Rejects a stager that is refused over a whole launcher because its own copy went away: a stager in another process
-    // namespace takes this one for dead and reclaims it.
+    // Rejects a stager that is refused over a whole launcher because its own copy went away during the check: a stager in
+    // another process namespace takes this one for dead and reclaims it.
     test("a stager whose copy goes away while it checks a taken name is served", () => {
         withStore(({ store, published, stage }) => {
             const first = stage();
@@ -655,6 +655,21 @@ describe("bootstrap staging (U3 scenarios 3 and 6)", () => {
             }
             expect(removed).toHaveLength(1);
             expect(readdirSync(store)).toEqual([path.basename(published)]);
+        });
+    });
+
+    // Rejects a removal that drops the disk's error or its code: the launcher would keep two links, or a full disk would
+    // read as a damaged package.
+    test("a full disk that keeps the staged name is told as a full disk", () => {
+        withStore(({ stage }) => {
+            const unlink = spyOn(fs, "unlinkSync").mockImplementation(() => {
+                throw Object.assign(new Error("no room"), { code: "ENOSPC" });
+            });
+            try {
+                expect(reasonOf(stage)).toBe("insufficient_storage");
+            } finally {
+                unlink.mockRestore();
+            }
         });
     });
 

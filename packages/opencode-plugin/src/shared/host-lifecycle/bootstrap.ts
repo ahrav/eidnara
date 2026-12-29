@@ -24,7 +24,6 @@ import {
     readSync,
     realpathSync,
     renameSync,
-    rmSync,
     type Stats,
     statfsSync,
     statSync,
@@ -726,8 +725,16 @@ function publishStaged(
             (error as NodeJS.ErrnoException).code === "EEXIST" &&
             holdsWholeLauncher(directory, published, expectedSha256, uid);
     }
-    if (isPublished) rmSync(staged, { force: true });
-    else renameSync(staged, published);
+    if (!isPublished) {
+        renameSync(staged, published);
+        return;
+    }
+    try {
+        unlinkSync(staged);
+    } catch (error) {
+        // A stager in another process namespace takes this one for dead, and can have reclaimed the copy meanwhile.
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
 }
 
 /** Whether the file under the launcher's name passes the whole check, in one of the tries that a stager has. */
