@@ -3788,46 +3788,83 @@ describe("eidnara hook", () => {
 
         const [REPLACED, STANDS] = ["b", "c"].map((digit) => `mem_${digit.repeat(32)}`);
         const CORRECTED = { state: "ready", replaced: [REPLACED], not_replaced: [STANDS] };
-        const CORRECTION_NOTICES = [
-            `Memory replaced this rule with what you said:\n${REPLACED}`,
-            `Memory kept what you said for search, and it replaced nothing. This rule still stands; a correction in a plain sentence of its own can replace it:\n${STANDS}`,
+        const CORRECTION_NOTICE = [
+            "Memory replaced this rule with what you said:",
+            REPLACED,
+            "Memory kept what you said for search, and it replaced nothing. This rule still stands; a correction in a plain sentence of its own can replace it:",
+            STANDS,
+        ].join("\n");
+        const ELSEWHERE = [
+            "Memory replaced a rule with what you said in another session. Eidnara's log names it.",
+            "Memory kept what you said in another session for search, and it replaced nothing. Eidnara's log names the rule that still stands.",
         ];
 
-        // Rejects one notice that takes the other's place, and a fallback that names a memory to every terminal.
-        it("tells the session's terminal of each member of a correction in its turn, and the others without an id", async () => {
+        // Rejects a toast that covers the other member's, a later turn that takes an unseen notice's place, and a fallback
+        // that names a memory to every terminal.
+        it("tells the session's terminal of its corrections in one toast, and the others without an id", async () => {
             __resetNotificationStateForTests();
             useTempDataHome("capture-corrected-");
-            const fake = createFakeModuleClient(({ method }) => nextOf(CORRECTED)(method));
+            const later = `mem_${"d".repeat(32)}`;
+            const nexts: unknown[] = [CORRECTED, { state: "ready", replaced: [later] }];
+            const fake = createFakeModuleClient(({ method }) => nextOf(nexts[0])(method));
             const { hook, client } = createCaptureHook(fake, [
                 assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
             ]);
             const { said, leave, move } = screenHeld(client);
             const logged = everyLogCall(spyOn);
-            try {
+            const idle = async () => {
                 await hook.event({
                     event: { type: "session.idle", properties: { sessionID: SESSION } },
                 });
                 await hook.memoryCaptureDrain.settle();
+            };
+            try {
+                await idle();
                 await leave();
+                await move(ANSWER_WAIT_MS);
+                nexts.shift();
+                await idle();
                 for (let turn = 0; turn < 4; turn++) await move(30_000);
             } finally {
                 logged.restore();
             }
+            const notices = [
+                CORRECTION_NOTICE,
+                `Memory replaced this rule with what you said:\n${later}`,
+            ];
             const waiting = __waitingAnswersForTests(SESSION);
             expect(waiting.map(({ type, payload }) => [type, payload.message])).toEqual(
-                CORRECTION_NOTICES.map((notice) => ["toast", notice]),
+                notices.map((notice) => ["toast", notice]),
             );
             expect(waiting.every(({ sessionId }) => sessionId === SESSION)).toBe(true);
-            // No terminal is connected, so OpenCode's own toast tells of each and names no memory.
-            expect(said().sort()).toEqual([
-                "Memory kept what you said in another session for search, and it replaced nothing. Eidnara's log names the rule that still stands.",
-                "Memory replaced a rule with what you said in another session. Eidnara's log names it.",
-            ]);
+            // No terminal is connected, so OpenCode's own toast tells of them and names no memory.
+            expect(said()).toEqual([ELSEWHERE.join(" "), ELSEWHERE[0]]);
             expect(said().join()).not.toContain("mem_");
-            for (const notice of CORRECTION_NOTICES)
-                expect(logged.calls).toContainEqual([SESSION, notice]);
+            for (const notice of notices) expect(logged.calls).toContainEqual([SESSION, notice]);
             for (const send of [client.session.prompt, client.session.promptAsync])
                 expect(send).not.toHaveBeenCalled();
+            __resetNotificationStateForTests();
+        });
+
+        it("tells of no correction in a session that is deleted while the notice waits for its turn", async () => {
+            __resetNotificationStateForTests();
+            useTempDataHome("capture-corrected-deleted-");
+            const fake = createFakeModuleClient(({ method }) => nextOf(CORRECTED)(method));
+            const { hook, client } = createCaptureHook(fake, [
+                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
+            ]);
+            const { said, leave, move } = screenHeld(client);
+            await hook.event({
+                event: { type: "session.idle", properties: { sessionID: SESSION } },
+            });
+            await hook.memoryCaptureDrain.settle();
+            await hook.event({
+                event: { type: "session.deleted", properties: { info: { id: SESSION } } },
+            });
+            await leave();
+            await move(ANSWER_WAIT_MS);
+            expect(__waitingAnswersForTests(SESSION)).toEqual([]);
+            expect(said()).toEqual([]);
             __resetNotificationStateForTests();
         });
 
@@ -3864,8 +3901,7 @@ describe("eidnara hook", () => {
                 if (original === undefined) delete process.env.OPENCODE_CLIENT;
                 else process.env.OPENCODE_CLIENT = original;
             }
-            for (const notice of CORRECTION_NOTICES)
-                expect(logged.calls).toContainEqual([SESSION, notice]);
+            expect(logged.calls).toContainEqual([SESSION, CORRECTION_NOTICE]);
             expect(__waitingAnswersForTests(SESSION)).toEqual([]);
             expect(client.tui.showToast).not.toHaveBeenCalled();
             __resetNotificationStateForTests();

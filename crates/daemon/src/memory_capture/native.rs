@@ -14,7 +14,9 @@ const MAX_NATIVE_PROMPT_BYTES: usize = 240 * 1024;
 mod compact_references;
 use compact_references::ReferenceIds;
 mod unanswered;
-pub(super) use unanswered::RETAINED_BYTES_BOUND;
+/// The ends without an answer, and the quotations of the dropped links.
+pub(super) const RETAINED_BYTES_BOUND: u64 =
+    unanswered::RETAINED_BYTES_BOUND + (MAX_HELD_IDS * MAX_CAPTURE_MEMORY_BYTES) as u64;
 
 // The comparison build changes this encoding policy to measure extraction cost and
 // quality; canonical fallbacks still protect individual requests.
@@ -22,7 +24,7 @@ const COMPACT_CAPTURE_REFERENCES: bool = true;
 
 type LeaseKey = (String, String);
 
-/// The ids held at most of each member of an answer, over all sessions, and the sources whose dropped links are held.
+/// The ids held at most of each member of an answer, over all sessions, and the dropped links.
 const MAX_HELD_IDS: usize = 64;
 
 #[derive(Default)]
@@ -36,8 +38,8 @@ pub(crate) struct NativeCaptureState {
     /// The memories a session is to be told of, oldest first, until the
     /// session where one was named ends a drain.
     held: std::collections::VecDeque<HeldId>,
-    /// The links that the last parse of a source dropped, by its row and beside its session, until it commits.
-    pub(super) unlinked: BTreeMap<i64, (String, Vec<Unlinked>)>,
+    /// The links that the last parse of a source dropped, each behind the source's row and session, until it commits.
+    pub(super) unlinked: std::collections::VecDeque<(i64, String, Unlinked)>,
     /// How often an erase dropped starts. A publication reads it ahead of its commit ([`Self::hold`]).
     pub(super) erases: u64,
     #[cfg(test)]
@@ -100,27 +102,47 @@ impl NativeCaptureState {
     pub(crate) fn forget_reading(&mut self, rowid: i64) {
         self.readings.forget(rowid);
         self.unanswered.forget(rowid);
-        self.unlinked.remove(&rowid);
+        self.unlinked.retain(|held| held.0 != rowid);
     }
 
     /// Holds the `links` that a parse of `job` dropped, in place of those of an earlier one. Past the bound the oldest
-    /// source loses its own.
-    fn hold_unlinked(&mut self, job: &CaptureJob, links: Vec<Unlinked>) {
-        self.unlinked.remove(&job.rowid);
-        if !links.is_empty() {
-            let of_session = (job.session_id.clone(), links);
-            self.unlinked.insert(job.rowid, of_session);
-        }
-        if self.unlinked.len() > MAX_HELD_IDS {
-            self.unlinked.pop_first();
-        }
+    /// go.
+    pub(super) fn hold_unlinked(&mut self, job: &CaptureJob, links: Vec<Unlinked>) {
+        self.unlinked.retain(|held| held.0 != job.rowid);
+        let of_job = |link| (job.rowid, job.session_id.clone(), link);
+        self.unlinked.extend(links.into_iter().map(of_job));
+        let over = self.unlinked.len().saturating_sub(MAX_HELD_IDS);
+        self.unlinked.drain(..over);
     }
 
     /// Holds, for the session of `job`, the memories that its commit `told` of. One that
     /// already waits for the session is held once, with the start of the sentence that was
     /// committed last. An erase that ran since `erases` was read can have overwritten that
     /// sentence, so its start is left out.
-    pub(super) fn hold(&mut self, job: &CaptureJob, told: Vec<NamedMemory>, erases: u64) {
+    ///
+    /// A rule that any session of the project is still to be told of as left standing goes by the row that it stands
+    /// under behind the commit, and is told of no more where the commit `moved` it to none.
+    pub(super) fn hold(
+        &mut self,
+        job: &CaptureJob,
+        told: Vec<NamedMemory>,
+        moved: &Moves,
+        erases: u64,
+    ) {
+        for (.., (_, target)) in &mut self.unlinked {
+            if let Some(Some(row)) = moved.get(target) {
+                target.clone_from(row);
+            }
+        }
+        self.held.retain_mut(|held| {
+            let is_left = held.member == "not_replaced" && held.key.0 == job.project;
+            match moved.get(&held.memory).filter(|_| is_left) {
+                Some(Some(row)) => held.memory.clone_from(row),
+                Some(None) => return false,
+                None => {}
+            }
+            true
+        });
         for NamedMemory {
             member,
             memory,
@@ -128,11 +150,6 @@ impl NativeCaptureState {
             start,
         } in told
         {
-            // No session is told any more that a rule stands which this commit replaced, or
-            // stands under the row that a contest took it from.
-            self.held.retain(|held| {
-                held.member != "not_replaced" || held.key.0 != job.project || held.memory != row
-            });
             let id = HeldId {
                 member,
                 key: (job.project.clone(), job.harness.clone()),
@@ -191,9 +208,9 @@ impl NativeCaptureState {
     /// holds the repeat, that its text was erased. The id still waits for its session.
     pub(crate) fn drop_starts(&mut self, project: &str, is_erased: impl Fn(&str) -> bool) {
         self.erases += 1;
-        for held in &mut self.held {
-            if held.key.0.split(':').next() == Some(project) {
-                (held.start).take_if(|_| is_erased(&held.memory) || is_erased(&held.row));
+        for repeat in &mut self.held {
+            if repeat.key.0.split(':').next() == Some(project) {
+                (repeat.start).take_if(|_| is_erased(&repeat.memory) || is_erased(&repeat.row));
             }
         }
     }
@@ -203,7 +220,7 @@ impl NativeCaptureState {
     pub(crate) fn forget_session(&mut self, session_id: &str) {
         self.readings.forget_session(session_id);
         self.unanswered.forget_session(session_id);
-        self.unlinked.retain(|_, held| held.0 != session_id);
+        self.unlinked.retain(|held| held.1 != session_id);
         self.held.retain(|held| held.session != session_id);
     }
 
@@ -326,7 +343,7 @@ struct HeldId {
     key: LeaseKey,
     session: String,
     memory: String,
-    /// The row of the sentence that states a rejected memory again.
+    /// See [`NamedMemory::row`].
     row: String,
     /// How that sentence starts ([`NamedMemory::start`]).
     start: Option<String>,

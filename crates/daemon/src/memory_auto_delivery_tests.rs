@@ -3516,7 +3516,7 @@ async fn a_correction_whose_approval_is_refused_is_told_by_the_rule_that_stands(
 /// A correction in a statement without standing is stored for search and replaces nothing: an item of a list, also of
 /// one line or ahead of another item, a quoted line, and a fragment of a long message. The parse drops its link, and
 /// the session is told of the rule that still stands in the block. A member for what the commit decides alone would
-/// tell nothing here.
+/// tell nothing here. A further target of the correction is told beside the first.
 #[tokio::test]
 async fn a_correction_without_standing_is_told_by_the_rule_it_did_not_replace() {
     let fragment = format!("{}:0", "b".repeat(64));
@@ -3556,13 +3556,68 @@ async fn a_correction_without_standing_is_told_by_the_rule_it_did_not_replace() 
     }
 }
 
-/// A turn in which nothing was corrected gains no member: a new rule, a question that contests a stored one, a link that
-/// fails another check, from a sentence and from an item of a list, and an item whose words the store holds already, so
-/// that it is stored nowhere.
+/// The further target of a correction in a list is told beside the first one.
+#[tokio::test]
+async fn a_listed_correction_is_told_by_each_rule_it_named() {
+    let echo = "Noted: release branches are cut from main every Thursday.";
+    let (handler, _store, _dir, project) = two_sessions().await;
+    let stored = [("m1", "user", THURSDAY), ("m2", "assistant", echo)];
+    capture(&handler, FIRST, "s1", &stored, |text, _| vec![fact(text)]).await;
+    let rows = memory_rows(&handler, &project);
+    let id = |text: &str| {
+        rows.iter()
+            .find(|row| row.1.ends_with(text))
+            .unwrap()
+            .0
+            .clone()
+    };
+    correct(&handler, "m3", LISTED, (TUESDAY, &[THURSDAY, echo])).await;
+    assert_eq!(
+        corrected(&handler, 32, "says").await,
+        [Value::Null, json!([id(THURSDAY), id(echo)])]
+    );
+}
+
+/// An item that is stored nowhere, since the store holds its words, corrects nothing, and neither does one that is kept
+/// out, since the user rejected its words. Another item of the same message that is stored does not stand for it.
+#[tokio::test]
+async fn an_item_that_is_not_kept_is_told_of_no_rule() {
+    let nightly = "Logs rotate every night.";
+    for is_rejected in [false, true] {
+        let (handler, _store, _dir, project) = two_sessions().await;
+        let held = say_whole(&handler, (FIRST, "s1"), "m0", TUESDAY).await;
+        if is_rejected {
+            mark(&handler, &project, &held, "explicit_reject").await;
+        }
+        say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        let messages = [("m2", "user", LISTED)];
+        enqueue(&handler, 32, "says", &messages).await;
+        drain(&handler, 33, "works", &messages, |_, existing| {
+            let target = offered_id(existing, &stated(THURSDAY), None);
+            vec![replacing(TUESDAY, &target), classed(nightly, "lasting")]
+        })
+        .await;
+        let found = explicit_search(&handler, (THIRD, "s3"), &project).await;
+        assert!(
+            found.iter().any(|row| row.0 == stated(nightly)),
+            "{found:?}"
+        );
+        assert_eq!(
+            corrected(&handler, 32, "says").await,
+            UNTOLD,
+            "{is_rejected}"
+        );
+    }
+}
+
+/// A turn in which nothing was corrected gains no member: a new rule, a question that contests a stored one, as a
+/// sentence and as an item of a list, where it contests nothing, and a link that fails another check, from a sentence
+/// and from an item.
 #[tokio::test]
 async fn a_turn_without_a_correction_is_told_nothing() {
     let question = "Did we move the release cut from Thursday to Tuesday?";
     let nightly = "- Logs rotate at midnight.";
+    let listed_question = format!("- {question}");
     for (text, quote, targets, held) in [
         (TUESDAY, TUESDAY, &[][..], 2),
         (question, question, &[THURSDAY], 2),
@@ -3573,25 +3628,91 @@ async fn a_turn_without_a_correction_is_told_nothing() {
             2,
         ),
         (nightly, "Logs rotate at midnight.", &[THURSDAY], 2),
-        (
-            "- Use pnpm for installs in this repository.",
-            PNPM,
-            &[THURSDAY],
-            2,
-        ),
+        (&listed_question, question, &[THURSDAY], 2),
     ] {
         let (handler, _store, _dir, project) = two_sessions().await;
         say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
-        if quote == PNPM {
-            say_whole(&handler, (FIRST, "s1"), "m0", PNPM).await;
-        }
         correct(&handler, "m2", text, (quote, targets)).await;
-        assert_eq!(memory_rows(&handler, &project).len(), held, "{text}");
+        let rows = memory_rows(&handler, &project);
+        assert_eq!(rows.len(), held, "{text}");
+        let is_contested = rows.iter().any(|row| row.3["contested_by"].is_object());
+        assert_eq!(is_contested, text == question, "{text}");
         for (channel, session) in [(33, "works"), (32, "says")] {
             let told = corrected(&handler, channel, session).await;
             assert_eq!(told, UNTOLD, "{text}");
         }
     }
+}
+
+/// What any session is still to be told of as left standing goes by the row that its rule stands under, whoever moved
+/// it since: a question or an assistant's report that contests it, also ahead of the commit of the correction, or a
+/// refused correction of another session. Work in progress that a later statement ended is told of no more.
+#[tokio::test]
+async fn a_rule_left_standing_is_told_by_the_row_that_a_later_commit_gave_it() {
+    let question = "Did we move the release cut from Thursday to Tuesday?";
+    let report = "The release script cuts branches on Wednesday, not Thursday.";
+    for (case, text, role) in [
+        ("behind", question, "user"),
+        ("behind", report, "assistant"),
+        ("ahead", question, "user"),
+        ("refused elsewhere", TUESDAY, "user"),
+    ] {
+        let (handler, _store, _dir, project) = two_sessions().await;
+        let first = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        let rule = stated(THURSDAY);
+        let listed = ("listed", "user", LISTED);
+        let contest = ("contest", role, text);
+        if case == "ahead" {
+            // One batch: the parse of the item is over when the contest ahead of it commits.
+            let messages = [contest, listed];
+            enqueue(&handler, 32, "says", &messages).await;
+            drain(&handler, 33, "works", &messages, |text, existing| {
+                let target = offered_id(existing, &rule, None);
+                let contests = vec![target.clone()];
+                match text == LISTED {
+                    true => vec![replacing(TUESDAY, &target)],
+                    false => vec![Extracted {
+                        contests,
+                        ..fact(text)
+                    }],
+                }
+            })
+            .await;
+        } else {
+            correct(&handler, "listed", LISTED, (TUESDAY, &[THURSDAY])).await;
+            let messages = [contest];
+            let jobs = enqueue(&handler, 33, "works", &messages).await;
+            if case == "refused elsewhere" {
+                fill_statement_lineage(&handler, &project, &jobs[0]);
+            }
+            extract_correction(&handler, &messages, (text, &[&rule])).await;
+        }
+        let stands = memory_id(&handler, &project, &rule);
+        assert_ne!(stands, first, "{case}: the contest wrote the rule again");
+        let told = [Value::Null, json!([stands])];
+        let works = corrected(&handler, 33, "works").await;
+        assert_eq!(corrected(&handler, 32, "says").await, told, "{case} {role}");
+        let is_told = case == "refused elsewhere";
+        assert_eq!(works, if is_told { told } else { UNTOLD }, "{case} {role}");
+    }
+
+    let (handler, _store, _dir, _project) = two_sessions().await;
+    let plan = [("m1", "user", RETRY_PLAN)];
+    capture(&handler, FIRST, "s1", &plan, |text, _| {
+        vec![classed(text, "current_work")]
+    })
+    .await;
+    let done = "The retry budget is in the client config now.";
+    correct(&handler, "m2", &format!("- {done}"), (done, &[RETRY_PLAN])).await;
+    let waits = |handler: &Handler| {
+        let held = handler.native_capture.lock().unwrap();
+        held.held_ids_for_test("not_replaced").len()
+    };
+    assert_eq!(waits(&handler), 1, "the item left the plan as it was");
+    let ends = "Drop the move of the retry budget.";
+    correct(&handler, "m3", ends, (ends, &[RETRY_PLAN])).await;
+    assert_eq!(waits(&handler), 0);
+    assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
 }
 
 /// Live work in progress that a statement ends is no rule that it replaced or left standing, with the approval of the
@@ -3629,7 +3750,7 @@ async fn ended_work_in_progress_is_told_in_neither_member() {
 
 /// A memory that a correction named and that a later statement replaced ahead of the answer is told as replaced alone,
 /// whichever way the first correction failed and whether the later one is of the same message or of another. Where
-/// another session said it, that session is told, and this one hears of the rule no more. A second refused correction
+/// another session said it, here one of the other harness, that session is told, and this one hears of the rule no more. A second refused correction
 /// is told once, by the row that stands.
 #[tokio::test]
 async fn a_rule_that_was_named_and_then_replaced_is_told_as_replaced_alone() {
@@ -3639,11 +3760,19 @@ async fn a_rule_that_was_named_and_then_replaced_is_told_as_replaced_alone() {
         ("listed", "says"),
         ("listed", "works"),
         ("listed", "one message"),
+        ("listed, then asked about", "says"),
         ("refused", "says"),
         ("refused twice", "says"),
     ] {
         let (handler, _store, _dir, project) = two_sessions().await;
         let mut stands = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+        if said_by == "works" {
+            let binding = SessionBinding {
+                config: capture_config(),
+                ..binding_with_harness(project.to_str().unwrap(), "opencode", "works")
+            };
+            handler.bind_route(test_route(34), binding);
+        }
         if said_by == "one message" {
             let messages = [("m2", "user", both.as_str())];
             enqueue(&handler, 32, "says", &messages).await;
@@ -3655,8 +3784,13 @@ async fn a_rule_that_was_named_and_then_replaced_is_told_as_replaced_alone() {
                 ]
             })
             .await;
-        } else if case == "listed" {
+        } else if case.starts_with("listed") {
             correct(&handler, "m2", LISTED, (TUESDAY, &[THURSDAY])).await;
+            if case != "listed" {
+                let question = "Did we move the release cut from Thursday to Tuesday?";
+                correct(&handler, "m3", question, (question, &[&stated(THURSDAY)])).await;
+                stands = memory_id(&handler, &project, &stated(THURSDAY));
+            }
         } else {
             for (at, id) in ["m2", "m3"].iter().enumerate() {
                 if at == 1 && case == "refused" {
@@ -3678,14 +3812,17 @@ async fn a_rule_that_was_named_and_then_replaced_is_told_as_replaced_alone() {
         }
         let replaced = [json!([stands]), Value::Null];
         if said_by != "one message" {
-            let (channel, session) = if said_by == "says" {
-                (32, "says")
-            } else {
-                (33, "works")
+            let (channel, session) = match said_by {
+                "says" => (32, "says"),
+                _ => (34, "works"),
             };
             let messages = [("m4", "user", final_day)];
             enqueue(&handler, channel, session, &messages).await;
-            extract_correction(&handler, &messages, (final_day, &[&stated(THURSDAY)])).await;
+            drain(&handler, channel, session, &messages, |_, existing| {
+                let target = offered_id(existing, &stated(THURSDAY), None);
+                vec![replacing(final_day, &target)]
+            })
+            .await;
         }
         let (says, works) = match said_by {
             "works" => (UNTOLD, replaced),
@@ -3696,8 +3833,9 @@ async fn a_rule_that_was_named_and_then_replaced_is_told_as_replaced_alone() {
             says,
             "{case} {said_by}"
         );
+        let channel = if said_by == "works" { 34 } else { 33 };
         assert_eq!(
-            corrected(&handler, 33, "works").await,
+            corrected(&handler, channel, "works").await,
             works,
             "{case} {said_by}"
         );
@@ -3788,6 +3926,12 @@ async fn a_correction_committed_by_a_later_drain_is_told_where_it_was_said() {
             1,
             "the plan is not committed yet"
         );
+        let waits = |member| {
+            let held = handler.native_capture.lock().unwrap();
+            held.held_ids_for_test(member)
+        };
+        let waiting = [waits("replaced"), waits("not_replaced")];
+        assert!(waiting.iter().all(Vec::is_empty), "{waiting:?}");
         if behind == "a start ahead of the commit" {
             start_the_daemon_anew(&handler, &store);
         }
@@ -3845,17 +3989,17 @@ async fn a_replayed_receipt_tells_of_no_correction_again() {
             ),
         );
         extract_correction(&handler, &messages, (TUESDAY, &[THURSDAY])).await;
-        let ended = async || members_of(&end_of_drain(&handler, 32, "says", json!({})).await);
-        let told = ended().await;
-        assert_eq!(
-            told.iter().filter(|ids| **ids == json!([first])).count(),
-            1,
-            "{told:?}"
-        );
+        let answer = end_of_drain(&handler, 32, "says", json!({})).await;
+        assert_eq!(answer["state"], "pending", "the plan waits for its replay");
+        let told = match text {
+            TUESDAY => [json!([first]), Value::Null],
+            _ => [Value::Null, json!([first])],
+        };
+        assert_eq!(members_of(&answer), told, "{text}");
 
         plant_trigger(&store, "DROP TRIGGER refuse_completion");
         set_retry_at(&store, &[&jobs[0]], 0);
-        assert_eq!(ended().await, UNTOLD, "{text}");
+        assert_eq!(corrected(&handler, 32, "says").await, UNTOLD, "{text}");
         let (done, ..) = job_outcome(&store, &jobs[0]);
         assert!(done, "the replay completed the source");
     }

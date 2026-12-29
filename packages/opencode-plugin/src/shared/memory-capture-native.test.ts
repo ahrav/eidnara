@@ -565,7 +565,7 @@ describe("memory capture drain", () => {
     });
 
     // Rejects a notice for one of the two members alone, ids on the line of the sentence, and a word for an absent member.
-    it("hands a notice of each member that tells of a correction to the hook, with the session that asked", async () => {
+    it("hands one notice of what an answer tells of corrections to the hook, with the session that asked", async () => {
         const [first, second] = ["a", "b"].map((digit) => `mem_${digit.repeat(32)}`);
         const kept = "Memory kept what you said for search, and it replaced nothing.";
         const answers: Record<string, unknown>[] = [
@@ -597,10 +597,9 @@ describe("memory capture drain", () => {
         expect(failed).toEqual([]);
         expect(told).toEqual([
             ["s1", `Memory replaced this rule with what you said:\n${first}`, false],
-            ["s2", `Memory replaced these rules with what you said:\n${second}\n${first}`, false],
             [
                 "s2",
-                `${kept} This rule still stands; a correction in a plain sentence of its own can replace it:\n${first}`,
+                `Memory replaced these rules with what you said:\n${second}\n${first}\n${kept} This rule still stands; a correction in a plain sentence of its own can replace it:\n${first}`,
                 false,
             ],
             [

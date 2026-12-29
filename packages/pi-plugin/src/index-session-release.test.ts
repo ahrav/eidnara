@@ -1549,10 +1549,12 @@ describe("Pi daemon transport across runtime teardown", () => {
     it("tells what became of a correction in the session where it was said, and in no other", async () => {
         const [replaced, stands] = ["a", "b"].map((digit) => `mem_${digit.repeat(32)}`);
         const answer = { state: "ready", replaced: [replaced], not_replaced: [stands] };
-        const notices = [
-            `Memory replaced this rule with what you said:\n${replaced}`,
-            `Memory kept what you said for search, and it replaced nothing. This rule still stands; a correction in a plain sentence of its own can replace it:\n${stands}`,
-        ];
+        const notice = [
+            "Memory replaced this rule with what you said:",
+            replaced,
+            "Memory kept what you said for search, and it replaced nothing. This rule still stands; a correction in a plain sentence of its own can replace it:",
+            stands,
+        ].join("\n");
         const next = Promise.withResolvers<unknown>();
         const replies: unknown[] = [next.promise];
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
@@ -1582,7 +1584,7 @@ describe("Pi daemon transport across runtime teardown", () => {
 
             replies.push(answer);
             await turn(ctx);
-            const shown = notices.map((notice) => [notice, "warning"]);
+            const shown = [[notice, "warning"]];
             expect(ctx.ui.notify.mock.calls as unknown[]).toEqual(shown);
 
             // Print mode has no UI: the log alone has it.
@@ -1591,14 +1593,18 @@ describe("Pi daemon transport across runtime teardown", () => {
             replies.push(answer);
             await turn(headless);
             expect(ctx.ui.notify.mock.calls as unknown[]).toEqual(shown);
-            for (const notice of notices) {
-                const line = [`[eidnara][pi] ${notice}`];
-                expect(logged.calls.filter(([said]) => said === line[0])).toEqual([
-                    line,
-                    line,
-                    line,
-                ]);
-            }
+
+            // An answer to a run without a UI is for the next terminal, and for none that came on meanwhile.
+            const late = Promise.withResolvers<unknown>();
+            replies.push(late.promise);
+            await agentEnd({}, headless);
+            await sessionStart({ reason: "startup" }, ctx);
+            late.resolve(answer);
+            await __test.settleMemoryCapture();
+            expect(ctx.ui.notify.mock.calls as unknown[]).toEqual(shown);
+            const line = [`[eidnara][pi] ${notice}`];
+            const lines = logged.calls.filter(([said]) => said === line[0]);
+            expect(lines).toEqual([line, line, line, line]);
         } finally {
             logged.restore();
             call.mockRestore();

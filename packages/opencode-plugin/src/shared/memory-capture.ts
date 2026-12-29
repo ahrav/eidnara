@@ -1367,13 +1367,10 @@ function namedMemories(response: unknown, member: string): string[] {
 /** What the user is told of a correction: `notice` in the session where they made it, and `elsewhere` where only another
  * session's terminal can show it, so it names no memory. */
 export interface CorrectionNotice {
-    member: string;
     notice: string;
     elsewhere: string;
 }
 
-const KEPT = "Memory kept what you said for search, and it replaced nothing.";
-const PLAIN = "a correction in a plain sentence of its own can replace";
 /** By the member of the answer: how the notice opens for one memory and for several, and what is said elsewhere. */
 const CORRECTIONS = {
     replaced: [
@@ -1382,20 +1379,25 @@ const CORRECTIONS = {
         "Memory replaced a rule with what you said in another session. Eidnara's log names it.",
     ],
     not_replaced: [
-        `${KEPT} This rule still stands; ${PLAIN} it:`,
-        `${KEPT} These rules still stand; ${PLAIN} one:`,
+        "Memory kept what you said for search, and it replaced nothing. This rule still stands; a correction in a plain sentence of its own can replace it:",
+        "Memory kept what you said for search, and it replaced nothing. These rules still stand; a correction in a plain sentence of its own can replace one:",
         "Memory kept what you said in another session for search, and it replaced nothing. Eidnara's log names the rule that still stands.",
     ],
 } as const;
 
-/** One notice for each member of `response` that tells of a correction. Each id has a line to itself, to be copied as a
- * word. */
-export function correctionNotices(response: unknown): CorrectionNotice[] {
-    return Object.entries(CORRECTIONS).flatMap(([member, [one, several, elsewhere]]) => {
+/** What `response` tells of corrections, in one notice, since a toast covers the one before it. Each id has a line to
+ * itself, to be copied as a word. */
+export function correctionNotice(response: unknown): CorrectionNotice | undefined {
+    const told = Object.entries(CORRECTIONS).flatMap(([member, [one, several, elsewhere]]) => {
         const memories = namedMemories(response, member);
         const notice = [memories.length === 1 ? one : several, ...memories].join("\n");
-        return memories.length === 0 ? [] : [{ member, notice, elsewhere }];
+        return memories.length === 0 ? [] : [{ notice, elsewhere }];
     });
+    if (told.length === 0) return undefined;
+    return {
+        notice: told.map(({ notice }) => notice).join("\n"),
+        elsewhere: told.map(({ elsewhere }) => elsewhere).join(" "),
+    };
 }
 
 /** How the sentence that was kept out starts, by the rejected memory it repeats. It is the user's own text, so no log holds it. */
@@ -1443,8 +1445,8 @@ export function rejectedRepeatNotice(
  * An aborted `signal` stops before the next batch and cancels the batch in flight.
  * `onGivenUp` gets each loss that an answer carries, but for one that this process has shown: the
  * daemon names each to two calls that a user sees. `onRepeats` receives the rejected
- * memories the session's user stated again, where the last answer has any, and `onCorrection` each notice of what became
- * of a correction. Each hears
+ * memories the session's user stated again, where the last answer has any, and `onCorrection` what became of a
+ * correction. Each hears
  * whether the call was unattended: the daemon tells the next one that is not of the same. */
 export async function flushMemoryCapture(
     client: Pick<RustModeModuleClient, "call">,
@@ -1509,13 +1511,13 @@ export async function flushMemoryCapture(
         if (outcome === "failed") throw unfinished();
         if (outcome !== "work") {
             // `stale` counts as `pending` for the drain and names no memories.
-            const names = (state === "ready" || state === "pending") && !signal?.aborted;
-            if (!names) return outcome;
+            const names = state === "ready" || state === "pending";
+            if (!names || signal?.aborted) return outcome;
             const repeats = namedMemories(response, "rejected_repeats");
             if (repeats.length > 0)
                 onRepeats?.(repeats, answered.isUnattended, repeatStarts(response, repeats));
-            for (const told of correctionNotices(response))
-                onCorrection?.(told, answered.isUnattended);
+            const told = correctionNotice(response);
+            if (told) onCorrection?.(told, answered.isUnattended);
             return outcome;
         }
         let lease: string;
@@ -1615,7 +1617,7 @@ export interface MemoryCaptureDrainHooks {
         isUnattended: boolean,
         starts: RepeatStarts,
     ): void;
-    /** Receives a notice of what became of a correction that the user of `scope.sessionId` made. */
+    /** Receives what became of the corrections that the user of `scope.sessionId` made. */
     onCorrection?(scope: MemoryCaptureScope, told: CorrectionNotice, isUnattended: boolean): void;
 }
 

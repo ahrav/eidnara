@@ -566,6 +566,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     ): void => {
         let isShown = false;
         const turn: Turn = { isAhead: false, holds: () => !isShown && isHeld() };
+        const toast = { title: "Eidnara memory", message: elsewhere, variant: "warning" } as const;
         void inTurn(deps.client, turn, () => {
             // Until a terminal has said that it shows it, it has the screen for that answer alone.
             holdScreen(ANSWER_WAIT_MS);
@@ -580,14 +581,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 },
                 // This one reaches every terminal of the server, so it quotes nothing. A loss can have come meanwhile, so
                 // it waits for a turn too.
-                onUnshown: () => {
-                    const toast: TuiToast = {
-                        title: "Eidnara memory",
-                        message: elsewhere,
-                        variant: "warning",
-                    };
-                    void showHostToast(deps.client, toast, turn);
-                },
+                onUnshown: () => void showHostToast(deps.client, toast, turn),
             });
             return true;
         });
@@ -624,11 +618,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 () => rejectedRepeats.has(sessionId),
             );
         },
-        onCorrection: ({ sessionId }, { member, notice, elsewhere }, isAskedUnattended) => {
+        onCorrection: ({ sessionId }, { notice, elsewhere }, isAskedUnattended) => {
             sessionLog(sessionId, notice);
             const isHeld = () => !deletedSessions.has(sessionId);
-            if (!isAskedUnattended && isHeld())
-                tellSession([member, sessionId], notice, elsewhere, isHeld);
+            // The notice is its own key, so a later one takes no unseen one's place.
+            if (!isAskedUnattended) tellSession([notice, sessionId], notice, elsewhere, isHeld);
         },
         onFailed: (scope, error, isLossTold) => {
             sessionLog.warn(scope.sessionId, "memory capture drain failed:", error);

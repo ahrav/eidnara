@@ -1124,18 +1124,15 @@ fn parse_capture_batch(
                 for memory in &mut decision.memories {
                     if !has_standing(message.own_id, &prose, memory) {
                         // What fails its other checks as well is the target of no correction.
-                        let mut whole = [memory.clone()];
-                        let (claimed, mut given_way) = (BTreeSet::new(), Vec::new());
-                        let states = |_: &CapturedMemory| true;
+                        let mut whole = memory.clone();
                         release_unsupported_targets(
-                            &mut whole,
+                            std::slice::from_mut(&mut whole),
                             message,
                             existing,
-                            &claimed,
-                            &states,
-                            &mut given_way,
+                            &BTreeSet::new(),
+                            &|memory| paragraph_reads_as_statement(memory.quote.trim()),
+                            &mut Vec::new(),
                         );
-                        let [whole] = whole;
                         let targets = whole.replaces.into_iter().chain(whole.also_replaces);
                         unlinked.extend(targets.map(|target| (memory.quote.clone(), target)));
                         clear_links(memory, existing);
@@ -3335,9 +3332,9 @@ impl CaptureWork {
         let mut reasons = Vec::new();
         let (erases, unlinked) = {
             let native = self.native.lock().expect("native capture leases mutex");
-            let of_source = native.unlinked.get(&job.rowid);
-            let links = of_source.map(|(_, links)| links.clone());
-            (native.erases, links.unwrap_or_default())
+            let of_source = native.unlinked.iter().filter(|held| held.0 == job.rowid);
+            let links: Vec<_> = of_source.map(|held| held.2.clone()).collect();
+            (native.erases, links)
         };
         let time = PublicationTime {
             deadline,
@@ -3369,19 +3366,17 @@ impl CaptureWork {
                 .forget_reading(job.rowid);
             return Ok(Published::Recovered);
         }
-        let (receipt, told) = match committed {
+        let (receipt, told, moved) = match committed {
             Ok(published) => published,
             Err(error) => return Err((unpublished(error), Some(frozen))),
         };
         if !receipt.replayed {
             self.source_capture.record_capture_decisions(&reasons);
         }
-        if !told.is_empty() {
-            self.native
-                .lock()
-                .expect("native capture leases mutex")
-                .hold(job, told, erases);
-        }
+        self.native
+            .lock()
+            .expect("native capture leases mutex")
+            .hold(job, told, &moved, erases);
         if self
             .store
             .complete_memory_capture(job.row(), receipt.commit_seq)
@@ -7094,15 +7089,15 @@ struct PendingContest<'a> {
 /// stale or disputed mark on the observation's final row leaves the target and
 /// its existing contest unchanged; a later unmarked observation in the plan can
 /// still contest it. Each target takes at most one contest. `renamed` maps a
-/// statement this commit rewrote to its successor, and is returned with those the contests rewrote.
+/// statement this commit rewrote to its successor, and gains those that the contests rewrite.
 fn contest_statements(
     envelope: &mut kernel::Envelope<'_>,
     plan: &Publication<'_>,
     pending: &[PendingContest<'_>],
     passed_over: &HashSet<String>,
-    mut renamed: HashMap<String, String>,
+    renamed: &mut HashMap<String, String>,
     recorded_at: i64,
-) -> Result<HashMap<String, String>, kernel::KernelError> {
+) -> Result<(), kernel::KernelError> {
     // A target that is passed over makes no contest wait.
     let mut remaining: Vec<(&PendingContest<'_>, &String)> = pending
         .iter()
@@ -7193,7 +7188,7 @@ fn contest_statements(
             .filter(|(_, target)| !contested.contains(target.as_str()))
             .collect();
     }
-    Ok(renamed)
+    Ok(())
 }
 
 /// A stored statement's quotation for comparison: without its attribution
@@ -7655,7 +7650,8 @@ fn capture_intent(
 /// Kernel writer until `time.deadline`, and each starts from an empty `reasons`.
 ///
 /// Beside the receipt it returns the memories that the session of the source is
-/// to be told of ([`NamedMemory`]), once for each statement; a replayed receipt names none.
+/// to be told of ([`NamedMemory`]), once for each statement, and the rows that the commit moved; a replayed
+/// receipt names none.
 /// `unlinked` holds the links that the parse of the source dropped.
 #[allow(clippy::too_many_arguments)]
 fn publish_captured_memories(
@@ -7669,7 +7665,7 @@ fn publish_captured_memories(
     time: PublicationTime,
     reasons: &mut Vec<crate::source_capture::Count>,
     unlinked: &[Unlinked],
-) -> Result<(kernel::CommitReceipt, Vec<NamedMemory>), kernel::KernelError> {
+) -> Result<(kernel::CommitReceipt, Vec<NamedMemory>, Moves), kernel::KernelError> {
     let intent = || capture_intent(project, job, frozen);
     // Ahead of the scan of the records, which a replay does not need. A plan that scans none is
     // left to the commit, which replays its receipt, so that it waits for no reader.
@@ -7677,7 +7673,7 @@ fn publish_captured_memories(
         && let (_, Some(receipt)) = kernel
             .preview_within_budget(&time.budget(), |preview| preview.stored_receipt(intent()?))?
     {
-        return Ok((receipt, Vec::new()));
+        return Ok((receipt, Vec::new(), Moves::new()));
     }
     // Read before any link is cleared: a plan that corrected something as it
     // was frozen keeps the rule for a plan that corrects.
@@ -7777,15 +7773,15 @@ fn publish_captured_memories(
         outcome => outcome?,
     };
     if receipt.replayed {
-        return Ok((receipt, Vec::new()));
+        return Ok((receipt, Vec::new(), Moves::new()));
     }
-    let CommitNotes { lines, told } = notes.into_inner();
+    let CommitNotes { lines, told, moved } = notes.into_inner();
     for note in lines {
         reportln!("daemon: memory capture {note}");
         #[cfg(test)]
         LOGGED_NOTES.with(|logged| logged.borrow_mut().push(note));
     }
-    Ok((receipt, told))
+    Ok((receipt, told, moved))
 }
 
 /// What a commit tells beside its receipt.
@@ -7795,7 +7791,11 @@ struct CommitNotes {
     lines: Vec<String>,
     /// The memories that the session is told of.
     told: Vec<NamedMemory>,
+    moved: Moves,
 }
+
+/// Each memory that a commit wrote again under another id, with that id, and each that it replaced or ended, with none.
+type Moves = HashMap<String, Option<String>>;
 
 /// A memory that a statement of the user names, and that its session is told of.
 struct NamedMemory {
@@ -7803,8 +7803,7 @@ struct NamedMemory {
     /// `replaced` for one that the commit superseded or retired, and `not_replaced` for one that stands.
     member: &'static str,
     memory: String,
-    /// The row that holds the repeat, the replaced memory itself, or the row from which a contest took a memory that
-    /// stands, empty where none did.
+    /// The row that holds the repeat, empty in another member.
     row: String,
     /// Of a repeat, the first characters of the statement's quotation, as the Kernel stored it after redaction. The
     /// rejected memory gives none of its own text.
@@ -7945,6 +7944,7 @@ fn write_captured_memories(
     };
     // The targets of corrections that the commit leaves as they are.
     let mut left: Vec<&String> = Vec::new();
+    let mut moved = Moves::new();
     let replaced_observations = replaced_observations(envelope, output, earlier, stated)?;
     // Each restatement decision uses the committed state before the plan
     // writes, regardless of memory order.
@@ -8212,7 +8212,8 @@ fn write_captured_memories(
         for target in superseded.into_iter().chain(retired) {
             retire_statement(envelope, project, target)?;
             passed_over.insert(target.clone());
-            tell("replaced", target, target, None);
+            tell("replaced", target, "", None);
+            moved.insert(target.clone(), None);
         }
         for (target, statement, revision) in ended {
             let end = Rewrite::Ended(End {
@@ -8232,6 +8233,7 @@ fn write_captured_memories(
                 retire_statement(envelope, project, target)?;
             }
             passed_over.insert(target.clone());
+            moved.insert(target.clone(), None);
         }
         // A statement recorded beside an agent's note names the note it
         // restates; replacing or retiring the statement retires that note
@@ -8257,12 +8259,9 @@ fn write_captured_memories(
             });
         }
         // Settlement can have widened the quotation. One that is kept out of memory corrects nothing.
-        let named = unlinked
-            .iter()
-            .filter(|(quote, _)| memory.quote.contains(quote));
-        if rejected.is_none() {
-            left.extend(named.map(|(_, target)| target));
-        }
+        let named = (unlinked.iter())
+            .filter(|(quote, _)| rejected.is_none() && memory.quote.contains(quote));
+        left.extend(named.map(|(_, target)| target));
         cite::append_citations(envelope, &decision_id, &evidence, recorded_at)?;
         // A policy refusal of the statement record, or of the admission that
         // rests on it, is the one refusal a labeled commit recovers.
@@ -8313,10 +8312,11 @@ fn write_captured_memories(
     for (statement, note) in restated_notes {
         if !passed_over.contains(&note) && retire_restated(envelope, plan, statement, &note)? {
             pending.retain(|contest| contest.observation != note);
+            moved.insert(note.clone(), None);
             passed_over.insert(note);
         }
     }
-    let mut renamed = HashMap::new();
+    let renamed = &mut HashMap::new();
     for (target, text) in reaffirmed {
         if passed_over.contains(target) {
             continue;
@@ -8343,18 +8343,17 @@ fn write_captured_memories(
             passed_over.insert(target.clone());
         }
     }
-    let renamed = contest_statements(envelope, plan, &pending, &passed_over, renamed, recorded_at)?;
+    contest_statements(envelope, plan, &pending, &passed_over, renamed, recorded_at)?;
     for target in left {
         // A contest has written its target again under another id, which is the one that stands.
-        let (stands, row) = match renamed.get(target) {
-            Some(stands) => (stands, target.as_str()),
-            None => (target, ""),
-        };
+        let stands = renamed.get(target).unwrap_or(target);
         let state = envelope.object_state(stands)?;
         if state.is_some_and(|state| state.object.invalidated_commit_seq.is_none()) {
-            tell("not_replaced", stands, row, None);
+            tell("not_replaced", stands, "", None);
         }
     }
+    moved.extend(renamed.drain().map(|(row, stands)| (row, Some(stands))));
+    notes.borrow_mut().moved = moved;
     Ok(written.to_string())
 }
 
@@ -8444,7 +8443,7 @@ mod tests {
             reasons,
             &[],
         )
-        .map(|(receipt, _)| receipt)
+        .map(|(receipt, ..)| receipt)
     }
 
     fn render_capture_prompt(messages: &[CaptureMessage]) -> Result<String, &'static str> {
@@ -17736,7 +17735,7 @@ mod tests {
             let (mut source, plan) = stated_job(key, &["Logs rotate every night.".to_string()]);
             source.session_id = key.into();
             let frozen = serde_json::to_string(&plan).unwrap();
-            let (receipt, repeated) = publish_captured_memories(
+            let (receipt, repeated, _) = publish_captured_memories(
                 &kernel,
                 &project,
                 &source,
@@ -17796,7 +17795,7 @@ mod tests {
                     stated_job(&format!("{key}-{time}"), &[sentence.to_owned()]);
                 source.message_id = message.into();
                 let frozen = serde_json::to_string(&plan).unwrap();
-                let (_, repeated) = publish_captured_memories(
+                let (_, repeated, _) = publish_captured_memories(
                     &kernel,
                     &project,
                     &source,
@@ -17847,7 +17846,7 @@ mod tests {
                 row: String::new(),
                 start: None,
             });
-            state.hold(&job("job-a"), repeated.collect(), 0);
+            state.hold(&job("job-a"), repeated.collect(), &Moves::new(), 0);
         }
         assert_eq!(state.held_repeats_for_test(), ids[1..]);
     }
@@ -17865,7 +17864,7 @@ mod tests {
                     row: String::new(),
                     start: None,
                 };
-                state.hold(&job("job-a"), vec![named], 0);
+                state.hold(&job("job-a"), vec![named], &Moves::new(), 0);
             };
             hold(&mut state, "rejected_repeats", "waits");
             let ids: Vec<String> = (0..65).map(|index| format!("mem_{index:032x}")).collect();
@@ -17875,6 +17874,34 @@ mod tests {
             assert_eq!(state.held_ids_for_test(member), ids[1..]);
             assert_eq!(state.held_repeats_for_test(), ["waits"]);
         }
+    }
+
+    /// The dropped links are bounded as the ids are: past 64 the oldest go. Those of a later parse of a source take the
+    /// place of the earlier ones, and those of a deleted session go with it.
+    #[test]
+    fn the_held_links_keep_the_newest() {
+        let mut state = native::NativeCaptureState::default();
+        let source = |rowid| CaptureJob {
+            rowid,
+            session_id: format!("s{}", rowid % 2),
+            ..job("job-a")
+        };
+        let link = |target: String| vec![("Use tabs.".to_owned(), target)];
+        for rowid in 0..65 {
+            state.hold_unlinked(&source(rowid), link(format!("m{rowid}")));
+        }
+        state.hold_unlinked(&source(1), link("again".to_owned()));
+        let mut targets: Vec<String> = (2..65).map(|rowid| format!("m{rowid}")).collect();
+        targets.push("again".to_owned());
+        let held = |state: &native::NativeCaptureState| -> Vec<String> {
+            let links = state.unlinked.iter();
+            links.map(|(.., (_, target))| target.clone()).collect()
+        };
+        assert_eq!(held(&state), targets);
+        state.forget_session("s1");
+        assert_eq!(held(&state).len(), 32);
+        state.forget_reading(64);
+        assert_eq!(held(&state).len(), 31);
     }
 
     /// The records of one text are read in batches, so a rejected statement is
@@ -17992,7 +18019,7 @@ mod tests {
         let state = |key: &str, statement_scan: Duration| {
             let (mut source, plan) = stated_job(key, &[rule.to_string()]);
             source.session_id = key.into();
-            let (receipt, _) = publish_captured_memories(
+            let (receipt, ..) = publish_captured_memories(
                 &kernel,
                 &project,
                 &source,
