@@ -1922,7 +1922,7 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
         ).toEqual([newest, target].sort());
     });
 
-    test("puts a memory marked stale behind every other over all pages, and moves no row for another label", async () => {
+    test("puts a memory marked stale behind every other over all pages, and a labeled one of a better score ahead of an unlabeled one", async () => {
         const kernel = new FakeKernel();
         const id = (letter: string) => `mem_${letter.repeat(32)}`;
         for (const [letter, summary, labeled, disposition] of [
@@ -2421,6 +2421,66 @@ describe("the scan's order among rows of one score", () => {
         expect(ranked(rows, "valve slot")).toEqual([
             [1, 1],
             [3, 1],
+            [2, 1],
+        ]);
+    });
+
+    for (const labeled of [false, true])
+        test(`ended work stands behind the ${labeled ? "labeled" : "unlabeled"} statement of its commit that ended it, whichever id is lower`, () => {
+            for (const [ending, ended] of [
+                [1, 2],
+                [2, 1],
+            ] as const) {
+                const rows = [
+                    captured(
+                        ended,
+                        "User stated: Move the valve to slot four.",
+                        {
+                            lifetime: "current_work",
+                            quote: "Move the valve to slot four.",
+                            ended_by: { memory: id(ending), session: "ses_other" },
+                        },
+                        true,
+                        7,
+                    ),
+                    captured(
+                        ending,
+                        "User stated: The valve stays out of slot four.",
+                        { lifetime: "lasting", quote: "The valve stays out of slot four." },
+                        labeled,
+                        7,
+                    ),
+                ];
+                // The lower id alone gives the ended work first where `ended` is 1.
+                expect(ranked(rows, "valve slot")).toEqual([
+                    [ending, 1],
+                    [ended, 1],
+                ]);
+            }
+        });
+
+    test("a rule stands ahead of a statement kept for search that was stored later and typed before it", () => {
+        const rows = [
+            captured(
+                1,
+                "User stated: The valve belongs in slot nine.",
+                { lifetime: "lasting", quote: "The valve belongs in slot nine." },
+                false,
+            ),
+            captured(
+                2,
+                "User stated: The valve belongs in slot four.",
+                {
+                    lifetime: "request",
+                    quote: "The valve belongs in slot four.",
+                    typed_before: id(1),
+                },
+                true,
+            ),
+        ];
+        // Newest first alone gives 2, 1.
+        expect(ranked(rows, "valve slot")).toEqual([
+            [1, 1],
             [2, 1],
         ]);
     });
