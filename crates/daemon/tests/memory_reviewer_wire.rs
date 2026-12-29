@@ -1036,7 +1036,7 @@ async fn only_the_erase_of_the_memory_that_an_acceptance_wrote_marks_its_settlem
     assert_eq!(scene.kernel.tip().unwrap(), tip);
 }
 
-/// An erase that commits while an acceptance of the same proposal waits for the writer is seen by it: the acceptance asked for the mark ahead of that commit, and answers `not_selected` in place of the settlement it finds, and in place of the refusal of another target. Where its second read of the mark gets no reader within its budget, it answers the store's failure and not the settlement: the third proposal's call waits out that budget, about five seconds.
+/// An erase that commits while an acceptance of the same proposal waits for the writer is seen by it: the acceptance asked for the mark ahead of that commit, and answers `not_selected` in place of the settlement it finds, and in place of the refusal of another target. Where its second read of the mark gets no reader within its budget, it answers the store's failure and not the settlement: the third proposal's call waits out that budget, about five seconds. The scenes wait on counts of the whole store, so the daemon ends ahead of the first of them, and each acceptance is a call of the function that the daemon's handler calls.
 #[tokio::test]
 async fn an_acceptance_that_an_erase_overtakes_answers_as_behind_it() {
     use daemon::memory_reviewer::settlement::{
@@ -1052,28 +1052,41 @@ async fn an_acceptance_that_an_erase_overtakes_answers_as_behind_it() {
     let late = kernel::AcceptanceError::Store(kernel::KernelError::Deadline).to_string();
     let no_reader = Err(AcceptRefusal::Receipt(ReadRefusal::Store(late)));
     let scenes = [
-        (1, None, &not_selected),
-        (2, Some(elsewhere), &not_selected),
-        (3, None, &no_reader),
+        (1, scene.publish(1, None).await, None, &not_selected),
+        (
+            2,
+            scene.publish(2, None).await,
+            Some(elsewhere),
+            &not_selected,
+        ),
+        (3, scene.publish(3, None).await, None, &no_reader),
     ];
-    for (firing, other, expected) in scenes {
-        let selected = scene.publish(firing, None).await;
-        let settled = scene.accept("first", &selected).await;
-        // From the second proposal on, another's memory was erased: a proposal that no acceptance took is not marked.
-        assert_eq!(settled["replayed"], json!(false), "{settled}");
-        let memory = settled["settlement"]["effect"]["object_id"].as_str();
-        let object_id = memory.unwrap().to_string();
+    // Shutdown joins every task of the daemon and every pass that a task runs on another thread, the MemoryReviewer's cleanup among them. From here on the threads of this test alone ask the store for a writer or a reader.
+    let _data = scene.daemon.shutdown_keeping_data().await;
+    for (firing, selected, other, expected) in scenes {
         let identity = selected["causal_identity"].as_str().unwrap();
         let receipt = store.lookup_memory_reviewer_receipt(PROJECT, identity);
         let receipt = receipt.unwrap();
         let reference = serde_json::from_value(selected["reference"].clone()).unwrap();
-        let own = serde_json::from_value(selected["target"].clone()).unwrap();
-        let target = other.unwrap_or(own);
-        let accept = || {
+        let own: ProposalTarget = serde_json::from_value(selected["target"].clone()).unwrap();
+        let accept_under = |key, target: &ProposalTarget| {
             let live = (scene.incarnation.as_str(), memstore.as_str());
             let receipt = receipt.clone();
-            accept_selected_proposal(kernel, receipt, live, identity, "new", &reference, &target)
+            accept_selected_proposal(kernel, receipt, live, identity, key, &reference, target)
         };
+        // From the second proposal on, another's memory was erased: a proposal that no acceptance took is not marked.
+        let settled = accept_under("first", &own);
+        assert!(
+            matches!(&settled, Ok(first) if !first.replayed),
+            "{settled:?}"
+        );
+        let kernel::SettlementEffect::Created { object_id, .. } =
+            settled.unwrap().settlement.effect
+        else {
+            panic!("proposal {firing} wrote no memory")
+        };
+        let target = other.unwrap_or(own);
+        let accept = || accept_under("new", &target);
         assert_ne!(accept(), not_selected, "ahead of the erase");
         let overtaken = std::thread::scope(|scope| {
             let (answer, answered) = std::sync::mpsc::channel();
