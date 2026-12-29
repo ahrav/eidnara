@@ -133,6 +133,10 @@ describe("the driver of an arm", () => {
         ]);
     });
 
+    it.each(["--help", "--plan"])("takes no %s", (flag) => {
+        expect(() => parseArgs([flag])).toThrow(`unexpected arguments: ${flag}`);
+    });
+
     const opts = parseArgs(["--pace-ms", "0", "--session-gap-ms", "0", "--sandbox", "off"]);
 
     /** An arm of the test and an invented world with a session for each list of prompts. */
@@ -695,6 +699,31 @@ describe("eval-ab", () => {
 });
 
 describe("eval-ab-report", () => {
+    it("counts the probes of an arm that all failed as misses, and ends at status 0", () => {
+        const root = mkdtempSync(join(tmpdir(), "ab-eval-report-"));
+        try {
+            const probe = { kind: "probe", factId: "decision:1", factKind: "decision" };
+            const at = { session: 0, scope: "in_session", ms: 5, error: "invented refusal" };
+            const failed = [0, 1, 2].map((turn) => ({ ...probe, ...at, turn, grade: "failed" }));
+            const arm = join(root, "results/pi-off");
+            mkdirSync(arm, { recursive: true });
+            const sessions = [{ turns: failed.map(() => ({})) }];
+            writeFileSync(join(root, "world.json"), JSON.stringify({ sessions }));
+            writeFileSync(join(root, "options.json"), JSON.stringify({ arms: ["pi-off"] }));
+            const rows = failed.map((row) => `${JSON.stringify(row)}\n`).join("");
+            writeFileSync(join(arm, "turns.jsonl"), rows);
+            writeFileSync(join(arm, "done.json"), "{}");
+            const result = spawnSync(process.execPath, [REPORT, root], {
+                encoding: "utf8",
+                timeout: 60_000,
+            });
+            expect(result.status).toBe(0);
+            expect(result.stdout).toContain("| ALL | 0/3 (s0 a0 w0 f3) |");
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     it("reports the harness closures' disk beside the other disk columns", () => {
         const root = mkdtempSync(join(tmpdir(), "ab-eval-report-"));
         try {
