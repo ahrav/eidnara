@@ -762,11 +762,12 @@ impl KernelStore {
                     KernelError::Io => self.refused_commit_kind(commit_refusal::noted()),
                     _ => ArtifactErrorKind::ReferenceCommit,
                 };
+                // A commit that answered `Io` can stand behind a reopen, and its reference with it: the bytes stay.
                 self.cleanup_failed_reference(
                     &mut writer,
                     &reservation_id,
                     &prepared.digest,
-                    published_new,
+                    published_new && error != KernelError::Io,
                     faults,
                 );
                 Err(ArtifactError::new(kind))
@@ -780,7 +781,7 @@ impl KernelStore {
     ///
     /// # Errors
     ///
-    /// Refuses the whole batch for any request [`Self::ingest_exact_artifact`] would refuse, a request whose own key is already recorded, an `operation` error, and an exhausted `budget` while waiting for the writer. A refused batch tries to release its reservations and to remove the bytes it published that nothing references; a reservation it could not release stays owed, in memory: the store removes it ahead of its next artifact write, and refuses that write, a later batch among them, where the removal is refused. Bytes left behind wait for the collector. A refused write of the store answers [`KernelError::Io`], exhausted storage included. The error does not name the refused request; ingesting each request alone reports it.
+    /// Refuses the whole batch for any request [`Self::ingest_exact_artifact`] would refuse, a request whose own key is already recorded, an `operation` error, and an exhausted `budget` while waiting for the writer. A refused batch tries to release its reservations and to remove the bytes it published that nothing references, or keeps them where its commit answered [`KernelError::Io`], since a reopen can still recover that commit; a reservation it could not release stays owed, in memory: the store removes it ahead of its next artifact write, and refuses that write, a later batch among them, where the removal is refused. Bytes left behind wait for the collector. A refused write of the store answers [`KernelError::Io`], exhausted storage included. The error does not name the refused request; ingesting each request alone reports it.
     ///
     /// # Panics
     ///
@@ -1004,6 +1005,8 @@ impl KernelStore {
             &mut published_new,
         );
         let published = published.map_err(|error| io(error.kind()));
+        // Whether the batch's commit answered `Io`: a reopen can recover it, and its references with it.
+        let mut can_stand = false;
         let outcome = published.and_then(|()| {
             // Each shard that received an object and the temporary directory the objects left are synced once.
             let mut synced = std::collections::HashSet::new();
@@ -1056,7 +1059,10 @@ impl KernelStore {
                 },
                 || Ok(()),
             )
-            .inspect_err(name_full_device)
+            .inspect_err(|error| {
+                can_stand = *error == KernelError::Io;
+                name_full_device(error);
+            })
         });
         match outcome {
             Ok(receipt) if !receipt.replayed => {
@@ -1064,7 +1070,7 @@ impl KernelStore {
                 Ok(receipt)
             }
             outcome => {
-                // Requests are cleaned last to first, so the first request with a digest, the one that published its object, releases its reservation after every duplicate has, and removes the object it added.
+                // Requests are cleaned last to first, so the first request with a digest, the one that published its object, releases its reservation after every duplicate has, and removes the object it added unless the commit can stand.
                 for (index, (prepared, reservation_id)) in
                     prepared.iter().zip(&reservations).enumerate().rev()
                 {
@@ -1076,7 +1082,7 @@ impl KernelStore {
                         &mut writer,
                         reservation_id,
                         &prepared.digest,
-                        new,
+                        new && !can_stand,
                         IngestFaults::default(),
                     );
                 }

@@ -58,6 +58,8 @@ struct Armed {
     /// What a failed call answers.
     code: c_int,
     directory: PathBuf,
+    /// Calls that pass ahead of the first failure.
+    passing: usize,
     remaining: usize,
     failed: usize,
 }
@@ -172,7 +174,19 @@ pub unsafe fn install_log_sync_faults() {
 /// Panics when `directory` cannot be resolved.
 #[must_use = "the fault is cleared when the guard drops"]
 pub fn fail_log_syncs(directory: &Path, count: usize) -> LogSyncFault {
-    arm(Call::Sync, ffi::SQLITE_IOERR_FSYNC, directory, count)
+    fail_log_syncs_behind(directory, 0, count)
+}
+
+/// Fails syncs as [`fail_log_syncs`] does, behind the next `passing` syncs of those logs, which pass. A commit that
+/// restarts the log syncs its header first and its frames last: one that passes leaves the frames under a synced header.
+///
+/// # Panics
+///
+/// Panics when `directory` cannot be resolved.
+#[must_use = "the fault is cleared when the guard drops"]
+pub fn fail_log_syncs_behind(directory: &Path, passing: usize, count: usize) -> LogSyncFault {
+    let code = ffi::SQLITE_IOERR_FSYNC;
+    arm(Call::Sync, code, directory, passing, count)
 }
 
 /// Fails the next `count` writes of the logs under `directory` with `SQLITE_FULL`, until the guard drops, counted
@@ -184,7 +198,7 @@ pub fn fail_log_syncs(directory: &Path, count: usize) -> LogSyncFault {
 /// Panics when `directory` cannot be resolved.
 #[must_use = "the fault is cleared when the guard drops"]
 pub fn fail_log_writes(directory: &Path, count: usize) -> LogSyncFault {
-    arm(Call::Write, ffi::SQLITE_FULL, directory, count)
+    arm(Call::Write, ffi::SQLITE_FULL, directory, 0, count)
 }
 
 /// Fails writes as [`fail_log_writes`] does, each with `SQLITE_CORRUPT`: the commit that writes the frame answers
@@ -195,10 +209,10 @@ pub fn fail_log_writes(directory: &Path, count: usize) -> LogSyncFault {
 /// Panics when `directory` cannot be resolved.
 #[must_use = "the fault is cleared when the guard drops"]
 pub fn corrupt_log_writes(directory: &Path, count: usize) -> LogSyncFault {
-    arm(Call::Write, ffi::SQLITE_CORRUPT, directory, count)
+    arm(Call::Write, ffi::SQLITE_CORRUPT, directory, 0, count)
 }
 
-fn arm(call: Call, code: c_int, directory: &Path, count: usize) -> LogSyncFault {
+fn arm(call: Call, code: c_int, directory: &Path, passing: usize, count: usize) -> LogSyncFault {
     let directory = std::fs::canonicalize(directory).expect("a directory the test owns");
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
     armed().push(Armed {
@@ -206,6 +220,7 @@ fn arm(call: Call, code: c_int, directory: &Path, count: usize) -> LogSyncFault 
         call,
         code,
         directory,
+        passing,
         remaining: count,
         failed: 0,
     });
@@ -243,6 +258,10 @@ fn take_failure(call: Call, name: &CStr) -> Option<c_int> {
     let entry = armed.iter_mut().find(|entry| {
         entry.call == call && entry.remaining > 0 && path.starts_with(&entry.directory)
     })?;
+    if entry.passing > 0 {
+        entry.passing -= 1;
+        return None;
+    }
     entry.remaining -= 1;
     entry.failed += 1;
     Some(entry.code)

@@ -16,8 +16,10 @@ use kernel::{
     KernelStore, ProviderEgress, Sensitivity,
 };
 use rusqlite::{Connection, OpenFlags};
+use sha2::{Digest, Sha256};
 use storage::log_sync_fault::{
-    LogSyncFault, corrupt_log_writes, fail_log_syncs, fail_log_writes, install_log_sync_faults,
+    LogSyncFault, corrupt_log_writes, fail_log_syncs, fail_log_syncs_behind, fail_log_writes,
+    install_log_sync_faults,
 };
 
 #[path = "support/canonical_state.rs"]
@@ -530,8 +532,9 @@ fn references_and_reservations(files: &Files) -> (i64, i64) {
 /// `ReferenceCommit`, which no caller sends again, and one that meets a full device at either, under no file-size
 /// limit, answers the retriable `StorageExhausted`. A cure that counts either refused commit as exhausted storage
 /// whatever the engine's error fails the first, and one that knows the limit alone fails the second. Behind the
-/// reservation the cleanup runs up to its commit, which the fault refuses too. Behind the fault the same request is
-/// stored, and the reservation that the refused cleanup left is gone.
+/// reservation three calls meet the fault: the reference's commit, its settling write and the release of the
+/// reservation, and an ingest that asks for no release meets two. Behind the fault the same request is
+/// stored, and the reservation that the refused release left is gone.
 #[test]
 fn an_ingest_is_retriable_behind_a_full_device_and_not_behind_a_failed_log_sync() {
     install_faults();
@@ -551,12 +554,6 @@ fn an_ingest_is_retriable_behind_a_full_device_and_not_behind_a_failed_log_sync(
             let directory = tempfile::tempdir().unwrap();
             let store = KernelStore::open(directory.path()).unwrap();
             insert_domain(&store, "a", 1).unwrap();
-            let cleanups = Arc::new(Mutex::new(0));
-            let count = Arc::clone(&cleanups);
-            store.on_storage_step_for_test(ArtifactStorageStep::CleanupCommit, move || {
-                *count.lock().unwrap() += 1;
-                None
-            });
             let arm = || Some(fail(directory.path(), usize::MAX));
             let mut fault = if behind_the_reservation { None } else { arm() };
             let refused = store
@@ -571,7 +568,8 @@ fn an_ingest_is_retriable_behind_a_full_device_and_not_behind_a_failed_log_sync(
             let met = behind_the_reservation.then_some(cause);
             assert_eq!(reference, met, "the commit that met the fault");
             let fault = fault.expect("an armed fault");
-            assert!(fault.failed() > 0);
+            let failed = if behind_the_reservation { 3 } else { 1 };
+            assert_eq!(fault.failed(), failed, "the calls that met the fault");
             drop(fault);
             assert_eq!(refused.kind(), kind);
             let sent_again = kind == ArtifactErrorKind::StorageExhausted;
@@ -579,7 +577,6 @@ fn an_ingest_is_retriable_behind_a_full_device_and_not_behind_a_failed_log_sync(
             assert!(!store.artifact_ingestion_fail_closed());
             let files = Files::of(&store);
             let left = i64::from(behind_the_reservation);
-            assert_eq!(*cleanups.lock().unwrap(), left, "cleanups at their commit");
             assert_eq!(references_and_reservations(&files), (0, left));
             store.ingest_artifact(artifact("sent")).unwrap();
             assert_eq!(references_and_reservations(&files), (1, 0));
@@ -879,5 +876,148 @@ fn a_corrupt_page_at_the_commit_of_a_reservation_or_of_an_owed_removal_replaces_
         assert_eq!(store.writer_replacements_for_test(), (1, 1), "owed {owed}");
         let files = Files::of(&store);
         assert_eq!(references_and_reservations(&files), (1, 0), "owed {owed}");
+    }
+}
+
+/// Sends `artifact(key)` for each of its keys and answers whether it was refused.
+type Send = fn(&KernelStore, Vec<ArtifactIngestRequest>) -> bool;
+
+fn refuses_a_batch(store: &KernelStore, requests: Vec<ArtifactIngestRequest>) -> bool {
+    let batch = |_: &mut Envelope<'_>, _: &[ArtifactHandle]| Ok(String::new());
+    let refused = store.ingest_exact_artifacts_with(intent("batch"), requests, None, batch);
+    refused.map(drop) == Err(KernelError::Io)
+}
+
+fn refuses_a_single_ingest(store: &KernelStore, requests: Vec<ArtifactIngestRequest>) -> bool {
+    let [request] = <[_; 1]>::try_from(requests).unwrap();
+    let refused = store.ingest_artifact(request);
+    refused.is_err_and(|error| error.kind() == ArtifactErrorKind::ReferenceCommit)
+}
+
+/// Refuses the one commit of `send` at the final sync of its frames, on a device that fails every later sync, and closes
+/// the store as an exit leaves it. Answers the store's directory and its tip ahead of the commit.
+///
+/// Behind the reservation another opener's checkpoint moves the whole log, so the commit restarts the log: its header's
+/// sync passes, and its frames stand behind the header. The settling write and each cleanup's commit end at the sync
+/// of the header that they write, so none of their frames replaces a refused one.
+fn exit_behind_a_refused_commit(keys: &[&str], send: Send) -> (tempfile::TempDir, i64) {
+    install_faults();
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    let files = Files::of(&store);
+    insert_domain(&store, "a", 1).unwrap();
+    let tip = store.tip().unwrap();
+    let fault = Arc::new(Mutex::new(None));
+    let armed = Arc::clone(&fault);
+    let (root, database) = (directory.path().to_path_buf(), files.database.clone());
+    store.on_storage_step_for_test(ArtifactStorageStep::PublishSync, move || {
+        let other = Connection::open(&database).unwrap();
+        let moved = other.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |row| {
+            Ok(row.get::<_, i64>(1)? == row.get::<_, i64>(2)?)
+        });
+        assert!(moved.unwrap(), "a whole checkpoint");
+        *armed.lock().unwrap() = Some(fail_log_syncs_behind(&root, 1, usize::MAX));
+        None
+    });
+    let requests = keys.iter().map(|key| artifact(key)).collect();
+    assert!(send(&store, requests), "a refused commit");
+    let fault = fault.lock().unwrap().take().expect("an armed fault");
+    let failed = 2 + keys.len();
+    assert_eq!(fault.failed(), failed, "commit, settling write, cleanups");
+    assert_eq!(store.tip().unwrap(), tip, "the refused commit is unseen");
+    let reader = retained_log::reader_across_a_close(&files.database);
+    drop(store);
+    drop((reader, fault));
+    (directory, tip)
+}
+
+/// The reopened store holds the refused commit and reads the bytes that its references name. A cleanup that unlinks
+/// them ahead of its own commit, which was refused as well, leaves a store that answers `MissingObject`.
+fn a_refused_commit_that_a_reopen_recovers_reads_its_bytes(keys: &[&str], send: Send) {
+    let (directory, tip) = exit_behind_a_refused_commit(keys, send);
+    let store = KernelStore::open(directory.path()).unwrap();
+    assert_eq!(store.tip().unwrap(), tip + 1, "the refused commit stands");
+    for key in keys {
+        let sent = artifact(key);
+        let handle = ArtifactHandle {
+            digest: format!("{:x}", Sha256::digest(&sent.payload)),
+            evidence_id: sent.evidence_id,
+        };
+        let read = store.read_artifact(&handle).map_err(|error| error.kind());
+        assert_eq!(read, Ok(sent.payload), "{key}");
+    }
+}
+
+#[test]
+fn a_batch_of_one_that_a_reopen_recovers_behind_its_refusal_reads_its_bytes() {
+    a_refused_commit_that_a_reopen_recovers_reads_its_bytes(&["one"], refuses_a_batch);
+}
+
+/// A repair that keeps the bytes of one request of the batch alone fails here.
+#[test]
+fn a_batch_of_two_that_a_reopen_recovers_behind_its_refusal_reads_its_bytes() {
+    a_refused_commit_that_a_reopen_recovers_reads_its_bytes(&["one", "two"], refuses_a_batch);
+}
+
+#[test]
+fn a_single_ingest_that_a_reopen_recovers_behind_its_refusal_reads_its_bytes() {
+    a_refused_commit_that_a_reopen_recovers_reads_its_bytes(&["one"], refuses_a_single_ingest);
+}
+
+/// The object files of the store at `root`.
+fn objects(root: &Path) -> usize {
+    let shards = std::fs::read_dir(root.join("artifacts/objects")).unwrap();
+    let count = |shard: std::io::Result<std::fs::DirEntry>| {
+        std::fs::read_dir(shard.unwrap().path()).unwrap().count()
+    };
+    shards.map(count).sum()
+}
+
+/// The same refusal and exit on a device that lost the frames it never synced: the log ends at its synced header, the
+/// reopen recovers no commit, and the kept bytes stand under the reservation whose release was refused. The open's own
+/// recovery takes both away.
+#[test]
+fn the_bytes_of_a_refused_commit_that_no_reopen_recovers_go_with_their_reservation() {
+    let batch: (&[&str], Send) = (&["one", "two"], refuses_a_batch);
+    let single: (&[&str], Send) = (&["one"], refuses_a_single_ingest);
+    for (keys, send) in [batch, single] {
+        let (directory, tip) = exit_behind_a_refused_commit(keys, send);
+        let root = directory.path();
+        assert_eq!(objects(root), keys.len(), "the kept bytes");
+        let log = std::fs::OpenOptions::new()
+            .write(true)
+            .open(root.join("kernel.sqlite-wal"));
+        log.unwrap().set_len(32).unwrap();
+        let store = KernelStore::open(root).unwrap();
+        assert_eq!(store.tip().unwrap(), tip, "the refused commit is lost");
+        assert_eq!(references_and_reservations(&Files::of(&store)), (0, 0));
+        assert_eq!(objects(root), 0);
+    }
+}
+
+/// The bytes kept behind a refused commit whose settling write and release land are an orphan with no reservation: the
+/// collector leaves them within their hour and reclaims them behind it. A batch that keeps its reservations with its
+/// bytes fails here.
+#[test]
+fn the_bytes_kept_behind_a_refused_commit_with_no_reservation_are_the_collectors() {
+    install_faults();
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    insert_domain(&store, "a", 1).unwrap();
+    let mut fault = None;
+    let requests = vec![artifact("one"), artifact("two")];
+    let refused = store.ingest_exact_artifacts_with(intent("batch"), requests, None, |_, _| {
+        fault = Some(fail_log_syncs(directory.path(), 1));
+        Ok(String::new())
+    });
+    assert_eq!(refused.map(drop), Err(KernelError::Io));
+    assert_eq!(fault.expect("an armed fault").failed(), 1);
+    assert_eq!(references_and_reservations(&Files::of(&store)), (0, 0));
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let now = i64::try_from(now.unwrap().as_millis()).unwrap();
+    for (minutes, left) in [(50, 2), (70, 0)] {
+        let pass = store.run_staging_maintenance(now + minutes * 60_000);
+        assert_eq!(pass.unwrap().artifact_gc.failed_candidates, 0);
+        assert_eq!(objects(directory.path()), left, "{minutes} minutes behind");
     }
 }
