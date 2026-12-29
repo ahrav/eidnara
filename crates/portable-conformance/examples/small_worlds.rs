@@ -6,9 +6,10 @@
 //! `eidnara-host` as a host would (a daemon for each organization, a gateway process for each binding, the seeding
 //! mode as the writer), and compares every answer with the model's.
 //!
-//! `small_worlds <eidnara-host> <scratch directory> <tier> [workers] [first] [count]` plays the worlds of a tier
-//! (`grants`, `revoke` or `one`, which plays the world numbered `first` with every line printed) and prints the counts
-//! and each kind of difference with its smallest world.
+//! `small_worlds <eidnara-host> <scratch directory> <tier> [workers] [first] [count] [stride]` plays the worlds of a
+//! tier and prints the counts and each kind of difference with its smallest world. The tiers: `grants`, every set of
+//! grants; `revoke`, every single revocation; `small-grants` and `small-revoke`, the same worlds from the smallest on;
+//! `one`, the world numbered `first` with every line printed; `census`, which counts the worlds and plays none.
 
 use std::collections::BTreeMap;
 use std::io::{BufRead as _, BufReader, Write as _};
