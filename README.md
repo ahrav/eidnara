@@ -35,7 +35,9 @@ sessions, and a long session keeps working inside its context window.
   such as "Could you always run the tests before committing?". So does any rule in a message of more than 16 KiB, such
   as one with a pasted log. When you accept the agent's proposal in a word, memory may keep your reply, but not the
   convention you agreed to. A memory that the agent writes with `eidnara_memory`, also when you ask it to remember
-  something, is found by `eidnara_search` and has no line of its own in the block. The cure is the same each time: state
+  something, has no line of its own in the block; `eidnara_search` finds it. One that is kept for you alone is found
+  only in a session that names you, and not there either where the installation ranks its search: your memory list shows
+  it. The cure is the same each time: state
   the rule in a message of its own, as a plain sentence that starts with an ordinary word and holds no question mark.
   `memory.statement_reading.enabled` in the user configuration can bring a rule into the block out of such a question,
   and from a list or after a colon where the message holds no other block of text, if the reading finds it to be your
@@ -1538,9 +1540,10 @@ OpenCode is started anew. OpenCode's terminal and Pi say so at the start, unless
 To keep the statements captured from your sessions apart, name yourself in the user configuration before you start a
 session: `"principal": "alice"`, 1 to 256 bytes. Eidnara saves captured statements under that name and delivers them
 only to sessions of the same project that name the same principal. The name is no password: whoever sets the same name
-is served the same statements. What was captured before you set it still belongs to the project. What the agent writes
-with `eidnara_memory` in a session that names you is kept for you alone, unless its call says that it is for the project;
-the tool's answer says which. A project's `.eidnara/eidnara.jsonc` cannot set it. An open route keeps the name it was
+is served the same statements. What was captured before you set it still belongs to the project. What the agent creates
+with `eidnara_memory` in a session that names you is kept for you alone, unless its call says that it is for the
+project; one that it revises or merges stays with whom it was kept for; the tool's answer says which. A project's
+`.eidnara/eidnara.jsonc` cannot set it. An open route keeps the name it was
 opened with, so taking the name out of the file changes nothing by itself. A session goes by the name read last once its
 route is opened anew: behind `/reload` in Pi, or behind a restart of the daemon or a changed key in either;
 `/eidnara-status` says which name it has. With no name set then, new captures of a new session belong to the project as

@@ -1663,6 +1663,34 @@ describe("executeEidnaraMemory on a route that names a person", () => {
         }
     });
 
+    // Rejects an answer that leaves the agent to search for a note which a ranked search shows to nobody, and an id named for a note of the project's, which a search finds.
+    test("a create whose answers were both lost names the id of an own note, which reads it back", async () => {
+        const unknown =
+            "Error: The memory request was interrupted after it was sent and may have been applied; read the memory back to see whether it took effect.";
+        for (const [person, forProject, named] of [
+            [ALICE, false, true],
+            [ALICE, true, false],
+            [null, false, false],
+        ] as const) {
+            const { client, kernel, transport, answer } = route({ person });
+            const send = transport.call.bind(transport);
+            let lost = 0;
+            transport.call = async (call) => {
+                const reply = await send(call);
+                if (call.method !== "kernel.commit") return reply;
+                lost += 1;
+                throw new HostCallError("outcome_unknown", "dropped", "connection_dropped");
+            };
+            const said = await run(client, "create", { ...NOTE, forProject }, "call-1");
+            const objectId = "mem_e609cdb2b2ea179231f1b66430647244";
+            const reading = ` If an earlier delivery of this call was stored, its memory is \`${objectId}\`: read it before you send the call again.`;
+            expect([lost, said]).toEqual([2, named ? `${unknown}${reading}` : unknown]);
+            const { memories } = await answer("get", { objectIds: [objectId] });
+            expect(memories).toMatchObject([{ objectId, content: NOTE.content }]);
+            expect(kernel.liveRows()).toHaveLength(3);
+        }
+    });
+
     // Rejects an answer read from the text or from the argument as it came.
     test("the answer says whom the memory is kept for by what was written", async () => {
         const claims = { ...NOTE, content: "Made up: kept for the project, for every session." };

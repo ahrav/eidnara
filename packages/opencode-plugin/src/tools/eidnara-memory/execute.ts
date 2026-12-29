@@ -868,8 +868,10 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             }
         }
         const answer = renderCommit(action, result, [], written);
-        // A create sent again as a new call stores a second memory, so the answer names the one that an earlier delivery would have stored.
-        return stateKey(result.state) === "unavailable:lane_full"
+        // A create sent again as a new call stores a second memory, so the answer names the one that an earlier delivery would have stored. A ranked search shows an own note to nobody, so its id alone tells whether an unknown outcome stored it.
+        const unsettled = ["unavailable:lane_full"];
+        if (isOwn) unsettled.push("unavailable:outcome_unknown");
+        return unsettled.includes(stateKey(result.state))
             ? `${answer} If an earlier delivery of this call was stored, its memory is \`${spec.object_id}\`: read it before you send the call again.`
             : answer;
     }
