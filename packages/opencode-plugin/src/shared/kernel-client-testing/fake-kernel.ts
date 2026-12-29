@@ -432,7 +432,7 @@ export class FakeKernel {
     });
     /** Every read reply carries this `truncated` flag, standing in for a daemon that dropped rows to fit its per-read bounds. */
     readTruncated = false;
-    /** Whether the route was opened with memory off (`docs/host-wire-protocol.md`, Section 7.12): it serves the user's list and the user's marks, and answers everything else as over no memory. */
+    /** Whether the route was opened with memory off (`docs/host-wire-protocol.md`, Section 7.12): a read that carries no `user_list` gets the empty page, a chain is `absent`, and a commit that is not of the user's marks is refused. `retrieval.query` answers by `routeReply` as before. */
     memoryOff = false;
     /** What a read that asks for the room of a block names in `block_left_out`; `undefined` stands for a fit that failed. */
     blockLeftOut: string[] | undefined = [];

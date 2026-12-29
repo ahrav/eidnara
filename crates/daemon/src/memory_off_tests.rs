@@ -1129,9 +1129,9 @@ async fn the_users_list_alone_is_read_where_memory_is_off() {
 }
 
 /// Behind the user's list and each of the user's marks the route is as closed as ahead of them: no row is added to the
-/// registry, a message that is handed in is refused and none waits for capture, no model is called, `kernel.chain`
-/// finds nothing, a pass carries no memory, where the same pass on a route whose memory is on does, and each call of the
-/// table above is withheld. Rejects a list or a mark that turns the switch of its route back on.
+/// registry, a message that is handed in is refused and none waits for capture, `kernel.chain` finds nothing, a pass
+/// carries no memory, where the same pass on a route whose memory is on does, and each call of the table above is
+/// withheld. Rejects a list or a mark that turns the switch of its route back on.
 #[tokio::test]
 async fn the_users_list_and_marks_open_nothing_else_of_a_route_whose_memory_is_off() {
     for harness in ["pi", "opencode"] {

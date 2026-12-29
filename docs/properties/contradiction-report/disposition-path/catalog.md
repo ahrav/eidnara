@@ -4,7 +4,8 @@ System: authored at `3a3b916b7` (2026-10-25); references re-verified at
 the PR A branch tip of [#1160](https://github.com/ahrav/eidnara/issues/1160)
 (base `6159fd224`, code commit `6c4d445e3`; references into the files
 the evidence-walk commit `f94f3163b` changed re-verified at `f94f3163b`;
-those into `commit.rs` and `envelope.rs` set anew by #2062 at its own head).
+those into `commit.rs` and `envelope.rs` set anew by #2062 at its own head, and
+some of those into `commit.rs` and `client.ts` by #2213).
 Method: `docs/properties/METHOD.md` and
 `/testing:property-discovery-and-catalog`.
 Companion files: [system-model.md](system-model.md),
@@ -622,7 +623,9 @@ one set of admission rows ever exist for the key. A commit or a preview
 from a route whose memory is off, opened with another harness than `cli`, does
 not reach it: it is refused as `admission_policy`, writes nothing, and does not
 tell whether the key is recorded
-(`crates/daemon/src/memory_off_tests.rs#every_other_commit_is_refused_where_memory_is_off`),
+(`crates/daemon/src/memory_off_tests.rs#every_other_commit_is_refused_where_memory_is_off`,
+and for a preview of a recorded key
+`crates/daemon/tests/kernel_routes.rs#a_route_whose_memory_is_off_reads_a_project_with_no_memory`),
 unless it holds an operation and each is a `mark_stale`, an `explicit_reject` or a
 `quarantine` that names no approval, which reaches it as with memory on
 (`crates/daemon/src/memory_off_tests.rs#the_users_marks_apply_where_memory_is_off`).
@@ -641,7 +644,7 @@ commit with `dispositions` byte-equal to the first and a preview with an empty
 `previews` and none (`stored_receipt`,
 `crates/kernel/src/envelope.rs#stored_receipt`; `crates/daemon/src/kernel_routes/commit.rs#commit_response`); a request with a
 different digest returns `invalid/operation_key_reused`
-(`commit.rs:1436`), and so does a request that reaches the lookup under the
+(`crates/daemon/src/kernel_routes/commit.rs#run`), and so does a request that reaches the lookup under the
 key of an erased write, or it returns the store's failure where the erase
 cannot be read. Every request, so `always`.
 Fault/timing angle: a lost response (`outcome_unknown`) followed by the
@@ -962,7 +965,7 @@ Confidence: high - [evidence](evidence/commit-actor-cause-and-source-kind-are-ca
 Read `IntentRequest::into_intent` (`crates/daemon/src/kernel_routes/project.rs#into_intent`),
 `kernel_route_scope` (`crates/daemon/src/kernel_routes/mod.rs#kernel_route_scope`), the envelope keys stripped before
 body parsing (`crates/daemon/src/kernel_routes/mod.rs#ENVELOPE_KEYS`), and every use of the bound
-scope in `handle_kernel_commit` (`crates/daemon/src/kernel_routes/commit.rs#handle_kernel_commit`, `commit.rs:1590`, `:1614`, `:1633-1637`).
+scope in `handle_kernel_commit` (`crates/daemon/src/kernel_routes/commit.rs#handle_kernel_commit`, `commit.rs:1590`, `:1614`, `:1633-1637`, `:1640`).
 Existing check: `crates/daemon/tests/kernel_routes.rs#a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` for `actor` and `cause` stored as
 sent on a `test` binding. Status unaudited.
 Impact: a model-driven client can file a dispute with `actor:

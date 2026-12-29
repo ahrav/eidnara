@@ -1384,6 +1384,12 @@ describe("renderMemoryList", () => {
                 contesting,
             ]);
 
+            // A labeled row can be a stale one, and no answer on the marks comes here.
+            off.kernel.readRowCap = null;
+            expect((await off.list()).split("\n")).toContain(
+                "Which of these are marked stale could not be read.",
+            );
+
             let daemon = 0;
             Object.assign(off.transport, { connectionIdentity: () => String(daemon) });
             const call = off.transport.call.bind(off.transport);

@@ -183,7 +183,7 @@ function connectionFileKey(connectionFile: string | undefined): string {
     return connectionFile === undefined ? "managed-default" : `explicit:${connectionFile}`;
 }
 
-/** The live state for a connection file, created if its previous state was evicted, or for the first call of a client that reads memory as off; a hit does not count as a resolution, so recency still tracks `createKernelClient`. */
+/** The live state for a connection file, created if its previous state was evicted, or first asked for by a client that reads memory as off; a hit does not count as a resolution, so recency still tracks `createKernelClient`. */
 function liveState(connectionFile: string | undefined): SharedKernelState {
     return (
         sharedByConnectionFile.get(connectionFileKey(connectionFile)) ?? sharedState(connectionFile)
@@ -393,7 +393,8 @@ export function createKernelClient(args: CreateKernelClientArgs): KernelClient {
         shared && args.tokens
             ? fencedTokenStore(args.config.host?.connection_file, args.tokens)
             : (args.tokens ?? shared?.tokenStore ?? new TokenCache());
-    // A client that reads memory as off takes a shared state, and can evict one, at the first call that its gate lets out.
+    // A client that reads memory as off takes a shared state, and can evict one, once a call of the user's list or a mark
+    // needs it, and not here.
     const transport =
         args.transport ??
         shared?.transport ??

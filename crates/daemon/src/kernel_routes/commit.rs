@@ -54,7 +54,7 @@
 //! asserted class above the derivation answers `class_over_declared`; a Kernel admission refusal, a
 //! reporter taint other than `user_inferred` on a decision the user stated or approved or, from a
 //! route that names a principal, on any decision kept for the project, or a route of another harness
-//! than `cli` whose memory is off, but to [`is_mark_where_off`], answers `admission_policy`; an identity reused with different bytes
+//! than `cli` whose memory is off, but to `is_mark_where_off`, answers `admission_policy`; an identity reused with different bytes
 //! answers `operation_key_reused`, and so does, with any bytes, the identity of a commit that wrote a
 //! decision whose text was erased since, because a replay would confirm a guess of that text. Each
 //! refusal writes nothing, and a preview answers the same name its commit would. The refusal of a
