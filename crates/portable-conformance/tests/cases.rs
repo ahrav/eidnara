@@ -2725,7 +2725,7 @@ fn l20_a_restart_ends_a_loss_and_leaves_the_store_lost_to_each_gateway_bound_ahe
             }
         }
         let refused = bind("g", "[1]", r#""expect": {"refused": "already_bound"}"#);
-        row(refused.clone(), None);
+        row(format!("{refused}{refused}"), None);
         for call in [
             find("g", &unavailable),
             read("g", latest, r#"{"outcome": "unavailable"}"#),

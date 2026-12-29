@@ -272,12 +272,12 @@ pub enum StoreState {
     /// [`Unavailable`](Self::Unavailable), with every record, pair, caution, hide, retirement and part handed in as it
     /// stood and each source that was behind still behind. To a gateway that was bound and is not closed, also behind an
     /// `end` of its binding, the store stays lost until its `close`: its Finds and Reads answer as behind
-    /// [`Unavailable`](Self::Unavailable), and a Bind on its name ahead of any other call is refused with `already_bound`.
-    /// The loader refuses a Bind behind its Find or its Read, and a `reach`, an `end`, a `write` or a `capture` on it. A
-    /// Bind on another gateway is answered as ahead of the step. A gateway that a call started and that was never bound may
-    /// stand across the step or end with it, and a later call on its name and its `close` pass either way. The run sees
-    /// that the store stopped only in what a gateway bound ahead of the step answers behind it, so a provider holds that by
-    /// a test of its own.
+    /// [`Unavailable`](Self::Unavailable), and a Bind on its name is refused with `already_bound`. The loader refuses a
+    /// `reach`, an `end`, a `write` or a `capture` on it, and a Bind behind a Find or a Read that it sent to the lost store,
+    /// at which it may have ended. A Bind on another gateway is answered as ahead of the step. A gateway that a call
+    /// started and that was never bound may stand across the step or end with it, and a later call on its name and its
+    /// `close` pass either way. The run sees that the store stopped only in what a gateway bound ahead of the step answers
+    /// behind it, so a provider holds that by a test of its own.
     Restarted,
     /// The derived state that serves this source is behind its records: from here on the source answers from a
     /// copy of the records as they stood. A copied record that the binding may no longer see, retired or hidden
