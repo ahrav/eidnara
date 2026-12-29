@@ -1,0 +1,14 @@
+rebuild+month	1	write /eidnara/lifecycle/generations/tmp-<hex>/manifest.json len=589
+rebuild+month	1	mkdir /search-families
+rebuild+month	1	openat /eidnara/lifecycle/generations/tmp-<hex>/search.sqlite
+rebuild+month	1	openat /search-families/<digest>/search/.<id>.lease.<tmp>
+rebuild+month	1	openat /search-families/<digest>/search/search.sqlite-shm
+rebuild+month	2	pwrite64 /search-families/<digest>/search/search.sqlite-shm len=1
+rebuild+month	3	pwrite64 /search-families/<digest>/search/search.sqlite-wal len=4096
+rebuild+month	2	pwrite64 /search-families/<digest>/search/search.sqlite len=4096
+rebuild+month	1	unlink /search-families/<digest>/search/search.sqlite-shm
+rebuild+month	1	write /search-lifecycle/intent.<n>.tmp len=1567
+rebuild+month	1	unlinkat /eidnara/lifecycle/generations/<digest>/manifest.json
+rebuild+month	1	unlink /search-families/<digest>/search/search.sqlite-wal
+rebuild+month	12	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal len=4096
+rebuild+month	3	mkdirat /eidnara/lifecycle/generations

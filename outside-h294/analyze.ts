@@ -163,3 +163,31 @@ const calls: string[] = [];
 for (const [group, found] of Object.entries(byCall)) for (const [call, count] of Object.entries(found)) calls.push(`${group}\t${count}\t${call}`);
 writeFileSync(`${out}.calls.tsv`, calls.join("\n") + "\n");
 console.log(lines.join("\n"));
+
+// The second summary: what repairs a cut. A cut whose answers behind the start and the rebuild are a finished run's
+// needs nothing more; of the others, the operation sent again repairs those whose answers then equal the finished
+// run's, the daemon's later passes those that equal it a hundred and forty days on, and nothing the rest.
+const repair: Record<string, Record<string, number>> = {};
+for (const row of rows) {
+  const [group, , , started, rebuilt, again, aged] = row.split("\t");
+  repair[group] ??= {};
+  const add = (column: string) => (repair[group][column] = (repair[group][column] ?? 0) + 1);
+  add("cuts");
+  if (started.startsWith("CHECK FAILED")) {
+    add("check failed");
+    continue;
+  }
+  const odd = (state: string) => state === "third" || state === "mixed" || state === "no answers";
+  if (rebuilt === "third") add("an answer of no finished run");
+  if (rebuilt === "mixed") add("between two commits of the operation");
+  if (!odd(rebuilt)) add(odd(started) ? "whole behind the rebuild" : "whole behind the start");
+  else if (again === "as finished") add("whole once sent again");
+  else if (aged === "as finished") add("whole behind the later passes");
+  else add("nothing repairs");
+  if (!odd(rebuilt) && again !== "as finished") add("(whole, and the second sending differs)");
+  if (!odd(rebuilt) && aged !== "as finished") add("(whole, and 140 days on differs)");
+}
+const order = ["cuts", "whole behind the start", "whole behind the rebuild", "between two commits of the operation", "an answer of no finished run", "whole once sent again", "whole behind the later passes", "nothing repairs", "(whole, and the second sending differs)", "(whole, and 140 days on differs)", "check failed"];
+const table = [["operation", ...order].join("\t")];
+for (const [group, row] of Object.entries(repair)) table.push([group, ...order.map((column) => row[column] ?? 0)].join("\t"));
+writeFileSync(`${out}.repair.tsv`, table.join("\n") + "\n");

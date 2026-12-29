@@ -1,0 +1,32 @@
+the seeds' directory behind the kill: /b657a5977f0cf57b9614b4ed9a26da5b55e6c2719918caea9e93fc5cddade6d2/manifest.json /b657a5977f0cf57b9614b4ed9a26da5b55e6c2719918caea9e93fc5cddade6d2/search.sqlite /b657a5977f0cf57b9614b4ed9a26da5b55e6c2719918caea9e93fc5cddade6d2/seed-report.json /0cb9377991a4002c9f8fba3bb3843cc0a93843416fb9d42c863ece1751e9e39c (an empty directory)
+first start, status: record state "intent" cause "OperatorRequest" attempt "rebuild-search-projection-2", admission "admitted", terminal null
+first start, query for the note's words: fused, 1 entries, holds none of its words
+first start, erase of citer: available, erase pending (search_projection); repeated: available, erase pending (search_projection)
+first start, rebuild: {"attempt_id":"rebuild-search-projection-2","kind":"recorded","replayed":true}
+first start, status 3 s on: record state "intent" cause "OperatorRequest" attempt "rebuild-search-projection-2", admission "admitted", terminal null
+the seeds' directory: /b657a5977f0cf57b9614b4ed9a26da5b55e6c2719918caea9e93fc5cddade6d2/manifest.json /b657a5977f0cf57b9614b4ed9a26da5b55e6c2719918caea9e93fc5cddade6d2/search.sqlite /b657a5977f0cf57b9614b4ed9a26da5b55e6c2719918caea9e93fc5cddade6d2/seed-report.json /0cb9377991a4002c9f8fba3bb3843cc0a93843416fb9d42c863ece1751e9e39c (an empty directory)
+second start, status: record state "intent" cause "OperatorRequest" attempt "rebuild-search-projection-2", admission "admitted", terminal null
+second start, query for the note's words: fused, 1 entries, holds none of its words
+second start, erase of citer: available, erase pending (search_projection); repeated: available, erase pending (search_projection)
+second start, rebuild: {"attempt_id":"rebuild-search-projection-2","kind":"recorded","replayed":true}
+second start, status 3 s on: record state "intent" cause "OperatorRequest" attempt "rebuild-search-projection-2", admission "admitted", terminal null
+disable: kind "terminal" terminal "refused" reason "native payload invalid: generation manifest is missing"
+recover: kind "terminal" terminal "refused" reason "the projection gate denied the transition: ClassCoverage evidence is missing"
+abandon: kind "terminal" terminal "nothing_to_abandon" reason null
+rebuild behind them: {"kind":"terminal","terminal":"not_current"}
+status 5 s on: record state "disabled" cause null attempt null, admission "refused", terminal null
+the status whole: {"admission":{"reason":"recovery_required","state":"refused"},"kind":"status","progress":{"blocked":null,"checkpoint":null,"lag_commits":null,"rebuilds":{"completed":0,"recorded":0,"renewed":0},"tip":22},"record":{"consumer_id":"search-projection-2","deregistered":false,"state":"disabled","through":null}}
+erase of citer: available, erase pending (search_projection); repeated: available, erase pending (search_projection)
+the seeds' directory: /b657a5977f0cf57b9614b4ed9a26da5b55e6c2719918caea9e93fc5cddade6d2/manifest.json /b657a5977f0cf57b9614b4ed9a26da5b55e6c2719918caea9e93fc5cddade6d2/search.sqlite /b657a5977f0cf57b9614b4ed9a26da5b55e6c2719918caea9e93fc5cddade6d2/seed-report.json /0cb9377991a4002c9f8fba3bb3843cc0a93843416fb9d42c863ece1751e9e39c (an empty directory)
+the seeds' directory: /b657a5977f0cf57b9614b4ed9a26da5b55e6c2719918caea9e93fc5cddade6d2/manifest.json /b657a5977f0cf57b9614b4ed9a26da5b55e6c2719918caea9e93fc5cddade6d2/search.sqlite /b657a5977f0cf57b9614b4ed9a26da5b55e6c2719918caea9e93fc5cddade6d2/seed-report.json /0cb9377991a4002c9f8fba3bb3843cc0a93843416fb9d42c863ece1751e9e39c (an empty directory)
+the launcher's prune: Ok(PruneReport { removed_generations: 1, removed_temps: 0, removed_profile_temps: 0, quarantined: 0, retained_pinned: 0, retained_bytes: 0 }) with 1 pinned
+the seeds' directory behind it: /b657a5977f0cf57b9614b4ed9a26da5b55e6c2719918caea9e93fc5cddade6d2/manifest.json /b657a5977f0cf57b9614b4ed9a26da5b55e6c2719918caea9e93fc5cddade6d2/search.sqlite /b657a5977f0cf57b9614b4ed9a26da5b55e6c2719918caea9e93fc5cddade6d2/seed-report.json 
+third start, status: record state "disabled" cause null attempt null, admission "refused", terminal null
+third start, query for the note's words: terminal, 0 entries, terminal lane_unavailable, reason recovery_required, holds none of its words
+third start, erase of citer: available, erase pending (search_projection); repeated: available, erase pending (search_projection)
+third start, rebuild: {"kind":"terminal","terminal":"not_current"}
+third start, status 3 s on: record state "disabled" cause null attempt null, admission "refused", terminal null
+the seeds' directory: /b657a5977f0cf57b9614b4ed9a26da5b55e6c2719918caea9e93fc5cddade6d2/manifest.json /b657a5977f0cf57b9614b4ed9a26da5b55e6c2719918caea9e93fc5cddade6d2/search.sqlite /b657a5977f0cf57b9614b4ed9a26da5b55e6c2719918caea9e93fc5cddade6d2/seed-report.json 
+third start, status 7 s on: record state "disabled" cause null attempt null, admission "refused", terminal null
+third start, erase of citer behind the rebuild: available, erase pending (search_projection); repeated: available, erase pending (search_projection)
+the seeds' directory: /b657a5977f0cf57b9614b4ed9a26da5b55e6c2719918caea9e93fc5cddade6d2/manifest.json /b657a5977f0cf57b9614b4ed9a26da5b55e6c2719918caea9e93fc5cddade6d2/search.sqlite /b657a5977f0cf57b9614b4ed9a26da5b55e6c2719918caea9e93fc5cddade6d2/seed-report.json 

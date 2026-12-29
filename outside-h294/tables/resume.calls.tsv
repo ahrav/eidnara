@@ -1,0 +1,12 @@
+rebuild+expiry	2	mkdir /search-families
+rebuild+expiry	1	write /search-families/<digest>/search/search.sqlite len=65536
+rebuild+expiry	2	openat /search-families/<digest>/search/.<id>.lease.<tmp>
+rebuild+expiry	2	openat /search-families/<digest>/search/search.sqlite-shm
+rebuild+expiry	1	pwrite64 /search-families/<digest>/search/search.sqlite-shm len=1
+rebuild+expiry	3	pwrite64 /search-families/<digest>/search/search.sqlite-wal len=4096
+rebuild+expiry	2	unlink /search-families/<digest>/search/search.sqlite-wal
+rebuild+expiry	2	unlink /search-families/<digest>/search/search.sqlite-shm
+rebuild+expiry	1	write /search-lifecycle/intent.<n>.tmp len=1567
+rebuild+expiry	8	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal len=4096
+rebuild+expiry	3	unlink /search-lifecycle/replacement/search/search.sqlite-shm
+rebuild+expiry	1	mkdirat /eidnara/lifecycle/generations

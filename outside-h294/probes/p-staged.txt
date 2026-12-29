@@ -1,0 +1,32 @@
+the seeds' directory behind the kill: /00597fd540acb9821862a2ab90957caeb4ec063db82b620fd5f2cad78f89baf1/manifest.json /00597fd540acb9821862a2ab90957caeb4ec063db82b620fd5f2cad78f89baf1/search.sqlite /00597fd540acb9821862a2ab90957caeb4ec063db82b620fd5f2cad78f89baf1/seed-report.json /tmp-94e5b28fff7fbd8a/manifest.json /tmp-94e5b28fff7fbd8a/search.sqlite /tmp-94e5b28fff7fbd8a/seed-report.json 
+first start, status: record state "current" cause "OperatorRequest" attempt "rebuild-search-projection-2", admission "admitted", terminal null
+first start, query for the note's words: fused, 1 entries, holds none of its words
+first start, erase of citer: available, erase pending (search_projection); repeated: available, erase pending (search_projection)
+first start, rebuild: {"attempt_id":"rebuild-search-projection-3","kind":"recorded","replayed":false}
+first start, status 3 s on: record state "current" cause "OperatorRequest" attempt "rebuild-search-projection-3", admission "admitted", terminal null
+the seeds' directory: /306cc359bb42977ac365c90c0492c479107362c089a999a8951ad1ae9c90265a/manifest.json /306cc359bb42977ac365c90c0492c479107362c089a999a8951ad1ae9c90265a/search.sqlite /306cc359bb42977ac365c90c0492c479107362c089a999a8951ad1ae9c90265a/seed-report.json 
+second start, status: record state "current" cause "OperatorRequest" attempt "rebuild-search-projection-3", admission "admitted", terminal null
+second start, query for the note's words: fused, 1 entries, holds none of its words
+second start, erase of citer: available, erase done; repeated: available, erase done
+second start, rebuild: {"attempt_id":"rebuild-search-projection-4","kind":"recorded","replayed":false}
+second start, status 3 s on: record state "current" cause "OperatorRequest" attempt "rebuild-search-projection-4", admission "admitted", terminal null
+disable: kind "disabled" terminal null reason null
+recover: kind "recorded" terminal null reason null
+abandon: kind "terminal" terminal "nothing_to_abandon" reason null
+rebuild behind them: {"kind":"terminal","terminal":"not_current"}
+status 5 s on: record state "current" cause "DisabledRecovery" attempt "recovery-search-projection-5", admission "admitted", terminal null
+the status whole: {"admission":{"state":"admitted"},"kind":"status","progress":{"blocked":null,"checkpoint":30,"lag_commits":0,"rebuilds":{"completed":2,"recorded":0,"renewed":0},"tip":30},"record":{"attempt_id":"recovery-search-projection-5","cause":"DisabledRecovery","consumer_id":"search-projection-5","episodes":{"allowance":3,"consumed":2,"deadline":1798585517589},"generation_id":"gen-1","recovery_target":30,"state":"current","transition":"AuthorizedRecovery"}}
+erase of citer: available, erase done; repeated: available, erase done
+the seeds' directory: /fcfb649e8923f6916f878ac508e0ff81fa064372c5119fa3998d768e3d4490d7/manifest.json /fcfb649e8923f6916f878ac508e0ff81fa064372c5119fa3998d768e3d4490d7/search.sqlite /fcfb649e8923f6916f878ac508e0ff81fa064372c5119fa3998d768e3d4490d7/seed-report.json 
+the seeds' directory: /fcfb649e8923f6916f878ac508e0ff81fa064372c5119fa3998d768e3d4490d7/manifest.json /fcfb649e8923f6916f878ac508e0ff81fa064372c5119fa3998d768e3d4490d7/search.sqlite /fcfb649e8923f6916f878ac508e0ff81fa064372c5119fa3998d768e3d4490d7/seed-report.json 
+the launcher's prune: Ok(PruneReport { removed_generations: 0, removed_temps: 0, removed_profile_temps: 0, quarantined: 0, retained_pinned: 0, retained_bytes: 0 }) with 1 pinned
+the seeds' directory behind it: /fcfb649e8923f6916f878ac508e0ff81fa064372c5119fa3998d768e3d4490d7/manifest.json /fcfb649e8923f6916f878ac508e0ff81fa064372c5119fa3998d768e3d4490d7/search.sqlite /fcfb649e8923f6916f878ac508e0ff81fa064372c5119fa3998d768e3d4490d7/seed-report.json 
+third start, status: record state "current" cause "DisabledRecovery" attempt "recovery-search-projection-5", admission "admitted", terminal null
+third start, query for the note's words: fused, 1 entries, holds none of its words
+third start, erase of citer: available, erase done; repeated: available, erase done
+third start, rebuild: {"attempt_id":"rebuild-search-projection-6","kind":"recorded","replayed":false}
+third start, status 3 s on: record state "current" cause "OperatorRequest" attempt "rebuild-search-projection-6", admission "admitted", terminal null
+the seeds' directory: /4739b35f27b699420ff0ab2f262286d95d43165c119d1b6d9f64801d5de5208f/manifest.json /4739b35f27b699420ff0ab2f262286d95d43165c119d1b6d9f64801d5de5208f/search.sqlite /4739b35f27b699420ff0ab2f262286d95d43165c119d1b6d9f64801d5de5208f/seed-report.json 
+third start, status 7 s on: record state "current" cause "OperatorRequest" attempt "rebuild-search-projection-6", admission "admitted", terminal null
+third start, erase of citer behind the rebuild: available, erase done; repeated: available, erase done
+the seeds' directory: /4739b35f27b699420ff0ab2f262286d95d43165c119d1b6d9f64801d5de5208f/manifest.json /4739b35f27b699420ff0ab2f262286d95d43165c119d1b6d9f64801d5de5208f/search.sqlite /4739b35f27b699420ff0ab2f262286d95d43165c119d1b6d9f64801d5de5208f/seed-report.json 

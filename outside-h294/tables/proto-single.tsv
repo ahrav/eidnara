@@ -1,0 +1,501 @@
+operation	cut	call	started	rebuilt	sent again	a hundred days on	the run said
+rebuild	1	mkdirat /eidnara/lifecycle/generations	before or behind	before or behind	as finished	as finished	
+rebuild	2	pwrite64 /search-families/b36ea55ceeedfa1959d1eefc248ef7a3663fa3f3da739e4ebb87e6a3da06e4e9/search/search.sqlite-wal off=24752 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	3	pwrite64 /search-families/672e2fd2537d47bfc40cb5643a08cab3e054ed000df01dd20feef80d201278bb/search/search.sqlite-wal off=24776 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	4	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2867552 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	5	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2884056 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	6	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2888152 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	7	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2888176 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	8	mkdirat /eidnara/lifecycle/generations	before or behind	before or behind	as finished	as finished	
+rebuild	9	pwrite64 /search-families/1e848bdf6a33b1715c70742394044c5ab9dd8b5a7c630bdbe21b8a666aaf230b/search/search.sqlite-wal off=28872 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	10	pwrite64 /search-families/cfbddb62876f00d1fa34f7578f686bfea87ce7a481d64380eaccdc599deb42ab/search/search.sqlite-wal off=28896 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	11	pwrite64 /search-families/52dad1fb2fdef87197fcc208768e2ce956c887a522c0a7722877f28132a5037f/search/search.sqlite-wal off=32992 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	12	pwrite64 /search-families/01698d8bd5e1260657e1331a2ef0783f13814c075043b960b2cf9bd43f653119/search/search.sqlite-wal off=33016 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	13	pwrite64 /search-families/400c7faf9b3b4bb7054e9a34c6f3073ef48ef70cf8218ecf936e53cd14c4af53/search/search.sqlite-wal off=37112 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	14	pwrite64 /search-families/9ebceb16a0ecc7fe0b63be85e0395796a35c7337f1648194f2d2bdfb5a9820c2/search/search.sqlite-wal off=37136 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	15	mkdir /search-lifecycle	before or behind	before or behind	as finished	as finished	
+rebuild	16	pwrite64 /search-families/8cadff821c5ce10fa2333ee5094687d1d64c7bba7ed9eb45c91e61e339c0d740/search/search.sqlite-wal off=41232 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	17	write /search-lifecycle/intent.3134300-1798586884944291718.tmp len=495	before or behind	before or behind	as finished	as finished	
+rebuild	18	pwrite64 /search-families/132d4872f27108d844fd9c90ba03aafff42b5773ce8b40d07eb5debf5114dd49/search/search.sqlite-wal off=41232 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	19	pwrite64 /search-families/68c8d7426b7f5df9cbc206b1a45a9944ed65bf320b152ab81e813eade3a44418/search/search.sqlite-wal off=41256 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	20	pwrite64 /search-families/b20c5a4edb010f3a5276887bdcc7e5ff1d12346abc9ab5911f45cec71e9a9ef3/search/search.sqlite-wal off=49472 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	21	pwrite64 /search-families/7f2a2588c59c7f49e918bc064fa9b479fdd751baba0f85bb0ef0eb0013e7767f/search/search.sqlite-wal off=45376 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	22	pwrite64 /search-families/43cdc2242fd07a2c332dbbacbe5f4f5f2ebe062a54077a8adbfce7e79ec53818/search/search.sqlite-wal off=45376 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	23	pwrite64 /search-families/d17519dcec606a80f0f63e5a1511934fa7c00535739575505c73b2cdb163559c/search/search.sqlite-wal off=49496 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	24	pwrite64 /search-families/464d44d2ec940880b639e0755a2c95dca8e6f5f50781869ea2242efef9824d72/search/search.sqlite-wal off=49496 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	25	pwrite64 /search-families/9b42bbab7e0b1d97d6766c25f22f06bcd0509dd9be14bbc419e89788ecc69d8d/search/search.sqlite-wal off=57712 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	26	pwrite64 /search-families/966e59bca44f2bf54a68ebf36ad19863e7ced83f61e3b4f09a281fab74b6eb26/search/search.sqlite-wal off=57712 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	27	pwrite64 /search-families/194d17d935372c89a92736867f2cdf78f49ff8ba5e2fea433f6b8795696978ef/search/search.sqlite-wal off=57736 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	28	pwrite64 /search-families/eb9736312603edb9baafa8eb0fd37e917d5b36c2479384ff58c462ba654fbef0/search/search.sqlite-wal off=61832 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	29	pwrite64 /search-families/358c49acd72f5fd80c827bf6b70b157f120b8ee17ed3cbe09f27f80da341aa97/search/search.sqlite-wal off=61856 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	30	rename /search-lifecycle/intent.json <- /search-lifecycle/intent.3134456-1798586884928920565.tmp	before or behind	before or behind	as finished	as finished	
+rebuild	31	pwrite64 /search-families/454c3da741f20e1cb865ce35922647e4430c1f7e7eb871b074b3599718a73f5b/search/search.sqlite-wal off=65952 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	32	pwrite64 /search-families/821cdd5f3aa0c3a8b83ac44d78cc1c5ce48b7c9b9e1698bb005a51da4861444c/search/search.sqlite-wal off=65976 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	33	pwrite64 /search-families/488cfe6e8ce7b44e2ab4b23c8e51c8d39a381ffdd5526101c94d9a7eab48893e/search/search.sqlite-wal off=70072 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	34	mkdirat /eidnara/lifecycle/generations	before or behind	before or behind	as finished	as finished	
+rebuild	35	mkdir /search-lifecycle/replacement/search	before or behind	before or behind	as finished	as finished	
+rebuild	36	pwrite64 /search-families/cace95dd22ffb0ac7277b0a5711bd2b0c9e6e4c5523d9f385b5cf06ae7b4662a/search/search.sqlite-wal off=74216 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	37	unlink /search-lifecycle/replacement/search/search.sqlite	before or behind	before or behind	as finished	as finished	
+rebuild	38	pwrite64 /search-families/c1c7c0a0165ac947bc37842ce3bce7211948b14c8ac2c6a3e23e4a24a3c1687b/search/search.sqlite-wal off=78336 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	39	pwrite64 /search-families/0e601fcfdfb121f28f859c39de0e0dd3459d23a42e6a83cea2684bcaf827b7cd/search/search.sqlite-wal off=82432 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	40	pwrite64 /search-families/ee65bde68ecf2fed59dc809ee582bc0757b02c80a4788db4f9acb8e8f8d660dd/search/search.sqlite-wal off=82456 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	41	pwrite64 /search-families/7df19f23bd8082f25f99d6c9d30974bfe9d110ec5374004264bd85c38bc0b604/search/search.sqlite-wal off=86552 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	42	pwrite64 /search-families/1788b8eed56cde91d9fa2aff0543eec164f5e5005eaace86591afe2d1a4fb16b/search/search.sqlite-wal off=86576 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	43	pwrite64 /search-families/1b0f02a745914304c9ff69fbcdb2321726ed1a63819f3afc9cd8c2010b1e2109/search/search.sqlite-wal off=90672 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	44	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2892272 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	45	pwrite64 /search-families/2177f98bc61ea9fc48fd14d6af431e5d8a55b5a13d605425fb3aaf9b8fcce340/search/search.sqlite-wal off=94792 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	46	pwrite64 /search-families/25a7fd2f4eac0e88b5b1296df5015cccdf9cf036b0f992770d08c5c6254a80ce/search/search.sqlite-wal off=94816 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	47	pwrite64 /search-families/39f5f3ffed1027265a94bd6897d173b7ca79e88f19a478b1179c393525c70688/search/search.sqlite-wal off=98912 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	48	pwrite64 /search-families/667574189882d69468cb990c3c38b0d912711f6127bb46ce71ce35dc9e2feb0b/search/search.sqlite-wal off=98936 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	49	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2900536 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	50	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2904632 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	51	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2904656 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	52	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2908752 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	53	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2908776 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	54	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2896392 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	55	unlink /search-lifecycle/replacement/search/search.sqlite	before or behind	before or behind	as finished	as finished	
+rebuild	56	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2916992 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	57	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2917016 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	58	pwrite64 /search-families/e6e1701de81a3da1ceaec4a8c5d2cbe90a58265027ab01fbc81d530124c7c14d/search/search.sqlite-wal off=119536 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	59	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2904656 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	60	pwrite64 /search-families/829a3e52f50e79fa943be5c0c2e72f38774f3eca7b3ff5dcb91efe9a7ca7545b/search/search.sqlite-wal off=123656 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	61	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2925256 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	62	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2929352 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	63	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2892296 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	64	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2896392 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	65	pwrite64 /search-families/29ad8dfbc3c85e3b68dae5b6503026d4eccf9e89182bf091f75b423356fec121/search/search.sqlite-wal off=135992 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	66	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2900512 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	67	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2949976 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	68	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2916992 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	69	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2954096 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	70	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2908752 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	71	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2945856 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	72	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2912872 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	73	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2949976 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	74	unlink /search-lifecycle/replacement/search/search.sqlite-wal	before or behind	before or behind	as finished	as finished	
+rebuild	75	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2954096 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	76	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2921112 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	77	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2958216 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	78	write /search-lifecycle/intent.3139620-1798586888456188492.tmp len=495	before or behind	before or behind	as finished	as finished	
+rebuild	79	rename /search-lifecycle/intent.json <- /search-lifecycle/intent.3142529-1798586891346928257.tmp	before or behind	before or behind	as finished	as finished	
+rebuild	80	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2966432 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	81	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2892296 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	82	pwrite64 /eidnara/context/kernel/acknowledged-commits off=0 len=16	before or behind	before or behind	as finished	as finished	
+rebuild	83	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2970552 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	84	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2937592 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	85	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2987032 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	86	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2987056 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	87	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2978792 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	88	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2991176 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	89	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2958216 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	90	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3003536 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	91	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2958216 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	92	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2987056 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	93	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2966456 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	94	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2991176 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	95	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3007632 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	96	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2995296 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	97	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3011752 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	98	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2966432 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	99	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2966456 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	100	pwrite64 /eidnara/context/kernel/acknowledged-commits off=0 len=16	before or behind	before or behind	as finished	as finished	
+rebuild	101	openat /search-lifecycle/intent.3143623-1798586892139470474.tmp	before or behind	before or behind	as finished	as finished	
+rebuild	102	write /search-lifecycle/intent.3143641-1798586892141753699.tmp len=677	before or behind	before or behind	as finished	as finished	
+rebuild	103	rename /search-lifecycle/intent.json <- /search-lifecycle/intent.3143653-1798586892078438092.tmp	before or behind	before or behind	as finished	as finished	
+rebuild	104	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2974696 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	105	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2978792 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	106	mkdir /search-lifecycle/replacement/search	before or behind	before or behind	as finished	as finished	
+rebuild	107	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2982912 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	108	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2982936 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	109	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2987032 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	110	pwrite64 /search-lifecycle/replacement/search/search.sqlite-journal off=0 len=512	before or behind	before or behind	as finished	as finished	
+rebuild	111	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2978792 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	112	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2991176 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	113	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3007632 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	114	openat /search-lifecycle/replacement/search/search.sqlite-wal	before or behind	before or behind	as finished	as finished	
+rebuild	115	openat /search-lifecycle/replacement/search/search.sqlite-shm	before or behind	before or behind	as finished	as finished	
+rebuild	116	ftruncate /search-lifecycle/replacement/search/search.sqlite-shm to=3	before or behind	before or behind	as finished	as finished	
+rebuild	117	pwrite64 /search-lifecycle/replacement/search/search.sqlite-shm off=4095 len=1	before or behind	before or behind	as finished	as finished	
+rebuild	118	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3024136 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	119	pwrite64 /search-lifecycle/replacement/search/search.sqlite-shm off=12287 len=1	before or behind	before or behind	as finished	as finished	
+rebuild	120	write /search-lifecycle/intent.3147188-1798586895361793695.tmp len=677	before or behind	before or behind	as finished	as finished	
+rebuild	121	rename /search-lifecycle/intent.json <- /search-lifecycle/intent.3147303-1798586895561440884.tmp	before or behind	before or behind	as finished	as finished	
+rebuild	122	mkdir /search-lifecycle/replacement/search	before or behind	before or behind	as finished	as finished	
+rebuild	123	pwrite64 /search-lifecycle/replacement/search/search.sqlite-shm off=28671 len=1	before or behind	before or behind	as finished	as finished	
+rebuild	124	pwrite64 /search-lifecycle/replacement/search/search.sqlite-shm off=32767 len=1	before or behind	before or behind	as finished	as finished	
+rebuild	125	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=0 len=32	before or behind	before or behind	as finished	as finished	
+rebuild	126	openat /search-lifecycle/replacement/search/search.sqlite	before or behind	before or behind	as finished	as finished	
+rebuild	127	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2949976 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	128	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=4152 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	129	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2991152 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	130	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=8272 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	131	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=8296 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	132	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=12392 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	133	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=12416 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	134	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2987056 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	135	pwrite64 /search-lifecycle/replacement/search/search.sqlite-shm off=4095 len=1	before or behind	before or behind	as finished	as finished	
+rebuild	136	pwrite64 /search-lifecycle/replacement/search/search.sqlite-shm off=8191 len=1	before or behind	before or behind	as finished	as finished	
+rebuild	137	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2991152 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	138	write /search-lifecycle/intent.3148356-1798586896135046126.tmp len=677	before or behind	before or behind	as finished	as finished	
+rebuild	139	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=24776 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	140	mkdir /search-lifecycle/replacement/search	before or behind	before or behind	as finished	as finished	
+rebuild	141	pwrite64 /search-lifecycle/replacement/search/search.sqlite-shm off=28671 len=1	before or behind	before or behind	as finished	as finished	
+rebuild	142	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=32992 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	143	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=2982912 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	144	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=37112 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	145	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=37136 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	146	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=41232 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	147	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=41256 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	148	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=45352 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	149	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=8296 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	150	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=49472 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	151	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=12416 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	152	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=16512 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	153	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=53616 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	154	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=20632 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	155	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=20656 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	156	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=61832 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	157	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=61856 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	158	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=16512 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	159	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=65976 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	160	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=32992 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	161	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=70096 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	162	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=74192 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	163	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=37136 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	164	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=78312 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	165	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=78336 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	166	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=32992 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	167	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=45376 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	168	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=86552 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	169	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=49496 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	170	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=53592 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	171	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=53616 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	172	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=94792 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	173	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=94816 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	174	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=61832 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	175	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=61856 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	176	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=28872 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	177	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=103056 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	178	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=70072 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	179	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=107176 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	180	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=111272 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	181	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=111296 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	182	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=78312 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	183	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=115416 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	184	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=119512 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	185	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=119536 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	186	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=123632 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	187	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=123656 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	188	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=127752 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	189	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=41256 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	190	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=131872 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	191	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=131896 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	192	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=98912 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	193	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=136016 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	194	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=103032 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	195	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=140136 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	196	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=107152 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	197	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=144256 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	198	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=111272 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	199	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=111296 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	200	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=115392 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	201	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=152496 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	202	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=156592 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	203	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=156616 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	204	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=160712 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	205	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=160736 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	206	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=127752 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	207	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=127776 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	208	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=168952 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	209	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=131896 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	210	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=135992 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	211	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=136016 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	212	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=177192 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	213	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=177216 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	214	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=107152 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	215	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=144256 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	216	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=148352 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	217	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=136016 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	218	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=78312 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	219	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=152496 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	220	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=193672 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	221	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=119536 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	222	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=197792 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	223	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=197816 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	224	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=201912 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	225	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=201936 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	226	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=168952 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	227	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=156616 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	228	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=210152 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	229	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=136016 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	230	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=177192 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	231	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=103056 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	232	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=218392 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	233	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=218416 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	234	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=222512 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	235	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=185456 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	236	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=226632 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	237	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=226656 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	238	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=230752 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	239	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=156616 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	240	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=234872 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	241	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=123656 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	242	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=238992 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	243	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=201936 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	244	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=243112 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	245	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=206056 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	246	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=247232 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	247	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=247256 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	248	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=251352 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	249	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=214296 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	250	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=255472 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	251	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=218416 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	252	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=222512 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	253	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=222536 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	254	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=263712 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	255	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=189576 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	256	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=267832 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	257	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=267856 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	258	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=271952 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	259	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=234896 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	260	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=201912 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	261	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=276096 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	262	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=280192 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	263	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=280216 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	264	openat /search-lifecycle/intent.3162558-1798586907984198288.tmp	before or behind	before or behind	as finished	as finished	
+rebuild	265	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=247256 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	266	rename /search-lifecycle/intent.json <- /search-lifecycle/intent.3162667-1798586907901140029.tmp	before or behind	before or behind	as finished	as finished	
+rebuild	267	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3007632 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	268	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3007656 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	269	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=255496 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	270	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=259592 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	271	ftruncate /search-lifecycle/replacement/search/search.sqlite to=184320	before or behind	before or behind	as finished	as finished	
+rebuild	272	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=263712 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	273	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=263736 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	274	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=230752 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	275	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=12288 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	276	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=16384 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	277	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=20480 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	278	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=276072 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	279	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=28672 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	280	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=32768 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	281	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=280216 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	282	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=40960 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	283	write /search-lifecycle/intent.3165702-1798586910507529883.tmp len=690	before or behind	before or behind	as finished	as finished	
+rebuild	284	rename /search-lifecycle/intent.json <- /search-lifecycle/intent.3165703-1798586910565324328.tmp	before or behind	before or behind	as finished	as finished	
+rebuild	285	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=53248 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	286	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=218392 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	287	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=61440 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	288	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=65536 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	289	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=69632 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	290	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=73728 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	291	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=77824 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	292	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=81920 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	293	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=12288 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	294	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=90112 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	295	pwrite64 /search-lifecycle/replacement/search/search.sqlite-wal off=271976 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	296	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=98304 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	297	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=28672 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	298	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=106496 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	299	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=110592 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	300	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=40960 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	301	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=45056 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	302	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=122880 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	303	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=126976 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	304	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3020016 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	305	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=61440 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	306	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=139264 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	307	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=143360 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	308	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=73728 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	309	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=151552 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	310	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=8192 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	311	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=86016 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	312	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=16384 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	313	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=167936 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	314	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=172032 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	315	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=102400 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	316	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=180224 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	317	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=110592 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	318	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=114688 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	319	unlink /search-lifecycle/replacement/search/search.sqlite-shm	before or behind	before or behind	as finished	as finished	
+rebuild	320	unlink /search-lifecycle/replacement/search/search.sqlite-wal	before or behind	before or behind	as finished	as finished	
+rebuild	321	openat /search-lifecycle/intent.3170114-1798586914168231057.tmp	before or behind	before or behind	as finished	as finished	
+rebuild	322	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=131072 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	323	rename /search-lifecycle/intent.json <- /search-lifecycle/intent.3170274-1798586914303136808.tmp	before or behind	before or behind	as finished	as finished	
+rebuild	324	mkdir /search-lifecycle	before or behind	before or behind	as finished	as finished	
+rebuild	325	openat /search-lifecycle/replacement/seed-report.json.tmp	before or behind	before or behind	as finished	as finished	
+rebuild	326	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=147456 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	327	mkdirat /eidnara/lifecycle/generations/tmp-ce89d5968937ef95	before or behind	before or behind	as finished	as finished	
+rebuild	328	openat /eidnara/lifecycle/generations/tmp-ffb269d746aec6f2/search.sqlite	before or behind	before or behind	as finished	as finished	
+rebuild	329	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=86016 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	330	write /eidnara/lifecycle/generations/tmp-abd98232215a59ab/search.sqlite len=53248	before or behind	before or behind	as finished	as finished	
+rebuild	331	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=167936 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	332	write /eidnara/lifecycle/generations/tmp-2b6d6402d6744a93/seed-report.json len=819	before or behind	before or behind	as finished	as finished	
+rebuild	333	openat /eidnara/lifecycle/generations/tmp-9264bf3daf5916a7/manifest.json	before or behind	before or behind	as finished	as finished	
+rebuild	334	write /eidnara/lifecycle/generations/tmp-bc59cd7c5f35c697/manifest.json len=589	before or behind	before or behind	as finished	as finished	
+rebuild	335	ftruncate /search-lifecycle/replacement/search/search.sqlite to=184320	before or behind	before or behind	as finished	as finished	
+rebuild	336	unlink /search-lifecycle/replacement/seed-report.json.tmp	before or behind	before or behind	as finished	as finished	
+rebuild	337	openat /search-lifecycle/intent.3171197-1798586915321283577.tmp	before or behind	before or behind	as finished	as finished	
+rebuild	338	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=49152 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	339	openat /search-lifecycle/intent.3171568-1798586915603113075.tmp	before or behind	before or behind	as finished	as finished	
+rebuild	340	write /search-lifecycle/intent.3171720-1798586915690276423.tmp len=1505	before or behind	before or behind	as finished	as finished	
+rebuild	341	mkdir /search-families/ba38bde997c4abdb2f0a35255e03e5acc58c03fe6281c80c9523ae97c83c229f	before or behind	before or behind	as finished	as finished	
+rebuild	342	openat /search-families/64f1e55c524bbda5382b006586631676bffef1f6b899476f66e5faabd972c7db/bootstrap.json	before or behind	before or behind	as finished	as finished	
+rebuild	343	openat /search-lifecycle/replacement/seed-report.json.tmp	before or behind	before or behind	as finished	as finished	
+rebuild	344	write /search-lifecycle/replacement/seed-report.json.tmp len=819	before or behind	before or behind	as finished	as finished	
+rebuild	345	openat /search-families/0f844fc49142d626abe5d807a0f03b036cf1fe7337c1342f8c4be132d3fe0658/search/search.sqlite	before or behind	before or behind	as finished	as finished	
+rebuild	346	write /search-families/f70963a20b604a31e73b5a97bb2b5805b4cb35ebc37aadb1bf8b0be13219fe11/search/search.sqlite len=65536	before or behind	before or behind	as finished	as finished	
+rebuild	347	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=86016 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	348	write /search-families/d590971adbbea1d86a9902f4d5dc62e5cfece9500ea856d640246b577967a14c/search/search.sqlite len=53248	before or behind	before or behind	as finished	as finished	
+rebuild	349	mkdirat /eidnara/lifecycle/generations	before or behind	before or behind	as finished	as finished	
+rebuild	350	mkdir /search-families/3b84b46d59952fa40972e079ae45600fe5b88c983b677e1d9ce41e9ddafd13f9/search	before or behind	before or behind	as finished	as finished	
+rebuild	351	mkdir /search-families/fa847b7c1d4482f739b1199c1bfa0c117a06396af4ebe0938c52c4ebc5ae2910/search	before or behind	before or behind	as finished	as finished	
+rebuild	352	openat /search-families/1ca26ec73b5ac40cf068ca4ed5d0141da8d27be0d6a35bc8629ef89128514e0d/search/.f84d4f86d5b90746.lease.JeXDaS	before or behind	before or behind	as finished	as finished	
+rebuild	353	renameat2 /eidnara/lifecycle/generations/bfd4cba6bb1f796cc9ea799173a205947393155aa33b22ba68b35ac75be3b236 <- /eidnara/lifecycle/generations/tmp-92148b2b808a8def	before or behind	before or behind	as finished	as finished	
+rebuild	354	renameat2 /search-families/b72e2852db22db6c58881fbb1b16b516c4a6bd6429749dac7b685654d6e3d59f/search/f84d4f86d5b90746.lease <- /search-families/b72e2852db22db6c58881fbb1b16b516c4a6bd6429749dac7b685654d6e3d59f/search/.f84d4f86d5b90746.lease.BwPgyM	before or behind	before or behind	as finished	as finished	
+rebuild	355	openat /eidnara/lifecycle/generations/tmp-a000fac09d170dd0/seed-report.json	before or behind	before or behind	as finished	as finished	
+rebuild	356	unlink /search-lifecycle/replacement/search/search.sqlite-wal	before or behind	before or behind	as finished	as finished	
+rebuild	357	openat /eidnara/lifecycle/generations/tmp-bfc46adefe97e522/manifest.json	before or behind	before or behind	as finished	as finished	
+rebuild	358	mkdir /search-families	before or behind	before or behind	as finished	as finished	
+rebuild	359	ftruncate /search-families/edcd794970b8bd6e38864d81e83beec401dcf9289ee9b6e67c646ed75a5b6b08/search/search.sqlite-shm to=3	before or behind	before or behind	as finished	as finished	
+rebuild	360	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=139264 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	361	pwrite64 /search-lifecycle/replacement/search/search.sqlite off=69632 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	362	pwrite64 /search-families/f2877da7385d5a955df4522285e9dca46646b052be9a1fd33d2710f5cb711362/search/search.sqlite-shm off=12287 len=1	before or behind	before or behind	as finished	as finished	
+rebuild	363	pwrite64 /search-families/13b72e8232d6698cacb5850d7d528c5749a7affcbecc589071964eee44afd73d/search/search.sqlite-shm off=16383 len=1	before or behind	before or behind	as finished	as finished	
+rebuild	364	pwrite64 /search-families/fb1b9c1382f780b08f04e24186ff85042c5da444934bcd4ff042f801d5bd17b8/search/search.sqlite-shm off=20479 len=1	before or behind	before or behind	as finished	as finished	
+rebuild	365	pwrite64 /search-families/31bb68cfeed891edeaf758ca9731b2b72769b785bacde9c14a1357a50d312219/search/search.sqlite-shm off=24575 len=1	before or behind	before or behind	as finished	as finished	
+rebuild	366	pwrite64 /search-families/abc99381e2da6f5977c2e2449bf6dd900b06eed0b0d97fdc640ad919b630b6ca/search/search.sqlite-shm off=28671 len=1	before or behind	before or behind	as finished	as finished	
+rebuild	367	pwrite64 /search-families/27ae84d53eb1a63e3e265f1a06daf26e4c65986ece3d8e7778ea346f887a5eae/search/search.sqlite-shm off=32767 len=1	before or behind	before or behind	as finished	as finished	
+rebuild	368	pwrite64 /search-families/56a1a10ded5bdb61f57c53699093afc118f5af8c259d5d10765cdd1f1060ccc9/search/search.sqlite-wal off=0 len=32	before or behind	before or behind	as finished	as finished	
+rebuild	369	pwrite64 /search-families/48813384fa764d6291ee3308ae1d93723a185718a3caf2924e3cd6cf6265fffa/search/search.sqlite-wal off=32 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	370	pwrite64 /search-families/a02d6469005212dc751ae0bedb93aa68b23ec1eacd81da98c02d1be94eba8ae7/search/search.sqlite-wal off=56 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	371	write /search-families/d5efd7c819b985447a10b76176208d8337777907ab520ad5bd95012fc2ab8bd8/search/.f84d4f86d5b90746.lease.U29Qnh len=20	before or behind	before or behind	as finished	as finished	
+rebuild	372	renameat2 /search-families/c7ce2574ce59a90312e9d48c15f9d633b3b7a57aac93d9d749c7ffd00f766206/search/f84d4f86d5b90746.lease <- /search-families/c7ce2574ce59a90312e9d48c15f9d633b3b7a57aac93d9d749c7ffd00f766206/search/.f84d4f86d5b90746.lease.qPw5n2	before or behind	before or behind	as finished	as finished	
+rebuild	373	renameat /eidnara/lifecycle/search-profile.json <- /eidnara/lifecycle/.current-profile.json.5810b936f8b5fba9.tmp	before or behind	before or behind	as finished	as finished	
+rebuild	374	pwrite64 /search-families/f6972deae8270c9a73ad9512e9c16c438f9bff616a9baaa3d82a1904c546bc5d/search/search.sqlite off=4096 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	375	pwrite64 /search-families/22e1f35730ddbd1ce180bc1f81c04fae0c099377938432c5acc1bae54acf5b8d/search/search.sqlite off=90112 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	376	openat /search-families/6298178fa1490d42b895898c621b79f9db57095e4f3422d0057c2b2573120585/search/.f84d4f86d5b90746.lease.Og5IGk	before or behind	before or behind	as finished	as finished	
+rebuild	377	pwrite64 /search-families/8cb2e9d0f44bcccfd4964deaa8d03f192d6746d14fd70347dbc8ef6edfa26afe/search/search.sqlite off=110592 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	378	pwrite64 /search-families/6aadacd719a085bce0480f83581dda0e6e92d24dae66e5e2b24720df4405201c/search/search.sqlite-shm off=4095 len=1	before or behind	before or behind	as finished	as finished	
+rebuild	379	pwrite64 /search-families/d27d695f4a57d4919d0e23ac91c26ad81e30e8d6dd9db52f7895a9a5df57d7f0/search/search.sqlite-shm off=8191 len=1	before or behind	before or behind	as finished	as finished	
+rebuild	380	pwrite64 /search-families/48ae9b6d18c8a0d3dc44779bdd0ce6d0742db5b997b93845ac96c1d5f32f0ecb/search/search.sqlite off=131072 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	381	pwrite64 /search-families/19fd19eb15c4f1a0a759ad790cc4eb8aafba9529cf4fbb348a97bd9d2257e319/search/search.sqlite off=139264 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	382	pwrite64 /search-families/dd62f7b511f0212a2341eefe2dc16220a81916fb504d1d090d759ffcfd9d599f/search/search.sqlite-shm off=20479 len=1	before or behind	before or behind	as finished	as finished	
+rebuild	383	pwrite64 /search-families/508181669bbb2da66b4fe5a32be777f8160749fc8d7656818eea1f93cfbc6cbe/search/search.sqlite off=159744 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	384	pwrite64 /search-families/eeab6b17231b2178c543bc57b2f5da1e724f883103f8f397effd452dff28bf4d/search/search.sqlite-shm off=28671 len=1	before or behind	before or behind	as finished	as finished	
+rebuild	385	pwrite64 /search-families/885a6bdd9e5e0c3fbe2b70454d0abe500e284169339d334b5a3799d6d157a632/search/search.sqlite off=167936 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	386	pwrite64 /search-families/6775e805a2f264dda3dc1b2bb5e2f3a6ccaf9a4ad05d2b5c79459f9966e028f0/search/search.sqlite off=172032 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	387	ftruncate /search-families/a28d61b62b59ec3096e2c926d9513df0e3f6415fb16533dd7b736faa70e5a32a/search/search.sqlite to=184320	before or behind	before or behind	as finished	as finished	
+rebuild	388	pwrite64 /search-families/354c735f04f6a076c5f143edca99aa115b6ace5f4649a3a005d4a5724a0ad363/search/search.sqlite-wal off=56 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	389	openat /eidnara/lifecycle/.current-profile.json.02044db829893228.tmp	before or behind	before or behind	as finished	as finished	
+rebuild	390	unlink /search-lifecycle/replacement/seed-report.json.tmp	before or behind	before or behind	as finished	as finished	
+rebuild	391	renameat /eidnara/lifecycle/search-profile.json <- /eidnara/lifecycle/.current-profile.json.2b46506c57a4e2bc.tmp	before or behind	before or behind	as finished	as finished	
+rebuild	392	mkdirat /eidnara/lifecycle/generations	before or behind	before or behind	as finished	as finished	
+rebuild	393	openat /search-lifecycle/intent.3177245-1798586920205118592.tmp	before or behind	before or behind	as finished	as finished	
+rebuild	394	pwrite64 /search-families/669b35e20d06cae416c9664f8243d6712161998426936e63afc9dfc7b11ffbc8/search/search.sqlite off=106496 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	395	rename /search-lifecycle/intent.json <- /search-lifecycle/intent.3177264-1798586920319534749.tmp	before or behind	before or behind	as finished	as finished	
+rebuild	396	mkdirat /eidnara/lifecycle/generations	before or behind	before or behind	as finished	as finished	
+rebuild	397	renameat /eidnara/lifecycle/search-profile.json <- /eidnara/lifecycle/.current-profile.json.e8dd187e4d5fc038.tmp	before or behind	before or behind	as finished	as finished	
+rebuild	398	write /search-families/ee6de38e5b7e86375161e2a4d84cb621b49b371c69767296d30e1a9d12460082/search/f84d4f86d5b90746.lease len=20	before or behind	before or behind	as finished	as finished	
+rebuild	399	unlink /search-families/936bc7999fdf1c34bed011033ccc6e6ec555c1df3de55c96f30d19ea1fdf001b/search/search.sqlite	before or behind	before or behind	as finished	as finished	
+rebuild	400	unlink /search-families/ea80685810af3d7b8e50bd4d140fe7c51c2ca3fb2088d95d52fb08bc77a9374a/search/search.sqlite-wal	before or behind	before or behind	as finished	as finished	
+rebuild	401	pwrite64 /search-families/373a9134eb9ef15a4d08fb3a43f7d5c062441fbdad4e10117b0246cfc1b0b3e5/search/search.sqlite off=159744 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	402	unlink /search-families/a26c6c8d1485a5a88292813275d385f5f30311708ecfc9328010afff875e3303/search/search.sqlite-journal	before or behind	before or behind	as finished	as finished	
+rebuild	403	pwrite64 /search-families/a47d5e273b9cc0f4f9d4fefecd90462ad35c0e478dcf92d3a29466c56f46f741/search/search.sqlite off=167936 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	404	pwrite64 /search-families/c2f7b004a26cdf49d47e9b441420fec4f389dcc37b3c3438e8e79c1e74c07e05/search/search.sqlite off=172032 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	405	unlinkat /eidnara/lifecycle/generations/tmp-eec3ab7492a89a13/search.sqlite	before or behind	before or behind	as finished	as finished	
+rebuild	406	pwrite64 /search-families/ceb2f7c2585f7812f8f794d227f3a317cae27aa737d1e659d57c9040e2150629/search/search.sqlite-wal off=56 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	407	unlinkat /eidnara/lifecycle/generations/tmp-467db4e37862e35a/manifest.json	before or behind	before or behind	as finished	as finished	
+rebuild	408	unlinkat /eidnara/lifecycle/generations/tmp-668ec088dc4a38cd	before or behind	before or behind	as finished	as finished	
+rebuild	409	unlink /search-families/35bbe5c102605e0dafe928843b912a6be2c49bbaf92b63651bd72f976e0b45c7/bootstrap.json	before or behind	before or behind	as finished	as finished	
+rebuild	410	mkdirat /eidnara/lifecycle/generations	before or behind	before or behind	as finished	as finished	
+rebuild	411	pwrite64 /search-families/eba2359d1958c5184f46035f1114700f75502bf21af9c906864378883491f26c/search/search.sqlite-wal off=4176 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	412	openat /search-families/e68e0ee1ffc0b4368fd7f8fe400993680641b943bb3ed403049ff0533edacc3b/search/search.sqlite-shm	before or behind	before or behind	as finished	as finished	
+rebuild	413	pwrite64 /search-families/3ff1e5e58e13b4d00c48de0fe517e074500dc38d691533c676685d927bf3e6fc/search/search.sqlite-wal off=8296 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	414	pwrite64 /search-families/50c85b7ec971c5e8f48c96b6d0b7596c8f186e8a64286b6c4d8ec21066e89dd9/search/search.sqlite-wal off=12392 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	415	pwrite64 /search-families/22a712aa4f8ff076f185dcff7a974a4d6defe19a5dce22f22144661573df2a6a/search/search.sqlite off=118784 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	416	pwrite64 /search-families/738b6c9111ab705dbf4a2bb575e8d4c6eef6e94131a2b4c7d59f6be7a9f15981/search/search.sqlite-wal off=16512 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	417	unlink /search-families/833cd3482e10dc037aaa424fcd418a5cc445e3fb9b682ab14bb90f2426236a6a/search/search.sqlite	before or behind	before or behind	as finished	as finished	
+rebuild	418	unlink /search-families/d528e13b465ee5b28adda6e56db45b5b75509045bfbbab369f3b6c0b28ce267f/search/search.sqlite-wal	before or behind	before or behind	as finished	as finished	
+rebuild	419	unlink /search-families/8c750524ff872a7d9241f7385973a881b8f526aa5db9ab949567af4a5d150674/search/search.sqlite-shm	before or behind	before or behind	as finished	as finished	
+rebuild	420	unlink /search-families/c6bed50c7eb56c559b8621f4fb876dd5518a6a260ae71e901ceff91cedc7519e/search/search.sqlite-journal	before or behind	before or behind	as finished	as finished	
+rebuild	421	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3015896 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	422	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3019992 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	423	unlink /search-families/78dff6cc8fcab757fa62c6017a95d23eca1a5fc7b2ca701e13495bee11eb1a33/search/search.sqlite	before or behind	before or behind	as finished	as finished	
+rebuild	424	unlinkat /eidnara/lifecycle/generations/tmp-3abad560ec01aeb9/seed-report.json	before or behind	before or behind	as finished	as finished	
+rebuild	425	unlinkat /eidnara/lifecycle/generations/tmp-08e9dbba77aa03d5/manifest.json	before or behind	before or behind	as finished	as finished	
+rebuild	426	unlinkat /eidnara/lifecycle/generations/tmp-e4a7ece328846851	before or behind	before or behind	as finished	as finished	
+rebuild	427	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3028256 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	428	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3044712 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	429	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3032376 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	430	pwrite64 /search-families/554f41ffda081db8fe7230ea9bfa65b1d1861b98f62aae0fb8408fc666d8b601/search/search.sqlite-wal off=8272 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	431	pwrite64 /search-families/cbee8d0b51fa86fa433ef77b5edb7d1a75e24e6c46a929e9218bc61070cde25d/search/search.sqlite-wal off=8296 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	432	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3040592 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	433	pwrite64 /search-families/accf0650686429ceba41e8d68e8ca6586811f0221928defbed623d61bef17518/search/search.sqlite-wal off=12416 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	434	pwrite64 /search-families/9fbee31e72ff1ed95f7587443ab49dc649619b9fe71f4bbacd4ef88e501a2ede/search/search.sqlite-wal off=16512 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	435	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3044736 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	436	pwrite64 /search-families/42f724ca494b0871a1eada97adbbfbcf47f66978b406f2aa924602904b65c095/search/search.sqlite-wal off=20632 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	437	pwrite64 /search-families/978319d8b933fba6bdad817c4be3820bd3576d6935eb2155f7d861663d44b000/search/search.sqlite-wal off=20656 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	438	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3028232 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	439	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3028256 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	440	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3077672 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	441	ftruncate /search-families/42cdb90e559dfb2c786d9ed221512ec513ef866c88c9114f15ca7a702da58edf/search/search.sqlite to=184320	before or behind	before or behind	as finished	as finished	
+rebuild	442	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3061192 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	443	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3024136 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	444	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3065312 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	445	unlink /search-families/650f5e61bddefb1d55e0af7cf008af498d29a594ac80bc020a24a57f6a8bd857/bootstrap.json	before or behind	before or behind	as finished	as finished	
+rebuild	446	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3032352 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	447	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3069456 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	448	write /search-lifecycle/intent.3184384-1798586927048004768.tmp len=1567	before or behind	before or behind	as finished	as finished	
+rebuild	449	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3094176 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	450	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3040592 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	451	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3077696 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	452	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3057072 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	453	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3081816 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	454	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3098272 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	455	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3098296 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	456	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3090032 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	457	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3015896 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	458	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3094152 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	459	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3106536 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	460	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3044712 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	461	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3036496 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	462	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3114752 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	463	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3102416 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	464	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3106512 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	465	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3032376 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	466	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3048832 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	467	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3085936 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	468	mkdirat /eidnara/lifecycle/generations	before or behind	before or behind	as finished	as finished	
+rebuild	469	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3114776 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	470	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3118872 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	471	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3118896 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	472	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3085912 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	473	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3085936 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	474	unlink /search-families/9465357c34ce15ca6206a61dda6863b8f85e625b35757095db497421e2379727/search/search.sqlite-journal	before or behind	before or behind	as finished	as finished	
+rebuild	475	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3139472 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	476	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3139496 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	477	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3131232 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	478	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3131256 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	479	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3073576 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	480	mkdir /search-lifecycle	before or behind	before or behind	as finished	as finished	
+rebuild	481	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3102416 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	482	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3106512 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	483	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3106536 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	484	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3085912 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	485	unlink /search-lifecycle/replacement/search/search.sqlite-shm	before or behind	before or behind	as finished	as finished	
+rebuild	486	unlink /search-lifecycle/replacement/search/search.sqlite-journal	before or behind	before or behind	as finished	as finished	
+rebuild	487	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3127136 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	488	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3057072 len=24	before or behind	before or behind	as finished	as finished	
+rebuild	489	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3094176 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	490	openat /search-lifecycle/intent.3189127-1798586931542267996.tmp	before or behind	before or behind	as finished	as finished	
+rebuild	491	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3098296 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	492	rename /search-lifecycle/intent.json <- /search-lifecycle/intent.3189423-1798586931781039791.tmp	before or behind	before or behind	as finished	as finished	
+rebuild	499	mkdir /search-lifecycle/replacement/search	before or behind	before or behind	as finished	as finished	
+rebuild	502	unlink /search-lifecycle/replacement/search/search.sqlite-wal	before or behind	before or behind	as finished	as finished	
+rebuild	503	unlink /search-lifecycle/replacement/search/search.sqlite-shm	before or behind	before or behind	as finished	as finished	
+rebuild	508	openat /search-lifecycle/intent.3191211-1798586933332322201.tmp	before or behind	before or behind	as finished	as finished	
+rebuild	519	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3081816 len=4096	before or behind	before or behind	as finished	as finished	
+rebuild	522	mkdir /search-lifecycle	before or behind	before or behind	as finished	as finished	
+rebuild	527	write /search-lifecycle/intent.3193643-1798586935798776740.tmp len=593	before or behind	before or behind	as finished	as finished	
+rebuild	530	pwrite64 /eidnara/context/kernel/kernel.sqlite-wal off=3094152 len=24	before or behind	before or behind	as finished	as finished	

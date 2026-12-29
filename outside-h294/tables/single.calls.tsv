@@ -1,0 +1,8 @@
+rebuild	1	openat /eidnara/lifecycle/generations/tmp-<hex>/manifest.json
+rebuild	1	write /eidnara/lifecycle/generations/tmp-<hex>/search.sqlite len=131072
+rebuild	1	openat /eidnara/lifecycle/generations/tmp-<hex>/seed-report.json
+rebuild	1	write /eidnara/lifecycle/generations/tmp-<hex>/seed-report.json len=819
+rebuild	1	write /eidnara/lifecycle/generations/tmp-<hex>/manifest.json len=589
+rebuild	2	unlinkat /eidnara/lifecycle/generations/<digest>/search.sqlite
+rebuild	2	unlinkat /eidnara/lifecycle/generations/<digest>/seed-report.json
+rebuild	1	unlinkat /eidnara/lifecycle/generations/<digest>/manifest.json

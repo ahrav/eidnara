@@ -438,6 +438,20 @@ impl World {
                 materialize(&store);
                 format!("{}, {cited}", said(&inserted))
             }
+            // A citation of the capture that nothing cites yet, by a memory of its own.
+            "cite-plain" => {
+                let inserted = self
+                    .commit("citer3", vec![insert("citer3", "citer3")])
+                    .await;
+                let cited = cite(
+                    &store,
+                    "dec-citer3",
+                    &self.evidence("plain").unwrap(),
+                    false,
+                );
+                materialize(&store);
+                format!("{}, {cited}", said(&inserted))
+            }
             "grant" => {
                 let granted = capture(&store, &self.elsewhere, "msg-grant", &same(), now());
                 materialize(&store);
@@ -447,6 +461,11 @@ impl World {
                 let answer = said(&self.call(Some(self.theirs), delete).await);
                 materialize(&store);
                 answer
+            }
+            // Thirty-one days pass and nothing else is done: past the deadline of each capture and of each hold.
+            "month" => {
+                step(31 * DAY, &self.case);
+                "a month passed".to_owned()
             }
             "none" => "nothing".to_owned(),
             other => panic!("no operation {other}"),
@@ -739,7 +758,7 @@ impl World {
             "a new citation of the cited capture",
             cite(&store, "dec-note", &cited, true),
         );
-        for object in ["citer", "citer2", "note"] {
+        for object in ["citer", "citer2", "citer3", "note"] {
             let by_id = self.read(json!({"object_ids": [object]})).await;
             tell(
                 &format!("memory {object} by id"),
@@ -809,6 +828,14 @@ impl World {
         tell(
             "citations of the cited capture",
             self.count(sql, &[&cited]).to_string(),
+        );
+        tell(
+            "citations of the uncited capture",
+            self.count(sql, &[&uncited]).to_string(),
+        );
+        tell(
+            "a new citation of the uncited capture",
+            cite(&store, "dec-note", &uncited, true),
         );
         tell("the lifecycle's record", record(&self.daemon));
         told
