@@ -1028,9 +1028,9 @@ const WITH_RESULTS: &str = "Read each result you use with `memory_read`, its `so
     matched.";
 
 /// The sentence of a `complete` Find that has none, whatever the cause.
-const NOTHING_MATCHED: &str = "Nothing matched in the bound workspace: no unexpired record that this server can read \
-    holds a searched word of the query in its `summary` or `rationale`, or the query holds no word that is searched. \
-    This server reads the one workspace that its launch named.";
+const NOTHING_MATCHED: &str = "Nothing matched in the memory of the bound workspace: no unexpired record that this server \
+    can read holds a searched word of the query in its `summary` or `rationale`, or the query holds no word that is \
+    searched. This server reads the one workspace that its launch named.";
 
 /// The sentence of a refused call: what was wrong, and the act.
 fn refused_for(broken: &str) -> String {
@@ -1501,6 +1501,7 @@ async fn a_refused_call_names_the_rule_and_the_argument() {
         ("memory_read", r#"{"source":"memory","key":"zebrine","key":"zebrine","revision":1}"#, "The argument `key` is given twice."),
         ("memory_find", r#"{"query":"zebrine \ud800","sources":["memory"],"limit":8}"#, "A string of the arguments holds an escape that stands for no character."),
         ("memory_find", r#"{"query":"zebrine","sources":["memory"],"limit":8,"request_id":"zebrine"}"#, find_takes),
+        ("memory_find", r#"{"query":"zebrine","limit":8}"#, "The argument `sources` is missing."),
         ("memory_find", &many, "An argument is out of its range, or is one that `memory_find` does not take."),
         ("memory_find", &long_lack, "An argument is missing, or is one that `memory_find` does not take."),
         ("memory_find", &long_word, "An argument is of the wrong type, or is one that `memory_find` does not take."),
@@ -1527,7 +1528,8 @@ async fn a_refused_call_names_the_rule_and_the_argument() {
 
 /// A launch may allow `host_records`, whose candidates no call carries. A Find of that source answers `complete` for it,
 /// as the log has it, with the sentence of `denied`: it asks no `memory`, or its launch withheld it. With a well-formed
-/// candidate, which the gateway behind the mode would rank and return, it is refused.
+/// candidate, which the gateway behind the mode would rank and return, it is refused. Under a launch that allows
+/// `memory` too, a Find of both with no result has the sentence of an empty Find, which speaks of memory alone.
 #[tokio::test]
 async fn a_launch_that_allows_host_records_lets_no_call_send_one() {
     let daemon = Daemon::start().await;
@@ -1549,6 +1551,16 @@ async fn a_launch_that_allows_host_records_lets_no_call_send_one() {
     assert_eq!(answer["refusal"], "malformed_request", "{refused}");
     let words = ["bound", "complete", "complete", "malformed_request"];
     assert_eq!(outcomes(&server.finish().2), words);
+
+    let both = launch.replace(r#"["host_records"]"#, r#"["memory","host_records"]"#);
+    assert_ne!(both, launch);
+    let mut server = started(&daemon, &["--tools", &both]).await;
+    let asked = json!({"query": "lantern", "sources": ["memory", "host_records"], "limit": 8});
+    let found = result(&mut server, &call(1, "memory_find", &asked.to_string()));
+    let reports = &found["structuredContent"]["sources"];
+    assert_eq!(reports[1]["source"], "host_records", "{found}");
+    assert_eq!(found["content"][1]["text"], NOTHING_MATCHED, "{found}");
+    assert_eq!(server.finish().0, 0);
 }
 
 /// Two calls that stand in the input together are answered in their order, each under its own id, and each answer's

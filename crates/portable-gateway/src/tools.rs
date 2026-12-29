@@ -464,9 +464,9 @@ fn next_step(word: &str, has_results: bool) -> &'static str {
              than `limit` means that no other unexpired record of the bound workspace that this server can read matched."
         }
         "complete" => {
-            "Nothing matched in the bound workspace: no unexpired record that this server can read holds a searched word \
-             of the query in its `summary` or `rationale`, or the query holds no word that is searched. This server reads \
-             the one workspace that its launch named."
+            "Nothing matched in the memory of the bound workspace: no unexpired record that this server can read holds a \
+             searched word of the query in its `summary` or `rationale`, or the query holds no word that is searched. \
+             This server reads the one workspace that its launch named."
         }
         "partial" => {
             "Use the results, knowing that the provider does not vouch that they are a full read's and more may match; \
