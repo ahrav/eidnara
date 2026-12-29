@@ -1805,6 +1805,13 @@ says so.
   `"retention":"transient"` to the capability for `host_records`. On a version 1 binding this build omits `retention`,
   as does the pinned build. This build serves no `reference` source. For a candidate returned from `host_records`,
   Find returns the key and revision as sent, and the host rereads a selected record through its own access.
+- The label `outdated` also for work that was ended: a memory that the product captured as work in progress and that a
+  later statement of the user ended, as a remark that it is finished or a cancellation, is served with `outdated` and
+  not with `inferred`. The gateway decides this label from the record's own stored text, behind the lookup of its key.
+  For such a memory this replaces what the sections above say of `inferred` for an approval that was withdrawn and of
+  `outdated` as the mark of a stale record; the caller's action for the word stands: use it as history, and look for
+  the current fact. Its key stays its own: a Read of it gives the ended work and names no record that took its place,
+  so a caller that meets the label looks for the current fact with a Find.
 
 ## Deployment
 
