@@ -302,6 +302,28 @@ describe("a create asked again under another call id", () => {
         expect(kernel.liveRows()).toHaveLength(2);
     });
 
+    // Rejects a look that ends at the key of an erased memory, and one that sends the commit all the same.
+    test("a create delivered again behind an erase is refused, and is answered with an equal memory stored since", async () => {
+        const { kernel, transport, client } = harness();
+        const { objectId } = await create(client, ARGS, "call-1");
+        // The fake serves no erase. As the daemon does, the text goes, the row is retired, and the key matches no request.
+        await run(client, "archive", { objectId }, "call-0");
+        const erased = kernel.objects.get(objectId)?.decision;
+        if (!erased) throw new Error("the create stored no decision");
+        erased.payload = { summary: "[redacted:operator]", rationale: "" };
+        for (const receipt of kernel.receipts.values()) receipt.request_digest = "";
+        expect(await run(client, "create", ARGS, "call-1")).toStartWith(
+            "Error: The operation key was already used",
+        );
+        const since = await create(client, ARGS, "call-2");
+        expect(since.outcome).toBe("applied");
+        const sent = sentCommits(transport).length;
+        const again = await create(client, ARGS, "call-1");
+        expect(again).toMatchObject({ outcome: "already stored", objectId: since.objectId });
+        expect(sentCommits(transport)).toHaveLength(sent);
+        expect(kernel.liveRows()).toHaveLength(1);
+    });
+
     // Rejects a look that holds a cancelled call until its own deadline.
     test.each([
         "kernel.read",

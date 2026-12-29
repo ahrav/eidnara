@@ -1455,7 +1455,7 @@ removes that history; on Pi [`/eidnara-forget`](#deleting-what-is-stored-of-one-
 [Removing what Eidnara stored](#removing-what-eidnara-stored) says, removes these too. The harness's own transcripts
 and your backups are outside the store. So is a copy that a host made through the gateway's Find and Read, and any other store it wrote that copy into. The same words stated again are stored as a new memory, also where you had
 rejected the erased one. A write of the memory tool, a seeding statement or any other `kernel.commit` that stored the
-memory or a correction of it, sent again behind the erase, is refused with `operation_key_reused`, whatever it holds, so
+memory or a correction of it, sent again behind the erase, is refused with `operation_key_reused`, whatever it holds, or is answered with an equal memory that you had stored since, so
 a writer that lost the answer to its first send learns that the key is used and not that its write was applied. A seeding
 `put` that another build sent first can be taken in place of that refusal, and then it stores the erased words once more:
 send it no more once you have erased them. The memory tool's own second send of a write whose answer was lost says that
