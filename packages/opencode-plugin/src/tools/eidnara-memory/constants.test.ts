@@ -16,9 +16,12 @@ describe("eidnara_memory description", () => {
         expect(positiveLine).toBeDefined();
         const named = [...(positiveLine ?? "").matchAll(/([A-Z_]+) \(/g)].map((match) => match[1]);
         expect(named).toEqual([...V2_MEMORY_CATEGORIES]);
-        expect(EIDNARA_MEMORY_DESCRIPTION).toContain(
-            `${ANTI_MEMORY_CATEGORY} requires antiMemory, not content.`,
-        );
+        const lines = EIDNARA_MEMORY_DESCRIPTION.split("\n");
+        const positive = lines.findIndex((line) => line.startsWith("Positive categories "));
+        expect(lines.slice(positive + 1, positive + 3)).toEqual([
+            "FINDING: a result of an investigation, kept with what showed it; give `evidence`.",
+            `${ANTI_MEMORY_CATEGORY} requires antiMemory, not content. Do not invent category names.`,
+        ]);
         const mentioned = new Set(EIDNARA_MEMORY_DESCRIPTION.match(/\b[A-Z][A-Z_]{3,}\b/g) ?? []);
         expect([...mentioned].sort()).toEqual([...WRITABLE_MEMORY_CATEGORIES].sort());
     });

@@ -396,7 +396,7 @@ route refuses both rows before the write (`not_found`,
 construct this record's enabling state.
 Confidence: high - [evidence](evidence/admission-evidence-citation-is-existence-checked-only.md).
 Read `write_admission`, the FK in `schema.rs:164`, `foreign_keys=ON`
-(`schema.rs:250`, `open.rs:1242`), and `map_sqlite`.
+(`schema.rs:250`, `crates/kernel/src/open.rs#apply_preclassification_profile`), and `map_sqlite`.
 Existing check: none for liveness. `kernel_admission.rs:4211`
 (`a_trigger_whose_evidence_is_gone_cannot_admit`) covers the trigger
 query (`validate_trigger`, `admission.rs:2899`), a different path. Status
@@ -430,7 +430,7 @@ write returns `NotFound` and nothing in the envelope lands.
 Check: `always` - for every `insert_decision` and `insert_observation`
 call (route-reachable through `require_parents`) and every
 `append_decision_citations` call (`write.rs:251`, `pub(crate)`, reached
-only from `review_acceptance.rs:1093`, not from `kernel_routes`;
+only from `crates/kernel/src/review_acceptance.rs#admit`, not from `kernel_routes`;
 portfolio refinement R2) with cited ids `E`: the call returns `Ok`
 only if `COUNT(*) FROM evidence_meta WHERE evidence_id IN E AND
 invalidated_commit_seq IS NULL == |E|`; otherwise `Err(NotFound)` and the
@@ -456,8 +456,8 @@ Open questions:
   helpers give (`cited-evidence-live-at-dispute-commit` in
   [`../dispute-evidence/catalog.md`](../dispute-evidence/catalog.md)).
 - Resolved (portfolio gap G4): `append_decision_citations` has one caller,
-  `admit` in `review_acceptance.rs:1093`, which deduplicates its support
-  list first (`review_acceptance.rs:628-629`); the inventory is in the
+  `crates/kernel/src/review_acceptance.rs#admit`, whose support list
+  `crates/kernel/src/review_acceptance.rs#validate` deduplicates first; the inventory is in the
   evidence file. The callers were read, not changed.
 
 ### evidence-objects-carry-no-scope-and-fail-scoped-lookup
@@ -594,8 +594,8 @@ Reachability: default-production - every `kernel.commit` carries an intent
 (`project.rs:138-146`); the command derives `operationId = sessionId SEP
 event SEP objectId`, followed at the PR A tip by the evidence flags
 (`memoryMarkOperationId`, `memory-mark-command.ts:301-312`), and both
-command callers pass it in (in the current tree `command-handler.ts:549`,
-`pi-plugin/src/commands/eidnara-memory-mark.ts:195`). A user's command given again
+command callers pass it in (in the current tree `command-handler.ts:559`,
+`pi-plugin/src/commands/eidnara-memory-mark.ts:223`). A user's command given again
 under a recorded identity is judged anew under a fresh one
 (`memory-mark-command.ts:414-425`), so replay serves the client's reissue, the
 model's tool, and a user's line whose first commit has an unknown outcome.

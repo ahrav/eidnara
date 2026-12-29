@@ -19,6 +19,7 @@ use super::subprocess::group_registry::StateRoot;
 use super::subprocess::{
     self, EnvSnapshot, PrivateDir, StdoutFilter, SubprocessLimits, SubprocessSpec, commit_terminal,
 };
+use super::usage::TokenUsage;
 use crate::harness_closure::ValidatedHarnessClosure;
 
 /// `EIDNARA_MODEL_EXECUTION_CHILD_ENV` makes a ModelExecution child exit plugin initialization before migration, database access, hooks, timers, or RPC startup.
@@ -381,7 +382,15 @@ async fn run_opencode(
         );
     }
     // The OpenCode CLI closes its streams and exits when the run finishes, so EOF and the drain grace bound the tail without a terminal probe.
-    let result = match subprocess::run(spec, &limits, &cancel, StdoutFilter::default()).await {
+    let result = match subprocess::run_with_child_release(
+        spec,
+        &limits,
+        &cancel,
+        StdoutFilter::default(),
+        events.child_release(),
+    )
+    .await
+    {
         Ok(result) => result,
         Err(err) => {
             return subprocess::merge_cleanup(
@@ -396,25 +405,41 @@ async fn run_opencode(
         parse_opencode_transcript(stdout, false)
     });
     let failure = failure_before_exit_1(&result);
+    if let Some((_, Some(usage))) = &failure {
+        events.emit(BackendEvent::ReportedUsage(*usage));
+    }
     let cleanup = subprocess::bounded_cleanup(dir, limits.termination_grace).await;
     match failure {
-        Some(terminal) => subprocess::settle(Harness::OpenCode, &result, terminal, cleanup),
+        Some((error, _)) => subprocess::settle(
+            Harness::OpenCode,
+            &result,
+            BackendTerminal::Failed(error),
+            cleanup,
+        ),
         None => subprocess::finalize(Harness::OpenCode, &result, parsed, &limits, cleanup),
     }
 }
 
-/// The failure that a run which exited with 1 wrote to its output. OpenCode writes the error of a session there, leaves stderr empty and exits with 1, so the exit status alone would hide what the provider said. The whole transcript has to parse and to end in an error; an answer in it is worth nothing behind that status, and no part of one is published.
-fn failure_before_exit_1(result: &subprocess::SubprocessResult) -> Option<BackendTerminal> {
+/// OpenCode writes the session error to stdout before exiting with 1. The whole transcript must
+/// parse and end in an error. No answer text is admitted; a recognized filter stop can still have
+/// a complete tally on its deciding step.
+fn failure_before_exit_1(
+    result: &subprocess::SubprocessResult,
+) -> Option<(BackendError, Option<TokenUsage>)> {
     if result.end != subprocess::SubprocessEnd::Exited(1) || !result.prompt_delivered {
         return None;
     }
-    let (_, BackendTerminal::Failed(mut error)) =
+    let (events, BackendTerminal::Failed(mut error)) =
         parse_opencode_transcript(&result.stdout, true).ok()?
     else {
         return None;
     };
+    let usage = events.into_iter().find_map(|event| match event {
+        BackendEvent::ReportedUsage(usage) => Some(usage),
+        _ => None,
+    });
     error.message.push_str(backend::BEFORE_EXIT_1);
-    Some(BackendTerminal::Failed(error))
+    Some((error, usage))
 }
 
 /// The parser accepts only `step_start`, `text`, `step_finish`, and `error`; it rejects `tool_use` because a tool invocation violates the zero-tool contract.
@@ -426,6 +451,8 @@ fn parse_opencode_transcript(
 ) -> Result<(Vec<BackendEvent>, BackendTerminal), String> {
     let mut events = Vec::new();
     let mut terminal: Option<BackendTerminal> = None;
+    // An accepted step can have no report. A repeated filter stop cannot replace that first result.
+    let mut step_report = None;
     for (index, line) in stdout.split(|byte| *byte == b'\n').enumerate() {
         if line.is_empty() {
             continue;
@@ -477,10 +504,14 @@ fn parse_opencode_transcript(
                 });
             }
             "step_finish" => {
-                let reason = value
-                    .get("part")
+                let part = value.get("part");
+                let reason = part
                     .and_then(|part| part.get("reason"))
                     .and_then(serde_json::Value::as_str);
+                let read_report = || {
+                    part.and_then(|part| part.get("tokens"))
+                        .and_then(TokenUsage::from_opencode)
+                };
                 let finish_reason = match reason {
                     // A tool-calling step is tool activity, equivalent to the `tool_use` event rejected above; accepting it would also publish the pre-tool text beside the final answer.
                     Some("tool-calls") => {
@@ -499,6 +530,9 @@ fn parse_opencode_transcript(
                         if terminal.as_ref() != Some(&content_filter_stop()) {
                             commit_terminal(&mut terminal, content_filter_stop(), line_no)?;
                         }
+                        if step_report.is_none() {
+                            step_report = Some(read_report());
+                        }
                         continue;
                     }
                     Some(_) => {
@@ -510,6 +544,7 @@ fn parse_opencode_transcript(
                     BackendTerminal::Completed { finish_reason },
                     line_no,
                 )?;
+                step_report = Some(read_report());
             }
             "error" => {
                 let failure = error_terminal(&value);
@@ -539,9 +574,15 @@ fn parse_opencode_transcript(
     let Some(terminal) = terminal else {
         return Err("output ended without a terminal event".to_owned());
     };
-    // What the model wrote ahead of the stop is no answer, and nobody is given it.
+    // A filter stop admits no answer. If a different failure won, it cannot take that step's tally.
     if terminal == content_filter_stop() {
         events.clear();
+    } else if !matches!(&terminal, BackendTerminal::Completed { .. }) {
+        step_report = None;
+    }
+    // The tally goes first so a failed replay append cannot hide it.
+    if let Some(usage) = step_report.flatten() {
+        events.insert(0, BackendEvent::ReportedUsage(usage));
     }
     Ok((events, terminal))
 }
@@ -678,6 +719,40 @@ fn error_terminal(value: &serde_json::Value) -> BackendTerminal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_written_usage_enters_replay_ahead_of_the_selected_text() {
+        for written in [0, 5] {
+            let step = serde_json::json!({
+                "type": "step_finish", "part": { "reason": "stop", "tokens": {
+                    "input": 12, "output": written, "reasoning": 2,
+                    "cache": { "read": 4, "write": 0 }
+                }}
+            });
+            let transcript = format!("{}\n{step}", r#"{"type":"text","part":{"text":"answer"}}"#,);
+            let (events, terminal) =
+                parse_opencode_transcript(transcript.as_bytes(), false).unwrap();
+            assert_eq!(
+                terminal,
+                BackendTerminal::Completed {
+                    finish_reason: FinishReason::Completed
+                }
+            );
+            let text = BackendEvent::AssistantText {
+                text: "answer".to_owned(),
+                finish_reason: None,
+            };
+            if written == 0 {
+                assert_eq!(events, [text]);
+            } else {
+                let tally = TokenUsage::from_wire(&serde_json::json!({
+                    "input": 12, "output": 7, "cache_read": 4, "cache_write": 0
+                }))
+                .unwrap();
+                assert_eq!(events, [BackendEvent::ReportedUsage(tally), text]);
+            }
+        }
+    }
 
     #[test]
     fn inline_config_neutralizes_opencode_substitution_tokens() {
@@ -856,6 +931,27 @@ mod tests {
             assert!(backend::is_content_filter(&told.message), "{lines:?}");
             assert!(backend::is_provider_stop(&told.message), "{lines:?}");
             assert!(backend::is_provider_answer(&told.message), "{lines:?}");
+        }
+        let reported_step = |output| {
+            let mut step = step("content-filter");
+            step["part"]["tokens"] = serde_json::json!({
+                "input": 10, "output": output, "reasoning": 0,
+                "cache": {"read": 0, "write": 0}
+            });
+            step
+        };
+        let report = TokenUsage::from_wire(&serde_json::json!({
+            "input": 10, "output": 10, "cache_read": 0, "cache_write": 0
+        }))
+        .unwrap();
+        for (first, expected) in [(10, vec![BackendEvent::ReportedUsage(report)]), (0, vec![])] {
+            let lines = [text(), filtered(), reported_step(first), reported_step(99)];
+            let stdout: String = lines.iter().map(|line| format!("{line}\n")).collect();
+            assert_eq!(
+                parse_opencode_transcript(stdout.as_bytes(), true).unwrap(),
+                (expected, content_filter_stop()),
+                "a later step must not supply or replace the first step's tally"
+            );
         }
         for (cause, message) in [
             ("read ECONNRESET", "connection to the provider failed"),
@@ -1174,10 +1270,7 @@ mod tests {
             prompt_delivered: true,
             record_retained: false,
         };
-        match failure_before_exit_1(&result)? {
-            BackendTerminal::Failed(error) => Some(error),
-            other => panic!("expected a failed terminal: {other:?}"),
-        }
+        failure_before_exit_1(&result).map(|(error, _)| error)
     }
 
     /// The error counts behind exit code 1 alone: every other end keeps its own terminal, whatever the output holds.

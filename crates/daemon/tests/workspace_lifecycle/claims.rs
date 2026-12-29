@@ -360,13 +360,15 @@ async fn a_publication_sent_again_behind_done_leaves_no_file_and_no_address() {
 }
 
 /// Behind `done` an ingest of the erased bytes for another object takes no class from the ended evidence, so the answer of
-/// `kernel.egress.decide` no longer tells a right guess from a wrong one. It rejects the class that a retired row folds
-/// into the next reference to its bytes.
+/// `kernel.egress.decide` no longer tells a right guess from a wrong one, asked with an owner that lives and cites the
+/// guess, since the class decides nothing for another. It rejects the class that a retired row folds into the next
+/// reference to its bytes.
 #[tokio::test]
 async fn behind_done_the_class_of_an_erased_text_tells_no_guess_from_another() {
     let daemon = start().await;
     let store = daemon.store();
-    write(&daemon, "note", vec![insert("note", "note")]).await;
+    let operations = vec![insert("note", "note"), insert("citer", "citer")];
+    write(&daemon, "notes", operations).await;
     materialize(&store);
     erased_record(&daemon, "note").await;
     let mut answers = Vec::new();
@@ -375,7 +377,8 @@ async fn behind_done_the_class_of_an_erased_text_tells_no_guess_from_another() {
             domain_id: "memory".to_string(),
             ..ingest_request(key, guess.as_bytes(), Sensitivity::Normal)
         };
-        store.ingest_artifact(request).unwrap();
+        let guessed = store.ingest_artifact(request).unwrap();
+        cite(&store, "dec-citer", &guessed.evidence_id);
         for destination in ["local", "remote"] {
             let digest = sha256_hex(guess.as_bytes());
             let ask = egress_request(
@@ -384,7 +387,7 @@ async fn behind_done_the_class_of_an_erased_text_tells_no_guess_from_another() {
                 &digest,
                 destination,
                 "normal",
-                "note",
+                "citer",
             );
             answers.push(daemon.call(ask).await["decision"].clone());
         }

@@ -9,6 +9,7 @@ use daemon::claim_sources::ClaimMaterializer;
 use daemon::kernel_route_fixtures::sha256_hex;
 use daemon::projection_gates::ProjectionHook;
 use daemon::projection_lifecycle::ControlState;
+use daemon::search_lifecycle_owner::SearchLifecycleOwner;
 use daemon::search_seed::SeedVerification;
 use kernel::KernelStore;
 use serde_json::json;
@@ -55,31 +56,28 @@ fn record(daemon: &KernelDaemon) -> Option<ControlState> {
     owner.map(|owner| owner.lifecycle_record())
 }
 
-/// Waits until the daemon's own slices have brought the attempt, or any where none is named, to the current family.
-async fn current(daemon: &KernelDaemon, attempt: Option<&str>) {
-    let deadline = Instant::now() + Duration::from_secs(60);
-    loop {
-        let state = record(daemon);
-        if matches!(&state, Some(ControlState::Current(intent))
-            if attempt.is_none_or(|attempt| attempt == intent.attempt_id))
-        {
-            return;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "{attempt:?} is not current: {state:?}"
-        );
-        tokio::time::sleep(Duration::from_millis(50)).await;
+/// The attempt that the lifecycle's record brought to the current family.
+fn current(owner: &SearchLifecycleOwner) -> Option<String> {
+    match owner.lifecycle_record() {
+        ControlState::Current(intent) => Some(intent.attempt_id),
+        _ => None,
     }
 }
 
-/// Has the operator's request rebuild the projection, behind the first build, which the daemon registers itself.
+/// Has the operator's request rebuild the projection, behind the first build, which the daemon registers itself. The
+/// lifecycle's loop stands still while the request is recorded, and again behind the rebuild, until the next call or the
+/// daemon's end: its next slice starts the embeddings' supervisor on the new family, and the two write the family's
+/// files while a test reads them.
 pub async fn rebuild(daemon: &KernelDaemon) {
-    current(daemon, None).await;
+    daemon.hold_slice(current).await;
     let request = envelope("search.lifecycle.rebuild", daemon.project(), json!({}));
     let recorded = daemon.call(request).await;
     assert_eq!(recorded["kind"], "recorded", "{recorded}");
-    current(daemon, recorded["attempt_id"].as_str()).await;
+    let attempt = recorded["attempt_id"].as_str().unwrap().to_owned();
+    let rebuilt = move |owner: &SearchLifecycleOwner| current(owner).filter(|it| *it == attempt);
+    daemon.hold_slice(rebuilt).await;
+    let owner = daemon.handler().search_lifecycle().unwrap();
+    assert!(owner.maintenance().is_none(), "a supervisor runs already");
 }
 
 /// The projection's places that hold a text.
@@ -116,6 +114,8 @@ async fn an_erase_waits_for_the_projection_to_be_rebuilt() {
     let second = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(second["erase"], pending("search_projection"));
     assert_eq!(places(root, &texts), all);
+    // The slice that was held catches the family up with the erase and records what it asks for.
+    daemon.hold_slice(|_| Some(())).await;
     assert_eq!(attempt(), stood, "no rebuild was asked for");
 
     rebuild(&daemon).await;
@@ -215,15 +215,16 @@ async fn search_is_disabled_behind_the_overwrite_of_an_address_that_its_receipt_
     assert!(!named[0].is_empty(), "the family's receipt names the text");
 
     let ask = |method| envelope(method, daemon.project(), json!({}));
-    // A disable leaves its consumer registered where that has yet to pass a commit.
+    // A disable leaves its consumer registered where that has yet to pass a commit. The rebuild left the lifecycle's loop
+    // held, and each hold lets one slice through.
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
+        daemon.hold_slice(|_| Some(())).await;
         let status = daemon.call(ask("search.lifecycle.status")).await;
         if status["progress"]["lag_commits"] == 0 {
             break;
         }
         assert!(Instant::now() < deadline, "{status}");
-        tokio::time::sleep(Duration::from_millis(50)).await;
     }
     let answer = daemon.call(ask("search.lifecycle.disable")).await;
     assert_eq!(answer["kind"], "disabled", "{answer}");

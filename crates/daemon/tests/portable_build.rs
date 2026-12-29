@@ -30,6 +30,8 @@ mod gateway_process;
 mod host_records;
 #[path = "portable_gateway/sequences.rs"]
 mod sequences;
+#[path = "portable_gateway/version_2.rs"]
+mod version_2;
 
 use std::collections::HashSet;
 use std::io::Write as _;
@@ -49,7 +51,7 @@ use gateway_process::{
 use portable_conformance::{
     BindExpect, BuildProvider, CAUTIONED_SOURCE, Case, CaseResult, Caution, Launch, Memory, Needed,
     Provider, ProviderError, Routes, ScriptedProvider, Sent, Statement, Step, StoreState, Stored,
-    ThroughClient, comparison, fixtures_dir, fixtures_version_2_dir, load_cases, run, run_dir,
+    ThroughClient, comparison, fixtures_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, DEADLINE_MS, EndBody,
@@ -3334,10 +3336,17 @@ fn every_reach_case_passes_on_a_real_build() {
     passes_on_a_real_build(&fixtures_dir().join("../tests/cases/reach"), 3);
 }
 
-/// Version 2's cases, `fixtures-version-2` of the conformance crate.
+/// Version 2's cases, `fixtures-version-2` of the conformance crate. This build lists no `write` and none of `capture`,
+/// `select`, `summarize` and `edit`, so the cases that need one are not served.
 #[test]
-fn every_case_of_version_2_passes_on_a_real_build() {
-    passes_on_a_real_build(&fixtures_version_2_dir(), 28);
+fn every_case_of_version_2_that_a_real_build_serves_passes_on_it() {
+    let build = Build::new();
+    let mut provider = build.provider();
+    version_2::passes_but_for_the_operations_it_does_not_list(&mut provider, HOST_REVISION);
+    provider
+        .stop()
+        .expect("the last case's gateways close and the daemon stops");
+    assert_eq!(build.state(), "stopped", "the run left its daemon running");
 }
 
 /// The build's own matcher, which counts the terms of a query of forty and more in one pass over a text: it finds a

@@ -26,21 +26,6 @@ const COMPACTION_OFF = "set `compaction.enabled` to `false` in eidnara.jsonc";
 const OPENCODE = pinnedReleases(harnesses.opencode);
 const PI = pinnedReleases(harnesses.pi);
 
-const PINNED_NODE =
-    `Pi's launcher run Node.js ${harness_runtimes.node} from nodejs.org ` +
-    "(where it finds node on PATH, put that one first)";
-
-/** What there is to install for Pi, which is too long for a notice, by the Node.js that runs the one that is there. */
-const PI_BY_HAND = {
-    pinned: `Install it with \`npm install -g @earendil-works/pi-coding-agent@${PI.at(-1)}\`, and let ${PINNED_NODE}.`,
-    other: `Let ${PINNED_NODE}.`,
-    // No order on PATH gives that Pi another one.
-    brought:
-        "Pi's own installer brought its Node.js, and its Pi runs on that one whatever your PATH says. " +
-        `Run \`npm install -g @earendil-works/pi-coding-agent@${PI.at(-1)}\` with Node.js ` +
-        `${harness_runtimes.node} from nodejs.org, and put that Pi first on PATH.`,
-} as const;
-
 /** `byItself` is what a user sets so that the harness compacts and Eidnara does not. */
 const RUNNERS: Readonly<
     Record<HarnessId, { name: string; release: string; install: string; byItself: string }>
@@ -55,7 +40,7 @@ const RUNNERS: Readonly<
     pi: {
         name: "Pi",
         release: `Pi ${anyRelease(PI)} under Node.js ${harness_runtimes.node}`,
-        install: "Install what `eidnara doctor --harness pi` names",
+        install: "Run `eidnara setup --harness pi`, which can fetch both",
         byItself: COMPACTION_OFF,
     },
 };
@@ -75,11 +60,6 @@ const MAX_SHOWN_REASON_CHARS = 200;
 /** Why an installation has no files of a pinned release to bring. */
 export interface Withheld {
     readonly reason: string;
-    /**
-     * Set where the release is a pinned one, and another Node.js than the pinned one runs it. Pi's own installer can
-     * have `brought` that one, and its launcher puts it ahead of PATH.
-     */
-    readonly otherNode?: true | "brought";
 }
 
 /** Why a start brought the daemon no runner though the installation has one, by the reason of its `artifact.harness_copy`. */
@@ -137,9 +117,7 @@ export function runnerNotice(
         withheld === undefined
             ? ""
             : ` (${shownPlainText(withheld.reason, MAX_SHOWN_REASON_CHARS)})`;
-    const known = LEFT_OUT[leftOut ?? ""];
-    const node = withheld?.otherNode === true ? "other" : (withheld?.otherNode ?? "pinned");
-    const { gets, step } = known ?? {
+    const { gets, step } = LEFT_OUT[leftOut ?? ""] ?? {
         gets: `This installation brings none${reason}.`,
         step: install,
     };
@@ -150,10 +128,6 @@ export function runnerNotice(
         key,
         // The step of `harness_inputs_differ` stops the daemon already, and a new copy alone needs no stop.
         end: key === undefined || leftOut === "harness_inputs_differ" ? START_AGAIN : STOP_DAEMON,
-        others: [
-            ...others,
-            ...(harness === "pi" && known === undefined ? [PI_BY_HAND[node]] : []),
-            START_NOTICE_REMEDY,
-        ],
+        others: [...others, START_NOTICE_REMEDY],
     };
 }

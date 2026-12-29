@@ -43,6 +43,7 @@ use crate::config::{ReviewApply, ReviewReads, Stage1Model};
 use crate::history_summarizer_producer::StatedAddresses;
 use crate::memory_capture::UserConsent;
 use crate::memory_capture::switch::CaptureWord;
+use crate::model_usage::ModelUsage;
 use crate::panic_words::how_it_ended;
 
 /// The pause between two stage-1 attempts of one run after one ended without an answer.
@@ -134,6 +135,7 @@ pub struct ReviewSwitch {
 pub struct SwitchedReview {
     /// The factory host-routed requests connect through. Without one, a switched project is listed and left unreviewed.
     pub producers: Option<Arc<dyn HistorySummarizerProducerFactory>>,
+    model_usage: Option<Arc<ModelUsage>>,
     /// Whether the search lifecycle owner runs the claim consumer; this worker runs it otherwise.
     pub claims_published: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
     claims: Mutex<ClaimProgress>,
@@ -142,7 +144,7 @@ pub struct SwitchedReview {
     /// Where typed-classifier requests wait for the harness; the daemon's `memory.review.classify` handlers hold the same exchange.
     pub classifiers: Arc<ClassifierExchange>,
     /// The user's consent to capture, which a session review asks for as capture does.
-    capture_consent: UserConsent<CaptureWord>,
+    pub(crate) capture_consent: UserConsent<CaptureWord>,
     /// The review that the user's own file has on as it stands. A pass can last for minutes, and its projects and their settings are those of its start.
     pub(crate) review_reads: UserConsent<ReviewReads>,
     /// Whether the files that decide for a root have memory on as they stand. While memory is off no stored one is reviewed.
@@ -184,6 +186,11 @@ impl SwitchedReview {
             classifiers,
             ..Self::default()
         }
+    }
+
+    pub(crate) fn with_model_usage(mut self, usage: Arc<ModelUsage>) -> Self {
+        self.model_usage = Some(usage);
+        self
     }
 
     /// Whether the stored memories of `root` may be reviewed now. It can wait for the user's file and for the root's.
@@ -676,7 +683,8 @@ impl Worker {
             switch.provider_addresses.clone(),
             model.clone(),
         )
-        .ok()?;
+        .ok()?
+        .with_model_usage(self.switched.model_usage.as_ref(), &root.project_digest);
         let sender = Arc::new(Sender::through_host(Arc::new(host)));
         Some(StageOne {
             approval: DisclosureApproval {
@@ -818,6 +826,8 @@ impl Worker {
                 );
                 continue;
             };
+            let host =
+                host.with_model_usage(self.switched.model_usage.as_ref(), &root.project_digest);
             // Under `review: session` the review model reads each session that ended beside the delivered statements, and stored memories are not reviewed one by one. `apply: propose` writes nothing a reader has not accepted, so it keeps the per-memory review, whose proposals wait for a reader.
             if switch.review == crate::config::ReviewScope::Session
                 && switch.apply != ReviewApply::Propose

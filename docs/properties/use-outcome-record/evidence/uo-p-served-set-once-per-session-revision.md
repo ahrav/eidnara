@@ -14,11 +14,12 @@ revision.
 - Key and digest: `crates/daemon/src/use_outcome_writer.rs:428-431`; the request
   digest binds the ids, the harness, and the role (`request_digest`
   (`crates/daemon/src/use_outcome_writer.rs:479`)).
-- Call sites: `record_use_outcome` runs after the commit bookkeeping, at the
-  call in `first_transform` (`crates/daemon/src/lib.rs:10090`) and the call in
-  `rerun_transform` (`crates/daemon/src/lib.rs:10017`), and at the call in
-  `run_transform` when a committed pass fails its boundary read
-  (`crates/daemon/src/lib.rs:9807`).
+- Call sites: `record_use_outcome` runs once for a pass, as it ends: at the call
+  in `settle_transform_pass` (`crates/daemon/src/lib.rs#settle_transform_pass`),
+  at the call in `rerun_transform` (`crates/daemon/src/lib.rs#rerun_transform`)
+  when the rerun fails, and at the call in `run_transform`
+  (`crates/daemon/src/lib.rs#run_transform`) when a committed pass fails its
+  boundary read.
 - The slug keeps `revision`; the key is the served-set digest (OQ3-12).
 
 - Guarantee under test: For one (project digest, harness, session, served-set
@@ -42,8 +43,8 @@ revision.
   (`crates/daemon/src/use_outcome_writer_tests.rs#every_kernel_error_maps_to_a_closed_outcome`);
   `an_emergency_pass_that_reruns_records_one_serve`
   (`crates/daemon/src/use_outcome_writer_tests.rs#an_emergency_pass_that_reruns_records_one_serve`);
-  `only_an_unready_kernel_leaves_the_pass_to_retry_its_serve`
-  (`crates/daemon/src/use_outcome_writer_tests.rs#only_an_unready_kernel_leaves_the_pass_to_retry_its_serve`);
+  `a_pass_that_reruns_hands_its_serve_to_the_kernel_once`
+  (`crates/daemon/src/use_outcome_writer_tests.rs#a_pass_that_reruns_hands_its_serve_to_the_kernel_once`);
   `a_hard_fold_answers_while_another_writer_holds_the_kernel_writer`
   (`crates/daemon/src/use_outcome_writer_tests.rs#a_hard_fold_answers_while_another_writer_holds_the_kernel_writer`);
   `a_fold_past_the_writes_in_flight_counts_a_deadline_and_a_later_fold_repairs_it`
@@ -94,10 +95,10 @@ between; a CAS retry.
 
 - Sources examined: the specification (#1145) open questions and the code cited above.
 - Findings: A deadline, an unready Kernel, or a lost fence leaves the serve for
-  a later write at its digest: a rerun in the same pass when the Kernel was not
-  Ready at the hand-off and no write was handed off (a write handed to a Ready
-  Kernel settles the pass whatever its outcome), or a later HARD fold that
-  another input requests over the same served set, such as context pressure.
+  a later write at its digest: a later HARD fold that another input requests
+  over the same served set, such as context pressure. A pass hands its serve
+  over once, as it ends, that of the block in its answer: a rerun does not retry
+  it.
   The pass hands the write to a tracked blocking job and answers while the job
   waits for the Kernel writer
   (`a_hard_fold_answers_while_another_writer_holds_the_kernel_writer`); when

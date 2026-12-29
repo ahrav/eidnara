@@ -2760,13 +2760,16 @@ fn an_ingest_under_a_forgotten_receipt_publishes_nothing_beside_a_retired_twin()
     let alone = store.ingest_exact_artifact(sent()).unwrap_err();
     assert_eq!(alone.kind(), ArtifactErrorKind::InvalidInput);
     assert!(!path.exists());
-    let batch = store.ingest_exact_artifacts_with(
+    let mut refused = None;
+    let batch = store.ingest_exact_artifacts_held_with(
         source_fixture::intent("batch"),
-        vec![sent()],
+        vec![(sent(), None)],
         None,
+        &mut refused,
         |_, _| Ok(String::new()),
     );
     assert_eq!(batch.unwrap_err(), KernelError::Conflict);
+    assert_eq!(refused, Some(ArtifactErrorKind::InvalidInput));
     assert!(!path.exists());
     assert_eq!(staged_entries(root.path()), 0);
     assert_eq!(reservation_count(root.path()), 0);

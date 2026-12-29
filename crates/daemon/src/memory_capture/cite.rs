@@ -133,7 +133,7 @@ pub(super) fn settlement_key(job: &CaptureJob) -> Option<SessionIdentity> {
 
 /// The fragment id a capture checkpoint writes for a message it cannot pass
 /// through: a SHA-256 hex digest, `:`, and a canonical decimal offset.
-pub(super) fn is_hashed_source_id(id: &str) -> bool {
+pub(crate) fn is_hashed_source_id(id: &str) -> bool {
     let Some((digest, offset)) = id.split_once(':') else {
         return false;
     };

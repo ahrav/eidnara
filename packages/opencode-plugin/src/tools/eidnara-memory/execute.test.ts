@@ -1,7 +1,7 @@
 import { describe, expect, setSystemTime, test } from "bun:test";
 import vector from "../../../../../crates/daemon/tests/fixtures/memory-tool-ids.json";
 import { HostCallError } from "../../shared/host-client/errors";
-import { KernelClient } from "../../shared/kernel-client";
+import { KernelClient, LaneFullError } from "../../shared/kernel-client";
 import { MemoryInputError, renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES } from "./constants";
@@ -266,6 +266,52 @@ describe("executeEidnaraMemory", () => {
         });
         await expect(archive("mem_never", "call-other")).rejects.toThrow(
             "memory not found or not visible from this project: mem_never",
+        );
+    });
+
+    test("a redelivered archive whose receipt check finds the lane full says that nothing answered it, and does not ask for a new one", async () => {
+        const { kernel, transport, client } = harness();
+        kernel.seedDecision({ object_id: "mem_a", decision_kind: "NAMING", summary: "A." });
+        const archive = () => run(client, "archive", { objectId: "mem_a" }, "call-archive");
+        expect(JSON.parse(await archive())).toMatchObject({ outcome: "applied" });
+        const send = transport.call.bind(transport);
+        transport.call = async (call) => {
+            if (call.method !== "kernel.commit") return send(call);
+            throw new LaneFullError();
+        };
+        expect(await archive()).toBe(
+            "Error: The daemon did not answer whether mem_a is there or was archived by an earlier delivery of this call (unavailable:lane_full).",
+        );
+        transport.call = send;
+        expect(JSON.parse(await archive())).toMatchObject({ outcome: "already applied" });
+    });
+
+    test("the busy answer of a create alone names the memory that an earlier delivery would have stored", async () => {
+        const busy =
+            "Error: Memory is busy with other calls. Nothing is wrong: send this call again by itself.";
+        const text = { category: "NAMING", content: "Made up.", reason: "made up" };
+        const { kernel, transport, client } = harness();
+        for (const object_id of ["mem_a", "mem_b"])
+            kernel.seedDecision({ object_id, decision_kind: "NAMING", summary: object_id });
+        const send = transport.call.bind(transport);
+        transport.call = async (call) => {
+            if (call.method === "kernel.commit") throw new LaneFullError();
+            return send(call);
+        };
+        for (const [action, args] of [
+            ["revise", { ...text, objectId: "mem_a" }],
+            ["merge", { ...text, objectIds: ["mem_a", "mem_b"] }],
+            ["archive", { objectId: "mem_a" }],
+        ] as const) {
+            const answer = await run(client, action, args as EidnaraMemoryArgs, "call-busy");
+            expect([action, answer]).toEqual([action, busy]);
+        }
+        const create = () => run(client, "create", text, "call-create");
+        const refused = await create();
+        transport.call = send;
+        const { objectId } = JSON.parse(await create()) as CommitReply;
+        expect(refused).toBe(
+            `${busy} If an earlier delivery of this call was stored, its memory is \`${objectId}\`: read it before you send the call again.`,
         );
     });
 
@@ -653,6 +699,217 @@ describe("executeEidnaraMemory", () => {
         expect(reply.missingObjectIds.length).toBeGreaterThan(0);
         expect(reply.missingObjectIds.length + (reply.elidedRequestedIdCount ?? 0)).toBe(20);
         expect(reply.elidedRequestedIdCount).toBeGreaterThan(0);
+    });
+});
+
+describe("executeEidnaraMemory evidence", () => {
+    const NEEDS_EVIDENCE =
+        "a FINDING needs 'evidence'. Say what showed it: a command and its output, a file and its line, or a test.";
+    const MERGE_NEEDS_EVIDENCE =
+        "merge of findings that each hold evidence requires 'evidence': state what shows the merged memory; the targets' evidence is not combined automatically";
+    const write = async (
+        { client, kernel, transport }: ReturnType<typeof harness>,
+        action: EidnaraMemoryAction,
+        args: EidnaraMemoryArgs,
+        call: string,
+    ) => {
+        const before = transport.calls.length;
+        const reply = JSON.parse(await run(client, action, args, call)) as CommitReply;
+        expect(reply.outcome).toBe("applied");
+        // A write sends its evidence, stated or kept from the finding it replaces, as the rationale and nowhere else: not behind the summary, not in the commit's cause.
+        const stored = kernel.objects.get(reply.objectId)?.decision;
+        const kept = stored?.decision_kind === "FINDING" ? stored.payload.rationale : "";
+        const evidence = args.evidence?.trim() || kept;
+        if (evidence) {
+            const text = JSON.stringify(evidence).slice(1, -1);
+            const sent = transport.calls.slice(before).map((made) => made.body);
+            expect(JSON.stringify(sent)).toContain(text);
+            const withoutRationale = (key: string, value: unknown) =>
+                key === "rationale" ? undefined : value;
+            expect(JSON.stringify(sent, withoutRationale)).not.toContain(text);
+        }
+        // A redelivery is answered from the first write, whichever text that one stored.
+        const live = kernel.liveRows();
+        expect(JSON.parse(await run(client, action, args, call))).toMatchObject({
+            outcome: "already applied",
+            objectId: reply.objectId,
+        });
+        expect(kernel.liveRows()).toEqual(live);
+        return {
+            objectId: reply.objectId,
+            rationale: kernel.objects.get(reply.objectId)?.decision?.payload.rationale,
+        };
+    };
+
+    test.each([
+        undefined,
+        null,
+        " \n",
+    ])("a finding whose evidence is %p is refused before any request", async (evidence) => {
+        const { client, transport } = harness();
+        const args = rawArgs({ category: "FINDING", content: CONTENT, reason: "kept", evidence });
+        await expect(run(client, "create", args, "call-bare")).rejects.toThrow(
+            new MemoryInputError(NEEDS_EVIDENCE),
+        );
+        expect(transport.calls).toHaveLength(0);
+    });
+
+    test("evidence stands ahead of a reason in a category that stands, which stores a reason alone as before", async () => {
+        const h = harness();
+        const create = { category: "CONSTRAINTS", content: CONTENT, reason: "asked for" };
+        expect((await write(h, "create", create, "call-1")).rationale).toBe("asked for");
+        const both = { ...create, evidence: " a test " };
+        const { objectId, rationale } = await write(h, "create", both, "call-2");
+        expect(rationale).toBe("a test");
+        const revise = { objectId, content: "Use it twice", reason: "clarified" };
+        const revised = await write(h, "revise", revise, "call-3");
+        expect(revised.rationale).toBe("clarified");
+        await expect(
+            run(h.client, "revise", { ...revise, reason: "another" }, "call-3"),
+        ).rejects.toThrow("That write could not be matched with this request");
+        const shown = { objectId: revised.objectId, evidence: "a second test" };
+        expect((await write(h, "revise", shown, "call-4")).rationale).toBe("a second test");
+        for (const [call, evidence] of [
+            ["blank", " "],
+            ["null", null],
+        ]) {
+            const unshown = rawArgs({ ...create, evidence });
+            const made = await write(h, "create", unshown, `call-${call}-1`);
+            expect(made.rationale).toBe("asked for");
+            const again = rawArgs({ objectId: made.objectId, reason: "clarified", evidence });
+            const redone = await write(h, "revise", again, `call-${call}-2`);
+            expect(redone.rationale).toBe("clarified");
+        }
+    });
+
+    test("a finding keeps its evidence through a revise that gives a reason, and new evidence replaces it", async () => {
+        const h = harness();
+        // A command and its output: the evidence is kept whole.
+        const firstRun = "first run\nits output";
+        const finding = { category: "FINDING", content: CONTENT, evidence: firstRun };
+        const first = await write(h, "create", finding, "call-1");
+        const reason = "clarified";
+        const kept = await write(
+            h,
+            "revise",
+            rawArgs({ objectId: first.objectId, content: "Use it.", reason, evidence: " " }),
+            "call-2",
+        );
+        expect(kept.rationale).toBe(firstRun);
+        const shown = { objectId: kept.objectId, reason, evidence: "second run" };
+        const revised = await write(h, "revise", shown, "call-3");
+        expect(revised.rationale).toBe("second run");
+        await expect(
+            run(h.client, "revise", { ...shown, evidence: "third run" }, "call-3"),
+        ).rejects.toThrow("That write could not be matched with this request");
+        // A restated category beside a blank and a null evidence, as a call that fell back to its raw arguments sends them: the revise is applied and keeps the evidence.
+        const restated = rawArgs({
+            objectId: revised.objectId,
+            category: " FINDING ",
+            reason,
+            evidence: null,
+        });
+        const still = await write(h, "revise", restated, "call-restated");
+        expect(still.rationale).toBe("second run");
+        const archive = { objectId: still.objectId, reason: "fixed", evidence: "a run" };
+        await run(h.client, "archive", archive, "call-4");
+        const commit = h.transport.calls.at(-1)?.body as { intent: { cause: string } };
+        expect(commit.intent.cause).toBe("call-4 reason: fixed");
+    });
+
+    test("a merge keeps the evidence of its first target where no other holds any, and asks for evidence where more than one holds some", async () => {
+        const h = harness();
+        const finding = { category: "FINDING", content: CONTENT, evidence: "first run" };
+        const first = await write(h, "create", finding, "call-1");
+        const other = await write(h, "create", { ...finding, evidence: "other run" }, "call-2");
+        // The second target is a finding that another writer left without evidence.
+        const bare = `mem_${"b".repeat(32)}`;
+        h.kernel.seedDecision({ object_id: bare, decision_kind: "FINDING", summary: "Bare." });
+        const one = { category: "FINDING", content: "One.", reason: "clarified" };
+        const merged = await write(
+            h,
+            "merge",
+            { ...one, objectIds: [first.objectId, bare] },
+            "call-3",
+        );
+        expect(merged.rationale).toBe("first run");
+        // The targets' evidence would leave without a word of the caller's, so the merge is refused as an input error and sends no commit: where it names no category, where its evidence is blank or null, where it states a reason alone, and where the survivor takes another category.
+        const both = { content: "One.", objectIds: [merged.objectId, other.objectId] };
+        const live = h.kernel.liveRows();
+        const commits = () => h.transport.methods().filter((method) => method === "kernel.commit");
+        const sent = commits();
+        expect(sent.length).toBeGreaterThan(0);
+        for (const without of [
+            {},
+            { evidence: " \n" },
+            { evidence: null },
+            { category: "FINDING", reason: "clarified" },
+            { category: "CONSTRAINTS", reason: "settled" },
+        ]) {
+            const refused = run(h.client, "merge", rawArgs({ ...both, ...without }), "call-4");
+            const refusal = await refused.catch((error: unknown) => error);
+            expect(refusal).toBeInstanceOf(MemoryInputError);
+            expect((refusal as Error).message).toBe(MERGE_NEEDS_EVIDENCE);
+        }
+        expect(h.kernel.liveRows()).toEqual(live);
+        expect(commits()).toEqual(sent);
+        const shownTwice = await write(h, "merge", { ...both, evidence: "both runs" }, "call-4");
+        expect(shownTwice.rationale).toBe("both runs");
+    });
+
+    test("a finding that becomes a memory of another category stores a reason as that category does", async () => {
+        const h = harness();
+        const finding = { category: "FINDING", content: CONTENT, evidence: "a run" };
+        const { objectId } = await write(h, "create", finding, "call-1");
+        const category = "CONSTRAINTS";
+        const turned = await write(h, "revise", { objectId, category }, "call-2");
+        expect(turned.rationale).toBe("a run");
+        const other = await write(h, "create", finding, "call-3");
+        const settled = { objectId: other.objectId, category, reason: "settled" };
+        expect((await write(h, "revise", settled, "call-4")).rationale).toBe("settled");
+        const last = await write(h, "create", finding, "call-5");
+        const emptied = { objectId: last.objectId, category, reason: " " };
+        expect((await write(h, "revise", emptied, "call-6")).rationale).toBe("");
+    });
+
+    test("a memory of another category becomes a finding with evidence alone", async () => {
+        const h = harness();
+        const seeded = { category: "CONSTRAINTS", content: CONTENT, reason: "asked for" };
+        const { objectId } = await write(h, "create", seeded, "call-1");
+        const turned = { objectId, category: "FINDING" };
+        await expect(run(h.client, "revise", turned, "call-2")).rejects.toThrow(
+            new MemoryInputError(NEEDS_EVIDENCE),
+        );
+        expect(h.kernel.objects.get(objectId)?.invalidated_commit_seq).toBeNull();
+        const shown = { ...turned, evidence: "a test" };
+        expect((await write(h, "revise", shown, "call-3")).rationale).toBe("a test");
+    });
+
+    test("a create replay recovered from the row compares the evidence that the row stores", async () => {
+        const h = harness();
+        const args = {
+            category: "REJECTED_APPROACH",
+            antiMemory: ANTI_MEMORY,
+            reason: "asked for",
+            evidence: "a test",
+        };
+        const { objectId, rationale } = await write(h, "create", args, "call-1");
+        expect(rationale).toBe("a test");
+        // As the daemon answers once the generated expiry has moved on: the row, and no receipt, answers the call.
+        const redelivered = async (again: EidnaraMemoryArgs) => {
+            h.kernel.nextCommitState = { kind: "invalid", reason: "operation_key_reused" };
+            const text = await run(h.client, "create", again, "call-1");
+            expect(h.kernel.nextCommitState).toBeNull();
+            return text;
+        };
+        expect(JSON.parse(await redelivered(args))).toMatchObject({
+            outcome: "already applied",
+            objectId,
+        });
+        expect(await redelivered({ ...args, evidence: "another test" })).toContain(
+            "That write could not be matched with this request",
+        );
+        expect(h.kernel.liveRows()).toHaveLength(1);
     });
 });
 
