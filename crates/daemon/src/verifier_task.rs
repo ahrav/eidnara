@@ -74,7 +74,7 @@ fn bound_projects(bindings: &Mutex<crate::RouteBindings>) -> Vec<Project> {
     projects
 }
 
-/// The production flag reader: each project root's effective `verifier.enabled`.
+/// The production flag reader: the user tier's `verifier.enabled` for each project root, `false` while that tier is unresolved.
 pub(crate) fn enabled_reader() -> Arc<dyn Fn(&Path) -> bool + Send + Sync> {
     enabled_reader_with(|key| std::env::var_os(key))
 }

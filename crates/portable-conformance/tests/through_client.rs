@@ -16,8 +16,7 @@ use portable_conformance::{
 };
 use portable_contract::{
     Answer, BindAnswer, BindBody, BindReply, BindRequest, Client, FindAnswer, FindBody,
-    FindRequest, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
-    Refusal, Reply, decode_answer,
+    FindRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Reply, decode_answer,
 };
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
@@ -1082,8 +1081,8 @@ enum Writes {
     Find,
     /// A line over the bound, and the Find behind it.
     LongThenFind,
-    /// A `reach` under the Find's request id, and no Find.
-    Reach,
+    /// The request of this word under the Find's request id, and no Find.
+    Instead(&'static str),
     /// A line whose one member is this word, around the members of the Find behind it, and that Find.
     WordThenFind(&'static str),
 }
@@ -1138,25 +1137,26 @@ impl CaseClient for Wire {
                 };
                 Some(json!({ word: named }).to_string())
             }
-            Writes::Find | Writes::Reach => None,
+            Writes::Find | Writes::Instead(_) => None,
         };
         if let Some(line) = &ahead {
             let written = writeln!(self.requests, "{line}");
             written.expect("the line ahead is written");
         }
         let request_id = "w".to_owned();
-        if matches!(self.writes, Writes::Reach) {
-            let reach = ReachRequest {
-                request_id,
-                handle: request.handle,
-                sources: vec![ReachSource {
-                    source: "team".to_owned(),
-                    workspace: "w".to_owned(),
-                    directory: None,
-                    existing_project: false,
-                }],
+        if let Writes::Instead(word) = self.writes {
+            let mut members = match word {
+                "reach" => json!({"sources": [{"source": "team", "workspace": "w"}]}),
+                "end" => json!({}),
+                "write" => json!({"source": "memory", "write_id": "a-lamp", "deadline_ms": 9,
+                    "retire": {"key": "k", "revision": 0}}),
+                _ => json!({"deadline_ms": 9,
+                    "offer": {"parts": [{"id": "a-kite", "by": "user", "text": "a paper kite"}]}}),
             };
-            return Reply::Answer(self.exchange(portable_contract::Request::Reach(reach), 1));
+            members["request_id"] = json!(request_id);
+            members["handle"] = json!(request.handle);
+            let other = serde_json::from_value(json!({ word: members })).expect("a request");
+            return Reply::Answer(self.exchange(other, 1));
         }
         let find = FindRequest {
             request_id,
@@ -1200,22 +1200,25 @@ fn wired(counted: Counted, writes: Writes, case: Case) -> (CaseResult, Routes, u
     (report.cases[0].result.clone(), routes, calls, answers_read)
 }
 
-/// A client that writes a `reach` in place of a Find with candidates gets the refusal that such a Find gets, under the
-/// id it wrote, and fails the step: the provider has seen no Find. The same step passes where the client writes the
-/// Find, which reaches the provider. An adapter that paired the `reach`'s id with the step would pass both.
+/// A client that writes a `reach`, an `end`, a `write` or a `capture` in place of a Find with candidates gets the refusal
+/// that such a Find gets, under the id it wrote, and fails the step: the provider has seen no Find. The same step passes
+/// where the client writes the Find, which reaches the provider. An adapter that paired the id of one of the four with
+/// the step would pass both.
 #[test]
-fn a_reach_in_place_of_a_find_with_candidates_fails_the_step() {
+fn another_request_in_place_of_a_find_with_candidates_fails_the_step() {
     let find = json!([{"find": {"gateway": "g", "query": "victor", "sources": ["memory"], "limit": 5,
         "deadline_ms": 1000, "candidates": [], "expect": {"refused": "malformed_request"}}}]);
     let refused = json!({"request_id": "w", "refusal": "malformed_request"});
     let (result, routes, calls, answers_read) = through_wire(Writes::Find, find.clone());
     assert_eq!((result, calls), (CaseResult::Pass, 2));
     assert_eq!((&answers_read[1], routes.left), (&refused, Vec::new()));
-    let (result, _, calls, answers_read) = through_wire(Writes::Reach, find);
-    assert_eq!(answers_read[1], refused);
-    let reason = failed_at(&result, 3);
-    assert!(reason.contains("request id"), "{reason}");
-    assert_eq!(calls, 1, "the Bind alone");
+    for word in ["reach", "end", "write", "capture"] {
+        let (result, _, calls, answers_read) = through_wire(Writes::Instead(word), find.clone());
+        assert_eq!(answers_read[1], refused, "{word}");
+        let reason = failed_at(&result, 3);
+        assert!(reason.contains("request id"), "{word}: {reason}");
+        assert_eq!(calls, 1, "the Bind alone behind a {word}");
+    }
 }
 
 #[test]
@@ -1256,7 +1259,7 @@ fn the_far_end_refuses_a_line_over_the_bound_and_serves_the_next() {
 #[test]
 fn a_line_named_for_a_word_that_has_no_request_is_refused_and_reaches_no_provider() {
     let words = ["capture", "select", "summarize", "edit", "infer"];
-    for word in words {
+    for &word in &words[1..] {
         let mut case = case(json!([find_victor()]));
         let Step::Bind(bind) = &mut case.steps[2] else {
             panic!("the case binds at its step 2");

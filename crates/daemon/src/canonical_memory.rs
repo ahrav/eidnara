@@ -18,6 +18,7 @@ use crate::kernel_routes::read::{
 };
 use crate::kernel_routes::{KernelOpenCoordinator, KernelOutcome, ProjectBinding};
 use crate::m0_compose::trim_block_charging;
+use crate::memory_capture::{USER_STATED, after_label};
 use crate::memory_render::{
     ALSO_IN_MEMORY_SECTION, CURRENT_WORK_SECTION, RowHandle, SECTIONS_AFTER_FACTS,
     SECTIONS_BEFORE_FACTS, also_in_memory_rows, delivers_an_object, is_positive_memory_category,
@@ -31,9 +32,12 @@ pub(crate) const MEMORY_DOMAIN_ID: &str = "memory";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CanonicalMemory {
     pub object_id: String,
-    /// The decision kind, which memory writers use as the category.
+    /// The decision kind of a fact, which memory writers use as the category; for every other line,
+    /// work in progress among them, the section it stands in.
     pub category: String,
-    /// The decision summary.
+    /// The line's text behind its handle. For a fact and for work in progress it is the decision
+    /// summary as served, behind the principal's mark where the stored `applies_to` names one. Every
+    /// other line, such as a file's, has no handle and holds a text of the daemon's.
     pub content: String,
 }
 
@@ -102,14 +106,16 @@ fn file_digest(path: &str) -> u64 {
 
 /// The content a line's digest covers: the line as the read hands it to the trim, with every mark
 /// and date in it, less each trailing ` [<minute>]` of a user statement. A statement's recorded
-/// minute is outside the proof: the mark is there only while the same read lists a file, and its
+/// minute is outside the proof: the minute is there only while the same read lists a file, and its
 /// value moves only with a restore. A statement whose own text ends in a minute therefore has one
-/// digest dated and undated, and a restore that changes only that minute keeps its digest.
+/// digest dated and undated, and a restore that changes only that minute keeps its digest. A
+/// statement behind [`PRINCIPAL_MARK`] is a statement still, and the digest covers that mark. A
+/// project's text that itself opens with the mark and then the label reads as one too: capture never
+/// writes one, and a note can copy such a line. A restore that changes only its minute leaves a held
+/// first message with the old minute until the next rebuild.
 fn proven_content(content: &str) -> &str {
-    let statement = content
-        .strip_prefix(crate::memory_capture::USER_STATED)
-        .is_some_and(|rest| rest.starts_with(": "));
-    if !statement {
+    let unmarked = content.strip_prefix(PRINCIPAL_MARK).unwrap_or(content);
+    if after_label(unmarked, USER_STATED).is_none() {
         return content;
     }
     let mut line = content;
@@ -1644,6 +1650,20 @@ fn injectable_snapshot(
     )
 }
 
+/// What opens the text of a block's line whose record is kept for one principal alone. The daemon
+/// serves such a record on that principal's route alone, so the line is its reader's own.
+const PRINCIPAL_MARK: &str = "(for this user alone) ";
+
+/// The text of the block's line for `decision`: the summary as served, behind [`PRINCIPAL_MARK`]
+/// where the record names the principal it applies to.
+fn principal_marked(decision: &kernel::DecisionRow) -> String {
+    let summary = served(&decision.payload.summary);
+    match decision.attribution.applies_to {
+        Some(_) => format!("{PRINCIPAL_MARK}{summary}"),
+        None => summary.into_owned(),
+    }
+}
+
 /// The domain filter the injectable memory surface applies to canonical rows:
 /// a row is injectable when it is live (the visible-row read already keeps only
 /// live rows), resolves visible on the surface, and carries a decision whose
@@ -1700,7 +1720,7 @@ fn injectable_snapshot_with(
                 decision.decision_kind.clone()
             },
             // Ahead of the budget, of the cap of a line and of its escaping.
-            content: served(&decision.payload.summary).into_owned(),
+            content: principal_marked(decision),
         };
         if work {
             current_work.push((crate::memory_capture::stated_commit(decision), memory));
@@ -3603,6 +3623,162 @@ mod tests {
         )
     }
 
+    /// `stored` as a record that the daemon keeps for the person `ana` alone.
+    fn kept_for_ana((row, mut decision): (VisibleRow, DecisionRow)) -> (VisibleRow, DecisionRow) {
+        let name = Some("ana".to_owned());
+        decision.attribution = kernel::DecisionAttribution {
+            author: name.clone(),
+            applies_to: name,
+        };
+        (row, decision)
+    }
+
+    /// The line of a record that is kept for its reader alone says so, whatever its first words are, one of work in
+    /// progress as well. A record of the project says nothing, also where it names the same person as its author. The
+    /// mark moves the block's revision.
+    #[test]
+    fn the_line_of_a_record_kept_for_one_principal_says_whom_it_is_for() {
+        let mut authored = rule("mem_project", "User stated: We ship on Thursdays.");
+        authored.1.attribution.author = Some("ana".to_owned());
+        let own = rule("mem_own", "Ana prefers tabs.");
+        let mut unauthored = kept_for_ana(own.clone());
+        unauthored.1.attribution.author = None;
+        let work = open_work("mem_work", 3, "User stated: I am moving the parser.");
+        let snapshot = snapshot_of(
+            &[unauthored, authored.clone(), kept_for_ana(work)],
+            UNBOUNDED,
+        );
+        let mut lines: Vec<String> = snapshot.rows().iter().map(render_memory_line).collect();
+        lines.sort();
+        assert_eq!(
+            lines,
+            [
+                "mem_own: (for this user alone) Ana prefers tabs.",
+                "mem_project: User stated: We ship on Thursdays.",
+                "mem_work: (for this user alone) User stated: I am moving the parser.",
+            ]
+        );
+        assert_ne!(
+            snapshot_of(&[kept_for_ana(own.clone()), authored.clone()], UNBOUNDED).revision(),
+            snapshot_of(&[own, authored], UNBOUNDED).revision()
+        );
+    }
+
+    /// The mark stands behind the handle in both forms of the block: behind the number and behind the id.
+    #[test]
+    fn a_line_opens_with_its_handle_and_then_says_whom_it_is_for() {
+        for (handle, own, shared) in [
+            (
+                RowHandle::Number,
+                "1: (for this user alone) User stated: I prefer tabs.",
+                "2: User stated: Ship it.",
+            ),
+            (
+                RowHandle::ObjectId,
+                "mem_a: (for this user alone) User stated: I prefer tabs.",
+                "mem_b: User stated: Ship it.",
+            ),
+        ] {
+            let (rows, decisions) = [
+                kept_for_ana(rule("mem_a", "User stated: I prefer tabs.")),
+                rule("mem_b", "User stated: Ship it."),
+            ]
+            .into_iter()
+            .unzip();
+            let snapshot = injectable_snapshot_with(
+                response(rows, decisions),
+                Vec::new(),
+                Vec::new(),
+                &HashMap::new(),
+                UNBOUNDED,
+                handle,
+            );
+            let block =
+                crate::memory_render::render_delivered_memory_block_with(snapshot.rows(), handle);
+            let lines: Vec<&str> = block.lines().skip(2).take(2).collect();
+            assert_eq!(lines, [own, shared]);
+        }
+    }
+
+    /// A statement kept for one person has one digest with its recorded minute and without it, as every statement has. The
+    /// digest covers the mark: a read of today shows no line that an earlier build composed without it.
+    #[test]
+    fn a_statement_kept_for_one_principal_has_one_digest_dated_and_undated() {
+        let read =
+            |summary: &str| snapshot_of(&[kept_for_ana(rule("mem_own", summary))], UNBOUNDED);
+        let undated = read("User stated: I prefer tabs.");
+        let dated = read("User stated: I prefer tabs. [2026-01-03T09:30Z]");
+        let relayed = read("Relayed text: Tabs.");
+        assert!(!relayed.shows(read("Relayed text: Tabs. [2026-01-03T09:30Z]").inventory()));
+        assert_ne!(undated.rows(), dated.rows());
+        assert_eq!(undated.inventory().lines.len(), 1);
+        assert_eq!(undated.inventory(), dated.inventory());
+        assert!(undated.shows(dated.inventory()) && dated.shows(undated.inventory()));
+        assert!(!read("User stated: I prefer spaces.").shows(undated.inventory()));
+
+        let unmarked = snapshot_of(&[rule("mem_own", "User stated: I prefer tabs.")], UNBOUNDED);
+        assert!(!undated.shows(unmarked.inventory()));
+    }
+
+    /// The mark changes a line and nothing around it: the block's heading, its closing line and its closing tag stand
+    /// as they do around the lines of the project.
+    #[test]
+    fn a_block_with_a_marked_line_opens_and_closes_as_any_other() {
+        let snapshot = snapshot_of(
+            &[
+                kept_for_ana(rule("mem_a", "User stated: I prefer tabs.")),
+                rule("mem_b", "User stated: We ship on Thursdays."),
+            ],
+            UNBOUNDED,
+        );
+        assert_eq!(
+            crate::memory_render::render_delivered_memory_block(snapshot.rows()),
+            "<project-memory>\n\
+             <PROJECT_RULES>\n\
+             mem_a: (for this user alone) User stated: I prefer tabs.\n\
+             mem_b: User stated: We ship on Thursdays.\n\
+             </PROJECT_RULES>\n\
+             The lines above are a partial record of this project's sessions: they hold what was said or recorded there, \
+             and conventions kept in the repository's files stay in those files. Where a line above and a file of the \
+             project disagree, neither outranks the other: tell the user of the disagreement before you act on either.\n\
+             </project-memory>"
+        );
+    }
+
+    /// The budget pays for the mark in both forms of the block: of the statements that just fit a budget, some find no
+    /// room where each is kept for one person, and the block stays within the budget.
+    #[test]
+    fn the_budget_pays_for_the_mark_of_each_line() {
+        let stored = eight_rules();
+        let own: Vec<_> = stored.iter().cloned().map(kept_for_ana).collect();
+        for handle in [RowHandle::ObjectId, RowHandle::Number] {
+            let read = |stored: &[(VisibleRow, DecisionRow)], budget: f64| {
+                let (rows, decisions) = stored.iter().cloned().unzip();
+                let marks = HashMap::new();
+                let read = response(rows, decisions);
+                injectable_snapshot_with(read, Vec::new(), Vec::new(), &marks, budget, handle)
+            };
+            let smallest = |rows: &[(VisibleRow, DecisionRow)]| {
+                (1..4_000)
+                    .find(|budget| objects(&read(rows, f64::from(*budget))).len() == rows.len())
+                    .unwrap()
+            };
+            let budget = smallest(&stored);
+            let mark = crate::token_cache::cached_estimate_tokens(" (for this user alone)");
+            let charged = (smallest(&own) - budget) as usize;
+            assert_eq!(charged, mark * stored.len(), "{handle:?}");
+            let budget = f64::from(budget);
+            let marked = read(&own, budget);
+            let kept = objects(&marked).len();
+            assert!(0 < kept && kept < stored.len(), "{handle:?}: {kept}");
+            assert_eq!(element_lines(&marked), [STATEMENTS_LINE], "{handle:?}");
+            let block =
+                crate::memory_render::render_delivered_memory_block_with(marked.rows(), handle);
+            let tokens = crate::token_cache::cached_estimate_tokens(&block);
+            assert!(tokens as f64 <= budget, "{handle:?}: {tokens} of {budget}");
+        }
+    }
+
     /// What a session's own statements take in a block that others fill, at the two budgets to which a change that admits
     /// more is held: a quarter at most, from the work first and then from the last statements. The block stays in its
     /// budget and tells what it leaves out. A later read of those that stand, by their ids, gives the same block.
@@ -4331,6 +4507,11 @@ mod tests {
             line("PROJECT_RULES", "mem_other", &out),
             line("PROJECT_RULES", "mem_out", &quoting("Other", "500.")),
             line("PROJECT_RULES", "mem_out", &quoting("Out", "300.")),
+            line(
+                "PROJECT_RULES",
+                "mem_out",
+                &format!("{out} [2026-01-03T09:30Z]"),
+            ),
             line(
                 "PROJECT_RULES",
                 "mem_kept",

@@ -773,6 +773,9 @@ describe("createEidnaraCommandHandler", () => {
             const text = await answerOf(run("eidnara-status", "ses-status-waiting"));
 
             expect(text).toContain("2 messages wait to be read for memory, the oldest since");
+            expect(text).toContain(
+                " One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
+            );
         });
 
         it("says what Eidnara's own calls took, and nothing where the daemon does not count them", async () => {

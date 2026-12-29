@@ -9654,6 +9654,62 @@ async fn a_pass_that_carries_memory_off_records_no_failed_command() {
     }
 }
 
+/// A pass that is refused at a root without the session's lineage, or for the conversation that its
+/// descent names there, records no failed command of its window and queues none of its answers. The
+/// control: the same window at the session's own root does both.
+#[tokio::test]
+async fn a_pass_refused_on_another_root_records_no_failed_command() {
+    let (handler, store, dir, project) = delivery_handler(failure_config()).await;
+    let other = dir.path().join("other-project");
+    std::fs::create_dir_all(&other).unwrap();
+    for (channel, session) in [(OTHER_PROJECT, "s1"), (40, "fork"), (41, "reader")] {
+        bind(&handler, channel, &other, session, failure_config());
+    }
+    let mut own = failed_command_request();
+    own["native_messages"] = json!([{ "id": "own-1", "type": "message", "parentId": null, "message": {
+        "role": "user", "content": [{ "type": "text", "text": "Read the plan." }], "timestamp": 800
+    } }]);
+    let served = call_transform_request_on_channel(&handler, FIRST, own).await;
+    assert_eq!(served["committed"], true, "{served}");
+
+    let mut window = failed_command_request();
+    let answer = json!({ "type": "text", "text": "The port is 4321." });
+    let content = window["native_messages"][1]["message"]["content"].as_array_mut();
+    content.unwrap().insert(0, answer);
+    let mut fork = window.clone();
+    for (member, value) in [
+        ("session_id", json!("fork")),
+        ("lineage_switched", json!(true)),
+        ("descent_edge_id", json!(1)),
+        ("prior_conversation_key", json!("s1")),
+        ("prior_epoch", json!(1)),
+        ("new_epoch", json!(2)),
+    ] {
+        fork[member] = value;
+    }
+    let queued = || {
+        let jobs = "SELECT count(*) FROM memory_capture_jobs";
+        let jobs = store.with_conn_for_test(|conn| conn.query_row(jobs, [], |row| row.get(0)));
+        jobs.unwrap()
+    };
+    let before: i64 = queued();
+    for (channel, request) in [(OTHER_PROJECT, window.clone()), (40, fork)] {
+        let refused = handler.handle_transform_for_test(test_route(channel), request);
+        assert_eq!(error_code(refused.await), "session_unresolved");
+    }
+    passes_settled(&handler).await;
+    let recorded = memory_rationales(&handler, (41, "reader"), &other).await;
+    assert!(recorded.is_empty(), "{recorded:?}");
+    assert_eq!(queued(), before);
+
+    let served = call_transform_request_on_channel(&handler, FIRST, window).await;
+    assert_eq!(served["status"], "ok", "{served}");
+    passes_settled(&handler).await;
+    let recorded = memory_rationales(&handler, (SECOND, "s2"), &project).await;
+    assert_eq!(recorded.len(), 1, "{recorded:?}");
+    assert!(queued() > before);
+}
+
 /// The transform handler derives a Pi window from the request's native rows
 /// and hands its failed command to a detached task, which writes the record
 /// from the call, the command, the exit code, and the result's time. A

@@ -187,6 +187,7 @@ async fn a_captured_statement_reads_as_its_quotation_and_no_word_of_its_record_f
         let answer = answer(&gateway, &handle, key).await;
         let content = json!({"category": category, "summary": summary, "rationale": rationale});
         assert_eq!(answer["content"], content);
+        assert_eq!(answer["provenance"]["source_kind"], "assistant");
         let bytes = answer.to_string();
         for id in planted {
             assert!(!bytes.contains(id), "{id:?} stands in {bytes}");
