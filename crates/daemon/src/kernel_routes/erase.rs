@@ -216,17 +216,19 @@ pub(super) fn settle(
     data_home: Option<&Path>,
     deadline: Instant,
 ) -> Result<Value, KernelError> {
-    let (_, record) = store.preview(Instant::now() + READ_WAIT, |preview| {
+    let read = store.preview(Instant::now() + READ_WAIT, |preview| {
         Record::read(preview, &mut ScopeFilter::new(project), object_id)
-    })?;
+    });
+    // The erase stands. Where its rows cannot be read, each start of the project goes, and the ids are told alone.
+    let (_, record) = read.inspect_err(|_| waiting.drop_starts(project, |_| true))?;
     let decisions: Vec<_> = (record.revisions.into_iter())
         .chain(record.copies)
         .collect();
-    let until: Until = (deadline, &|| false);
-    let cause = left_outside(store, &decisions, false, commit_seq, data_home, until);
     waiting.drop_starts(project, |id| {
         decisions.iter().any(|row| row.object_id == id)
     });
+    let until: Until = (deadline, &|| false);
+    let cause = left_outside(store, &decisions, false, commit_seq, data_home, until);
     Ok(erase_member(cause, &record.joined))
 }
 
@@ -376,15 +378,19 @@ pub(super) fn erase_project(
     let abandoned = waiting.abandon(project.digest(), budget);
     loop {
         // Each batch refuses a spent budget ahead of its commit, which is the check between two of them.
-        match take_batch(store, project, by, budget) {
+        #[cfg(test)]
+        crate::memory_capture::step_for_test(&waiting.held, "batch");
+        let taken = take_batch(store, project, by, budget);
+        // Behind each batch and ahead of each way out, since a sentence that was kept out during the batches is erased by
+        // one of them too. The starts of rows that no batch took yet go along, and their ids are told alone.
+        waiting.drop_starts(project, |_| true);
+        match taken {
             Ok(true) => std::thread::sleep(WRITER_TURN),
             Ok(false) => break,
             Err(KernelError::Deadline) => return answer(Some("records")),
             Err(error) => return Err(error),
         }
     }
-    // Behind the last batch, since a sentence that was kept out during the batches is erased by one of them too.
-    waiting.drop_starts(project, |_| true);
     let Some((found, log_is_truncated)) = abandoned else {
         return answer(Some("records"));
     };
@@ -602,5 +608,35 @@ mod tests {
         assert_eq!(found["cause"], "claim_artifacts");
         assert_eq!(asked(Some(&queue), 30_000, false)["state"], "done");
         assert_eq!(pending(), 0);
+    }
+
+    /// Where the record behind a commit cannot be read, no start of the project says whether it was erased, so each goes.
+    /// Those of another project stay.
+    #[test]
+    fn an_erased_record_that_cannot_be_read_takes_each_start_of_its_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let kernel = KernelStore::open(dir.path().join("kernel")).unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let waiting = WaitingMessages {
+            store: None,
+            gate: Arc::default(),
+            held: Arc::default(),
+        };
+        let other = ProjectBinding::new(&dir.path().join("kernel"));
+        {
+            let mut held = waiting.held.lock().unwrap();
+            held.hold_start_for_test(project.digest(), "own");
+            held.hold_start_for_test(&format!("{}:principal:a", project.digest()), "person's");
+            held.hold_start_for_test(other.digest(), "elsewhere");
+        }
+        let deadline = Instant::now() + READ_WAIT;
+        let settled = settle(&kernel, &project, ("absent", 1), &waiting, None, deadline);
+        assert_eq!(settled, Err(KernelError::NotFound));
+        let held = waiting.held.lock().unwrap();
+        assert_eq!(held.held_starts_for_test(), ["elsewhere"]);
+        assert_eq!(
+            held.held_repeats_for_test(),
+            ["own", "person's", "elsewhere"]
+        );
     }
 }

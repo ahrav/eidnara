@@ -27,6 +27,8 @@ pub(crate) use native::CaptureWaits;
 #[cfg(test)]
 pub(crate) use native::LEASE_DURATION;
 pub(crate) use native::NativeCaptureState;
+#[cfg(test)]
+pub(crate) use native::step_for_test;
 pub(crate) use queue_health::{CaptureQueueHealth, CaptureQueueSampler};
 pub use reading::{STATEMENT_CHANGE_SYSTEM_PROMPT, STATEMENT_READING_SYSTEM_PROMPT};
 use switch::CaptureWord;
@@ -3252,6 +3254,7 @@ impl CaptureWork {
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
         let mut reasons = Vec::new();
+        let erases = (self.native.lock().expect("native capture leases mutex")).erases;
         let time = PublicationTime {
             deadline,
             statement_scan: self.statement_scan,
@@ -3287,10 +3290,12 @@ impl CaptureWork {
             self.source_capture.record_capture_decisions(&reasons);
         }
         if !repeated.is_empty() {
+            #[cfg(test)]
+            step_for_test(&self.native, "hold");
             self.native
                 .lock()
                 .expect("native capture leases mutex")
-                .hold_repeats(job, repeated);
+                .hold_repeats(job, repeated, erases);
         }
         if self
             .store
@@ -7707,21 +7712,23 @@ struct CommitNotes {
 /// A rejected memory that a statement of the user repeats.
 struct RepeatedRule {
     memory: String,
-    /// The row that holds the statement, and the first characters of its quotation, as the Kernel stored it after
-    /// redaction. The rejected memory gives none of its own text.
-    start: Option<(String, String)>,
+    /// The row that holds the statement.
+    row: String,
+    /// The first characters of the statement's quotation, as the Kernel stored it after redaction. The rejected memory
+    /// gives none of its own text.
+    start: Option<String>,
 }
 
 /// The most characters of a kept-out sentence that a session is answered.
 const MAX_REPEAT_START: usize = 80;
 
-/// How the quotation of `record`, the rationale of the capture row `id`, starts in the store: its first line that is not
+/// How the quotation of `record`, the rationale of a capture row, starts in the store: its first line that is not
 /// blank, since a notice quotes one line. The Kernel redacts the whole record where [`capture_record`] left a value in it,
 /// and a record that does not parse behind that gives no start.
-fn stored_start(id: &str, record: &str) -> Option<(String, String)> {
+fn stored_start(record: &str) -> Option<String> {
     let stored: Value = serde_json::from_str(&redact_durable_text(record).text).ok()?;
     let line = stored.get("quote")?.as_str()?.trim_start().lines().next()?;
-    Some((id.to_owned(), line.chars().take(MAX_REPEAT_START).collect()))
+    Some(line.chars().take(MAX_REPEAT_START).collect())
 }
 
 /// How a commit admits the plan's user-attributed memories.
@@ -8068,7 +8075,8 @@ fn write_captured_memories(
         anchor_reason.record(&mut rationale, reasons);
         let evidence = citation.cite(&job.text, &memory.quote, &mut rationale, reasons);
         let rationale = capture_record(Value::Object(rationale));
-        let start = rejected.as_ref().and_then(|_| stored_start(id, &rationale));
+        let is_told = attributed && rejected.is_some();
+        let start = is_told.then(|| stored_start(&rationale)).flatten();
         let spec = kernel::DecisionSpec {
             decision_id: decision_id.clone(),
             object_id: id.into(),
@@ -8171,8 +8179,8 @@ fn write_captured_memories(
                 "stored {id} rejected: it repeats {row}, a memory that was taken out"
             ));
             if attributed {
-                let memory = row.clone();
-                (notes.borrow_mut().repeated).push(RepeatedRule { memory, start });
+                let (memory, row) = (row.clone(), id.to_owned());
+                (notes.borrow_mut().repeated).push(RepeatedRule { memory, row, start });
             }
         }
         if unread {
@@ -17679,8 +17687,7 @@ mod tests {
                 let rows = kernel
                     .decisions_for_objects_as_of(std::slice::from_ref(&id), kernel.tip().unwrap())
                     .unwrap();
-                let started = repeated.iter().flat_map(|rule| &rule.start);
-                assert!(started.clone().all(|(row, _)| *row == id));
+                assert!(repeated.iter().all(|rule| rule.row == id));
                 (id, repeated, rows[0].payload.rationale.clone())
             };
             let (first, ..) = state("first", "m1");
@@ -17692,7 +17699,7 @@ mod tests {
             let stored = serde_json::from_str::<Value>(&record).ok();
             let stored = stored.as_ref().and_then(|record| record["quote"].as_str());
             let stored = stored.map(str::trim_start);
-            let given = repeated[0].start.as_ref().map(|(_, start)| start.as_str());
+            let given = repeated[0].start.as_deref();
             assert_eq!(given, stored, "{record}");
             assert_eq!(stored, start, "{record}");
         }
@@ -17707,9 +17714,10 @@ mod tests {
         for named in [&ids[..], &ids[64..]] {
             let repeated = named.iter().map(|id| RepeatedRule {
                 memory: id.clone(),
+                row: String::new(),
                 start: None,
             });
-            state.hold_repeats(&job("job-a"), repeated.collect());
+            state.hold_repeats(&job("job-a"), repeated.collect(), 0);
         }
         assert_eq!(state.held_repeats_for_test(), ids[1..]);
     }

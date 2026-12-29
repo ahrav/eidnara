@@ -2686,6 +2686,9 @@ async fn drained_by(
             .await,
     );
     let starts = &answer["rejected_repeat_starts"];
+    let is_absent = |member: &str| answer.get(member).is_none();
+    assert!(answer["rejected_repeats"].is_array() || is_absent("rejected_repeats"));
+    assert!(starts.is_object() || is_absent("rejected_repeat_starts"));
     let told = match answer["rejected_repeats"].as_array() {
         Some(ids) => {
             let named = |id: &Value| {
@@ -2800,36 +2803,26 @@ async fn a_repeat_that_an_unattended_run_was_named_waits_on_for_a_terminal() {
     );
 }
 
-/// Queues `text` as the message `id` of `session`, and answers each work item with the
-/// message whole, in the words the daemon serves it. Returns the memory of it.
+/// Captures `text`, the message `id` of `session`, as one memory that quotes it whole. Returns that memory.
 async fn say_whole(
     handler: &Handler,
     (channel, session): (u16, &str),
     id: &str,
     text: &str,
 ) -> String {
-    let job = enqueue(handler, channel, session, &[(id, "user", text)])
+    let messages = [(id, "user", text)];
+    let job = enqueue(handler, channel, session, &messages)
         .await
         .remove(0);
-    let next = json!({"method": "memory.capture.next", "session_id": session, "model": "custom-native/model"});
-    let work = body(
-        handler
-            .handle_native_capture_next(test_route(channel), &next)
-            .await,
-    );
-    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
-    let message = &prompt["messages"][0];
-    // What the typed text holds reaches the record's own mask.
-    assert_eq!(message["text"], text);
-    let memory = json!({
-        "category": "PROJECT_RULES",
-        "content": "A project fact.",
-        "quote": message["text"],
-        "speaker": "user",
-    });
-    let decisions = json!([{"message_id": message["id"], "memories": [memory]}]);
-    let output = json!({"version": 1, "decisions": decisions}).to_string();
-    submit_capture(handler, channel, session, &work, output).await;
+    // The drain takes the message as it was typed alone, so what that holds reaches the record's own mask.
+    drain(handler, channel, session, &messages, |text, _| {
+        let content = Some("A project fact.");
+        vec![Extracted {
+            content,
+            ..fact(text)
+        }]
+    })
+    .await;
     let digest = kernel_route_fixtures::sha256_hex(format!("{job}:0").as_bytes());
     format!("mem_{}", &digest[..32])
 }
@@ -2958,27 +2951,243 @@ async fn an_erase_takes_the_start_of_a_repeat_that_waits_to_be_told() {
     }
 }
 
-/// Two messages state one rejected rule again ahead of one answer. It names the memory
-/// once, with the start of the sentence that was committed last.
+/// Has the first of `steps` that is reached send its name, and wait until its sender is dropped. A step that is named
+/// twice stops twice.
+fn stop_at<const N: usize>(
+    handler: &Handler,
+    steps: [&'static str; N],
+) -> (
+    tokio::sync::mpsc::UnboundedReceiver<&'static str>,
+    [std::sync::mpsc::Sender<()>; N],
+) {
+    let (reached, stops) = tokio::sync::mpsc::unbounded_channel();
+    let mut waits = Vec::new();
+    let senders = steps.map(|step| {
+        let (go_on, wait) = std::sync::mpsc::channel();
+        waits.push((step, wait));
+        go_on
+    });
+    let waits = Mutex::new(waits);
+    let stop = move |step: &'static str| {
+        let wait = {
+            let mut waits = waits.lock().unwrap();
+            let at = waits.iter().position(|(named, _)| *named == step);
+            at.map(|at| waits.remove(at).1)
+        };
+        if let Some(wait) = wait {
+            reached.send(step).unwrap();
+            assert!(wait.recv().is_err());
+        }
+    };
+    handler.native_capture.lock().unwrap().step_for_test = Some(Arc::new(stop));
+    (stops, senders)
+}
+
+/// The repeat is committed, and its start is not held yet when an erase overwrites the sentence, or the rejected memory,
+/// and answers. The session is told the id alone.
 #[tokio::test]
-async fn of_two_repeats_of_one_rule_the_later_one_is_quoted() {
+async fn an_erase_ahead_of_the_hold_of_a_committed_repeat_leaves_the_id_alone() {
+    for erased in ["rejected", "repeat", "nothing"] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        bind(&handler, SECOND, &project, "s2", capture_config());
+        bind(&handler, 32, &project, "says", capture_config());
+        let first = state_fridays(&handler, &project, 31, "states").await;
+        mark(&handler, &project, &first, "explicit_reject").await;
+        // The queue knows the message again, so the row of the repeat is known ahead of its commit.
+        let job = enqueue(&handler, 32, "says", &[("again", "user", FRIDAYS)]).await;
+        let digest = kernel_route_fixtures::sha256_hex(format!("{}:0", job[0]).as_bytes());
+        let row = format!("mem_{}", &digest[..32]);
+
+        let (mut stops, [hold]) = stop_at(&handler, ["hold"]);
+        let says = say_whole(&handler, (32, "says"), "again", FRIDAYS);
+        let erases = async {
+            assert_eq!(stops.recv().await, Some("hold"));
+            let target = if erased == "rejected" { &first } else { &row };
+            if erased != "nothing" {
+                let operation =
+                    json!({"op": "erase_decision", "object_id": target, "operator_id": "operator"});
+                let answer = commit_operation(&handler, &project, "erase", operation).await;
+                assert_eq!(answer["state"]["kind"], "available", "{answer}");
+            }
+            drop(hold);
+        };
+        let (repeat, ()) = tokio::join!(says, erases);
+        assert_eq!(repeat, row);
+        let start = (erased == "nothing").then_some(FRIDAYS);
+        assert_eq!(
+            drained(&handler, 32, "says").await,
+            ("ready".to_owned(), json!({first.as_str(): start})),
+            "{erased}"
+        );
+    }
+}
+
+/// A project's erase takes the start of a repeat that is committed while it runs, whether that is held ahead of the batch
+/// that overwrites the sentence or behind the erase's answer.
+#[tokio::test]
+async fn a_projects_erase_takes_the_start_of_a_repeat_that_is_committed_ahead_of_a_batch() {
+    for is_held_late in [false, true] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        bind(&handler, SECOND, &project, "s2", capture_config());
+        bind(&handler, 32, &project, "says", capture_config());
+        let first = state_fridays(&handler, &project, 31, "states").await;
+        mark(&handler, &project, &first, "explicit_reject").await;
+
+        let (mut stops, [batch, hold]) = stop_at(&handler, ["batch", "hold"]);
+        let (committed, commits) = tokio::sync::oneshot::channel();
+        let (answered, answers) = tokio::sync::oneshot::channel();
+        let erases = async {
+            let operation = json!({"op": "erase_project", "operator_id": "operator"});
+            let answer = commit_operation(&handler, &project, "erase", operation).await;
+            assert_eq!(answer["state"]["kind"], "available", "{answer}");
+            // Nothing waits for it where the hold came first.
+            let _ = answered.send(());
+        };
+        let says = async {
+            commits.await.unwrap();
+            say_whole(&handler, (32, "says"), "again", FRIDAYS).await
+        };
+        let steps = async {
+            assert_eq!(stops.recv().await, Some("batch"));
+            committed.send(()).unwrap();
+            assert_eq!(stops.recv().await, Some("hold"));
+            if is_held_late {
+                drop(batch);
+                answers.await.unwrap();
+                drop(hold);
+                return;
+            }
+            drop(hold);
+            let held = || {
+                handler
+                    .native_capture
+                    .lock()
+                    .unwrap()
+                    .held_starts_for_test()
+            };
+            while held().is_empty() {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+            drop(batch);
+        };
+        let ((), repeat, ()) = tokio::join!(erases, says, steps);
+        assert!(is_overwritten(&handler, &project, &repeat));
+        assert_eq!(
+            drained(&handler, 32, "says").await,
+            ("ready".to_owned(), json!({first.as_str(): null})),
+            "{is_held_late}"
+        );
+    }
+}
+
+/// A project's erase whose deadline passes behind its first batch has overwritten the sentence, so its start is gone
+/// ahead of the repeat that ends the erase.
+#[tokio::test]
+async fn an_erase_that_ends_behind_a_batch_has_taken_the_start() {
     let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    bind(&handler, SECOND, &project, "s2", capture_config());
     bind(&handler, 32, &project, "says", capture_config());
     let first = state_fridays(&handler, &project, 31, "states").await;
     mark(&handler, &project, &first, "explicit_reject").await;
+    let repeat = say_whole(&handler, (32, "says"), "again", FRIDAYS).await;
+
+    let (mut stops, [one, two]) = stop_at(&handler, ["batch", "batch"]);
+    let operation = json!({"op": "erase_project", "operator_id": "operator"});
+    let mut request =
+        kernel_route_fixtures::commit_request(&project, "s2", "erase", vec![operation], vec![]);
+    request["deadline_ms"] = json!(3_000);
+    let erases = handler.dispatch_value_for_test(test_route(SECOND), request);
+    let steps = async {
+        stops.recv().await.unwrap();
+        drop(one);
+        stops.recv().await.unwrap();
+        // Well behind the deadline, also where the call's budget began late.
+        tokio::time::sleep(Duration::from_millis(3_100)).await;
+        drop(two);
+    };
+    let (answer, ()) = tokio::join!(erases, steps);
+    let answer = body(answer);
+    assert_eq!(answer["erase"]["cause"], "records", "{answer}");
+    assert!(is_overwritten(&handler, &project, &repeat));
+    assert_eq!(
+        drained(&handler, 32, "says").await,
+        ("ready".to_owned(), json!({first.as_str(): null}))
+    );
+}
+
+/// Whether an erase overwrote what the row `id` of `project` held.
+fn is_overwritten(handler: &Handler, project: &Path, id: &str) -> bool {
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let project = kernel_routes::ProjectBinding::new(project);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let (_, rows) = kernel
+        .preview(deadline, |preview| {
+            preview.remediated_decisions(project.scope())
+        })
+        .unwrap();
+    rows.iter().any(|row| row.object_id == id)
+}
+
+/// Two messages state one rejected rule again ahead of one answer. It names the memory
+/// once, with the start of the sentence that was committed last. An erase of that one's row takes the start, and an erase
+/// of the earlier one's row does not.
+#[tokio::test]
+async fn of_two_repeats_of_one_rule_the_later_one_is_quoted() {
     // A space before the closing mark makes no other statement.
     let later = "Always deploy on Fridays .";
-    for (id, sentence) in [("one", FRIDAYS), ("two", later)] {
-        say_whole(&handler, (32, "says"), id, sentence).await;
+    for (erased, start) in [(None, Some(later)), (Some(0), Some(later)), (Some(1), None)] {
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        bind(&handler, SECOND, &project, "s2", capture_config());
+        bind(&handler, 32, &project, "says", capture_config());
+        let first = state_fridays(&handler, &project, 31, "states").await;
+        mark(&handler, &project, &first, "explicit_reject").await;
+        let mut rows = Vec::new();
+        for (id, sentence) in [("one", FRIDAYS), ("two", later)] {
+            rows.push(say_whole(&handler, (32, "says"), id, sentence).await);
+        }
+        if let Some(row) = erased {
+            let operation =
+                json!({"op": "erase_decision", "object_id": rows[row], "operator_id": "operator"});
+            let answer = commit_operation(&handler, &project, "erase", operation).await;
+            assert_eq!(answer["state"]["kind"], "available", "{answer}");
+        }
+        assert_eq!(
+            drained(&handler, 32, "says").await,
+            ("ready".to_owned(), json!({first.as_str(): start})),
+            "{erased:?}"
+        );
+        assert_eq!(
+            drained(&handler, 32, "says").await,
+            ("ready".to_owned(), Value::Null)
+        );
     }
-    assert_eq!(
-        drained(&handler, 32, "says").await,
-        ("ready".to_owned(), json!({first.as_str(): later}))
-    );
-    assert_eq!(
-        drained(&handler, 32, "says").await,
-        ("ready".to_owned(), Value::Null)
-    );
+}
+
+/// Two sessions state one rejected rule again, each in words of its own, ahead of either one's answer. Each is quoted
+/// its own.
+#[tokio::test]
+async fn two_sessions_that_repeat_one_rule_are_quoted_their_own_words() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    bind(&handler, 32, &project, "says", capture_config());
+    bind(&handler, 33, &project, "works", capture_config());
+    let first = state_fridays(&handler, &project, 31, "states").await;
+    mark(&handler, &project, &first, "explicit_reject").await;
+    let sessions = [
+        (32, "says", FRIDAYS),
+        (33, "works", "Always deploy on Fridays ."),
+    ];
+    for (channel, session, sentence) in sessions {
+        say_whole(&handler, (channel, session), session, sentence).await;
+    }
+    for (channel, session, sentence) in sessions {
+        for told in [json!({first.as_str(): sentence}), Value::Null] {
+            assert_eq!(
+                drained(&handler, channel, session).await,
+                ("ready".to_owned(), told),
+                "{session}"
+            );
+        }
+    }
 }
 
 /// The commit of a repeat can come after the submission that froze its plan, in a

@@ -5670,14 +5670,7 @@ async fn a_disposition_preview_grants_the_way_back_from_a_rejection_under_a_vali
             Ok(String::new())
         })
         .unwrap();
-    let counted = || {
-        (
-            commit_log_count(&daemon),
-            admission_row_count(&daemon),
-            receipt_count(&daemon),
-        )
-    };
-    let before = counted();
+    let before = write_counts(&daemon);
 
     let operations = ["explicit_reject", "mark_stale"]
         .map(|event| disposition("decision-object-1", event))
@@ -5719,7 +5712,7 @@ async fn a_disposition_preview_grants_the_way_back_from_a_rejection_under_a_vali
         ]),
         "{previewed}"
     );
-    assert_eq!(counted(), before);
+    assert_eq!(write_counts(&daemon), before);
     assert_eq!(stored_disposition(&daemon, "decision-object-1"), "active");
     daemon.handler.shutdown().await.unwrap();
 }
