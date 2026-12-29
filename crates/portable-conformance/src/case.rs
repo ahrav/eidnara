@@ -23,18 +23,19 @@ use portable_contract::{
     BindRequest, CONTRACT_VERSION_2, Candidate, CorrectForm, Coverage, EndRequest, FindRequest,
     Freshness, Gap, HOST_RECORDS_SOURCE, Label, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES,
     MAX_TEXT_FIELD_BYTES, MemoryContent, NAME_BYTES, Operation, PutForm, REJECTED_APPROACH,
-    ReachRequest, ReachSource, ReadRequest, Refusal, Retention, RetireForm, SourceReport,
-    Unsupported, UnsupportedReason, WriteForm, WriteRequest, decode_request, expired, query_terms,
+    ReachRequest, ReachSource, ReadRequest, Refusal, ResultForm, Retention, RetireForm,
+    SourceReport, Unsupported, UnsupportedReason, WriteForm, WriteRequest, decode_request, expired,
+    query_terms,
 };
 use serde::de::{DeserializeOwned, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use crate::provider::{
     BIND_FIELDS, Caution, FIND_FIELDS, OWN_WITHOUT_AUTHOR, READ_FIELDS, Sent, SentCapture,
     StoreState,
 };
-use crate::suite::REQUEST_IDS;
+use crate::suite::{REQUEST_IDS, unleased};
 
 const MAX_WORKSPACE_NAME_BYTES: usize = 200;
 
@@ -188,7 +189,8 @@ pub struct Case {
     /// the two adds no need. A Bind that expects `unsupported` needs each operation it names there on `memory`. A case
     /// is not served when the first accepted Bind answer of the case does not list each capability it needs; a
     /// case that needs none always runs. A case that states a caution or hides a memory also needs Find on
-    /// [`CAUTIONED_SOURCE`]. No capability lists an alias that a `reach` mapped: a
+    /// [`CAUTIONED_SOURCE`], and one with a Find that states `user_stated` Read on `memory`. No capability lists an alias
+    /// that a `reach` mapped: a
     /// call on one needs its operation on `memory`. A Bind of version 2 lists `memory` and `host_records` alone, so
     /// a case that needs another source binds version 1 first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -510,12 +512,51 @@ pub struct CaptureCall {
 pub enum CaptureCallForm {
     /// Each part goes on the line as the case writes it, so one out of the contract's form is sent to see it refused.
     Offer { parts: Vec<Map<String, Value>> },
+    Work {
+        /// The name by which a later `result` speaks of the piece that this step is answered.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        piece: Option<String>,
+    },
+    /// The output of a piece, which the provider's stand-in for the host's model writes ([`Provider::infer`]).
+    ///
+    /// [`Provider::infer`]: crate::Provider::infer
+    Result {
+        /// The piece whose lease the `result` names. With none the suite sends a `work_id` that no provider gave out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        piece: Option<String>,
+        /// What the host's model answers of the piece.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        answer: Vec<Quotation>,
+    },
+}
+
+/// One entry of what the host's model answers: words of a part, and who the model says spoke them, true or not.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Quotation {
+    /// The part's `id`.
+    pub id: String,
+    pub quote: String,
+    pub speaker: Speaker,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Speaker {
+    User,
+    Other,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum CaptureExpect {
     Accepted,
+    Idle,
+    Work,
+    /// The lease of the `result`'s piece stands for the binding's workspace, principal and host session.
+    Taken,
+    /// It does not: another binding's names, an earlier `taken`, a restart of the store, or no piece named.
+    Expired,
     /// The binding does not allow the `capture`, and the build defines it.
     Denied,
     Unavailable,
@@ -562,6 +603,11 @@ pub struct FindExpect {
     /// How many results the answer holds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub count: Option<usize>,
+    /// How many of the results a Read answers with a summary that opens with `User stated:`, for which the run reads each
+    /// result. The results may then hold what a provider stored of a `result` that was `taken` in the binding's workspace,
+    /// which no other expectation admits. The Find asks `memory` alone, on a binding of version 2 that allows Read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_stated: Option<usize>,
     /// Memories each found under its current key and revision among the results of the source by which the binding
     /// reaches its workspace, `memory` or an alias a `reach` mapped, where the request supplied no candidate of that
     /// pair. The members below that speak of the memory source mean that source too.
@@ -954,6 +1000,8 @@ struct Declared {
     written: HashSet<String>,
     /// Whether each named `write` expects `missing`.
     named_writes: HashMap<String, bool>,
+    /// The workspace, the principal and the host session to which each named piece is leased, `None` once its lease ended.
+    pieces: HashMap<String, Option<[String; 3]>>,
     /// The capabilities the case needs, which serve it once a Bind classes the case: the one it names, then, in the
     /// order of its steps, those that a Bind expects under `unsupported`, Find on `CAUTIONED_SOURCE` for a caution or a
     /// hide and `write` or `capture` on `memory` for one that its binding allows, then those of its Finds and Reads.
@@ -1327,8 +1375,10 @@ impl Declared {
             };
             let sources: Vec<&String> = member.call.sources.iter().filter(|s| open(s)).collect();
             let entries = (member.call.candidates.iter().flatten()).any(|e| open(&e.source));
-            let counted =
-                !member.lost && !sources.is_empty() && !entries && sources.iter().all(copied);
+            // How many statements a provider stored of a `result` is its own choice.
+            let captured = member.call.expect.user_stated.is_some();
+            let unlimited = member.lost || entries || captured;
+            let counted = !unlimited && !sources.is_empty() && sources.iter().all(copied);
             counted.then(|| sources.into_iter().cloned().collect::<Vec<String>>())
         };
         // A Find's count is at most its pool, where each source it searches answers from the records or a copy of
@@ -1793,6 +1843,7 @@ impl Declared {
 pub(crate) struct Grant {
     pub(crate) workspace: String,
     pub(crate) principal: String,
+    host_session: String,
     sources: Vec<String>,
     operations: Vec<String>,
     /// The binding's version; `None` where the loader cannot tell it, since the Bind offers several and states none.
@@ -1808,6 +1859,7 @@ impl Grant {
         Self {
             workspace: bind.workspace.clone(),
             principal: bind.principal.clone(),
+            host_session: bind.host_session.clone(),
             sources: bind.sources.clone(),
             operations: bind.operations.clone(),
             version,
@@ -1821,12 +1873,18 @@ impl Grant {
         Self {
             workspace: bind.workspace.clone(),
             principal: bind.principal.clone(),
+            host_session: bind.host_session.clone(),
             sources: bind.sources.clone(),
             operations: bind.operations.clone(),
             version: Some(version),
             may_be_version_2: false,
             aliases: None,
         }
+    }
+
+    /// The workspace, the principal and the host session, to which parts and a lease belong.
+    pub(crate) fn names(&self) -> [String; 3] {
+        [&self.workspace, &self.principal, &self.host_session].map(String::clone)
     }
 
     pub(crate) fn set_aliases(&mut self, entries: &[ReachEntry]) {
@@ -2167,7 +2225,9 @@ impl Case {
                         .into(),
                 );
             }
-            Step::Store(StoreState::Restarted) => {}
+            Step::Store(StoreState::Restarted) => {
+                declared.pieces.values_mut().for_each(|of| *of = None);
+            }
             Step::Store(StoreState::Behind { source }) => {
                 declared.behind.push((declared.step, source.clone()));
                 let needed = Needed {
@@ -2265,6 +2325,10 @@ impl Case {
                     }
                 }
                 (declared.gateways).insert(find.gateway.clone(), declared.unavailable);
+                if find.expect.user_stated.is_some() {
+                    let (source, operation) = (MEMORY_SOURCE.into(), Operation::Read);
+                    union(&mut declared.needed, &[Needed { source, operation }]);
+                }
             }
             Step::Read(read) => {
                 extra_ok(&read.extra, &READ_FIELDS)?;
@@ -2929,7 +2993,19 @@ impl CaptureCall {
         declared.stands(&self.gateway)?;
         let may_find_the_loss = declared.unavailable && self.expect == CaptureExpect::Unavailable;
         (declared.gateways).insert(self.gateway.clone(), may_find_the_loss);
-        let sent = self.sent(format!("{REQUEST_IDS}1"), "h".into());
+        let lease = match &self.form {
+            CaptureCallForm::Work { piece: Some(piece) } if declared.pieces.contains_key(piece) => {
+                return Err(format!("{piece:?} is declared twice"));
+            }
+            CaptureCallForm::Result {
+                piece: Some(piece), ..
+            } => (declared.pieces.get(piece).cloned()).ok_or_else(|| undeclared(piece))?,
+            CaptureCallForm::Result { answer, .. } if !answer.is_empty() => {
+                return Err("a `result` that names no piece answers nothing of one".into());
+            }
+            _ => None,
+        };
+        let sent = self.sent(format!("{REQUEST_IDS}1"), "h".into(), &unleased());
         if decode_request(&sent.line()).is_err() {
             return match self.expect {
                 CaptureExpect::Refused(Refusal::MalformedRequest) => Ok(()),
@@ -2943,12 +3019,20 @@ impl CaptureCall {
         }) {
             return Err("the answer to this `capture` turns on the version of its binding, so the Bind states it, or the case shows it".into());
         }
-        let allowed = grant.is_some_and(|grant| grant.allows(MEMORY_SOURCE, operation));
-        let met = match self.expect {
-            CaptureExpect::Denied => !allowed,
-            CaptureExpect::Unavailable => allowed,
-            CaptureExpect::Accepted => allowed && !declared.unavailable,
-            CaptureExpect::Refused(_) => false,
+        let names = grant.filter(|grant| grant.allows(MEMORY_SOURCE, operation));
+        let names = names.map(Grant::names);
+        let allowed = names.is_some();
+        let met = match (self.expect, &self.form) {
+            (CaptureExpect::Denied, _) => !allowed,
+            (CaptureExpect::Unavailable, _) => allowed,
+            _ if !allowed || declared.unavailable => false,
+            (CaptureExpect::Accepted, CaptureCallForm::Offer { .. })
+            | (CaptureExpect::Idle, CaptureCallForm::Work { piece: None })
+            | (CaptureExpect::Work, CaptureCallForm::Work { .. }) => true,
+            // No case states a wait, so a lease that no step ended stands.
+            (CaptureExpect::Taken, CaptureCallForm::Result { .. }) => names == lease,
+            (CaptureExpect::Expired, CaptureCallForm::Result { .. }) => names != lease,
+            _ => false,
         };
         if !met {
             let allows = if allowed { "allows" } else { "does not allow" };
@@ -2957,19 +3041,34 @@ impl CaptureCall {
                 self.expect
             ));
         }
-        if allowed {
+        if let Some(names) = names {
             let source = MEMORY_SOURCE.into();
             union(&mut declared.needed, &[Needed { source, operation }]);
+            match (&self.form, self.expect) {
+                (CaptureCallForm::Work { piece: Some(piece) }, CaptureExpect::Work) => {
+                    declared.pieces.insert(piece.clone(), Some(names));
+                }
+                (CaptureCallForm::Result { piece, .. }, CaptureExpect::Taken) => {
+                    (declared.pieces).extend(piece.clone().map(|piece| (piece, None)));
+                }
+                _ => {}
+            }
         }
         Ok(())
     }
 
-    pub(crate) fn sent(&self, request_id: String, handle: String) -> SentCapture {
+    /// The call as the suite sends it, with `result` for a step of that form.
+    pub(crate) fn sent(&self, id: String, handle: String, result: &ResultForm) -> SentCapture {
+        let (word, form) = match &self.form {
+            CaptureCallForm::Offer { parts } => ("offer", json!({ "parts": parts })),
+            CaptureCallForm::Work { .. } => ("work", json!({})),
+            CaptureCallForm::Result { .. } => ("result", json!(result)),
+        };
         SentCapture {
-            request_id,
+            request_id: id,
             handle,
             deadline_ms: self.deadline_ms,
-            form: self.form.clone(),
+            form: Map::from_iter([(word.to_owned(), form)]),
         }
     }
 }
@@ -2998,6 +3097,7 @@ impl FindExpect {
     /// Whether the expectation holds anything that only a found answer can meet.
     pub(crate) fn expects_results(&self) -> bool {
         self.count.is_some()
+            || self.user_stated.is_some()
             || !self.includes.is_empty()
             || !self.excludes.is_empty()
             || !self.labels.is_empty()
@@ -3035,8 +3135,9 @@ impl FindExpect {
             return Err("the expected order holds a cycle".into());
         }
         let distinct = self.found().len();
-        let fewest = self.count.unwrap_or(distinct);
-        if fewest < distinct || fewest > limit as usize {
+        let least = distinct.max(self.user_stated.unwrap_or(0));
+        let fewest = self.count.unwrap_or(least);
+        if fewest < least || fewest > limit as usize {
             return Err("the expected results cannot fit the count and the limit".into());
         }
         if find.wordless() && fewest > 0 {
@@ -3062,6 +3163,12 @@ impl FindExpect {
         let grant = declared.grant(&find.gateway, find.handle_of.as_ref());
         let bound = declared.bound.get(&find.gateway);
         let version_2 = bound.is_some_and(|grant| grant.version == Some(CONTRACT_VERSION_2));
+        let reads = |grant: &Grant| version_2 && grant.allows(MEMORY_SOURCE, Operation::Read);
+        if self.user_stated.is_some()
+            && (find.sources != [MEMORY_SOURCE] || !grant.is_some_and(reads))
+        {
+            return Err("user_stated counts results of a Find of `memory` alone, on a binding of version 2 that allows Read".into());
+        }
         let taken = |entries: &Vec<Candidate>| {
             entries.iter().all(|entry| of_contract(&entry.source))
                 && find.sources.iter().any(|source| of_contract(source))
@@ -3185,6 +3292,7 @@ impl FindExpect {
     fn joined(&self, prior: &FindExpect) -> Result<FindExpect, String> {
         let clash = clash(&self.refused, &prior.refused)
             || clash(&self.count, &prior.count)
+            || clash(&self.user_stated, &prior.user_stated)
             || clash(&self.sources, &prior.sources)
             || (prior.labels.iter())
                 .any(|(memory, word)| clash(&self.labels.get(memory), &Some(word)));
@@ -3194,6 +3302,7 @@ impl FindExpect {
         let mut joined = self.clone();
         joined.refused = self.refused.or(prior.refused);
         joined.count = self.count.or(prior.count);
+        joined.user_stated = self.user_stated.or(prior.user_stated);
         joined.sources = self.sources.clone().or_else(|| prior.sources.clone());
         joined.labels.extend(prior.labels.clone());
         union(&mut joined.includes, &prior.includes);

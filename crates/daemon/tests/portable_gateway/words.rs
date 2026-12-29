@@ -69,16 +69,20 @@ async fn a_line_named_for_a_word_is_refused_under_its_id_with_no_call() {
     assert!(double.store().seam_calls > before);
 }
 
-/// `work` and `result` stand in the document's table of a `capture`, and this build defines neither: a line that holds one
-/// is refused under its own id with no call, ahead of what a binding allows. The Find behind the lines of each binding is
-/// the control of the calls.
+/// This build defines `work` and `result` and serves neither: a line that holds one is `denied` under its own id with no
+/// call, on a binding of either version that lists the words and on none, and its log line holds the outcome and nothing of
+/// the form. One whose `result` holds an `outcome` is refused. The Find behind the lines of each binding is the control of
+/// the calls.
 #[tokio::test]
-async fn a_capture_with_a_form_that_this_build_does_not_define_is_refused_on_every_binding_and_on_none()
- {
+async fn a_work_and_a_result_are_denied_on_every_binding_and_on_none_with_no_call() {
     let double = Workspaces::default();
     double.write("ws-own", 1, "own", "alpha");
     let lines = |handle: &str| {
-        let forms = [r#""work":{}"#, r#""result":{"work_id":"w-1","output":"o"}"#];
+        let forms = [
+            r#""work":{}"#,
+            r#""result":{"work_id":"a-marked-lease","output":"a marked harbor"}"#,
+            r#""result":{"work_id":"a-marked-lease","outcome":"refused"}"#,
+        ];
         let line = |(id, form): (usize, &str)| {
             format!(
                 r#"{{"capture":{{"request_id":"c-{id}","handle":"{handle}","deadline_ms":1000,{form}}}}}"#
@@ -86,19 +90,26 @@ async fn a_capture_with_a_form_that_this_build_does_not_define_is_refused_on_eve
         };
         forms.into_iter().enumerate().map(line).collect::<String>()
     };
-    let refused =
-        [0, 1].map(|id| json!({"request_id": format!("c-{id}"), "refusal": "malformed_request"}));
+    let expected = json!([
+        {"request_id": "c-0", "outcome": "denied"},
+        {"request_id": "c-1", "outcome": "denied"},
+        {"request_id": "c-2", "refusal": "malformed_request"},
+    ]);
     let answered = async |gateway: &mut Gateway<Workspaces>, input: String| {
         let before = double.store().seam_calls;
-        let mut output = Vec::new();
-        let served = serve(gateway, input.as_bytes(), &mut output, std::io::sink()).await;
+        let (mut output, mut log) = (Vec::new(), Vec::new());
+        let served = serve(gateway, input.as_bytes(), &mut output, &mut log).await;
         assert_eq!(served.unwrap(), Served::Ended);
         assert_eq!(double.store().seam_calls, before);
-        json_lines(output)
+        let log = json_lines(log);
+        let outcomes: Vec<&serde_json::Value> = log[..3].iter().map(|of| &of["outcome"]).collect();
+        assert_eq!(outcomes, ["denied", "denied", "malformed_request"]);
+        assert!(!json!(log).to_string().contains("marked"), "{log:?}");
+        json!(json_lines(output))
     };
     let mut unbound =
         Gateway::with_daemon(GatewayConfig::new("/no-connection-file"), double.clone());
-    assert_eq!(answered(&mut unbound, lines("h")).await, refused);
+    assert_eq!(answered(&mut unbound, lines("h")).await, expected);
     for version in [1, 2] {
         let mut bind = bind_of("ws-own", &[]);
         bind.versions = vec![version];
@@ -108,7 +119,7 @@ async fn a_capture_with_a_form_that_this_build_does_not_define_is_refused_on_eve
         let input = lines(&bound.handle);
         assert_eq!(
             answered(&mut bound.gateway, input).await,
-            refused,
+            expected,
             "{version}"
         );
         let before = double.store().seam_calls;

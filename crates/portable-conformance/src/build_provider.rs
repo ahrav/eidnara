@@ -974,10 +974,9 @@ impl Provider for BuildProvider {
         let wait = with_grace(request.deadline_ms);
         let answer = self.call::<CaptureAnswer>(gateway, false, &request.line(), wait)?;
         let answer = answer.ok_or_else(|| error("the gateway ended ahead of the `capture`"))?;
-        let outcome = CaptureOutcome::Unavailable;
         let lost = !self.ready
             && answer.request_id.as_deref() == Some(request.request_id.as_str())
-            && answer.body == (CaptureBody::Answered { outcome });
+            && answer.body == CaptureBody::Answered(CaptureOutcome::Unavailable);
         let gateways = &mut self.store.gateways;
         gateways.get_mut(gateway).expect("called").may_end |= lost;
         Ok(answer)

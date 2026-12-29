@@ -1,0 +1,23 @@
+{
+  "name": "two bindings of one workspace each hand in a part: the second is idle while the first one's lease stands, and is then leased its own part alone, and a binding of another principal or of another workspace that hands in nothing is idle while both wait",
+  "capability": {"source": "memory", "operation": "capture"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"workspace": {"name": "b"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "t", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "i", "workspace": "a", "principal": "q", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "j", "workspace": "b", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "capture", "infer"], "expect": {"bound": {}}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta is the word for a paper kite"}]}}, "expect": "accepted"}},
+    {"capture": {"gateway": "h", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-lamp", "by": "user", "text": "gamma is the word for a paper lamp"}]}}, "expect": "accepted"}},
+    {"capture": {"gateway": "i", "deadline_ms": 1000, "form": {"work": {}}, "expect": "idle"}},
+    {"capture": {"gateway": "j", "deadline_ms": 1000, "form": {"work": {}}, "expect": "idle"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {"piece": "kite"}}, "expect": "work"}},
+    {"capture": {"gateway": "h", "deadline_ms": 1000, "form": {"work": {}}, "expect": "idle"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"result": {"piece": "kite", "answer": [{"id": "a-kite", "quote": "a paper kite", "speaker": "user"}]}}, "expect": "taken"}},
+    {"capture": {"gateway": "h", "deadline_ms": 1000, "form": {"work": {"piece": "lamp"}}, "expect": "work"}},
+    {"capture": {"gateway": "h", "deadline_ms": 1000, "form": {"result": {"piece": "lamp", "answer": [{"id": "a-lamp", "quote": "a paper lamp", "speaker": "user"}]}}, "expect": "taken"}},
+    {"capture": {"gateway": "h", "deadline_ms": 1000, "form": {"work": {}}, "expect": "idle"}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"work": {}}, "expect": "idle"}}
+  ]
+}

@@ -4,10 +4,10 @@
 use portable_contract::{
     Answer, Attribution, BindAnswer, BindBody, BindingScope, Capability, CaptureAnswer,
     CaptureBody, CaptureOutcome, Coverage, EndAnswer, EndBody, EndOutcome, FindAnswer, FindBody,
-    FindResult, Freshness, Gap, Label, MemoryContent, Operation, Provenance, ReachAnswer,
-    ReachBody, ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal, Request, Retention, Scope,
-    SourceReport, Unsupported, UnsupportedReason, WriteAnswer, WriteBody, WriteOutcome,
-    choose_version, decode_answer,
+    FindResult, Freshness, Gap, Label, LeasedWork, MemoryContent, Operation, Provenance,
+    ReachAnswer, ReachBody, ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal, Request,
+    Retention, Scope, SourceReport, Unsupported, UnsupportedReason, WriteAnswer, WriteBody,
+    WriteOutcome, choose_version, decode_answer,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -818,17 +818,20 @@ fn write_answers_decode_and_encode_back_and_every_other_word_reads_as_the_docume
     }
 }
 
-/// A `capture` with an `offer` answers three outcomes and one refusal, each written out here from the document. An unknown
-/// outcome reads `unavailable`, the words of the forms that this crate does not define among them, and every other
-/// refusal reads as unknown. A provider that answers one of Bind's words gets an error and writes no line.
+/// A `capture` answers seven outcomes and one refusal, each written out here from the document. An unknown outcome reads
+/// `unavailable`, and every other refusal reads as unknown. A provider that answers one of Bind's words gets an error and
+/// writes no line.
 #[test]
 fn capture_answers_decode_and_encode_back_and_every_other_word_reads_as_the_document_gives_it() {
     let answered = |outcome| CaptureAnswer {
         request_id: Some("c-1".to_owned()),
-        body: CaptureBody::Answered { outcome },
+        body: CaptureBody::Answered(outcome),
     };
     for (word, outcome) in [
         ("accepted", CaptureOutcome::Accepted),
+        ("idle", CaptureOutcome::Idle),
+        ("taken", CaptureOutcome::Taken),
+        ("expired", CaptureOutcome::Expired),
         ("denied", CaptureOutcome::Denied),
         ("unavailable", CaptureOutcome::Unavailable),
     ] {
@@ -839,12 +842,11 @@ fn capture_answers_decode_and_encode_back_and_every_other_word_reads_as_the_docu
         assert_eq!(derived, answer, "{line}");
     }
     for outcome in [
-        r#""idle""#,
-        r#""work""#,
-        r#""taken""#,
-        r#""expired""#,
         r#""written""#,
+        r#""refused""#,
+        r#""Work""#,
         "0",
+        "2",
         "null",
     ] {
         let line = format!(r#"{{"request_id":"c-1","outcome":{outcome}}}"#);
@@ -874,6 +876,87 @@ fn capture_answers_decode_and_encode_back_and_every_other_word_reads_as_the_docu
     for line in [r#"{"request_id":"c-1"}"#, r#"{"outcome":"accepted"}"#] {
         let read: Option<CaptureAnswer> = decode_answer(line.as_bytes());
         assert_eq!(read, None, "{line}");
+    }
+}
+
+/// An answer `work` with these texts and these two values as the line writes them.
+fn leased(work_id: &str, system: &str, prompt: &str, most: &str, lease: &str) -> String {
+    format!(
+        r#"{{"request_id":"c-1","outcome":"work","work_id":"{work_id}","system":"{system}","prompt":"{prompt}","max_output_tokens":{most},"lease_ms":{lease}}}"#
+    )
+}
+
+/// Rejects a decoder that takes one of the three texts for another, or one number for the other.
+#[test]
+fn leased_work_decodes_to_its_five_members_and_encodes_back() {
+    let line = leased("w", "s", "p\\n", "2", "3");
+    let work = LeasedWork {
+        work_id: "w".to_owned(),
+        system: "s".to_owned(),
+        prompt: "p\n".to_owned(),
+        max_output_tokens: 2,
+        lease_ms: 3,
+    };
+    let body = CaptureBody::Answered(CaptureOutcome::Work(work));
+    let answer: CaptureAnswer = round_trip(&line);
+    assert_eq!(answer.body, body);
+    let derived: CaptureAnswer = serde_json::from_str(&line).unwrap();
+    assert_eq!(derived, answer);
+}
+
+/// The bounds of leased work count bytes; the two numbers have no upper bound of the contract's. A line whose answer lacks
+/// one of the five members, or holds one out of its bound or of another type, is no answer, as a `written` without its
+/// key is none; beside another outcome the same member is not weighed. Rejects a bound off by one, one that counts
+/// characters and a decoder that supplies a member or cuts one.
+#[test]
+fn each_value_of_leased_work_is_held_to_its_bound() {
+    let e = "\u{e9}";
+    let most = u64::MAX.to_string();
+    for (line, is_inside) in [
+        (leased("w", "", "", "1", "0"), true),
+        (leased(&"w".repeat(128), "", "", &most, &most), true),
+        (leased("w", &"s".repeat(65_536), "", "1", "1"), true),
+        (leased("w", "", &"p".repeat(262_144), "1", "1"), true),
+        (leased("", "", "", "1", "1"), false),
+        (leased(&"w".repeat(129), "", "", "1", "1"), false),
+        (leased(&e.repeat(65), "", "", "1", "1"), false),
+        (leased("w", &"s".repeat(65_537), "", "1", "1"), false),
+        (leased("w", &e.repeat(32_769), "", "1", "1"), false),
+        (leased("w", "", &"p".repeat(262_145), "1", "1"), false),
+        (leased("w", "", &e.repeat(131_073), "1", "1"), false),
+        (leased("w", "", "", "0", "1"), false),
+        (leased("w", "", "", "-1", "1"), false),
+        (leased("w", "", "", "1.0", "1"), false),
+        (leased("w", "", "", r#""1""#, "1"), false),
+        (leased("w", "", "", "1", "-1"), false),
+        (leased("w", "", "", "1", "null"), false),
+    ] {
+        let read: Option<CaptureAnswer> = decode_answer(line.as_bytes());
+        let shown: String = line.chars().take(120).collect();
+        assert_eq!(read.is_some(), is_inside, "{shown}");
+        let idle = line.replace(r#""outcome":"work""#, r#""outcome":"idle""#);
+        let read: CaptureAnswer = decoded(&idle);
+        assert_eq!(read.body, CaptureBody::Answered(CaptureOutcome::Idle));
+    }
+    let whole: Value = serde_json::from_str(&leased("w", "s", "p", "1", "1")).unwrap();
+    for member in [
+        "work_id",
+        "system",
+        "prompt",
+        "max_output_tokens",
+        "lease_ms",
+    ] {
+        let mut line = whole.clone();
+        line[member] = Value::Null;
+        let null = line.to_string();
+        line.as_object_mut().unwrap().remove(member).unwrap();
+        for line in [null, line.to_string()] {
+            let read: Option<CaptureAnswer> = decode_answer(line.as_bytes());
+            assert_eq!(read, None, "{line}");
+            let idle = line.replace(r#""outcome":"work""#, r#""outcome":"idle""#);
+            let read: CaptureAnswer = decoded(&idle);
+            assert_eq!(read.body, CaptureBody::Answered(CaptureOutcome::Idle));
+        }
     }
 }
 
@@ -1087,6 +1170,10 @@ fn unknown_members_of_any_depth_or_number_leave_the_answer_as_it_reads_without_t
             extra,
         );
         reads_as_without::<CaptureAnswer>(r#"{"request_id":"c-1","outcome":"accepted"<M>}"#, extra);
+        reads_as_without::<CaptureAnswer>(
+            r#"{"request_id":"c-1","outcome":"work","work_id":"w","system":"s","prompt":"p","max_output_tokens":1,"lease_ms":1<M>}"#,
+            extra,
+        );
     }
 }
 

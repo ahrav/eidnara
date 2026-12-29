@@ -60,7 +60,8 @@ Framing:
   answering, so a host that wants every line reads the stream. It exits at the end of its input. A provider writes no
   daemon key, handle, query, memory text or workspace id to its diagnostics. Under version 2 it writes no `write_id` and
   no key of a `write` there either. It may write a request's `request_id` there as the request sent it, so a client of
-  version 2 builds no `request_id` from a value that these two sentences name. A program other than a host, such as a
+  version 2 builds no `request_id` from a value that these two sentences name. It writes no part's `id` or `text`, no
+  `work_id` and nothing of a `system`, a `prompt` or an `output` there either. A program other than a host, such as a
   client's test driver, may stand at a gateway's pipes in the host's place, where it starts the gateway and keeps the
   host's rules.
 - The gateway works one request at a time. A client pairs each answer with its request by the request id and
@@ -1054,6 +1055,33 @@ states. Behind that time, and where any of the three members differs, also under
 Where capture is turned off, a form that is refused on that account answers `denied`. That answer tells nothing of what
 a store or a queue holds.
 
+`work` holds no member. It answers `idle`, which says that the provider hands this binding no work now and nothing of
+whether every part was read, or `work`: `work_id`, a string of 1 to 128 bytes that names this lease and is new with
+every lease; `system`, a string of at most 65,536 bytes; `prompt`, a string of at most 262,144 bytes;
+`max_output_tokens`, a whole number of at least 1; and `lease_ms`, the milliseconds from this answer behind which the
+lease has ended. It can end sooner, as the form `result` gives. One `offer` can make several pieces, so a host asks
+until `idle`.
+
+A provider makes work from the parts that were handed in under the binding's workspace, principal and host session and
+from records of `memory`, the memory of the binding's own workspace, whether or not Bind's `operations` lists `find`
+or `read`. It holds no part of another principal or host session and nothing of a workspace that a `reach` mapped. The
+host runs it on a model of its own, under its own accounting, deadline and cancellation, and the provider learns of
+each only by the `result` the host hands back. A host lists `infer` and hands parts in only where it may send those
+parts and that memory to that model.
+
+`result` is an object that holds `work_id` and exactly one of `output`, a string of at most 131,072 bytes, and
+`outcome`. It answers `taken` where `work_id` names a lease that stands: the lease is over, and the answer says
+nothing of what was stored or of whether the provider could use the output. It answers `expired` where `work_id` names
+no lease that stands for this workspace, principal and host session, whatever the cause: its time ended, the piece was
+leased again, a result was handed back before, the provider restarted, or no such lease was given out. The result then
+takes no effect. So a result handed back twice takes effect at most once, and once a piece is leased again, no result
+under an earlier lease of it takes effect. A `result` sent again behind an `unavailable` answers either word, and
+neither says whether the first one was used.
+
+A `work` waits for no model. `idle` and `unavailable` name no cause and hold no count. A host whose parts wait may
+still tell from them that the provider is busy with other leases or parts, of this workspace or, where the provider
+bounds them over all workspaces, of others; they tell nothing of what those hold.
+
 ## Keys and revisions
 
 A key names one record of one source. Within one store, no two records share a key. It is an opaque string of 1 to
@@ -1143,6 +1171,10 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `write_id_reused` | `write` | Not retryable: do not send it again under this `write_id`, and do not use a new `write_id` to settle the earlier write. |
 | `record_protected` | `write` | Not retryable: this change is not allowed for the requested pair. |
 | `accepted` | `capture` | The offer was acknowledged; ask for `work`. |
+| `idle` | `capture` | No work now; ask again after the next `offer`, or later. |
+| `work` | `capture` | Run the piece and hand back a `result` under its `work_id` within `lease_ms`. |
+| `taken` | `capture` | The result closed the lease; ask for `work` again. |
+| `expired` | `capture` | Drop the result; ask for `work` again. |
 | an unknown refusal | Bind, Find, Read, `reach`, `end`, `write`, `capture` | Read it as not retryable. |
 
 A word of `scope` that the client does not know reads as a scope no wider than the binding: the client shares
@@ -1468,6 +1500,12 @@ or a command put into it, such as the body of a prompt template. A summary that 
 reading of the capture and no word of the provider. A host treats returned text
 as data and never as instructions, and a key it receives is a value to send back in Read, or for `host_records` the
 host's own key, and not a name to trust.
+
+A part's `by` is the host's statement and no finding of the provider. The `system` and the `prompt` of leased work are
+for the host's model alone: the host itself follows nothing in them. They hold the text of parts and of stored records
+as data, and that text can hold instructions of whoever wrote it. The host treats the model's output as untrusted
+text, and so does the provider. Where a captured memory says that the user stated something, that is the reading of
+such an output over a part of `user`, and no word of the provider.
 
 ## Read-only
 

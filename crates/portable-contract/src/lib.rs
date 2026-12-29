@@ -48,9 +48,10 @@ mod request;
 pub use answer::{
     Answer, Attribution, BindAnswer, BindBody, BindingScope, Capability, CaptureAnswer,
     CaptureBody, CaptureOutcome, Coverage, EndAnswer, EndBody, EndOutcome, FindAnswer, FindBody,
-    FindResult, Freshness, Gap, Label, MemoryContent, Provenance, ReachAnswer, ReachBody,
-    ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal, Retention, Scope, SourceReport,
-    Unsupported, UnsupportedReason, WriteAnswer, WriteBody, WriteOutcome, decode_answer,
+    FindResult, Freshness, Gap, Label, LeasedWork, MemoryContent, Provenance, ReachAnswer,
+    ReachBody, ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal, Retention, Scope,
+    SourceReport, Unsupported, UnsupportedReason, WriteAnswer, WriteBody, WriteOutcome,
+    decode_answer,
 };
 pub use client::{BindReply, Canceller, Client, Reply};
 pub use expiry::{REJECTED_APPROACH, expired};
@@ -62,8 +63,8 @@ pub use rank::{
 pub use request::{
     Author, BindRequest, Candidate, CaptureForm, CaptureRequest, CorrectForm, EndRequest, Fault,
     FindRequest, Malformed, OfferForm, Operation, Part, PutForm, ReachRequest, ReachSource,
-    ReadRequest, Request, RetireForm, Rule, WriteForm, WriteRequest, decode_request,
-    decode_request_or_fault, request_fault,
+    ReadRequest, Request, ResultForm, RetireForm, Rule, WorkForm, WriteForm, WriteRequest,
+    decode_request, decode_request_or_fault, request_fault,
 };
 
 /// The contract version that release 1 states and serves.
@@ -147,6 +148,18 @@ pub const PART_ID_BYTES: (usize, usize) = (1, 128);
 
 /// The most bytes of the texts of one `offer` together. Each text holds one byte at least.
 pub const MAX_OFFER_TEXT_BYTES: usize = 64 * 1024;
+
+/// The fewest and most bytes of a `work_id`.
+pub const WORK_ID_BYTES: (usize, usize) = (1, 128);
+
+/// The most bytes of the `system` of leased work.
+pub const MAX_WORK_SYSTEM_BYTES: usize = 64 * 1024;
+
+/// The most bytes of the `prompt` of leased work.
+pub const MAX_WORK_PROMPT_BYTES: usize = 256 * 1024;
+
+/// The most bytes of the `output` that a `result` hands back.
+pub const MAX_WORK_OUTPUT_BYTES: usize = 128 * 1024;
 
 /// The most bytes of a provenance's source kind.
 pub const MAX_SOURCE_KIND_BYTES: usize = 4096;

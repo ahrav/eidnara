@@ -7,12 +7,17 @@ use portable_conformance::{
 use portable_contract::Operation;
 
 /// The case files of the operations that this build lists for no binding, each with the operation it names, in the order of
-/// their paths: the ten of the four words, and the six that send a `write` which their binding allows.
-const UNSERVED: [(&str, Operation); 16] = [
+/// their paths: the fifteen of the four words, and the six that send a `write` which their binding allows.
+const UNSERVED: [(&str, Operation); 21] = [
     ("capture-alone", Operation::Capture),
+    ("capture-answered", Operation::Capture),
     ("capture-by-no-author", Operation::Capture),
+    ("capture-by-tool-and-assistant", Operation::Capture),
+    ("capture-by-user", Operation::Capture),
     ("capture-offer-twice", Operation::Capture),
+    ("capture-result-twice", Operation::Capture),
     ("capture-without-infer", Operation::Capture),
+    ("capture-work-of-another-binding", Operation::Capture),
     ("edit-alone", Operation::Edit),
     ("select-alone", Operation::Select),
     ("select-and-edit-without-infer", Operation::Select),
@@ -27,7 +32,7 @@ const UNSERVED: [(&str, Operation); 16] = [
     ("write-retire", Operation::Write),
 ];
 
-/// Runs version 2's cases and holds the whole report: each case once, in order, passes but the sixteen of [`UNSERVED`],
+/// Runs version 2's cases and holds the whole report: each case once, in order, passes but the twenty-one of [`UNSERVED`],
 /// and the report lists exactly those as not served, each for want of its operation on `memory`. The names are pinned
 /// here, so a case file that names another word fails it.
 pub fn passes_but_for_the_operations_it_does_not_list(
@@ -36,7 +41,7 @@ pub fn passes_but_for_the_operations_it_does_not_list(
 ) {
     let dir = fixtures_version_2_dir();
     let cases = load_cases(&dir).expect("the cases load");
-    assert_eq!(cases.len(), 49);
+    assert_eq!(cases.len(), 54);
     let unserved = UNSERVED.map(|(file, operation)| {
         let text = std::fs::read_to_string(dir.join(format!("{file}.json"))).expect("a case file");
         let case: serde_json::Value = serde_json::from_str(&text).expect("a case");
