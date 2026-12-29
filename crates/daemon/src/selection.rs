@@ -2608,6 +2608,18 @@ mod tests {
         );
     }
 
+    /// A call that the daemon shortens keeps its input whole up to 500 bytes of JSON, and above that the first five
+    /// characters of each text.
+    #[test]
+    fn a_shortened_call_keeps_its_input_whole_up_to_500_bytes() {
+        let input = |length: usize| serde_json::json!({ "command": "x".repeat(length) });
+        let whole = format!(r#"{{"command":"{}"}}"#, "x".repeat(486));
+        assert_eq!(whole.len(), 500);
+        assert_eq!(skeleton_payload(&input(486)), whole);
+        let cut = r#"{"command":"xxxxx...[truncated]"}"#;
+        assert_eq!(skeleton_payload(&input(487)), cut);
+    }
+
     #[test]
     fn skeleton_window_keeps_call_shell_older_full_drops() {
         let mut items = Vec::new();
