@@ -249,7 +249,7 @@ sessions, and a long session keeps working inside its context window.
   agent read among them, as sent, with secrets redacted, but no result of a tool that `retention.transient_tools` in
   your own file named when the harness started; the model's reasoning is not in them. What a tool was called with is
   stored apart from them once Eidnara shortens that call in the request: whole up to 500 bytes, and cut down above.
-  Deleting the session in OpenCode ends them, and on Pi that command does. With no summarizer model, or with
+  Deleting the session in OpenCode ends them, and on Pi `/eidnara-forget` does. With no summarizer model, or with
   `compaction.enabled` at `false` when the harness started, no more of them are stored. The session-start message, with
   the text of the project documents that it shows, is stored in either case ([Configuration](#configuration), at
   `project_docs.files`). What you type can still wait in the queue for memory, as [Install](#install) says. The
