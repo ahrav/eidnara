@@ -1465,26 +1465,35 @@ pub struct Writes {
     pub record_sentences: bool,
 }
 
-/// The row a finding names as what changed its statement: a delivered row of the same session and message whose quotation holds the whole sentence, or whose text does where the record masks a part of the quotation, else a row the pass records for the sentence, approved when `approve`. `None` when no row of the message holds the sentence and the user's consent leaves capture off. `renamed` maps each statement this pass rewrote to the row that superseded it, so a finding names the statement's live row: the delivered row of a statement the pass contested, and the labeled row of one it replaced, retired or ended, which explicit search serves with what changed it.
+/// The row a finding names as what changed its statement: a delivered row of the same session and message whose quotation holds the finding's words, or whose text does where the record masks a part of the quotation, else a row the pass records for them, approved for a replacement. Every action but a contest needs them as whole sentences of that row: `MySQL is optional.` holds the letters of `SQL is optional.` and does not say it. `None` when no row of the message holds the sentence and the user's consent leaves capture off. `renamed` maps each statement this pass rewrote to the row that superseded it, so a finding names the statement's live row: the delivered row of a statement the pass contested, and the labeled row of one it replaced, retired or ended, which explicit search serves with what changed it.
 fn later_row(
     envelope: &mut kernel::Envelope<'_>,
     project: &ProjectBinding,
     (statements, renamed): (&[DeliveredStatement], &HashMap<String, String>),
     read: &SessionRead,
     finding: &Finding,
-    approve: bool,
+    action: Action,
     writes: Writes,
 ) -> Result<Option<String>, KernelError> {
+    let approve = action == Action::Replace;
     let target = &statements[finding.statement];
     let message = &read.messages[finding.message];
+    let holds = |text: &str| {
+        if action == Action::Contest {
+            return text.contains(&finding.sentence);
+        }
+        // Alone, a stored sentence that opens as a list item does is no prose, so the text is read behind a sentence as well, as it stood in its message. That one is in lowercase, which leaves it to the text whether its sentences open with a capital.
+        [text, &format!("said. {text}")]
+            .into_iter()
+            .any(|text| memory_capture::states_whole_sentences(text, &finding.sentence))
+    };
     let reuse = statements.iter().find(|statement| {
         source_message(statement, &read.session).as_deref() == Some(message.message_id.as_str())
             && memory_capture::capture_source(&statement.decision)
                 .quote
                 .is_some_and(|quote| {
                     let said = memory_capture::unattributed(&statement.decision.payload.summary);
-                    quote.contains(&finding.sentence)
-                        || contains_redaction_token(&quote) && said.contains(&finding.sentence)
+                    holds(&quote) || contains_redaction_token(&quote) && holds(said)
                 })
             && statement.decision.object_id != target.decision.object_id
     });
@@ -1656,7 +1665,7 @@ fn apply(
                 (statements, renamed),
                 read,
                 finding,
-                action == Action::Replace,
+                action,
                 writes,
             )?
             else {

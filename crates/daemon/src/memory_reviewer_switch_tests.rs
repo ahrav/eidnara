@@ -7834,6 +7834,100 @@ async fn a_change_stated_with_a_masked_value_names_the_row_of_its_sentence() {
     }
 }
 
+/// Capture stored one sentence of the later message, and the answer names other words of it. What takes a rule or work out of the block names a row of those words as a whole sentence: a stored sentence that ends in their letters is not it, also where the record masks a part of that sentence, and the pass records the words. A stored text that holds the words as a whole sentence is it, also one that opens as a list item does. A contest names the stored sentence that the words are a part of. A build that looks for the letters alone names the wrong row and never records the sentence.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_change_names_the_row_of_its_whole_sentence_and_none_that_holds_its_letters() {
+    let held = "Next session we add the export command.";
+    let mysql = "MySQL is optional.";
+    let sql = "SQL is optional.";
+    let secret = ["lantern", "4482"].concat();
+    let masked = format!("Keep the api_key: {secret}\tprod while MySQL is optional.");
+    let pair = "Use tabs. SQL is optional.";
+    let spanned = "`cargo release` cuts the branches on Mondays.";
+    let item = "1. Cut branches on Tuesdays.";
+    let items = "1. cut branches on tuesdays. 2. tag them on wednesdays.";
+    for (effect, turn, captured, words, named) in [
+        ("replaced", format!("{mysql}\n\n{sql}"), mysql, sql, sql),
+        ("moot", format!("{mysql}\n\n{sql}"), mysql, sql, sql),
+        ("ended", format!("{mysql}\n\n{sql}"), mysql, sql, sql),
+        ("replaced", format!("{masked}\n\n{sql}"), &masked, sql, sql),
+        ("moot", pair.to_owned(), pair, sql, pair),
+        (
+            "replaced",
+            format!("Say so.\n\n{spanned}"),
+            spanned,
+            spanned,
+            spanned,
+        ),
+        ("replaced", format!("Say so. {item}"), item, item, item),
+        (
+            "replaced",
+            format!("say so. {items}"),
+            items,
+            "tag them on wednesdays.",
+            items,
+        ),
+        ("narrowed", masked.clone(), &masked, mysql, &masked),
+    ] {
+        let mark = match effect {
+            "ended" => "ended_by",
+            "narrowed" => "contested_by",
+            _ => "changed_by",
+        };
+        let case = format!("{effect} by {words:?} beside {captured:?}");
+        let rig = Rig::open_with(detection_config()).await;
+        let work = if effect == "ended" {
+            "current_work"
+        } else {
+            "lasting"
+        };
+        for (channel, session, id, at_ms, message, quote, lifetime) in [
+            (FIRST, "s1", "m0", STATED_AT_MS, held, held, work),
+            (
+                SECOND,
+                "s2",
+                "later-1",
+                1_700_000_000_000,
+                turn.as_str(),
+                captured,
+                "lasting",
+            ),
+        ] {
+            rig.publish(session, id, "user", at_ms, message).await;
+            rig.settle_capture().await;
+            let messages = [(id, "user", message)];
+            memory_auto_delivery_tests::capture(
+                &rig.handler,
+                channel,
+                session,
+                &messages,
+                |_, _| vec![memory_auto_delivery_tests::classed(quote, lifetime)],
+            )
+            .await;
+        }
+        rig.answers(&[
+            NO_CHANGES,
+            &change("s2", effect, "m1", words, "user", "high"),
+        ]);
+        rig.drain().await;
+        let rows = searched(&rig, held).await;
+        assert_eq!(rows.len(), 1, "{case}: {rows:?}");
+        let row = memory_id(&rig, &stated(named)).await;
+        assert_eq!(rows[0].2[mark]["memory"], row.as_str(), "{case}: {rows:?}");
+        let holding = searched(&rig, words).await.len();
+        assert_eq!(holding, if named == captured { 1 } else { 2 }, "{case}");
+        let block = rig.block().await;
+        assert_eq!(
+            block.contains(held),
+            effect == "narrowed",
+            "{case}: {block}"
+        );
+        if effect == "replaced" {
+            assert!(block.contains(&stated(named)), "{case}: {block}");
+        }
+    }
+}
+
 /// The pass lists every delivered statement and the write follows the model's answer, not shared words: a correction that shares no word with its statement changes it, and an unrelated statement stays as it was.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_correction_with_no_shared_word_changes_only_the_statement_the_answer_names() {
