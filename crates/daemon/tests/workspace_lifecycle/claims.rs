@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use daemon::claim_sources::{
     CLAIM_CONSUMER, ClaimMaterializer, ClaimSubject, MaterializationEnd, claim_units,
 };
+use daemon::dispatch::PreparedOutcome;
 use daemon::harness_sources::SourcePublisher;
 use daemon::kernel_route_fixtures::{ingest_request, intent, sha256_hex};
 use daemon::search_lifecycle_owner::CLAIM_SLICE_BOUNDS;
@@ -277,7 +278,8 @@ async fn an_erase_whose_consumer_never_passes_is_pending_with_its_claims_retired
 }
 
 /// A caller that is gone ends an erase's wait for a consumer that never passes, and no step behind the wait: the claims are
-/// retired. The call ends ahead of one beside it, whose wait has less time than its own.
+/// retired, and the answer that the erase computes is `pending`. The call ends ahead of one beside it, whose wait has less
+/// time than its own.
 #[tokio::test]
 async fn a_cancel_ends_an_erases_wait_and_none_of_the_steps_behind_it() {
     let daemon = start().await;
@@ -303,10 +305,15 @@ async fn a_cancel_ends_an_erases_wait_and_none_of_the_steps_behind_it() {
     // Held past the last assertion: its drop is a cancel too, behind which it would retire its own claims.
     let beside = write_within(&daemon, "beside", erase("beside"), 10_000);
     let mut beside = std::pin::pin!(beside);
-    tokio::select! {
-        _ = daemon.outcome_cancellable(request, gone) => {}
+    let (ended, _) = tokio::select! {
+        ended = daemon.outcome_cancellable(request, gone) => ended,
         _ = &mut beside => panic!("the wait goes on behind the cancel"),
-    }
+    };
+    let PreparedOutcome::Response(ended) = ended else {
+        panic!("no answer of the erase's own");
+    };
+    let ended = ended.json_for_test().unwrap();
+    assert_eq!(erased(ended), &pending("claim_artifacts"));
     caller.join().unwrap();
     assert_eq!(live(root, "evidence"), 2, "those of the other record");
 }
