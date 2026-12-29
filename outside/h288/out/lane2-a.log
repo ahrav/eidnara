@@ -1,0 +1,9 @@
+21:13:47 lane a starts: PO repo H tip stale (PO-repo-H-tip-stale)
+21:14:11 lane a ended: PO repo H tip stale (exit 0)
+21:14:11 lane a starts: PO repo U rel (PO-repo-U-rel)
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+}{
+  "$schema": "https://opencode.ai/config.json","plugin": ["file:///data/tsw/tmp/h288.RugW/iu-PO-repo-U-rel/node_modules/@eidnara/opencode"],"compaction": {"auto":false,"prune":false}
+}
+21:17:18 lane a ended: PO repo U rel (exit 0)
+LANE-DONE 21:17:19

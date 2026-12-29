@@ -1,0 +1,6 @@
+[{"after": "Configure Pi to load Eidnara?", "send": "<ENTER>"},
+ {"after": "Keep the existing summarizer settings", "send": "<DOWN>"},
+ {"after": "Choose a summarizer model", "send": "<ENTER>"},
+ {"after": "Select a model for history_summarizer.model", "send": "us.anthropic.claude-haiku-4-5"},
+ {"after": "(1 match", "send": "<ENTER>"},
+ {"after": "Enable context_researcher", "send": "<ENTER>"}]

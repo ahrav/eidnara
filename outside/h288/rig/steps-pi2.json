@@ -1,0 +1,3 @@
+[{"after": "Configure Pi to load Eidnara?", "send": "<ENTER>"},
+ {"after": "Keep the existing summarizer settings", "send": "<DOWN>"},
+ {"after": "Choose a summarizer model", "send": "<ENTER>"}]

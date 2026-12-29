@@ -1,0 +1,2 @@
+[{"after": "Keep the existing summarizer chain", "send": "<ENTER>"},
+ {"after": "Enable context_researcher?", "send": "<ENTER>"}]

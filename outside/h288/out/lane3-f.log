@@ -1,0 +1,9 @@
+21:18:38 lane f starts: PO repo H tip typed typed rf (PO-repo-H-tip-rf)
+21:19:08 lane f ended: PO repo H tip typed typed rf (exit 0)
+21:19:08 lane f starts: PO repo H rel typed typed rf (PO-repo-H-rel-rf)
+21:19:37 lane f ended: PO repo H rel typed typed rf (exit 0)
+21:19:37 lane f starts: PO repo H tip typed typed sf (PO-repo-H-tip-sf)
+21:20:02 lane f ended: PO repo H tip typed typed sf (exit 0)
+21:20:03 lane f starts: PO repo H rel typed typed sf (PO-repo-H-rel-sf)
+21:20:27 lane f ended: PO repo H rel typed typed sf (exit 0)
+LANE-DONE 21:20:27

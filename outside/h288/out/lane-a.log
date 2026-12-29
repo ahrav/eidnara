@@ -1,0 +1,13 @@
+21:11:03 lane a starts: PO repo H rel (PO-repo-H-rel)
+21:11:27 lane a ended: PO repo H rel (exit 0)
+21:11:27 lane a starts: PO repo H tip (PO-repo-H-tip)
+21:11:53 lane a ended: PO repo H tip (exit 0)
+21:11:53 lane a starts: PO repo D rel (PO-repo-D-rel)
+21:12:22 lane a ended: PO repo D rel (exit 0)
+21:12:22 lane a starts: PO repo D tip (PO-repo-D-tip)
+21:12:50 lane a ended: PO repo D tip (exit 0)
+21:12:50 lane a starts: PO repo K rel (PO-repo-K-rel)
+21:13:19 lane a ended: PO repo K rel (exit 0)
+21:13:19 lane a starts: PO repo K tip (PO-repo-K-tip)
+21:13:47 lane a ended: PO repo K tip (exit 0)
+LANE-DONE 21:13:47

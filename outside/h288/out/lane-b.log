@@ -1,0 +1,13 @@
+21:09:34 lane b starts: OP repo H rel (OP-repo-H-rel)
+21:10:01 lane b ended: OP repo H rel (exit 0)
+21:10:01 lane b starts: OP repo H tip (OP-repo-H-tip)
+21:10:26 lane b ended: OP repo H tip (exit 0)
+21:10:26 lane b starts: OP repo D rel (OP-repo-D-rel)
+21:10:53 lane b ended: OP repo D rel (exit 0)
+21:10:53 lane b starts: OP repo D tip (OP-repo-D-tip)
+21:11:19 lane b ended: OP repo D tip (exit 0)
+21:11:19 lane b starts: OP repo K rel (OP-repo-K-rel)
+21:11:45 lane b ended: OP repo K rel (exit 0)
+21:11:45 lane b starts: OP repo K tip (OP-repo-K-tip)
+21:12:11 lane b ended: OP repo K tip (exit 0)
+LANE-DONE 21:12:11

@@ -1,0 +1,9 @@
+21:18:38 lane g starts: PO plain H tip typed typed rg (PO-plain-H-tip-rg)
+21:19:08 lane g ended: PO plain H tip typed typed rg (exit 0)
+21:19:08 lane g starts: PO plain H rel typed typed rg (PO-plain-H-rel-rg)
+21:19:36 lane g ended: PO plain H rel typed typed rg (exit 0)
+21:19:36 lane g starts: PO plain H tip typed typed sg (PO-plain-H-tip-sg)
+21:23:04 lane g ended: PO plain H tip typed typed sg (exit 0)
+21:23:04 lane g starts: PO plain H rel typed typed sg (PO-plain-H-rel-sg)
+21:23:28 lane g ended: PO plain H rel typed typed sg (exit 0)
+LANE-DONE 21:23:28

@@ -1,0 +1,9 @@
+21:13:03 lane c starts: PO plain H tip stale (PO-plain-H-tip-stale)
+21:16:27 lane c ended: PO plain H tip stale (exit 0)
+21:16:27 lane c starts: PO plain U rel (PO-plain-U-rel)
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+}{
+  "$schema": "https://opencode.ai/config.json","plugin": ["file:///data/tsw/tmp/h288.RugW/iu-PO-plain-U-rel/node_modules/@eidnara/opencode"],"compaction": {"auto":false,"prune":false}
+}
+21:19:37 lane c ended: PO plain U rel (exit 0)
+LANE-DONE 21:19:38

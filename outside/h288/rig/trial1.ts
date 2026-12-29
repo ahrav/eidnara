@@ -1,0 +1,23 @@
+// A first session by hand: Pi at a checkout's root states the decision; how long until the extractor is asked.
+import { mkdirSync } from "node:fs";
+import { eidnara, type Lane, now, peerRecords, personEnv, PiSession, run, S, setCell, waitFor } from "./lib";
+const lane: Lane = { name: "a", port: 18301 };
+const cell = "trial1";
+const root = `${S}/w/${cell}`;
+mkdirSync(`${root}/repo`, { recursive: true });
+const env = personEnv(lane, `${S}/d/${cell}`, `${S}/hl-a`, "i-rel");
+mkdirSync(env.XDG_DATA_HOME as string, { recursive: true, mode: 0o700 });
+run("bash", ["-c", "git init -q -b main . && echo '# shop' > README.md && git add -A && git -c user.name=h288 -c user.email=h288@example.invalid commit -qm first"], env, `${root}/repo`);
+setCell(lane, `${cell}-s1`);
+console.log(now(), "open Pi");
+const pi = await PiSession.open(`${root}/repo`, env, `${root}/pi-s1.jsonl`);
+console.log(now(), "opened; told:", pi.told);
+console.log(now(), "answer:", await pi.prompt("We deploy from the release branch only."));
+const seen = await waitFor(() => peerRecords(lane, `${cell}-s1`).some((r) => r.caller === "memory_capture"), 90_000);
+console.log(now(), "extractor asked:", seen, "told:", pi.told);
+console.log(now(), "status:", await pi.command("/eidnara-status"));
+console.log(now(), "list:", await pi.command("/eidnara-memory-mark list"));
+await pi.quit();
+console.log(now(), "quit; stderr tail:", pi.stderr.slice(-1500));
+console.log(eidnara(["daemon", "status"], env, `${root}/repo`).out);
+for (const r of peerRecords(lane, `${cell}-s1`)) console.log(r.at, r.caller, r.agent?.slice(0, 40), JSON.stringify(r.reply).slice(0, 300));

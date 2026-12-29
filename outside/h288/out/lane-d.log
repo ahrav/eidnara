@@ -1,0 +1,13 @@
+21:09:34 lane d starts: OP plain H rel (OP-plain-H-rel)
+21:10:01 lane d ended: OP plain H rel (exit 0)
+21:10:01 lane d starts: OP plain H tip (OP-plain-H-tip)
+21:10:26 lane d ended: OP plain H tip (exit 0)
+21:10:26 lane d starts: OP plain D rel (OP-plain-D-rel)
+21:10:52 lane d ended: OP plain D rel (exit 0)
+21:10:52 lane d starts: OP plain D tip (OP-plain-D-tip)
+21:11:18 lane d ended: OP plain D tip (exit 0)
+21:11:18 lane d starts: OP plain K rel (OP-plain-K-rel)
+21:11:44 lane d ended: OP plain K rel (exit 0)
+21:11:44 lane d starts: OP plain K tip (OP-plain-K-tip)
+21:12:10 lane d ended: OP plain K tip (exit 0)
+LANE-DONE 21:12:10

@@ -1,0 +1,13 @@
+21:09:34 lane c starts: PO plain H rel (PO-plain-H-rel)
+21:10:02 lane c ended: PO plain H rel (exit 0)
+21:10:02 lane c starts: PO plain H tip (PO-plain-H-tip)
+21:10:29 lane c ended: PO plain H tip (exit 0)
+21:10:29 lane c starts: PO plain D rel (PO-plain-D-rel)
+21:10:57 lane c ended: PO plain D rel (exit 0)
+21:10:57 lane c starts: PO plain D tip (PO-plain-D-tip)
+21:11:25 lane c ended: PO plain D tip (exit 0)
+21:11:25 lane c starts: PO plain K rel (PO-plain-K-rel)
+21:11:53 lane c ended: PO plain K rel (exit 0)
+21:11:53 lane c starts: PO plain K tip (PO-plain-K-tip)
+21:12:22 lane c ended: PO plain K tip (exit 0)
+LANE-DONE 21:12:22
