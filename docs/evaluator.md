@@ -4681,7 +4681,7 @@ the harness alone (`none`), a lookup by exact identifier and a keyword search
 ### The record of a run
 
 `crates/eval-core/src/compare.rs` holds the form of what a run leaves in its
-directory, and the eight scores read from it. It reads text and names no file. Every
+directory, and the nine scores read from it. It reads text and names no file. Every
 object of the form is closed: a reader refuses a member that the form does not name.
 No driver writes a run's directory yet; the invented runs under
 `crates/eval-core/testdata/compare/`, `run-invented/` and `run-invented-stated/`,
@@ -4795,7 +4795,7 @@ as a whole, or in the harness, the workflow, or the age, by that member's name.
 Two records under one digest agree whatever `value` either states. It refuses two
 whose prompts for one task differ, or of which one lacks the task, by the task.
 
-The four scores of cost are functions of a record's rows. A sum past `u64` stays
+The five scores of cost are functions of a record's rows. A sum past `u64` stays
 at `u64::MAX`, which is then a lower bound:
 
 - **Latency** (`latency_cost`): a `LatencySummary` with one attempt a row. A
@@ -4907,7 +4907,7 @@ through the [stage ledger](#stage-ledger), from the label's `entry` on:
   carries, as `1.9` in `1.9.2`, is seen wherever the required one stands.
 
 The output (`eval-compare-scores/v1`) names its `workflow` and holds in `scores` one
-entry a record of that workflow: its `harness`, `age`, and `means`, the eight scores
+entry a record of that workflow: its `harness`, `age`, and `means`, the nine scores
 by the names above, `unseen_inputs`, `lost`, and `replaced_entered`. `calls` holds
 `model_calls` and `tool_calls`, and `index_upkeep` has the form of a row's `upkeep`.
 `upkeep_tokens` has the form of `tokens` and is `null` for an upkeep of `none`.

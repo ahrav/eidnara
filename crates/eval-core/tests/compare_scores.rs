@@ -630,7 +630,7 @@ fn the_output_holds_every_score_and_no_value_of_a_label_or_a_threshold() {
     // first is not in what was captured; the second can have been lost at the capture or the
     // retrieval, which were not seen; the third enters at the model input and is not there.
     // The times are 90, 120, 240 and a deadline of 300: rank 2 of 4 is 120, and rank 4 the deadline.
-    // The four scores of cost are worked in `compare_record.rs`.
+    // The five scores of cost are worked in `compare_record.rs`.
     let mut expected = json!({
         "schema": "eval-compare-scores/v1",
         "workflow": "invented-workflow",

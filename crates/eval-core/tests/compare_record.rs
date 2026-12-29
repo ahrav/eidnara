@@ -1,4 +1,4 @@
-//! The record form of a comparison run and its four scores of cost. The two runs
+//! The record form of a comparison run and its five scores of cost. The two runs
 //! under `testdata/compare/` are written by hand and every figure in them is invented; each expected
 //! figure below is worked by hand in the test that uses it.
 
