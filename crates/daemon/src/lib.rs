@@ -23547,6 +23547,37 @@ mod tests {
         assert_eq!(standard_error.lines(2, path).await.len(), 2);
     }
 
+    /// The error of a first try that is tried again can quote a path, and a path can hold a line break or an escape.
+    /// The first try's line prints each such character as `?`. Here the data home is a file of such a name, which the
+    /// open names as no directory; the store opens once the file is gone.
+    ///
+    /// Fails a first try's line that prints its error as it stands.
+    #[tokio::test]
+    async fn the_line_of_a_first_try_that_failed_is_one_line_whatever_its_error_quotes() {
+        let dir = tempfile::tempdir().unwrap();
+        let within = dir.path().canonicalize().unwrap();
+        let home = within.join("a\nb\u{1b}[2J");
+        std::fs::write(&home, b"").unwrap();
+        let log = dir.path().join("log");
+        let standard_error = StandardErrorIn::file(&log);
+        let handler = Handler::new();
+        handler.set_store_open_policy_for_test(short_store_open_policy(Duration::from_secs(30)));
+        let descriptor = dev_descriptor_at(home.to_str().unwrap());
+        handler.begin_store_open(descriptor).unwrap();
+        // The lines of this test's directory, since another test of this process may tell of a first try too.
+        assert_eq!(
+            standard_error.lines(1, within.to_str().unwrap()).await,
+            [format!(
+                "daemon: store open attempt failed: store: storage io: open of {}/a?b?[2J, whose sync keeps the \
+                 store's directory: Not a directory (os error 20); trying again for up to 30s",
+                within.display()
+            )]
+        );
+        std::fs::remove_file(&home).unwrap();
+        wait_for_store_open(&handler).await;
+        assert_eq!(storage_state(&handler).await, "ready");
+    }
+
     #[test]
     fn manifest_declares_module_id_and_tools_without_resolver_consumer() {
         let manifest = manifest("context");
