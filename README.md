@@ -612,7 +612,7 @@ What a fresh install does:
   project's memory, or until the daemon drops it, which it can do once a message has waited 30 days, or seven within a
   day of the last session that captured there.
   `/eidnara-status` says whether capture is on or off, how many messages wait and since when; a long one
-  counts as several there. A later session of the same project, harness and `principal`, if any, sends what waits, under the key or the
+  counts as several there. In `pi -p` it prints nothing. A later session of the same project, harness and `principal`, if any, sends what waits, under the key or the
   sign-in that this session has; one whose key is not the daemon's, or whose harness calls the provider at another
   address, sends nothing of it. So what you typed under the
   first account and what still waits can be sent with the second one: Eidnara does not keep two accounts apart in one
@@ -1157,7 +1157,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":
   ```
 
 - A `key` is the first id of a memory and stays through its corrections; Pi and OpenCode list a corrected memory under the id of its newest version. Under either id their list, a search and a `get` of `eidnara_memory` answer for the newest version; a mark under the first id writes nothing and names the command for the newest id; and a revision, an archive and a merge refuse the first id.
-- **What this release gives.** A harness with tool access alone gets retrieval, through Find and Read. Explicit memory waits for the contract's writes.
+- **What this release gives.** A harness with tool access alone gets retrieval, through Find and Read. Explicit memory waits for the contract's writes. A harness with tool access alone is given no rule unasked: a standing rule of yours reaches it only through a Find that holds a word of the rule's record. Have it ask Find once for the words of what it is about to change (a path, a tool, a file type) and once for the act, such as a commit or a push, before it acts. Under version 1, as in the launches above, no Find reaches a rule that was captured under a `principal` of your configuration.
 
 **In Claude Code.** From the root of the project in which you will run it, register the server once:
 
@@ -1269,8 +1269,8 @@ notes.
 
 Where `XDG_DATA_HOME` is set, the first three are in that directory and not in `~/.local/share`; where `TMPDIR` is set,
 the fourth are there and not in `/tmp`. The settings are apart, in the directory of [your user file](#configuration)
-and in the `.eidnara` directory of a project. What stays are the harness's own transcripts, which on
-Pi hold the folds too, and your backups. OpenCode's `opencode/opencode.db` and its `-wal` under the data home can keep
+and in the `.eidnara` directory of a project. What stays are the harness's own transcripts (which on
+Pi hold the folds too), any copy that a host made through the gateway's Find and Read and kept outside what you deleted, and your backups. OpenCode's `opencode/opencode.db` and its `-wal` under the data home can keep
 Eidnara's extraction prompts, including your message and any memories it was compared with, even after the sessions and
 Eidnara's files are removed. While the plugin is on, the next session begins to store again. npm's cache,
 `~/.npm/_cacache` where you set no other, keeps the five tarballs of the install too, about 550 MB, until you clear it.
@@ -1338,7 +1338,7 @@ refuses goes on sending the block that it has, with the erased words in it, unti
 session. A session that typed the text or was shown it keeps it in its stored history; on OpenCode deleting that session
 removes that history; on Pi what Eidnara stored of a session stays until you delete the whole store. Deleting all, as
 [Removing what Eidnara stored](#removing-what-eidnara-stored) says, removes these too. The harness's own transcripts
-and your backups are outside the store. The same words stated again are stored as a new memory, also where you had
+and your backups are outside the store. So is a copy that a host made through the gateway's Find and Read, and any other store it wrote that copy into. The same words stated again are stored as a new memory, also where you had
 rejected the erased one. In Pi that can happen without a word of yours: a fork of the session in which you typed them,
 closed and opened again within 48 hours of the message, offers the message once more. Look at the list behind it, or go
 on in a new session.
@@ -1549,7 +1549,7 @@ session what you attached so, and what it knows as attached stays out also where
 
 With `memory.auto_capture` on, whoever posts a message or a command to your OpenCode server speaks as you, since
 OpenCode does not say who posted. A script that uses `opencode run --attach` or the SDK, and another plugin that sends
-a prompt, can state a rule; `opencode run` on its own cannot, and neither can `pi -p`, since a script gives its prompt
+a prompt, can state a rule; with `opencode run --attach` give the sentence as separate words behind a bare `--` that follows the options, since OpenCode takes an option's name in it for an option, and an argument that holds a space arrives in quotation marks, so that capture can take it for a quotation and keep it for search alone; `opencode run` on its own cannot state a rule, and neither can `pi -p`, since a script gives its prompt
 as well as a person does. What you type behind the name of a command that runs in a subagent, as in `/review main`, is
 offered to memory once, as you submit it. If the daemon refuses it or cannot be reached, or you quit first, it can be
 missing from memory. Eidnara's log says so, unless OpenCode was killed. When you quit Pi, Eidnara waits three seconds at
