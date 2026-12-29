@@ -335,6 +335,10 @@ describe("Pi eviction", () => {
     const QUESTION =
         "Eidnara takes in nothing more of this session as it is, and Pi's own summary can end that. Once Eidnara can take the session in again, its own summaries of it are deleted. Your memories stay. Go on?";
     const CANCELLED = "Compaction cancelled";
+    const UNANSWERED_NOTICE: [string, string | undefined] = [
+        "Eidnara manages this session's context, so /compact was cancelled: its question got no answer, and nothing was lost.",
+        "info",
+    ];
 
     /**
      * A session that Eidnara has folded and whose requests the daemon refuses from then on, as where a message holds half
@@ -344,7 +348,7 @@ describe("Pi eviction", () => {
         const daemon = foldingDaemon(true);
         const serves = daemon.call.getMockImplementation();
         const asked: unknown[] = [];
-        const { ui } = recordingUi();
+        const { ui, notices } = recordingUi();
         const select = async (
             title: string,
             options: string[],
@@ -371,7 +375,7 @@ describe("Pi eviction", () => {
             return method === "transform.boundary" ? { anchors: [] } : { state: "accepted" };
         });
         await h.session.prompt("cut in two: \ud83d");
-        return { h, asked, ahead, call: daemon.call, serves };
+        return { h, asked, notices, ahead, call: daemon.call, serves };
     }
 
     it("leaves /compact over an Eidnara compaction to Pi at the user's yes where the session's requests are refused", async () => {
@@ -402,22 +406,28 @@ describe("Pi eviction", () => {
     });
 
     it.each([
-        ["says no", () => "No", 1],
-        ["leaves the question", () => undefined, 1],
+        ["says no", () => "No", 1, []],
+        ["leaves the question or lets it run out", () => undefined, 1, [UNANSWERED_NOTICE]],
         [
             "cannot be asked, since the question fails",
             () => {
                 throw new Error("no terminal");
             },
             1,
+            [UNANSWERED_NOTICE],
         ],
-        ["has no interface", undefined, 0],
-    ] as const)("cancels /compact in a refused session where the user %s", async (_what, answer, questions) => {
-        const { h, asked, call } = await refusedSession(answer);
+        ["has no interface", undefined, 0, []],
+    ] as const)("cancels /compact in a refused session and says who did where its question got no answer: the user %s", async (_what, answer, questions, told) => {
+        const { h, asked, notices, call } = await refusedSession(answer);
         try {
             const before = h.requests.length;
+            const shown = [...notices];
             await expect(h.session.compact()).rejects.toThrow(CANCELLED);
             expect(asked).toHaveLength(questions);
+            expect(notices).toEqual([...shown, ...told]);
+            // Behind the question typed instructions bring the standing warning alone, whatever its end.
+            await expect(h.session.compact(INSTRUCTIONS)).rejects.toThrow(CANCELLED);
+            expect(notices).toEqual(answer ? [...shown, ...told, UNUSED] : []);
             expect(h.requests).toHaveLength(before);
             expect(compactions(h)).toHaveLength(1);
         } finally {
@@ -479,19 +489,36 @@ describe("Pi eviction", () => {
         }
     });
 
-    it("ends the question with the /compact that asked it", async () => {
+    it("ends the question with the /compact that asked it, and shows no notice", async () => {
         const isOpen = Promise.withResolvers<void>();
-        const { h, asked, call } = await refusedSession(async (signal) => {
+        const { h, asked, notices, call } = await refusedSession(async (signal) => {
             isOpen.resolve();
             await new Promise((resolve) => signal?.addEventListener("abort", resolve));
             return undefined;
         });
         try {
+            const shown = [...notices];
             const outcome = h.session.compact().catch((error: Error) => error.message);
             await isOpen.promise;
             h.session.abortCompaction();
             expect(await outcome).toBe(CANCELLED);
             expect(asked).toHaveLength(1);
+            expect(notices).toEqual(shown);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it.each([
+        ["with", "Keep the names."],
+        ["without", undefined],
+    ])("shows no notice where the user's yes leaves a /compact %s instructions to Pi", async (_, given) => {
+        const { h, notices, call } = await refusedSession(() => "Yes");
+        try {
+            const shown = [...notices];
+            h.respond([fauxAssistantMessage("pi summary")]);
+            expect(await compactWith(h, given)).toBe("compacted");
+            expect(notices).toEqual(shown);
         } finally {
             call.mockRestore();
         }

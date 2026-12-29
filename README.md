@@ -189,7 +189,7 @@ sessions, and a long session keeps working inside its context window.
   While Eidnara folds a Pi session, `/compact` removes the turns that are already folded or is cancelled, and
   instructions typed after it are not used. Where it is cancelled, a notice says that Eidnara manages the
   session's context and that nothing was lost; where you typed instructions, a warning says that they were not used.
-  Both come where Pi has an interface; its print and JSON
+  Where you answered its question with no, no notice follows. Both come where Pi has an interface; its print and JSON
   modes show none. No warning comes where Pi refuses the command ("Nothing to compact", "Already compacted"),
   where it is interrupted, or where Pi compacts by itself and uses the instructions, as it can after a request
   Eidnara could not fold. Where a notice says that Eidnara can take in nothing more of the session, or could not
