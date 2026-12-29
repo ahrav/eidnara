@@ -226,18 +226,20 @@ impl Scene {
                 });
             }
         }
-        // One shared record of the subject stands at a second revision, under the key of its first. It is the last, whose
-        // key no record of the namesake has.
-        let shared = |record: &Record| record.memory == OURS.memory() && record.person.is_none();
-        let last = scene.records.iter().rposition(shared);
-        let last = last.expect("a shared record");
-        let (key, revision) = &scene.records[last].key;
-        let words = format!("{}, corrected", scene.records[last].text);
-        let predecessor = json!({"object_id": key, "revision": revision});
-        let correct = json!({"predecessor": predecessor, "memory": text(&words)});
-        let corrected = scene.write(OURS, None, json!({"correct": correct}));
-        scene.records[last].key.1 = printed_pair(&corrected).1;
-        scene.records[last].text = words;
+        // One shared record of the subject and one kept for alice stand at a second revision, each under the key of its
+        // first. Each is the last of its kind, whose key no record of the namesake has.
+        for person in [None, Some(ALICE)] {
+            let of = |record: &Record| record.memory == OURS.memory() && record.person == person;
+            let last = scene.records.iter().rposition(of);
+            let last = last.expect("a record of the kind");
+            let (key, revision) = &scene.records[last].key;
+            let words = format!("{}, corrected", scene.records[last].text);
+            let predecessor = json!({"object_id": key, "revision": revision});
+            let correct = json!({"predecessor": predecessor, "memory": text(&words)});
+            let corrected = scene.write(OURS, person, json!({"correct": correct}));
+            scene.records[last].key.1 = printed_pair(&corrected).1;
+            scene.records[last].text = words;
+        }
         let keys = |memory| -> BTreeSet<&str> {
             let records = scene.records.iter();
             let records = records.filter(|record| record.memory == memory);
@@ -396,7 +398,8 @@ impl Reader {
     }
 
     /// What `look`, a look at `keys`, serves. Its Reads and its wide Find serve the same records, its narrow Find serves
-    /// as many of them as it may, and a Read of any other key is `missing`.
+    /// as many of them as it may, a Find's result says of its record's label and readers what the record's Read says,
+    /// and a Read of any other key is `missing`.
     fn served(&self, keys: &[Key], look: &[String]) -> Served {
         let who = self.who;
         let answers = parsed(look);
@@ -429,10 +432,19 @@ impl Reader {
                 assert_eq!(result["source"], self.source, "{who:?}: {find}");
                 let key = result["key"].as_str().expect("a key").to_owned();
                 let key = (key, result["revision"].as_u64().expect("a revision"));
-                assert!(
-                    served.contains_key(&key) && found.insert(key),
-                    "{who:?}: {find}"
-                );
+                let Some((_, read)) = served.get(&key) else {
+                    panic!("{who:?}: {find}");
+                };
+                // A result states its record's label beside its provenance, and neither the kind nor the lineage.
+                let mut said = result["provenance"].clone();
+                if let Some(label) = result.get("label") {
+                    said["label"] = label.clone();
+                }
+                for member in ["source_kind", "lineage"] {
+                    said[member] = read[member].clone();
+                }
+                assert_eq!(*read, said, "{who:?}: {find}");
+                assert!(found.insert(key), "{who:?}: {find}");
             }
         }
         served
@@ -480,9 +492,11 @@ const ACTS: [Act; 4] = [
             let mut records = scene.records.iter();
             let twin = records.find(|record| record.memory == NEW_NAMESAKE.memory());
             let key = twin.expect("its namesake's record").key.clone();
+            // Its reader binds and looks ahead of the write. It rejects a route that keeps what its first request
+            // found, which serves this reader nothing behind the write.
+            let mut reader = scene.first_look((NEW, "liam")).0;
             let words = format!("{COMMON} of a first write");
             assert_eq!(printed_pair(&scene.write(NEW, None, put("0", &words))), key);
-            let mut reader = scene.bound((NEW, "liam"));
             let look = reader.look(&scene.keys());
             let served = reader.served(&scene.keys(), &look);
             assert_eq!(served, Served::from([(key, (words, provenance(None)))]));
