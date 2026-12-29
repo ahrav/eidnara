@@ -63,6 +63,10 @@ fn assert_all_refuse(
         Err(KernelError::Deadline)
     );
     assert_eq!(
+        store.contest_marked_ids_as_of(1, &["object".to_owned()], Some(&budget())),
+        Err(KernelError::Deadline)
+    );
+    assert_eq!(
         store.capture_commit_read_target_within_budget(&budget()),
         Err(KernelError::Deadline)
     );

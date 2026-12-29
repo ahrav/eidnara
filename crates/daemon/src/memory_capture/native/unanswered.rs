@@ -27,7 +27,7 @@ use memory_store::memory_capture::{
 /// The sources that are held at most.
 const MAX_SOURCES: usize = 1024;
 /// The queues of which an answer is held at most. In one that is let go of, a source that is recalled rests for a short
-/// time first.
+/// time first. Each session of an observational queue counts as a queue here.
 const MAX_ANSWERED_QUEUES: usize = 1024;
 /// A job's id is a SHA-256 digest in hex.
 const JOB_ID_BYTES: usize = 64;
@@ -85,7 +85,8 @@ fn key_of(session_id: &str) -> u64 {
 pub(super) struct Unanswered {
     /// By row, which a later source can be given once this one is deleted.
     sources: BTreeMap<i64, Source>,
-    /// The queues in which a source was answered since the start of the daemon.
+    /// The queues in which a source was answered since the start of the daemon, and on an observational route the
+    /// sessions of them.
     answered: BTreeSet<u64>,
 }
 

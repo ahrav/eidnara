@@ -416,7 +416,11 @@ async function render(
             };
         }
         const lines = [`Project: ${printableLine(projectRoot, MAX_PATH_LINE)}`];
-        if (items.length === 0) lines.push("No completed outcomes on this page.");
+        if (items.length === 0) {
+            lines.push(
+                "No completed outcomes on this page. A rule that a session review replaced is not listed here: `/eidnara-memory-mark list` shows it with what replaced it.",
+            );
+        }
         for (const item of items) {
             const reason = item.reason ? ` (${item.reason})` : "";
             const selected = item.selected ? " selected" : "";

@@ -29,6 +29,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::history_summarizer_chunk::blank_controls;
 use crate::kernel_routes::STORE_JOBS;
+use crate::model_usage::Call;
 
 use super::broker::{
     Alias, EvidenceBroker, QuestionTemplate, ReferenceExpectation, Refusal, RefusalCode,
@@ -284,7 +285,7 @@ pub enum InvestigationError {
 
 /// What one supervised attempt yielded.
 enum Attempt {
-    Text(String),
+    Text(String, Option<Call>),
     /// The provider reported the model refused to answer; the run settles as the model declining.
     Declined,
     /// The request failed or was refused after being charged; the round is spent.
@@ -682,8 +683,8 @@ impl Run<'_> {
             if cancel.is_cancelled() {
                 return Err(InvestigationError::Cancelled);
             }
-            let text = match attempt {
-                Attempt::Text(text) => text,
+            let (text, credit) = match attempt {
+                Attempt::Text(text, credit) => (text, credit),
                 Attempt::Spent => continue,
                 Attempt::Declined => return self.settle_now(RunResult::Declined).await,
                 Attempt::Exhausted => return self.settle_now(RunResult::Exhausted).await,
@@ -695,6 +696,9 @@ impl Run<'_> {
             let step = match Step::parse(&text, &broker, targets_memory) {
                 Ok(step) => step,
                 Err(code) => {
+                    if let Some(credit) = credit {
+                        credit.refuse();
+                    }
                     push_notice(&broker, &mut self.transcript, None, code);
                     continue;
                 }
@@ -1414,10 +1418,13 @@ impl Run<'_> {
             // Only an affirmative completion admits the text as a step. A cut answer or an unknown stop is not one even when the text parses: the model is told and the budget decides whether another is made. A provider refusal is the model declining.
             (_, Some(Ok(disclosed))) => match disclosed.text.stop_reason {
                 Some(StopReason::EndTurn | StopReason::StopSequence) => {
-                    Ok(Attempt::Text(disclosed.text.text))
+                    Ok(Attempt::Text(disclosed.text.text, disclosed.credit))
                 }
                 Some(StopReason::Refusal) => Ok(Attempt::Declined),
                 Some(StopReason::MaxTokens) => {
+                    if let Some(credit) = disclosed.credit {
+                        credit.refuse();
+                    }
                     let broker = self.broker.lock().await;
                     push_notice(&broker, &mut self.transcript, None, RefusalCode::TooLarge);
                     Ok(Attempt::Spent)

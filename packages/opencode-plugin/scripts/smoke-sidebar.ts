@@ -149,7 +149,7 @@ const FOUR_IN_PARTS = {
 };
 inParts = FOUR_IN_PARTS;
 announce();
-const parts = rootRows(ROOT, BLOCK_ROOT, "4, 1 by search alone \\(2 *\\n *marked stale\\)");
+const parts = rootRows(ROOT, BLOCK_ROOT, "4, 1\\+ by search alone \\(2 *\\n *marked stale\\)");
 check(
     "a count in parts goes on in a second row and leaves its label whole",
     await shows(parts, 10_000),

@@ -585,8 +585,8 @@ Open questions:
 Type: safety
 Reachability: default-production - both harness commands derive the
 identity with `memoryMarkOperationId(sessionId, args)`
-(in the current tree `command-handler.ts:549`,
-`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:195`).
+(in the current tree `command-handler.ts:559`,
+`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:223`).
 Status: active
 Exercised: yes - `memory-mark-command.test.ts:340` files a dispute by id
 and one by file in one session: two identities, two commits, two

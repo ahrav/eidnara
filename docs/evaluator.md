@@ -4683,9 +4683,11 @@ the harness alone (`none`), a lookup by exact identifier and a keyword search
 `crates/eval-core/src/compare.rs` holds the form of what a run leaves in its
 directory, and the nine scores read from it. It reads text and names no file. Every
 object of the form is closed: a reader refuses a member that the form does not name.
-No driver writes a run's directory yet; the invented runs under
+The driver `packages/e2e-tests/src/ab-eval/compare.ts` writes a run's directory as
+`records/` in the directory that it is given. The invented runs under
 `crates/eval-core/testdata/compare/`, `run-invented/` and `run-invented-stated/`,
-hold the form until one does (#2027).
+hold the form: the tests of the reader read both, and the test of the driver's
+writer reads the record of the first.
 
 `manifest.json` states what the run was asked to do
 (`parse_comparison_manifest`):
@@ -4743,7 +4745,7 @@ lived, since the last one holds the final readings of the upkeep:
 | `model_calls` | For each call its `owner` (`harness` or `product`), `tokens_in`, `cache_read`, `cache_write`, `tokens_out`, and `elapsed_ms`. `tokens_in` leaves out the cached tokens. Each of the four token figures is a count, or null where it never arrived, as when a deadline cuts a call off. A finished call whose answer leaves out a cache figure states 0 for it. |
 | `tool_calls` | For each call its `name` and its `key`, the lower-hex SHA-256 digest of the name and the canonical arguments. |
 | `stages` | `capture`, `retrieval`, `selection`, `model_input`, and `final_action`, each a `text` or `unseen` with a reason. An empty text is a stage that was seen and held nothing. |
-| `upkeep` | The word `none`, `log` with its `bytes`, or `index` with the `store` bytes (`file`, `wal`, `shm`), the daemon's `processor_ms`, and the task's `product_calls`. One record holds one kind: `none` for the harness alone, `log` for `keyed`, `index` for `eidnara`; for `eidnara_off` any one of them, since its kind is not settled. A writer never states a reading that failed as another kind, as zeros, or as the reading before it: a run that cannot take one leaves no record for that means. |
+| `upkeep` | The word `none`, `log` with its `bytes`, or `index` with the `store` bytes (`file`, `wal`, `shm`), the daemon's `processor_ms`, and the task's `product_calls`. One record holds one kind: `none` for the harness alone, `log` for `keyed`, `index` for `eidnara`; for `eidnara_off` a reader takes any one of them, and the driver writes `index`. A writer never states a reading that failed as another kind, as zeros, or as the reading before it: a run that cannot take one leaves no record for that means. |
 
 A writer reads the stages and the upkeep of a task once the daemon has finished
 the work that the task caused, and leaves that wait out of `elapsed_ms`. No

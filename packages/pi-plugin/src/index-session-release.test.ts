@@ -49,6 +49,7 @@ import {
     rejectedRepeatNotice,
 } from "@eidnara/opencode/shared/memory-capture";
 import { CAPTURE_OFF_FILES } from "@eidnara/opencode/testing/capture-off-files";
+import { everyLogCall } from "@eidnara/opencode/testing/every-log-call";
 import { refusingInstall, UPDATED_SENTENCE } from "@eidnara/opencode/testing/updated-package";
 import { daemonBelowTransport } from "./__tests__/daemon-below-transport";
 import { createCountingPi, eventually } from "./__tests__/test-utils";
@@ -607,9 +608,11 @@ describe("Pi daemon transport across runtime teardown", () => {
             ) => {
                 const same = (_name: string, text: string) => text;
                 const theme = { fg: same, bold: (text: string) => text };
-                const dialog = open({ requestRender() {} }, theme, undefined, () => {});
+                const tui = { requestRender() {}, terminal: { columns: 200, rows: 200 } };
+                const dialog = open(tui, theme, undefined, () => {});
                 drawn = Bun.stripANSI(dialog.render(200).join(" ")).replace(/[│\s]+/g, " ");
                 dialog.dispose?.();
+                return true;
             };
             const base = captureContext({});
             const ctx = { ...base, cwd, ui: { ...base.ui, custom } };
@@ -1318,14 +1321,22 @@ describe("Pi daemon transport across runtime teardown", () => {
 
     it("tells of a rejected rule stated again in the session where it was stated, and in no other", async () => {
         const memory = `mem_${"c".repeat(32)}`;
+        const start = "Zebras count lanterns";
+        const answer = {
+            state: "ready",
+            rejected_repeats: [memory],
+            rejected_repeat_starts: { [memory]: start },
+        };
         const next = Promise.withResolvers<unknown>();
-        let held = true;
+        // The daemon gives a repeat in one answer, so each entry is a rule that was stated once more.
+        const replies: unknown[] = [next.promise];
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (input) => {
                 if (input.method !== "memory.capture.next") return { state: "accepted" };
-                return held ? next.promise : { state: "ready", rejected_repeats: [memory] };
+                return replies.shift() ?? { state: "ready" };
             },
         );
+        const logged = everyLogCall(spyOn);
         try {
             const { agentEnd, registrations } = await agentEndHandler();
             const sessionStart = registrations.handlers.get("session_start") as SessionHandler;
@@ -1335,17 +1346,51 @@ describe("Pi daemon transport across runtime teardown", () => {
             // The context goes on to another session while the first one's drain is out.
             const { getSessionId } = ctx.sessionManager;
             ctx.sessionManager.getSessionId = () => "another-session";
-            next.resolve({ state: "ready", rejected_repeats: [memory] });
+            next.resolve(answer);
             await __test.settleMemoryCapture();
             expect(ctx.ui.notify).not.toHaveBeenCalled();
 
-            held = false;
             ctx.sessionManager.getSessionId = getSessionId;
             await agentEnd({}, ctx);
             await __test.settleMemoryCapture();
+            expect(ctx.ui.notify).not.toHaveBeenCalled();
+            replies.push(answer);
+            await agentEnd({}, ctx);
+            await __test.settleMemoryCapture();
             expect(ctx.ui.notify).toHaveBeenCalledTimes(1);
-            expect(ctx.ui.notify).toHaveBeenCalledWith(rejectedRepeatNotice([memory]), "warning");
+            expect(ctx.ui.notify).toHaveBeenCalledWith(
+                rejectedRepeatNotice([memory], new Map([[memory, start]])),
+                "warning",
+            );
+
+            // Print mode has no UI: the log alone tells of it, by the id. Its standard error is a log too, and the loss that
+            // the same answer names shows that what is printed there is taken.
+            const headless = { ...ctx, hasUI: false, mode: "print" };
+            await sessionStart({ reason: "startup" }, headless);
+            replies.push({ ...answer, given_up: 2 });
+            await agentEnd({}, headless);
+            await __test.settleMemoryCapture();
+            expect(ctx.ui.notify).toHaveBeenCalledTimes(1);
+            const line = [`[eidnara][pi] ${rejectedRepeatNotice([memory])}`];
+            expect(logged.calls.filter(([said]) => said === line[0])).toEqual([line, line, line]);
+            expect(logged.calls).toContainEqual([
+                expect.stringMatching(/^\[eidnara\] Eidnara gave up on 2 messages/),
+            ]);
+            expect(logged.text()).not.toMatch(/zebras|lanterns/i);
+
+            // An answer to a run without a UI is shown by no context with one that the session uses by then: the daemon
+            // tells it to the next terminal.
+            const late = Promise.withResolvers<unknown>();
+            replies.push(late.promise);
+            await agentEnd({}, headless);
+            await sessionStart({ reason: "startup" }, ctx);
+            late.resolve(answer);
+            await __test.settleMemoryCapture();
+            expect(ctx.ui.notify).toHaveBeenCalledTimes(1);
+            expect(logged.calls.filter(([said]) => said === line[0])).toHaveLength(4);
+            expect(logged.text()).not.toMatch(/zebras|lanterns/i);
         } finally {
+            logged.restore();
             call.mockRestore();
         }
     });

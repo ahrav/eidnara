@@ -138,6 +138,66 @@ async fn settle(handler: &Handler) {
     handler.tasks.reopen();
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_sorting_call_with_zero_combined_input_counts_at_status_without_tokens() {
+    use crate::history_summarizer_producer::host_tests::TestHost;
+
+    let host = TestHost::answering(
+        &json!({"input": 0, "output": 7, "cache_read": 0, "cache_write": 0}),
+        |request| {
+            assert_eq!(request.system.as_deref(), Some(block_order::SYSTEM_PROMPT));
+            assert_eq!(request.prompt, "1. Convention 0 of the project.\n");
+            "1 standing\n".to_owned()
+        },
+    )
+    .await;
+    let (handler, _store, dir, project) = handler_with_factory(
+        host.producer_factory(),
+        capture_config(),
+        Arc::new(MissingSessionResolver),
+        "pi",
+    );
+    handler.kernel.set_expected(true);
+    handler
+        .kernel
+        .open(
+            dir.path().join("kernel"),
+            StoreOpenPolicy::default(),
+            handler.cancel.clone(),
+        )
+        .await;
+    handler.bind_route(
+        test_route(WRITER),
+        SessionBinding {
+            config: capture_config(),
+            credential_fingerprints: BTreeMap::new(),
+            provider_addresses: StatedAddresses::default(),
+            ..binding_with_harness(project.to_str().unwrap(), "pi", "writer")
+        },
+    );
+    seed(&handler, &project, 0..1);
+    drained_next(&handler).await;
+    settle(&handler).await;
+    let marks = stored_marks(&handler, &project);
+    assert_eq!(marks, [(convention_id(0), Mark::Standing)].into());
+    let shown = tool_body(
+        handler
+            .dispatch_value(
+                test_route(WRITER),
+                json!({"method": "session.status", "session_id": "writer"}),
+            )
+            .await,
+    );
+    assert_eq!(
+        shown["model_usage"]["project"],
+        json!([{
+            "kind": "sorting", "calls": 1, "unreported": 1, "refused": 0
+        }])
+    );
+    assert!(shown["model_usage"].get("session").is_none());
+    host.end().await;
+}
+
 fn script(state: &ProducerState, text: &str) {
     state
         .await_results

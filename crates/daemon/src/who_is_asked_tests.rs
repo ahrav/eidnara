@@ -356,7 +356,13 @@ impl Desk {
         core.review_reads = UserConsent::of_user_tier(base.clone(), ConfigCache::review_reads);
 
         let status = Arc::new(MemoryReviewerStatus::default());
-        let mut worker = new_worker(&handler, &state, &store, dir.path(), &status);
+        let mut worker = new_worker(
+            &handler,
+            Arc::clone(&handler.producer_factory),
+            &store,
+            dir.path(),
+            &status,
+        );
         let (project_store, bindings) = (Arc::clone(&store), Arc::clone(&handler.bindings));
         let review_config = std::sync::Mutex::new(ConfigCache::default());
         // As the daemon builds it: the reviewer's keys are the user tier's as it stands at each pass.
@@ -386,7 +392,8 @@ impl Desk {
         let rig = &desk.rig;
         rig.state_rules(&[THURSDAY, LINTER]).await;
         rig.drain().await;
-        rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+        let behind_each_change = u64::try_from(now_ms()).unwrap() + 60_000;
+        rig.user_says_later("later-1", behind_each_change, TUESDAY)
             .await;
         desk.write_own(EVERYONE_ON, "memory");
         desk.start_sessions().await;
