@@ -757,10 +757,15 @@ enum Plant {
     CaptureAndCiter,
     /// Two memories of one workspace with the same words: a note (`DECISION`) and a rule (`PROJECT_RULES`).
     NoteAndRule,
+    /// The note and the rule written in one commit, so that the claim consumer publishes both in one batch.
+    NoteAndRuleTogether,
     /// A memory in each of two workspaces with the same words.
     TwoMemories,
     /// A captured message in one workspace and a memory of the same words in the other.
     CaptureAndMemory,
+    /// The controls: one captured message alone, and one memory alone.
+    OneCapture,
+    OneMemory,
 }
 
 impl World {
@@ -826,6 +831,27 @@ impl World {
                 }
                 holders
             }
+            Plant::NoteAndRuleTogether => {
+                // One commit and one page of the claim consumer: units of equal words cite one evidence there.
+                let (mut note, mut rule) = (
+                    spec("note-a", 1, &self.text, ""),
+                    spec("rule-b", 1, &self.text, ""),
+                );
+                note["decision_kind"] = json!("DECISION");
+                rule["decision_kind"] = json!("PROJECT_RULES");
+                let operations = vec![
+                    json!({"op": "insert_decision", "spec": note}),
+                    json!({"op": "insert_decision", "spec": rule}),
+                ];
+                let answer = self.commit(Ws::Ours, "together", operations).await;
+                assert_eq!(answer["state"]["kind"], "available", "{answer}");
+                materialize(&self.store());
+                let memory = |object: &str| Holder::Memory {
+                    ws: Ws::Ours,
+                    object: object.to_owned(),
+                };
+                vec![("note", memory("note-a")), ("rule", memory("rule-b"))]
+            }
             Plant::NoteAndRule => vec![
                 ("note", self.memory(Ws::Ours, "note-a", "DECISION").await),
                 (
@@ -853,6 +879,13 @@ impl World {
                     self.memory(Ws::Theirs, "theirs-b", "DECISION").await,
                 ),
             ],
+            Plant::OneCapture => vec![(
+                "capture",
+                self.capture(Ws::Ours, SESSION, "msg-a", self.now(), None),
+            )],
+            Plant::OneMemory => {
+                vec![("memory", self.memory(Ws::Ours, "alone-a", "DECISION").await)]
+            }
         }
     }
 }
@@ -1498,6 +1531,36 @@ const SCENARIOS: &[Scenario] = &[
         Nothing,
     ),
     scenario(
+        "N12",
+        Plant::NoteAndRuleTogether,
+        0,
+        &[(0, EraseRecord), (1, EraseRecord)],
+        Nothing,
+    ),
+    scenario(
+        "N13",
+        Plant::NoteAndRuleTogether,
+        0,
+        &[(1, EraseRecord), (0, EraseRecord)],
+        Nothing,
+    ),
+    scenario(
+        "N14",
+        Plant::NoteAndRuleTogether,
+        0,
+        &[(0, Correct), (1, EraseRecord)],
+        Nothing,
+    ),
+    // The controls with one holder.
+    scenario("O01", Plant::OneCapture, 0, &[(0, Expiry)], Nothing),
+    scenario("O02", Plant::OneCapture, 0, &[(0, SessionDelete)], Nothing),
+    scenario("O03", Plant::OneCapture, 0, &[(0, SessionDelete)], Rebuild),
+    scenario("O04", Plant::OneCapture, 0, &[(0, Expiry)], Rebuild),
+    scenario("O05", Plant::OneMemory, 0, &[(0, EraseRecord)], Nothing),
+    scenario("O06", Plant::OneMemory, 0, &[(0, Correct)], Nothing),
+    scenario("O07", Plant::OneMemory, 0, &[(0, Retire)], Nothing),
+    scenario("O08", Plant::OneMemory, 0, &[(0, Mark)], Nothing),
+    scenario(
         "K08",
         Plant::CaptureAndCiter,
         0,
@@ -1541,12 +1604,25 @@ const UNOWNED: &str = "e.invalidated_commit_seq IS NULL
     AND NOT EXISTS(SELECT 1 FROM capture_pin_refs r JOIN capture_pins p USING(capture_pin_id)
                    WHERE r.evidence_id=e.evidence_id AND COALESCE(r.released_at,p.released_at) IS NULL)";
 
+/// The readers' horizon, as a database's vacuum has one: each of the evidence's descriptors was retired at or behind
+/// the checkpoint of every registered consumer of the commit log, so that no consumer has yet to read a snapshot in
+/// which a descriptor of it stood. With no consumer registered nothing is behind the horizon, as the collector holds
+/// it for an artifact.
+const BEHIND_HORIZON: &str = "AND NOT EXISTS(SELECT 1 FROM observations o WHERE o.evidence_id=e.evidence_id
+    AND o.observation_kind='source_descriptor'
+    AND o.invalidated_commit_seq>COALESCE((SELECT MIN(checkpoint_commit_seq) FROM outbox_consumers),-1))";
+
 impl World {
     /// The live evidence of the whole store whose every descriptor is retired and that no live row cites and no pin
     /// holds: its object id and its artifact's digest and length. [`UNOWNED`] is the recount's rule, in SQL of its own.
     fn unowned(&self) -> Vec<(String, String, i64)> {
+        self.unowned_where("")
+    }
+
+    /// [`Self::unowned`], narrowed by `more`, a further condition on the evidence `e`.
+    fn unowned_where(&self, more: &str) -> Vec<(String, String, i64)> {
         let sql = format!(
-            "SELECT e.object_id,e.artifact_digest,e.byte_length FROM evidence_meta e WHERE {UNOWNED}
+            "SELECT e.object_id,e.artifact_digest,e.byte_length FROM evidence_meta e WHERE {UNOWNED} {more}
              ORDER BY e.object_id"
         );
         let store = kernel(self.daemon().data_home());
@@ -1565,14 +1641,15 @@ impl World {
         )
     }
 
-    /// The prototype, where `H273_RELEASE` is set: releases the evidence of [`Self::unowned`] in one commit, by the
-    /// Kernel's own retirement, which refuses evidence that a live row cites, and hands each artifact to the
-    /// collector, as a session's delete and an erase do for what is their own. Answers what it did, for the table.
+    /// The prototype, where `H273_RELEASE` is set: releases the evidence of [`Self::unowned`] that stands behind the
+    /// readers' horizon ([`BEHIND_HORIZON`]) in one commit, by the Kernel's own retirement, which refuses evidence
+    /// that a live row cites, and hands each artifact to the collector, as a session's delete and an erase do for
+    /// what is their own. Answers what it did, for the table.
     fn release(&self) -> String {
         if std::env::var_os("H273_RELEASE").is_none() {
             return String::new();
         }
-        let unowned = self.unowned();
+        let unowned = self.unowned_where(BEHIND_HORIZON);
         if unowned.is_empty() {
             return String::new();
         }
@@ -1794,10 +1871,69 @@ impl Plant {
             Self::TwoCiters => "one captured message that two memories cite",
             Self::CaptureAndCiter => "one captured message that one memory cites",
             Self::NoteAndRule => "one workspace: a note and a rule of the same words",
+            Self::NoteAndRuleTogether => {
+                "one workspace: a note and a rule of the same words, written in one commit"
+            }
             Self::TwoMemories => "two workspaces, a memory of the same words each",
             Self::CaptureAndMemory => {
                 "a captured message in one workspace, a memory of the same words in the other"
             }
+            Self::OneCapture => "control: one captured message alone",
+            Self::OneMemory => "control: one memory alone",
         }
+    }
+}
+
+/// What the recount costs, measured beside the collector's own pass on the same store: `H273_ROWS` captured messages
+/// of words of their own in one session (1,000 where it is unset). Every
+/// message stands live and owned, so the recount reads every live row and finds none. Five readings each.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn the_recount_is_timed_beside_the_collector() {
+    let _clock = CLOCK.lock().await;
+    let rows: usize = (std::env::var("H273_ROWS").ok())
+        .and_then(|rows| rows.parse().ok())
+        .unwrap_or(1_000);
+    let mut world = World::start(false).await;
+    let planted = std::time::Instant::now();
+    for row in 0..rows {
+        world.text = prose(&format!("bulk{row}x"), 12);
+        world.capture(Ws::Ours, SESSION, &format!("msg-{row}"), world.now(), None);
+    }
+    let planted = planted.elapsed();
+    materialize(&world.store());
+    let mut out = format!(
+        "{rows} captured messages planted in {:.1} s\n",
+        planted.as_secs_f64()
+    );
+    let mut timed = |name: &str, run: &dyn Fn() -> String| {
+        let mut readings = Vec::new();
+        let mut last = String::new();
+        for _ in 0..5 {
+            let began = std::time::Instant::now();
+            last = run();
+            readings.push(began.elapsed().as_secs_f64() * 1_000.0);
+        }
+        readings.sort_by(f64::total_cmp);
+        let _ = writeln!(
+            out,
+            "{name}: min {:.1} ms, median {:.1} ms, max {:.1} ms ({last})",
+            readings[0], readings[2], readings[4]
+        );
+    };
+    timed("recount of the whole store", &|| world.census());
+    let (store, now) = (world.store(), world.now());
+    timed("collector's pass", &|| {
+        let done = store.run_staging_maintenance(now).unwrap();
+        format!("took {} objects", done.artifact_gc.reclaimed_objects)
+    });
+    timed("sweep of the harness captures", &|| {
+        let swept = store.expire_harness_captures(now).unwrap();
+        format!("retired {} kept {}", swept.retired, swept.retained)
+    });
+    let (files, bytes) = world.objects();
+    let _ = writeln!(out, "{files} objects, {bytes} bytes");
+    println!("{out}");
+    if let Ok(path) = std::env::var("H273_COST") {
+        std::fs::write(path, &out).unwrap();
     }
 }

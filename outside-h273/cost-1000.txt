@@ -1,0 +1,5 @@
+1000 captured messages planted in 16.7 s
+recount of the whole store: min 2.7 ms, median 2.9 ms, max 5.5 ms (0 live evidence rows that nothing owns or cites, 0 bytes)
+collector's pass: min 46.0 ms, median 46.2 ms, max 47.7 ms (took 0 objects)
+sweep of the harness captures: min 0.1 ms, median 0.1 ms, max 0.3 ms (retired 0 kept 0)
+1000 objects, 153680 bytes

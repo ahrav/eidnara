@@ -1,0 +1,4 @@
+one memory, no correction: 1 objects, 1199 bytes; 1 live descriptors; 0 live evidence rows that nothing owns or cites, 0 bytes
+behind 50 corrections: 51 objects, 65249 bytes; 1 live descriptors; 50 live evidence rows that nothing owns or cites, 63950 bytes
+100 days of daily maintenance later: 51 objects, 65249 bytes; 1 live descriptors; 50 live evidence rows that nothing owns or cites, 63950 bytes
+behind an erase of the record (available, erase pending (claim_artifacts); repeated: available, erase done): 0 objects, 0 bytes; 0 live descriptors; 0 live evidence rows that nothing owns or cites, 0 bytes
