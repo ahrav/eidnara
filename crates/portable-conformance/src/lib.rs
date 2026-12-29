@@ -27,8 +27,9 @@
 //! reads it. It can send `end` ([`EndCall`]) there too, behind which a
 //! source it ended is held to reach nothing, and `write` ([`WriteCall`]), which is held to `denied` wherever its binding
 //! does not allow it. A build lists its capabilities for each version alone, so the
-//! run compares a Bind answer's list with those of its own version, and with every other of the case in the sources that
-//! take candidates, which are the same under each version. No case of the release is one:
+//! run compares a Bind answer's list with those of its own version, with every other of the case in the sources that
+//! take candidates, which are the same under each version, and with the run's first in the operations of `memory` beside
+//! Find and Read, which a build lists for every binding of either version. No case of the release is one:
 //! [`ScriptedProvider::optional_operations`] serves this crate's own. [`ScriptedProvider::both_versions`] and the gateway
 //! of the same commit serve those that need none of `capture`, `select`, `summarize` and `edit`, words that a build lists
 //! for `memory` once it serves them; a case of these holds what Bind's answer names under `unsupported`

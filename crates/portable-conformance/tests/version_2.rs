@@ -72,38 +72,52 @@ fn a_build_that_lists_a_word_under_one_version_alone_fails_a_run_that_binds_both
     let cases = ["capture-alone", "words-on-version-1"];
     let cases = cases.map(|file| serde_json::from_value(text_of(file)).expect("it decodes"));
     let [version_2, version_1]: [Case; 2] = cases;
-    let fault = Some(Fault::ListsTheFourOnVersion2Alone);
     for cases in [
         [version_2.clone(), version_1.clone()],
         [version_1, version_2],
     ] {
-        let report = run(&mut Faulty::new(fault), &cases, "t");
-        assert!(
-            matches!(&report.cases[1].result, CaseResult::Fail { step: Some(2), reason } if reason.contains("for every binding of either version")),
-            "{report:?}"
-        );
+        for operation in [Operation::Capture, Operation::Write] {
+            let fault = Fault::ListsOnVersion2Alone(operation);
+            let report = run(&mut Faulty::new(Some(fault)), &cases, "t");
+            assert!(
+                matches!(&report.cases[1].result, CaseResult::Fail { step: Some(2), reason } if reason.contains("for every binding of either version")),
+                "{fault:?}: {report:?}"
+            );
+        }
     }
 }
 
 /// A build that serves none of a case's words leaves it unserved, and its wrong `unsupported` still fails it.
 #[test]
 fn a_wrong_unsupported_fails_a_case_that_the_build_would_leave_unserved() {
-    let mut case: Case =
-        serde_json::from_value(text_of("capture-without-infer")).expect("it decodes");
-    // The workspace, its memory and the first Bind that lists `capture`.
-    case.steps.drain(2..5);
-    case.steps.truncate(3);
-    let result =
-        |provider: &mut dyn Provider| run(provider, &[case.clone()], "t").cases.remove(0).result;
-    assert!(matches!(
-        result(&mut ScriptedProvider::both_versions()),
-        CaseResult::NotServed { .. }
-    ));
-    let failed = result(&mut Faulty::new(Some(Fault::LacksWhatItDoesNotList)));
-    assert!(
-        matches!(failed, CaseResult::Fail { step: Some(2), .. }),
-        "{failed:?}"
-    );
+    let lacks = |word| json!({"operation": word, "reason": "needs_inference"});
+    let both = json!({"unsupported": [lacks("capture"), lacks("summarize")]});
+    let case = two_workspaces(json!(["find", "capture", "summarize"]), both);
+    let result = |names| {
+        let mut provider = Faulty::new(Some(Fault::ListsCaptureAndSelect(names)));
+        run(&mut provider, &[case.clone()], "t")
+            .cases
+            .remove(0)
+            .result
+    };
+    let capability = Needed {
+        source: "memory".into(),
+        operation: Operation::Summarize,
+    };
+    let unserved = CaseResult::NotServed { capability };
+    assert_eq!(result(&[Operation::Capture]), unserved);
+    let wrong: [&[Operation]; 3] = [
+        &[],
+        &[Operation::Select],
+        &[Operation::Capture, Operation::Select],
+    ];
+    for names in wrong {
+        let result = result(names);
+        assert!(
+            matches!(&result, CaseResult::Fail { step: Some(3), reason } if reason.contains("expected the binding's `unsupported`")),
+            "{names:?}: {result:?}"
+        );
+    }
 }
 
 const FOUR: [Operation; 4] = [
@@ -267,8 +281,10 @@ enum Fault {
     ListsWhatTheBindingServes,
     /// The capability lists none of the four, and `unsupported` stands as if it did.
     LacksWhatItDoesNotList,
-    /// A binding of version 1 lists none of the four, which one of version 2 lists.
-    ListsTheFourOnVersion2Alone,
+    /// A binding of version 2 lists this operation of `memory`, and one of version 1 does not.
+    ListsOnVersion2Alone(Operation),
+    /// The capability lists `capture` and `select` alone of the four, and `unsupported` names these.
+    ListsCaptureAndSelect(&'static [Operation]),
     /// `unsupported` names `capture` twice and nothing else.
     LacksCaptureTwice,
     /// What a binding lacks is named only where Bind's `sources` lists `memory`, or under another word.
@@ -1560,8 +1576,15 @@ impl Provider for Faulty {
                 Some(Fault::LacksWhatItDoesNotList) => {
                     (capabilities[0].operations).retain(|listed| !FOUR.contains(listed));
                 }
-                Some(Fault::ListsTheFourOnVersion2Alone) if *version == 1 => {
-                    (capabilities[0].operations).retain(|listed| !FOUR.contains(listed));
+                Some(Fault::ListsOnVersion2Alone(operation)) => {
+                    let memory = &mut capabilities[0].operations;
+                    memory.retain(|listed| *listed != operation);
+                    memory.extend((*version == 2).then_some(operation));
+                }
+                Some(Fault::ListsCaptureAndSelect(names)) => {
+                    let unlisted = [Operation::Summarize, Operation::Edit];
+                    (capabilities[0].operations).retain(|listed| !unlisted.contains(listed));
+                    *unsupported = lacks(names);
                 }
                 Some(Fault::LacksCaptureTwice) if !unsupported.is_empty() => {
                     *unsupported = lacks(&[Operation::Capture; 2]);
