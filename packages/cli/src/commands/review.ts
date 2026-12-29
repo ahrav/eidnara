@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { loadUserTierConfigDetailed } from "@eidnara/opencode/config";
-import { eidnaraUserConfigBasePath, findTierFile } from "@eidnara/opencode/config/config-paths";
+import {
+    eidnaraUserConfigBasePath,
+    findTierFile,
+    homeFault,
+} from "@eidnara/opencode/config/config-paths";
 import {
     literalChainModel,
     normalizeSummarizerChain,
@@ -76,7 +80,7 @@ export function defaultResolveProjectRoot(path: string): string {
 
 export function defaultUserConfigFile(): string | undefined {
     const base = eidnaraUserConfigBasePath();
-    return base === undefined ? undefined : findTierFile(base);
+    return base === undefined || homeFault() ? undefined : findTierFile(base);
 }
 
 const defaultDependencies: ReviewCommandDependencies = {

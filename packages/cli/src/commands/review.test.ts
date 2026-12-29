@@ -1322,6 +1322,10 @@ describe("the session review in the status", () => {
         try {
             process.env.XDG_CONFIG_HOME = home;
             expect(defaultUserConfigFile()).toBe(file);
+            // The plugins and the daemon read no file under a home that goes up from a directory that is not there.
+            process.env.XDG_CONFIG_HOME = `${home}/missing/..`;
+            expect(defaultUserConfigFile()).toBeUndefined();
+            process.env.XDG_CONFIG_HOME = home;
             const older = join(home, "eidnara", "eidnara.json");
             renameSync(file, older);
             expect(defaultUserConfigFile()).toBe(older);
