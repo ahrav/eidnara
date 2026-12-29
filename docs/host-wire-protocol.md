@@ -2719,7 +2719,9 @@ source that names `duplicate_of` beside `replaces` or `also_replaces`, or `also_
 refused as invalid input; a stored plan of another source that names a replacement meets a conflict and is planned
 again. The `<project-memory>` block of a session's m0 holds the live, project-scoped, positive-category facts visible on
 `auto_inject`, selected newest first until `memory.injection_budget_tokens` is spent and rendered grouped by category,
-and leaves out facts captured from that session's own messages. Where it is there, the block is the last section of m0:
+and leaves out facts captured from that session's own messages. On a route that names a principal, the line of a record
+that the daemon keeps for that principal alone opens its text, behind the handle, with `(for this user alone) `; a
+record of the project reads as on a route that names none. Where it is there, the block is the last section of m0:
 one blank line stands before it, and its closing tag, on a line of its own, ends the text. The user's profile, where m0
 has one, is the section `<user-profile>` at the start of m0, or right behind the `<project-docs>` that m0 starts with.
 The daemon escapes what stands in these three, a blank line stands behind each of the first two, and a covered system

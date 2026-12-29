@@ -1402,6 +1402,22 @@ fn injectable_snapshot(
     )
 }
 
+/// What a line of the block says ahead of a record that the store keeps for one principal alone. The store serves such
+/// a record on that principal's route alone, so the block's reader is the one it applies to. Without the words a
+/// sentence that a person said for themselves stands among the project's rules in one form, and an agent that is given
+/// it cannot tell its user's own preference from a rule of the project.
+pub(crate) const OWN_LEAD: &str = "(for this user alone) ";
+
+/// The text of a block's line for `decision`: its summary as it is served, behind [`OWN_LEAD`] where the record names
+/// the one principal it applies to.
+fn block_content(decision: &kernel::DecisionRow) -> String {
+    let summary = served(&decision.payload.summary);
+    match decision.attribution.applies_to {
+        Some(_) => format!("{OWN_LEAD}{summary}"),
+        None => summary.into_owned(),
+    }
+}
+
 /// The domain filter the injectable memory surface applies to canonical rows:
 /// a row is injectable when it is live (the visible-row read already keeps only
 /// live rows), resolves visible on the surface, and carries a decision whose
@@ -1458,7 +1474,7 @@ fn injectable_snapshot_with(
                 decision.decision_kind.clone()
             },
             // Ahead of the budget, of the cap of a line and of its escaping.
-            content: served(&decision.payload.summary).into_owned(),
+            content: block_content(decision),
         };
         if work {
             current_work.push((crate::memory_capture::stated_commit(decision), memory));
@@ -1852,6 +1868,39 @@ mod tests {
 
     /// A budget no realistic block reaches, so trimming admits every row.
     const UNBOUNDED: f64 = 1_000_000.0;
+
+    /// A record that the store keeps for one principal alone says so at the head of its text in the block, and a record
+    /// of the project beside it reads as it did. A block that gives the two one form, as the block did, fails here: the
+    /// line of the own record then opens with `User stated:` as the project's does.
+    #[test]
+    fn a_line_of_a_principals_own_record_says_whom_it_is_for() {
+        let rows = vec![
+            visible_row("mem_own", "decision", SurfaceVisibility::Visible),
+            visible_row("mem_project", "decision", SurfaceVisibility::Visible),
+        ];
+        let mut own = decision("mem_own", "PROJECT_RULES", "User stated: I prefer tabs.");
+        own.attribution.author = Some("ana".to_owned());
+        own.attribution.applies_to = Some("ana".to_owned());
+        let mut authored = decision(
+            "mem_project",
+            "PROJECT_RULES",
+            "User stated: We ship on Thursdays.",
+        );
+        // A record of the project that names its author and no principal it applies to is the project's.
+        authored.attribution.author = Some("ana".to_owned());
+        let snapshot = injectable_snapshot(response(rows, vec![own, authored]), UNBOUNDED);
+        let mut lines: Vec<String> = (snapshot.rows().iter())
+            .map(crate::memory_render::render_memory_line)
+            .collect();
+        lines.sort();
+        assert_eq!(
+            lines,
+            [
+                "mem_own: (for this user alone) User stated: I prefer tabs.",
+                "mem_project: User stated: We ship on Thursdays.",
+            ]
+        );
+    }
 
     /// The revision of a block of ids is the digest of its seed, then each
     /// row's category and rendered line in the digest's order, computed here

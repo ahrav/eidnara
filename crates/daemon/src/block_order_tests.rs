@@ -223,8 +223,10 @@ fn facts_and_element(rows: &[CanonicalMemory]) -> (Vec<String>, Vec<String>) {
 
 fn id_of(rows: &[CanonicalMemory], quote: &str) -> String {
     let content = stated(quote);
+    // A row that the store keeps for one principal alone opens with the words that say so.
+    let own = format!("{}{content}", canonical_memory::OWN_LEAD);
     rows.iter()
-        .find(|row| row.content == content)
+        .find(|row| row.content == content || row.content == own)
         .unwrap_or_else(|| panic!("{quote}: {rows:?}"))
         .object_id
         .clone()
