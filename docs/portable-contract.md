@@ -12,7 +12,7 @@ What this document says with no version, or of version 1, holds for
 version 2 too, unless a sentence on
 version 2 says otherwise. It is normative. A client and a provider that keep every rule here work together, and the
 crate `portable-contract` holds the same messages as Rust types, but for the forms `work` and `result` of a `capture`
-and their answers.
+and the outcomes that only those forms can answer.
 
 The contract carries a version because it is a boundary of its own, between this product and a system that
 builds on it. The internal host wire is a different boundary: it keeps its one contract with no version field,
@@ -1418,10 +1418,11 @@ A request id is correlation alone. Version 2 defines `write`, and what the sente
 version 2 for every request but a `write` and a `capture`. What a `write` that took effect sends is kept in the store,
 behind a correction and a retirement of its record too. Only an operator's erase replaces its summary and its rationale, and
 Deployment says what an erase does not reach. What tells a `write` sent again is kept for as long as the store stands. A
-host sends no `write` of content that the store may not keep. The parts that an `offer` handed in are kept beyond the
-binding's life, in the store, at least until their work is done or given up; what the work's output yields is kept as a
-`write`'s content is; and what tells a part handed in again is kept for the time that the section on what a build serves
-states. A host hands in no part that the store may not keep.
+host sends no `write` of content that the store may not keep. But for a part of `tool` of which the provider keeps
+nothing, the parts that an `offer` handed in are kept beyond the binding's life, in the store, at least until their work
+is done or given up; what the work's output yields is kept as a `write`'s content is; and what tells a part handed in
+again is kept for the time that the section on what a build serves states. A host hands in no part that the store may not
+keep.
 
 A later version adds writes, further scopes such as one per principal, and retention classes that say how long
 what a write sends is kept. Each comes as an operation or a field with a capability of its own, and where it
@@ -1699,8 +1700,8 @@ says so.
 - No `write` yet: the capability of `memory` lists no `write`, and a `write` that passes shape and ranges answers
   `denied`.
 - No capture yet: the capability of `memory` lists none of `capture`, `select`, `summarize` and `edit`, and no bound
-  answer holds `unsupported`. A `capture` that passes shape and ranges answers `denied`. It refuses
-  one that holds `work` or `result` with `malformed_request`.
+  answer holds `unsupported`. A `capture` that passes shape and ranges answers `denied`. This
+  build refuses one that holds `work` or `result` with `malformed_request`.
 - The host command's `start` and `restart` name on standard error the cause of each refusal with the reason
   `native_payload_invalid`. Where they name no payload and, for `start`, no daemon runs, under a data root whose
   current payload is whole and was staged by a build whose `release/host-release.json` or locked inputs are not the

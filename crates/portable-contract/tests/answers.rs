@@ -851,6 +851,9 @@ fn capture_answers_decode_and_encode_back_and_every_other_word_reads_as_the_docu
     assert_eq!(round_trip::<CaptureAnswer>(line).body, refused(malformed));
     for (word, refusal) in [
         ("already_bound", Refusal::AlreadyBound),
+        ("unsupported_version", Refusal::UnsupportedVersion),
+        ("directory_unresolved", Refusal::DirectoryUnresolved),
+        ("reserved_path_present", Refusal::ReservedPathPresent),
         ("daemon_unreachable", Refusal::DaemonUnreachable),
         ("daemon_busy", Refusal::DaemonBusy),
         ("quota", Refusal::Unrecognized),

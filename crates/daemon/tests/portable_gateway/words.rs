@@ -2,7 +2,7 @@
 //! seam: `capture`, `select`, `summarize`, `edit` and `infer`.
 
 use portable_contract::{BindAnswer, BindBody};
-use portable_gateway::{Served, serve};
+use portable_gateway::{Gateway, GatewayConfig, Served, serve};
 use serde_json::json;
 
 use super::reach::{Bound, Workspaces, bind_of};
@@ -58,4 +58,52 @@ async fn a_line_named_for_a_word_is_refused_under_its_id_with_no_call() {
     let found = bound.find(&["memory"], "alpha", 5).await;
     assert_eq!(found["results"][0]["key"], "own", "{found}");
     assert!(double.store().seam_calls > before);
+}
+
+/// `work` and `result` stand in the document's table of a `capture`, and this build defines neither: a line that holds one
+/// is refused under its own id with no call, ahead of what a binding allows. The Find behind the lines of each binding is
+/// the control of the calls.
+#[tokio::test]
+async fn a_capture_with_a_form_that_this_build_does_not_define_is_refused_on_every_binding_and_on_none()
+ {
+    let double = Workspaces::default();
+    double.write("ws-own", 1, "own", "alpha");
+    let lines = |handle: &str| {
+        let forms = [r#""work":{}"#, r#""result":{"work_id":"w-1","output":"o"}"#];
+        let line = |(id, form): (usize, &str)| {
+            format!(
+                r#"{{"capture":{{"request_id":"c-{id}","handle":"{handle}","deadline_ms":1000,{form}}}}}"#
+            ) + "\n"
+        };
+        forms.into_iter().enumerate().map(line).collect::<String>()
+    };
+    let refused =
+        [0, 1].map(|id| json!({"request_id": format!("c-{id}"), "refusal": "malformed_request"}));
+    let answered = async |gateway: &mut Gateway<Workspaces>, input: String| {
+        let before = double.store().seam_calls;
+        let mut output = Vec::new();
+        let served = serve(gateway, input.as_bytes(), &mut output, std::io::sink()).await;
+        assert_eq!(served.unwrap(), Served::Ended);
+        assert_eq!(double.store().seam_calls, before);
+        json_lines(output)
+    };
+    let mut unbound =
+        Gateway::with_daemon(GatewayConfig::new("/no-connection-file"), double.clone());
+    assert_eq!(answered(&mut unbound, lines("h")).await, refused);
+    for version in [1, 2] {
+        let mut bind = bind_of("ws-own", &[]);
+        bind.versions = vec![version];
+        bind.operations
+            .extend(["capture", "infer"].map(str::to_owned));
+        let mut bound = Bound::new(&double, &bind).await;
+        let input = lines(&bound.handle);
+        assert_eq!(
+            answered(&mut bound.gateway, input).await,
+            refused,
+            "{version}"
+        );
+        let before = double.store().seam_calls;
+        bound.find(&["memory"], "alpha", 5).await;
+        assert!(double.store().seam_calls > before);
+    }
 }

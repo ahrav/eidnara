@@ -2,7 +2,8 @@
 //! `write` and `capture`, which version 2 adds.
 //!
 //! `docs/portable-contract.md` is the normative text; this crate holds the same messages as types, but for the forms
-//! `work` and `result` of a `capture` and their answers, and they change only together with it. Requests are closed: [`decode_request`], whose check of a line's shape and ranges every
+//! `work` and `result` of a `capture` and the outcomes that only those forms can answer, and they change only together with
+//! it. Requests are closed: [`decode_request`], whose check of a line's shape and ranges every
 //! entry point shares, refuses every line the contract does not define, and nothing is clamped; its documentation
 //! names the checks that it leaves to a provider. Answers are open:
 //! [`decode_answer`], the one entry point for an answer line's own bytes, ignores unknown fields and capabilities
