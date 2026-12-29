@@ -961,6 +961,36 @@ async fn no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it() {
     assert_eq!(server.finish().0, 0);
 }
 
+/// A statement that `alice` keeps for herself is read only through a launch that names her and offers version 2. The
+/// launch under version 1 and the one of another name each answer no result and `complete`, on the same store. A mode
+/// that binds version 1 whatever its launch offers fails at her own launch, and one whose route names no principal too.
+#[tokio::test]
+async fn a_statement_of_one_principal_answers_the_launch_that_names_it_under_version_2() {
+    let daemon = Daemon::start().await;
+    place_marker(&daemon);
+    let mut hers: Value = serde_json::from_str(&put("ws-own", "hers", "a lantern of alice alone"))
+        .expect("a statement");
+    hers["author"] = json!("alice");
+    hers["own"] = json!(true);
+    let kept = seeded(&daemon, &hers.to_string()).await;
+    for (principal, versions, keys) in [
+        ("alice", json!([1, 2]), json!([kept["object_id"]])),
+        ("alice", json!([1]), json!([])),
+        ("bob", json!([1, 2]), json!([])),
+    ] {
+        let mut bind: Value = serde_json::from_str(&launch("ws-own")).expect("the launch's Bind");
+        bind["principal"] = json!(principal);
+        bind["versions"] = versions;
+        let mut server = started(&daemon, &["--tools", &bind.to_string()]).await;
+        let found = result(&mut server, &find_call(1, "lantern"))["structuredContent"].take();
+        let results = found["results"].as_array().expect("results");
+        let found_keys: Vec<&Value> = results.iter().map(|it| &it["key"]).collect();
+        assert_eq!(json!(found_keys), keys, "{bind}: {found}");
+        assert_eq!(found["sources"][0]["outcome"], "complete", "{bind}");
+        assert_eq!(server.finish().0, 0);
+    }
+}
+
 /// ID6: the binding is the launch's alone. The same Find answers the same line from another working directory, with a
 /// harness's project variable set and under another client's name.
 #[tokio::test]
