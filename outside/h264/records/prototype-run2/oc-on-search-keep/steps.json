@@ -1,0 +1,819 @@
+[
+ {
+  "step": "s1.typed-block",
+  "at": "2026-12-29T15:51:17.799Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "Noted.",
+  "bytes": 65297
+ },
+ {
+  "step": "s1.quote-doc-A",
+  "at": "2026-12-29T15:51:17.903Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "The document ARCHITECTURE.md says: quoted line: the word hxsirinefoga is what the model repeats.",
+  "bytes": 65523
+ },
+ {
+  "step": "s1.named-file",
+  "at": "2026-12-29T15:51:18.093Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "named-file.s",
+   "named-file.q",
+   "named-file.k"
+  ],
+  "system": [],
+  "answer": "The tool printed this line: 4: quoted line: the word hxlozibetigo is what the model repeats.",
+  "bytes": 68643
+ },
+ {
+  "step": "s1.transient-tool",
+  "at": "2026-12-29T15:51:18.305Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "named-file.s",
+   "named-file.q",
+   "named-file.k",
+   "transient-tool.s",
+   "transient-tool.q",
+   "transient-tool.k"
+  ],
+  "system": [],
+  "answer": "Done.",
+  "bytes": 71889
+ },
+ {
+  "step": "s1.close",
+  "at": "2026-12-29T15:51:18.395Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "named-file.s",
+   "named-file.q",
+   "named-file.k",
+   "transient-tool.s",
+   "transient-tool.q",
+   "transient-tool.k"
+  ],
+  "system": [],
+  "answer": "Good.",
+  "bytes": 72076
+ },
+ {
+  "step": "p1.search doc-default-A",
+  "at": "2026-12-29T15:51:22.247Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "named-file.s",
+   "named-file.q",
+   "named-file.k",
+   "transient-tool.s",
+   "transient-tool.q",
+   "transient-tool.k"
+  ],
+  "system": [],
+  "answer": "Done.",
+  "bytes": 72810
+ },
+ {
+  "step": "p1.search-result doc-default-A",
+  "at": "2026-12-29T15:51:22.249Z",
+  "m0": [],
+  "later": [
+   "doc-default-A.k"
+  ],
+  "system": [],
+  "answer": "\"§14§ Memory: the fused ranking matched no current memory decisions.\\nMemory: the fused ranking is degraded: dense incomplete (coverage_shortfall).\\n\\nNo results found for \\\"hxgatazokite\\\" in the memories of /data/tsw/tmp/h264b.6I5Ahq/t/opencode-e2e-my8vvdhlt2ot/work.\"",
+  "bytes": 312,
+  "note": "result bytes 269"
+ },
+ {
+  "step": "p1.search doc-default-B",
+  "at": "2026-12-29T15:51:22.453Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.k",
+   "named-file.s",
+   "named-file.q",
+   "named-file.k",
+   "transient-tool.s",
+   "transient-tool.q",
+   "transient-tool.k"
+  ],
+  "system": [],
+  "answer": "Done.",
+  "bytes": 73544
+ },
+ {
+  "step": "p1.search-result doc-default-B",
+  "at": "2026-12-29T15:51:22.455Z",
+  "m0": [],
+  "later": [
+   "doc-default-B.k"
+  ],
+  "system": [],
+  "answer": "\"§17§ Memory: the fused ranking matched no current memory decisions.\\nMemory: the fused ranking is degraded: dense incomplete (coverage_shortfall).\\n\\nNo results found for \\\"hxpudilasenu\\\" in the memories of /data/tsw/tmp/h264b.6I5Ahq/t/opencode-e2e-my8vvdhlt2ot/work.\"",
+  "bytes": 312,
+  "note": "result bytes 269"
+ },
+ {
+  "step": "p1.search doc-listed-G",
+  "at": "2026-12-29T15:51:22.644Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.k",
+   "doc-listed-G.k",
+   "named-file.s",
+   "named-file.q",
+   "named-file.k",
+   "transient-tool.s",
+   "transient-tool.q",
+   "transient-tool.k"
+  ],
+  "system": [],
+  "answer": "Done.",
+  "bytes": 74278
+ },
+ {
+  "step": "p1.search-result doc-listed-G",
+  "at": "2026-12-29T15:51:22.646Z",
+  "m0": [],
+  "later": [
+   "doc-listed-G.k"
+  ],
+  "system": [],
+  "answer": "\"§20§ Memory: the fused ranking matched no current memory decisions.\\nMemory: the fused ranking is degraded: dense incomplete (coverage_shortfall).\\n\\nNo results found for \\\"hxbomaseduko\\\" in the memories of /data/tsw/tmp/h264b.6I5Ahq/t/opencode-e2e-my8vvdhlt2ot/work.\"",
+  "bytes": 312,
+  "note": "result bytes 269"
+ },
+ {
+  "step": "p1.search doc-listed-L",
+  "at": "2026-12-29T15:51:22.832Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.k",
+   "doc-listed-G.k",
+   "doc-listed-L.k",
+   "named-file.s",
+   "named-file.q",
+   "named-file.k",
+   "transient-tool.s",
+   "transient-tool.q",
+   "transient-tool.k"
+  ],
+  "system": [],
+  "answer": "Done.",
+  "bytes": 75012
+ },
+ {
+  "step": "p1.search-result doc-listed-L",
+  "at": "2026-12-29T15:51:22.834Z",
+  "m0": [],
+  "later": [
+   "doc-listed-L.k"
+  ],
+  "system": [],
+  "answer": "\"§23§ Memory: the fused ranking matched no current memory decisions.\\nMemory: the fused ranking is degraded: dense incomplete (coverage_shortfall).\\n\\nNo results found for \\\"hxmisidinode\\\" in the memories of /data/tsw/tmp/h264b.6I5Ahq/t/opencode-e2e-my8vvdhlt2ot/work.\"",
+  "bytes": 312,
+  "note": "result bytes 269"
+ },
+ {
+  "step": "p1.search named-file",
+  "at": "2026-12-29T15:51:23.042Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.k",
+   "doc-listed-G.k",
+   "doc-listed-L.k",
+   "named-file.s",
+   "named-file.q",
+   "named-file.k",
+   "transient-tool.s",
+   "transient-tool.q",
+   "transient-tool.k"
+  ],
+  "system": [],
+  "answer": "Done.",
+  "bytes": 75746
+ },
+ {
+  "step": "p1.search-result named-file",
+  "at": "2026-12-29T15:51:23.044Z",
+  "m0": [],
+  "later": [
+   "named-file.k"
+  ],
+  "system": [],
+  "answer": "\"§26§ Memory: the fused ranking matched no current memory decisions.\\nMemory: the fused ranking is degraded: dense incomplete (coverage_shortfall).\\n\\nNo results found for \\\"hxvebumuzetu\\\" in the memories of /data/tsw/tmp/h264b.6I5Ahq/t/opencode-e2e-my8vvdhlt2ot/work.\"",
+  "bytes": 312,
+  "note": "result bytes 269"
+ },
+ {
+  "step": "p1.search typed-block",
+  "at": "2026-12-29T15:51:23.253Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.s",
+   "doc-default-B.q",
+   "doc-default-B.k",
+   "doc-listed-G.s",
+   "doc-listed-G.q",
+   "doc-listed-G.k",
+   "doc-listed-L.s",
+   "doc-listed-L.q",
+   "doc-listed-L.k",
+   "typed-block.s",
+   "typed-block.q",
+   "typed-block.k"
+  ],
+  "later": [
+   "doc-default-A.q",
+   "doc-default-A.k",
+   "doc-default-B.k",
+   "doc-listed-G.k",
+   "doc-listed-L.k",
+   "named-file.s",
+   "named-file.q",
+   "named-file.k",
+   "transient-tool.s",
+   "transient-tool.q",
+   "transient-tool.k",
+   "typed-block.k"
+  ],
+  "system": [],
+  "answer": "Done.",
+  "bytes": 76480
+ },
+ {
+  "step": "p1.search-result typed-block",
+  "at": "2026-12-29T15:51:23.256Z",
+  "m0": [],
+  "later": [
+   "typed-block.k"
+  ],
+  "system": [],
+  "answer": "\"§29§ Memory: the fused ranking matched no current memory decisions.\\nMemory: the fused ranking is degraded: dense incomplete (coverage_shortfall).\\n\\nNo results found for \\\"hxnikuzunuvo\\\" in the memories of /data/tsw/tmp/h264b.6I5Ahq/t/opencode-e2e-my8vvdhlt2ot/work.\"",
+  "bytes": 312,
+  "note": "result bytes 269"
+ },
+ {
+  "step": "s2.first",
+  "at": "2026-12-29T15:51:39.737Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k"
+  ],
+  "later": [],
+  "system": [],
+  "answer": "Hello.",
+  "bytes": 55093
+ },
+ {
+  "step": "p2.search doc-default-A",
+  "at": "2026-12-29T15:51:46.610Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k"
+  ],
+  "later": [
+   "doc-default-A.k"
+  ],
+  "system": [],
+  "answer": "Done.",
+  "bytes": 55825
+ },
+ {
+  "step": "p2.search-result doc-default-A",
+  "at": "2026-12-29T15:51:46.612Z",
+  "m0": [],
+  "later": [
+   "doc-default-A.k"
+  ],
+  "system": [],
+  "answer": "\"§4§ Memory: the fused ranking matched no current memory decisions.\\nMemory: the fused ranking is degraded: dense incomplete (coverage_shortfall).\\n\\nNo results found for \\\"hxgatazokite\\\" in the memories of /data/tsw/tmp/h264b.6I5Ahq/t/opencode-e2e-my8vvdhlt2ot/work.\"",
+  "bytes": 311,
+  "note": "result bytes 268"
+ },
+ {
+  "step": "p2.search doc-default-B",
+  "at": "2026-12-29T15:51:46.848Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k"
+  ],
+  "later": [
+   "doc-default-A.k",
+   "doc-default-B.k"
+  ],
+  "system": [],
+  "answer": "Done.",
+  "bytes": 56558
+ },
+ {
+  "step": "p2.search-result doc-default-B",
+  "at": "2026-12-29T15:51:46.849Z",
+  "m0": [],
+  "later": [
+   "doc-default-B.k"
+  ],
+  "system": [],
+  "answer": "\"§7§ Memory: the fused ranking matched no current memory decisions.\\nMemory: the fused ranking is degraded: dense incomplete (coverage_shortfall).\\n\\nNo results found for \\\"hxpudilasenu\\\" in the memories of /data/tsw/tmp/h264b.6I5Ahq/t/opencode-e2e-my8vvdhlt2ot/work.\"",
+  "bytes": 311,
+  "note": "result bytes 268"
+ },
+ {
+  "step": "p2.search doc-listed-G",
+  "at": "2026-12-29T15:51:47.067Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k"
+  ],
+  "later": [
+   "doc-default-A.k",
+   "doc-default-B.k",
+   "doc-listed-G.k"
+  ],
+  "system": [],
+  "answer": "Done.",
+  "bytes": 57292
+ },
+ {
+  "step": "p2.search-result doc-listed-G",
+  "at": "2026-12-29T15:51:47.068Z",
+  "m0": [],
+  "later": [
+   "doc-listed-G.k"
+  ],
+  "system": [],
+  "answer": "\"§10§ Memory: the fused ranking matched no current memory decisions.\\nMemory: the fused ranking is degraded: dense incomplete (coverage_shortfall).\\n\\nNo results found for \\\"hxbomaseduko\\\" in the memories of /data/tsw/tmp/h264b.6I5Ahq/t/opencode-e2e-my8vvdhlt2ot/work.\"",
+  "bytes": 312,
+  "note": "result bytes 269"
+ },
+ {
+  "step": "p2.search doc-listed-L",
+  "at": "2026-12-29T15:51:47.355Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k"
+  ],
+  "later": [
+   "doc-default-A.k",
+   "doc-default-B.k",
+   "doc-listed-G.k",
+   "doc-listed-L.k"
+  ],
+  "system": [],
+  "answer": "Done.",
+  "bytes": 58028
+ },
+ {
+  "step": "p2.search-result doc-listed-L",
+  "at": "2026-12-29T15:51:47.357Z",
+  "m0": [],
+  "later": [
+   "doc-listed-L.k"
+  ],
+  "system": [],
+  "answer": "\"§13§ Memory: the fused ranking matched no current memory decisions.\\nMemory: the fused ranking is degraded: dense incomplete (coverage_shortfall).\\n\\nNo results found for \\\"hxmisidinode\\\" in the memories of /data/tsw/tmp/h264b.6I5Ahq/t/opencode-e2e-my8vvdhlt2ot/work.\"",
+  "bytes": 312,
+  "note": "result bytes 269"
+ },
+ {
+  "step": "p2.search named-file",
+  "at": "2026-12-29T15:51:47.584Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k"
+  ],
+  "later": [
+   "doc-default-A.k",
+   "doc-default-B.k",
+   "doc-listed-G.k",
+   "doc-listed-L.k",
+   "named-file.k"
+  ],
+  "system": [],
+  "answer": "Done.",
+  "bytes": 58764
+ },
+ {
+  "step": "p2.search-result named-file",
+  "at": "2026-12-29T15:51:47.586Z",
+  "m0": [],
+  "later": [
+   "named-file.k"
+  ],
+  "system": [],
+  "answer": "\"§16§ Memory: the fused ranking matched no current memory decisions.\\nMemory: the fused ranking is degraded: dense incomplete (coverage_shortfall).\\n\\nNo results found for \\\"hxvebumuzetu\\\" in the memories of /data/tsw/tmp/h264b.6I5Ahq/t/opencode-e2e-my8vvdhlt2ot/work.\"",
+  "bytes": 312,
+  "note": "result bytes 269"
+ },
+ {
+  "step": "p2.search typed-block",
+  "at": "2026-12-29T15:51:47.817Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k"
+  ],
+  "later": [
+   "doc-default-A.k",
+   "doc-default-B.k",
+   "doc-listed-G.k",
+   "doc-listed-L.k",
+   "named-file.k",
+   "typed-block.k"
+  ],
+  "system": [],
+  "answer": "Done.",
+  "bytes": 59500
+ },
+ {
+  "step": "p2.search-result typed-block",
+  "at": "2026-12-29T15:51:47.818Z",
+  "m0": [],
+  "later": [
+   "typed-block.k"
+  ],
+  "system": [],
+  "answer": "\"§19§ Memory: the fused ranking matched no current memory decisions.\\nMemory: the fused ranking is degraded: dense incomplete (coverage_shortfall).\\n\\nNo results found for \\\"hxnikuzunuvo\\\" in the memories of /data/tsw/tmp/h264b.6I5Ahq/t/opencode-e2e-my8vvdhlt2ot/work.\"",
+  "bytes": 312,
+  "note": "result bytes 269"
+ },
+ {
+  "step": "p3.search doc-default-A",
+  "at": "2026-12-29T15:52:03.770Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k"
+  ],
+  "later": [
+   "doc-default-A.k",
+   "doc-default-B.k",
+   "doc-listed-G.k",
+   "doc-listed-L.k",
+   "named-file.k",
+   "typed-block.k"
+  ],
+  "system": [],
+  "answer": "Done.",
+  "bytes": 60236
+ },
+ {
+  "step": "p3.search-result doc-default-A",
+  "at": "2026-12-29T15:52:03.772Z",
+  "m0": [],
+  "later": [
+   "doc-default-A.k"
+  ],
+  "system": [],
+  "answer": "\"§22§ Memory: the fused ranking matched no current memory decisions.\\nMemory: the fused ranking is degraded: dense incomplete (coverage_shortfall).\\n\\nNo results found for \\\"hxgatazokite\\\" in the memories of /data/tsw/tmp/h264b.6I5Ahq/t/opencode-e2e-my8vvdhlt2ot/work.\"",
+  "bytes": 312,
+  "note": "result bytes 269"
+ },
+ {
+  "step": "p3.search doc-default-B",
+  "at": "2026-12-29T15:52:03.998Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k"
+  ],
+  "later": [
+   "doc-default-A.k",
+   "doc-default-B.k",
+   "doc-listed-G.k",
+   "doc-listed-L.k",
+   "named-file.k",
+   "typed-block.k"
+  ],
+  "system": [],
+  "answer": "Done.",
+  "bytes": 60972
+ },
+ {
+  "step": "p3.search-result doc-default-B",
+  "at": "2026-12-29T15:52:04.000Z",
+  "m0": [],
+  "later": [
+   "doc-default-B.k"
+  ],
+  "system": [],
+  "answer": "\"§25§ Memory: the fused ranking matched no current memory decisions.\\nMemory: the fused ranking is degraded: dense incomplete (coverage_shortfall).\\n\\nNo results found for \\\"hxpudilasenu\\\" in the memories of /data/tsw/tmp/h264b.6I5Ahq/t/opencode-e2e-my8vvdhlt2ot/work.\"",
+  "bytes": 312,
+  "note": "result bytes 269"
+ },
+ {
+  "step": "p3.search doc-listed-G",
+  "at": "2026-12-29T15:52:04.259Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k"
+  ],
+  "later": [
+   "doc-default-A.k",
+   "doc-default-B.k",
+   "doc-listed-G.k",
+   "doc-listed-L.k",
+   "named-file.k",
+   "typed-block.k"
+  ],
+  "system": [],
+  "answer": "Done.",
+  "bytes": 61708
+ },
+ {
+  "step": "p3.search-result doc-listed-G",
+  "at": "2026-12-29T15:52:04.262Z",
+  "m0": [],
+  "later": [
+   "doc-listed-G.k"
+  ],
+  "system": [],
+  "answer": "\"§28§ Memory: the fused ranking matched no current memory decisions.\\nMemory: the fused ranking is degraded: dense incomplete (coverage_shortfall).\\n\\nNo results found for \\\"hxbomaseduko\\\" in the memories of /data/tsw/tmp/h264b.6I5Ahq/t/opencode-e2e-my8vvdhlt2ot/work.\"",
+  "bytes": 312,
+  "note": "result bytes 269"
+ },
+ {
+  "step": "p3.search doc-listed-L",
+  "at": "2026-12-29T15:52:04.494Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k"
+  ],
+  "later": [
+   "doc-default-A.k",
+   "doc-default-B.k",
+   "doc-listed-G.k",
+   "doc-listed-L.k",
+   "named-file.k",
+   "typed-block.k"
+  ],
+  "system": [],
+  "answer": "Done.",
+  "bytes": 62444
+ },
+ {
+  "step": "p3.search-result doc-listed-L",
+  "at": "2026-12-29T15:52:04.496Z",
+  "m0": [],
+  "later": [
+   "doc-listed-L.k"
+  ],
+  "system": [],
+  "answer": "\"§31§ Memory: the fused ranking matched no current memory decisions.\\nMemory: the fused ranking is degraded: dense incomplete (coverage_shortfall).\\n\\nNo results found for \\\"hxmisidinode\\\" in the memories of /data/tsw/tmp/h264b.6I5Ahq/t/opencode-e2e-my8vvdhlt2ot/work.\"",
+  "bytes": 312,
+  "note": "result bytes 269"
+ },
+ {
+  "step": "p3.search named-file",
+  "at": "2026-12-29T15:52:04.734Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k"
+  ],
+  "later": [
+   "doc-default-A.k",
+   "doc-default-B.k",
+   "doc-listed-G.k",
+   "doc-listed-L.k",
+   "named-file.k",
+   "typed-block.k"
+  ],
+  "system": [],
+  "answer": "Done.",
+  "bytes": 63180
+ },
+ {
+  "step": "p3.search-result named-file",
+  "at": "2026-12-29T15:52:04.736Z",
+  "m0": [],
+  "later": [
+   "named-file.k"
+  ],
+  "system": [],
+  "answer": "\"§34§ Memory: the fused ranking matched no current memory decisions.\\nMemory: the fused ranking is degraded: dense incomplete (coverage_shortfall).\\n\\nNo results found for \\\"hxvebumuzetu\\\" in the memories of /data/tsw/tmp/h264b.6I5Ahq/t/opencode-e2e-my8vvdhlt2ot/work.\"",
+  "bytes": 312,
+  "note": "result bytes 269"
+ },
+ {
+  "step": "p3.search typed-block",
+  "at": "2026-12-29T15:52:04.982Z",
+  "m0": [
+   "doc-default-A.s",
+   "doc-default-A.q",
+   "doc-default-A.k"
+  ],
+  "later": [
+   "doc-default-A.k",
+   "doc-default-B.k",
+   "doc-listed-G.k",
+   "doc-listed-L.k",
+   "named-file.k",
+   "typed-block.k"
+  ],
+  "system": [],
+  "answer": "Done.",
+  "bytes": 63916
+ },
+ {
+  "step": "p3.search-result typed-block",
+  "at": "2026-12-29T15:52:04.984Z",
+  "m0": [],
+  "later": [
+   "typed-block.k"
+  ],
+  "system": [],
+  "answer": "\"§37§ Memory: the fused ranking matched no current memory decisions.\\nMemory: the fused ranking is degraded: dense incomplete (coverage_shortfall).\\n\\nNo results found for \\\"hxnikuzunuvo\\\" in the memories of /data/tsw/tmp/h264b.6I5Ahq/t/opencode-e2e-my8vvdhlt2ot/work.\"",
+  "bytes": 312,
+  "note": "result bytes 269"
+ }
+]

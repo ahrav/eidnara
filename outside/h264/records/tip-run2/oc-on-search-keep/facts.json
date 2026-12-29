@@ -1,0 +1,208 @@
+{
+ "name": "oc-on-search-keep",
+ "base": "/data/tsw/tmp/h264b.6I5Ahq/t/opencode-e2e-my8vvdiclkra",
+ "work": "/data/tsw/tmp/h264b.6I5Ahq/t/opencode-e2e-my8vvdiclkra/work",
+ "status1": {
+  "admission": {
+   "state": "admitted"
+  },
+  "kind": "status",
+  "progress": {
+   "blocked": null,
+   "checkpoint": 11,
+   "lag_commits": 0,
+   "rebuilds": {
+    "completed": 1,
+    "recorded": 1,
+    "renewed": 0
+   },
+   "tip": 11
+  },
+  "record": {
+   "attempt_id": "registration-e3338c2659266478d4a5582d56cc2ee3",
+   "cause": "Registration",
+   "consumer_id": "search-projection",
+   "episodes": {
+    "allowance": 3,
+    "consumed": 2,
+    "deadline": 1798573881188
+   },
+   "generation_id": "gen-1",
+   "recovery_target": 11,
+   "state": "current",
+   "transition": "Rebuilding"
+  }
+ },
+ "status1b": {
+  "admission": {
+   "state": "admitted"
+  },
+  "kind": "status",
+  "progress": {
+   "blocked": null,
+   "checkpoint": 23,
+   "lag_commits": 0,
+   "rebuilds": {
+    "completed": 1,
+    "recorded": 1,
+    "renewed": 0
+   },
+   "tip": 23
+  },
+  "record": {
+   "attempt_id": "registration-e3338c2659266478d4a5582d56cc2ee3",
+   "cause": "Registration",
+   "consumer_id": "search-projection",
+   "episodes": {
+    "allowance": 3,
+    "consumed": 2,
+    "deadline": 1798573881188
+   },
+   "generation_id": "gen-1",
+   "recovery_target": 11,
+   "state": "current",
+   "transition": "Rebuilding"
+  }
+ },
+ "descriptors1": [
+  "docs/GUIDE.md",
+  "ARCHITECTURE.md",
+  "docs/LOCKED.md",
+  "STRUCTURE.md"
+ ],
+ "status2": {
+  "admission": {
+   "state": "admitted"
+  },
+  "kind": "status",
+  "progress": {
+   "blocked": null,
+   "checkpoint": 30,
+   "lag_commits": 0,
+   "rebuilds": {
+    "completed": 1,
+    "recorded": 1,
+    "renewed": 0
+   },
+   "tip": 30
+  },
+  "record": {
+   "attempt_id": "rebuild-search-projection-1",
+   "cause": "Corruption",
+   "consumer_id": "search-projection-1",
+   "episodes": {
+    "allowance": 3,
+    "consumed": 2,
+    "deadline": 1798573905208
+   },
+   "generation_id": "gen-1",
+   "recovery_target": 29,
+   "state": "current",
+   "transition": "Rebuilding"
+  }
+ },
+ "status2b": {
+  "admission": {
+   "state": "admitted"
+  },
+  "kind": "status",
+  "progress": {
+   "blocked": null,
+   "checkpoint": 42,
+   "lag_commits": 0,
+   "rebuilds": {
+    "completed": 1,
+    "recorded": 1,
+    "renewed": 0
+   },
+   "tip": 42
+  },
+  "record": {
+   "attempt_id": "rebuild-search-projection-1",
+   "cause": "Corruption",
+   "consumer_id": "search-projection-1",
+   "episodes": {
+    "allowance": 3,
+    "consumed": 2,
+    "deadline": 1798573905208
+   },
+   "generation_id": "gen-1",
+   "recovery_target": 29,
+   "state": "current",
+   "transition": "Rebuilding"
+  }
+ },
+ "descriptors2": [
+  "docs/GUIDE.md",
+  "ARCHITECTURE.md",
+  "docs/LOCKED.md"
+ ],
+ "status3-before": {
+  "admission": {
+   "state": "admitted"
+  },
+  "kind": "status",
+  "progress": {
+   "blocked": null,
+   "checkpoint": 46,
+   "lag_commits": 0,
+   "rebuilds": {
+    "completed": 1,
+    "recorded": 1,
+    "renewed": 0
+   },
+   "tip": 46
+  },
+  "record": {
+   "attempt_id": "rebuild-search-projection-2",
+   "cause": "Corruption",
+   "consumer_id": "search-projection-2",
+   "episodes": {
+    "allowance": 3,
+    "consumed": 2,
+    "deadline": 1798573921768
+   },
+   "generation_id": "gen-1",
+   "recovery_target": 45,
+   "state": "current",
+   "transition": "Rebuilding"
+  }
+ },
+ "rebuild": {
+  "attempt_id": "rebuild-search-projection-3",
+  "kind": "recorded",
+  "replayed": false
+ },
+ "status3": {
+  "admission": {
+   "state": "admitted"
+  },
+  "kind": "status",
+  "progress": {
+   "blocked": null,
+   "checkpoint": 48,
+   "lag_commits": 0,
+   "rebuilds": {
+    "completed": 2,
+    "recorded": 1,
+    "renewed": 0
+   },
+   "tip": 48
+  },
+  "record": {
+   "attempt_id": "rebuild-search-projection-3",
+   "cause": "OperatorRequest",
+   "consumer_id": "search-projection-3",
+   "episodes": {
+    "allowance": 3,
+    "consumed": 2,
+    "deadline": 1798573922450
+   },
+   "generation_id": "gen-1",
+   "recovery_target": 47,
+   "state": "current",
+   "transition": "Rebuilding"
+  }
+ },
+ "hostLogTail": "verlay_frontier=0.0 store_notes=0.0 store_memories=0.0 pending_drops=0.1 coverage_resolve=0.1 identity_enforce=0.1 state_clone=0.0 ingress_meta=0.0 user_hint=0.3 planning=0.7 state_evolution=1.3 finalize=6.5 tag_overlay=0.8 unit_mint=0.0 temporal=0.1 terse_text_compression=0.0 tail_hygiene=0.7 tokenize_calls=4 tokenize_cache_hits=2 tokenize_cache_misses=1 tokenize_cache_bypassed=1 tokenize_bytes=101 tag_mint_candidates=36 tag_mint_new=2 tag_mint_tokenized_bytes=101 decide=0.0 seed_or_sync=0.9 compose_m0m1=0.0 selection=0.2 transition_detection=0.022 emergency_reasoning_exclusions=0 todo=0.0 blocks_by_mid=0.1 build_frozen_unit_index=0.0 full_drop_tool_ids=0.0 build_output=2.3 build_tail_loop=2.0 divergence=0.0 store_commit=6.4 trigger_ms=1.2 trigger_boundary_build=0.4 trigger_eval=0.1 trigger_cache_store=0.0 trigger_token_cache_hits=89 trigger_tokenized_blocks=4 emergency_wait=0.0 post_attach_ms=0.8 native_cache_reused_messages=0 native_cache_encoded_messages=38 native_cache_refused_store=0 native_cache_degraded_store=0 native_cache_evicted=0 response_encode=1.4 response_meta_encode=1.2 response_size_account=0.1 response_splice=0.0 frozen_units=2 tail_units_matched=0 projection_blocks=93 tail_messages_emitted=36\n2026-12-29T15:52:04Z eidnara-pass-timing session=ses_d3d800086ffeBk97E5w2j64mnQ total=13.7 handler_total=23.4 request_observed_to_handler=3.0 pass_state_load=0.4 side_channel_drain=0.2 trace_received=0.0 projection_cache_lookup=0.0 projection_cache_store=0.0 native_attach=0.7 trace_complete=0.0 response_observation=0.0 retained_size=0.1 snapshot_store=0.0 projection=1.0 projection_reused_messages=0 projection_projected_messages=37 store_cache_state=0.2 store_tags=0.4 store_temporal=0.1 store_user_hints=0.0 store_channel1=0.0 store_overlay_frontier=0.0 store_notes=0.0 store_memories=0.0 pending_drops=0.1 coverage_resolve=0.1 identity_enforce=0.1 state_clone=0.0 ingress_meta=0.0 user_hint=0.0 planning=0.8 state_evolution=1.0 finalize=6.1 tag_overlay=0.8 unit_mint=0.0 temporal=0.1 terse_text_compression=0.0 tail_hygiene=0.7 tokenize_calls=3 tokenize_cache_hits=2 tokenize_cache_misses=1 tokenize_cache_bypassed=0 tokenize_bytes=257 tag_mint_candidates=37 tag_mint_new=1 tag_mint_tokenized_bytes=257 decide=0.0 seed_or_sync=0.9 compose_m0m1=0.0 selection=0.2 transition_detection=0.021 emergency_reasoning_exclusions=0 todo=0.0 blocks_by_mid=0.1 build_frozen_unit_index=0.0 full_drop_tool_ids=0.0 build_output=2.3 build_tail_loop=2.1 divergence=0.1 store_commit=6.0 trigger_ms=1.3 trigger_boundary_build=0.5 trigger_eval=0.1 trigger_cache_store=0.0 trigger_token_cache_hits=93 trigger_tokenized_blocks=4 emergency_wait=0.0 post_attach_ms=0.8 native_cache_reused_messages=0 native_cache_encoded_messages=39 native_cache_refused_store=0 native_cache_degraded_store=0 native_cache_evicted=0 response_encode=1.4 response_meta_encode=1.3 response_size_account=0.1 response_splice=0.0 frozen_units=2 tail_units_matched=0 projection_blocks=97 tail_messages_emitted=37\n"
+}
