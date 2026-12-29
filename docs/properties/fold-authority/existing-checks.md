@@ -266,7 +266,8 @@ warning.
 Rows located with `git grep` at `07ea883b5`, the head of #1071. Each row ran
 green in the recorded run of the PR it names (see `catalog.md`, "Update for
 #1060"). The KD-E05 rows are located at the head of the change that adds
-KD-E05, and ran green in that head's gate. A row marked
+KD-E05, and ran green in that head's gate, except the rows that name #2277's
+change. A row marked
 historical names a witness at `07ea883b5`, and the folding row gives both
 locations.
 
@@ -286,6 +287,8 @@ locations.
 | `a_restore_that_changes_a_statements_text_or_lead_mark_alone_rebuilds_native_pi_m0` | `crates/daemon/src/pi_native_serving_tests.rs:1866` | KD-E05 (line digest, same-statement control) | KD-E05's change | unaudited |
 | `another_sessions_first_file_use_dates_a_held_statement_and_keeps_native_pi_m0` | `crates/daemon/src/pi_native_serving_tests.rs:1914` | KD-E05 (a statement's minute outside the proof) | KD-E05's change | unaudited |
 | `a_statement_that_ends_in_a_minute_of_its_own_keeps_native_pi_m0_dated_and_undated` | `crates/daemon/src/pi_native_serving_tests.rs:1943` | KD-E05 (each trailing minute outside the proof) | KD-E05's change | unaudited |
+| `a_statement_kept_for_one_principal_has_one_digest_dated_and_undated` | `crates/daemon/src/canonical_memory.rs#a_statement_kept_for_one_principal_has_one_digest_dated_and_undated` | KD-E05 (a statement's minute outside the proof behind a principal's mark, and the mark inside it) | #2277's change | unaudited |
+| `an_m0_from_before_the_principals_mark_rebuilds_once_and_the_marked_one_stands` | `crates/daemon/src/transform/memory_epoch.rs#an_m0_from_before_the_principals_mark_rebuilds_once_and_the_marked_one_stands` | KD-E05 (a line that gains the principal's mark rebuilds m0 once) | #2277's change | unaudited |
 | `a_restore_that_changes_only_a_quoted_reports_text_rebuilds_native_pi_m0_once` | `crates/daemon/src/pi_native_serving_tests.rs:2009` | KD-E05 (a quoted report's text in the line) | KD-E05's change | unaudited |
 | `a_read_whose_row_cap_leaves_out_a_held_fact_rebuilds_native_pi_m0_once` | `crates/daemon/src/pi_native_serving_tests.rs:2066` | KD-E05 (a fact the read's caps leave out) | KD-E05's change | unaudited |
 | `a_listed_file_keeps_native_pi_m0_at_rank_32_and_rebuilds_it_at_rank_33` | `crates/daemon/src/pi_native_serving_tests.rs:2110` | KD-E05 (the 32 paths the read checks) | KD-E05's change | unaudited |

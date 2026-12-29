@@ -1,5 +1,7 @@
 //! The operation's refusals and answers on the route, with the Kernel store open in the test's process.
 
+use std::path::Path;
+
 use daemon::attestation_verifier::attest::Identity;
 use daemon::claim_sources::ClaimMaterializer;
 use daemon::dispatch::PreparedOutcome;
@@ -13,11 +15,12 @@ use kernel::{
 };
 use serde_json::{Value, json};
 
-use super::claims::{NOW, materialize};
+use super::claims::{NOW, materialize, traces};
 use super::scene::*;
 use super::support::kernel_daemon::{
     KernelDaemon, commit_request, object_ids, retire_decision, state_kind, state_reason,
 };
+use super::workspaces::{OF_THE_STORE, rows};
 
 pub async fn write(daemon: &KernelDaemon, key: &str, operations: Vec<Value>) -> Value {
     let answer = daemon.commit(key, operations).await;
@@ -234,6 +237,9 @@ async fn an_erase_takes_each_copy_of_a_revision_that_the_daemon_wrote() {
     ];
     let texts = needles(daemon.data_home(), &copies);
     materialize(&daemon.store());
+    for text in [&first, &second] {
+        assert!(traces(daemon.data_home(), &[text]).1 > 0);
+    }
 
     for statement in ["stm-1", "stm-2"] {
         let refused = daemon.commit("name-it", vec![erase(statement)]).await;
@@ -250,6 +256,7 @@ async fn an_erase_takes_each_copy_of_a_revision_that_the_daemon_wrote() {
     let refused = daemon.commit("erase", vec![erase("stm-2")]).await;
     assert_eq!(state_reason(&refused), Some("invalid_input"));
     assert_gone(daemon.data_home(), &texts);
+    assert_eq!(traces(daemon.data_home(), &[&first, &second]), (0, 0));
     let live = "SELECT COUNT(*) FROM decisions WHERE invalidated_commit_seq IS NULL";
     let live = kernel(daemon.data_home()).query_row(live, [], |row| row.get::<_, i64>(0));
     assert_eq!(live, Ok(0));
@@ -434,9 +441,9 @@ async fn an_unknown_operation_is_refused_by_an_error_and_spends_no_key() {
     assert_eq!(answer["receipt"]["replayed"], false);
 }
 
-/// Behind an erase: a read at an earlier `as_of` answers the marker; the erase and the write that made the record,
-/// each repeated under its key, are replayed and write nothing; an erase under a new key makes a commit that changes
-/// no row; and the record takes no successor.
+/// Behind an erase: a read at an earlier `as_of` answers the marker; the erase, repeated under its key, is replayed,
+/// and the write that made the record, repeated under its own, is refused as a reused key, and neither writes anything;
+/// an erase under a new key makes a commit that changes no row; and the record takes no successor.
 #[tokio::test]
 async fn a_repeated_erase_and_a_repeated_write_take_effect_once() {
     let daemon = KernelDaemon::start().await;
@@ -450,15 +457,7 @@ async fn a_repeated_erase_and_a_repeated_write_take_effect_once() {
     let first = write(&daemon, "erase", vec![erase("note")]).await;
     let after = daemon.read("explicit_search", stood, None).await;
     assert_eq!(summary(&after), marker(), "{after}");
-    let events = || -> Vec<(i64, String)> {
-        let store = kernel(daemon.data_home());
-        let sql = "SELECT commit_seq,change_kind FROM change_event ORDER BY commit_seq,ordinal";
-        let mut statement = store.prepare(sql).unwrap();
-        let rows = statement
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
-            .unwrap();
-        rows.map(Result::unwrap).collect()
-    };
+    let events = || events(daemon.data_home());
     let (tip, wrote) = (daemon.tip(), events());
     let erased_at = first["receipt"]["commit_seq"].as_i64().unwrap();
     let kinds = ["operator_remediation", "decision_retire"];
@@ -470,11 +469,8 @@ async fn a_repeated_erase_and_a_repeated_write_take_effect_once() {
     let again = write(&daemon, "erase", vec![erase("note")]).await;
     let receipt = json!({"commit_seq": erased_at, "replayed": true});
     assert_eq!((&again["erase"], &again["receipt"]), (&done(), &receipt));
-    let rewritten = write(&daemon, "write", vec![insert("note", "note")]).await;
-    assert_eq!(
-        rewritten["receipt"],
-        json!({"commit_seq": stood, "replayed": true})
-    );
+    let rewritten = daemon.commit("write", vec![insert("note", "note")]).await;
+    assert_eq!(rewritten, reused());
     assert_eq!((daemon.tip(), events()), (tip, wrote.clone()));
 
     let anew = write(&daemon, "erase-anew", vec![erase("note")]).await;
@@ -484,4 +480,258 @@ async fn a_repeated_erase_and_a_repeated_write_take_effect_once() {
     let refused = daemon.commit("succeed", vec![successor]).await;
     assert_eq!(state_reason(&refused), Some("not_found"));
     assert_gone(daemon.data_home(), &texts);
+}
+
+/// Every change event of the store under `root`: its commit and its kind.
+fn events(root: &Path) -> Vec<(i64, String)> {
+    let store = kernel(root);
+    let sql = "SELECT commit_seq,change_kind FROM change_event ORDER BY commit_seq,ordinal";
+    let mut statement = store.prepare(sql).unwrap();
+    let rows = statement
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap();
+    rows.map(Result::unwrap).collect()
+}
+
+/// The whole answer to a send under a reused key.
+pub fn reused() -> Value {
+    json!({"state": {"kind": "invalid", "reason": "operation_key_reused"}})
+}
+
+/// A mark of the record `object_id`.
+fn mark(object_id: &str) -> Value {
+    json!({"op": "disposition", "object_id": object_id, "event": "mark_stale"})
+}
+
+/// A preview under `key` and the digest of `seed`. It takes dispositions alone, and judges none where its key has a
+/// receipt, so any one does.
+pub fn preview_under(daemon: &KernelDaemon, key: &str, seed: &str) -> Value {
+    let mut request = commit_request(daemon.project(), key, seed, vec![mark("other")]);
+    request["preview"] = json!(true);
+    request
+}
+
+/// Behind a record's erase, a send under the key of the write that made it gets one answer, whatever it holds: the
+/// digest of the erased text is told from no other, by a commit or by a preview. The write of a second record of the
+/// project, which stands, replays by both. The row of the receipt keeps the digest that was sent. No answer of the
+/// route holds a digest that the store keeps of a key: not the standing write's first answer, its replay or its
+/// preview, and not a read.
+#[tokio::test]
+async fn a_write_sent_again_behind_its_erase_answers_one_word_whatever_it_holds() {
+    let daemon = KernelDaemon::start().await;
+    let commit_body = |key: &str, seed: &str, operation: Value| {
+        commit_request(daemon.project(), key, seed, vec![operation])
+    };
+    let first = commit_body("write", "the note", insert("note", "note"));
+    let written = daemon.call(first.clone()).await;
+    assert_eq!(written["receipt"]["replayed"], false, "{written}");
+    let second = commit_body("beside", "the other", insert("other", "other"));
+    let stands = daemon.call(second.clone()).await;
+    assert_eq!(stands["receipt"]["replayed"], false, "{stands}");
+    write(&daemon, "erase", vec![erase("note")]).await;
+    // Another commit moves the tip past the derived rows, so a replay that brought them to it would show.
+    write(&daemon, "erase-again", vec![erase("note")]).await;
+    let behind = (daemon.tip(), events(daemon.data_home()));
+    let every_row = rows(daemon.data_home());
+
+    let same = daemon.call(first.clone()).await;
+    let guess = commit_body("write", "a guess", insert("note", "guess"));
+    let guessed = daemon.call(guess).await;
+    assert_eq!([same, guessed], [reused(), reused()]);
+    for seed in ["the note", "a guess"] {
+        let previewed = daemon.call(preview_under(&daemon, "write", seed)).await;
+        assert_eq!(previewed, reused(), "{seed}");
+    }
+    assert_eq!(rows(daemon.data_home()), every_row);
+    let sql = "SELECT request_digest FROM operation_receipts WHERE commit_seq=?1";
+    let stored: String = kernel(daemon.data_home())
+        .query_row(sql, [written["receipt"]["commit_seq"].as_i64()], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(first["intent"]["request_digest"], stored);
+
+    let replayed = json!({"commit_seq": stands["receipt"]["commit_seq"], "replayed": true});
+    let again = daemon.call(second.clone()).await;
+    assert_eq!(again["receipt"], replayed);
+    let previewed = daemon
+        .call(preview_under(&daemon, "beside", "the other"))
+        .await;
+    assert_eq!(previewed["receipt"], replayed);
+    assert_eq!((daemon.tip(), events(daemon.data_home())), behind);
+
+    let store = kernel(daemon.data_home());
+    let mut digests = store
+        .prepare("SELECT request_digest FROM operation_receipts")
+        .unwrap();
+    let digests = digests
+        .query_map([], |row| row.get::<_, String>(0))
+        .unwrap();
+    let digests: Vec<String> = digests.map(Result::unwrap).collect();
+    // The digest that the standing write was sent under is among them, in the 64 digits that an answer would hold.
+    let sent = second["intent"]["request_digest"].as_str().unwrap();
+    assert!(sent.len() == 64 && digests.iter().any(|digest| digest == sent));
+    let read = daemon.read("explicit_search", None, None).await;
+    assert_eq!(object_ids(&read), ["other"]);
+    for answer in [&stands, &again, &previewed, &read] {
+        let answer = answer.to_string();
+        let held = digests
+            .iter()
+            .any(|digest| answer.contains(digest.as_str()));
+        assert!(!held, "{answer}");
+    }
+}
+
+/// A marked key is one producer's, and it answers for any operation behind the checks that stand ahead of the receipt.
+/// A digest of another form and a route whose memory is off are refused by those checks; the retirement of another
+/// record under the write's own digest is refused as a reused key and retires nothing; and another producer's write
+/// under the same key is applied.
+#[tokio::test]
+async fn a_marked_key_answers_for_its_producer_behind_the_checks_ahead_of_the_receipt() {
+    let daemon = KernelDaemon::start().await;
+    write(&daemon, "write", vec![insert("note", "note")]).await;
+    write(&daemon, "beside", vec![insert("other", "other")]).await;
+    write(&daemon, "erase", vec![erase("note")]).await;
+    let invalid = |reason: &str| json!({"state": {"kind": "invalid", "reason": reason}});
+    let sent =
+        |operation: Value| commit_request(daemon.project(), "write", "write", vec![operation]);
+
+    let mut malformed = sent(insert("note", "note"));
+    let digest = malformed["intent"]["request_digest"].as_str().unwrap();
+    malformed["intent"]["request_digest"] = json!(digest.to_uppercase());
+    assert_eq!(daemon.call(malformed).await, invalid("invalid_input"));
+    let retired = daemon.call(sent(retire_decision("other"))).await;
+    assert_eq!(retired, reused());
+    let served = daemon.read("explicit_search", None, None).await;
+    assert_eq!(object_ids(&served), ["other"]);
+
+    let mut anew = sent(insert("new", "new"));
+    anew["intent"]["producer"] = json!("another-producer");
+    let anew = daemon.call(anew).await;
+    assert_eq!(anew["receipt"]["replayed"], false, "{anew}");
+
+    let config = daemon.project().join(".eidnara");
+    std::fs::create_dir_all(&config).unwrap();
+    let off = json!({"memory": {"enabled": false}}).to_string();
+    std::fs::write(config.join("eidnara.jsonc"), off).unwrap();
+    let route = daemon.bind_another(9, "pi").await;
+    let refused = daemon.call_on(route, sent(insert("note", "note"))).await;
+    assert_eq!(refused, invalid("admission_policy"));
+}
+
+/// The key of a fold is marked by the erase of the survivor, whose row the fold left as it was, and not by the erase of
+/// the record that was folded.
+#[tokio::test]
+async fn the_key_of_a_fold_is_marked_by_the_erase_of_its_survivor_alone() {
+    let daemon = KernelDaemon::start().await;
+    for (erased, marked) in [("survivor", true), ("folded", false)] {
+        let id = |name: &str| format!("{erased}-{name}");
+        let survivor = spec(&id("survivor"), 2, &prose("survivor", 12), "");
+        let made = vec![
+            insert(&id("folded"), "folded"),
+            json!({"op": "insert_decision", "spec": survivor}),
+        ];
+        write(&daemon, &id("write"), made).await;
+        let fold = vec![supersede(&id("folded"), &id("survivor"), 2, "unused")];
+        let first = write(&daemon, &id("fold"), fold.clone()).await;
+        assert_eq!(first["merged"], json!([id("survivor")]), "{first}");
+        write(&daemon, &id("erase"), vec![erase(&id(erased))]).await;
+        let again = daemon.commit(&id("fold"), fold).await;
+        if marked {
+            assert_eq!(again, reused());
+        } else {
+            let replayed = json!({"commit_seq": first["receipt"]["commit_seq"], "replayed": true});
+            assert_eq!(again["receipt"], replayed, "{again}");
+        }
+    }
+}
+
+/// A commit that wrote no text of the record, a mark or a retirement alone, replays behind the erase and changes no row
+/// of any table but those of the store's own position.
+#[tokio::test]
+async fn a_retirement_and_a_mark_sent_again_behind_the_erase_replay() {
+    let daemon = KernelDaemon::start().await;
+    write(&daemon, "write", vec![insert("note", "note")]).await;
+    let mut sent = Vec::new();
+    for (key, operation) in [("mark", mark("note")), ("retire", retire_decision("note"))] {
+        let first = write(&daemon, key, vec![operation.clone()]).await;
+        sent.push((key, operation, first["receipt"]["commit_seq"].clone()));
+    }
+    write(&daemon, "erase", vec![erase("note")]).await;
+    let stands = || {
+        let mut rows = rows(daemon.data_home());
+        rows.retain(|table, _| !OF_THE_STORE.contains(&table.as_str()));
+        rows
+    };
+    let behind = stands();
+    assert!(behind["decisions"].len() == 1, "the scan reads the record");
+    for (key, operation, commit_seq) in sent {
+        let again = daemon.commit(key, vec![operation]).await;
+        let replayed = json!({"commit_seq": commit_seq, "replayed": true});
+        assert_eq!(again["receipt"], replayed, "{key}: {again}");
+    }
+    assert_eq!(stands(), behind);
+}
+
+/// While each reader is held, the write sent again gets the one answer under any digest, since the look-up of its receipt
+/// asks in its own transaction whether the text was erased. A preview needs a reader, and under any digest it answers
+/// the store's failure and no receipt.
+#[tokio::test]
+async fn a_write_sent_again_answers_no_receipt_where_the_erase_cannot_be_read() {
+    let daemon = KernelDaemon::start().await;
+    write(&daemon, "write", vec![insert("note", "note")]).await;
+    write(&daemon, "erase", vec![erase("note")]).await;
+    let store = daemon.store();
+    let (hold, held) = tokio::sync::oneshot::channel();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let readers = std::thread::spawn(move || {
+        store.with_readers_held_for_test(|| {
+            hold.send(()).unwrap();
+            let _ = released.recv();
+        });
+    });
+    held.await.unwrap();
+    let again = daemon.commit("write", vec![insert("note", "note")]).await;
+    assert_eq!(again, reused());
+    let busy = json!({"state": {"kind": "unavailable", "reason": "store_busy"}});
+    let guess = vec![insert("note", "guess")];
+    let guess = daemon
+        .commit_with_digest_seed("write", "a guess", guess)
+        .await;
+    assert_eq!(guess, reused());
+    for seed in ["write", "a guess"] {
+        let mut preview = preview_under(&daemon, "write", seed);
+        preview["deadline_ms"] = json!(100);
+        assert_eq!(daemon.call(preview).await, busy, "{seed}");
+    }
+    drop(release);
+    readers.join().unwrap();
+}
+
+/// An erase marks the key of each commit that made a revision of the record, whichever revision it named, and the key
+/// of a commit that wrote the record beside another one.
+#[tokio::test]
+async fn the_key_of_each_revision_is_marked() {
+    let daemon = KernelDaemon::start().await;
+    for named in [0, 1] {
+        let ids = [1, 2].map(|revision| format!("record-{named}-{revision}"));
+        let [first, second] = &ids;
+        let made = [
+            (first, insert(first, "first")),
+            (second, supersede(first, second, 2, &prose("second", 12))),
+        ];
+        for (key, operation) in made.clone() {
+            write(&daemon, key, vec![operation]).await;
+        }
+        let erased = &ids[named];
+        write(&daemon, &format!("erase-{named}"), vec![erase(erased)]).await;
+        for (key, operation) in made {
+            let again = daemon.commit(key, vec![operation]).await;
+            assert_eq!(again, reused(), "{key} behind an erase of {erased}");
+        }
+    }
+    let pair = vec![insert("left", "left"), insert("right", "right")];
+    write(&daemon, "pair", pair.clone()).await;
+    write(&daemon, "erase-right", vec![erase("right")]).await;
+    assert_eq!(daemon.commit("pair", pair).await, reused());
 }

@@ -1,6 +1,7 @@
-//! The MemoryReviewer's operator surface and expiry maintenance: one task per data home samples content-free ledger facts from the Memory Store into the `metrics.memory_reviewer` block and runs the kind-specific cleanup between samples. The Memory Store closes jobs and frozen selections past their queue deadlines with recorded terminal outcomes. The Kernel retires expired MemoryReviewer-only captures, then abandons expired staging runs and review inputs, releases capture pins, and reclaims unreferenced artifacts through its own staging maintenance. Neither sweep touches a live reservation, an accepted dependency, or an independent original: the Memory Store spares receipts in progress, and the Kernel abandons only runs past their deadline and deletes only terminal rows past retention.
+//! The MemoryReviewer's operator surface and expiry maintenance: one task per data home samples content-free ledger facts from the Memory Store into the `metrics.memory_reviewer` block and runs the kind-specific cleanup between samples. The Memory Store closes jobs and frozen selections past their queue deadlines with recorded terminal outcomes. The Kernel retires expired MemoryReviewer-only captures, then abandons expired staging runs and review inputs, releases capture pins, and reclaims unreferenced artifacts through its own staging maintenance. Neither sweep touches a live reservation, an accepted dependency, or an independent original: the Memory Store spares receipts in progress, and the Kernel's staging maintenance abandons only runs past their deadline and deletes only terminal rows past retention. The same pass prunes the capture queue under the hour's claim that an enqueue takes too, and last the Kernel's outbox: each row up to the lowest checkpoint of the registered consumers, whatever its age, and none where no consumer is registered.
 
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -11,6 +12,7 @@ use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use crate::kernel_routes::{KernelOpenCoordinator, KernelState};
+use crate::memory_capture::{PASS_TRUNCATION_WAIT, truncate_cleared_captures};
 
 /// Idle interval between passes when the last slice advanced nothing and the sample landed.
 pub const SAMPLE_INTERVAL: Duration = Duration::from_secs(30);
@@ -150,6 +152,8 @@ pub struct MemoryReviewerStatus {
     snapshot: ArcSwap<Published>,
     /// The owner's activation record as the worker last evaluated it; `None` until the first evaluation, which nothing can age.
     activation: ArcSwap<Option<GateEvaluation>>,
+    /// A recorded approval opened during these process-local usage counts. Its direct reviews were not counted.
+    recorded_usage_excluded: AtomicBool,
     /// When the worker's latest pass over projects under the review switch stops being current; `None` while no such project is under review.
     switched: ArcSwap<Option<Instant>>,
     session_review: Mutex<SessionReviewCounts>,
@@ -163,6 +167,7 @@ impl Default for MemoryReviewerStatus {
                 stale_at: Instant::now() + SAMPLE_STALE_AFTER,
             }),
             activation: ArcSwap::from_pointee(None),
+            recorded_usage_excluded: AtomicBool::new(false),
             switched: ArcSwap::from_pointee(None),
             session_review: Mutex::default(),
         }
@@ -224,11 +229,19 @@ impl MemoryReviewerStatus {
     }
 
     pub fn set_activation(&self, state: ActivationState) {
+        if state == ActivationState::Open {
+            self.recorded_usage_excluded.store(true, Ordering::Release);
+        }
         self.activation.store(Arc::new(Some(GateEvaluation {
             state,
             reason: None,
             stale_at: Instant::now() + SAMPLE_STALE_AFTER,
         })));
+    }
+
+    /// Whether direct reviews were excluded at any point during this daemon's usage counts.
+    pub(crate) fn recorded_reviews_excluded_from_usage(&self) -> bool {
+        self.recorded_usage_excluded.load(Ordering::Acquire)
     }
 
     /// Records a closed gate with its reason and returns whether the reason differs from the one recorded before, so a caller can report each distinct reason once rather than on every pass.
@@ -281,9 +294,9 @@ impl MemoryReviewerStatus {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pass {
     pub block: MemoryReviewerHealthBlock,
-    /// Whether cleanup retired or reclaimed anything, so the next pass follows without the idle interval.
+    /// Whether cleanup retired or reclaimed anything, so the next pass follows without the idle interval. The rows that the outbox's prune deletes do not count.
     pub advanced: bool,
-    /// Whether every step succeeded; a failed step publishes `unavailable` and the next pass follows at the retry interval.
+    /// Whether every step that the pass answers for succeeded; one that failed publishes `unavailable` and the next pass follows at the retry interval. A failed deletion of old texts, a failed prune of the capture queue and a failed truncation of the Memory Store's log are lines of the log alone and leave this true.
     pub healthy: bool,
     /// What this pass's harness-capture expiry sweep did; zero when the sweep did not run or did not finish.
     pub harness_expiry: kernel::CaptureExpiry,
@@ -406,7 +419,7 @@ fn maintenance_slice(
     Ok(Some(advanced))
 }
 
-/// One cleanup-and-sample pass: the Memory Store closes expired jobs and selections and retires the jobs and pages settled a retention window ago, some of the texts that an earlier release stored beside its summaries go, the Kernel runs one maintenance slice when it is ready, and the facts are sampled. `last_sampled_at_ms` is kept on the unavailable block when a step fails. `cancelled` is read before every blocking step; `None` means it fired, and the steps already taken keep their effects.
+/// One cleanup-and-sample pass: the Memory Store closes expired jobs and selections and retires the jobs and pages settled a retention window ago, some of the texts that an earlier release stored beside its summaries go, the capture queue is pruned where neither an enqueue nor a pass has done it within the hour, the Memory Store's log is truncated where the mark of a cleared text stands, the Kernel runs one maintenance slice and prunes its outbox when it is ready, and the facts are sampled. `last_sampled_at_ms` is kept on the unavailable block when a step that the pass answers for fails ([`Pass::healthy`]). `cancelled` is read before every blocking step; `None` means it fired, and the steps already taken keep their effects.
 pub fn sweep_and_sample(
     store: &MemoryStore,
     kernel: Option<&kernel::KernelStore>,
@@ -428,6 +441,9 @@ pub fn sweep_and_sample(
         Ok((jobs, selections)) => (jobs as u64, selections as u64),
         Err(error) => {
             reportln!("daemon: memory_reviewer expiry sweep failed: {error}");
+            if !cancelled() {
+                truncate_cleared_captures(store, PASS_TRUNCATION_WAIT);
+            }
             return Some(unavailable(false));
         }
     };
@@ -451,6 +467,18 @@ pub fn sweep_and_sample(
             reportln!("daemon: old texts beside the summaries could not be deleted: {error}")
         }
     }
+    if cancelled() {
+        return None;
+    }
+    // Nobody waits for this one either. A sweep that fails inside its write keeps the hour's claim, so its next try is an hour later. One that could not begin its write has taken none, and the next pass tries again.
+    match store.sweep_memory_captures(now_ms) {
+        Ok(ended) => advanced |= ended > 0,
+        Err(error) => reportln!("daemon: the capture queue could not be pruned: {error}"),
+    }
+    if cancelled() {
+        return None;
+    }
+    truncate_cleared_captures(store, PASS_TRUNCATION_WAIT);
     if let Some(kernel) = kernel {
         if cancelled() {
             return None;
@@ -472,6 +500,17 @@ pub fn sweep_and_sample(
             Ok(None) => return None,
             Err(error) => {
                 reportln!("daemon: kernel staging maintenance failed: {error:?}");
+                return Some(unavailable(advanced));
+            }
+        }
+        if cancelled() {
+            return None;
+        }
+        // Behind the reclamation of artifacts, so that a prune which fails, as on a full disk, does not keep space from being freed. One call deletes every row that all consumers have read, so what it deleted earns no early pass. With no consumer there is nothing to prune behind.
+        match kernel.prune_outbox() {
+            Ok(_) | Err(kernel::KernelError::NoRequiredConsumers) => {}
+            Err(error) => {
+                reportln!("daemon: the outbox could not be pruned: {error:?}");
                 return Some(unavailable(advanced));
             }
         }
@@ -1238,6 +1277,414 @@ mod tests {
         assert_eq!(pass(), (true, false, 0));
     }
 
+    const HOUR_MS: i64 = 60 * 60 * 1000;
+    const DAY_MS: i64 = 24 * HOUR_MS;
+
+    fn open_store(dir: &std::path::Path) -> MemoryStore {
+        MemoryStore::open_for_test(dir, "eidnara-memory_reviewer-lifecycle-test")
+    }
+
+    /// Queues one message of made-up words in the queue of `project` and `harness`, as an enqueue at `at_ms` does.
+    fn queue_message(
+        store: &MemoryStore,
+        (project, harness): (&str, &str),
+        message_id: &str,
+        at_ms: i64,
+    ) {
+        let source = memory_store::memory_capture::CaptureSource {
+            project,
+            harness,
+            session_id: message_id,
+            message_id,
+            role: "user",
+            text: "made up words of a planted message",
+        };
+        store.enqueue_memory_capture(source, at_ms).unwrap();
+    }
+
+    /// The messages of the capture queue that hold their text, or with `expired` those that a prune gave up.
+    fn captured_messages(store: &MemoryStore, expired: bool) -> Vec<String> {
+        let held = match expired {
+            true => "last_error='source_expired' AND text=''",
+            false => "text<>''",
+        };
+        store
+            .with_fenced_conn_for_test(|tx| {
+                tx.prepare(&format!(
+                    "SELECT message_id FROM memory_capture_jobs WHERE {held} ORDER BY message_id"
+                ))?
+                .query_map([], |row| row.get(0))?
+                .collect()
+            })
+            .unwrap()
+    }
+
+    fn messages_with_text(store: &MemoryStore) -> Vec<String> {
+        captured_messages(store, false)
+    }
+
+    #[test]
+    fn a_pass_expires_a_capture_that_waited_with_no_later_message() {
+        let dir = tempfile::tempdir().unwrap();
+        let now_ms = crate::now_ms();
+        queue_message(
+            &open_store(dir.path()),
+            ("/project", "pi"),
+            "waits",
+            now_ms - 400 * DAY_MS,
+        );
+        // The daemon starts over a store that holds the message.
+        let store = open_store(dir.path());
+        let pass = |at_ms| {
+            let pass = sweep_and_sample(&store, None, at_ms, None, &|| false).unwrap();
+            assert!(pass.healthy);
+            (pass.advanced, messages_with_text(&store).len())
+        };
+        assert_eq!(pass(now_ms), (false, 1));
+        assert_eq!(pass(now_ms + 30_000), (false, 1));
+        // A shutdown that begins behind three steps.
+        let checks = std::cell::Cell::new(0);
+        let shutdown = || {
+            checks.set(checks.get() + 1);
+            checks.get() > 3
+        };
+        assert!(sweep_and_sample(&store, None, now_ms + HOUR_MS, None, &shutdown).is_none());
+        assert_eq!(messages_with_text(&store).len(), 1);
+        assert_eq!(pass(now_ms + HOUR_MS), (true, 0));
+        assert_eq!(captured_messages(&store, true), ["waits"]);
+        assert_eq!(pass(now_ms + HOUR_MS + 5_000), (false, 0));
+    }
+
+    /// A queue is a project, a principal of it or none, and a harness. Those that a harness has asked for an hour expire at
+    /// seven days, and the others at 30. A queue that is asked for less than an hour is at work all the same, so its loss is
+    /// none of elsewhere. The pass that expires a text truncates the store's log
+    /// behind it, and one that expires none leaves the log as it is.
+    #[test]
+    fn a_pass_keeps_each_queue_to_its_own_age() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = open_store(dir.path());
+        let queued_ms = crate::now_ms();
+        queue_message(&store, ("/asked:alice", "pi"), "asked", queued_ms);
+        queue_message(&store, ("/asked:bob", "pi"), "bob", queued_ms);
+        queue_message(&store, ("/asked", "pi"), "nobody", queued_ms);
+        queue_message(&store, ("/asked:alice", "opencode"), "harness", queued_ms);
+        queue_message(&store, ("/other", "pi"), "project", queued_ms);
+        queue_message(&store, ("/other", "opencode"), "asked too", queued_ms);
+        let log_bytes = std::cell::Cell::new(0);
+        let pass = |at_ms| {
+            let pass = sweep_and_sample(&store, None, at_ms, None, &|| false).unwrap();
+            let log = std::fs::metadata(dir.path().join("memory.sqlite-wal"));
+            log_bytes.set(log.unwrap().len());
+            (pass.advanced, messages_with_text(&store))
+        };
+        let eight_days = queued_ms + 8 * DAY_MS;
+        let ask = |(project, harness), at_ms| {
+            store
+                .pending_memory_captures(project, harness, at_ms)
+                .unwrap();
+        };
+        ask(("/asked:alice", "pi"), eight_days - HOUR_MS);
+        ask(("/other", "opencode"), eight_days - HOUR_MS);
+        assert_eq!(pass(eight_days - HOUR_MS).1.len(), 6);
+        assert!(log_bytes.get() > 0);
+        ask(("/asked:alice", "opencode"), eight_days - HOUR_MS + 1);
+        let unasked = ["bob", "harness", "nobody", "project"]
+            .map(str::to_owned)
+            .to_vec();
+        assert_eq!(pass(eight_days), (true, unasked.clone()));
+        assert_eq!(log_bytes.get(), 0);
+        let told = store.take_given_up_captures(eight_days, false).unwrap();
+        assert_eq!((told.sources, told.elsewhere), (2, 0));
+
+        let thirty_days = queued_ms + 30 * DAY_MS;
+        assert_eq!(pass(thirty_days - HOUR_MS), (false, unasked.clone()));
+        assert_eq!(pass(thirty_days), (false, unasked));
+        ask(("/asked:alice", "opencode"), thirty_days + HOUR_MS / 2);
+        assert_eq!(pass(thirty_days + HOUR_MS), (true, Vec::new()));
+        let told = store
+            .take_given_up_captures(thirty_days + HOUR_MS, false)
+            .unwrap();
+        assert_eq!((told.sources, told.elsewhere), (4, 3));
+        assert_eq!(captured_messages(&store, true).len(), 6);
+    }
+
+    /// A store that refuses the deletion of finished rows keeps the texts that the same prune expired, and counts none as
+    /// given up. The next prune is an hour later, and the rest of the pass goes on.
+    #[test]
+    fn a_pass_stays_healthy_where_the_capture_queue_cannot_be_pruned() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = open_store(dir.path());
+        let now_ms = crate::now_ms();
+        let queued_ms = now_ms - 400 * DAY_MS;
+        queue_message(&store, ("/project", "pi"), "dropped", queued_ms);
+        let dropped = store.drop_unprepared_captures("/project", "pi", false, None, queued_ms + 1);
+        assert_eq!(dropped.unwrap().count, 1);
+        queue_message(&store, ("/project", "pi"), "waits", queued_ms + 1);
+        let kernel_dir = tempfile::tempdir().unwrap();
+        let kernel_store = kernel::KernelStore::open(kernel_dir.path()).unwrap();
+        let kernel_db =
+            rusqlite::Connection::open(kernel_dir.path().join("kernel.sqlite")).unwrap();
+        let sql = |statement: &str| store.execute_tag_sql_for_test(statement).unwrap();
+        let pass = |at_ms| {
+            let pass = sweep_and_sample(&store, Some(&kernel_store), at_ms, None, &|| false);
+            let pass = pass.unwrap();
+            (
+                pass.healthy,
+                pass.advanced,
+                messages_with_text(&store).len(),
+            )
+        };
+        assert_eq!(pass(now_ms), (true, false, 1));
+        let read = commit_domain(&kernel_store, "read", Some("search"));
+        kernel_store
+            .acknowledge_outbox("search", read, now_ms)
+            .unwrap();
+        sql("CREATE TRIGGER kept BEFORE DELETE ON memory_capture_jobs
+             BEGIN SELECT RAISE(ABORT, 'kept'); END");
+        assert_eq!(outbox_commits(&kernel_db), [read]);
+        assert_eq!(pass(now_ms + HOUR_MS), (true, false, 1));
+        assert!(outbox_commits(&kernel_db).is_empty());
+        assert_eq!(store.take_given_up_captures(now_ms + HOUR_MS, false), None);
+        sql("DROP TRIGGER kept");
+        assert_eq!(pass(now_ms + HOUR_MS + 30_000), (true, false, 1));
+        assert_eq!(pass(now_ms + 2 * HOUR_MS), (true, true, 0));
+    }
+
+    /// A pass whose truncation a reader holds off stays healthy and writes one line of the log, which names the error and no
+    /// message. A child of the test binary runs it, since a line goes to the standard error of the process. A report of the
+    /// child's own behind the pass ends what the parent reads, and a minute ends a child that never gets there.
+    #[test]
+    fn a_held_off_truncation_is_one_line_of_the_log() {
+        const CHILD: &str = "EIDNARA_TEST_HELD_OFF_TRUNCATION_CHILD";
+        const END: &str = "end of the child's reports";
+        if std::env::var_os(CHILD).is_some() {
+            std::thread::spawn(|| {
+                std::thread::sleep(Duration::from_secs(60));
+                std::process::exit(1);
+            });
+            let dir = tempfile::tempdir().unwrap();
+            let store = open_store(dir.path());
+            queue_message(&store, ("/project", "pi"), "dropped", 1);
+            let reader = rusqlite::Connection::open(dir.path().join("memory.sqlite")).unwrap();
+            reader.execute_batch("BEGIN").unwrap();
+            let count = "SELECT COUNT(*) FROM memory_capture_jobs";
+            let held: i64 = reader.query_row(count, [], |row| row.get(0)).unwrap();
+            assert_eq!(held, 1);
+            let dropped = store.drop_unprepared_captures("/project", "pi", false, None, 2);
+            assert_eq!(dropped.unwrap().count, 1);
+            let pass = sweep_and_sample(&store, None, 2, None, &|| false).unwrap();
+            assert!(pass.healthy);
+            reportln!("{END}");
+            std::io::stdin().read_line(&mut String::new()).unwrap();
+            return;
+        }
+        let (_, module) = module_path!().split_once("::").unwrap();
+        let name = stringify!(a_held_off_truncation_is_one_line_of_the_log);
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &format!("{module}::{name}"), "--nocapture"])
+            .env(CHILD, "1")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let log = std::io::BufReader::new(child.stderr.take().unwrap());
+        let logged: Vec<String> = std::io::BufRead::lines(log)
+            .map(Result::unwrap)
+            .take_while(|line| !line.ends_with(END))
+            .collect();
+        assert!(
+            child.wait_with_output().unwrap().status.success(),
+            "{logged:?}"
+        );
+        assert!(!logged.iter().any(|line| line.contains("planted message")));
+        let line = "daemon: the store's log could not be written back: store: storage backend: another connection held off the write-ahead log's truncation; the next pass tries again";
+        let of_the_daemon: Vec<_> = (logged.iter())
+            .filter(|line| line.contains(" daemon: "))
+            .collect();
+        assert!(
+            matches!(&of_the_daemon[..], [one] if one.split_once(' ').unwrap().1 == line),
+            "{logged:?}"
+        );
+    }
+
+    /// The truncation is the fifth step of a pass with no Kernel, and the pass asks for a cancellation ahead of it: a
+    /// shutdown behind four steps leaves the log its bytes, and one behind five finds it truncated. It fails a pass that
+    /// truncates and then asks, so that a shutdown waits for a reader.
+    #[test]
+    fn a_pass_asks_for_a_cancellation_ahead_of_the_truncation() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = open_store(dir.path());
+        queue_message(&store, ("/project", "pi"), "dropped", 1);
+        let dropped = store.drop_unprepared_captures("/project", "pi", false, None, 2);
+        assert_eq!(dropped.unwrap().count, 1);
+        let log_bytes_behind = |steps: u32| {
+            let asked = std::cell::Cell::new(0);
+            let shutdown = || {
+                asked.set(asked.get() + 1);
+                asked.get() > steps
+            };
+            assert!(sweep_and_sample(&store, None, 2, None, &shutdown).is_none());
+            let log = std::fs::metadata(dir.path().join("memory.sqlite-wal"));
+            log.unwrap().len()
+        };
+        assert!(log_bytes_behind(4) > 0);
+        assert_eq!(log_bytes_behind(5), 0);
+    }
+
+    /// The next pass begins 5 seconds behind the end of one that expired a message, and 30 seconds behind one that did no work.
+    #[tokio::test(start_paused = true)]
+    async fn the_loop_waits_longer_behind_a_pass_that_did_no_work() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Arc::new(open_store(dir.path()));
+        let queue = ("/project", "pi");
+        let now_ms = crate::now_ms();
+        queue_message(&store, queue, "waits", now_ms - 31 * DAY_MS);
+        // The reading of this enqueue lies an hour back, so the first pass prunes, and those behind it do not.
+        queue_message(&store, queue, "young", now_ms - HOUR_MS);
+        let started = tokio::time::Instant::now();
+        let (seen, mut passes) = tokio::sync::mpsc::unbounded_channel();
+        let step = CandidateStep {
+            counts: Arc::default(),
+            // Each pass reads this flag once, and the paused clock stands still while a pass is at work.
+            enabled: Arc::new(move || {
+                seen.send(started.elapsed().as_secs()).unwrap();
+                false
+            }),
+            sweep: Default::default(),
+        };
+        let cancel = CancellationToken::new();
+        let task = tokio::spawn(run(
+            Arc::default(),
+            Arc::clone(&store),
+            Arc::new(KernelOpenCoordinator::new()),
+            Arc::default(),
+            step,
+            cancel.clone(),
+        ));
+        let mut begun = Vec::new();
+        while begun.len() < 4 {
+            begun.push(passes.recv().await.unwrap());
+        }
+        assert_eq!(begun, [0, 5, 35, 65]);
+        assert_eq!(captured_messages(&store, true), ["waits"]);
+        cancel.cancel();
+        task.await.unwrap();
+    }
+
+    /// Commits one domain, and with `consumer` registers it in the same commit. Returns the commit's number.
+    fn commit_domain(
+        kernel_store: &kernel::KernelStore,
+        name: &str,
+        consumer: Option<&str>,
+    ) -> i64 {
+        let intent = kernel::CommitIntent {
+            producer: "lifecycle-test".to_string(),
+            operation_key: name.to_string(),
+            request_digest: "d".repeat(64),
+            actor: "test".to_string(),
+            cause: "proof".to_string(),
+        };
+        kernel_store
+            .commit(intent, |envelope| {
+                envelope.insert_domain(kernel::DomainSpec {
+                    domain_id: name.to_string(),
+                    object_id: format!("{name}-object"),
+                    name: name.to_string(),
+                    source_kind: "fixture".to_string(),
+                    source_id: name.to_string(),
+                    source_revision: 1,
+                    sensitivity: kernel::Sensitivity::Normal,
+                })?;
+                if let Some(consumer) = consumer {
+                    envelope.register_outbox_consumer(consumer, 1)?;
+                }
+                Ok(String::new())
+            })
+            .unwrap()
+            .commit_seq
+    }
+
+    /// The commits whose rows stand in the outbox.
+    fn outbox_commits(kernel_db: &rusqlite::Connection) -> Vec<i64> {
+        kernel_db
+            .prepare("SELECT DISTINCT commit_seq FROM outbox ORDER BY commit_seq")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    }
+
+    /// A prune that the Kernel refuses ends the pass as any other failed step of the Kernel does, and hides nothing of what
+    /// the steps ahead of it did.
+    #[test]
+    fn a_pass_prunes_the_outbox_behind_its_consumers_checkpoint() {
+        let (store_dir, kernel_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let store = open_store(store_dir.path());
+        let kernel_store = kernel::KernelStore::open(kernel_dir.path()).unwrap();
+        let kernel_db =
+            rusqlite::Connection::open(kernel_dir.path().join("kernel.sqlite")).unwrap();
+        seed_expired_use_outcome(&kernel_store);
+        let read = commit_domain(&kernel_store, "read", Some("search"));
+        let unread = commit_domain(&kernel_store, "unread", None);
+        let now_ms = crate::now_ms();
+        kernel_store
+            .acknowledge_outbox("search", read, now_ms)
+            .unwrap();
+        let planted = outbox_commits(&kernel_db);
+        assert!(planted.contains(&read) && planted.contains(&unread));
+        let pass = || {
+            let pass = sweep_and_sample(&store, Some(&kernel_store), now_ms, None, &|| false);
+            let pass = pass.unwrap();
+            (pass.healthy, pass.advanced)
+        };
+        kernel_db
+            .execute_batch(
+                "CREATE TRIGGER kept BEFORE DELETE ON outbox
+                 BEGIN SELECT RAISE(ABORT, 'kept'); END",
+            )
+            .unwrap();
+        assert_eq!(pass(), (false, true), "the use outcome was retired");
+        assert!(use_outcome_retired(&kernel_store));
+        assert_eq!(pass(), (false, false));
+        let ahead = outbox_commits(&kernel_db);
+        assert!(ahead.starts_with(&planted));
+        kernel_db.execute_batch("DROP TRIGGER kept").unwrap();
+        // The eleventh check of a pass with a Kernel stands between the maintenance and the prune.
+        let checks = std::cell::Cell::new(0);
+        let shutdown = || {
+            checks.set(checks.get() + 1);
+            checks.get() > 10
+        };
+        assert!(sweep_and_sample(&store, Some(&kernel_store), now_ms, None, &shutdown).is_none());
+        assert_eq!(
+            (checks.get(), outbox_commits(&kernel_db)),
+            (11, ahead.clone())
+        );
+        assert_eq!(pass(), (true, false), "no row is left for an early pass");
+        let behind: Vec<i64> = ahead.into_iter().filter(|commit| *commit > read).collect();
+        assert_eq!(outbox_commits(&kernel_db), behind);
+        assert_eq!(behind[0], unread);
+    }
+
+    #[test]
+    fn a_pass_with_no_consumer_prunes_nothing_and_stays_healthy() {
+        let (store_dir, kernel_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let store = open_store(store_dir.path());
+        let kernel_store = kernel::KernelStore::open(kernel_dir.path()).unwrap();
+        let kernel_db =
+            rusqlite::Connection::open(kernel_dir.path().join("kernel.sqlite")).unwrap();
+        let unread = commit_domain(&kernel_store, "unread", None);
+        let pass = sweep_and_sample(&store, Some(&kernel_store), crate::now_ms(), None, &|| {
+            false
+        })
+        .unwrap();
+        assert!(pass.healthy);
+        assert_eq!(pass.block.memory_reviewer_state, MemoryReviewerState::Ready);
+        assert_eq!(outbox_commits(&kernel_db), [unread]);
+    }
+
     /// The sweep closes reserved work past its deadline with a recorded outcome, leaves live work alone, and the sample reports every count content-free; a staged review input past its deadline is abandoned by the Kernel's own maintenance in the same pass.
     #[test]
     fn the_sweep_closes_expired_work_and_the_sample_counts_the_rest() {
@@ -1605,7 +2052,7 @@ mod tests {
         }
     }
 
-    /// A failed step publishes `unavailable` with the last good sample time, never a `ready` block with zeroed sweep counts.
+    /// A failed step that the pass answers for publishes `unavailable` with the last good sample time, never a `ready` block with zeroed sweep counts. Where the expiry of the reviewer's jobs fails, a cleared text is truncated all the same, and not by a pass that is shut down by then.
     #[test]
     fn a_failed_step_reads_as_unavailable_and_keeps_the_last_sample_time() {
         let store_dir = tempfile::tempdir().unwrap();
@@ -1626,6 +2073,34 @@ mod tests {
         );
         assert_eq!(pass.block.sampled_at_ms, Some(41));
         assert!(pass.block.facts.is_none());
+
+        queue_message(&store, ("/project", "pi"), "dropped", 1);
+        let dropped = store.drop_unprepared_captures("/project", "pi", false, None, 2);
+        assert_eq!(dropped.unwrap().count, 1);
+        store
+            .execute_tag_sql_for_test("ALTER TABLE memory_reviewer_receipts RENAME TO away")
+            .unwrap();
+        store.expire_memory_reviewer_work(2).unwrap_err();
+        let log_bytes = || {
+            let log = std::fs::metadata(store_dir.path().join("memory.sqlite-wal"));
+            log.unwrap().len()
+        };
+        // A shutdown that comes while the expiry fails ends the pass ahead of the truncation, which can block.
+        let asked = std::cell::Cell::new(0);
+        let shutdown = || {
+            asked.set(asked.get() + 1);
+            asked.get() > 1
+        };
+        let pass = sweep_and_sample(&store, None, 2, Some(41), &shutdown).unwrap();
+        assert!(!pass.healthy);
+        assert!(
+            log_bytes() > 0,
+            "a pass that is shut down truncates nothing"
+        );
+        let pass = sweep_and_sample(&store, None, 2, Some(41), &|| false).unwrap();
+        assert!(!pass.healthy);
+        assert_eq!(pass.block.sampled_at_ms, Some(41));
+        assert_eq!(log_bytes(), 0, "a cleared text waits for no reviewer");
     }
 
     /// Cancellation is checked before each blocking step; an in-flight store sweep completes before cancellation prevents the Kernel slice.

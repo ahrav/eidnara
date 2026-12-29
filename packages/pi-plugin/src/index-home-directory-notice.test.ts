@@ -102,12 +102,21 @@ describe("Pi's notice of a summarizer that is turned off", () => {
         const handlers = await sessionStartHandlers();
         const logged = warned.mock.calls.map(([line]) => String(line));
         warned.mockRestore();
-        expect(logged).toEqual([expect.stringContaining(" To have the summarizer back, ")]);
+        expect(logged).toEqual([
+            expect.stringMatching(
+                / To have the summarizer back, .*; a message can be dropped once it has waited more than seven days and /,
+            ),
+        ]);
 
         expect(off(await startSession(handlers, cwd, { hasUI: false, mode: "print" }))).toEqual([]);
         expect(off(await startSession(handlers, cwd, { failNotify: true }))).toHaveLength(1);
         expect(off(await startSession(handlers, cwd))).toEqual([
-            [expect.stringContaining("and restart Pi. Earlier releases ignored it."), "warning"],
+            [
+                expect.stringMatching(
+                    /and restart Pi\. Earlier releases ignored it\..*; it can be dropped after seven days, or 30 where nobody works\./,
+                ),
+                "warning",
+            ],
         ]);
         expect(off(await startSession(handlers, cwd))).toEqual([]);
         expect(off(await startSession(await sessionStartHandlers(), cwd))).toEqual([]);
