@@ -707,6 +707,10 @@ pub fn stage(
             fs::remove_file(entry.path()).map_err(io)?;
         }
     }
+    // So is every staging temp of the store: one that a stager that ended left holds a database, over which
+    // `built_from` holds every erase at `pending`.
+    let cleared = store.remove_staging_temps(_transaction);
+    cleared.map_err(|error| SeedRefusal::Staging(error.to_string()))?;
     let report_path = report_dir.join(format!("{SEED_REPORT_FILE}.tmp"));
     let report = seed.verification.canonical_bytes();
     let mut file = fs::OpenOptions::new()

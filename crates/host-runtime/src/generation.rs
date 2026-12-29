@@ -1881,11 +1881,41 @@ impl GenerationStore {
                 if validated.manifest != *expected {
                     return Err(invalid("generation does not match owned manifest"));
                 }
-                remove_tree(&self.generations_fd, &digest)?;
+                // The digest's name leaves in one step: a process that ends inside the removal leaves a staging temp,
+                // which the next stager and `prune` take, and no generation without its manifest for a replay to
+                // refuse.
+                let mut suffix = [0u8; 8];
+                getrandom::getrandom(&mut suffix)
+                    .map_err(|_| GenerationError::Instance(InstanceError::Random))?;
+                let temp_name = format!("{STAGING_TEMP_PREFIX}{}", hex(&suffix));
+                let (from, to) = (digest.as_str(), temp_name.as_str());
+                renameat(&self.generations_fd, from, &self.generations_fd, to)
+                    .map_err(|e| classify_errno(e, "generation retirement rename failed"))?;
+                fsync(&self.generations_fd).map_err(|_| invalid("generations fsync failed"))?;
+                remove_tree(&self.generations_fd, &temp_name)?;
             }
         }
         fsync(&self.generations_fd).map_err(|_| invalid("generations fsync failed"))?;
         self.verify_named_identity()
+    }
+
+    /// Removes each staging temp and answers how many. The caller holds the exclusive lifecycle transaction lock, under
+    /// which no stager is live, so a temp that stands is what a stager that ended left.
+    pub fn remove_staging_temps(
+        &self,
+        _transaction: &LifecycleTransactionLock,
+    ) -> Result<usize, GenerationError> {
+        let (entries, _) = read_dir_names_partitioned(&self.generations_fd)
+            .map_err(|_| invalid("directory listing failed"))?;
+        let mut removed = 0;
+        for name in entries.iter().filter(|name| is_staging_temp_name(name)) {
+            remove_tree(&self.generations_fd, name)?;
+            removed += 1;
+        }
+        if removed > 0 {
+            fsync(&self.generations_fd).map_err(|_| invalid("generations fsync failed"))?;
+        }
+        Ok(removed)
     }
 
     /// `prune` removes complete generations outside `protected` and owned incomplete staging temps.
