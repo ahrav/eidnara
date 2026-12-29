@@ -1467,9 +1467,7 @@ fn text_parts<'a>(message: &FlatMessage<'a>) -> Vec<(String, Option<(&'a str, us
                 };
                 let typed = text
                     .get(..typed_bytes)
-                    .filter(|typed| {
-                        !block.transient && !typed.is_empty() && is_typed_text(&block.wire, typed)
-                    })
+                    .filter(|typed| !typed.is_empty() && is_typed_text(&block.wire, typed))
                     .map(|_| (text.as_str(), typed_bytes));
                 (!normalized.is_empty()).then_some((normalized, typed))
             }

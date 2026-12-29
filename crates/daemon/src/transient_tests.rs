@@ -347,7 +347,9 @@ impl Turn {
         let messages = self.messages();
         let blocks = messages.iter().flat_map(|message| message.ck.content());
         blocks
-            .filter(|block| matches!(block.kind(), BlockKind::ToolResult { .. }))
+            .filter(|block| {
+                matches!(block.kind(), BlockKind::ToolResult { .. }) || block.shell_output.is_some()
+            })
             .map(|block| {
                 let sorted = serde_json::to_value(block).unwrap();
                 sha2::Sha256::digest(serde_json::to_vec(&sorted).unwrap()).to_vec()
@@ -1919,14 +1921,17 @@ async fn a_shell_line_of_the_persons_own_is_kept_as_a_result_of_bash_is() {
             let place = format!("data/eidnara/context/store.db:tags.source_bytes: {text:?}");
             assert!(kept.found.contains(&place), "{:#?}", kept.found);
         }
+        let digest =
+            "data/eidnara/context/store.db:block_identities.identities: the hex digest of block 0";
+        assert!(kept.found.contains(digest), "{:#?}", kept.found);
         assert_eq!(kept.counts["transient_source_capture"], 0);
     }
 }
 
 /// No row is a function of what the line said, so no digest of it stands anywhere: a line and an answer of other words
 /// leave the same store, also behind a pass that had the first ones. The place of the output is where Pi put it, also
-/// where the command holds the same word, and a line that gave none says so. With another tool listed the row is Pi's
-/// text whole, also once `bash` has gone from the list.
+/// where the command holds the same word, and a line that gave none says so. The identities of the line and of the answer
+/// hold the fixed word. With another tool listed the row is Pi's text whole.
 #[test]
 fn a_transient_shell_line_leaves_the_same_rows_whatever_it_said() {
     let window = |turn: Turn| {
@@ -1940,6 +1945,10 @@ fn a_transient_shell_line_leaves_the_same_rows_whatever_it_said() {
     let bash = listed(&["bash"]);
     let once = rows_behind(&[&first], &bash);
     assert_eq!(rows_behind(&[&other], &bash), once);
+    let words = once.iter().filter(|(cell, text)| {
+        cell == "block_identities.identities" && text.contains(r#""byte_fingerprint":"transient""#)
+    });
+    assert_eq!(words.count(), 2);
     let twice = rows_behind(&[&first, &first], &bash);
     assert_eq!(rows_behind(&[&first, &other], &bash), twice);
     let vault = listed(&[VAULT]);
@@ -1965,6 +1974,12 @@ fn a_transient_shell_line_leaves_the_same_rows_whatever_it_said() {
             "Ran `echo done`\n```\n[output withheld; bytes=4]\n```\n\nCommand exited with code 2",
         ),
         (
+            "cat größe",
+            "drei Körbe",
+            "Ran `cat größe`\n```\ndrei Körbe\n```\n\nCommand exited with code 2",
+            "Ran `cat größe`\n```\n[output withheld; bytes=11]\n```\n\nCommand exited with code 2",
+        ),
+        (
             "true",
             "",
             "Ran `true`\n(no output)\n\nCommand exited with code 2",
@@ -1984,7 +1999,13 @@ fn a_transient_shell_line_leaves_the_same_rows_whatever_it_said() {
     for tools in [&bash, &vault] {
         assert_eq!(texts_behind(&unsent, tools), ["go on", "I go on."]);
     }
+}
 
+/// Once `bash` has gone from the list the line is kept again, as a result is, whatever word a pass has stored of it. The
+/// answer behind it stays withheld while any tool is listed.
+#[test]
+fn a_shell_line_goes_by_the_list_and_not_by_its_stored_word() {
+    let messages = pi_shell_turn("ls", "seven amber maps", "I go on.").messages();
     let words = ["b1", "a2"].map(|mid| {
         let word = memory_store::BlockIdentity {
             kind_tag: "text".to_owned(),
@@ -1994,16 +2015,16 @@ fn a_transient_shell_line_leaves_the_same_rows_whatever_it_said() {
     });
     let answers = |tools| {
         let last = crate::transient::LastWindow::default();
-        TransientAnswers::of(
-            &first.messages,
-            &[],
-            tools,
-            &BTreeMap::from(words.clone()),
-            last,
-        )
+        TransientAnswers::of(&messages, &[], tools, &BTreeMap::from(words.clone()), last)
     };
-    assert_eq!(answers(&bash).mids().collect::<Vec<_>>(), ["a2", "b1"]);
-    assert_eq!(answers(&vault).mids().collect::<Vec<_>>(), ["a2"]);
+    assert_eq!(
+        answers(&listed(&["bash"])).mids().collect::<Vec<_>>(),
+        ["a2", "b1"]
+    );
+    assert_eq!(
+        answers(&listed(&[VAULT])).mids().collect::<Vec<_>>(),
+        ["a2"]
+    );
 }
 
 /// While the newest committed window ends on such a line, or on what the person said behind it, a note and a memory are
@@ -2034,5 +2055,71 @@ async fn a_note_and_a_memory_are_refused_behind_a_transient_shell_line() {
         let note = json!({ "name": "eidnara_note", "arguments": { "action": "write", "content": "count again" } });
         let note = tool_body(handler.dispatch_value(test_route(7), note).await);
         assert_eq!(note["isError"], is_refused, "{shown}: {note}");
+    }
+}
+
+/// A line that comes in under the numbers of a stored fold is one that no run has read. A pass of a switched session leaves
+/// it unknown, and the next one removes the fold and serves the line, whether the list takes `bash` or not. A line that
+/// is kept known, as an answer is, stands under the fold's numbers unseen, and neither the model nor the summarizer gets
+/// it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_transient_shell_line_under_the_numbers_of_a_fold_is_served() {
+    let asked = |id: &str| {
+        pi_row(
+            id,
+            json!({ "role": "user", "content": id, "timestamp": AT_MS }),
+        )
+    };
+    let line = pi_shell_turn("ls", "seven amber maps", "")
+        .rows
+        .swap_remove(2);
+    let request = |rows: &[Value], boundary: Value| {
+        let mut request = pi_turn().request(0, 1_000);
+        (request["native_messages"], request["boundary"]) = (json!(rows), boundary);
+        request
+    };
+    for tools in [listed(&[VAULT]), listed(&["bash"])] {
+        let (handler, store, _dir, project) =
+            handler_with_store_and_kernel(Arc::default(), keeping(TransientTools::default())).await;
+        let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+        bound.config = keeping(tools.clone());
+        handler.bind_route(test_route(7), bound);
+        let folds = [
+            stored_comp(1, 1, 2, "m2", "one"),
+            stored_comp(2, 3, 4, "m4", "two"),
+        ];
+        store.replace_history_segments(SESSION, &folds).unwrap();
+        let whole = ["m1", "m2", "m3", "m4", "m5"].map(asked);
+        source_capture_tests::pass(&handler, request(&whole, Value::Null)).await;
+        // As if this daemon had published the two folds, whose messages the pass has recorded.
+        let mut loaded = store.load(SESSION).unwrap();
+        loaded.meta.history_identity_runs = vec![(1, 2)];
+        store
+            .commit(SESSION, loaded.row_version, &loaded.core, &loaded.meta)
+            .unwrap();
+        let moved = [asked("m2"), line.clone(), asked("m4"), asked("m5")];
+        let mut switched = request(&moved, json!({ "mid": "m2", "sequence": 1 }));
+        for (member, value) in [
+            ("lineage_switched", json!(true)),
+            ("descent_edge_id", json!(1)),
+            ("prior_conversation_key", json!("prior")),
+            ("prior_epoch", json!(1)),
+            ("new_epoch", json!(2)),
+            ("constituents", json!([["prior", SESSION, 2]])),
+        ] {
+            switched[member] = value;
+        }
+        let waits = source_capture_tests::pass(&handler, switched).await;
+        let served =
+            source_capture_tests::pass(&handler, request(&moved, waits["boundary"].clone())).await;
+        assert!(
+            served.to_string().contains("seven amber maps"),
+            "{tools:?}: {served}"
+        );
+        assert_eq!(
+            store.load_history_segments(SESSION).unwrap().len(),
+            1,
+            "{tools:?}"
+        );
     }
 }

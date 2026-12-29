@@ -490,7 +490,7 @@ Open questions:
   text and the name of each tool that it calls, so an edit can make these stale.
 - Update, 2026-12-29 (#2362): nor does it see an edit of a shell line that the
   user ran in Pi where the list takes `bash`: its one block has the fixed word
-  (`crates/daemon/src/transient.rs#marks`). The summarizer is shown the command,
+  (`crates/daemon/src/wire.rs#kept_digest`). The summarizer is shown the command,
   how it ended and the output's size, so an edit can make these stale.
 - Update, 2026-09-27, superseded by the 2026-09-29 update: at `f2442b2f`,
   #833 (spec D12) pruned the session's `block_identities` rows to the

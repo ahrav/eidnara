@@ -193,21 +193,19 @@ impl FlatBlock {
         }
     }
 
-    /// What a row keeps of `text`, a text of the block: nothing where the block is transient.
+    /// What a row keeps of `text`, a text of the block: nothing where the block is transient, but for a shell line, whose tag row keeps [`Self::line_without_output`].
     pub(crate) fn kept<'t>(&self, text: &'t str) -> &'t str {
         if self.transient { "" } else { text }
     }
 
-    /// The text of a transient shell line of the user's, with its output's size in the output's place. `None` for any other block.
+    /// The text of a shell line of the user's, transient or not, with its output's size in the output's place. `None` for any other block.
     pub(crate) fn line_without_output(&self) -> Option<String> {
-        let output = self.wire.shell_output.clone();
-        let output = output.filter(|_| self.transient)?;
-        let mut line = self.text().to_owned();
-        if !output.is_empty() {
-            let size = format!("[output withheld; bytes={}]", output.len());
-            line.replace_range(output, &size);
-        }
-        Some(line)
+        let output = self.wire.shell_output.as_ref()?;
+        let (ahead, behind) = (&self.text()[..output.start], &self.text()[output.end..]);
+        Some(match output.len() {
+            0 => self.text().to_owned(),
+            bytes => format!("{ahead}[output withheld; bytes={bytes}]{behind}"),
+        })
     }
 
     /// What a row, the summarizer and a selection are given of `input`, the arguments of a call that is the block: nothing where the call stands in a transient answer.

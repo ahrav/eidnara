@@ -200,6 +200,7 @@ Dependencies:
   #2073 the same holds of a transient answer: its text, its reasoning and its calls
   have the fixed word, and the chunk fingerprint counts no byte of them
   (`crates/daemon/src/history_summarizer_chunk.rs#the_fingerprint_of_a_chunk_counts_nothing_of_a_transient_result`).
-  Since #2362 it holds of a shell line that the user ran in Pi where the list takes `bash`. There the summary can
-  also hold a stale command or end of the line, which the summarizer is shown beside the output's size
+  Since #2362 it holds of a shell line that the user ran in Pi while the list takes `bash`
+  (`crates/daemon/src/wire.rs#kept_digest` and `crates/daemon/src/wire.rs#kept`). There the summary can also hold a
+  stale command or end of the line, which the summarizer is shown beside the output's size
   (`crates/daemon/src/transient_tests.rs#a_shell_line_of_the_persons_own_is_kept_as_a_result_of_bash_is`).

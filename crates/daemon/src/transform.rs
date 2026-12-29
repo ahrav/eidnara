@@ -243,7 +243,7 @@ pub struct ServedMessage {
     retained_bytes: usize,
     /// The deepest container nesting in `canonical_bytes`; the root object is depth 1.
     nesting_depth: usize,
-    /// The message holds a transient answer, or the result of its to-do call.
+    /// The message holds a transient answer, or the result of its to-do call, or is a transient shell line.
     holds_an_answer: bool,
 }
 
@@ -5579,8 +5579,9 @@ fn apply_once(
     {
         let newest_end = u64::try_from(newest.end_message).unwrap_or(0);
         for message in req.projection.live_messages() {
+            // A shell line of the user's needs no row to be known again, as an answer does.
             if message.ordinal <= newest_end
-                && !req.transient_answers.include(&message.mid)
+                && (message.ck.role == "user" || !req.transient_answers.include(&message.mid))
                 && !window_identities.stored.contains_key(&message.mid)
             {
                 window_identities.remove(&message.mid);
@@ -9469,9 +9470,10 @@ fn tag_mint_inputs_from(
             block_id: block.id.clone(),
             kind: kind.as_store_kind().to_string(),
             token_count: crate::token_cache::cached_estimate_tokens(source) as i64,
-            source_bytes: (block.line_without_output())
-                .unwrap_or_else(|| block.kept(source).to_owned())
-                .into_bytes(),
+            source_bytes: match block.line_without_output() {
+                Some(line) if block.transient => line.into_bytes(),
+                _ => block.kept(source).as_bytes().to_vec(),
+            },
         });
     }
     // Cache hits tokenize nothing, so the cost metric is the tokenizer's byte delta.
@@ -9674,7 +9676,10 @@ fn newest_active_tag_block_ids(
                 || if row.source_bytes.is_empty() && row.token_count > 0 {
                     crate::token_cache::cached_estimate_tokens(source) as i64 == row.token_count
                 } else {
+                    // The row of a shell line that was transient as it came has no output, also once it is durable.
                     row.source_bytes == source.as_bytes()
+                        || (block.line_without_output())
+                            .is_some_and(|line| row.source_bytes == line.as_bytes())
                 };
             row.kind == kind.as_store_kind() && is_of_this_text
         })
@@ -10410,6 +10415,7 @@ fn maybe_decide_live_user_hint(
     let Some(block) = projection.blocks.iter().find(|block| {
         block.mid == message.mid
             && block.role == "user"
+            && !block.transient
             && matches!(block.wire.kind(), wire::BlockKind::Text { .. })
     }) else {
         return Ok(Err(UserHintSkip::NoTextBlock));
@@ -25480,6 +25486,51 @@ pub(crate) mod tests {
         }
     }
 
+    fn listed(name: &str) -> TransientTools {
+        let user = json!({ "retention": { "transient_tools": [name] } });
+        TransientTools::read(Some(&user)).unwrap()
+    }
+
+    /// Pi's row of a shell line that the user runs, as its codec gives it.
+    fn shell_line(mid: &str, ordinal: u64, command: &str, output: &str) -> IngressMessage {
+        let row = json!({ "type": "message", "id": mid, "message": { "role": "bashExecution",
+            "command": command, "output": output, "exitCode": 0, "timestamp": 1 } });
+        let mut line = crate::codec::pi::derive_pi_window(&[Arc::new(row)]).unwrap();
+        line[0].ordinal = ordinal;
+        line.remove(0)
+    }
+
+    /// The row of a shell line that was transient as it came holds the line without its output. It speaks for the whole
+    /// line once `bash` is off the list, and for no line of another output.
+    #[test]
+    fn a_shell_line_holds_its_protected_slot_once_bash_is_off_the_list() {
+        let request = |output: &str| {
+            let line = shell_line("a", 1, "ls", output);
+            req("ses", "cfg0", vec![line])
+        };
+        let (bash, none) = (listed("bash"), TransientTools::none());
+        let core = CoreState::empty();
+        let minted = request("amber maps");
+        let minted = window_projection(&minted).project(&bash).unwrap();
+        let work = tag_mint_inputs(&minted, &core, None, &HashSet::new());
+        let rows = tag_mint_rows(&[], work.inputs, 1);
+        for (output, tools, is_protected) in [
+            ("amber maps", &bash, true),
+            ("amber maps", none, true),
+            ("other maps than these", none, false),
+        ] {
+            let now = request(output);
+            let now = window_projection(&now).project(tools).unwrap();
+            let meta = ModuleMeta::default();
+            let protected = newest_active_tag_block_ids(&core, &meta, &now, &rows, None, 9);
+            assert_eq!(
+                protected.contains("a#0"),
+                is_protected,
+                "{output}: {rows:?}"
+            );
+        }
+    }
+
     /// The fingerprint of a window that no stored anchor meets is stored and logged, so it is none of a transient
     /// result's text.
     #[test]
@@ -29783,6 +29834,39 @@ pub(crate) mod tests {
         });
     }
 
+    /// A stored hint is chosen by the words of the prompt. Those of a shell line whose output the user keeps out choose none.
+    #[test]
+    fn a_transient_shell_line_at_the_end_of_the_window_asks_for_no_hint() {
+        for (tools, hints) in [(listed("vault"), 1), (listed("bash"), 0)] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            // Words that more than half of the folds hold choose none.
+            let folds = [
+                comp(1, 1, 1, "a", "granite whistle umbrella"),
+                comp(2, 2, 2, "b", "copper kettle"),
+                comp(3, 3, 3, "c", "velvet orchard"),
+            ];
+            s.replace_history_segments("ses", &folds).unwrap();
+            let mut messages = vec![
+                item("a", 1, "one"),
+                item("b", 2, "two"),
+                item("c", 3, "three"),
+            ];
+            messages.push(shell_line("line", 4, "ls", "granite whistle umbrella"));
+            let request = active_opencode_req("ses", "cfg0", messages);
+            let mut ctx = pctx("git:made", "/nonexistent-docs", 0);
+            ctx.transient_tools = &tools;
+            transform(&s, &request, &ctx).unwrap();
+            let served = transform(&s, &request, &ctx).unwrap();
+            let stored = s.load_user_hints("ses").unwrap();
+            assert_eq!(stored.len(), hints, "{stored:?}");
+            assert!(stored.iter().all(|hint| hint.hint_text.contains("granite")));
+            let served =
+                first_block_text(&served.messages()[message_index(&served, "line")].content()[0]);
+            assert_eq!(served.unwrap().contains("eidnara-search-hint"), hints > 0);
+        }
+    }
+
     #[test]
     fn a_hint_that_an_older_build_stored_is_sent_on_masked() {
         run_active_surface_test(|| {
@@ -33115,18 +33199,12 @@ pub(crate) mod tests {
     fn terse_text_compression_leaves_a_transient_shell_line_alone() {
         let output = "granite whistle borrows a slow umbrella";
         let command = terse_text_compression_test_source("`ls`\n");
-        let row = json!({ "type": "message", "id": "line", "message": { "role": "bashExecution",
-            "command": command, "output": output, "exitCode": 0, "timestamp": 1 } });
-        let line = crate::codec::pi::derive_pi_window(&[Arc::new(row)]).unwrap();
-        let mut messages = vec![item("anchor", 1, "covered")];
-        messages.extend(line);
+        let mut messages = vec![
+            item("anchor", 1, "covered"),
+            shell_line("line", 2, &command, output),
+        ];
         messages.extend((3..=6).map(|ordinal| item(&format!("later-{ordinal}"), ordinal, "go on")));
-        messages[1].ordinal = 2;
         let whole = format!("Ran `{command}`\n```\n{output}\n```");
-        let listed = |name: &str| {
-            let user = json!({ "retention": { "transient_tools": [name] } });
-            TransientTools::read(Some(&user)).unwrap()
-        };
         for (tools, is_shortened) in [(listed("bash"), false), (listed("vault"), true)] {
             let dir = tempfile::tempdir().unwrap();
             let store = store(dir.path());
