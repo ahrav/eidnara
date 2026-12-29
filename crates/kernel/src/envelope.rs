@@ -353,6 +353,8 @@ struct ChangePayload<'a> {
 pub struct Envelope<'tx> {
     pub(super) tx: &'tx Transaction<'tx>,
     pub(super) commit_seq: i64,
+    /// The commit's change events. A write of a column that the serving statements read pushes one:
+    /// [`KernelStore::changed_between`] tells by them whether a list of served rows still stands.
     pub(super) changes: Vec<PendingChange>,
     pub(super) admission_ordinal: usize,
     pub(super) admission_latest: HashMap<AdmissionKey, StoredAdmission>,
@@ -1253,6 +1255,10 @@ impl Envelope<'_> {
     }
 }
 
+/// Whether a commit in `(?1, ?2]` appended a change event: a seek on the events' primary key.
+pub(crate) const CHANGED_BETWEEN_SQL: &str =
+    "SELECT EXISTS(SELECT 1 FROM change_event WHERE commit_seq>?1 AND commit_seq<=?2)";
+
 impl KernelStore {
     /// `operation` holds the writer mutex for an `IMMEDIATE` transaction. Re-entering the store deadlocks; blocking work extends the single-writer window; readers opened within `operation` cannot observe uncommitted writes.
     ///
@@ -1462,6 +1468,21 @@ impl KernelStore {
     pub fn tip(&self) -> Result<i64, KernelError> {
         let reader = self.lock_reader()?;
         Self::tip_on(&reader)
+    }
+
+    /// Whether a commit behind `after`, up to and with `through`, appended a change event, where both are commits of the
+    /// store's present history. Each commit that writes a column that the serving statements read appends one. One write of
+    /// such a column appends none: a replayed ingest that tightens the class of evidence rows none of which is live, which
+    /// moves [`EgressSnapshot::classification_generation`](crate::EgressSnapshot::classification_generation). The record
+    /// of a serve appends none and writes no such column.
+    pub fn changed_between(&self, after: i64, through: i64) -> Result<bool, KernelError> {
+        if after >= through {
+            return Ok(false);
+        }
+        let reader = self.lock_reader()?;
+        reader
+            .query_row_cached(CHANGED_BETWEEN_SQL, [after, through], |row| row.get(0))
+            .map_err(map_sqlite)
     }
 
     /// When commit `commit_seq` was recorded, in writer-clock milliseconds
@@ -3308,6 +3329,10 @@ impl KernelStore {
             .map(|(tip, ())| tip)
     }
 }
+
+#[cfg(test)]
+#[path = "changed_between_tests.rs"]
+mod changed_between_tests;
 
 #[cfg(test)]
 mod tests {

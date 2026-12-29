@@ -1240,8 +1240,8 @@ pub(crate) fn read_visible(
     )
 }
 
-/// The project's visible decisions of one domain at `as_of` in serving order,
-/// with the snapshot's `known_as_of` and `tip`. The rows carry no payload, so
+/// The project's visible decisions of one domain at `as_of` in serving order.
+/// The rows carry no payload, so
 /// a caller that judges each row before a cap applies walks them and loads
 /// the payloads of one bounded page at a time.
 pub(crate) fn domain_decisions_in_serving_order(
@@ -1250,7 +1250,7 @@ pub(crate) fn domain_decisions_in_serving_order(
     surface: Surface,
     as_of: i64,
     domain_id: &str,
-) -> Result<(i64, i64, Vec<VisibleRow>), KernelError> {
+) -> Result<Vec<VisibleRow>, KernelError> {
     let visible = store.visible_domain_decisions_as_of_in_scope(
         surface,
         as_of,
@@ -1267,11 +1267,7 @@ pub(crate) fn domain_decisions_in_serving_order(
         }
     }
     rows.sort();
-    Ok((
-        visible.known_as_of,
-        visible.tip,
-        rows.into_iter().map(|entry| entry.0).collect(),
-    ))
+    Ok(rows.into_iter().map(|entry| entry.0).collect())
 }
 
 /// [`read_visible`] under the given row and payload-byte caps.

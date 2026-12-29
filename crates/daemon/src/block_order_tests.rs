@@ -3489,10 +3489,14 @@ async fn a_pass_behind_no_change_takes_the_kept_list_and_a_change_ends_it() {
     assert_eq!(replays(), 3);
     assert_eq!(passed(&handler, &reader), convention_ids(1..4));
     assert_eq!(replays(), 6);
+    seed(&handler, &project, 4..5);
+    assert_eq!(passed(&handler, &reader), convention_ids(1..5));
+    assert_eq!(replays(), 6, "a change ends each of the three");
 }
 
 /// A list read for one principal answers no other reader of the project: the route that names nobody reads none of her
-/// rows, and each reader that comes back reads its own. It rejects a key of the project alone.
+/// rows, and each reader that comes back reads its own. It rejects a key of the project alone. A withdrawal ends the
+/// list of each reader, also behind another's fresh read of it.
 #[tokio::test]
 async fn a_list_read_for_one_principal_answers_no_other_reader_of_the_project() {
     let (handler, _producer, _dir, project) = project().await;
@@ -3508,16 +3512,21 @@ async fn a_list_read_for_one_principal_answers_no_other_reader_of_the_project() 
         assert_eq!(passed(&handler, &bob), ["object-shared"]);
     }
     assert_eq!(handler.kernel.kept_lists().replays(), 3);
+    withdraw(&handler, "object-shared");
+    assert_eq!(passed(&handler, &alice), ["object-hers"]);
+    assert!(passed(&handler, &nobody).is_empty());
+    assert!(passed(&handler, &bob).is_empty());
+    assert_eq!(handler.kernel.kept_lists().replays(), 3);
 }
 
-/// A list read for one project answers no route of another, where the two hold rows of equal text in one store. It
-/// rejects a key without the project.
+/// The project of two workspaces of one name is told apart too. A list read for one project answers no route of
+/// another, where the two hold rows of equal text in one store. It rejects a key without the project's root.
 #[tokio::test]
 async fn a_list_read_for_one_project_answers_no_other_project() {
     let (handler, _producer, dir, project) = project().await;
     let store = handler.kernel.kernel_store().unwrap();
-    let beside = dir.path().join("beside");
-    std::fs::create_dir(&beside).unwrap();
+    let beside = dir.path().join("beside").join(project.file_name().unwrap());
+    std::fs::create_dir_all(&beside).unwrap();
     let projects = [
         (scope(&project), "object-one"),
         (scope(&beside), "object-two"),
@@ -3583,6 +3592,91 @@ async fn a_kept_list_answers_for_no_other_history_of_the_store() {
     let read = canonical_memory::read_project_memory(&kernel, &reader, "reader", UNBOUNDED);
     assert_eq!(contents(read.rows()), [convention(0), convention(1)]);
     assert_eq!(kernel.kept_lists().replays(), 0);
+}
+
+/// The record of a serve ends no kept list, and neither does an empty commit of the capture. A commit that writes a
+/// served fact ends it under any name, also under the serve record's, and directly behind such a record. It rejects a
+/// carry by the name of the writer, a range that leaves its last commit out, and a look at one table alone.
+#[tokio::test]
+async fn a_serve_record_ends_no_kept_list_and_a_served_fact_ends_it_under_any_name() {
+    use crate::use_outcome_writer::{Serve, UseOutcomeWrite, WRITE_BUDGET, record_serve};
+    let (handler, _producer, _dir, project) = project().await;
+    let store = handler.kernel.kernel_store().unwrap();
+    let reader = scope(&project);
+    let replays = || handler.kernel.kept_lists().replays();
+    let serve = |session_id: &str| {
+        let read =
+            canonical_memory::read_project_memory(&handler.kernel, &reader, "reader", UNBOUNDED);
+        let canonical_memory::CanonicalMemoryRead::Available(snapshot) = read else {
+            panic!("the read was withheld");
+        };
+        let tip = store.tip().unwrap();
+        let serve = Serve {
+            project: &reader,
+            harness: "pi",
+            session_id,
+            is_subagent: false,
+            served: &snapshot.served_set(),
+            recorded_at: 1,
+        };
+        let written = record_serve(&handler.kernel, &serve, WRITE_BUDGET);
+        assert_eq!(written, Some(UseOutcomeWrite::Written));
+        assert_eq!(store.tip().unwrap(), tip + 1, "a serve record is a commit");
+    };
+    seed(&handler, &project, 0..3);
+    assert_eq!(passed(&handler, &reader), convention_ids(0..3));
+    serve("one");
+    assert_eq!(replays(), 1);
+    assert_eq!(passed(&handler, &reader), convention_ids(0..3));
+    assert_eq!(replays(), 2, "the read behind a serve record is a replay");
+
+    let log = rusqlite::Connection::open(store.db_path_for_test()).unwrap();
+    let sql = "SELECT producer FROM commit_log ORDER BY commit_seq DESC LIMIT 1";
+    let recorder: String = log.query_row(sql, [], |row| row.get(0)).unwrap();
+    type Write<'a> = &'a dyn Fn(&mut kernel::Envelope<'_>) -> Result<(), kernel::KernelError>;
+    let commit = |producer: &str, key: &str, write: Write<'_>| {
+        let intent = kernel::CommitIntent {
+            producer: producer.to_owned(),
+            ..kernel_route_fixtures::intent(key)
+        };
+        let commit = store.commit(intent, |envelope| write(envelope).map(|()| String::new()));
+        commit.unwrap();
+    };
+    commit("memory_capture", "empty", &|_| Ok(()));
+    commit("memory_capture", "empty again", &|_| Ok(()));
+    assert_eq!(passed(&handler, &reader), convention_ids(0..3));
+    assert_eq!(replays(), 3);
+
+    let withdrawal = |envelope: &mut kernel::Envelope<'_>| {
+        let classes = (
+            kernel::SourceClass::TrustedLocalCode,
+            kernel::TaintClass::CurrentCode,
+        );
+        let kind = kernel::EventKind::Quarantine;
+        let request = kernel_route_fixtures::admission(&convention_id(0), kind, None, classes);
+        envelope.record_admission(request).map(drop)
+    };
+    let row = |envelope: &mut kernel::Envelope<'_>| {
+        let (id, scope) = (convention_id(3), reader.scope_id());
+        let spec =
+            kernel_route_fixtures::memory_decision_spec(&id, &scope, "PROJECT_RULES", "New.");
+        envelope.insert_decision(spec)?;
+        kernel_route_fixtures::verify_decision(envelope, &id)
+    };
+    let retirement =
+        |envelope: &mut kernel::Envelope<'_>| envelope.retire_decision(&convention_id(1)).map(drop);
+    let writes: [(&str, Write<'_>, std::ops::Range<usize>); 3] = [
+        ("withdrawal", &withdrawal, 1..3),
+        ("row", &row, 1..4),
+        ("retirement", &retirement, 2..4),
+    ];
+    for (name, write, left) in writes {
+        serve(name);
+        let before = replays();
+        commit(&recorder, name, write);
+        assert_eq!(passed(&handler, &reader), convention_ids(left), "{name}");
+        assert_eq!(replays(), before, "{name}");
+    }
 }
 
 /// A read inside a classification change keeps nothing and takes no kept list, and the next read is a fresh one, though

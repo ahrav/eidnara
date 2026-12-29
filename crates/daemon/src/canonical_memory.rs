@@ -604,7 +604,8 @@ type ReadCut = (&'static str, Box<dyn FnOnce()>);
 
 #[cfg(test)]
 thread_local! {
-    /// The cut a test set on this thread at a named point of a read: `facts`, after the facts,
+    /// The cut a test set on this thread at a named point of a read: `kept`, before the kept list is looked
+    /// up, `listed`, after a fresh list was read, `facts`, after the facts,
     /// or `marks`, after the block-order marks, the read's last component read.
     static READ_CUT: std::cell::RefCell<Option<ReadCut>> = const { std::cell::RefCell::new(None) };
 }
@@ -671,7 +672,8 @@ pub(crate) fn run_read_cut(point: &'static str) {
 }
 
 /// Reads the memory of a pass at the tip, with the files and the documents where `history_wait` is given: the asks of the
-/// history of both share it, and the second waits only for what the first left.
+/// history of both share it, and the second waits only for what the first left. A list of the project's rows that stands
+/// in `kept` is not read again; an empty one has each read anew.
 fn read_at_tip(
     kernel: &KernelOpenCoordinator,
     project: &ProjectBinding,
@@ -700,9 +702,9 @@ fn read_at_tip(
             target,
             MEMORY_DOMAIN_ID,
         )?;
-        let list = (tip, tip, std::sync::Arc::unwrap_or_clone(rows));
+        let rows = std::sync::Arc::unwrap_or_clone(rows);
         let caps = read_caps(Capped::Facts, project);
-        let mut response = deliver(&store, &[Some(session_id)], list, caps)?;
+        let mut response = deliver(&store, &[Some(session_id)], tip, rows, caps)?;
         #[cfg(test)]
         run_read_cut("facts");
         // The two-span lines are written first, so each later step reads
@@ -1071,21 +1073,22 @@ pub(crate) fn read_other_sessions(
     tip: i64,
     caps: (usize, usize),
 ) -> Result<ReadResponse, kernel::KernelError> {
-    let list = crate::kernel_routes::read::domain_decisions_in_serving_order(
+    let candidates = crate::kernel_routes::read::domain_decisions_in_serving_order(
         store,
         project,
         Surface::AutoInject,
         tip,
         MEMORY_DOMAIN_ID,
     )?;
-    deliver(store, sessions, list, caps)
+    deliver(store, sessions, tip, candidates, caps)
 }
 
-/// What [`read_other_sessions`] delivers of the project's visible memory rows, `candidates` in serving order.
+/// What [`read_other_sessions`] delivers of `candidates`, the project's visible memory rows at `tip` in serving order.
 fn deliver(
     store: &kernel::KernelStore,
     sessions: &[Option<&str>],
-    (known_as_of, tip, candidates): (i64, i64, Vec<kernel::VisibleRow>),
+    tip: i64,
+    candidates: Vec<kernel::VisibleRow>,
     (max_rows, max_row_bytes): (usize, usize),
 ) -> Result<ReadResponse, kernel::KernelError> {
     #[derive(Default)]
@@ -1112,7 +1115,7 @@ fn deliver(
         })
         .collect();
     let mut response = ReadResponse {
-        known_as_of,
+        known_as_of: tip,
         tip,
         rows: Vec::new(),
         truncated: false,
@@ -1134,7 +1137,7 @@ fn deliver(
             .map(|row| row.object.object_id.clone())
             .collect();
         let sizes: std::collections::HashMap<String, u64> = store
-            .decision_payload_sizes_as_of(&ids, known_as_of)?
+            .decision_payload_sizes_as_of(&ids, tip)?
             .into_iter()
             .collect();
         // One page holds the rows whose payloads fit the byte cap together.
@@ -1160,7 +1163,7 @@ fn deliver(
             break;
         }
         let mut decisions: std::collections::HashMap<String, kernel::DecisionRow> = store
-            .decisions_for_objects_as_of(&ids[..page.len()], known_as_of)?
+            .decisions_for_objects_as_of(&ids[..page.len()], tip)?
             .into_iter()
             .map(|decision| (decision.object_id.clone(), decision))
             .collect();
