@@ -1165,5 +1165,28 @@ describe("what a request offers and what its turn did", () => {
                 },
             );
         });
+
+        it("answers a history turn whose prompt arrives in one message with a tool's result", () =>
+            withGateway(
+                async () => ({ usage: {} }),
+                async (gateway, _, heard) => {
+                    const steps = [{ kind: "text" as const, text: "Going on." }];
+                    const behind = { ...turn("Thanks, go on."), steps };
+                    gateway.scope = { ...(gateway.scope as TurnScope), turn: behind };
+                    // A task that was stopped behind a tool's result leaves that result to the next prompt's message.
+                    const messages = [
+                        ask,
+                        { role: "assistant", content: [use("t1", "eidnara_search", {})] },
+                        { role: "user", content: [result("t1", "found"), ...text(behind.user)] },
+                    ];
+                    const sent = await fetch(`${gateway.http1Url}/model/x/converse`, {
+                        method: "POST",
+                        body: JSON.stringify({ messages, toolConfig: bash }),
+                    });
+                    expect(await sent.text()).toContain('"text":"Going on."');
+                    expect(heard.map(({ record }) => record.caller)).toEqual(["main_scripted"]);
+                    expect(gateway.scriptMismatches).toBe(0);
+                },
+            ));
     });
 });
