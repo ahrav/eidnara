@@ -1,0 +1,5 @@
+2026-12-29T06:11:13Z daemon: the user's configuration file /data/tsw/tmp/h232.s3sLaR/h3/c/eidnara/eidnara.jsonc was read whole and leaves memory on
+2026-12-29T06:11:13Z daemon: memory_reviewer activation gate closed: no activation record
+2026-12-29T06:11:13Z daemon: search lifecycle admission closed: the local embeddings lane is not ready: starting
+2026-12-29T06:11:18Z daemon: search lifecycle did not advance: replacement contract mismatch: old selection differs from intent; reconcile: No such file or directory (os error 2)
+2026-12-29T06:12:18Z daemon: search lifecycle did not advance: every episode of the allowance is consumed

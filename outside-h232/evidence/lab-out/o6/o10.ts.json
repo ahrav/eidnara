@@ -1,0 +1,22 @@
+{
+ "ok": true,
+ "result": {
+  "act": "reject",
+  "commands": [],
+  "rules": {
+   "P": "mem_2b88cdfdff1c6d01fab6c8c2bca20dec",
+   "O": "mem_43e1280e6d162577675738fbf634a7e5"
+  },
+  "sessions": {
+   "pi": "01a2c081-7ec8-7161-bda5-407ea5ff676d",
+   "oc": "ses_d3f7e7e3cffeThVXTf2rdulKFa"
+  },
+  "rejectP": "> /eidnara-memory-mark explicit_reject mem_2b88cdfdff1c6d01fab6c8c2bca20dec --yes\n[entry /eidnara-memory-mark] ## Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you ",
+  "rejectO": "> /eidnara-memory-mark explicit_reject mem_43e1280e6d162577675738fbf634a7e5 --yes\n[entry /eidnara-memory-mark] ## Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you ",
+  "actAt": "2026-12-29T06:34:09.658Z",
+  "piSaid": [],
+  "at": "2026-12-29T06:34:09.915Z"
+ },
+ "ms": 11585,
+ "at": "2026-12-29T06:34:09.915Z"
+}

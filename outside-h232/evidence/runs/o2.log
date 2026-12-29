@@ -1,0 +1,10 @@
+r41 from state0: 12M
+lab o2 pid 138915
+{ "ok": true, "result": {  "fixture": "/data/tsw/checkout/target/release/examples/direct_host_fixture",  "dataRoot": "/data/tsw/tmp/h232.s3sLaR/r41/d",  "connectionFile": "/data/tsw/tmp/h232.s3sLaR/r4
+
+{ "ok": true, "result": {  "act": "reject",  "commands": [],  "searchBefore": "current",  "rules": {   "P": "mem_25ba72ac10e2680af61ebb3e8f4f18b4",   "O": "mem_ca64568166f5314d37023b9ae8d2115e"  },  "sessions": {   "pi": "01a2c070-a916-7091-9dca-d9a3f2540d32",   "oc": "ses_d3f8f543fffefghZUqiPxh2AhK"  },  "rejectP": "> /eidnara-memory-mark explicit_reject mem_25ba72ac10e2680af61ebb3e
+
+{ "ok": true, "result": {  "search": {   "admission": {    "state": "admitted"   },   "kind": "status",   "progress": {    "blocked": null,    "checkpoint": 197,    "lag_commits": 0,    "rebuilds": { 
+
+state-o2: 26M
+RUN-OPEN-DONE o2 06:15:50

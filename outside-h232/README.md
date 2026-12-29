@@ -11,17 +11,20 @@ worked on it for a simulated day: capture, a file read that quotes it, a note, a
 correction, a fold, the session review, a second session with a search and the list, the search projection, and a
 stopped copy as the README's road for a backup has it. Then 24 places were listed that hold the sentence, a digest of
 it or text written from it, and five acts (correct, a newer rule, expiry, each deleting command, a rebuild) were run
-on equal copies of that state, 37 labs in all, each read back place by place and reader by reader.
+on equal copies of that state, 43 labs in all, each read back place by place and reader by reader. The two failing
+cells were then run once more on the product's own daemon (`eidnara-host start` of the built payload), on three roots.
 
-- `requests/`: the bet, the four parts of the table, the three findings and their two addenda, the report of one breach of a bound, the result, and the lead's answers.
+- `requests/`: the bet, the five parts of the table, the two findings and the idea with their three addenda, the
+  report of one breach of a bound, the result and its addendum, and the lead's answers.
 - `lab/`: `src/lab.ts` (one long-lived process a data root, which runs step modules against one shared context; after
   seat h200's lab), `src/lib.ts` (the e2e package's harness code of the tree under test, with the scripted extractor
   and session review), `src/peer.ts` (the scripted model: the e2e package's `BedrockPeer` with a log of each whole
   request and one tool call for a typed line that asks for a file, a note, a memory or a search), `src/plan.ts` (the
   sentences), `src/day.ts` (the day of one harness); `steps/` (`s01` the daemon and the project, `s10`, `s11` the day,
   `s20` the fold, `s30` the session review, `a10` one act by name, `a20` the expiry in place, `r50` the readers,
+  `o10` a session of each harness that is open through an act,
   `zz` the stop); `run-day.sh` (the day on a fresh root), `run-act.sh` (a copy of a state, the lab, the act, the
-  readers, the stop, the scan),
+  readers, the stop, the scan), `run-open.sh` (a copy of a state, the lab, the step `o10`, the stop),
   `run-inplace.sh`, `mkroot.sh`, `mkstate.sh`, `start-lab.sh`, `run-step.sh`, `kill-lab.sh`, `prereq.ts`.
 - `tools/`: `scan.ts` (every needle in every file's bytes, in the live rows of every SQLite table column by column,
   and in unpacked Git objects; it works on a copy, since opening a SQLite file leaves a log beside it, and a log
@@ -29,6 +32,10 @@ on equal copies of that state, 37 labs in all, each read back place by place and
   holds a word), `cells.ts` (the cells of the table for one state), `render.ts`, `table.ts`, `readers.ts` and
   `readers-table.ts` (what each reader was given, from the scripted model's request log), `gateway.ts` (one
   `eidnara-host gateway`, a Find and a Read of each result), `age.ts` (a stopped root's stamps set back), `q.ts`,
+  `open-table.ts`, `open-shape.ts`, `open-block.ts`, `open-daemon-calls.ts`, `open-daemon-body.ts` (what an open
+  session's requests and the extraction requests beside them held, from the same log), `age-holds.ts` and
+  `watch-captures.ts` (for the product's own daemon: the times of the store of sources set back in a stopped root,
+  and the count of due, retired and held captures every 15 s through a read-only connection),
   `collect.sh` (the evidence gathered from the scratch directory).
 - `proxy/`: the forward proxy that stood in front of every start (after seat h200's): a CONNECT to loopback is
   tunnelled, every other host is answered 403 locally; its log. The keys and certificates of the seat's own authority
@@ -36,7 +43,9 @@ on equal copies of that state, 37 labs in all, each read back place by place and
 - `evidence/`: `cells/<lab>.json` (the table's cells), `scans/<lab>.json`, `readers/<lab>.json`, `lab-out/<lab>/`
   (each step's answer, with every command line and its output word for word), `logs/<lab>.direct-host.log` (the
   daemon's log), `model-requests/<lab>.jsonl.gz` (every request the scripted model was sent, whole), `runs/`,
-  `tables/`, `tests/` (the runs of the failing test), `needles.json`, `rows-day.json`.
+  `tables/` (with `open-<lab>.txt` for the open sessions), `tests/` (the runs of the failing tests),
+  `real-daemon/` (the product's own daemon on the roots h1, h2, h3: its log, the counts, the `search status`
+  answers), `needles.json`, `rows-day.json`.
 - `failed/`: a test that was tried and not kept, and what came of it.
 
 Labs and data roots: `a` the day (root r1); `z` the control (a copy restarted, the readers alone); `b` correct; `c` a
@@ -47,7 +56,12 @@ the rule, `e6` of every memory with the word, `e2` delete-memory, `e3` explicit_
 `f1`, `f8`, `f9`, `f10`, `f11`, `f12` the search files removed in four ways, with the search commands and an erase
 on top; `g1`, `g2`, `g3` the sessions' delete, the reject and the correction with no rebuild behind them; `d7` a
 second round of 31 days on the stopped state of `d5`; `n` the day on a standard configuration (no search index, no
-store of sources, no session review) with `zn`, `bn`, `e3n`, `e1n`, `e5n`, its control and four acts.
+store of sources, no session review) with `zn`, `bn`, `e3n`, `e1n`, `e5n`, its control and four acts; `o1`, `o2`,
+`o3` a session of each harness open through an erase of the rule, a reject of it, and an erase on the standard
+configuration, and `o4`, `o5`, `o6` the same three kinds where the harness manages the context window (wide and
+erase, standard and erase, standard and reject). On the product's own daemon: `h1` the 31 days with the search index
+admitted, started twice (on a copy, then in place), `h2` the same with no admission records, `h3` the search files
+removed.
 
 The first eleven labs were started from a state that my own scan had opened in place, which left a log beside the
 seed's database: the daemon refused that seed ("generation contains an unlisted file") and built no projection. They

@@ -1,0 +1,10 @@
+r45 from state0n: 8.0M
+lab o6 pid 143079
+{ "ok": true, "result": {  "fixture": "/data/tsw/checkout/target/release/examples/direct_host_fixture",  "dataRoot": "/data/tsw/tmp/h232.s3sLaR/r45/d",  "connectionFile": "/data/tsw/tmp/h232.s3sLaR/r4
+
+{ "ok": true, "result": {  "act": "reject",  "commands": [],  "rules": {   "P": "mem_2b88cdfdff1c6d01fab6c8c2bca20dec",   "O": "mem_43e1280e6d162577675738fbf634a7e5"  },  "sessions": {   "pi": "01a2c081-7ec8-7161-bda5-407ea5ff676d",   "oc": "ses_d3f7e7e3cffeThVXTf2rdulKFa"  },  "rejectP": "> /eidnara-memory-mark explicit_reject mem_2b88cdfdff1c6d01fab6c8c2bca20dec --yes\n[entry /eidna
+
+{ "ok": true, "result": {  "search": "Error: the search projection did not catch up within 2000ms: {\"kind\":\"terminal\",\"terminal\":\"unavailable\"}\n{\"catalog\":[\"context\",\"local_embeddings\",
+
+state-o6: 22M
+RUN-OPEN-DONE o6 06:34:14

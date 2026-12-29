@@ -1,0 +1,32 @@
+{
+ "ok": true,
+ "result": {
+  "act": "erase-rule",
+  "commands": [
+   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h232.s3sLaR/proj --key mem_25ba72ac10e2680af61ebb3e8f4f18b4 --operator h232-seat\nstdout: {\"cause\":\"search_projection\",\"joined\":[],\"state\":\"pending\"}\nexit=1",
+   "$ eidnara-host search rebuild\nstdout: {\"attempt_id\":\"rebuild-search-projection-2\",\"kind\":\"recorded\",\"replayed\":false}\nexit=0",
+   "$ eidnara-host search status\nstdout: {\"admission\":{\"state\":\"admitted\"},\"kind\":\"status\",\"progress\":{\"blocked\":null,\"checkpoint\":173,\"lag_commits\":9,\"rebuilds\":{\"completed\":1,\"recorded\":1,\"renewed\":0},\"tip\":182},\"record\":{\"attempt_id\":\"rebuild-search-projection-2\",\"cause\":\"OperatorRequest\",\"consumer_id\":\"search-projection-2\",\"episodes\":{\"allowance\":3,\"consumed\":0,\"deadline\":1798539340410},\"generation_id\":\"gen-1\",\"recovery_target\":null,\"state\":\"intent\",\"transition\":\"Rebuilding\"}}\nexit=0",
+   "$ eidnara-host search status\nstdout: {\"admission\":{\"state\":\"admitted\"},\"kind\":\"status\",\"progress\":{\"blocked\":null,\"checkpoint\":184,\"lag_commits\":2,\"rebuilds\":{\"completed\":2,\"recorded\":1,\"renewed\":0},\"tip\":186},\"record\":{\"attempt_id\":\"rebuild-search-projection-2\",\"cause\":\"OperatorRequest\",\"consumer_id\":\"search-projection-2\",\"episodes\":{\"allowance\":3,\"consumed\":2,\"deadline\":1798539340410},\"generation_id\":\"gen-1\",\"recovery_target\":183,\"state\":\"current\",\"transition\":\"Rebuilding\"}}\nexit=0",
+   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h232.s3sLaR/proj --key mem_25ba72ac10e2680af61ebb3e8f4f18b4 --operator h232-seat\nstdout: {\"joined\":[],\"state\":\"done\"}\nexit=0",
+   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h232.s3sLaR/proj --key mem_ca64568166f5314d37023b9ae8d2115e --operator h232-seat\nstdout: {\"cause\":\"search_projection\",\"joined\":[],\"state\":\"pending\"}\nexit=1",
+   "$ eidnara-host search rebuild\nstdout: {\"attempt_id\":\"rebuild-search-projection-3\",\"kind\":\"recorded\",\"replayed\":false}\nexit=0",
+   "$ eidnara-host search status\nstdout: {\"admission\":{\"state\":\"admitted\"},\"kind\":\"status\",\"progress\":{\"blocked\":null,\"checkpoint\":184,\"lag_commits\":5,\"rebuilds\":{\"completed\":2,\"recorded\":1,\"renewed\":0},\"tip\":189},\"record\":{\"attempt_id\":\"rebuild-search-projection-3\",\"cause\":\"OperatorRequest\",\"consumer_id\":\"search-projection-3\",\"episodes\":{\"allowance\":3,\"consumed\":0,\"deadline\":1798539342508},\"generation_id\":\"gen-1\",\"recovery_target\":null,\"state\":\"intent\",\"transition\":\"Rebuilding\"}}\nexit=0",
+   "$ eidnara-host search status\nstdout: {\"admission\":{\"state\":\"admitted\"},\"kind\":\"status\",\"progress\":{\"blocked\":null,\"checkpoint\":191,\"lag_commits\":0,\"rebuilds\":{\"completed\":3,\"recorded\":1,\"renewed\":0},\"tip\":191},\"record\":{\"attempt_id\":\"rebuild-search-projection-3\",\"cause\":\"OperatorRequest\",\"consumer_id\":\"search-projection-3\",\"episodes\":{\"allowance\":3,\"consumed\":2,\"deadline\":1798539342508},\"generation_id\":\"gen-1\",\"recovery_target\":190,\"state\":\"current\",\"transition\":\"Rebuilding\"}}\nexit=0",
+   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h232.s3sLaR/proj --key mem_ca64568166f5314d37023b9ae8d2115e --operator h232-seat\nstdout: {\"joined\":[],\"state\":\"done\"}\nexit=0"
+  ],
+  "searchBefore": "current",
+  "rules": {
+   "P": "mem_25ba72ac10e2680af61ebb3e8f4f18b4",
+   "O": "mem_ca64568166f5314d37023b9ae8d2115e"
+  },
+  "sessions": {
+   "pi": "01a2c070-a8d6-720b-8d06-70c6fe0bf1ca",
+   "oc": "ses_d3f8f5487ffeokZs6jQW3vm43H"
+  },
+  "actAt": "2026-12-29T06:15:44.557Z",
+  "piSaid": [],
+  "at": "2026-12-29T06:15:44.838Z"
+ },
+ "ms": 11847,
+ "at": "2026-12-29T06:15:44.838Z"
+}

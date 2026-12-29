@@ -1,0 +1,10 @@
+2026-12-29T06:10:09Z daemon: the user's configuration file /data/tsw/tmp/h232.s3sLaR/h1/c/eidnara/eidnara.jsonc was read whole and leaves memory on
+2026-12-29T06:10:09Z daemon: memory_reviewer activation gate closed: no activation record
+2026-12-29T06:10:09Z daemon: search lifecycle admission closed: the local embeddings lane is not ready: starting
+2026-12-29T06:10:14Z daemon: search lifecycle rebuild required: Corruption
+2026-12-29T06:10:14Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-1 consumer=search-projection-1 cause=Corruption target=172 elapsed_ms=186
+2026-12-29T06:22:54Z daemon: the user's configuration file /data/tsw/tmp/h232.s3sLaR/h1/c/eidnara/eidnara.jsonc was read whole and leaves memory on
+2026-12-29T06:22:54Z daemon: memory_reviewer activation gate closed: no activation record
+2026-12-29T06:22:54Z daemon: search lifecycle admission closed: the local embeddings lane is not ready: starting
+2026-12-29T06:22:59Z daemon: search lifecycle rebuild required: CatchUpHoldLost
+2026-12-29T06:22:59Z daemon: search lifecycle rebuild completed: attempt=rebuild-search-projection-2 consumer=search-projection-2 cause=CatchUpHoldLost target=176 elapsed_ms=186

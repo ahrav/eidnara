@@ -1,0 +1,10 @@
+r44 from state0n: 8.0M
+lab o5 pid 143076
+{ "ok": true, "result": {  "fixture": "/data/tsw/checkout/target/release/examples/direct_host_fixture",  "dataRoot": "/data/tsw/tmp/h232.s3sLaR/r44/d",  "connectionFile": "/data/tsw/tmp/h232.s3sLaR/r4
+
+{ "ok": true, "result": {  "act": "erase-rule",  "commands": [   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h232.s3sLaR/proj --key mem_2b88cdfdff1c6d01fab6c8c2bca20dec --operator h232-seat\nstdout: {\"joined\":[],\"state\":\"done\"}\nexit=0",   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h232.s3sLaR/proj --key mem_43e12
+
+{ "ok": true, "result": {  "search": "Error: the search projection did not catch up within 2000ms: {\"kind\":\"terminal\",\"terminal\":\"unavailable\"}\n{\"catalog\":[\"context\",\"local_embeddings\",
+
+state-o5: 22M
+RUN-OPEN-DONE o5 06:34:09

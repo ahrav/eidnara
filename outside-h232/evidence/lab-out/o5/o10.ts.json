@@ -1,0 +1,23 @@
+{
+ "ok": true,
+ "result": {
+  "act": "erase-rule",
+  "commands": [
+   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h232.s3sLaR/proj --key mem_2b88cdfdff1c6d01fab6c8c2bca20dec --operator h232-seat\nstdout: {\"joined\":[],\"state\":\"done\"}\nexit=0",
+   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h232.s3sLaR/proj --key mem_43e1280e6d162577675738fbf634a7e5 --operator h232-seat\nstdout: {\"joined\":[],\"state\":\"done\"}\nexit=0"
+  ],
+  "rules": {
+   "P": "mem_2b88cdfdff1c6d01fab6c8c2bca20dec",
+   "O": "mem_43e1280e6d162577675738fbf634a7e5"
+  },
+  "sessions": {
+   "pi": "01a2c081-7eb4-74e1-a3ea-9776d3322320",
+   "oc": "ses_d3f7e7e4cffeaHs9AzesGW0BjQ"
+  },
+  "actAt": "2026-12-29T06:34:03.840Z",
+  "piSaid": [],
+  "at": "2026-12-29T06:34:04.644Z"
+ },
+ "ms": 6323,
+ "at": "2026-12-29T06:34:04.644Z"
+}

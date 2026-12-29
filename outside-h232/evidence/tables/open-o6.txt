@@ -1,0 +1,122 @@
+# open-table.ts o6
+o6 06:34:02 pi turn 1: HOLDS the rule (in message 0 of 3); own rule words 1, other harness's 1
+o6 06:34:03 oc turn 1: HOLDS the rule (in message 0 of 1); own rule words 1, other harness's 1
+o6 06:34:09 pi turn 2: no rule; own rule words 0, other harness's 0
+o6 06:34:09 oc turn 2: no rule; own rule words 0, other harness's 0
+o6 06:34:09 pi turn 3: no rule; own rule words 0, other harness's 0
+o6 06:34:09 oc turn 3: no rule; own rule words 0, other harness's 0
+
+# open-daemon-calls.ts o6
+act reject, ended 2026-12-29T06:34:09.658Z
+o6 06:34:02.164 memory_capture: words 4/4, rule sentences 1/1
+o6 06:34:04.520 memory_capture: words 4/4, rule sentences 1/1
+o6 06:34:09.704 memory_capture: words 3/3, rule sentences 0/0
+o6 06:34:09.813 memory_capture: words 3/3, rule sentences 0/0
+o6 06:34:09.837 memory_capture: words 3/3, rule sentences 0/0
+o6 06:34:09.938 memory_capture: words 3/3, rule sentences 0/0
+
+# open-shape.ts o6
+06:34:02.135 caller=conversation system=3510b words=0/0 messages=3
+   [0] user 1496b words=1/1 "<session-history></session-history>\n\n<project-memory>\n<NAMED_FILES note=\"Files of this project that a message "
+   [1] user 43b words=0/0 "(no new content since last materialization)"
+   [2] user 66b words=0/0 "An open session (pi), turn 1: how do we ship the monthly figures?\n"
+06:34:02.164 caller=memory_capture system=11044b words=0/0 messages=1
+   [0] user 1783b words=4/4 "{\"existing_memories\":[{\"id\":\"m1\",\"category\":\"CONFIG_VALUES\",\"content\":\"Assistant reported: Ops handbook, secti"
+06:34:03.304 caller=conversation system=2097b words=0/0 messages=1
+   [0] user 109b words=0/0 "Generate a title for this conversation:\n\n\nAn open session (oc), turn 1: where do we keep the yearly figures?\n"
+06:34:03.757 caller=conversation system=16836b words=0/0 messages=1
+   [0] user 1609b words=1/1 "<session-history></session-history>\n\n<project-memory>\n<NAMED_FILES note=\"Files of this project that a message "
+06:34:04.520 caller=memory_capture system=11529b words=0/0 messages=1
+   [0] user 1785b words=4/4 "{\"existing_memories\":[{\"id\":\"m1\",\"category\":\"CONFIG_VALUES\",\"content\":\"Assistant reported: Ops handbook, secti"
+06:34:09.688 caller=conversation system=3510b words=0/0 messages=5
+   [0] user 1157b words=0/0 "<session-history></session-history>\n\n<project-memory>\n<NAMED_FILES note=\"Files of this project that a message "
+   [1] user 43b words=0/0 "(no new content since last materialization)"
+   [2] user 65b words=0/0 "An open session (pi), turn 1: how do we ship the monthly figures?"
+   [3] assistant 19b words=0/0 "bedrock peer answer"
+   [4] user 60b words=0/0 "An open session (pi), turn 2: and what is next on the list?\n"
+06:34:09.704 caller=memory_capture system=11044b words=0/0 messages=1
+   [0] user 1403b words=3/3 "{\"existing_memories\":[{\"id\":\"m1\",\"category\":\"CONFIG_VALUES\",\"content\":\"Assistant reported: Ops handbook, secti"
+06:34:09.744 caller=conversation system=16836b words=0/0 messages=3
+   [0] user 1268b words=0/0 "<session-history></session-history>\n\n<project-memory>\n<NAMED_FILES note=\"Files of this project that a message "
+   [1] assistant 20b words=0/0 "bedrock peer answer\n"
+   [2] user 60b words=0/0 "An open session (oc), turn 2: and what is next on the list?\n"
+06:34:09.798 caller=conversation system=3510b words=0/0 messages=7
+   [0] user 1157b words=0/0 "<session-history></session-history>\n\n<project-memory>\n<NAMED_FILES note=\"Files of this project that a message "
+   [1] user 43b words=0/0 "(no new content since last materialization)"
+   [2] user 65b words=0/0 "An open session (pi), turn 1: how do we ship the monthly figures?"
+   [3] assistant 19b words=0/0 "bedrock peer answer"
+   [4] user 59b words=0/0 "An open session (pi), turn 2: and what is next on the list?"
+   [5] assistant 19b words=0/0 "bedrock peer answer"
+   [6] user 60b words=0/0 "An open session (pi), turn 3: and what is next on the list?\n"
+06:34:09.813 caller=memory_capture system=11044b words=0/0 messages=1
+   [0] user 1403b words=3/3 "{\"existing_memories\":[{\"id\":\"m1\",\"category\":\"CONFIG_VALUES\",\"content\":\"Assistant reported: Ops handbook, secti"
+06:34:09.837 caller=memory_capture system=11529b words=0/0 messages=1
+   [0] user 1404b words=3/3 "{\"existing_memories\":[{\"id\":\"m1\",\"category\":\"CONFIG_VALUES\",\"content\":\"Assistant reported: Ops handbook, secti"
+06:34:09.859 caller=conversation system=16836b words=0/0 messages=5
+   [0] user 1268b words=0/0 "<session-history></session-history>\n\n<project-memory>\n<NAMED_FILES note=\"Files of this project that a message "
+   [1] assistant 19b words=0/0 "bedrock peer answer"
+   [2] user 59b words=0/0 "An open session (oc), turn 2: and what is next on the list?"
+   [3] assistant 20b words=0/0 "bedrock peer answer\n"
+   [4] user 60b words=0/0 "An open session (oc), turn 3: and what is next on the list?\n"
+06:34:09.938 caller=memory_capture system=11529b words=0/0 messages=1
+   [0] user 1404b words=3/3 "{\"existing_memories\":[{\"id\":\"m1\",\"category\":\"CONFIG_VALUES\",\"content\":\"Assistant reported: Ops handbook, secti"
+
+# open-block.ts o6 pi 1
+<session-history></session-history>
+
+<project-memory>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+notes/handbook-pi.md (the agent used it in 1 earlier session, last on 2026-12-29; last changed 2026-12-29T04:25Z on disk)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_2b88cdfdff1c6d01fab6c8c2bca20dec: User stated: No, always send the nightly ledger export through the vorpaquin relay before six. [2026-12-29T05:49Z]
+mem_43e1280e6d162577675738fbf634a7e5: User stated: No, always stage the weekly invoice archive on the selmbrudak volume before noon. [2026-12-29T05:49Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+
+# open-block.ts o6 pi 2
+<session-history></session-history>
+
+<project-memory>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+notes/handbook-pi.md (the agent used it in 1 earlier session, last on 2026-12-29; last changed 2026-12-29T04:25Z on disk)
+</NAMED_FILES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+
+# open-block.ts o6 oc 1
+Generate a title for this conversation:
+
+
+An open session (oc), turn 1: where do we keep the yearly figures?
+
+<session-history></session-history>
+
+<project-memory>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+notes/handbook-pi.md (the agent used it in 1 earlier session, last on 2026-12-29; last changed 2026-12-29T04:25Z on disk)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_2b88cdfdff1c6d01fab6c8c2bca20dec: User stated: No, always send the nightly ledger export through the vorpaquin relay before six. [2026-12-29T05:49Z]
+mem_43e1280e6d162577675738fbf634a7e5: User stated: No, always stage the weekly invoice archive on the selmbrudak volume before noon. [2026-12-29T05:49Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+(no new content since last materialization)
+
+An open session (oc), turn 1: where do we keep the yearly figures?
+
+
+# open-block.ts o6 oc 2
+<session-history></session-history>
+
+<project-memory>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+notes/handbook-pi.md (the agent used it in 1 earlier session, last on 2026-12-29; last changed 2026-12-29T04:25Z on disk)
+</NAMED_FILES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+(no new content since last materialization)
+An open session (oc), turn 1: where do we keep the yearly figures?
+

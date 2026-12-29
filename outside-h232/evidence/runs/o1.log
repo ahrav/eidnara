@@ -1,0 +1,10 @@
+r40 from state0: 12M
+lab o1 pid 138911
+{ "ok": true, "result": {  "fixture": "/data/tsw/checkout/target/release/examples/direct_host_fixture",  "dataRoot": "/data/tsw/tmp/h232.s3sLaR/r40/d",  "connectionFile": "/data/tsw/tmp/h232.s3sLaR/r4
+
+{ "ok": true, "result": {  "act": "erase-rule",  "commands": [   "$ eidnara-host workspace erase-record --workspace w1 --directory /data/tsw/tmp/h232.s3sLaR/proj --key mem_25ba72ac10e2680af61ebb3e8f4f18b4 --operator h232-seat\nstdout: {\"cause\":\"search_projection\",\"joined\":[],\"state\":\"pending\"}\nexit=1",   "$ eidnara-host search rebuild\nstdout: {\"attempt_id\":\"rebuild-search-proj
+
+{ "ok": true, "result": {  "search": {   "admission": {    "state": "admitted"   },   "kind": "status",   "progress": {    "blocked": null,    "checkpoint": 205,    "lag_commits": 0,    "rebuilds": { 
+
+state-o1: 26M
+RUN-OPEN-DONE o1 06:15:50

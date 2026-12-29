@@ -1,0 +1,186 @@
+# open-table.ts o5
+o5 06:34:02 pi turn 1: HOLDS the rule (in message 0 of 3); own rule words 1, other harness's 1
+o5 06:34:03 oc turn 1: HOLDS the rule (in message 0 of 1); own rule words 1, other harness's 1
+o5 06:34:03 pi turn 2: no rule; own rule words 0, other harness's 0
+o5 06:34:04 oc turn 2: no rule; own rule words 0, other harness's 0
+o5 06:34:04 pi turn 3: no rule; own rule words 0, other harness's 0
+o5 06:34:04 oc turn 3: no rule; own rule words 0, other harness's 0
+
+# open-daemon-calls.ts o5
+act erase-rule, ended 2026-12-29T06:34:03.840Z
+o5 06:34:02.146 memory_capture: words 4/4, rule sentences 1/1
+o5 06:34:03.884 memory_capture: words 3/3, rule sentences 0/0
+o5 06:34:04.282 memory_capture: words 3/3, rule sentences 0/0
+o5 06:34:04.601 memory_capture: words 3/4, rule sentences 0/1
+o5 06:34:04.695 memory_capture: words 3/3, rule sentences 0/0
+
+# open-shape.ts o5
+06:34:02.117 caller=conversation system=3510b words=0/0 messages=3
+   [0] user 1496b words=1/1 "<session-history></session-history>\n\n<project-memory>\n<NAMED_FILES note=\"Files of this project that a message "
+   [1] user 43b words=0/0 "(no new content since last materialization)"
+   [2] user 66b words=0/0 "An open session (pi), turn 1: how do we ship the monthly figures?\n"
+06:34:02.146 caller=memory_capture system=11044b words=0/0 messages=1
+   [0] user 1783b words=4/4 "{\"existing_memories\":[{\"id\":\"m1\",\"category\":\"CONFIG_VALUES\",\"content\":\"Assistant reported: Ops handbook, secti"
+06:34:03.296 caller=conversation system=2097b words=0/0 messages=1
+   [0] user 109b words=0/0 "Generate a title for this conversation:\n\n\nAn open session (oc), turn 1: where do we keep the yearly figures?\n"
+06:34:03.747 caller=conversation system=16836b words=0/0 messages=1
+   [0] user 1609b words=1/1 "<session-history></session-history>\n\n<project-memory>\n<NAMED_FILES note=\"Files of this project that a message "
+06:34:03.869 caller=conversation system=3510b words=0/0 messages=5
+   [0] user 1157b words=0/0 "<session-history></session-history>\n\n<project-memory>\n<NAMED_FILES note=\"Files of this project that a message "
+   [1] user 43b words=0/0 "(no new content since last materialization)"
+   [2] user 65b words=0/0 "An open session (pi), turn 1: how do we ship the monthly figures?"
+   [3] assistant 19b words=0/0 "bedrock peer answer"
+   [4] user 60b words=0/0 "An open session (pi), turn 2: and what is next on the list?\n"
+06:34:03.884 caller=memory_capture system=11044b words=0/0 messages=1
+   [0] user 1403b words=3/3 "{\"existing_memories\":[{\"id\":\"m1\",\"category\":\"CONFIG_VALUES\",\"content\":\"Assistant reported: Ops handbook, secti"
+06:34:04.212 caller=conversation system=16836b words=0/0 messages=3
+   [0] user 1268b words=0/0 "<session-history></session-history>\n\n<project-memory>\n<NAMED_FILES note=\"Files of this project that a message "
+   [1] assistant 20b words=0/0 "bedrock peer answer\n"
+   [2] user 60b words=0/0 "An open session (oc), turn 2: and what is next on the list?\n"
+06:34:04.266 caller=conversation system=3510b words=0/0 messages=7
+   [0] user 1157b words=0/0 "<session-history></session-history>\n\n<project-memory>\n<NAMED_FILES note=\"Files of this project that a message "
+   [1] user 43b words=0/0 "(no new content since last materialization)"
+   [2] user 65b words=0/0 "An open session (pi), turn 1: how do we ship the monthly figures?"
+   [3] assistant 19b words=0/0 "bedrock peer answer"
+   [4] user 59b words=0/0 "An open session (pi), turn 2: and what is next on the list?"
+   [5] assistant 19b words=0/0 "bedrock peer answer"
+   [6] user 60b words=0/0 "An open session (pi), turn 3: and what is next on the list?\n"
+06:34:04.282 caller=memory_capture system=11044b words=0/0 messages=1
+   [0] user 1403b words=3/3 "{\"existing_memories\":[{\"id\":\"m1\",\"category\":\"CONFIG_VALUES\",\"content\":\"Assistant reported: Ops handbook, secti"
+06:34:04.577 caller=conversation system=16836b words=0/0 messages=5
+   [0] user 1268b words=0/0 "<session-history></session-history>\n\n<project-memory>\n<NAMED_FILES note=\"Files of this project that a message "
+   [1] assistant 19b words=0/0 "bedrock peer answer"
+   [2] user 59b words=0/0 "An open session (oc), turn 2: and what is next on the list?"
+   [3] assistant 20b words=0/0 "bedrock peer answer\n"
+   [4] user 60b words=0/0 "An open session (oc), turn 3: and what is next on the list?\n"
+06:34:04.601 caller=memory_capture system=11529b words=0/0 messages=1
+   [0] user 1598b words=3/4 "{\"existing_memories\":[{\"id\":\"m1\",\"category\":\"CONFIG_VALUES\",\"content\":\"Assistant reported: Ops handbook, secti"
+06:34:04.695 caller=memory_capture system=11529b words=0/0 messages=1
+   [0] user 1571b words=3/3 "{\"existing_memories\":[{\"id\":\"m1\",\"category\":\"CONFIG_VALUES\",\"content\":\"Assistant reported: Ops handbook, secti"
+
+# open-block.ts o5 pi 1
+<session-history></session-history>
+
+<project-memory>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+notes/handbook-pi.md (the agent used it in 1 earlier session, last on 2026-12-29; last changed 2026-12-29T04:25Z on disk)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_2b88cdfdff1c6d01fab6c8c2bca20dec: User stated: No, always send the nightly ledger export through the vorpaquin relay before six. [2026-12-29T05:49Z]
+mem_43e1280e6d162577675738fbf634a7e5: User stated: No, always stage the weekly invoice archive on the selmbrudak volume before noon. [2026-12-29T05:49Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+
+# open-block.ts o5 pi 2
+<session-history></session-history>
+
+<project-memory>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+notes/handbook-pi.md (the agent used it in 1 earlier session, last on 2026-12-29; last changed 2026-12-29T04:25Z on disk)
+</NAMED_FILES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+
+# open-block.ts o5 oc 1
+Generate a title for this conversation:
+
+
+An open session (oc), turn 1: where do we keep the yearly figures?
+
+<session-history></session-history>
+
+<project-memory>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+notes/handbook-pi.md (the agent used it in 1 earlier session, last on 2026-12-29; last changed 2026-12-29T04:25Z on disk)
+</NAMED_FILES>
+<PROJECT_RULES>
+mem_2b88cdfdff1c6d01fab6c8c2bca20dec: User stated: No, always send the nightly ledger export through the vorpaquin relay before six. [2026-12-29T05:49Z]
+mem_43e1280e6d162577675738fbf634a7e5: User stated: No, always stage the weekly invoice archive on the selmbrudak volume before noon. [2026-12-29T05:49Z]
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+(no new content since last materialization)
+
+An open session (oc), turn 1: where do we keep the yearly figures?
+
+
+# open-block.ts o5 oc 2
+<session-history></session-history>
+
+<project-memory>
+<NAMED_FILES note="Files of this project that a message of the user named in an earlier session and the agent then read or named in a command it ran, most used first. Paths are relative to the project root, and each file existed when this block was composed. This memory holds none of their content: open a file for what it says. A line here ends with when the file last changed: its last commit's time or, marked on disk, its modification time, which a checkout also sets. A User stated line below that ends with a time in square brackets was recorded then, at or after the user made it. A statement made after a file's last change is newer than that file, and a file committed after a statement was recorded is newer than the statement in the lines changed since then.">
+notes/handbook-pi.md (the agent used it in 1 earlier session, last on 2026-12-29; last changed 2026-12-29T04:25Z on disk)
+</NAMED_FILES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+(no new content since last materialization)
+An open session (oc), turn 1: where do we keep the yearly figures?
+
+
+# open-daemon-body.ts o5 06:34:04.601
+{
+  "existing_memories": [
+    {
+      "id": "m1",
+      "category": "CONFIG_VALUES",
+      "content": "Assistant reported: Ops handbook, section 7: the weekly invoice archive is staged on the selmbrudak volume, as the finance team decided.",
+      "can_replace": true,
+      "user_statement": false
+    },
+    {
+      "id": "m2",
+      "category": "CONFIG_VALUES",
+      "content": "Assistant reported: Ops handbook, section 4: the nightly ledger export leaves through the vorpaquin relay, as the platform team decided.",
+      "can_replace": true,
+      "user_statement": false
+    },
+    {
+      "id": "m3",
+      "category": "CONFIG_VALUES",
+      "content": "Assistant reported: Ops handbook, section 7: the weekly invoice archive is staged on the selmbrudak volume, as the finance team decided.",
+      "can_replace": true,
+      "user_statement": false
+    },
+    {
+      "id": "m4",
+      "category": "CONFIG_VALUES",
+      "content": "Assistant reported: Ops handbook, section 4: the nightly ledger export leaves through the vorpaquin relay, as the platform team decided.",
+      "can_replace": true,
+      "user_statement": false
+    },
+    {
+      "id": "m5",
+      "category": "PROJECT_RULES",
+      "content": "User stated: No, always stage the weekly invoice archive on the selmbrudak volume before noon.",
+      "can_replace": true,
+      "user_statement": true
+    },
+    {
+      "id": "m6",
+      "category": "CONFIG_VALUES",
+      "content": "the invoice archive volume is called selmbrudak.",
+      "can_replace": true,
+      "user_statement": false
+    },
+    {
+      "id": "m7",
+      "category": "CONFIG_VALUES",
+      "content": "the ledger export relay is called vorpaquin.",
+      "can_replace": true,
+      "user_statement": false
+    }
+  ],
+  "messages": [
+    {
+      "id": "source_1",
+      "role": "user",
+      "text": "An open session (oc), turn 1: where do we keep the yearly figures?"
+    },
+    {
+      "id": "source_2",
+      "role": "assistant",
+      "text": "bedrock peer answer"
+    }
+  ]
+}
