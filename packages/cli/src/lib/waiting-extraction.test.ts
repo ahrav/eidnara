@@ -296,8 +296,8 @@ describe("what setup says where the user's own key turns the summarizer off", ()
                 "it is on again and has one",
             ],
         ] as const)
-            expect(proposedWithoutModelWarning(load(off(more)))).toStartWith(
-                `The proposed user configuration turns the summarizer off ${does}. Until ${until}, memory extraction waits. `,
+            expect(proposedWithoutModelWarning(load(off(more)))).toBe(
+                `The proposed user configuration turns the summarizer off ${does}. Until ${until}, memory extraction waits. A message that waits can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case; memories already saved are unaffected.`,
             );
     });
 });

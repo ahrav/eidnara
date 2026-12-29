@@ -377,14 +377,22 @@ describe("registerRpcHandlers", () => {
         const waiting_messages = { count: 2, oldest_at_ms: Date.now() - 60_000 };
         const chain = { history_summarizer: { model: "provider/summarizer" } };
         const counts = " A long one counts as several.";
-        for (const [config, said] of [
+        for (const [config, said, admission] of [
             [
                 chain,
                 "One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
             ],
             [{}, MEMORY_EXTRACTION_WAITS_NOTICE],
+            // The loader gives no chain for a file that is refused.
+            [
+                {},
+                "Eidnara's settings are refused as they stand. `eidnara doctor` names the file and the reason. Put it right and start again.",
+                { status: "unresolved", reason: "eidnara.jsonc: a comma" },
+            ],
         ] as const) {
-            const { handlers } = register(config, { ...DAEMON_STATUS, waiting_messages });
+            const none = [undefined, undefined, undefined, undefined, undefined] as const;
+            const status = { ...DAEMON_STATUS, waiting_messages };
+            const { handlers } = register(config, status, ...none, admission);
             const detail = (await handlers.get("status-detail")?.({
                 sessionId: "ses-handler-waiting-messages",
             })) as unknown as StatusDetail;

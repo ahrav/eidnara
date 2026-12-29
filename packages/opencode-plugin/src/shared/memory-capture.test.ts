@@ -490,10 +490,10 @@ describe("the notice of text that no model reads", () => {
     const canDrop =
         "Eidnara can drop one after more than seven days once you have worked in its project with its harness for an hour, and after 30 in any case.";
 
-    // One of 21 days is kept while its queue had no hour of work, and one of 31 until the next prune.
+    // One of 21 days is kept while its queue had no hour of work, and one of 31 until the next prune. The days are whole ones.
     it.each([5, 21, 31])("says of a message of %i days when it can be dropped", (days) => {
         const notices: string[] = [];
-        const oldestAtMs = Date.now() - days * DAY_MS;
+        const oldestAtMs = Date.now() - (days + 0.9) * DAY_MS;
         noticeUnreadText({ oldestAtMs }, (notice) => notices.push(notice) > 0);
         expect(notices).toEqual([
             `Eidnara cannot make memories of what you say yet, because no model is set for that. The oldest message has waited ${days} days. ${canDrop} If you want no memories, set memory.auto_capture to false in eidnara.jsonc. To have them, run \`eidnara setup\` and answer \`Choose a summarizer model\`.`,

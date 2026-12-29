@@ -2869,7 +2869,18 @@ describe("eidnara hook", () => {
             }
         });
 
-        it("warns with a toast where no model has read what waits for four days", async () => {
+        it.each([
+            [
+                "no model is set for that",
+                "run `eidnara setup` and answer `Choose a summarizer model`.",
+                { history_summarizer: {} },
+            ],
+            [
+                "history_summarizer.disable is true",
+                "take history_summarizer.disable out of it.",
+                { history_summarizer: { ...FOLDING_SUMMARIZER, disable: true } },
+            ],
+        ])("warns with a toast where no model has read what waits for four days, because %s", async (why, way, named) => {
             useTempDataHome("capture-unread-");
             const shown = globalThis as Record<symbol, unknown>;
             const UNREAD_NOTICE_SHOWN = Symbol.for("eidnara.unread-notice-shown");
@@ -2879,9 +2890,11 @@ describe("eidnara hook", () => {
                     ? { state: "pending", pending: 1, oldest_unread_at_ms: Date.now() - 5 * DAY_MS }
                     : { state: "accepted" },
             );
-            const { hook, client } = createCaptureHook(fake, [
-                assistantMessage("native-answer", [{ type: "text", text: "A decision." }]),
-            ]);
+            const { hook, client } = createCaptureHook(
+                fake,
+                [assistantMessage("native-answer", [{ type: "text", text: "A decision." }])],
+                named,
+            );
             try {
                 await hook.event({
                     event: { type: "session.idle", properties: { sessionID: SESSION } },
@@ -2890,7 +2903,7 @@ describe("eidnara hook", () => {
                 expect(client.tui.showToast).toHaveBeenCalledTimes(1);
                 expect(client.tui.showToast).toHaveBeenCalledWith({
                     body: expect.objectContaining({
-                        message: expect.stringContaining("The oldest message has waited 5 days"),
+                        message: `Eidnara cannot make memories of what you say yet, because ${why}. The oldest message has waited 5 days. Eidnara can drop one after more than seven days once you have worked in its project with its harness for an hour, and after 30 in any case. If you want no memories, set memory.auto_capture to false in eidnara.jsonc. To have them, ${way}`,
                         variant: "warning",
                     }),
                 });
@@ -3919,25 +3932,49 @@ describe("eidnara hook", () => {
             ]);
         });
 
-        it("tells of what was given up with the key that turns the summarizer off, and with no setup", async () => {
-            useTempDataHome("capture-given-up-off-");
+        it.each([
+            [
+                "the switch",
+                { ...FOLDING_SUMMARIZER, disable: true },
+                "",
+                "No model reads them, because history_summarizer.disable is true in your eidnara.jsonc. Take that key out, and what you say next is read.",
+                false,
+            ],
+            ["no model", {}, "", "Run `eidnara setup` to choose the model that reads them.", false],
+            [
+                "a model",
+                FOLDING_SUMMARIZER,
+                "Anything that still waits is read once you open its project in its harness, under the same `principal` or none, and send a message. ",
+                "Check the key or sign-in of the summarizer model, and that its account has credit; for another model, run `eidnara setup`.",
+                true,
+            ],
+        ] as const)("tells of what was given up by the user's file, which has %s, and logs the whole of it", async (_, history_summarizer, howRead, step, isCut) => {
+            useTempDataHome("capture-given-up-by-file-");
+            const logged = spyOn(logger.sessionLog, "warn");
             const fake = createFakeModuleClient(({ method }) =>
                 method === "memory.capture.next"
                     ? { state: "ready", given_up: 2, given_up_elsewhere: 1 }
                     : { state: "accepted" },
             );
-            const history_summarizer = { ...FOLDING_SUMMARIZER, disable: true };
-            const { hook, client } = createCaptureHook(fake, [], { history_summarizer });
+            const { hook, client } = createCaptureHook(fake, [], {
+                history_summarizer: { ...history_summarizer },
+            });
             await hook.event({
                 event: { type: "session.idle", properties: { sessionID: SESSION } },
             });
             await hook.memoryCaptureDrain.settle();
             const showToast = client.tui.showToast as unknown as ReturnType<typeof mock>;
-            const said = JSON.stringify(showToast.mock.calls);
-            expect(said).toContain("Eidnara gave up on 2 messages");
-            expect(said).toContain(" 1 of 2 still waited after more than thirty days. ");
-            expect(said).toContain("history_summarizer.disable is true");
-            expect(said).not.toContain("eidnara setup");
+            const lost =
+                "Eidnara gave up on 2 messages or parts of long ones: saving memories from them failed nine times, or they waited for more than seven days. 1 of 2 still waited after more than thirty days. ";
+            const end = `Capture saved no memory from them. ${step}`;
+            // With a model named the whole of it has 87 words, twelve more than a notice that comes by itself can have.
+            const rest = isCut ? " Eidnara's log has the rest." : "";
+            expect(showToast.mock.calls.map(([toast]) => toast)).toMatchObject([
+                { body: { message: `${lost}${end}${rest}` } },
+            ]);
+            const lines = logged.mock.calls.map(([, line]) => line);
+            logged.mockRestore();
+            expect(lines).toEqual([`memory capture: ${lost}${howRead}${end}`]);
         });
 
         it("leaves a loss on the screen, and tells of the failure of its pass by a later one", async () => {
