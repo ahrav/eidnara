@@ -5,13 +5,14 @@
 use std::collections::BTreeMap;
 
 use eval_core::{
-    BoundDirection, CellDisagreement, CensorReason, ComparedStages, ComparedToolCall,
+    BoundDirection, CallOwner, CellDisagreement, CensorReason, ComparedStages, ComparedToolCall,
     ComparisonFault, ComparisonLabels, ComparisonLabelsSchema, ComparisonManifest,
     ComparisonRecord, ComparisonRefused, ComparisonRow, ComparisonScore, ComparisonScores,
-    ComparisonStage, ComparisonThresholds, MemoryMeans, ProjectAge, QualityScores, Ratio,
+    ComparisonStage, ComparisonThresholds, LivedRun, MemoryMeans, ProjectAge, QualityScores, Ratio,
     ReplacedValues, ScoreRefused, ScoredMeans, StageCounts, StageText, Tally, TaskLabel,
-    ThresholdBound, ThresholdVerdict, Upkeep, parse_comparison_labels, parse_comparison_manifest,
-    parse_comparison_record, parse_comparison_thresholds, quality_scores, score_comparison,
+    ThresholdBound, ThresholdVerdict, Upkeep, WorkTurn, WorkTurns, WorkTurnsBasis,
+    parse_comparison_labels, parse_comparison_manifest, parse_comparison_record,
+    parse_comparison_thresholds, quality_scores, score_comparison,
 };
 use serde_json::{Value, json};
 
@@ -606,8 +607,22 @@ fn record(means: MemoryMeans) -> ComparisonRecord {
 fn the_output_holds_every_score_and_no_value_of_a_label_or_a_threshold() {
     let thresholds = parse_comparison_thresholds(THRESHOLDS).unwrap();
     let score = |thresholds: Option<&ComparisonThresholds>| {
-        let records = vec![record(MemoryMeans::Eidnara)];
-        score_comparison(&manifest(), records, &labels(), thresholds).unwrap()
+        let mut lived = record(MemoryMeans::Eidnara);
+        // What the turns of history read is in no figure below.
+        let turn = WorkTurn {
+            turn: 1,
+            requests: 1,
+            request_bytes: 2_048,
+            input_tokens: 512,
+        };
+        lived.head.run = Some(LivedRun {
+            work_turns: Some(WorkTurns {
+                basis: WorkTurnsBasis::Measured,
+                turns: vec![turn],
+            }),
+            ..LivedRun::default()
+        });
+        score_comparison(&manifest(), vec![lived], &labels(), thresholds).unwrap()
     };
     // The answers: 4100 for 48213, `unknown` where nothing was settled, none in time, and `unknown`
     // for a value. So one of four is correct, no input carries any of the three values, and the one
@@ -642,6 +657,7 @@ fn the_output_holds_every_score_and_no_value_of_a_label_or_a_threshold() {
             ]},
             "calls": {"model_calls": 5, "tool_calls": 1},
             "tokens": {"tokens_in": 6175, "tokens_out": 65, "lower_bound": true},
+            "upkeep_tokens": {"tokens_in": 310, "tokens_out": 22, "lower_bound": false},
             "index_upkeep": {"index": {
                 "store": {"file": 8192, "wal": 0, "shm": 0},
                 "processor_ms": 21,
@@ -650,6 +666,11 @@ fn the_output_holds_every_score_and_no_value_of_a_label_or_a_threshold() {
         }],
     });
     assert_eq!(serde_json::to_value(score(None)).unwrap(), expected);
+    // A comparison of values reads no order.
+    let written = serde_json::to_string(&score(None)).unwrap();
+    let at = |member| written.find(member).unwrap();
+    let costs = [r#""tokens":"#, r#""upkeep_tokens":"#, r#""index_upkeep":"#];
+    assert!(costs.map(at).is_sorted());
     // 1/4 is past 733/7919, about 0.09, and 6,240 tokens are past 60013/7907, about 7.6. No record
     // of the aged project stands, and none of the harness alone.
     expected["verdicts"] = json!({
@@ -889,6 +910,80 @@ fn tokens_that_are_a_lower_bound_give_the_word_that_they_prove() {
         let judged = run.verdict(ComparisonScore::Tokens, keyed, direction, ratio(value, 1));
         assert_eq!(judged, word, "6,240 less 6,240 or more: 0 or less");
     }
+}
+
+/// Rejects a verdict read from `tokens`, a missing figure read as zero, a zero for the harness
+/// alone, and a figure left out by the means in place of the upkeep.
+#[test]
+fn a_bound_on_upkeep_tokens_is_on_the_products_own_calls() {
+    use BoundDirection::{AtLeast, AtMost};
+    use MemoryMeans::{Eidnara, Keyed};
+    use ThresholdVerdict::{Met, NotMeasured, NotMet};
+    let named = |score: &str| {
+        let score = format!(r#""score": "{score}""#);
+        let text = THRESHOLDS.replacen(r#""score": "tokens""#, &score, 1);
+        parse_comparison_thresholds(&text).map(|bounds| bounds.cost["tokens"].score)
+    };
+    let score = ComparisonScore::UpkeepTokens;
+    assert_eq!(named("upkeep_tokens"), Ok(score));
+    let tenth = refusal("score", ComparisonFault::Value);
+    assert_eq!(named("product_calls"), Err(tenth));
+
+    let mut run = Run::of(&[Eidnara, Keyed, MemoryMeans::None, MemoryMeans::EidnaraOff]);
+    // The manifest asks for Eidnara with its memory off in the aged project alone.
+    run.records[3].head.age = ProjectAge::Aged;
+    let entries = serde_json::to_value(run.score(None).unwrap().scores).unwrap();
+    let whole = json!({"tokens_in": 310, "tokens_out": 22, "lower_bound": false});
+    assert_eq!(entries[1]["upkeep_tokens"], whole);
+    // The member is written for an upkeep of `none` as well, and holds no figure.
+    for entry in [&entries[2], &entries[3]] {
+        assert_eq!(entry.get("upkeep_tokens"), Some(&Value::Null));
+    }
+    // Eidnara with its memory off can have an index or a log too, and then has a figure.
+    for measured in [0, 1] {
+        let mut run = run.clone();
+        run.records[3].rows = run.records[measured].rows.clone();
+        let entries = serde_json::to_value(run.score(None).unwrap().scores).unwrap();
+        assert_eq!(entries[3]["upkeep_tokens"], whole);
+    }
+
+    let harness_alone = |run: &Run, direction, value| {
+        let bound = ThresholdBound {
+            score,
+            means: MemoryMeans::None,
+            age: ProjectAge::Fresh,
+            against: None,
+            direction,
+            value: ratio(value, 1),
+        };
+        run.score(Some(bound)).unwrap().verdicts.unwrap().cost["bound"]
+    };
+    let judged = |run: &Run, against, direction, value| {
+        run.verdict(score, against, direction, ratio(value, 1))
+    };
+    for (direction, value) in [(AtMost, 1_000_000), (AtLeast, 0)] {
+        assert_eq!(harness_alone(&run, direction, value), NotMeasured);
+        let against = Some(MemoryMeans::None);
+        assert_eq!(judged(&run, against, direction, value), NotMeasured);
+    }
+    // 332 less the keyed record's own 332.
+    assert_eq!(judged(&run, Some(Keyed), AtMost, 0), Met);
+    assert_eq!(judged(&run, Some(Keyed), AtMost, -1), NotMet);
+    for row in &mut run.records[1].rows {
+        row.model_calls
+            .retain(|call| call.owner == CallOwner::Harness);
+    }
+    // 310 in and 22 out are 332, and a keyed record with no product call reads 0.
+    for against in [None, Some(Keyed)] {
+        assert_eq!(judged(&run, against, AtMost, 332), Met);
+        assert_eq!(judged(&run, against, AtMost, 331), NotMet);
+    }
+    // Without the first call's 10 out the two sums are 322 or more.
+    run.records[0].rows[0].model_calls[1].tokens_out = None;
+    assert_eq!(judged(&run, None, AtMost, 321), NotMet);
+    assert_eq!(judged(&run, None, AtMost, 322), NotMeasured);
+    assert_eq!(judged(&run, None, AtLeast, 322), Met);
+    assert_eq!(judged(&run, None, AtLeast, 323), NotMeasured);
 }
 
 #[test]

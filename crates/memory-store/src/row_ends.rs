@@ -84,8 +84,10 @@ const SWEPT: RowEnd = Clock("delete_aged", "STAGING_RETENTION_MS");
 const STATE: FamilyRows = Kind("cache_state", "a session's", Words, &[DELETE, DESCENT]);
 const PASS_TRACE: FamilyRows = All("pass_trace", Words, &[DELETE]);
 const PASS_ENDS: &[RowEnd] = &[DELETE, RESET, DESCENT, Displaced("commit_transform")];
+/// The result of a tool that the user lists as transient has a fixed word here in the place of its digest.
 const IDENTITIES: FamilyRows = All("block_identities", Digest("identities"), PASS_ENDS);
 const FRONTIERS: FamilyRows = All("overlay_frontiers", Neither, &[DELETE, DESCENT]);
+/// The row of a result of a tool that the user lists as transient holds none of its words.
 const TAGS: FamilyRows = All("tags", Words, &[DELETE, DESCENT]);
 const MARKS: FamilyRows = All("temporal_marks", Words, &[DELETE, DESCENT]);
 const HINTS: FamilyRows = All("user_hints", Words, &[DELETE, DESCENT, SYNC]);

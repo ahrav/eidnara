@@ -246,6 +246,7 @@ impl Rig {
                 epoch: self.handler.source_capture.epoch(),
                 documents: None,
                 candidates: true,
+                transient_tools: Default::default(),
             })
             .expect("a charged window")
             .run();
@@ -649,11 +650,13 @@ fn new_worker(
             credentials: Default::default(),
             credential_identities: Default::default(),
             worker_instance: "worker-switch".to_string(),
+            names_bedrock_endpoint: false,
         }),
         home: home.to_path_buf(),
         store: Arc::clone(store),
         kernel: Arc::new(move || kernel.kernel_store().ok()),
         projects: Arc::new(move || module_projects(&project_store, &bindings, None)),
+        open_routes: Arc::new(|_| None),
         status: Arc::clone(status),
         permits: Arc::new(InvestigationPermits::default()),
         providers: Providers::production(None),
@@ -7439,6 +7442,7 @@ async fn each_session_review_of_a_pass_evaluates_the_owners_record_again() {
                 epoch: rig.handler.source_capture.epoch(),
                 documents: None,
                 candidates: true,
+                transient_tools: Default::default(),
             })
             .expect("a charged window")
             .run();

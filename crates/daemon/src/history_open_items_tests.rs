@@ -1317,7 +1317,8 @@ fn early_closed_pi_row(opened: &str, closed: &str, behind: &str) -> Value {
 /// The messages the daemon derives from `rows`, numbered from one.
 fn decoded(profile: SerializerProfile, rows: Vec<Value>) -> Vec<IngressMessage> {
     let rows: Vec<Arc<Value>> = rows.into_iter().map(Arc::new).collect();
-    let Ok(mut messages) = derive_ck(profile, &rows) else {
+    let Ok(mut messages) = derive_ck(profile, &rows, crate::transient::TransientTools::none())
+    else {
         panic!("the codec refuses the rows");
     };
     for (message, ordinal) in messages.iter_mut().zip(1..) {
