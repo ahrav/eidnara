@@ -75,23 +75,30 @@ async fn case5_a_revoked_membership() {
     );
     ended(his);
     let (mut his, handle) = site.bound(1, &bob).await;
-    his.send(find("f-9", &handle, "rotation").to_string().as_bytes());
-    let (status, left, _) = his.finish();
-    let left: Vec<Value> = (left.iter())
-        .map(|line| serde_json::from_str(line).expect("an answer line is JSON"))
+    // At the close the gateway has answered few of these, and the rest wait for it to take them up. More of them would
+    // bring the last nearer to the wait behind which the gateway answers a Find `unavailable`.
+    let ids: Vec<String> = (1..=200).map(|sent| format!("c-{sent}")).collect();
+    let finds: Vec<String> = (ids.iter())
+        .map(|id| find(id, &handle, "rotation").to_string())
         .collect();
-    assert_eq!((status, left.len()), (0, 1));
-    assert_eq!(
-        (left[0]["request_id"].as_str(), keys(&left[0])),
-        (Some("f-9"), note.clone())
-    );
+    his.send(finds.join("\n").as_bytes());
+    let (status, left, _) = his.finish();
+    assert_eq!((status, left.len()), (0, ids.len()));
     let report = json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
-    assert_eq!(left[0]["sources"], report, "{}", left[0]);
+    for (id, line) in ids.iter().zip(&left) {
+        let answer: Value = serde_json::from_str(line).expect("an answer line is JSON");
+        assert_eq!(
+            (&answer["request_id"], &answer["sources"]),
+            (&json!(id), &report),
+            "{answer}"
+        );
+        assert_eq!(keys(&answer), note, "{answer}");
+    }
     table.same(
         "5.2",
-        "the host revokes by closing the gateway's input, ahead of reading the answer to one Find of bob's",
-        "the Find is answered with the note, and the process exits 0",
-        &format!("the host's duty in this case, to drop that answer, since the contract lets the gateway finish the line: \"{HOST_CLOSES_THE_INPUT}\""),
+        "the host revokes by closing the gateway's input behind 200 Finds of bob's in one write, ahead of reading an answer",
+        "each Find is answered with the note, in the order sent, and the process exits 0",
+        &format!("the host's duty in this case, to drop each of those answers, since the contract lets the gateway finish the line: \"{HOST_CLOSES_THE_INPUT}\""),
     );
 
     // What a binding that wrote nothing leaves under the data root once its gateway has ended.
