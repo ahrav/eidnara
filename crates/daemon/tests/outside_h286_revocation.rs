@@ -401,9 +401,13 @@ async fn h286_b_lines_written_ahead() {
                     }
                 }
                 let place = format!("{kind}s written ahead of the `end`");
+                // The gateway's log names each answer's outcome: a line that it shed answers `unavailable`.
+                let (_, _, log) = lines.process.finish();
+                let shed = log.matches("\"outcome\":\"unavailable\"").count();
                 let detail = format!(
                     "{holding} answer(s) with {records} marked record(s) arrived behind the host's write of the `end`, \
-                     the last {last_ms:.1} ms behind it; `ended` {ended_ms:.1} ms behind the write; {behind}"
+                     the last {last_ms:.1} ms behind it; `ended` {ended_ms:.1} ms behind the write; {behind}; the \
+                     gateway's log names {shed} answer(s) `unavailable`"
                 );
                 row(
                     &place,
@@ -413,7 +417,6 @@ async fn h286_b_lines_written_ahead() {
                     holding,
                     &detail,
                 );
-                let _ = lines.process.finish();
             }
         }
     }
