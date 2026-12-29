@@ -1,4 +1,4 @@
-OUTSIDE explore: the table of request by what left it, part 2 of 2 (OpenCode, and the three sessions without a summary)
+OUTSIDE explore: the table of request by what left it, part 2 of 3 (OpenCode, and the three sessions without a summary)
 
 ## What I need
 

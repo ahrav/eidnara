@@ -1,4 +1,4 @@
-OUTSIDE explore: the table of request by what left it, part 1 of 2 (Pi)
+OUTSIDE explore: the table of request by what left it, part 1 of 3 (Pi)
 
 ## What I need
 
@@ -6,7 +6,7 @@ Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Seat h293 (explore, system), the bet "the edit without the summary". Part 2 holds OpenCode and the three sessions; `OUTSIDE-explore-table-ways-wrong` holds the second table.
+Seat h293 (explore, system), the bet "the edit without the summary". Part 2 holds OpenCode and the three sessions, part 3 each request at which something left; `OUTSIDE-explore-table-ways-wrong` holds the second table.
 
 **The builds.** T: origin/main at 619d64fd7887b3d73877a3e33c18314499c895f2. A: T with the prototype's first commit `e620f5029` (the user's key `compaction.edits`: the tool is offered and the fold engine serves the session where Eidnara makes no summary; 9 files, +68 −17, by `git diff --numstat`: 8 source files +61 −16 and the generated schema +7 −1, no test and no document; I found no script of the repository that counts production lines, so this is the count of changed lines of tracked files outside tests and documents). B: A with the second commit `85370488d` (a queued drop rides a soft pass in a session that no fold has covered; 1 file, +6 −1). Branch `eid-outside/eid-1/outside-h293-system`. Each build packed and installed by the README's Install block into a directory of its own (three payload manifests, three SHA-256), Pi 1.12.0, OpenCode 1.19.6, Node.js 24.24.0, Bun 1.3.14, x86_64.
 
@@ -114,5 +114,7 @@ Seat h293 (explore, system), the bet "the edit without the summary". Part 2 hold
 - Day N, `protected_tags` 5: 2,905,790 sent (−33.2 percent), priced 717.2k (−11 percent): a smaller protected tail makes each batch larger and rarer.
 - Day P, commit 1 (`A-offce`): the drops ride the pauses, where the cache is cold in every arm. 3,940,185 sent (−9.4 percent), priced 1,031.2k against 1,153.1k (−10.6 percent), largest request 125,487, no compaction of Pi's and no summary. The cheapest arm of the day, ahead of the control (1,190.5k and four summarizer calls of 82.8k tokens).
 - Day P, commits 1 and 2: 3,480,362 sent (−20.0 percent), priced 1,228.6k (+6.5 percent): the pressure batches between the pauses cost more than they save.
+
+- The day's length matters. At 60 turns (cells `pi-…-60`, table `out/pi-long.md` on the branch) the first commit in the day with pauses sends 10,759,533 tokens against 11,028,171 (−2.4 percent) and is 13.4 percent cheaper priced, and with `protected_tags` 5 it sends 6,461,946 (−41.4 percent); the two commits with no pause send 13.5 percent fewer and are 45.9 percent dearer. In 25 turns the day without the edit spends 14 turns on its way to its first compaction, which flatters the edit at its default.
 
 **Limits.** One run a cell beside the repeats named under Spread. A scripted model: its outputs are short, it never reasons, and it drops every output one turn after it used it. Tokens are bytes/4. The cache is a model of mine, not a provider's bill: a real cache holds only to its cache points and for its lifetime, so the uncached figures are a lower bound for every arm. Output tokens and the price of the compaction's and the summarizer's own calls are left out of the priced sum.
