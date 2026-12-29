@@ -12,6 +12,8 @@ mod support;
 
 #[path = "portable_gateway/captured.rs"]
 mod captured;
+#[path = "portable_gateway/captures.rs"]
+mod captures;
 #[path = "portable_gateway/config_faults.rs"]
 mod config_faults;
 #[path = "portable_gateway/config_log.rs"]
