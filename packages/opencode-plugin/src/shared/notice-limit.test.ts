@@ -211,6 +211,10 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
             "keeps failing": KEEPS_FAILING_NOTICE,
             "keeps failing elsewhere": KEEPS_FAILING_ELSEWHERE_NOTICE,
             repeat: capture.rejectedRepeatNotice([`mem_${"0".repeat(32)}`]),
+            "a repeat that quotes 40 words": capture.rejectedRepeatNotice(
+                ["mem_0"],
+                new Map([["mem_0", "a ".repeat(40)]]),
+            ),
             foreign: capture.foreignSessionNotice("start a new session"),
             "came on": capture.captureCameOnNotice(undefined),
             "came on at a named daemon": capture.captureCameOnNotice("/run/eidnara.json"),
