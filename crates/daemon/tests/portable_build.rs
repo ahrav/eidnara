@@ -30,6 +30,8 @@ mod gateway_process;
 mod host_records;
 #[path = "portable_gateway/sequences.rs"]
 mod sequences;
+#[path = "portable_build/shared_cases.rs"]
+mod shared_cases;
 #[path = "portable_gateway/version_2.rs"]
 mod version_2;
 
