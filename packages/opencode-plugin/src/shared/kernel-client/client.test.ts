@@ -353,11 +353,86 @@ describe("KernelClient transport mapping", () => {
         }
     });
 
-    test("an already-expired deadline is cancelled before any transport call", async () => {
+    test("an already-expired deadline is deadline_passed before any transport call, and cancelled where the caller aborted", async () => {
         const transport = new FakeTransport().queue(commitReply(5, false, "decision-object-1"));
-        const result = await client(transport).create(spec, { ...intent, deadlineMs: 0 });
-        expect(result.state).toEqual({ kind: "cancelled" });
+        const late = { ...intent, deadlineMs: 0 };
+        const result = await client(transport).create(spec, late);
+        expect(result.state).toEqual({ kind: "unavailable", reason: "deadline_passed" });
+        const signal = AbortSignal.abort();
+        const aborted = await client(transport).create(spec, { ...late, signal });
+        expect(aborted.state).toEqual({ kind: "cancelled" });
         expect(transport.calls).toHaveLength(0);
+    });
+
+    test("a call whose time ends with it says whether a write may stand, and keeps an abort and an answer as they are", async () => {
+        const unavailable = (reason: string) => ({ kind: "unavailable", reason });
+        const invalid = (reason: string) => ({ kind: "invalid", reason });
+        const passed = unavailable("deadline_passed");
+        const sent = () => new HostCallError("outcome_unknown", "deadline", "request_deadline");
+        const unsent = () => new HostCallError("not_sent", "deadline", "deadline_expired");
+        const terminal = (code: string) => () => new HostCallError("terminal", "no", code);
+        const silent = () =>
+            Object.assign(new Error("refused"), { code: "startup_timeout", state: "running" });
+        const cancelled = { kind: "cancelled" };
+        for (const [name, error, isAborted, read, write] of [
+            ["sent", sent, false, passed, unavailable("outcome_unknown")],
+            ["sent, aborted", sent, true, cancelled, unavailable("outcome_unknown")],
+            ["unsent", unsent, false, passed, passed],
+            ["unsent, aborted", unsent, true, cancelled, cancelled],
+            // The daemon's answers and the word of the start read as with time left.
+            [
+                "input",
+                terminal("invalid_params"),
+                false,
+                ...Array(2).fill(invalid("invalid_input")),
+            ],
+            ["fault", terminal("bad_request"), false, ...Array(2).fill(invalid("internal"))],
+            [
+                "store",
+                () => new StoreLifecycleError("store_unavailable"),
+                false,
+                ...Array(2).fill(unavailable("store_unavailable")),
+            ],
+            ["silent start", silent, false, ...Array(2).fill(unavailable("daemon_silent"))],
+            // An unbound route ran nothing, and the time for a second send is over.
+            ["route", terminal("route_unbound"), false, passed, passed],
+        ] as [string, () => Error, boolean, object, object][]) {
+            for (const [kind, state] of [
+                ["read", read],
+                ["write", write],
+            ] as const) {
+                let now = 0;
+                const controller = new AbortController();
+                const transport = new FakeTransport().queue(() => {
+                    now = 5_000;
+                    if (isAborted) controller.abort();
+                    return error();
+                });
+                const kernel = client(transport, true, { clock: () => now });
+                const options = { signal: controller.signal, deadlineMs: 5_000 };
+                const result =
+                    kind === "read"
+                        ? await kernel.read({ surface: "auto_inject", ...options })
+                        : await kernel.create(spec, { ...intent, ...options });
+                expect<unknown>([name, kind, result.state]).toEqual([name, kind, state]);
+                expect([transport.calls.length, transport.rebinds]).toEqual([1, 0]);
+            }
+        }
+    });
+
+    test("a write that may have been sent stays outcome_unknown where the time ends ahead of its second send", async () => {
+        let now = 0;
+        const transport = new FakeTransport().queue(
+            new HostCallError("outcome_unknown", "dropped", "connection_dropped"),
+            () => {
+                now = 5_000;
+                return new HostCallError("not_sent", "deadline", "deadline_expired");
+            },
+        );
+        const kernel = client(transport, true, { clock: () => now });
+        const result = await kernel.create(spec, { ...intent, deadlineMs: 5_000 });
+        expect(result.state).toEqual({ kind: "unavailable", reason: "outcome_unknown" });
+        expect(transport.calls).toHaveLength(2);
     });
 
     test("a negative or non-finite deadlineMs is invalid_input, never a thrown RangeError", async () => {
@@ -488,7 +563,7 @@ describe("KernelClient transport mapping", () => {
         ]);
     });
 
-    test("a rebind that fails once the deadline has passed is cancelled, not daemon_absent", async () => {
+    test("a rebind that fails once the deadline has passed is deadline_passed, not daemon_absent", async () => {
         let now = 0;
         const transport = new FakeTransport().queue(
             new HostCallError("terminal", "no binding", "route_unbound"),
@@ -501,7 +576,7 @@ describe("KernelClient transport mapping", () => {
             surface: "auto_inject",
             deadlineMs: 5_000,
         });
-        expect(result.state).toEqual({ kind: "cancelled" });
+        expect(result.state).toEqual({ kind: "unavailable", reason: "deadline_passed" });
         expect(transport.calls).toHaveLength(1);
     });
 
@@ -545,6 +620,51 @@ describe("KernelClient transport mapping", () => {
         expect(first.state).toEqual({ kind: "unavailable", reason: "daemon_unconfirmed" });
         const sent = new HostCallError("outcome_unknown", "deadline", "request_deadline");
         const second = await write(new FakeTransport().queue(sent, refused()));
+        expect(second.state).toEqual({ kind: "unavailable", reason: "outcome_unknown" });
+    });
+
+    test("a start is told by its code and state, on the call that asked and in the pause behind it", async () => {
+        const refusal = (code: string, state?: string) =>
+            Object.assign(new Error("refused"), { code }, state === undefined ? {} : { state });
+        const pause = (behind?: Error) =>
+            Object.assign(new Error("daemon connection backoff active"), {
+                code: "EIDNARA_HOST_CONNECTION_BACKOFF",
+                behind,
+            });
+        const internal = { kind: "invalid", reason: "internal" };
+        const unavailable = (reason: string) => ({ kind: "unavailable", reason });
+        for (const [code, state, asked, paused] of [
+            ["startup_timeout", "running", unavailable("daemon_silent"), "daemon_silent"],
+            ["startup_timeout", "stopped", internal, "daemon_absent"],
+            ["startup_timeout", undefined, internal, "daemon_absent"],
+            ["authentication_failed", "running", internal, "daemon_absent"],
+            // A daemon that was met with no start has no state.
+            [
+                "incompatible_daemon",
+                undefined,
+                unavailable("daemon_unconfirmed"),
+                "daemon_unconfirmed",
+            ],
+            ["incompatible_daemon", "stopped", internal, "daemon_absent"],
+            ["native_payload_invalid", undefined, internal, "daemon_absent"],
+        ] as const) {
+            for (const [error, said] of [
+                [refusal(code, state), asked],
+                [pause(refusal(code, state)), unavailable(paused)],
+            ] as const) {
+                const read = client(new FakeTransport().queue(error)).read({
+                    surface: "auto_inject",
+                });
+                const write = client(new FakeTransport().queue(error)).create(spec, intent);
+                const states = [(await read).state, (await write).state];
+                expect<unknown>([code, state, states]).toEqual([code, state, [said, said]]);
+            }
+        }
+        const bare = await client(new FakeTransport().queue(pause())).create(spec, intent);
+        expect(bare.state).toEqual({ kind: "unavailable", reason: "daemon_absent" });
+        const sent = new HostCallError("outcome_unknown", "deadline", "request_deadline");
+        const answers = new FakeTransport().queue(sent, refusal("startup_timeout", "running"));
+        const second = await client(answers).create(spec, intent);
         expect(second.state).toEqual({ kind: "unavailable", reason: "outcome_unknown" });
     });
 

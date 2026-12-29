@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import type { MemoryOffSource } from "../../config/project-security";
 import { clip } from "../error-message";
 import { Deadline, isConnectTransient, isHostCallError, type MonotonicClock } from "../host-client";
-import { unconfirmedDaemonOf } from "../host-lifecycle/unconfirmed-daemon";
+import { startRefusalOf } from "../host-lifecycle/unconfirmed-daemon";
 import { sessionLog } from "../logger";
 import { isRecord } from "../record-type-guard";
 import { stableStringify } from "../stable-json";
@@ -482,13 +482,15 @@ export class KernelClient {
         const absent = (): Invoked => failed(unavailable("daemon_absent"));
         // The identity is read once, so every attempt — the first send, a reissue, a rebound route — carries the identity the call began under; a transport whose connection moved refuses it instead of delivering another daemon's tokens.
         const connectionIdentity = this.transport.connectionIdentity?.();
-        // The caller's signal or the deadline ended the attempt. After a reissued unknown outcome on a write, or when the interrupted attempt itself threw one, the request may still be applied; a plain cancellation would invite a retry under a fresh identity.
+        // The caller's signal or the deadline ended the attempt. After a reissued unknown outcome on a write, or when the interrupted attempt itself threw one, the request may still be applied; a plain cancellation would invite a retry under a fresh identity. The signal is asked first, so an abort reads as one with the deadline over too.
         const interrupted = (unknownOutcome = false): Invoked => ({
             ok: false,
             state:
                 (unknownOutcome || reissued) && options.mutating
                     ? nonAvailable(unavailable("outcome_unknown"))
-                    : nonAvailable(cancelled()),
+                    : nonAvailable(
+                          options.signal?.aborted ? cancelled() : unavailable("deadline_passed"),
+                      ),
         });
         const bounds = (): Pick<KernelTransportCall, "signal" | "timeoutMs"> => ({
             ...(options.signal ? { signal: options.signal } : {}),
@@ -524,7 +526,13 @@ export class KernelClient {
                 const unknownOutcome =
                     isWriteEndedByHost ||
                     (isHostCallError(error) && error.kind === "outcome_unknown");
-                if (options.signal?.aborted || options.deadline.isExpired()) {
+                // What the daemon said, or the check of it ahead of the send, holds also where it came as the time ended.
+                const refusal = startRefusalOf(error);
+                const isAnswered =
+                    refusal !== undefined ||
+                    error instanceof StoreLifecycleError ||
+                    (isHostCallError(error) && error.kind === "terminal");
+                if (options.signal?.aborted || (options.deadline.isExpired() && !isAnswered)) {
                     return interrupted(unknownOutcome);
                 }
                 if (identityChanged) return failed(unavailable("snapshot_diverged"));
@@ -543,6 +551,7 @@ export class KernelClient {
                     }
                     if (error.code === "route_unbound") {
                         if (rebound) return absent();
+                        if (options.deadline.isExpired()) return interrupted();
                         rebound = true;
                         try {
                             await this.transport.ensureRoute({
@@ -551,7 +560,7 @@ export class KernelClient {
                                 ...bounds(),
                             });
                         } catch {
-                            // A rebind cut short by the caller or the budget is a cancellation; any other failure leaves the route unbound and the daemon unreachable.
+                            // A rebind cut short by the caller or the budget is an interruption; any other failure leaves the route unbound and the daemon unreachable.
                             if (options.signal?.aborted || options.deadline.isExpired()) {
                                 return interrupted();
                             }
@@ -567,7 +576,7 @@ export class KernelClient {
                     }
                     return failed(this.internal(method, error));
                 }
-                if (unconfirmedDaemonOf(error)) return failed(unavailable("daemon_unconfirmed"));
+                if (refusal) return failed(unavailable(refusal));
                 if (isDaemonAbsent(error)) return absent();
                 if (error instanceof StoreLifecycleError) return failed(unavailable(error.reason));
                 if (error instanceof LaneFullError) {

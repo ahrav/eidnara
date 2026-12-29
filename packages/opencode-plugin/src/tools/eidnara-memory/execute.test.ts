@@ -315,6 +315,47 @@ describe("executeEidnaraMemory", () => {
         );
     });
 
+    test("a start or a daemon that gives no answer in time says so for every action, and names no id", async () => {
+        const silent = Object.assign(new Error("refused"), {
+            code: "startup_timeout",
+            state: "running",
+        });
+        const pause = Object.assign(new Error("daemon connection backoff active"), {
+            code: "EIDNARA_HOST_CONNECTION_BACKOFF",
+            behind: silent,
+        });
+        const held =
+            "Error: Memory is unavailable because a daemon holds this data root and gives no answer; nothing was written. `eidnara daemon status` says more.";
+        const late = "Error: The daemon did not answer in time; nothing was written.";
+        const text = { category: "NAMING", content: "Made up.", reason: "made up" };
+        for (const [failure, defaultDeadlineMs, said, calls] of [
+            [silent, 10_000, held, 1],
+            [pause, 10_000, held, 1],
+            [null, 0, late, 0],
+        ] as const) {
+            for (const [action, args] of [
+                ["create", text],
+                ["revise", { ...text, objectId: "mem_a" }],
+                ["merge", { ...text, objectIds: ["mem_a", "mem_b"] }],
+                ["archive", { objectId: "mem_a" }],
+                ["get", { objectIds: ["mem_a"] }],
+            ] as const) {
+                const transport = new FakeKernelTransport();
+                transport.failWith = failure;
+                const client = new KernelClient({
+                    transport,
+                    enabled: true,
+                    sessionId: SESSION,
+                    projectRoot: PROJECT,
+                    defaultDeadlineMs,
+                });
+                const answer = await run(client, action, args as EidnaraMemoryArgs, "call-silent");
+                expect([action, answer]).toEqual([action, said]);
+                expect(transport.calls).toHaveLength(calls);
+            }
+        }
+    });
+
     test("a redelivered merge lists every retired target alongside the survivor", async () => {
         const { kernel, client } = harness();
         kernel.seedDecision({ object_id: "mem_a", decision_kind: "NAMING", summary: "A." });

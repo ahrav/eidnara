@@ -3,7 +3,8 @@
  * one to one; the literal sets below must stay byte-identical to that file's
  * serde output. The client-only members describe outcomes the daemon never
  * sees: the feature is off, the caller cancelled, a start was refused for the
- * build beside a running daemon or behind an update, a call found no place to
+ * build beside a running daemon or behind an update, a start got no answer from
+ * a running daemon, the call's time ran out, a call found no place to
  * wait, or no daemon could be reached. `MEMORY_STATE_GUIDANCE` is total over `StateKey`, so adding a member
  * without guidance is a compile error.
  */
@@ -47,11 +48,13 @@ export const INVALID_REASONS = [
 ] as const;
 export type DaemonInvalidReason = (typeof INVALID_REASONS)[number];
 
-/** `daemon_absent`, `daemon_unconfirmed`, `lane_full` and `outcome_unknown` are minted by the client; the daemon cannot report its own absence, a start that it refused, a call that found no place in the transport's lane, or a response the transport lost after the request was sent. */
+/** `daemon_absent`, `daemon_unconfirmed`, `daemon_silent`, `deadline_passed`, `lane_full` and `outcome_unknown` are minted by the client; the daemon cannot report its own absence, a start that it refused or gave no answer, a call whose time ran out, a call that found no place in the transport's lane, or a response the transport lost after the request was sent. */
 export type UnavailableReason =
     | DaemonUnavailableReason
     | "daemon_absent"
     | "daemon_unconfirmed"
+    | "daemon_silent"
+    | "deadline_passed"
     | "lane_full"
     | "outcome_unknown";
 /** `unrecognized_state` is minted by the client for a `state` it cannot classify. */
@@ -155,6 +158,12 @@ export const MEMORY_STATE_GUIDANCE = {
         get tool() {
             return buildRefusalAdvice();
         },
+    },
+    "unavailable:daemon_silent": {
+        tool: "Memory is unavailable because a daemon holds this data root and gives no answer; nothing was written. `eidnara daemon status` says more.",
+    },
+    "unavailable:deadline_passed": {
+        tool: "The daemon did not answer in time; nothing was written.",
     },
     "unavailable:lane_full": {
         tool: "Memory is busy with other calls. Nothing is wrong: send this call again by itself.",
