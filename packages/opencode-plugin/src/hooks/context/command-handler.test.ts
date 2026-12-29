@@ -2149,7 +2149,9 @@ describe("createEidnaraCommandHandler", () => {
             });
             const marking = h.run(COMMAND, "ses-mark", `mark_stale ${RULE}`);
             if (endsAt === 0) {
-                expect(await answerOf(marking)).toContain("  block, contested: User stated: ");
+                const asked = await answerOf(marking);
+                expect(asked).toContain("  block, contested: User stated: ");
+                expect(asked).toContain(`\n  contested by ${observed}: "User stated: `);
             } else {
                 await expectSentinel(marking, COMMAND);
             }

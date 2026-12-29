@@ -895,9 +895,6 @@ describe("renderMemoryList", () => {
         const start = 'Assistant reported: \\u202eThe limit is \\"500\\". ';
         const row = `- ${id(2)}\n  block, contested: User stated: The limit is 300.\n  contested by --id=limit%20note: "${start}${words}…"`;
         expect(await h.list()).toContain(`${row}\n`);
-        expect(parseMemoryMarkArgs("explicit_reject --id=limit%20note")).toMatchObject({
-            args: { objectId: "limit note" },
-        });
         // So does the confirmation of a mark, and each answer to the id of an earlier version.
         expect(await listedMemory(h.client, id(2))).toBe(row);
         expect(await h.list(`list ${id(1)}`)).toEndWith(`\n${row}`);
@@ -913,6 +910,30 @@ describe("renderMemoryList", () => {
         expect(refused.text).toContain(`\n${row}\n`);
         // What is kept in an exported session holds no word of either memory.
         expect(refused.stored).not.toContain("limit");
+    });
+
+    test("names under each contested row its own contest, also behind a stale row of the page", async () => {
+        const h = harness();
+        h.capture(1, "Assistant reported: The limit is 500.", true);
+        h.capture(2, "Assistant reported: The port is 90.", true);
+        const contest = (n: number) => ({ contested_by: { memory: id(n), stated_seq: 1 } });
+        h.capture(3, "User stated: The limit is 300.", true, contest(1));
+        h.capture(4, "User stated: The port is 80.", true, contest(2));
+        h.capture(5, "User stated: Use tabs.", true).disposition = "stale";
+        expect(await h.list("list user")).toContain(
+            [
+                "",
+                `- ${id(5)}`,
+                "  stale, not in block: User stated: Use tabs.",
+                `- ${id(4)}`,
+                "  not in block, contested: User stated: The port is 80.",
+                `  contested by ${id(2)}: "Assistant reported: The port is 90."`,
+                `- ${id(3)}`,
+                "  not in block, contested: User stated: The limit is 300.",
+                `  contested by ${id(1)}: "Assistant reported: The limit is 500."`,
+                "",
+            ].join("\n"),
+        );
     });
 
     for (const disposition of ["stale", "disputed"] as const) {

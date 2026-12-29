@@ -263,7 +263,7 @@ export const CONTEST_ID_CHARS = 128;
 
 const PLAIN_CONTEST_ID = new RegExp(`^[A-Za-z0-9_.:-]{1,${CONTEST_ID_CHARS}}$`);
 
-/** Whether the id of a memory that a row's record names, as what contests, ends or changes it, is shown as written. It judges the characters and the length alone. The search quotes any other id, and the memory list leaves it out. */
+/** Whether the id of a memory that a row's record names, as what contests, ends or changes it, is shown as written. It judges the characters and the length alone. The search quotes any other id. The memory list leaves it out of a change, and prints that of a contesting memory encoded, as `markableId` writes it. */
 export function isPlainContestId(id: string): boolean {
     return PLAIN_CONTEST_ID.test(id);
 }

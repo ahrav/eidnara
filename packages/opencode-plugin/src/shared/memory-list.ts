@@ -53,7 +53,7 @@ export const KEPT_FOR_SEARCH = "written with the memory tool; a search finds it"
 export const BLOCK_OFF =
     ", but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.";
 const LIST_WORD = "list";
-/** The rows of a page in both harnesses. OpenCode's dialog on a terminal of 24 lines shows the usual ids of this many at once, and of a page of five it cuts the last. */
+/** The rows of a page in both harnesses. OpenCode's dialog on a terminal of 24 lines shows the usual ids of this many at once where nothing contests a row, and of a page of five it cuts the last. */
 export const MEMORY_LIST_PAGE_ROWS = 3;
 const MAX_SHOWN_TEXT_CHARS = 90;
 const MAX_SHOWN_WORDS_CHARS = 60;
@@ -223,7 +223,7 @@ function listedRow(
 }
 
 /** What the list says of a row: `listed` and, under a contested one, a line that names the statement that contests it. */
-function withContest(listed: string, result: KernelMemorySearchResult): string {
+function withContest({ listed, result }: Pick<ListedMemory, "listed" | "result">): string {
     const contest = result.source === "memory" ? result.contestedBy : undefined;
     if (contest?.excerpt === undefined) return listed;
     const quote = shownPlainText(contest.excerpt, Number.POSITIVE_INFINITY);
@@ -265,7 +265,7 @@ export async function readMemoryRow(
 }
 
 /**
- * The named memory as the list shows it, and its row. `memory` is absent where there is no row, which `state` tells from a
+ * The named memory as the list shows it, but for the line that `withContest` adds, and its row. `memory` is absent where there is no row, which `state` tells from a
  * read that failed, and where two daemons can have answered. It waits for `readStaleMarks`, and where that gets no answer
  * the row stands without its word.
  */
@@ -309,10 +309,10 @@ export async function listedMemory(
     signal?: AbortSignal,
 ): Promise<string | undefined> {
     const { memory } = await readListedMemory(client, objectId, signal);
-    return memory && withContest(memory.listed, memory.result);
+    return memory && withContest(memory);
 }
 
-/** For the id of an earlier version, the sentence that names both ids and the newest version as the list shows it; `undefined` where the list's read serves no newest version. */
+/** For the id of an earlier version, the sentence that names both ids and the newest version as `readListedMemory` has it; `undefined` where the list's read serves no newest version. */
 export async function listedNewest(
     client: KernelClient,
     objectId: string,
@@ -354,7 +354,7 @@ export async function memoryMarkAnswer({
     const newest = isUnknownId ? await listedNewest(client, args.objectId, signal) : undefined;
     if (newest === undefined) return { text: formatMemoryMarkOutcome(outcome, args) };
     const { newestId, sentence } = newest;
-    const listed = withContest(newest.listed, newest.result);
+    const listed = withContest(newest);
     const head = `## ${MEMORY_LIST_TITLE}: Not Applied\n\n${sentence}`;
     const line = commandLine({ ...args, objectId: newestId });
     const rest = `Nothing was written. To mark the newest version, run:\n${line}`;
@@ -451,7 +451,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         if (newest !== undefined)
             return [
                 newest.sentence,
-                withContest(newest.listed, newest.result),
+                withContest(newest),
                 ...roomLines([newest.row], newest.isRoomTold),
             ].join("\n");
     }
@@ -520,7 +520,10 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         place,
         "",
         ...listed.map(({ row, result, isStale }) =>
-            withContest(listedRow(row, result, isStale, keptForSearch, withoutRoom), result),
+            withContest({
+                listed: listedRow(row, result, isStale, keptForSearch, withoutRoom),
+                result,
+            }),
         ),
         "",
         ...ownProjectLines(client.projectRoot, blockMemoryCount(stored)),

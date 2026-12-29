@@ -914,6 +914,8 @@ describe("Pi /eidnara-memory-mark", () => {
             expect(h.transport.calls[3]?.body).toMatchObject({ ids: [observed] });
         }
         expect(h.confirmations).toHaveLength(endsAt === 0 ? 1 : 0);
+        for (const { message } of h.confirmations)
+            expect(message).toContain(`\n  contested by ${observed}: "User stated: `);
         expect(h.entries).toHaveLength(endsAt === 0 ? 1 : 0);
     });
 
