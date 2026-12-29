@@ -22,7 +22,7 @@ use super::memory_off::{
 };
 use super::{ALPHA_ROOT, Daemon, bind_request, handle_of, mapped, start};
 use crate::support::direct_host::request_json;
-use crate::support::gateway_process::private_dir;
+use crate::support::gateway_process::{self as process, GatewayProcess, private_dir};
 use crate::support::log_time::text_of;
 
 /// The document every whole version of the tier's file holds.
@@ -497,17 +497,18 @@ impl Beside {
 
     /// What a binding to the project that holds no memory answers.
     async fn none(&self, daemon: &Daemon) -> [String; 2] {
-        let none = served(daemon, &mapped("b-3", "ws-empty", &self.empty), KEPT).await;
+        let empty = mapped("b-3", "ws-empty", &self.empty);
+        let none = served(daemon, &empty, "never-written").await;
         assert_none(&none);
         none
     }
 }
 
-/// Ends `daemon` and gives the state it leaves to the next one.
-pub(super) async fn state_of(daemon: Daemon) -> tempfile::TempDir {
-    daemon.client.close().await.expect("client closes");
-    daemon.fixture.shutdown();
-    daemon._state
+/// Checks that the store of `daemon` holds both memories, since a route whose memory is off does not tell.
+pub(super) fn assert_both_stored(daemon: &Daemon) {
+    for key in [KEPT, UNMAPPED] {
+        daemon.stored(key);
+    }
 }
 
 /// The path of the user's configuration directory goes up with `..` from a directory that stands when the daemon starts
@@ -527,8 +528,8 @@ async fn a_binding_made_once_the_users_directory_leads_nowhere_serves_nothing_wi
     assert_eq!(beside.both(&daemon).await, [none.clone(), none]);
 }
 
-/// The path of the user's configuration directory is faulty from the daemon's start: it holds U+FFFD, or goes up from a
-/// directory that was never there. A binding answers the bytes of a project that holds no memory, mapped or not, with no
+/// The path of the user's configuration directory is faulty from the daemon's start: it holds U+FFFD, or the last
+/// `..` in it goes up from a directory that was never there. A binding answers the bytes of a project that holds no memory, mapped or not, with no
 /// file under that directory and with one that turns memory on, under either of its names, which for the second path
 /// stands where the path folds to. The control is a daemon under a sound directory that wrote both memories to the same
 /// store and serves them. A daemon that takes the fault only where a file stands serves the memory with none, and one that
@@ -541,13 +542,14 @@ async fn a_binding_under_a_users_directory_that_is_not_followed_serves_nothing_w
     beside.fill(&daemon).await;
     beside.assert_both_served(&daemon).await;
     let none = beside.none(&daemon).await;
-    let mut state = state_of(daemon).await;
+    let mut state = daemon.into_state().await;
 
     for (home, folded) in [
         ("home-\u{fffd}", "home-\u{fffd}"),
-        ("missing/../cfg", "cfg"),
+        ("checkout/../missing/../cfg", "cfg"),
     ] {
         let daemon = Daemon::start_under(state, &beside.at(home)).await;
+        assert_both_stored(&daemon);
         let without = beside.both(&daemon).await;
         assert_eq!(without, [none.clone(), none.clone()], "{home}, no file");
         for file in ["eidnara.json", "eidnara.jsonc"] {
@@ -555,15 +557,15 @@ async fn a_binding_under_a_users_directory_that_is_not_followed_serves_nothing_w
             let with = beside.both(&daemon).await;
             assert_eq!(with, [none.clone(), none.clone()], "{home}, {file}");
         }
-        state = state_of(daemon).await;
+        state = daemon.into_state().await;
     }
 }
 
 /// The daemon accepted the user's file, which leaves memory on, ahead of the removal of the directory that its path goes
-/// up from. That version, read under the same name, stands in for a file that cannot be read whole, so a binding made
-/// behind the removal is served. It is served too where an `eidnara.json` that turns memory off stands in the file's stead
-/// at the place that the path folds to: the daemon reads no file under that directory. A daemon that takes every such
-/// directory for an opt-out, or that folds the path, fails here.
+/// up from. The daemon finds neither name then and takes the `eidnara.jsonc` for the user's file, so the version that it
+/// accepted under that name stands in and a binding made behind the removal is served, also where an `eidnara.json` that
+/// turns memory off stands in the file's stead at the place that the path folds to: the daemon reads no file under that
+/// directory. A daemon that takes every such directory for an opt-out, or that folds the path, fails here.
 #[tokio::test]
 async fn a_binding_made_once_the_directory_of_an_accepted_file_leads_nowhere_is_served() {
     let beside = Beside::new();
@@ -578,4 +580,42 @@ async fn a_binding_made_once_the_directory_of_an_accepted_file_leads_nowhere_is_
     beside.write("cfg", "eidnara.json", OFF);
     std::fs::remove_file(beside.at("cfg/eidnara/eidnara.jsonc")).unwrap();
     beside.assert_both_served(&daemon).await;
+}
+
+/// The daemon accepted an `eidnara.json` ahead of the removal: it follows the `false` and then the `true` of that file.
+/// Behind the removal the user's file is the `eidnara.jsonc`, for which a version read under the other filename does not
+/// stand in, so a binding answers the bytes of a project that holds no memory. A daemon that lets any accepted version
+/// stand in serves the memory here.
+#[tokio::test]
+async fn a_binding_made_once_the_directory_of_an_accepted_json_leads_nowhere_serves_nothing() {
+    let beside = Beside::new();
+    std::fs::create_dir(beside.at("real")).unwrap();
+    let daemon = Daemon::start_under(private_dir(), &beside.at("real/../cfg")).await;
+    beside.fill(&daemon).await;
+    let none = beside.none(&daemon).await;
+    beside.write("cfg", "eidnara.json", OFF);
+    assert_eq!(beside.both(&daemon).await, [none.clone(), none.clone()]);
+    beside.write("cfg", "eidnara.json", ON);
+    beside.assert_both_served(&daemon).await;
+
+    std::fs::remove_dir(beside.at("real")).unwrap();
+    assert_eq!(beside.both(&daemon).await, [none.clone(), none]);
+}
+
+/// A gateway process whose own environment names a user's file that turns memory off serves what its daemon serves, whose
+/// file is another. A gateway that follows that switch of its own finds nothing here.
+#[tokio::test]
+async fn a_gateway_goes_by_its_daemons_users_file_and_not_by_one_of_its_own() {
+    let beside = Beside::new();
+    let daemon = Daemon::start_under(private_dir(), &beside.at("sound")).await;
+    beside.fill(&daemon).await;
+    beside.write("own", "eidnara.jsonc", OFF);
+    let mut command = process::gateway_command(daemon.fixture.root(), &[]);
+    command.env("XDG_CONFIG_HOME", beside.at("own"));
+    let mut gateway = GatewayProcess::spawn(command);
+    let handle = process::handle_of(&gateway.exchange(&process::bind("b", "ws-alpha")), "b");
+    let found = gateway.exchange(&process::find("f", &handle, "plugin"));
+    let content = gateway.exchange(&process::read("r", &handle, UNMAPPED, 1));
+    assert_served(&[found.to_string(), content.to_string()], UNMAPPED);
+    gateway.finish();
 }

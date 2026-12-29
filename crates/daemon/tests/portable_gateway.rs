@@ -161,7 +161,7 @@ impl Daemon {
     }
 
     /// [`Daemon::start_over`] under the configuration directory `config_home` of the test's own, whether or not one
-    /// stands there.
+    /// stands there. The path is absolute and UTF-8, and `memory_off::user_tier` names no file under it.
     async fn start_under(state: tempfile::TempDir, config_home: &Path) -> Self {
         let scratch = tempfile::tempdir().expect("scratch directory");
         Self::start_in(state, scratch, config_home).await
@@ -180,6 +180,13 @@ impl Daemon {
             scratch,
             _state: state,
         }
+    }
+
+    /// Ends the daemon and gives the state it leaves to the next one.
+    async fn into_state(self) -> tempfile::TempDir {
+        self.client.close().await.expect("client closes");
+        self.fixture.shutdown();
+        self._state
     }
 
     /// A gateway on this daemon, its probe at an absent path and its home directory in the scratch directory.

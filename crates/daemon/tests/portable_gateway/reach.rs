@@ -17,7 +17,7 @@ use portable_gateway::{
 };
 use serde_json::{Value, json};
 
-use super::config_faults::{Beside, state_of};
+use super::config_faults::{Beside, assert_both_stored};
 use super::memory_off::{
     KEPT, OFF, ON, UNMAPPED, checkout, end, project_tier, switch_memory, user_tier,
 };
@@ -1456,7 +1456,7 @@ async fn an_alias_keeps_the_memory_switch_that_its_reach_read() {
 }
 
 /// What a new binding that reaches the project of `beside` as `team` and the unmapped workspace as `other` answers to a
-/// Find over both and to a Read of each one's memory.
+/// Find over both and to a Read of each one's memory, without their request ids.
 async fn answers_over_aliases(daemon: &Daemon, beside: &Beside) -> Vec<Value> {
     let mut gateway = daemon.gateway().with_clock(start);
     let handle = handle_of(&gateway.bind(&bind_of("ws-own", &["team", "other"])).await);
@@ -1464,16 +1464,16 @@ async fn answers_over_aliases(daemon: &Daemon, beside: &Beside) -> Vec<Value> {
     reach.sources[0].directory = Some(beside.project.to_str().unwrap().to_owned());
     reach.sources[0].existing_project = true;
     let answer = serde_json::to_value(gateway.reach(&reach).await).unwrap();
-    assert_eq!(answer["outcome"], "reached", "{answer}");
+    assert_eq!(without_id(answer, "h-1"), json!({"outcome": "reached"}));
     let mut find = find_over(&handle, &["team", "other"], "plugin", 4);
     find.deadline_ms = 5000;
     let found = decoded(&super::find(&gateway, &find).await);
     let mut answers = vec![without_id(found, "f-1")];
     for (source, key) in [("team", KEPT), ("other", UNMAPPED)] {
         let mut read = read_request(&handle, key, 1, 5000);
-        read.source = source.to_owned();
+        (read.source, read.request_id) = (source.to_owned(), format!("r-{source}"));
         let answer = serde_json::to_value(gateway.read(&read, start()).await).unwrap();
-        answers.push(answer["outcome"].clone());
+        answers.push(without_id(answer, &read.request_id));
     }
     end(daemon, gateway).await;
     answers
@@ -1487,18 +1487,21 @@ async fn answers_over_aliases(daemon: &Daemon, beside: &Beside) -> Vec<Value> {
 async fn an_alias_under_a_users_directory_that_is_not_followed_answers_as_one_with_no_memory() {
     let reports = || vec![complete("team"), complete("other")];
     let kept = found(&[("other", UNMAPPED), ("team", KEPT)], reports());
-    let none = [found(&[], reports()), json!("missing"), json!("missing")];
+    let missing = json!({"outcome": "missing"});
+    let none = [found(&[], reports()), missing.clone(), missing];
     let beside = Beside::new();
     std::fs::create_dir(beside.at("real")).unwrap();
     let daemon = Daemon::start_under(private_dir(), &beside.at("real/../cfg")).await;
     beside.fill(&daemon).await;
     let served = answers_over_aliases(&daemon, &beside).await;
-    assert_eq!(served, [kept, json!("content"), json!("content")]);
+    assert_eq!(served[0], kept);
+    assert!((served[1..].iter()).all(|read| read["outcome"] == "content"));
     std::fs::remove_dir(beside.at("real")).unwrap();
     assert_eq!(answers_over_aliases(&daemon, &beside).await, none);
 
-    let state = state_of(daemon).await;
-    let daemon = Daemon::start_under(state, &beside.at("home-\u{fffd}")).await;
+    let state = daemon.into_state().await;
+    let daemon = Daemon::start_under(state, &beside.at("up-\u{fffd}/cfg")).await;
+    assert_both_stored(&daemon);
     assert_eq!(answers_over_aliases(&daemon, &beside).await, none);
 }
 
