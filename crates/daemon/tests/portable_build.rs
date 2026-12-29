@@ -1471,7 +1471,7 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// status 1 behind a second answer; `alien`, status 1 behind an answer to another request id; `linger`, status 1
 /// past 5 s with its input open; `shut`, status 1 past 6.5 s with its input closed at once), or stays, with a second
 /// answer behind it (`hold`) or answering the next line
-/// 1.5 s after it reads it (`slow`), answers one Read `unavailable` for another request id and ends with status 1
+/// 1.5 s after it reads it (`slow`), answers one Read or `capture` `unavailable` for another request id and ends with status 1
 /// (`stray`), answers one Read or `capture` `unavailable` and ends with status 1 at once (`away`), answers one `capture`
 /// `denied` and ends with status 1 at once (`denies`), answers one `end` `ended` and ends
 /// with status 1 at once (`ends`), binds at version 2, answers a `reach` ahead of its Find `reached` and the Find
@@ -2104,7 +2104,7 @@ fn an_answer_with_a_dropped_member_or_no_answer_in_time_fails_the_call() {
             .is_some_and(|error| error.0.contains("within 350 ms")),
         "{late:?}"
     );
-    // The failure is the Find's, and no later call's.
+    // Each failure is its own call's, and no later call's.
     provider.open(None).expect("the next case opens");
     provider.stop().expect("the provider stops");
 

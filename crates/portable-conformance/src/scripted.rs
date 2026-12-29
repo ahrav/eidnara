@@ -1245,13 +1245,14 @@ mod tests {
             expected.insert(format!("{} k user kite", of.join(" ")));
             assert_eq!(held(&provider), expected);
         }
-        // The most parts of one `offer`, whose texts fill its bound of 65,536 bytes.
+        // The most parts of one `offer`, whose texts fill its bound of 65,536 bytes: 31 of one byte and one of the rest.
         let handle = bound(&mut provider, "full", own, "end capture infer");
         let ids: Vec<String> = (0..32).map(|n| format!("f{n}")).collect();
-        let text = "x".repeat(2048);
+        let long = "x".repeat(65_505);
+        let text = |id: &String| if *id == ids[31] { long.as_str() } else { "x" };
         let full: Vec<[&str; 3]> = ids
             .iter()
-            .map(|id| [id.as_str(), "tool", text.as_str()])
+            .map(|id| [id.as_str(), "tool", text(id)])
             .collect();
         assert_eq!(offered(&mut provider, "full", &handle, &full), ACCEPTED);
         expected.extend(full.iter().map(|part| format!("w p s {}", part.join(" "))));

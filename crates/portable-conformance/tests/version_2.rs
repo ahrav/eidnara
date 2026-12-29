@@ -368,7 +368,7 @@ enum Fault {
     /// A Find or a Read that is refused for a member `operations` turns its words on for the `offer` behind it.
     TurnsAWordOnByAMemberOfAFind,
     TurnsAWordOnByAMemberOfARead,
-    /// A Bind that is refused `already_bound` turns the words it lists on for the binding that stands.
+    /// A Bind that is refused `already_bound` turns `capture` on for the binding that stands.
     TurnsAWordOnByASecondBind,
     /// The parts of the `offer` that a refused Find or Read carries are stored.
     StoresTheOfferOfAFind,
@@ -606,6 +606,16 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::LacksOnVersion1, "words-on-version-1", 8),
         (Fault::AcceptsADeniedOffer, "capture-without-infer", 9),
         (Fault::StoresTheParts(1, 0), "capture-without-infer", 10),
+        (
+            Fault::AcceptsADeniedOfferOfATool,
+            "capture-without-infer",
+            11,
+        ),
+        (
+            Fault::AcceptsADeniedOfferOfWhiteSpace,
+            "capture-without-infer",
+            12,
+        ),
         (Fault::AcceptsADeniedOffer, "capture-not-listed", 4),
         (Fault::StoresTheParts(1, 0), "capture-not-listed", 5),
         (Fault::TellsAnEarlierOffer, "capture-not-listed", 7),
@@ -2011,7 +2021,7 @@ struct Faulty {
     planted_capture: Option<(bool, CaptureBody)>,
     /// Each `capture` that the case sent, with its gateway.
     captures: Vec<(String, SentCapture)>,
-    /// Whether a member of a Find or of a Read turned a word on under its fault.
+    /// Whether a member of a Find or of a Read, or a refused second Bind, turned a word on under its fault.
     turned_on: bool,
     /// The aliases that an `end` named under a fault that keeps it from the provider.
     ended: HashSet<String>,
@@ -2296,8 +2306,7 @@ impl Provider for Faulty {
         let mut answer = self.inner.bind(gateway, &altered)?;
         let refusal = Refusal::AlreadyBound;
         self.turned_on |= self.has(Fault::TurnsAWordOnByASecondBind)
-            && matches!(answer.body, BindBody::Refused { refusal: word, .. } if word == refusal)
-            && sent.request.allows(Operation::Capture);
+            && matches!(answer.body, BindBody::Refused { refusal: word, .. } if word == refusal);
         if let BindBody::Bound {
             version,
             handle,
