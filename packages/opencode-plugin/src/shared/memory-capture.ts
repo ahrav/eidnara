@@ -10,6 +10,7 @@ import {
     SUMMARIZER_DISABLED,
     SUMMARIZER_DISABLED_NOTICE,
 } from "../config/fold-authority";
+import type { LoadedOffSources } from "../config/project-security";
 import { shownFilePath } from "../config/schema/eidnara";
 import type { KernelClientConfig } from "../hooks/context/kernel-transport";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
@@ -18,6 +19,7 @@ import { caughtField } from "./guarded-read";
 import { isHostCallError } from "./host-client/errors";
 import { memoryOffCause } from "./kernel-client/state";
 import { MEMORY_MARK_COMMAND } from "./memory-mark-command";
+import { fitNotice, type NoticePart, wholeNotice } from "./notice-limit";
 import { CHOOSE_MODEL_ANSWER } from "./setup-answers";
 import { hasPluginMarker, removeInjectedBlocks } from "./system-directive";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "./with-timeout";
@@ -230,13 +232,17 @@ export const WAITING_MESSAGES_EXPIRE = `A message that waits ${WAITING_CAN_BE_DR
 export const MEMORY_EXTRACTION_WAITS_STATUS = "Memory waits for a model: run eidnara setup";
 /**
  * What becomes of messages while the `disable` of `block`, the `history_summarizer` of the user's file, is true and capture is
- * on. Without a model beside it nothing reads them once the key is out, either.
+ * on. Without a model beside it nothing reads them once the key is out, either. `isShort` is for a notice that comes by
+ * itself, where the whole rule finds no room.
  */
-export function messagesWaitWhileOff(block: unknown): string {
+export function messagesWaitWhileOff(block: unknown, isShort = false): string {
     const once = namesModel(block)
         ? "take the key out"
         : "take the key out and name a summarizer model";
-    return `What you say still waits and is read once you ${once}; a message ${WAITING_CAN_BE_DROPPED}. To keep none of it, set memory.auto_capture to false.`;
+    const drop = isShort
+        ? "it can be dropped after seven days, or 30 where nobody works"
+        : `a message ${WAITING_CAN_BE_DROPPED}`;
+    return `What you say still waits and is read once you ${once}; ${drop}. To keep none of it, set memory.auto_capture to false.`;
 }
 /** The same line where the user has turned the summarizer off. */
 export const MEMORY_EXTRACTION_OFF_STATUS = `${SUMMARIZER_DISABLED}: no memory is taken from new messages`;
@@ -263,29 +269,65 @@ const WAITING_HERE_CAN_BE_DROPPED =
 /** Why a session gets its own messages alone: the daemon cannot tell which key the others were typed under. */
 const OTHER_KEY = "shows a key that Eidnara's daemon was started without";
 
-/**
- * What a status says of memory: how many messages wait for a model and since when, by `waiting_messages` of
- * `session.status`, how many of them this session does not get, and then `notice` or, where none is handed in, when the
- * store can drop one.
- * `undefined` where neither is. While capture is off, by `capture`, it says so, also where nothing waits: the user
- * has no other place to see it. This session gives nothing to a model for it then, so a model that is missing does not
- * matter. What the store of sources and the reviews do goes by switches of their own, of which this says nothing.
- */
-export function memoryStatusText(status: unknown, notice: string | undefined): string | undefined {
+/** `waiting_messages` of a `session.status`, and the words for its count; `undefined` where none waits. */
+function waitingIn(status: unknown) {
     const {
         count,
         oldest_at_ms: oldest,
         in_other_sessions: others,
     } = record(record(status)?.waiting_messages) ?? {};
-    const isOff = record(status)?.capture === "off";
-    const off = "Automatic capture is off: it takes nothing from what you say in this session now.";
-    if (typeof count !== "number" || count < 1 || typeof oldest !== "number") {
-        return isOff ? off : notice;
-    }
+    if (typeof count !== "number" || count < 1 || typeof oldest !== "number") return undefined;
     const since = new Date(oldest).toLocaleString(undefined, {
         dateStyle: "medium",
         timeStyle: "short",
     });
+    const text = `${count} ${count === 1 ? "message waits" : "messages wait"} to be read for memory, the oldest since ${since}`;
+    return { count, since, others, text };
+}
+
+/** How many messages wait for a model and since when, for the start of a sentence; `undefined` also while capture is off. */
+export function waitingMessagesText(status: unknown): string | undefined {
+    return record(status)?.capture === "off" ? undefined : waitingIn(status)?.text;
+}
+
+/**
+ * What a status says while capture is off where the project's file alone turned it off, as the plugin's own load read it:
+ * what is said then can be read once the line is gone. `undefined` beside a no in the user's own file, and for a file that
+ * gave no object and so holds no such line. With `isStored` the file goes by its name alone, as in
+ * {@link storedMemoryOffNotice}.
+ */
+export function projectCaptureOffText(
+    { memoryOffSources = [], captureOffSources = [], isOffByUser }: LoadedOffSources,
+    isStored = false,
+): string | undefined {
+    const [no] = [...memoryOffSources, ...captureOffSources];
+    if (isOffByUser || no?.tier !== "project" || no.unread) return undefined;
+    const what = memoryOffSources.length > 0 ? "Memory" : "Automatic capture";
+    const file = isStored ? basename(no.shownPath) : no.shownPath;
+    return `${what} is off for this project (${file}). What you say here can still be read into memory later, once that line is taken out of the file; a no in your own file keeps it out.`;
+}
+
+/**
+ * What a status says of memory: how many messages wait for a model and since when, by `waiting_messages` of
+ * `session.status`, how many of them this session does not get, and then `notice` or, where none is handed in, when the
+ * store can drop one.
+ * `undefined` where neither is. While capture is off, by `capture`, it says so, also where nothing waits: the user
+ * has no other place to see it. Its words then are `projectOff`, of {@link projectCaptureOffText}, where there is one. This
+ * session gives nothing to a model for it then, so a model that is missing does not matter. What the store
+ * of sources and the reviews do goes by switches of their own, of which this says nothing.
+ */
+export function memoryStatusText(
+    status: unknown,
+    notice: string | undefined,
+    projectOff?: string,
+): string | undefined {
+    const isOff = record(status)?.capture === "off";
+    const off =
+        projectOff ??
+        "Automatic capture is off: it takes nothing from what you say in this session now.";
+    const waits = waitingIn(status);
+    if (waits === undefined) return isOff ? off : notice;
+    const { count, since, others } = waits;
     const elsewhere =
         typeof others === "number" && others > 0
             ? ` ${others} of ${count} ${others === 1 ? "waits for its" : "wait for their"} own session, since this one ${OTHER_KEY}.`
@@ -294,7 +336,7 @@ export function memoryStatusText(status: unknown, notice: string | undefined): s
         const [messages, them] = count === 1 ? ["message is", "it"] : ["messages are", "them"];
         return `${off} ${count} earlier ${messages} still stored for it, the oldest since ${since}.${countsParts(count)}${elsewhere} This session gives ${them} to no model for it while it is off. To drop ${them}, run: /${MEMORY_MARK_COMMAND} drop-waiting`;
     }
-    const waiting = `${count} ${count === 1 ? "message waits" : "messages wait"} to be read for memory, the oldest since ${since}.${countsParts(count)}${elsewhere}`;
+    const waiting = `${waits.text}.${countsParts(count)}${elsewhere}`;
     return `${waiting} ${notice ?? WAITING_HERE_CAN_BE_DROPPED}`;
 }
 
@@ -358,7 +400,7 @@ export function noticeUnreadText(
         shown[UNREAD_NOTICE_SHOWN] = isShown;
     };
     const isShown = show(
-        `${why} The oldest message has waited ${days} days. Eidnara can drop one that has waited more than seven days once you have worked in this project with this harness for an hour, and one that has waited more than 30 days wherever you work. ${ways}`,
+        `${why} The oldest message has waited ${days} days. Eidnara can drop one after more than seven days once you have worked here with this harness for an hour, and after 30 in any case. ${ways}`,
     );
     settle(isShown !== false);
     if (typeof isShown !== "boolean") void isShown.then(settle, () => settle(false));
@@ -1036,8 +1078,8 @@ function unreadConfigurationNotice(config: UserFileConfig): string {
         connectionFile === undefined
             ? [
                   `your configuration file (most likely ${likelyUserFile()})`,
-                  "Run `eidnara doctor` to see what is wrong with the file. A daemon that was started with another " +
-                      "`XDG_CONFIG_HOME` or `HOME` reads the file there.",
+                  "`eidnara doctor` says what is wrong with the file. A daemon started with another " +
+                      "`XDG_CONFIG_HOME` or `HOME` reads it there.",
               ]
             : [
                   "the configuration file of the daemon that `host.connection_file` names",
@@ -1172,43 +1214,52 @@ function flushOutcome(state: string | undefined): MemoryCaptureFlushResult | "wo
 
 /** What the user is told of messages that the daemon gave up. The count takes a part of a long
  * message for one. `unopened` of them waited for their own session, which the daemon did not see ask for them. It does
- * not see each one, so the notice says nothing of what the user opened. `elsewhere` others waited in another project or
- * for the other harness, and the notice names no path, since it can reach any terminal. A model gave no answer where some
- * waited for neither, and none reads anything where `cause` ({@link emptyChainCause}) says why the user's file has none. */
-export function givenUpNotice(
+ * not see each one, so the notice says nothing of what the user opened. `elsewhere` others still waited after more than thirty
+ * days, in another project or harness or in one that the user was away from, and the notice names no path, since it can
+ * reach any terminal. A model gave no answer where some waited for neither, and none reads anything where `cause`
+ * ({@link emptyChainCause}) says why the user's file has none. */
+function givenUpParts(
     count: number,
     unopened = 0,
     elsewhere = 0,
     cause?: string | undefined,
-): string {
-    const isRead =
-        cause === undefined
-            ? "Anything that still waits there is read once you open that project in that harness and send a message. "
-            : "";
-    const inAnother =
-        elsewhere > 0
-            ? `${elsewhere} of ${count} waited thirty days in another project or for the other harness. ${isRead}`
-            : "";
-    const step =
+): NoticePart[] {
+    const reader =
         cause === SUMMARIZER_DISABLED
-            ? ` No model reads them, because ${SUMMARIZER_DISABLED} in your eidnara.jsonc. Take that key out, and what you say next is read.`
+            ? `No model reads them, because ${SUMMARIZER_DISABLED} in your eidnara.jsonc. Take that key out, and what you say next is read.`
             : cause !== undefined
-              ? " Run `eidnara setup` to choose the model that reads them."
-              : count > unopened + elsewhere
-                ? " Check the key or sign-in of the summarizer model, and that its account has credit left; for another model, run `eidnara setup`."
-                : "";
-    const waited =
-        unopened > 0
-            ? `${unopened} of ${count} waited for ${unopened === 1 ? "its" : "their"} own session, since another one that asked ${OTHER_KEY}. `
-            : "";
-    return (
-        `Eidnara gave up on ${count} ${count === 1 ? "message or part of a long one" : "messages or parts of long ones"}: ` +
-        "saving memories from them failed nine times, or they waited for more than seven days. " +
-        waited +
-        inAnother +
-        `Capture saved no memory from them.${step}`
-    );
+              ? "Run `eidnara setup` to choose the model that reads them."
+              : "Check the key or sign-in of the summarizer model, and that its account has credit left; for another model, run `eidnara setup`.";
+    const parts: [text: string, rank: number, isSaid?: boolean][] = [
+        [
+            `Eidnara gave up on ${count} ${count === 1 ? "message or part of a long one" : "messages or parts of long ones"}: ` +
+                "saving memories from them failed nine times, or they waited for more than seven days.",
+            0,
+        ],
+        [
+            `${unopened} of ${count} waited for ${unopened === 1 ? "its" : "their"} own session, since another one that asked ${OTHER_KEY}.`,
+            3,
+            unopened > 0,
+        ],
+        [`${elsewhere} of ${count} still waited after more than thirty days.`, 2, elsewhere > 0],
+        [
+            "Anything that still waits is read once you open its project in its harness, under the same `principal` or none, and send a message.",
+            4,
+            elsewhere > 0 && cause === undefined,
+        ],
+        ["Capture saved no memory from them.", 1],
+        [reader, 1, cause !== undefined || count > unopened + elsewhere],
+    ];
+    return parts.flatMap(([text, rank, isSaid = true]) => (isSaid ? [{ text, rank }] : []));
 }
+
+/** All of it, for the log. */
+export const givenUpNotice = (...given: Parameters<typeof givenUpParts>): string =>
+    wholeNotice(givenUpParts(...given));
+
+/** The same as a notice that comes by itself. */
+export const givenUpToast = (...given: Parameters<typeof givenUpParts>): string =>
+    fitNotice(givenUpParts(...given));
 
 /** The most rejected memories the daemon names in one answer. */
 const MAX_REJECTED_REPEATS = 64;

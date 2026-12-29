@@ -156,6 +156,8 @@ pub struct Coordinator {
     pub inspection_limit: usize,
     /// Who decides stage 1 of a memory review. `None` on the owner-activated route, which has no host route to a decider; there the review model decides each review it is sent.
     pub stage_one: Option<StageOne>,
+    /// [`Disclosure::admits`] of the owner-activated route. `None` on the host route, where the host checks each call by the route it is made on.
+    pub admits: Option<Arc<super::disclosure::Admits>>,
 }
 
 /// Stage 1 of one project's memory reviews: who answers it, where its records and failures are kept, and how long a run pauses after a failed request.
@@ -255,6 +257,9 @@ pub enum InvestigationError {
     Capacity,
     #[error("cancelled")]
     Cancelled,
+    /// [`Coordinator::admits`] refused the next request, and the run leaves its receipt in progress. The worker gives the claim back, so a later pass takes the receipt over at the next generation and runs the job again, until the earlier of the run's execution cutoff and the job's queue deadline.
+    #[error("withdrawn")]
+    Withdrawn,
     /// No startup approval covers the sender; nothing was sent.
     #[error("unavailable")]
     Unavailable,
@@ -991,6 +996,7 @@ impl Run<'_> {
             approval,
             claim_id: &self.context.claim.claim_id,
             now_ms: &now_ms,
+            admits: None,
         };
         let by_classifier = classifier.is_some();
         // Each arm yields the decision, the answers as the log names them, and the request's digest.
@@ -1292,6 +1298,7 @@ impl Run<'_> {
                 approval: coordinator.approval.as_ref(),
                 claim_id: &self.context.claim.claim_id,
                 now_ms: &|| (coordinator.now_ms)(),
+                admits: None,
             };
             let disclosed = disclosure.disclose(&prepared, cancel, deadline).await;
             let settled = match &disclosed {
@@ -1313,6 +1320,7 @@ impl Run<'_> {
                 let now_ms = Arc::clone(&coordinator.now_ms);
                 let claim_id = self.context.claim.claim_id.clone();
                 let project = self.context.job.project.clone();
+                let admits = coordinator.admits.clone();
                 let outcome = Arc::clone(&outcome);
                 move |sink: EventSink, token: CancellationToken| {
                     Box::pin(async move {
@@ -1326,6 +1334,7 @@ impl Run<'_> {
                             approval: approval.as_ref(),
                             claim_id: &claim_id,
                             now_ms: &move || now_ms(),
+                            admits: admits.as_ref(),
                         };
                         let disclosed = disclosure.disclose(&prepared, &token, deadline).await;
                         let terminal = match &disclosed {
@@ -1391,6 +1400,10 @@ impl Run<'_> {
             (_, Some(Err(refusal))) if let Some(rejection) = Rejection::of(&refusal) => {
                 Err(InvestigationError::Rejected(rejection))
             }
+            // A refused request was not sent, so the budget that ran out beside it settles nothing.
+            (InternalOutcome::Cutoff, Some(Err(DisclosureRefusal::Withdrawn))) => {
+                Err(InvestigationError::Withdrawn)
+            }
             (InternalOutcome::Cutoff, _) => Ok(Attempt::Exhausted),
             (InternalOutcome::Shutdown | InternalOutcome::Cancelled, _) => {
                 Err(InvestigationError::Cancelled)
@@ -1423,6 +1436,7 @@ impl Run<'_> {
             (_, Some(Err(refusal))) => Ok(match refusal {
                 DisclosureRefusal::Unavailable => return Err(InvestigationError::Unavailable),
                 DisclosureRefusal::Cancelled => return Err(InvestigationError::Cancelled),
+                DisclosureRefusal::Withdrawn => return Err(InvestigationError::Withdrawn),
                 // A disclosed input no longer stands, or the hold is gone: another request would refuse the same way.
                 DisclosureRefusal::Revalidation(refusal) => Attempt::Refused(refusal.code),
                 DisclosureRefusal::Hold(code) => Attempt::Refused(code),
