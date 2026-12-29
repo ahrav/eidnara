@@ -295,7 +295,7 @@ pub struct DaemonConfig {
     /// User-only consent to run the attestation verifier's bounded background pass over the
     /// project's live decisions; read again at the start of every pass. A refused file or an earlier version can give this merged value; the pass goes by [`ConfigCache::verifier_enabled`].
     pub verifier_enabled: bool,
-    /// The MemoryReviewer switch. An enabled switch also sets `source_capture_enabled` and `contradiction_candidates_enabled`, whose rows are the evidence a review starts from; the second not from a refused file with no earlier version held.
+    /// The MemoryReviewer switch. An enabled switch also sets `source_capture_enabled` and `contradiction_candidates_enabled`, whose rows are the evidence a review starts from. A route's load takes none of the three from a refused user's file with no earlier version held.
     pub memory_reviewer: MemoryReviewerConfig,
     /// The statement reading of capture.
     pub statement_reading: StatementReadingConfig,
@@ -1519,9 +1519,12 @@ impl ConfigCache {
         let (mut effective, mut warnings) =
             merge_tiers_with_warnings(user.as_ref(), project.as_ref());
         warnings.extend(key_warnings);
-        // A route goes by this field alone, so with no earlier version held it takes no grant from a file that the sweep's load refuses ([`Self::contradiction_candidates_enabled`]).
-        effective.contradiction_candidates_enabled &=
-            user_rejections.is_empty() || self.admitted_user.is_some();
+        // A route goes by these fields alone, so with no earlier version held it takes no grant of candidate rows, of source text or of a review from a user's file that is refused, which the sweep's load refuses too ([`Self::contradiction_candidates_enabled`]). What such a file turns off stays off.
+        if !user_rejections.is_empty() && self.admitted_user.is_none() {
+            effective.contradiction_candidates_enabled = false;
+            effective.source_capture_enabled = false;
+            effective.memory_reviewer.enabled = false;
+        }
         let project_searches = (project.as_ref())
             .and_then(|tier| switch_at(tier, ConfigKey::AutoSearchEnabled.pointer()))
             .unwrap_or(false);
@@ -10634,6 +10637,68 @@ mod tier_cache_consent {
         assert!(!cache.verifier_enabled(home.path().to_str(), None));
         let user = Some(discover_user_tier(base));
         assert!(!cache.contradiction_candidates_enabled_from(user));
+    }
+
+    /// The same kind of file under a route that binds on it. The review's switch carries the consent to keep source text,
+    /// and `source_capture.enabled` is that consent by itself. Rejects a route's merge that takes either from a file
+    /// which every load of the user's tier refuses, with nothing held, also where the project's file names the grant, which
+    /// no project can give. The whole file is the control, and so is the cache that read it whole before: the earlier
+    /// version stands in with its own switches, which rejects a merge that drops the grant wherever the file is rejected.
+    #[test]
+    fn a_rejected_file_grants_a_route_no_source_capture() {
+        const REJECTED: &str = r#""compaction": { "nope": 1 }, "#;
+        let mut wrong = Vec::new();
+        for (grant, reviews) in [
+            (r#""source_capture": { "enabled": true }"#, false),
+            (
+                r#""memory_reviewer": { "enabled": true, "review": "memory", "model": "one/a" }"#,
+                true,
+            ),
+        ] {
+            let home = tempfile::tempdir().unwrap();
+            let project = home.path().join("project");
+            let own = project.join(".eidnara");
+            for made in [&own, &home.path().join("eidnara")] {
+                std::fs::create_dir_all(made).unwrap();
+            }
+            let file = home.path().join("eidnara/eidnara.jsonc");
+            let mut held = ConfigCache::default();
+            // The key that rejects the user's file, whether the project's file names the grant, whether the cache holds
+            // nothing, and whether the route keeps source text.
+            for (key, named, fresh, keeps) in [
+                ("", false, false, true),
+                (REJECTED, false, true, false),
+                (REJECTED, false, false, true),
+                (REJECTED, true, true, false),
+                ("", true, true, false),
+            ] {
+                let written = format!(
+                    "{{ {key}{} }}",
+                    if named { "\"enabled\": true" } else { grant }
+                );
+                std::fs::write(&file, written).unwrap();
+                if named {
+                    std::fs::write(own.join("eidnara.jsonc"), format!("{{ {grant} }}")).unwrap();
+                }
+                let mut nothing_held = ConfigCache::default();
+                let cache = if fresh { &mut nothing_held } else { &mut held };
+                let (route, warnings) =
+                    cache.effective_for_env(home.path().to_str(), None, &project);
+                let case =
+                    format!("{grant}, {key:?}, named: {named}, fresh: {fresh}: {warnings:?}");
+                let rejected = key == REJECTED;
+                assert_eq!(
+                    route.admission != ConfigAdmission::Admitted,
+                    rejected,
+                    "{case}"
+                );
+                let answers = (route.source_capture_enabled, route.memory_reviewer.enabled);
+                if answers != (keeps, keeps && reviews) {
+                    wrong.push(format!("{answers:?}: {case}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
     /// The first read follows the margin, so the tier is cached, and the rewrite keeps the inode,
