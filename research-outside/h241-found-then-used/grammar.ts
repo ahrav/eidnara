@@ -272,6 +272,9 @@ export function summary(prompt: string): string | undefined {
         for (const f of sentences(line.text))
             if (f.kind === "rule" && f.form === "state") status.push(`Constraint (${constraintKey(f.subject)}): ${f.sentence}`);
     }
-    const body = xml([`I worked through messages ${start} to ${end} of the harbour ledger with the user.`, ...status].join("\n"));
+    // H241_SUMMARY_PAD: bytes of made-up narrative a segment, so that a long session's summaries pass their budget.
+    const pad = Number(process.env.H241_SUMMARY_PAD ?? "0");
+    const narrative = `I worked through messages ${start} to ${end} of the harbour ledger with the user.${pad > 0 ? ` ${filler(start, pad)}` : ""}`;
+    const body = xml([narrative, ...status].join("\n"));
     return `<output><history_segments><history_segment start="${start}" end="${end}" title="harbour ledger ${start} to ${end}" episode_type="feature" importance="50"><p1>${body}</p1><p2>${body}</p2><p3>${body}</p3><p4 /></history_segment></history_segments><meta><unprocessed_from>${end + 1}</unprocessed_from></meta></output>`;
 }

@@ -1,0 +1,11 @@
+2026-12-29T08:39:27.935Z first start: the daemon serves 13 ms behind the first message, 10091 ms in all
+2026-12-29T08:39:34.710Z folded behind 12 filler prompts; Disposition active -> rejected, by explicit_reject on mem_b7531b04bc90f6c5bdf2ded5797278d5
+2026-12-29T08:39:48.433Z behind the rejection: the rejected rule's constraint line stood in 68 of 80 requests; the first request without it: {"turn":69,"request":85,"bytes":64429,"goneLine":false,"goneValue":false,"keptLine":false,"keptValue":false,"keptInBlock":false,"segments":16,"historyBytes":1344,"summaries":17}
+2026-12-29T08:39:48.433Z the rule that still stands was somewhere in 68 of 80 requests (in the block in 0); the first request without it: {"turn":69,"request":85,"bytes":64429,"goneLine":false,"goneValue":false,"keptLine":false,"keptValue":false,"keptInBlock":false,"segments":16,"historyBytes":1344,"summaries":17}
+2026-12-29T08:39:48.433Z the last request: {"turn":80,"request":96,"bytes":98766,"goneLine":false,"goneValue":false,"keptLine":false,"keptValue":false,"keptInBlock":false,"segments":16,"historyBytes":1344,"summaries":18}
+2026-12-29T08:39:48.434Z the block of the last request: ""
+2026-12-29T08:39:48.434Z the history of the last request begins: "<session-history>\n## 1-8 · harbour ledger 1 to 8\n\n## 9-13 · harbour ledger 9 to 13\n\n## 14-18 · harbour ledger 14 to 18\n\n## 19-23 · harbour ledger 19 to 23\n\n## 24-38 · harbour ledger 24 to 38\n\n## 39-46 · harbour ledger 39 to 46\n\n## 47-56 · harbour ledger 47 to 56\nI worked through messages 47 to 56 of the harbour ledger with the user.\n\n## 57-61 · harbour ledger 57 to 61\nI worked through messages 57 to 61 of the harbour ledger with the user.\n\n## 62-70 · harbour ledger 62 to 70\nI worked through messages 62 to 70 of the harbour ledger with the user.\n\n## 71-80 · harbour ledger 71 to 80\nI worked through messages 71 to 80 of the harbour ledger with the user.\n\n## 81-85 · harbour ledger 81 to 85\nI wor"
+2026-12-29T08:39:48.902Z long end: daemon stop exit 0 in 437 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

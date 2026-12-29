@@ -1,0 +1,11 @@
+2026-12-29T08:39:27.997Z first start: the daemon serves 13 ms behind the first message, 10148 ms in all
+2026-12-29T08:39:34.776Z folded behind 12 filler prompts; Disposition active -> rejected, by explicit_reject on mem_e1161b285bbb273241e6d7d92bf8b48d
+2026-12-29T08:39:49.596Z behind the rejection: the rejected rule's constraint line stood in 19 of 80 requests; the first request without it: {"turn":20,"request":36,"bytes":69647,"goneLine":false,"goneValue":false,"keptLine":false,"keptValue":false,"keptInBlock":false,"segments":4,"historyBytes":2517,"summaries":5}
+2026-12-29T08:39:49.596Z the rule that still stands was somewhere in 19 of 80 requests (in the block in 0); the first request without it: {"turn":20,"request":36,"bytes":69647,"goneLine":false,"goneValue":false,"keptLine":false,"keptValue":false,"keptInBlock":false,"segments":4,"historyBytes":2517,"summaries":5}
+2026-12-29T08:39:49.596Z the last request: {"turn":80,"request":96,"bytes":73960,"goneLine":false,"goneValue":false,"keptLine":false,"keptValue":false,"keptInBlock":false,"segments":4,"historyBytes":2544,"summaries":20}
+2026-12-29T08:39:49.596Z the block of the last request: ""
+2026-12-29T08:39:49.596Z the history of the last request begins: "<session-history>\nMessages 1-122 have no summary here.\n\n## 123-130 · harbour ledger 123 to 130\n\n## 131-140 · harbour ledger 131 to 140\nI worked through messages 131 to 140 of the harbour ledger with the user. lantern 812 pallet 91 tide 823 berth 232 tally 501 pier 596 hoist 701 crane 627 ballast 738 fender 292 davit 732 berth 732 tally 110 skiff 952 spar 191 cask 641 manifest 555 rigging 870 tide 264 berth 852 buoy 741 pier 642 hoist 859 cask 43 lantern 39 rigging 697 ferry 178 keel 582 buoy 673 bollard 644 hoist 155 crane 437 manifest 529 fender 173 ferry 707 shoal 385 tally 138 bollard 870 hoist 927 quay 724 manifest 225 pallet 550 davit 1 keel 472 tally 529 skiff 457 hoist 840 crane 559 l"
+2026-12-29T08:39:50.069Z long end: daemon stop exit 0 in 441 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
