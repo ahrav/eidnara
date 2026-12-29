@@ -842,13 +842,11 @@ describe("doctor OpenCode conflict repair", () => {
         const hooks = { execFileSync: git as unknown as typeof execFileSync };
         __setProjectIdentityTestHooks(hooks);
         try {
-            const [project, next] = await named(tree.first);
-            expect(project).toBe(line(tree.first));
-            expect(next).not.toMatch(/of its own|A session's memory/);
-            expect(await named(tree.below)).toEqual([
-                line(tree.below),
-                `A session's memory search, memory tool and count go by ${tree.first}.`,
-            ]);
+            for (const cwd of [tree.first, tree.below]) {
+                const [project, next] = await named(cwd);
+                expect(project).toBe(line(tree.first));
+                expect(next).not.toContain("of its own");
+            }
             expect(await named(tree.linked)).toEqual([line(tree.linked), OWN_PROJECT_SENTENCE]);
             // A session in the home directory has no project until the user's file allows one.
             const home = String(process.env.HOME);
@@ -1580,20 +1578,16 @@ describe("doctor OpenCode read-only checks", () => {
             expect(errors.join("\n")).toContain(`Could not load Eidnara config: ${unknown}`);
             expect(told.join("\n")).toContain(`Fold authority: unresolved (${unknown}`);
 
-            // The daemon still goes by a file in the subdirectory for the session's folds.
+            // A file in the subdirectory is named and changes nothing, whatever it holds.
             writeJsonc(atRoot, {});
             mkdirSync(join(sub, ".eidnara"));
             const left = join(sub, ".eidnara", "eidnara.jsonc");
             writeJsonc(left, { no_such_key: 1 });
             await runDoctor({ cwd: sub });
-            expect(told.join("\n")).toContain(`${left} is not the project's file`);
+            expect(told.join("\n")).toContain(`${left} is not read: an OpenCode session takes`);
 
-            // While the daemon refuses it nobody folds there, so no repair turns OpenCode's own compaction off.
             writeJsonc(opencodeConfigPath, CONFLICTING_PLUGIN);
             const before = readFileSync(opencodeConfigPath, "utf-8");
-            await runDoctor({ cwd: sub, force: true });
-            expect(readFileSync(opencodeConfigPath, "utf-8")).toBe(before);
-            writeJsonc(left, {});
             await runDoctor({ cwd: sub, force: true });
             expect(readFileSync(opencodeConfigPath, "utf-8")).not.toBe(before);
 
@@ -2372,8 +2366,8 @@ describe("doctor OpenCode with OPENCODE_CONFIG_DIR", () => {
 });
 
 describe("doctor OpenCode below a checkout's root", () => {
-    // Rejects a line for the user's file and the root's alone.
-    it("the_doctor_says_the_switches_of_a_sessions_own_file", async () => {
+    // Rejects a line on the switches of a file that nothing reads.
+    it("the doctor names a session's own file as not read, and says the switches of the root's alone", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
         writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
@@ -2389,25 +2383,23 @@ describe("doctor OpenCode below a checkout's root", () => {
         });
         const switches = async (cwd: string) =>
             (await toldBy(cwd)).told.filter((line) => line.startsWith("Memory switches"));
-        const line = `Memory switches: ${file} holds memory.enabled: false.`;
+        const roots = join(repo, ".eidnara", "eidnara.jsonc");
+        const notRead = `[config] ${file} is not read: an OpenCode session takes a project's settings from ${roots}. Put the setting there.`;
         try {
-            expect(await switches(sub)).toEqual([line]);
-            expect(warnings[0]).toStartWith(
-                `[config] ${file} is not the project's file: the plugin goes by the checkout's root, ${repo}. Eidnara's daemon still goes by this one, and by what the root's turns off,`,
-            );
-            // At the root the file is no session's own, and with no user file beside it the line stands as well.
-            expect(await switches(repo)).toEqual([]);
+            expect(await switches(sub)).toEqual([]);
+            expect(warnings[0]).toBe(notRead);
+            // The warning stands as well where that file is the only one.
             rmSync(join(configDir, "..", "eidnara"), { recursive: true });
             warnings.length = 0;
-            expect(await switches(sub)).toEqual([line]);
-            expect(warnings[0]).toStartWith(`[config] ${file} is not the project's file`);
+            expect(await switches(sub)).toEqual([]);
+            expect(warnings[0]).toBe(notRead);
             expect(warnings).not.toContain("No eidnara.jsonc found — using defaults");
-            // A file at the root has a line of its own beside it.
             mkdirSync(join(repo, ".eidnara"));
-            const roots = join(repo, ".eidnara", "eidnara.jsonc");
             writeFileSync(roots, '{"memory":{"enabled":false}}');
-            expect(await switches(sub)).toEqual([line.replace(file, roots), line]);
-            expect(await switches(repo)).toEqual([line.replace(file, roots)]);
+            for (const cwd of [sub, repo])
+                expect(await switches(cwd)).toEqual([
+                    `Memory switches: ${roots} holds memory.enabled: false.`,
+                ]);
         } finally {
             warnSpy.mockRestore();
         }

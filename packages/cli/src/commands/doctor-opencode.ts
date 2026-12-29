@@ -587,9 +587,8 @@ export async function runDoctor(
             : [{ label: tier.label, path, isProjectConfig: tier.isProjectConfig }];
     });
 
-    // The daemon still goes by a session's own file below the root, as the loader's warning says.
-    const ownFile = sessionOwnFile(cwd, root);
-    const loads = eidnaraConfigTiers.length > 0 || ownFile !== undefined || fault;
+    // A file of the session's own directory below the root is read by nothing, and the loader's warning names it.
+    const loads = eidnaraConfigTiers.length > 0 || sessionOwnFile(cwd, root) !== undefined || fault;
     if (!loads) {
         warn(`No eidnara.jsonc found — using defaults`);
         log.info("  Run 'setup' to create one with model recommendations");
@@ -624,8 +623,6 @@ export async function runDoctor(
         const off = describeSwitchesOff(tier.path, tier.label);
         if (off !== undefined) log.info(off);
     }
-    const ownOff = ownFile === undefined ? undefined : describeSwitchesOff(ownFile, "project");
-    if (ownOff !== undefined) log.info(ownOff);
     if (loads) {
         try {
             const result = loadSessionConfigDetailed(cwd).config;

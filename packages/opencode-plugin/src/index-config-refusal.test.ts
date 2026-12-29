@@ -238,21 +238,19 @@ describe("plugin factory with a config file that holds an unknown key", () => {
         try {
             expect(rpcStartSpy).toHaveBeenCalledTimes(1);
             const { readDisk } = authority.mock.results[0]?.value ?? {};
-            // The daemon refuses the file of the session's own directory, and folds nothing new there.
-            expect(readDisk().reason).toContain(` in ${left}. `);
-            writeConfig(left, {});
+            // Nothing reads the file of the session's own directory.
             expect(readDisk().kind).toBe("native");
             writeConfig(atRoot, { future_feature_flag: true });
             expect(readDisk().reason).toContain(` in ${atRoot}. `);
             // Under another user's root the later reads keep the session's own directory, as the start does.
             const user = spyOn(process, "getuid").mockReturnValue(statSync(directory).uid + 1);
             try {
-                expect(readDisk().kind).toBe("native");
+                expect(readDisk().reason).toContain(` in ${left}. `);
             } finally {
                 user.mockRestore();
             }
             expect(warned.mock.calls.map(([message]) => String(message))).toContainEqual(
-                expect.stringContaining(`${left} is not the project's file`),
+                expect.stringContaining(`${left} is not read: an OpenCode session takes`),
             );
         } finally {
             warned.mockRestore();

@@ -1237,6 +1237,18 @@ export function shownFilePath(path: string, limit = MAX_SHOWN_FILE_PATH_CHARS): 
     return start > 0 ? `…${tail}` : tail;
 }
 
+/**
+ * What names the project's settings `file` of a session's own directory that the session does not read, and the one at the
+ * checkout's root that it does `read`. `session` is the harness's, with its article.
+ */
+export function unreadProjectFileText(
+    file: string,
+    read: string,
+    session: "a Pi" | "an OpenCode",
+): string {
+    return `${shownFilePath(file)} is not read: ${session} session takes a project's settings from ${shownFilePath(read)}. Put the setting there.`;
+}
+
 /** A key that spells one of these tokens takes its name from the substituted value. */
 const SUBSTITUTION_TOKEN = /\{(?:env|file):/;
 

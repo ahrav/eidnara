@@ -47,7 +47,7 @@ import {
     lostPrincipalToken,
     parseEidnaraConfig,
     refuseUnusablePrincipal,
-    shownFilePath,
+    unreadProjectFileText,
     writesPrincipal,
 } from "@eidnara/opencode/config/schema/eidnara";
 import {
@@ -670,7 +670,7 @@ export function unreadProjectFileNotice(directory: string): string | undefined {
     } catch {
         // Also where the root holds no settings file: nothing shows then that `own` is the file that Pi reads.
     }
-    return `${shownFilePath(own)} is not read: a Pi session takes a project's settings from ${shownFilePath(read)}. Put the setting there.`;
+    return unreadProjectFileText(own, read, "a Pi");
 }
 
 function admissionOf(loadedFiles: readonly LoadedConfigFile[]): ConfigAdmission {

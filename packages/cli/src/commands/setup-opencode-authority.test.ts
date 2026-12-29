@@ -1043,7 +1043,6 @@ describe("runSetup derives the fold authority from the proposed document", () =>
     it.each([
         [".", "."],
         ["sub", "."],
-        ["sub", "sub"],
     ])("a project edit made while a prompt is open stops setup before any write, started in %s, edited in %s", async (start, edited) => {
         writeFileSync(opencodeConfig, JSON.stringify({ compaction: { auto: false } }));
         const project = startIn(start);
