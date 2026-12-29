@@ -71,11 +71,10 @@ describe("sandbox keep list", () => {
         () => {
             const node = join(nodeRoot(), "bin");
             for (const arm of ["pi-off", "pi-on", "pi-keyed"])
-                expect(sandboxPath(armSpec(arm)).split(":")).toContain(node);
+                expect(sandboxPath(armSpec(arm))).toBe(`${node}:/usr/local/bin:/usr/bin:/bin`);
             // A command that a task runs finds the same programs with each memory means.
-            for (const arm of ["oc-on", "oc-keyed"])
-                expect(sandboxPath(armSpec(arm))).toBe(sandboxPath(armSpec("oc-off")));
-            expect(sandboxPath(armSpec("oc-off")).split(":")).not.toContain(node);
+            for (const arm of ["oc-off", "oc-on", "oc-keyed"])
+                expect(sandboxPath(armSpec(arm))).toBe("/usr/local/bin:/usr/bin:/bin");
         },
     );
 

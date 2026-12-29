@@ -18,6 +18,9 @@ const read = (file) => JSON.parse(readFileSync(HOME + "/" + file, "utf8"));
 const write = (file, value) => writeFileSync(HOME + "/" + file, JSON.stringify(value));
 
 if (verb === "version") {
+    // The run's manifest as the first process of the arm finds it.
+    const manifest = HOME + "/../../../records/manifest.json";
+    if (existsSync(manifest)) writeFileSync(HOME + "/manifest.json", readFileSync(manifest));
     console.log("invented " + (process.env.INVENTED_RELEASE ?? "0.0.1"));
     process.exit(0);
 }
@@ -56,6 +59,7 @@ const seen = (name) => "mcp__" + server.name + "__" + name;
 const offered = names.filter((name) => allowed.includes(seen(name))).map(seen);
 const tools = [INVENTED_MODE === "bare" ? "shell" : "bash", ...offered].map((name) => ({ toolSpec: { name, inputSchema: { json: {} } } }));
 
+if (INVENTED_MODE === "die") process.exit(1);
 const session = flag("--go-on") ?? crypto.randomUUID();
 const messages = flag("--go-on") ? read(session + ".json") : [];
 console.log(JSON.stringify({ kind: "start", session }));

@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { realpathSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import { realDirectory } from "../atomic-publish";
 import { ensurePiInstall, pinnedOpencodeOnPath } from "../bedrock-peer/harness-runtime";
 import type { ArmSpec } from "./arms";
 
@@ -49,23 +50,12 @@ export function assertRunRootMaskable(runRoot: string, shared: readonly string[]
     }
 }
 
-/** `out` with its existing ancestor resolved through symlinks, as the sandbox will see it once it exists. */
-export function realRunRoot(out: string): string {
-    const missing: string[] = [];
-    let dir = out;
-    while (!existsSync(dir)) {
-        missing.unshift(basename(dir));
-        dir = dirname(dir);
-    }
-    return join(realpathSync(dir), ...missing);
-}
-
 /**
  * Throws where the sandbox cannot hide the run root `out` from arms that keep `keep`, or cannot name a path. It
  * checks the root before it exists, so a refused location leaves nothing behind.
  */
 export function checkRunRoot(out: string, keep: readonly string[]): void {
-    const runRoot = realRunRoot(out);
+    const runRoot = realDirectory(out);
     assertRunRootMaskable(runRoot, keep);
     // The launcher takes every path as one plain word; a path it cannot name fails here.
     for (const path of [...keep, resolve(out), runRoot]) plainPath(path);

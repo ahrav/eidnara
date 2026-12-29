@@ -398,4 +398,52 @@ describe("a harness from outside the tree", () => {
         },
         WINDOW_MS,
     );
+
+    it(
+        "records each task of a session that its first one ended, and goes on to the other arms",
+        async () => {
+            const two = {
+                ...workflowOf([[{ task: "task-1" }, { task: "task-2" }]]),
+                tasks: [...WORKFLOW.tasks, { id: "task-2", prompt: HERE }],
+            };
+            const reports = await lived("dying", {
+                harnesses: [parseHarness(JSON.stringify(stated(inMode("die"))))],
+                means: ["none"],
+                workflow: two,
+            });
+            const failures = [
+                "task-1: ended with 1: ",
+                "task-2: the session ended at an earlier prompt: ended with 1: ",
+            ];
+            const told = { unanswered: 2, failures };
+            expect(reports).toMatchObject([told, told]);
+            expect(record("dying", "none").rows.map(({ answer }) => answer)).toEqual([null, null]);
+        },
+        WINDOW_MS,
+    );
+
+    it(
+        "keeps the reports of the arms that ended where the next one's cannot be written",
+        async () => {
+            const dir = join(root, "unwritten");
+            let asked = 0;
+            const run = lived("unwritten", {
+                means: ["none"],
+                workflow: workflowOf(ALONE),
+                upstream: (command, sent) => {
+                    // The first call is the driver's own, and each arm's one task is a call.
+                    if (++asked === 3) chmodSync(dir, 0o500);
+                    return model(command, sent);
+                },
+            });
+            try {
+                await expect(run).rejects.toThrow("EACCES");
+            } finally {
+                chmodSync(dir, 0o700);
+            }
+            const reports = JSON.parse(readFileSync(join(dir, "work.json"), "utf8"));
+            expect(reports).toMatchObject([{ harness: "outside", age: "fresh", means: "none" }]);
+        },
+        WINDOW_MS,
+    );
 });

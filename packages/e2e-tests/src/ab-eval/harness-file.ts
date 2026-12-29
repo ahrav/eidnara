@@ -72,8 +72,9 @@ const serverWord =
             ? value
             : filled("home", "project", "server", "names", ...more)(value, at);
 
+/** The scorer reads some of these in 32 bits. */
 const count: Check<number> = (value, at) =>
-    Number.isSafeInteger(value) && (value as number) >= 0
+    Number.isSafeInteger(value) && (value as number) >= 0 && (value as number) < 2 ** 32
         ? (value as number)
         : refuse(at, "is not a count");
 
@@ -222,9 +223,13 @@ export function fill(line: string, places: Record<string, string>): string {
     return line.replace(PLACE, (place, name) => places[name] ?? place);
 }
 
-/** The file that a harness's executable names on the PATH of the harness's own environment. */
+/**
+ * The file that a harness's executable names on the PATH of the harness's own environment. A directory of an arm's own is
+ * not known ahead of the arm, so the lookup ends at one: a program behind it could be another than the harness starts.
+ */
 export function programOf({ executable, env }: HarnessCommand): string {
-    const path = fill(env.PATH ?? "", { path: process.env.PATH ?? "" });
+    const [known = ""] = (env.PATH ?? "").split(/[^:]*\{(?:home|project)\}/);
+    const path = fill(known, { path: process.env.PATH ?? "" });
     const program = Bun.which(executable, { PATH: path });
     if (!program) throw new Error(`${executable} is not on the PATH of its harness`);
     return program;

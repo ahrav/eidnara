@@ -1,6 +1,14 @@
 /** `eval:compare`: one comparison of memory means, from its arguments to a run's whole directory. */
 import { spawnSync } from "node:child_process";
-import { constants, copyFileSync, existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import {
+    constants,
+    copyFileSync,
+    existsSync,
+    readdirSync,
+    readFileSync,
+    realpathSync,
+    rmSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 import { checkPlatform } from "@eidnara/opencode/shared/host-lifecycle/bootstrap";
@@ -11,6 +19,7 @@ import { runIsolation, type Starter } from "../src/ab-eval/isolation-run";
 import * as sandbox from "../src/ab-eval/sandbox";
 import * as usage from "../src/ab-eval/usage";
 import { readWorkflow } from "../src/ab-eval/workflow";
+import { realDirectory } from "../src/atomic-publish";
 import * as runtime from "../src/bedrock-peer/harness-runtime";
 import { EVAL_RUNNER, isExecutableFile } from "../src/rust-runner/daemon-examples";
 import { buildDaemonExample } from "../src/rust-runner/hermetic-host";
@@ -42,7 +51,7 @@ function parseCompareArgs(argv: readonly string[]) {
     const args = [...argv];
     const how = { strict: false, allowPositionals: true } as const;
     const { values, positionals } = parseArgs({ args, options, ...how });
-    const unknown = Object.keys(values).filter((name) => !(name in options));
+    const unknown = Object.keys(values).filter((name) => !Object.hasOwn(options, name));
     const unexpected = [...unknown.map((name) => `--${name}`), ...positionals];
     // A value of `--plan` would else read as a run that was asked for.
     if (typeof values.plan === "string") unexpected.push(`--plan=${values.plan}`);
@@ -76,7 +85,8 @@ function parseCompareArgs(argv: readonly string[]) {
         workflow: path("workflow"),
         inputs: path("inputs"),
         labels: path("labels"),
-        out: path("out"),
+        // A link that changes during the run leads the driver, the steps and the sandbox to one place all the same.
+        out: realDirectory(path("out")),
         means: get("means")
             .split(",")
             .map((word) => oneOf("means", files.MEANS, word)),
@@ -103,8 +113,14 @@ function readAs<T>(path: string, parse: (text: string) => T): T {
     }
 }
 
-const git = (repo: string, ...words: string[]) =>
-    spawnSync("git", ["-C", repo, ...words], { encoding: "utf8" });
+/** Git over `repo`, whatever repository the caller's environment names. */
+function git(repo: string, ...words: string[]) {
+    const own = Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_"));
+    return spawnSync("git", ["-C", repo, ...words], {
+        encoding: "utf8",
+        env: Object.fromEntries(own),
+    });
+}
 
 function checkoutOf(repo: string): { commit: string; clean: boolean } {
     const head = git(repo, "rev-parse", "HEAD");
@@ -131,7 +147,10 @@ function checkRecord(
         );
     if (!isClean) refuse("a clean checkout; `git status` shows changes");
     for (const [i, path] of asked.harnesses.entries()) {
-        if (git(repo, "ls-files", "--error-unmatch", "--", realpathSync(path)).status !== 0)
+        if (
+            git(repo, "--literal-pathspecs", "ls-files", "--error-unmatch", realpathSync(path))
+                .status !== 0
+        )
             refuse(`a clean checkout; ${path} is not tracked`);
         const { driver: way, version } = harnesses[i] as files.HarnessFile;
         // An arm of the driver `command` asks its program for the release itself.
@@ -155,7 +174,10 @@ function programsOf({ name, driver, command }: files.HarnessFile): [string, stri
     if (driver === "opencode-serve") return [[name, sandbox.opencodeBinary()]];
     if (driver === "pi-rpc") {
         const cli = runtime.piClosureEntrypoint(runtime.ensurePiInstall());
-        return Object.entries({ [name]: cli, node: join(sandbox.nodeRoot(), "bin/node") });
+        return [
+            [name, cli],
+            ["node", join(sandbox.nodeRoot(), "bin/node")],
+        ];
     }
     return command ? [[name, files.programOf(command)]] : [];
 }
@@ -206,7 +228,7 @@ export async function main(argv: readonly string[], given: Given = {}): Promise<
 
 async function run(asked: Asked, given: Given): Promise<number> {
     const { kind, out, payloadManifest, fixtureBin, means } = asked;
-    const { labels, thresholds, releaseFixture, releasePiPlugin } = asked;
+    const { releaseFixture, releasePiPlugin } = asked;
     const { repo = REPO_ROOT, start = started, live = driver.compare } = given;
     const harnesses = asked.harnesses.map((path) => readAs(path, files.parseHarness));
     const workflow = readAs(asked.workflow, readWorkflow);
@@ -218,9 +240,15 @@ async function run(asked: Asked, given: Given): Promise<number> {
     const platform = (given.platform ?? checkPlatform)();
     if (!platform.ok)
         fail(`this host is not Linux x64 gnu (${platform.detail}). Nothing was started.`);
-    for (const path of [labels, thresholds, releaseFixture, releasePiPlugin])
+    for (const path of [asked.labels, asked.thresholds, releaseFixture, releasePiPlugin])
         if (path && !existsSync(path)) fail(`${path} is absent`);
+    // The scorer reads the files that are checked here, also where a link to one changes during the run.
+    const [labels = "", thresholds] = [asked.labels, asked.thresholds].map(
+        (path) => path && realpathSync(path),
+    );
     const checkout = checkoutOf(repo);
+    if (existsSync(out) && readdirSync(out).length > 0)
+        fail(`${out} already holds entries from an earlier run; pass a fresh --out`);
     if (kind) checkRecord(asked, harnesses, checkout.clean, given);
     if (payloadManifest) {
         const { schema } = readAs(payloadManifest, JSON.parse);
@@ -231,17 +259,22 @@ async function run(asked: Asked, given: Given): Promise<number> {
         fail(`${fixtureBin} is not an executable file; \`${usage.FIXTURE_BUILD}\``);
     const specs = driver.specsOf({ harnesses, means });
     checkHost(specs, fixtureBin);
-    const runner = await (given.runner ?? (() => buildDaemonExample(EVAL_RUNNER)))();
-    // The older-store test loads this tree's Pi extension too.
-    if (releaseFixture || specs.some(sandbox.runsEidnara)) (given.build ?? buildBundles)();
-    const binaries = Object.entries({
-        direct_host_fixture: fixtureBin,
-        eval_runner: runner,
-        bun: process.execPath,
-        ...Object.fromEntries(harnesses.flatMap(programsOf)),
-        ...(payloadManifest && { payload_manifest: payloadManifest }),
-        ...(releaseFixture && { release_direct_host_fixture: releaseFixture }),
-    });
+    // Its override can be a path of the caller's directory, and each step starts in the checkout.
+    const runner = resolve(await (given.runner ?? (() => buildDaemonExample(EVAL_RUNNER)))());
+    // OpenCode's configuration names the bundle with each means, and the older-store test loads the Pi extension.
+    if (releaseFixture || specs.some(({ harness }) => harness !== "command"))
+        (given.build ?? buildBundles)();
+    const named: [string, string][] = [
+        ["direct_host_fixture", fixtureBin],
+        ["eval_runner", runner],
+        ["bun", process.execPath],
+        ...harnesses.flatMap(programsOf),
+        ["payload_manifest", payloadManifest],
+        ["release_direct_host_fixture", releaseFixture],
+    ];
+    const binaries = new Map(named.filter(([, path]) => path));
+    const taken = named.find(([name, path]) => path && binaries.get(name) !== path);
+    if (taken) fail(`two binaries of the run are named ${taken[0]}`);
     const reports = await live({
         workflow,
         harnesses,
@@ -255,7 +288,10 @@ async function run(asked: Asked, given: Given): Promise<number> {
         stated: {
             kind,
             started_at: new Date().toISOString(),
-            binaries: binaries.map(([name, path]) => ({ name, digest: driver.binaryDigest(path) })),
+            binaries: [...binaries].map(([name, path]) => ({
+                name,
+                digest: driver.binaryDigest(path),
+            })),
             ...asked.bound,
             checkout,
         },

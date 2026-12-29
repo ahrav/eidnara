@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
+import { publishJsonAtomically, realDirectory } from "../atomic-publish";
 import { canonicalJson } from "../canonical-json";
 import { waitFor } from "../harness-primitives";
 import { waitForSearchCaughtUp } from "../rust-runner/payload-host";
@@ -28,7 +29,7 @@ import { type HarnessFile, MEANS, parseHarness, parseInputs, programOf } from ".
 import { type KeyedRow, rowText } from "./keyed-log";
 import { procStats } from "./procs";
 import { claimRunDir } from "./run-dir";
-import { checkRunRoot, programDirs, realRunRoot, runsEidnara, sharedKeep } from "./sandbox";
+import { checkRunRoot, programDirs, runsEidnara, sharedKeep } from "./sandbox";
 import { digestsOf, readWorkflow, sha256, type Workflow, type WorkflowTurn } from "./workflow";
 import { initRepo, type Turn, writeRepo } from "./world";
 
@@ -831,7 +832,7 @@ function taken(given: Comparison): Comparison {
         .filter(runsEidnara)
         .map(({ memory }) => `/arms/${harnesses.length - 1}-fresh-${memory}/host-data`.length);
     const [bytes, room] = [
-        Buffer.byteLength(realRunRoot(given.dir)),
+        Buffer.byteLength(realDirectory(given.dir)),
         MAX_ROOT_BYTES - Math.max(0, ...roots),
     ];
     if (roots.length > 0 && bytes > room)
@@ -890,9 +891,9 @@ export async function compare(given: Comparison): Promise<ArmReport[]> {
     writeFileSync(join(armRoot(dir, "records"), "manifest.json"), manifestText, { flag: "wx" });
     const reports: ArmReport[] = [];
     for (const cell of cells) {
-        for (const kind of meansOf(comparison, cell.harness)) {
-            reports.push(await runArm(comparison, cell, kind, build));
-            writeFileSync(join(dir, "work.json"), `${JSON.stringify(reports, null, 2)}\n`);
+        for (const means of meansOf(comparison, cell.harness)) {
+            reports.push(await runArm(comparison, cell, means, build));
+            publishJsonAtomically(reports, join(dir, "work.json"));
         }
     }
     return reports;

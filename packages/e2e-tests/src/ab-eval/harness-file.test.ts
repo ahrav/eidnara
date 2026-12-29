@@ -200,6 +200,11 @@ describe("programOf", () => {
                 expect(() => programOf(command({ PATH: "/nonexistent" }))).toThrow(
                     "invented is not",
                 );
+                // An arm's own directory can hold another program of the name, and none stands ahead of the arm.
+                const later = "{project}/scripts:{path}";
+                expect(() => programOf(command({ PATH: later }))).toThrow("invented is not");
+                const behind = `${join(root, "own")}:{project}/scripts`;
+                expect(programOf(command({ PATH: behind }))).toBe(join(root, "own/invented"));
             } finally {
                 process.env.PATH = path;
             }

@@ -76,6 +76,8 @@ export class CommandArm extends Arm {
     private child: Bun.Subprocess | null = null;
     private sid: string | null = null;
     private hasAsked = false;
+    /** Why the session's last prompt failed, where it did. */
+    private failure: string | undefined;
 
     constructor(
         spec: ArmSpec,
@@ -178,6 +180,13 @@ export class CommandArm extends Arm {
 
     async prompt(text: string, timeoutMs: number): Promise<PromptResult> {
         const { prompt, model } = this.command;
+        // A process that failed ahead of naming its session leaves none to go on in, and a new one is another session.
+        if (this.failure !== undefined && this.sid === null)
+            return {
+                answer: "",
+                ms: 0,
+                error: `the session ended at an earlier prompt: ${this.failure}`,
+            };
         if (this.hasAsked && this.sid === null)
             throw new Error(`${this.harness.name} named no session to go on in`);
         const line = this.sid === null ? prompt.first : prompt.next;
@@ -188,6 +197,7 @@ export class CommandArm extends Arm {
         const { output, ms, timedOut, error } = await this.run(argv, timeoutMs);
         const { answer, session, calls, isBroken } = readOutput(output, this.command.answer);
         this.sid = session ?? this.sid;
+        this.failure = error;
         if (timedOut) return { answer: "", ms, error, timedOut };
         if (error) return { answer: "", ms, error };
         // The answer can stand in the broken part, and an earlier text would be taken for it.
@@ -206,6 +216,7 @@ export class CommandArm extends Arm {
         await this.stopChild();
         this.sid = null;
         this.hasAsked = false;
+        this.failure = undefined;
     }
 
     /** The process of the prompt that runs; none runs between two. */

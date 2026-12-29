@@ -51,8 +51,13 @@ function openCases(records: string): string[] {
         .filter((name) => name.endsWith(".json"))
         .map((name) => readFileSync(join(records, name), "utf8"));
     const open = texts.flatMap((text) => {
-        const { case: number, daemon } = JSON.parse(text);
-        return daemon === "build" && text.includes('"not_run"') ? [Number(number)] : [];
+        try {
+            const { case: number, daemon } = JSON.parse(text);
+            return daemon === "build" && text.includes('"not_run"') ? [Number(number)] : [];
+        } catch {
+            // The report's step refuses a record that was cut short, and names its file.
+            return [];
+        }
     });
     return CASES.filter((_, i) => open.includes(i + 1));
 }

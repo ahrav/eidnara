@@ -17,7 +17,7 @@ import {
     symlinkSync,
     writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import type { ArmReport, Comparison, RecordHead } from "../src/ab-eval/compare";
 import type { Upstream } from "../src/ab-eval/gateway";
 import {
@@ -132,14 +132,10 @@ describe("eval:compare", () => {
 
     it("says in the manifest what the run was, ahead of the first arm", async () => {
         const before = Date.now();
-        let atFirstArm = "";
-        const upstream: Upstream = (command, sent) => {
-            // The first call is the one request ahead of the directory's claim.
-            if (asked === 1) atFirstArm = readFileSync(join(out, "records/manifest.json"), "utf8");
-            return counted(command, sent);
-        };
         const bound = ["--host-revision", "invented-host-7", "--contract-version", "2"];
-        expect(await command(bound, { upstream })).toBe(0);
+        expect(await command(bound)).toBe(0);
+        // The program of the first arm kept what stood there as it was asked for its version, ahead of all else.
+        const atFirstArm = readFileSync(join(out, "arms/0-fresh-none/home/manifest.json"), "utf8");
         const manifest = JSON.parse(atFirstArm);
         const digests = Object.fromEntries(
             manifest.binaries.map(({ name, digest }: { name: string; digest: object }) => [
@@ -354,9 +350,8 @@ describe("eval:compare", () => {
             expect(await command(ofRecord())).toBe(1);
         });
         expect(heard).toEqual(["the run has no gate object"]);
-        const manifestOf = () =>
-            JSON.parse(readFileSync(join(out, "records/manifest.json"), "utf8"));
-        expect(manifestOf().binaries.at(-1)).toEqual({
+        const manifest = JSON.parse(readFileSync(join(out, "records/manifest.json"), "utf8"));
+        expect(manifest.binaries.at(-1)).toEqual({
             name: "payload_manifest",
             digest: { kind: "present", sha256: digestOf(given.files.payload) },
         });
@@ -383,7 +378,6 @@ describe("eval:compare", () => {
         // The stand-in for `sudo` set another home, and the harness was given the one of its file.
         const env = JSON.parse(readFileSync(join(out, "arms/0-fresh-none/home/env.json"), "utf8"));
         expect(env.HOME).toBe(join(out, "arms/0-fresh-none/home"));
-        const manifest = JSON.parse(readFileSync(join(out, "records/manifest.json"), "utf8"));
         expect(manifest.kind).toBe("development");
         expect(manifest.fixed.permissions.value.sandbox).toBe("on");
         for (const age of ["fresh", "aged"])
@@ -396,35 +390,37 @@ describe("eval:compare", () => {
             }
     });
 
-    it("ends nonzero and names the task and its reason, or the arm that stored nothing, with the report written", async () => {
-        const report = (means: ArmReport["means"], change: Partial<ArmReport>): ArmReport => ({
-            harness: "outside",
-            age: "aged",
-            means,
-            unanswered: 0,
-            failures: [],
-            stored: null,
-            searchAdmission: null,
-            fusedSearches: [],
-            workTurns: [],
-            ...change,
-        });
+    const report = (means: ArmReport["means"], change: Partial<ArmReport>): ArmReport => ({
+        harness: "outside",
+        age: "aged",
+        means,
+        unanswered: 0,
+        failures: [],
+        stored: null,
+        searchAdmission: null,
+        fusedSearches: [],
+        workTurns: [],
+        ...change,
+    });
+    const reason = "task-1: the invented stream ended without a stop reason";
+    it.each([
+        [
+            "a task got no answer",
+            report("none", { unanswered: 1, failures: [reason] }),
+            `outside-aged-none: 1 of 1 probes got no answer; ${reason}`,
+        ],
+        [
+            "an arm with Eidnara stored nothing",
+            report("eidnara", { stored: false }),
+            "outside-aged-eidnara: Eidnara stored no memory",
+        ],
+    ])("ends nonzero and says so with the report written where %s", async (_, of, line) => {
         const live = async ({ dir }: { dir: string }) => {
             mkdirSync(dir, { recursive: true });
-            return [
-                report("none", {
-                    unanswered: 1,
-                    failures: ["task-1: the invented stream ended without a stop reason"],
-                }),
-                report("eidnara", { stored: false }),
-                report("eidnara_off", {}),
-            ];
+            return [of, report("eidnara_off", {})];
         };
         expect(await command([], { live })).toBe(1);
-        expect(heard).toEqual([
-            "outside-aged-none: 1 of 1 probes got no answer; task-1: the invented stream ended without a stop reason",
-            "outside-aged-eidnara: Eidnara stored no memory",
-        ]);
+        expect(heard).toEqual([line]);
         expect(existsSync(join(out, "report/report.md"))).toBe(true);
     });
 
@@ -497,7 +493,13 @@ describe("eval:compare", () => {
         ["an edit", () => {}],
         [
             "a commit",
-            () => given.git("add", ".") && given.git("commit", "--quiet", "-m", "An edit"),
+            () => {
+                const before = given.git("rev-parse", "HEAD");
+                given.git("add", ".");
+                given.git("commit", "--quiet", "-m", "An edit");
+                expect(given.git("rev-parse", "HEAD")).not.toBe(before);
+                expect(given.git("status", "--porcelain")).toBe("");
+            },
         ],
     ])("leaves no gate object of a run of record under which the checkout changed: %s", async (_, then) => {
         const start = (of: Start) => {
@@ -574,6 +576,128 @@ describe("eval:compare", () => {
         expect(readFileSync(join(out, "records/outside-aged-keyed.jsonl"), "utf8")).toBe(record);
     });
 
+    it("refuses a directory that is taken, a fixture that does not run and a place that is no checkout, ahead of its request", async () => {
+        const refused = async (named: string, more: string[], change: Partial<Given> = {}) => {
+            heard.length = 0;
+            expect(await command(more, change)).toBe(1);
+            expect(heard.join()).toContain(named);
+            expect({ asked, started }).toEqual({ asked: 0, started: [] });
+        };
+        await refused("is not read as a checkout", [], { repo: join(root, "bin") });
+        chmodSync(given.fixture, 0o644);
+        await refused("is not an executable file", []);
+        chmodSync(given.fixture, 0o755);
+        mkdirSync(out, { recursive: true });
+        writeFileSync(join(out, "of another"), "");
+        await refused("an earlier run", []);
+        expect(readdirSync(out)).toEqual(["of another"]);
+    });
+
+    it("reads its own checkout, whatever repository the environment names", async () => {
+        const other = join(root, "other");
+        mkdirSync(other);
+        const second = inventedArguments(other);
+        second.git("commit", "--quiet", "--allow-empty", "-m", "Another commit");
+        const own = given.git("rev-parse", "HEAD");
+        const names = { GIT_DIR: join(second.repo, ".git"), GIT_WORK_TREE: second.repo };
+        Object.assign(process.env, names);
+        try {
+            expect(await command()).toBe(0);
+            writeFileSync(join(given.repo, "a new file"), "");
+            heard.length = 0;
+            out = join(root, "runs/two");
+            expect(await command(ofRecord())).toBe(1);
+        } finally {
+            for (const name of Object.keys(names)) delete process.env[name];
+        }
+        const manifest = join(root, "runs/one/records/manifest.json");
+        expect(JSON.parse(readFileSync(manifest, "utf8")).checkout).toEqual({
+            commit: own,
+            clean: true,
+        });
+        expect(heard.join()).toContain("`git status` shows changes");
+    });
+
+    it("takes the name of a harness file as it is written and as no pattern", async () => {
+        // The name of the ignored file would match the tracked one's.
+        const ignored = join(given.repo, "outsid[e].json");
+        writeFileSync(join(given.repo, ".git/info/exclude"), "outsid\\[e\\].json\n");
+        writeFileSync(ignored, readFileSync(given.files.harness));
+        given.argv[1] = ignored;
+        expect(await command(ofRecord())).toBe(1);
+        expect(heard.join()).toContain(`${ignored} is not tracked`);
+        expectUntouched();
+    });
+
+    it("refuses a harness whose name another binary of the manifest has", async () => {
+        const file = JSON.parse(readFileSync(given.files.harness, "utf8"));
+        writeFileSync(given.files.harness, JSON.stringify({ ...file, name: "bun" }));
+        const inputs = JSON.parse(readFileSync(given.files.inputs, "utf8"));
+        inputs.permissions.tools.bun = inputs.permissions.tools.outside;
+        writeFileSync(given.files.inputs, JSON.stringify(inputs));
+        expect(await command()).toBe(1);
+        expect(heard).toEqual(["eval:compare: two binaries of the run are named bun"]);
+        expectUntouched();
+    });
+
+    it("starts the scorer that it hashed, where its path is the caller's own", async () => {
+        const near = relative(process.cwd(), runner);
+        expect(await command([], { runner: async () => near })).toBe(0);
+        expect(started.slice(2).map(({ argv }) => argv[0])).toEqual([runner, runner]);
+    });
+
+    it("goes by the files and the directory that it checked, where a link to one changes during the run", async () => {
+        const link = join(root, "link.json");
+        const place = join(root, "place");
+        const [first, second] = ["first", "second"].map((name) => join(root, name)) as [
+            string,
+            string,
+        ];
+        for (const dir of [first, second]) mkdirSync(dir);
+        symlinkSync(given.files.labels, link);
+        symlinkSync(first, place);
+        given.argv[given.argv.indexOf("--labels") + 1] = link;
+        const real = join(first, "run");
+        out = join(place, "run");
+        const upstream: Upstream = (command, sent) => {
+            if (asked === 1)
+                for (const [path, to] of [
+                    [link, given.files.workflow],
+                    [place, second],
+                ] as const) {
+                    rmSync(path);
+                    symlinkSync(to, path);
+                }
+            return counted(command, sent);
+        };
+        const start = (of: Start) => {
+            // What the steps leave stands in the directory that they are given.
+            out = real;
+            return planting(of);
+        };
+        expect(await command([], { upstream, start })).toBe(0);
+        expect(started[2]?.argv).toContain(given.files.labels);
+        expect(started[2]?.argv).toContain(join(real, "records"));
+        expect(readdirSync(real)).toContain("fault-cases.tsv");
+        expect(readdirSync(second)).toEqual([]);
+    });
+
+    it("goes on to the report where a record of the isolation target was cut short", async () => {
+        const start = (of: Start) => {
+            const status = planting(of);
+            if (of.env?.PORTABLE_ISOLATION_DAEMON === "build")
+                writeFileSync(join(out, "isolation/case-3-build.json"), "{");
+            return status;
+        };
+        expect(await command([], { start })).toBe(0);
+        expect(started.map(({ argv }) => argv[1])).toEqual([
+            "+1.98",
+            "+1.98",
+            "compare-score",
+            "compare-report",
+        ]);
+    });
+
     it("answers --help with each flag, and --plan with the run's size, and starts nothing", async () => {
         expect(await main(["--help"])).toBe(0);
         const listed = [...heard.join("\n").matchAll(/^ {2}--(\S+) </gm)].map(([, name]) => name);
@@ -626,6 +750,8 @@ describe("eval:compare", () => {
         await refused("whole number", ["--host-revision", "invented", "--contract-version", "2a"]);
         await refused("unexpected arguments: --bogus", ["--bogus"]);
         await refused("unexpected arguments: stray", ["stray"]);
+        // A name that every object inherits is no flag.
+        await refused("unexpected arguments: --constructor", ["--constructor"]);
         await refused("unexpected arguments: --plan=true", ["--plan=true"]);
         await refused("--kind needs a value", ["--kind", ""]);
         await refused("--kind needs a value", ["--kind"]);
@@ -643,6 +769,10 @@ describe("eval:compare", () => {
             JSON.stringify({ ...inputs, time: { ...inputs.time, pace_ms: -1 } }),
         );
         await refused("inputs file: $.time.pace_ms is not a count", []);
+        // The scorer reads a budget in 32 bits.
+        const wide = { ...inputs, budget: { ...inputs.budget, max_tool_calls: 2 ** 32 } };
+        writeFileSync(given.files.inputs, JSON.stringify(wide));
+        await refused("inputs file: $.budget.max_tool_calls is not a count", []);
         const tools = { outside: { none: "bash" } };
         writeFileSync(given.files.inputs, JSON.stringify({ ...inputs, permissions: { tools } }));
         await refused("inputs file: $.permissions.tools.outside.none is not a list", []);
