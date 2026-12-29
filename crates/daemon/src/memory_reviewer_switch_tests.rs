@@ -125,7 +125,7 @@ async fn a_review_that_the_host_refuses_for_the_session_was_not_sent() {
                 &mut Default::default(),
             )
             .await;
-        assert_eq!(failed.unwrap_err(), HostFailure { error, sent }, "{code}");
+        assert_eq!(failed.err(), Some(HostFailure { error, sent }), "{code}");
     }
 }
 
@@ -164,7 +164,13 @@ impl Rig {
             );
         }
         let status = Arc::new(MemoryReviewerStatus::default());
-        let worker = new_worker(&handler, &state, &store, dir.path(), &status);
+        let worker = new_worker(
+            &handler,
+            Arc::clone(&handler.producer_factory),
+            &store,
+            dir.path(),
+            &status,
+        );
         Self {
             config,
             handler,
@@ -246,6 +252,7 @@ impl Rig {
                 epoch: self.handler.source_capture.epoch(),
                 documents: None,
                 candidates: true,
+                transient_tools: Default::default(),
             })
             .expect("a charged window")
             .run();
@@ -341,7 +348,7 @@ impl Rig {
     fn restarted(&self) -> Arc<Worker> {
         new_worker(
             &self.handler,
-            &self.state,
+            Arc::clone(&self.handler.producer_factory),
             &self.store,
             self._dir.path(),
             &self.status,
@@ -635,7 +642,7 @@ async fn a_listing_that_does_not_return_ends_the_pass_with_a_line() {
 
 fn new_worker(
     handler: &Handler,
-    state: &Arc<ProducerState>,
+    producers: Arc<dyn HistorySummarizerProducerFactory>,
     store: &Arc<MemoryStore>,
     home: &Path,
     status: &Arc<MemoryReviewerStatus>,
@@ -649,26 +656,27 @@ fn new_worker(
             credentials: Default::default(),
             credential_identities: Default::default(),
             worker_instance: "worker-switch".to_string(),
+            names_bedrock_endpoint: false,
         }),
         home: home.to_path_buf(),
         store: Arc::clone(store),
         kernel: Arc::new(move || kernel.kernel_store().ok()),
         projects: Arc::new(move || module_projects(&project_store, &bindings, None)),
+        open_routes: Arc::new(|_| None),
         status: Arc::clone(status),
         permits: Arc::new(InvestigationPermits::default()),
         providers: Providers::production(None),
         rejection: Default::default(),
         switched: SwitchedReview::through(
-            Arc::new(TestProducerFactory {
-                state: Arc::clone(state),
-            }),
+            producers,
             handler.capture_consent.clone(),
             handler.review_reads.clone(),
             memory_by_root(handler.config_loader()),
             // As the daemon builds it: the coordinator says whether a search lifecycle owner runs the claim consumer.
             Some(Arc::new(move || claims.claims_feed_search())),
             Arc::clone(&handler.review_classifiers),
-        ),
+        )
+        .with_model_usage(Arc::clone(&handler.model_usage)),
     })
 }
 
@@ -681,6 +689,96 @@ const RETIRE_CITING_SOURCE: &str = r#"{"v":1,"step":{"kind":"propose","action":"
 const RETIRE_CITING_MEMORY: &str = r#"{"v":1,"step":{"kind":"propose","action":"retire","support":[],"contradictions":[{"alias":"ref-1"}],"limitations":[],"uncertainty":"low"}}"#;
 const RETIRE_UNSURE: &str = r#"{"v":1,"step":{"kind":"propose","action":"retire","support":[],"contradictions":[{"alias":"ref-3"}],"limitations":[],"uncertainty":"medium"}}"#;
 const REVISE_CITING_LATER: &str = r#"{"v":1,"step":{"kind":"propose","action":"revise","new_text":"User stated: Cut release branches from main every Tuesday.","support":[],"contradictions":[{"alias":"ref-3"}],"limitations":[],"uncertainty":"low"}}"#;
+
+/// The worker's hosted review calls count in the bound project's status, not in the session.
+/// The recorded-review caveat stands independently, even once its gate closes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn hosted_review_usage_and_the_recorded_gate_are_independent_in_status() {
+    use crate::history_summarizer_producer::host_tests::TestHost;
+
+    let host = TestHost::answering(
+        &json!({"input": 12, "output": 7, "cache_read": 4, "cache_write": 0}),
+        |request| match request.model.as_str() {
+            ANSWERING_SMALL => FLAG.to_owned(),
+            ANSWERING_MODEL => RETIRE_CITING_LATER.to_owned(),
+            other => panic!("unexpected review model: {other}"),
+        },
+    )
+    .await;
+    let rig = Rig::open(ReviewApply::Propose).await;
+    for (channel, session) in [(FIRST, "s1"), (SECOND, "s2"), (THIRD, "s3")] {
+        rig.handler.bind_route(
+            test_route(channel),
+            SessionBinding {
+                config: rig.config.clone(),
+                credential_fingerprints: BTreeMap::new(),
+                provider_addresses: StatedAddresses::default(),
+                ..binding_with_harness(rig.project.to_str().unwrap(), "pi", session)
+            },
+        );
+    }
+    rig.state_rules(&[THURSDAY]).await;
+    rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+        .await;
+    let review = &rig.handler.memory_reviewer_status;
+    let status = async || {
+        tool_body(
+            rig.handler
+                .handle_session_status_value(
+                    test_route(FIRST),
+                    &json!({"method": "session.status", "session_id": "s1"}),
+                )
+                .await,
+        )
+    };
+    review.set_switched_review(true);
+    let switched = status().await;
+    assert!(switched.get("recorded_review_usage_excluded").is_none());
+    assert!(switched.get("model_usage").is_none());
+    review.set_activation(ActivationState::Open);
+    let recorded = status().await;
+    assert_eq!(recorded["recorded_review_usage_excluded"], true);
+    assert!(recorded.get("model_usage").is_none());
+
+    let worker = new_worker(
+        &rig.handler,
+        host.producer_factory(),
+        &rig.store,
+        rig._dir.path(),
+        &rig.status,
+    );
+    let settled = tokio::time::timeout(
+        Duration::from_secs(30),
+        worker.drain(&CancellationToken::new()),
+    )
+    .await
+    .expect("the switched review settles");
+    assert_eq!(settled, 1);
+
+    let counted = status().await;
+    assert_eq!(
+        counted["model_usage"]["project"],
+        json!([{
+            "kind": "review", "calls": 2, "unreported": 0, "refused": 0,
+            "input": 24, "output": 14, "cache_read": 8, "cache_write": 0
+        }])
+    );
+    assert!(counted["model_usage"].get("session").is_none());
+    assert_eq!(counted["recorded_review_usage_excluded"], true);
+    let other = rig.project.join("other-project");
+    let unrelated = binding_with_harness(other.to_str().unwrap(), "pi", "s1");
+    assert!(rig.handler.model_usage.status(&unrelated).is_none());
+    review.expire_for_test();
+    let stale = status().await;
+    assert_eq!(stale["recorded_review_usage_excluded"], true);
+    assert_eq!(stale["model_usage"], counted["model_usage"]);
+    review.set_activation(ActivationState::Closed("absent"));
+    review.set_switched_review(false);
+    let closed = status().await;
+    assert_eq!(closed["recorded_review_usage_excluded"], true);
+    assert_eq!(closed["model_usage"], counted["model_usage"]);
+    host.end().await;
+}
 
 /// States two rules, then has the user replace the first in a later session, and runs the review to its end with the model retiring the replaced rule. The other rule has no later evidence and is left unreviewed.
 async fn reviewed(apply: ReviewApply) -> Rig {
@@ -7439,6 +7537,7 @@ async fn each_session_review_of_a_pass_evaluates_the_owners_record_again() {
                 epoch: rig.handler.source_capture.epoch(),
                 documents: None,
                 candidates: true,
+                transient_tools: Default::default(),
             })
             .expect("a charged window")
             .run();

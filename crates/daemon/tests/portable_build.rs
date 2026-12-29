@@ -50,9 +50,8 @@ use gateway_process::{
 };
 use portable_conformance::{
     BindExpect, BuildProvider, CAUTIONED_SOURCE, Case, CaseResult, Caution, Launch, Memory, Needed,
-    Provider, ProviderError, Report, Routes, ScriptedProvider, Sent, Statement, Step, StoreState,
-    Stored, ThroughClient, comparison, fixtures_dir, fixtures_version_2_dir, load_cases, run,
-    run_dir,
+    Provider, ProviderError, Routes, ScriptedProvider, Sent, Statement, Step, StoreState, Stored,
+    ThroughClient, comparison, fixtures_dir, load_cases, run, run_dir,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, DEADLINE_MS, EndBody,
@@ -3314,8 +3313,9 @@ fn the_release_cases_give_the_same_results_through_a_client_that_is_a_program_in
     assert_eq!(words.lines().count(), 330, "one word for each line sent");
 }
 
-/// Runs the case files of `dir` on a real build, which leaves no daemon behind the run.
-fn run_on_a_real_build(dir: &Path) -> Report {
+/// Runs the case files of `dir` on a real build, which serves and passes each of the `count` and leaves no daemon
+/// behind the run.
+fn passes_on_a_real_build(dir: &Path, count: usize) {
     let build = Build::new();
     let mut provider = build.provider();
     let report = run_dir(&mut provider, dir, HOST_REVISION).expect("the case files load");
@@ -3323,12 +3323,6 @@ fn run_on_a_real_build(dir: &Path) -> Report {
         .stop()
         .expect("the last case's gateways close and the daemon stops");
     assert_eq!(build.state(), "stopped", "the run left its daemon running");
-    report
-}
-
-/// The same run, which serves and passes each of the `count`.
-fn passes_on_a_real_build(dir: &Path, count: usize) {
-    let report = run_on_a_real_build(dir);
     assert_eq!(report.cases.len(), count);
     for case in &report.cases {
         assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
@@ -3342,12 +3336,17 @@ fn every_reach_case_passes_on_a_real_build() {
     passes_on_a_real_build(&fixtures_dir().join("../tests/cases/reach"), 3);
 }
 
-/// Version 2's cases, `fixtures-version-2` of the conformance crate, but the six whose `write` a binding allows, which the
-/// report lists as not served.
+/// Version 2's cases, `fixtures-version-2` of the conformance crate. This build lists no `write` and none of `capture`,
+/// `select`, `summarize` and `edit`, so the cases that need one are not served.
 #[test]
-fn every_case_of_version_2_passes_on_a_real_build_but_those_of_a_write_it_does_not_serve() {
-    let report = run_on_a_real_build(&fixtures_version_2_dir());
-    version_2::holds_each_case_but_those_of_a_write(&report);
+fn every_case_of_version_2_that_a_real_build_serves_passes_on_it() {
+    let build = Build::new();
+    let mut provider = build.provider();
+    version_2::passes_but_for_the_operations_it_does_not_list(&mut provider, HOST_REVISION);
+    provider
+        .stop()
+        .expect("the last case's gateways close and the daemon stops");
+    assert_eq!(build.state(), "stopped", "the run left its daemon running");
 }
 
 /// The build's own matcher, which counts the terms of a query of forty and more in one pass over a text: it finds a

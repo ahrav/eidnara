@@ -2,7 +2,8 @@
 
 Catalog record: [catalog.md](../catalog.md#disposition-envelope-identity-replays-without-a-second-write).
 Authored at `3a3b916b7`, 2026-10-25; references re-verified at the PR A
-tip of #1160 (code commit `6c4d445e3`), with PR A changes noted inline.
+tip of #1160 (code commit `6c4d445e3`), with PR A changes noted inline; those
+into `commit.rs`, `envelope.rs` and `project.rs` set anew by #2062 at its own head.
 
 ## Discovery trigger
 
@@ -19,27 +20,38 @@ per report.
 ## Evidence trail
 
 - Key derivation: `operation_key = sha256(producer, actor, operationId)`
-  (`shared/kernel-client/client.ts:322-328`); `request_digest = sha256(
-  stable(operations, source_kind, asserted classes))` (`:310-319`). The
-  daemon prefixes the key with the project and `RECEIPT_FAMILY = "commit"`
-  (`project.rs:78-83`, `:152-163`; `commit.rs:87`).
+  (`shared/kernel-client/client.ts:323-329`); `request_digest = sha256(
+  stable(operations, source_kind, asserted classes))` (`:311-320`). The
+  daemon prefixes the key with the project, the route's principal where it names
+  one, and `RECEIPT_FAMILY = "commit"`
+  (`crates/daemon/src/kernel_routes/project.rs#operation_key`,
+  `crates/daemon/src/kernel_routes/project.rs#into_intent`; `crates/daemon/src/kernel_routes/commit.rs#RECEIPT_FAMILY`).
 - `commit_prepared_with_writer` opens the writer transaction, checks the
-  fence, then `stored_receipt` (`crates/kernel/src/envelope.rs:1606-1614`):
+  fence, then `stored_receipt` (`crates/kernel/src/envelope.rs#commit_prepared_with_writer`):
   a `Some` returns the stored receipt without running the operation;
-  `Conflict` when the digest differs (`:1426-1456`).
+  `Conflict` when the digest differs (`crates/kernel/src/envelope.rs#stored_receipt`).
 - `operation_receipts` is `UNIQUE(producer, operation_key)` with no-delete
   and identity-immutable triggers (`schema.rs:42`); `commit_log` has
   `idx_commit_operation UNIQUE(producer, operation_key)` (`:26`).
 - The route maps a `Conflict` before entering the operation to
-  `OperationKeyReused` (`commit.rs:1084-1089`) and reports
-  `invalid/operation_key_reused` (`:489`).
+  `OperationKeyReused` (`commit.rs:1436`) and reports
+  `invalid/operation_key_reused` (`commit.rs:537`).
 - The replayed receipt's `result` is the original `CommitResult` JSON;
   the route re-derives `tokens` from `touched` with `known_as_of =
-  receipt.commit_seq` and copies `dispositions` (`:1224-1240`), so a
+  receipt.commit_seq` and copies `dispositions` (`crates/daemon/src/kernel_routes/commit.rs#commit_response`), so a
   replay reports the original verdict even if the subject has since moved.
-- Preview honors the same identity (`:890-892`).
+- Preview honors the same identity (`crates/daemon/src/kernel_routes/commit.rs#preview`).
+- Exception behind an erase (issue #2062): the route's look-up answers
+  `operation_key_reused` under every digest where `wrote_remediated_decision`
+  (`crates/kernel/src/envelope.rs#wrote_remediated_decision`) finds an
+  `operator_remediation` event, of a later commit, on a decision that the
+  receipt's commit inserted or corrected another into. It is asked ahead of the
+  digest and of any row that changes, in the look-up's own transaction: a commit's is the
+  writer's, a preview's its snapshot. No other producer of the daemon asks it,
+  so each still replays
+  (`crates/kernel/tests/kernel_slice.rs#a_commit_of_a_daemon_producer_replays_behind_a_remediation`).
 - Reissue: the client reissues a write once under the same identity after
-  an ambiguous send (`client.ts:338-339`, `:514-518`), relying on this
+  an ambiguous send (`client.ts:339-340`, `:515-519`), relying on this
   property.
 - Tests: `kernel_routes.rs:4984-5090` (replay equal `dispositions` and
   `tokens`, counts unchanged; reused key refused; token abort drops the
@@ -66,6 +78,10 @@ the original commit and the replay; the replay still returns the original
   equal `commit_seq`, byte-equal `dispositions`, unchanged counts.
 - A repeat with a different digest: `invalid/operation_key_reused`,
   unchanged counts.
+- A write, its record's erase, then a repeat with the equal digest, one with a
+  different digest and a preview with the equal one: three equal answers
+  `invalid/operation_key_reused`, unchanged tip and change events, while the
+  write of a record that stands replays.
 - A second identity moving the subject, then a replay of the first: the
   replay's `dispositions[0].disposition` differs from `stored_disposition`.
 - Per-identity accounting: `COUNT(commit_log WHERE producer, operation_key)

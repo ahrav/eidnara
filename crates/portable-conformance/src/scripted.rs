@@ -2,7 +2,8 @@
 //! Find and Read by the contract's rules, with no daemon and no harness. It serves version 1, and where
 //! [`ScriptedProvider::both_versions`] makes it, version 2 with its `reach`, its `end` and its records of one principal as
 //! well. Under version 2 it answers each `write` `denied`, but serves those that a binding allows where
-//! [`ScriptedProvider::with_write`] built it.
+//! [`ScriptedProvider::with_write`] built it. [`ScriptedProvider::optional_operations`] makes the one that lists
+//! `capture`, `select`, `summarize` and `edit` too.
 //!
 //! It serves every case of the release, the `stale` cases among them: beside the workspace's memory it lists
 //! [`DERIVED_SOURCE`], a copy of that memory served from derived state, which a case puts behind its records,
@@ -36,7 +37,9 @@ use portable_contract::{
     rank,
 };
 
-use crate::case::{CAUTIONED_SOURCE, END_WORD, MEMORY_SOURCE, REACH_WORD, of_contract};
+use crate::case::{
+    CAUTIONED_SOURCE, END_WORD, MEMORY_SOURCE, REACH_WORD, lacking_inference, of_contract,
+};
 use crate::provider::{
     Caution, Memory, OWN_WITHOUT_AUTHOR, Opened, Provider, ProviderError, Sent, Statement,
     StoreState, Stored,
@@ -178,9 +181,10 @@ impl ScriptedProvider {
         }
     }
 
-    /// The same provider with version 2 and with `write`, over a fresh store: it lists `write` of `memory` for every binding
-    /// and serves it on one of version 2 whose Bind listed `write` and `memory`. It keeps no `write_id`, so it tells no
-    /// `write` sent again: it judges each as a first one, and a client's retry of a `put` stores a second record.
+    /// The same provider with version 2 and with `write`, over a fresh store: it lists `write` of `memory` for every binding,
+    /// behind what it listed there, and serves it on one of version 2 whose Bind listed `write` and `memory`. It keeps no
+    /// `write_id`, so it tells no `write` sent again: it judges each as a first one, and a client's retry of a `put` stores a
+    /// second record.
     #[must_use]
     pub fn with_write(self) -> Self {
         let mut listed = Self::listing(self.capabilities).with_version_2();
@@ -189,9 +193,27 @@ impl ScriptedProvider {
             .iter_mut()
             .filter(|of| of.source == MEMORY_SOURCE)
         {
-            memory.operations = vec![Operation::Find, Operation::Read, Operation::Write];
+            memory
+                .operations
+                .retain(|listed| *listed != Operation::Write);
+            memory.operations.push(Operation::Write);
         }
         listed
+    }
+
+    /// The provider of [`both_versions`](Self::both_versions), which lists `capture`, `select`, `summarize` and `edit`
+    /// among the operations of `memory` too, for every binding, and names under `unsupported` what a binding of version 2
+    /// lacks. It serves no request of any of the four, since the contract defines none.
+    #[must_use]
+    pub fn optional_operations() -> Self {
+        let mut provider = Self::both_versions();
+        provider.capabilities[0].operations.extend([
+            Operation::Capture,
+            Operation::Select,
+            Operation::Summarize,
+            Operation::Edit,
+        ]);
+        provider
     }
 
     fn listing(capabilities: Vec<Capability>) -> Self {
@@ -719,6 +741,10 @@ impl Provider for ScriptedProvider {
             Err(refusal) => return refused(refusal, None),
         };
         let handle = random_hex()?;
+        let mut unsupported = lacking_inference(&request.operations);
+        unsupported.retain(|entry| {
+            version == CONTRACT_VERSION_2 && self.lists(version, MEMORY_SOURCE, entry.operation)
+        });
         let scope = BindingScope {
             workspace: request.workspace.clone(),
             principal: request.principal.clone(),
@@ -740,6 +766,7 @@ impl Provider for ScriptedProvider {
             version,
             handle,
             capabilities: self.listed(version).map(named).collect(),
+            unsupported,
             scope,
         };
         Ok(BindAnswer { request_id, body })

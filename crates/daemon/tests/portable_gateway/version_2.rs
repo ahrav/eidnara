@@ -1,54 +1,62 @@
-//! What version 2's case files give on this build, whose gateway lists no `write`: the run on a real build
-//! (`portable_build.rs`) and the one through the gateway library hold their reports to it.
+//! What a run of version 2's cases reports on this build, whose gateway lists no `write` and none of `capture`, `select`,
+//! `summarize` and `edit`, over the gateway library and over the real build alike.
 
 use portable_conformance::{
-    CaseReport, CaseResult, Needed, NotServed, Report, fixtures_version_2_dir, load_cases,
+    CaseReport, CaseResult, Needed, NotServed, Provider, fixtures_version_2_dir, load_cases, run,
 };
 use portable_contract::Operation;
 
-/// The files that send a `write` which their binding allows, in the order of their paths.
-const UNSERVED: [&str; 6] = [
-    "write-at-a-later-revision",
-    "write-at-an-older-revision",
-    "write-correct",
-    "write-of-a-key-out-of-reach",
-    "write-put",
-    "write-retire",
+/// The case files of the operations that this build lists for no binding, each with the operation it names, in the order of
+/// their paths: the eight of the four words, and the six that send a `write` which their binding allows.
+const UNSERVED: [(&str, Operation); 14] = [
+    ("capture-alone", Operation::Capture),
+    ("capture-without-infer", Operation::Capture),
+    ("edit-alone", Operation::Edit),
+    ("select-alone", Operation::Select),
+    ("select-and-edit-without-infer", Operation::Select),
+    ("summarize-alone", Operation::Summarize),
+    ("summarize-without-infer", Operation::Summarize),
+    ("words-on-version-1", Operation::Capture),
+    ("write-at-a-later-revision", Operation::Write),
+    ("write-at-an-older-revision", Operation::Write),
+    ("write-correct", Operation::Write),
+    ("write-of-a-key-out-of-reach", Operation::Write),
+    ("write-put", Operation::Write),
+    ("write-retire", Operation::Write),
 ];
 
-/// Holds that the report has each case of version 2 once, in order, that each passes but those of [`UNSERVED`], and that
-/// the report lists exactly those as not served, with `write` of `memory`.
-pub fn holds_each_case_but_those_of_a_write(report: &Report) {
-    let named = |file: &str| {
-        let path = fixtures_version_2_dir().join(format!("{file}.json"));
-        let text = std::fs::read_to_string(path).expect("a case file");
+/// Runs version 2's cases and holds the whole report: each case once, in order, passes but the fourteen of [`UNSERVED`],
+/// and the report lists exactly those as not served, each for want of its operation on `memory`. The names are pinned
+/// here, so a case file that names another word fails it.
+pub fn passes_but_for_the_operations_it_does_not_list(
+    provider: &mut dyn Provider,
+    host_revision: &str,
+) {
+    let dir = fixtures_version_2_dir();
+    let cases = load_cases(&dir).expect("the cases load");
+    assert_eq!(cases.len(), 42);
+    let unserved = UNSERVED.map(|(file, operation)| {
+        let text = std::fs::read_to_string(dir.join(format!("{file}.json"))).expect("a case file");
         let case: serde_json::Value = serde_json::from_str(&text).expect("a case");
-        case["name"].as_str().expect("a case name").to_owned()
-    };
-    let capability = || Needed {
-        source: "memory".to_owned(),
-        operation: Operation::Write,
-    };
-    let unserved = UNSERVED.map(named);
-    let cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
-    assert_eq!(cases.len(), 34);
+        let source = "memory".to_owned();
+        let capability = Needed { source, operation };
+        let case = case["name"].as_str().expect("a case name").to_owned();
+        NotServed { case, capability }
+    });
+    let report = run(provider, &cases, host_revision);
     let expected: Vec<CaseReport> = cases
         .into_iter()
-        .map(|case| CaseReport {
-            result: if unserved.contains(&case.name) {
-                let capability = capability();
+        .map(|case| {
+            let named = unserved.iter().find(|listed| listed.case == case.name);
+            let result = named.map_or(CaseResult::Pass, |listed| {
+                let capability = listed.capability.clone();
                 CaseResult::NotServed { capability }
-            } else {
-                CaseResult::Pass
-            },
-            name: case.name,
+            });
+            let name = case.name;
+            CaseReport { name, result }
         })
         .collect();
     assert_eq!(report.cases, expected);
-    let not_served = unserved.map(|case| {
-        let capability = capability();
-        NotServed { case, capability }
-    });
-    assert_eq!(report.not_served, not_served);
+    assert_eq!(report.not_served, unserved);
     assert!(report.passed);
 }

@@ -1305,6 +1305,30 @@ async fn an_hour_of_asks_on_another_names_routes_expires_nothing_of_hers() {
     assert_eq!(given_up.as_deref(), Some("source_expired"));
 }
 
+/// Bob's message is past its 30 days in a project and a harness where alice's sessions alone asked for work within the day.
+/// An enqueue of hers and a pass of the daemon each end it, and her next answer counts it as one that waited elsewhere.
+#[tokio::test]
+async fn what_expires_in_another_names_queue_is_counted_as_elsewhere() {
+    for by_a_pass in [false, true] {
+        let rig = Rig::new().await;
+        let now = now_ms();
+        rig.offered_at(BOB, "old", now - 31 * DAY_MS);
+        assert_eq!(rig.next(ALICE).await["state"], "ready");
+        rig.offered_at(ALICE, "reading", now);
+        if by_a_pass {
+            let ended = rig.store.sweep_memory_captures(now + HOUR_MS);
+            assert_eq!(ended.unwrap(), 1);
+        } else {
+            rig.offered_at(ALICE, "an hour on", now + HOUR_MS);
+        }
+        let given_up: Option<String> = rig.stored(BOB, "old", "last_error");
+        assert_eq!(given_up.as_deref(), Some("source_expired"));
+        let answer = rig.next(ALICE_LATER).await;
+        assert_eq!(answer["given_up"], 1, "{answer}");
+        assert_eq!(answer["given_up_elsewhere"], 1, "{answer}");
+    }
+}
+
 /// A call that the route's own switch answers `disabled` is no ask that lets a source expire by its seven days.
 #[tokio::test]
 async fn an_hour_of_disabled_calls_expires_nothing_by_its_seven_days() {
