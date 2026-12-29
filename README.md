@@ -570,7 +570,7 @@ What a fresh install does:
   only where it runs for an hour at a time. One whose memories a model has written and that are not saved yet is not
   dropped by its age;
   `/eidnara-memory-mark drop-waiting all` drops what waits in all projects of the harness you type it in, under the
-  `principal` that you have set, or under none where you have set none. That is the
+  `principal` that you have set, or under none where you have set none. What it drops is the
   queue's copy: where Eidnara manages a session's context window, the same words also stay in that session's stored
   history. When you come
   back to a project and a model is set, what still waits there is read behind your next message: the seven days hold
