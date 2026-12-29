@@ -236,6 +236,8 @@ which the host then runs on a model of its own; `infer` is no request, and no ca
 - `host_session` names the host's own session. The gateway derives its session with the daemon from the
   workspace, the principal and the host session, so two Binds that differ in any of the three get different
   sessions.
+- `workspace`, `principal` and `host_session` are each compared byte for byte as decoded values, without normalization,
+  trimming or folding letter case. A bound answer's `scope` returns the same decoded `workspace` and `principal` values.
 - `sources` and `operations` list what the host allows this binding; step 4 of the check order gives what a Find
   or Read outside them answers. A source or an operation word the build does not serve is allowed here and served
   nowhere, so a host of a later version can bind to an earlier build with the words it knows.
