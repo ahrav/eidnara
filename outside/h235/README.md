@@ -2,7 +2,7 @@
 
 This directory stands on the seat's own branch, `eid-outside/eid-1/outside-h235-fields`, and is no part of any tree
 that lands. It holds what the seat's requests (`OUTSIDE-explore-*.md`, copied under `requests/`) cite, so that a
-reader can check a cell or run the walk again. It opens no pull request. Beside this directory the branch holds two
+reader can check a cell or run the walk again. It opens no pull request. Beside this directory the branch holds three
 failing tests in the product's own test files and one prototype of 14 lines in the Pi plugin, named below.
 
 The bet (the lead's, of 02:58 UTC on 29 December 2026, taken as dealt): the result of a tool that a person listed in
@@ -59,9 +59,11 @@ sessions); `pi-long` (a long Pi session; its compaction request was answered wit
 named); `pi-cmd` (Pi's `/compact` by hand); `pi-tree` (Pi's branch summary); `pi-as`, `oc-as` (an extractor
 that keeps the model's sentence); `pi-nol` (the long Pi session with no list); `pi-bad2` (the Pi prototype under a
 list that is no array); `pi-def`, `oc-def` (the harness's own summary with `source_capture` left off, variant `def`; their
-requests and records are in `peer-logs-2.tar.xz` and `session-records-2.tar.xz`); `pi-smoke` (the first trial).
+requests and records are in `peer-logs-2.tar.xz` and `session-records-2.tar.xz`); `pi-bang`, `oc-bang` (`bash` listed, the
+agent's call and the person's own shell line, phase X, variant `bashlist`; in `peer-logs-3.tar.xz` and
+`session-records-3.tar.xz`); `pi-smoke` (the first trial).
 
-## The two failing tests of the branch, and the one prototype
+## The three failing tests of the branch, and the one prototype
 
 - `packages/pi-plugin/src/index-transient-unread.test.ts`: a Pi session says once that the list cannot be read
   (`bun test src/index-transient-unread.test.ts` in `packages/pi-plugin`: 1 fail, 1 pass at `ede865e16` and at the
@@ -71,6 +73,8 @@ requests and records are in `peer-logs-2.tar.xz` and `session-records-2.tar.xz`)
   compaction summary and for OpenCode's (`cargo test --locked -p daemon --lib
   a_harness_summary_carries_no_listed_tools_result_into_a_row`: 1 failed, at `3db3a82df` for Pi and at `6b98fbcfe`
   for both).
+- `a_shell_line_of_the_persons_own_is_kept_as_a_result_of_bash_is` in the same file (1 failed at `b47db69e5`): Pi's
+  `bashExecution` under a listed `bash`; it states the seat's proposal.
 
 ## What it is not
 

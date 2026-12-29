@@ -230,6 +230,30 @@ for (const phase of phases) {
         await typed(o, label1, "B3 on the new branch: a search", `CALL eidnara_search {"query":"remote refused the call with status 503"}`);
         await command(o, label1, "B4 /eidnara-status", "/eidnara-status");
     }
+    if (phase === "X") {
+        // The person's own shell line ("!" in the harness), beside the agent's call of the tool bash.
+        const o = await session();
+        steps.push({ step: "X opened", label: label1, at: now(), toldAtOpen: [...o.told] });
+        await typed(o, label1, "X0 hello", "Hello.");
+        await sleep(3000);
+        await typed(o, label1, "X1 the agent calls bash (the tool)", `CALL bash {"command":"cat control.txt"}`);
+        let said = "";
+        try {
+            if (harness === "pi") said = JSON.stringify(await (o.raw as PiSession).send("bash", { command: "cat notes/short-read.txt" }, 60_000)).slice(0, 600);
+            else {
+                const oc = o.raw as OcSession;
+                const response = await fetch(`${oc.url}/session/${oc.id}/shell`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ agent: "build", command: "cat notes/short-read.txt" }), signal: AbortSignal.timeout(120_000) });
+                said = `${response.status} ${(await response.text()).slice(0, 900)}`;
+            }
+        } catch (error) {
+            said = `NO ANSWER: ${String(error).slice(0, 300)}`;
+        }
+        steps.push({ step: "X2 the person runs a shell line of their own (! cat notes/short-read.txt)", label: label1, at: now(), said });
+        save();
+        await typed(o, label1, "X3 a plain turn behind it", "Thank you for the output.");
+        await typed(o, label1, "X4 a long turn", "Tell me about the shell module.\nFILL 48 shell");
+        await command(o, label1, "X5 /eidnara-status", "/eidnara-status");
+    }
     if (phase === "E") {
         if (s) await s.quit();
         s = undefined;

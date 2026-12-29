@@ -14,6 +14,8 @@ summarizer='"history_summarizer": { "model": "amazon-bedrock/us.anthropic.claude
 capture='"source_capture": { "enabled": true },'
 # def: the list and the summarizer model alone, source capture as shipped (off).
 if [ "$variant" = def ]; then retention='"retention": { "transient_tools": ["canary_*", "read"] }'; capture=''; fi
+# bashlist: the tool bash listed by its whole name.
+if [ "$variant" = bashlist ]; then retention='"retention": { "transient_tools": ["bash"] }'; fi
 # nosum: the list, and no summarizer model, as setup leaves a file at Enter alone; OpenCode then compacts by itself.
 if [ "$variant" = nosum ]; then retention='"retention": { "transient_tools": ["canary_*", "read"] }'; summarizer=''; sed -i 's/"compaction": { "auto": false, "prune": false }/"compaction": { "auto": true }/' $S/c/$cell/opencode/opencode.jsonc; fi
 cat > $S/c/$cell/eidnara/eidnara.jsonc <<JSON

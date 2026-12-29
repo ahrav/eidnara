@@ -1,0 +1,91 @@
+{
+ "cell": "pi-bang",
+ "harness": "pi",
+ "steps": [
+  {
+   "step": "X opened",
+   "label": "pi-bang-s1",
+   "at": "07:13:59",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ]
+  },
+  {
+   "step": "X0 hello",
+   "label": "pi-bang-s1",
+   "at": "07:14:03",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerWords": "",
+   "calls": [
+    "07:13:59 refused-host 0B -> ",
+    "07:13:59 refused-host 0B -> ",
+    "07:13:59 refused-host 0B -> ",
+    "07:14:03 conversation 17774B -> Noted.",
+    "07:14:03 memory_capture 11407B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  {
+   "step": "X1 the agent calls bash (the tool)",
+   "label": "pi-bang-s1",
+   "at": "07:14:07",
+   "typed": "CALL bash {\"command\":\"cat control.txt\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "07:14:07 conversation 18078B -> tool bash {\"command\":\"cat control.txt\"}",
+    "07:14:07 conversation 18393B -> Done.",
+    "07:14:07 memory_capture 11451B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "X2 the person runs a shell line of their own (! cat notes/short-read.txt)",
+   "label": "pi-bang-s1",
+   "at": "07:14:07",
+   "said": "{\"id\":\"h235-4\",\"type\":\"response\",\"command\":\"bash\",\"success\":true,\"data\":{\"output\":\"The file that was read says vexorquintreadshort and no more.\\n\",\"exitCode\":0,\"cancelled\":false,\"truncated\":false}}"
+  },
+  {
+   "step": "X3 a plain turn behind it",
+   "label": "pi-bang-s1",
+   "at": "07:14:08",
+   "typed": "Thank you for the output.",
+   "answered": "Noted.",
+   "answerWords": "",
+   "calls": [
+    "07:14:07 conversation 18664B -> Noted.",
+    "07:14:07 memory_capture 11426B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "X4 a long turn",
+   "label": "pi-bang-s1",
+   "at": "07:14:09",
+   "typed": "Tell me about the shell module.\nFILL 48 shell",
+   "answered": "The shell module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same shell pass. The shell module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same shell pass. The shell module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same shell pass. The shell module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same shell pass. The shell module keeps its ledger of ordinary work in plain rows and [cut at 600 of 49210]",
+   "answerWords": "",
+   "calls": [
+    "07:14:08 conversation 18809B -> The shell module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same shell pass. The shell module keeps its ledger of ordinary work in plain rows an [cut at 200 of 315]",
+    "07:14:08 memory_capture 60829B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "X5 /eidnara-status",
+   "label": "pi-bang-s1",
+   "at": "07:14:13",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 4,666 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 4.7k / 150k usable (3.1%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 15 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h235.Wg71PQ/w/pi-bang/repo\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "saidWords": ""
+  },
+  {
+   "step": "E0 the session is closed; eidnara daemon status",
+   "at": "07:14:16",
+   "said": "Daemon status: running (healthy)\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 14 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0\nReadiness kernel: ready (no_required_consumer)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: warn (no_required_consumer)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=d7559f50e3c93b6cb2fec032658be543d8a7748f78fcfd094d5d0db907a44af1 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n"
+  }
+ ]
+}

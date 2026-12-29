@@ -1,0 +1,5 @@
+# scan pi-bang: 33 files, 99 tables, 4 places with a word, a digest or a length
+d/pi-bang/eidnara/context/store.db [raw bytes of the file]	vexorquintreadshort=1
+d/pi-bang/eidnara/context/store.db [table tags.source_bytes]	vexorquintreadshort=1
+d/pi-bang/eidnara/context/store.db-wal [raw bytes of the file]	vexorquintreadshort=2
+d/pi-bang/eidnara/lifecycle/generations/3c0b269715ebfed97009f256b7bc09aada7c96e9d7c82daa58940289471cf7e5/payload/model/gte-modernbert-base-f32/model.onnx	SKIPPED 596392315 bytes=1

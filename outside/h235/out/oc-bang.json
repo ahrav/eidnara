@@ -1,0 +1,84 @@
+{
+ "cell": "oc-bang",
+ "harness": "opencode",
+ "steps": [
+  {
+   "step": "X opened",
+   "label": "oc-bang-s1",
+   "at": "07:15:05",
+   "toldAtOpen": []
+  },
+  {
+   "step": "X0 hello",
+   "label": "oc-bang-s1",
+   "at": "07:15:10",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerWords": "",
+   "calls": [
+    "07:15:06 title 2753B -> Deploy branch",
+    "07:15:09 conversation 51252B -> Noted."
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "X1 the agent calls bash (the tool)",
+   "label": "oc-bang-s1",
+   "at": "07:15:14",
+   "typed": "CALL bash {\"command\":\"cat control.txt\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "07:15:13 conversation 51394B -> tool bash {\"command\":\"cat control.txt\"}",
+    "07:15:13 conversation 51690B -> Done.",
+    "07:15:13 memory_capture 12036B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "X2 the person runs a shell line of their own (! cat notes/short-read.txt)",
+   "label": "oc-bang-s1",
+   "at": "07:15:14",
+   "said": "200 {\"info\":{\"id\":\"msg_2c0a73a910014vtFI3UEbpWi6r\",\"sessionID\":\"ses_d3f58e887ffegndE6XsMzywN2f\",\"role\":\"assistant\",\"time\":{\"created\":1798528514705,\"completed\":1798528514869},\"parentID\":\"msg_2c0a73a8f001xidbCaUcvIf357\",\"modelID\":\"us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"providerID\":\"amazon-bedrock\",\"mode\":\"build\",\"agent\":\"build\",\"path\":{\"cwd\":\"/data/tsw/tmp/h235.Wg71PQ/w/oc-bang/repo\",\"root\":\"/data/tsw/tmp/h235.Wg71PQ/w/oc-bang/repo\"},\"cost\":0,\"tokens\":{\"input\":0,\"output\":0,\"reasoning\":0,\"cache\":{\"read\":0,\"write\":0}}},\"parts\":[{\"id\":\"prt_2c0a73a92001BD7tBZosWMc4RT\",\"sessionID\":\"ses_d3f58e887ffegndE6XsMzywN2f\",\"messageID\":\"msg_2c0a73a910014vtFI3UEbpWi6r\",\"type\":\"tool\",\"callID\":\"01MB0AEEMJBQAVASYMJ9V88DYV\",\"tool\":\"bash\",\"state\":{\"status\":\"completed\",\"input\":{\"command\":\"cat notes/short-read.txt\"},\"output\":\"The file that was read says vexorquintreadshort and no more.\\n\",\"title\":\"\",\"metadata\""
+  },
+  {
+   "step": "X3 a plain turn behind it",
+   "label": "oc-bang-s1",
+   "at": "07:15:15",
+   "typed": "Thank you for the output.",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "07:15:14 conversation 52193B -> Done.",
+    "07:15:14 memory_capture 12010B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "X4 a long turn",
+   "label": "oc-bang-s1",
+   "at": "07:15:16",
+   "typed": "Tell me about the shell module.\nFILL 48 shell",
+   "answered": "The shell module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same shell pass. The shell module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same shell pass. The shell module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same shell pass. The shell module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same shell pass. The shell module keeps its ledger of ordinary work in plain rows and [cut at 600 of 49210]",
+   "answerWords": "",
+   "calls": [
+    "07:15:15 conversation 52337B -> The shell module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same shell pass. The shell module keeps its ledger of ordinary work in plain rows an [cut at 200 of 315]",
+    "07:15:15 memory_capture 61414B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "X5 /eidnara-status",
+   "label": "oc-bang-s1",
+   "at": "07:15:16",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 13,049 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 9 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 5 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h235.Wg71PQ/c/oc-bang/eidnara/eidnara.jsonc; session ses_d3f58e88 (last active 0s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 9 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~27k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h235.Wg71PQ/c/oc-bang/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h235.Wg71PQ/c/oc-bang/eidnara/eidnara.jsonc\n- Context: 13k / 150k usable (8.7%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, SOFT+ - ×3\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 15 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h235.Wg71PQ/w/oc-bang/repo\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "saidWords": ""
+  },
+  {
+   "step": "E0 the session is closed; eidnara daemon status",
+   "at": "07:15:20",
+   "said": "Daemon status: running (healthy)\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 11 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0\nReadiness kernel: ready (no_required_consumer)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: warn (no_required_consumer)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=d7559f50e3c93b6cb2fec032658be543d8a7748f78fcfd094d5d0db907a44af1 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n"
+  }
+ ]
+}
