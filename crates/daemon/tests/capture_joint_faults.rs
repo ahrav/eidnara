@@ -552,7 +552,7 @@ async fn a_correction_whose_target_moves_behind_an_outage_is_extracted_again() {
         (7, "cancelled"),
         (8, "cancelled"),
         (8, UNREPORTED),
-        // Behind eight such calls the model is shown the stored statements a correction can name, and behind nine all.
+        // Nine such calls bring the source round to a request that shows the model every stored statement.
         (9, "provider_unavailable"),
     ] {
         let (stored, calls, trail) = a_correction_whose_target_moves_behind(outage, word).await;

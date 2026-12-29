@@ -4138,10 +4138,14 @@ async fn issue(handler: &Handler, channel: u16, session: &str) -> (Value, Value)
     (work, prompt)
 }
 
-fn prompt_memories(prompt: &Value) -> Vec<&str> {
-    (prompt["existing_memories"].as_array().unwrap().iter())
+fn offered_texts(existing: &[Value]) -> Vec<&str> {
+    (existing.iter())
         .map(|memory| memory["content"].as_str().unwrap())
         .collect()
+}
+
+fn prompt_memories(prompt: &Value) -> Vec<&str> {
+    offered_texts(prompt["existing_memories"].as_array().unwrap())
 }
 
 fn prompt_texts(prompt: &Value) -> Vec<&str> {
@@ -5211,6 +5215,29 @@ const IDS: [&str; 9] = [
 ];
 const OLD_PORT: &str = "Use port 4321 for the staging server.";
 const NEW_PORT: &str = "Use port 5000 for the staging server, not 4321.";
+/// Two statements that share no word with the ports and fill a request between them.
+const TOPICS: [&str; 2] = [
+    "Amber exports, violet imports, copper ledgers, silver invoices and granite backups rotate monthly",
+    "Cobalt metrics, walnut dashboards, crimson alerts, indigo traces and olive reports expire yearly",
+];
+
+/// Has each of `texts` approved as a statement of the user, in a message of its own.
+async fn approve_each<'a>(
+    handler: &Handler,
+    project: &Path,
+    texts: impl IntoIterator<Item = &'a str>,
+) {
+    for text in texts {
+        let id = format!("approved-{}", memory_rows(handler, project).len());
+        capture(handler, FIRST, "s1", &[(&id, "user", text)], |_, _| {
+            vec![Extracted {
+                content: Some("A project fact."),
+                ..fact(text)
+            }]
+        })
+        .await;
+    }
+}
 
 /// Writes a stored memory of `source` in a commit of its own.
 async fn write_row(handler: &Handler, project: &Path, id: &'static str, source: &str, text: &str) {
@@ -5248,11 +5275,13 @@ async fn rows_behind_one_and_two_failures(
 }
 
 /// Nine replaceable rows, the oldest of them the one the message corrects, which
-/// the request offers first. Behind two failures the ninth alone leaves.
+/// the request offers first, and behind it one that no correction replaces. Behind
+/// two failures that one leaves without taking a place, and the last alone with it.
 #[tokio::test]
 async fn the_request_behind_two_failures_keeps_eight_replaceable_rows_in_their_order() {
     let sample = |n: usize| format!("Archive sample {n} is kept.");
-    let rows: Vec<_> = (IDS.into_iter().enumerate())
+    let unkept = "An operator archived it.".to_owned();
+    let mut rows: Vec<_> = (IDS.into_iter().enumerate())
         .map(|(n, id)| {
             let text = if n == 0 {
                 OLD_PORT.to_owned()
@@ -5262,10 +5291,12 @@ async fn the_request_behind_two_failures_keeps_eight_replaceable_rows_in_their_o
             (id, "eidnara_memory", text)
         })
         .collect();
+    rows.push(("mem-10", "operator", unkept.clone()));
     let [second, third] = rows_behind_one_and_two_failures(&rows, NEW_PORT).await;
-    let mut expected = vec![OLD_PORT.to_owned()];
+    let mut expected = vec![OLD_PORT.to_owned(), unkept];
     expected.extend([8, 7, 6, 5, 4, 3, 2, 1].map(sample));
     assert_eq!(second, expected);
+    expected.remove(1);
     expected.pop();
     assert_eq!(third, expected);
 }
@@ -5289,11 +5320,13 @@ async fn the_request_behind_two_failures_keeps_no_row_that_cannot_be_replaced() 
 }
 
 /// Two rows leave 48 bytes. A row of 49 leaves, the one of 48 behind it fills
-/// the bound to the byte, and a row of one byte finds no room.
+/// the bound to the byte, and a row of one byte finds no room. A row that cannot
+/// be replaced takes none of it.
 #[tokio::test]
 async fn the_request_behind_two_failures_keeps_each_row_that_fits_what_is_left_of_4096_bytes() {
     let row = |id, text: String| (id, "eidnara_memory", text);
     let newest_first = [
+        ("mem-6", "operator", "An operator archived it.".to_owned()),
         row("mem-5", "é".repeat(1024)),
         row("mem-4", format!("{}ab", "ab ".repeat(666))),
         row("mem-3", format!("{}o", "go ".repeat(16))),
@@ -5302,13 +5335,14 @@ async fn the_request_behind_two_failures_keeps_each_row_that_fits_what_is_left_o
     ];
     assert_eq!(
         newest_first.each_ref().map(|row| row.2.len()),
-        [2048, 2000, 49, 48, 1]
+        [24, 2048, 2000, 49, 48, 1]
     );
     let mut rows = newest_first.clone();
     rows.reverse();
     let [mut second, third] = rows_behind_one_and_two_failures(&rows, PNPM).await;
     assert_eq!(second, newest_first.map(|row| row.2));
-    second.remove(2);
+    second.remove(3);
+    second.remove(0);
     second.pop();
     assert_eq!(third, second);
 }
@@ -5373,9 +5407,9 @@ async fn a_repeat_behind_two_failures_that_replaces_another_row_is_marked_no_dup
     assert_eq!(plan["memories"][0]["replaces"], old.as_str());
     assert!(plan["memories"][0]["duplicate_of"].is_null(), "{plan}");
     let rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
-    assert!(
-        rows.iter().all(|(text, _)| *text == stated(restated)),
-        "{rows:?}"
+    assert_eq!(
+        rows,
+        [(); 2].map(|()| (stated(restated), "visible".to_owned()))
     );
 }
 
@@ -5488,19 +5522,70 @@ async fn a_repeat_behind_two_failures_contests_no_row_it_is_marked_a_duplicate_o
     assert!(plan["memories"][0].get("contests").is_none(), "{plan}");
 }
 
+/// A change reading names the user's words as an exception to a kept rule, a
+/// statement reading calls them lasting, and work in progress has the same words.
+/// The change takes the lasting class when it joins, so it is no copy of the plan.
+#[tokio::test]
+async fn a_change_a_reading_names_behind_two_failures_is_marked_by_the_class_it_is_stored_in() {
+    let config = DaemonConfig {
+        statement_reading: crate::config::StatementReadingConfig {
+            enabled: true,
+            model: None,
+            changes: true,
+        },
+        ..capture_config()
+    };
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    for (id, text, class) in [
+        ("m1", LIMIT_300, "lasting"),
+        ("m2", LIMIT_500, "current_work"),
+    ] {
+        capture(&handler, FIRST, "s1", &[(id, "user", text)], |_, _| {
+            vec![classed(text, class)]
+        })
+        .await;
+    }
+    let limit = memory_id(&handler, &project, &stated(LIMIT_300));
+    bind(&handler, SECOND, &project, "s2", config);
+    let (route, message) = ((SECOND, "s2"), ("m3", "user", LIMIT_500));
+    let job = enqueue_after_failures(&handler, &store, &project, route, message, 2).await;
+    waits(&handler, Duration::ZERO, Duration::ZERO);
+
+    let (work, _) = issue(&handler, SECOND, "s2").await;
+    let said = json!({"quote": LIMIT_500, "holds": "lasting", "speaker": "user", "category": "PROJECT_RULES"});
+    let output = json!({"statements": [said]}).to_string();
+    submit_capture(&handler, SECOND, "s2", &work, output).await;
+    let (work, prompt) = issue(&handler, SECOND, "s2").await;
+    let shown = prompt["delivered"].as_array().unwrap();
+    let row = (shown.iter()).find(|row| row.to_string().contains("at most 300"));
+    let change = json!({"quote": LIMIT_500, "changes": row.unwrap()["id"], "how": "narrows", "speaker": "user"});
+    let output = json!({"changes": [change]}).to_string();
+    submit_capture(&handler, SECOND, "s2", &work, output).await;
+    let (work, prompt) = issue(&handler, SECOND, "s2").await;
+    assert_eq!(prompt_memories(&prompt).len(), 2);
+    let output = json!({"version": 1, "decisions": [{"message_id": prompt["messages"][0]["id"], "memories": []}]});
+    submit_capture(&handler, SECOND, "s2", &work, output.to_string()).await;
+
+    let frozen: Value = serde_json::from_str(&queue_row(&store, &job).5.unwrap()).unwrap();
+    let memories = frozen["memories"].as_array().unwrap();
+    assert_eq!(memories.len(), 1, "{frozen}");
+    assert_eq!(memories[0]["lifetime"], "lasting");
+    assert_eq!(memories[0]["contests"], json!([limit]));
+    assert!(memories[0]["duplicate_of"].is_null(), "{frozen}");
+}
+
 /// The approved copy of a repeat has no place in the request: two statements ahead
 /// of it leave room for a short note alone, or the prompt's ceiling drops it. The
 /// repeat names it all the same, also where the answer named another statement or
 /// the note as its duplicate, and it is written beside no other row.
 #[tokio::test]
 async fn a_repeat_behind_two_failures_names_its_copy_among_the_rows_left_out() {
-    let topics = [
-        "Amber exports, violet imports, copper ledgers, silver invoices and granite backups rotate monthly",
-        "Cobalt metrics, walnut dashboards, crimson alerts, indigo traces and olive reports expire yearly",
-    ];
-    let ahead = topics.map(|topic| format!("{topic:-<2019}."));
-    let topics = topics.join(". ");
+    let ahead = TOPICS.map(|topic| format!("{topic:-<2019}."));
+    let topics = TOPICS.join(". ");
     let long = format!("Use {}for the staging server.", "port 4321 or ".repeat(140));
+    // The row fits the bound, and U+0001 takes six bytes in JSON: the message leaves
+    // less than the row's length below the prompt's ceiling.
+    assert!(stated(&long).len() <= 4096);
     let near_the_ceiling = "\u{1}".repeat((240 * 1024 - 1000 - long.len()) / 6);
     let note = "Staging has port 4321.";
     for (rule, beside, ahead, note, named) in [
@@ -5510,19 +5595,12 @@ async fn a_repeat_behind_two_failures_names_its_copy_among_the_rows_left_out() {
         (long.as_str(), near_the_ceiling.as_str(), &[], None, None),
     ] {
         let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
-        let ids = ["m1", "m2", "m3"];
-        for (id, text) in ids
-            .into_iter()
-            .zip(ahead.iter().map(String::as_str).chain([rule]))
-        {
-            capture(&handler, FIRST, "s1", &[(id, "user", text)], |_, _| {
-                vec![Extracted {
-                    content: Some("A project fact."),
-                    ..fact(text)
-                }]
-            })
-            .await;
-        }
+        approve_each(
+            &handler,
+            &project,
+            ahead.iter().map(String::as_str).chain([rule]),
+        )
+        .await;
         if let Some(note) = note {
             write_agent_note(&handler, &project, note).await;
         }
@@ -5531,12 +5609,9 @@ async fn a_repeat_behind_two_failures_names_its_copy_among_the_rows_left_out() {
         let text = format!("{rule}\n\n{beside}");
         let message = ("m4", "user", text.as_str());
         let plan = plan_behind_two_failures(&handler, &store, &project, message, |existing| {
-            let kept: Vec<_> = (existing.iter())
-                .map(|row| row["content"].as_str().unwrap().to_owned())
-                .collect();
             let mut expected: Vec<_> = ahead.iter().rev().map(|text| stated(text)).collect();
             expected.extend(note.map(str::to_owned));
-            assert_eq!(kept, expected);
+            assert_eq!(offered_texts(existing), expected);
             vec![Extracted {
                 duplicate_of: named
                     .map(|at: usize| existing[at]["id"].as_str().unwrap().to_owned()),
@@ -5548,6 +5623,38 @@ async fn a_repeat_behind_two_failures_names_its_copy_among_the_rows_left_out() {
         assert_eq!(plan["memories"][0]["duplicate_of"], copy.as_str());
         assert!(plan.get("beside").is_none(), "{plan}");
         assert_eq!(memory_rows(&handler, &project), stored);
+    }
+}
+
+/// Two statements ahead of the corrected one fill the request, and the answer
+/// names it by its stored id all the same. The target is released: the correction
+/// is stored beside the statement.
+#[tokio::test]
+async fn a_correction_behind_two_failures_of_a_row_left_out_is_stored_beside_it() {
+    let ahead = TOPICS.map(|topic| format!("{topic:-<2019}."));
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let texts = ahead.iter().map(String::as_str).chain([OLD_PORT]);
+    approve_each(&handler, &project, texts).await;
+    handler.native_capture.lock().unwrap().compact_for_test = Some(false);
+    let old = memory_id(&handler, &project, &stated(OLD_PORT));
+    let text = format!("{NEW_PORT}\n\n{}", TOPICS.join(". "));
+    let message = ("m4", "user", text.as_str());
+    let plan = plan_behind_two_failures(&handler, &store, &project, message, |existing| {
+        assert_eq!(existing.len(), 2);
+        assert!(existing.iter().all(|row| row["id"] != old.as_str()));
+        vec![Extracted {
+            replaces: vec![old.clone()],
+            ..fact(NEW_PORT)
+        }]
+    })
+    .await;
+    assert!(plan["memories"][0]["replaces"].is_null(), "{plan}");
+    let rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    for text in [OLD_PORT, NEW_PORT] {
+        assert!(
+            rows.contains(&(stated(text), "visible".to_owned())),
+            "{rows:?}"
+        );
     }
 }
 
@@ -7365,9 +7472,7 @@ async fn repeat_with_the_kept_rows(
     let mut stored: Vec<_> = rows.iter().map(|row| row.1.as_str()).collect();
     stored.sort_unstable();
     let plan = plan_behind_two_failures(handler, store, project, (id, role, text), |existing| {
-        let mut kept: Vec<_> = (existing.iter())
-            .map(|memory| memory["content"].as_str().unwrap())
-            .collect();
+        let mut kept = offered_texts(existing);
         kept.sort_unstable();
         assert_eq!(kept, stored, "{id}, {repeated:?}");
         vec![Extracted {

@@ -1428,18 +1428,18 @@ pub(super) fn is_last_attempt(job: &CaptureJob) -> bool {
     job.failures_since_pause() + 1 == memory_store::memory_capture::MAX_CAPTURE_FAILURES
 }
 
-/// The stored rows a request keeps at the stage of two, and the bytes of their
-/// contents together.
+/// The stored rows a request keeps at the stage of two.
 const MAX_KEPT_ROWS: usize = 8;
-const MAX_KEPT_ROW_BYTES: usize = 4096;
+/// The bytes of the contents of those rows together.
+const MAX_KEPT_BYTES: usize = 4096;
 
 /// Parts `selected` into the rows a correction can name, kept in their order
-/// inside [`MAX_KEPT_ROWS`] and [`MAX_KEPT_ROW_BYTES`], and all others. A row
+/// inside [`MAX_KEPT_ROWS`] and [`MAX_KEPT_BYTES`], and all others. A row
 /// that does not fit is left out alone; a smaller one behind it is kept.
 fn keep_replaceable(
     selected: Vec<ExistingCaptureMemory>,
 ) -> (Vec<ExistingCaptureMemory>, Vec<ExistingCaptureMemory>) {
-    let (mut kept, mut room) = (0, MAX_KEPT_ROW_BYTES);
+    let (mut kept, mut room) = (0, MAX_KEPT_BYTES);
     selected.into_iter().partition(|row| {
         let keeps = row.can_replace && kept < MAX_KEPT_ROWS && row.content.len() <= room;
         if keeps {
@@ -2056,13 +2056,14 @@ impl CaptureWork {
         }
         let mut messages = messages_for(&unprepared);
         let mut existing = self.existing_memories(&messages, &unprepared)?;
-        let mut withheld = (stage >= 2).then(|| {
-            let (kept, mut withheld) = keep_replaceable(std::mem::take(&mut existing));
+        let mut withheld = None;
+        if stage >= 2 {
+            let (kept, mut left_out) = keep_replaceable(existing);
             existing = kept;
             // A row that a named person's capture may not change answers for none of the person's words.
-            withheld.retain(|row| row.can_replace || self.reader.principal().is_none());
-            withheld
-        });
+            left_out.retain(|row| row.can_replace || self.reader.principal().is_none());
+            withheld = Some(left_out);
+        }
         let prompt = loop {
             let prompt = render_capture_prompt_with_existing(&messages, &existing)?;
             if prompt.len() <= MAX_NATIVE_PROMPT_BYTES {
@@ -2678,42 +2679,36 @@ impl CaptureWork {
                 .collect();
             let attached = keep_statement_text(&job, &proses[index], &quoted, &mut memories);
             // A source at the stage of two names no target its prompt left
-            // out. Its memory that names none, and whose frozen text a
-            // selected row served automatically holds word for word, names
-            // that row, and publication judges the link like one the
-            // extractor named. A memory that keeps `replaces` is passed over,
-            // and one that only repeats a row a sibling replaces is dropped,
-            // as [`settle_links`] drops it.
+            // out. Its memory that names no `duplicate_of` or `replaces`, and
+            // whose frozen text a selected row served automatically holds
+            // word for word, names that row, and publication judges the link
+            // like one the extractor named. The links are then settled again,
+            // so one that only repeats a row a sibling replaces is dropped.
             // A memory that gained failure lines the row lacks names none.
             // A statement eligible for approval names a row of its own
             // delivery class ([`copy_of_class`]).
             let states_whole = super::states_whole_message(&job);
-            let link_selected_copies = |memories: &mut Vec<CapturedMemory>| {
+            let link_selected_copies = |memories: &mut Vec<CapturedMemory>, alone: bool| {
                 if plan.withheld.is_none() {
                     return;
                 }
-                memories.retain_mut(|memory| {
-                    if memory.duplicate_of.is_some() || memory.replaces.is_some() {
-                        return true;
+                for memory in memories.iter_mut() {
+                    let names_none = memory.duplicate_of.is_none() && memory.replaces.is_none();
+                    if names_none && memory.stands_alone == alone {
+                        memory.duplicate_of =
+                            plan.selected_copy(states_whole, &proses[index], memory);
                     }
-                    let copy = plan.selected_copy(states_whole, &proses[index], memory);
-                    let Some(copy) = copy else {
-                        return true;
-                    };
-                    memory.contests.retain(|target| *target != copy);
-                    if settled_rows.contains(&copy) {
-                        return !memory.contests.is_empty();
-                    }
-                    memory.duplicate_of = Some(copy);
-                    true
-                });
+                }
+                settle_links(memories);
             };
             // The extractor's memories take their failure lines and their
             // selected copies first, as with the reading off, and the
-            // statements a reading named join what that leaves.
+            // statements a reading named join what that leaves. A change a
+            // reading named (`alone`) takes its lead and class in the join,
+            // so its copy is looked up behind it.
             let finish = |mut memories: Vec<CapturedMemory>| {
-                link_selected_copies(&mut memories);
-                join_read_statements(
+                link_selected_copies(&mut memories, false);
+                let mut memories = join_read_statements(
                     &job.text,
                     states_whole,
                     &proses[index],
@@ -2724,7 +2719,9 @@ impl CaptureWork {
                         plan.withheld.as_deref().unwrap_or_default(),
                     ],
                     &settled_rows,
-                )
+                );
+                link_selected_copies(&mut memories, true);
+                memories
             };
             let referenced = |memories: &[CapturedMemory]| -> Vec<_> {
                 plan.existing
@@ -2847,8 +2844,9 @@ impl CaptureWork {
                         // contests name. The read waits for a Kernel reader with no
                         // deadline, so it is made only where a source is left to
                         // freeze and the plan names a row its commit can have moved.
-                        let offered = plan.existing.iter().chain(plan.withheld.iter().flatten());
-                        let ids: Vec<String> = offered.map(|known| known.id.clone()).collect();
+                        let ids: Vec<String> = (plan.existing.iter())
+                            .map(|known| known.id.clone())
+                            .collect();
                         let names = |memory: &CapturedMemory| {
                             memory.duplicate_of.is_some() || !memory.contests.is_empty()
                         };
