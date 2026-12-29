@@ -8360,7 +8360,7 @@ pub struct MemoryStore {
     pub(crate) memory_capture_highest_rowid: std::sync::atomic::AtomicI64,
     /// See [`MemoryStore::hold_unread_captures`].
     pub(crate) memory_capture_unread: Mutex<()>,
-    /// The captured messages given up that no answer has named yet.
+    /// The captured messages given up, and which answers named them.
     pub(crate) memory_capture_given_up: Mutex<memory_capture::GivenUpCaptures>,
     /// See [`memory_capture::PlanCounts`].
     pub(crate) memory_capture_plan_counts: Mutex<memory_capture::PlanCounts>,
@@ -8876,7 +8876,7 @@ impl MemoryStore {
         ))?;
         log_transform_root_prune(store.transform_root_prune);
         store.ensure_memory_reviewer_store_identity(current_time_ms())?;
-        store.resume_memory_capture_after_open()?;
+        store.resume_memory_capture_after_open(current_time_ms())?;
         Ok(store)
     }
 
