@@ -43,6 +43,7 @@ Each root was made by the product's own roads, stopped, copied, and read by the 
 | 445 kills under load, each before the next start and behind it | section 3 | **U01** in 38 and 38 |
 | A delete cut by a kill, then capture with a model (my run) | `hc-half-deleted`, `hc-after-week` | **U01** 1, Q03 60; then **Q05** 59, U01 1 |
 | 20 OpenCode sessions deleted through OpenCode, the daemon killed 0 to 101 ms behind each (my run) | `week-hd-final` | clean, nothing left |
+| An OpenCode session's delete cut by a kill, then a day of Pi alone (my run) | `hp-half-deleted`, `hp-after-pi-day` | **U01** for it, Q03 3 before and behind the day: Pi's capture did not take its jobs, and no memory names it |
 | Seat h227's 22 roots of 29 December (deletes, erases, rebuilds, kills, on the tip of that morning) | `copies/*` | clean; S08 in 4, S11 in 11, X04 in 3 |
 
 ### 3. The kills

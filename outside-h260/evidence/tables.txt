@@ -53,17 +53,19 @@ out/week-killed-after mem=11 obj=22 ses=11 jobs=553 srch=0 BAD: LEFT: note: 33ms
 out/week-killed-before mem=11 obj=20 ses=11 jobs=553 srch=0 BAD: LEFT:F01=1 note:F02=2 54ms
 
 === x-roots
-x/hc-after-capture mem=11 obj=22 ses=11 jobs=553 srch=0 BAD:U01=1 LEFT:Q03=60 note: 33ms
-x/hc-after-week mem=295 obj=590 ses=37 jobs=971 srch=0 BAD:Q05=59,U01=1 LEFT: note: 127ms
+x/hc-after-capture mem=11 obj=22 ses=11 jobs=553 srch=0 BAD:U01=1 LEFT:Q03=60 note: 34ms
+x/hc-after-week mem=295 obj=590 ses=37 jobs=971 srch=0 BAD:Q05=59,U01=1 LEFT: note: 126ms
 x/hc-half-deleted mem=11 obj=22 ses=11 jobs=553 srch=0 BAD:U01=1 LEFT:Q03=60,F01=1 note:F02=2 49ms
 x/hd-after-second-delete mem=367 obj=467 ses=33 jobs=64 srch=442 BAD: LEFT:K13=600,S08=2,S11=18 note:Q04=1,F02=1 135ms
+x/hp-after-pi-day mem=315 obj=630 ses=52 jobs=1215 srch=0 BAD:Q05=59,U01=2 LEFT:Q03=3 note: 140ms
+x/hp-half-deleted mem=295 obj=590 ses=37 jobs=971 srch=0 BAD:Q05=59,U01=2 LEFT:Q03=3,F01=1 note:F02=2 543ms
 x/rsc-after mem=180 obj=180 ses=0 jobs=0 srch=500 BAD:S04=1,S05=260,S06=180,S07=260 LEFT:S08=30,S11=1 note: 55ms
-x/rsc-later mem=250 obj=250 ses=0 jobs=0 srch=500 BAD: LEFT:S08=30,S11=1 note: 67ms
+x/rsc-later mem=250 obj=250 ses=0 jobs=0 srch=500 BAD: LEFT:S08=30,S11=1 note: 68ms
 x/rsc-pre-start mem=120 obj=120 ses=0 jobs=0 srch=500 BAD:S04=1,S05=260,S06=60,S07=260 LEFT:S08=30,S11=1 note: 48ms
 x/rss-after mem=180 obj=180 ses=0 jobs=0 srch=0 BAD:S01=1 LEFT:S11=1 note: 40ms
-x/rss-later mem=250 obj=250 ses=0 jobs=0 srch=500 BAD: LEFT:S08=30,S11=1 note: 67ms
-x/rss-pre-start mem=120 obj=120 ses=0 jobs=0 srch=0 BAD:S01=1 LEFT:S11=1 note: 33ms
-x/week-hd-final mem=409 obj=818 ses=30 jobs=486 srch=0 BAD: LEFT: note: 148ms
+x/rss-later mem=250 obj=250 ses=0 jobs=0 srch=500 BAD: LEFT:S08=30,S11=1 note: 69ms
+x/rss-pre-start mem=120 obj=120 ses=0 jobs=0 srch=0 BAD:S01=1 LEFT:S11=1 note: 34ms
+x/week-hd-final mem=409 obj=818 ses=30 jobs=486 srch=0 BAD: LEFT: note: 146ms
 
 === h227-roots
 copies/c2-after mem=2 obj=7 ses=3 jobs=8 srch=0 BAD: LEFT: note: 24ms

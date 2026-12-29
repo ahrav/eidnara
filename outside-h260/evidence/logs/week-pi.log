@@ -1,0 +1,4 @@
+2026-12-29T14:00:53.513Z first start: {"label":"first start","opened_ms":417,"first_prompt_ms":890,"serving_after_first_prompt_ms":13,"second_prompt_ms":74,"total_ms":1426}
+2026-12-29T14:00:56.368Z day 0 (behind the first start) recorded: pids 583272 rss 142824 kB fds 33 threads 15 waiting 55
+2026-12-29T14:01:13.638Z day 1: sessions done in 7220 ms
+2026-12-29T14:01:16.935Z driver done

@@ -1,0 +1,5 @@
+2026-12-29T14:00:34.446Z candidates: ["opencode ses_d3e044e64ffe2r815Y0gruLeBN waiting user jobs 2","opencode ses_d3e049acaffekdWo4KZhHrp0mh waiting user jobs 1","opencode ses_d3e04a79effeMVefmnUhojobBT waiting user jobs 1","opencode ses_d3e04bd8effeQLgtjOzw34Vvpx waiting user jobs 1"]
+2026-12-29T14:00:34.787Z start (dead proxy): 0 {"schema":"eidnara.daemon/v1","command":"start","ok":true,"state":"running","reason":"started","remediation":n
+2026-12-29T14:00:34.935Z attempt: {"session":"ses_d3e044e64ffe2r815Y0gruLeBN","harness":"opencode","delay":2,"killedAt":3,"answer":"no answer: HostCallError: connection generation retired (eof) after a possible se","u01":2,"waiting_jobs_left":3}
+2026-12-29T14:00:34.937Z half-deleted: {"session":"ses_d3e044e64ffe2r815Y0gruLeBN","harness":"opencode","jobs":["user 13 bytes waiting","user 34 bytes waiting","assistant 278 bytes waiting"]}
+exit 0

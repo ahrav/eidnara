@@ -45,6 +45,8 @@ At 50,000 the time is: copy 0.13 s, derived tables 2.5 s, reading and hashing th
 | Q02 | each job the kernel holds a receipt for is marked stored | a kill between the kernel commit and the mark (repaired at the next publication) | under 1 ms |
 | K07 | each live evidence row has its object file of the recorded length (no hashing) | a store put back without its objects; checked only when a read meets the row | 0.6 s at 110,000 rows |
 
+The ten as one command of the prototype: `bun rootcheck.ts ROOT --no-hash --only=U01,Q03,Q05,D01,S01,S03,S04,Q01,Q02,K07`. Two runs each: 0.07 s at 1,000 memories; 3.57 s and 3.58 s at 50,000, of which 2.46 s is the derived tables that the prototype builds for every rule and 0.59 s the ten rules; 0.20 s on the largest killed root. It names Q05 and U01 on the root of the half-delete run and S04 on the root of the `context` restore.
+
 Beside them, as counts of what is kept: K13, S08, S11 and K10's note (bytes of ended things still on disk). The Memory Store has no whole-file check anywhere (M01: 2 to 42 ms here); the kernel's open already runs `quick_check(1)`.
 
 **The smallest change that would carry them.** The ten are SQL over tables the daemon already holds open, plus two directory reads. The daemon could answer them behind one wire request that `doctor` asks (the stores are open and consistent there, so no copy is needed), each as a check with a count and a remediation: for U01 and Q03 "send the delete again", for S01 "remove `search-families` and rebuild". I did not build that; the prototype is the offline program.
