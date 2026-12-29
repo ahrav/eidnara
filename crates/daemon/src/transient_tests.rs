@@ -1859,7 +1859,7 @@ const THOUGHT: &str = "cedar bells count the sleeping boats";
 const CUSTOM: &str = "ivory gulls fold the evening paper";
 
 /// The window that opens with a summary of the harness's own, of the kind `of`, that says `text`, and one exchange behind
-/// it. OpenCode's opens with its newest compaction, whose step did not end by `stop`, and an older one's summary stands
+/// it. OpenCode's opens with its newest compaction, whose step ended by `stop` in one kind alone, and an older one's summary stands
 /// third, where the codec leaves it out of the messages. The one without an id has no `info` either, so its members stand
 /// beside its parts.
 fn behind_a_summary(of: &str, text: &str) -> Turn {
@@ -1896,7 +1896,12 @@ fn behind_a_summary(of: &str, text: &str) -> Turn {
         row["info"]["finish"] = json!(finish);
         row
     };
-    let mut newest = summary("s2", "length", text);
+    let finish = if of == "a summary that ended" {
+        "stop"
+    } else {
+        "length"
+    };
+    let mut newest = summary("s2", finish, text);
     if of == "a summary without an id" {
         let mut row = newest["info"].take();
         row.as_object_mut().unwrap().remove("id");
@@ -1948,6 +1953,7 @@ async fn a_harnesss_own_summary_is_stored_in_no_row_while_a_tool_is_listed() {
             0,
         ),
         ("a summary", opencode_turn().rows, vault(), false, 0),
+        ("a summary that ended", vec![], vault(), true, 0),
         ("a summary without an id", vec![], vault(), true, 0),
     ] {
         for tools in [tools, TransientTools::default()] {
@@ -2087,7 +2093,7 @@ async fn a_harnesss_own_summary_is_stored_in_no_row_while_a_tool_is_listed() {
                 );
                 assert_eq!(
                     is_kept("/objects/", text),
-                    of == "a summary",
+                    of.starts_with("a summary") && !of.ends_with("an id"),
                     "{case}: {found:#?}"
                 );
             }
@@ -2248,4 +2254,69 @@ fn a_summary_without_an_id_is_named_by_nothing_that_it_says() {
     let (some, none) = (listed(&[VAULT]), listed(&[]));
     assert_eq!(name(&ours, &some), name(&others, &some));
     assert_ne!(name(&ours, &none), name(&others, &none));
+}
+
+/// Which rows are summaries, and which id each has, is for the codec of the window to say. A member that a row has beside
+/// that codec's own makes no other harness's row of it: OpenCode's summary stays one beside a `message`, also for source
+/// capture, and a user's row of Pi beside OpenCode's marks is none.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_summary_is_told_by_the_codec_of_its_window_alone() {
+    let text = vec![("it".to_owned(), RETOLD[0].as_bytes().to_vec())];
+    let mut opencode = behind_a_summary("a summary", RETOLD[0]);
+    opencode.rows[1]["message"] = json!({ "role": "user" });
+    let (_handler, _store, dir) = behind_a_pass(&opencode, true, &Arc::default()).await;
+    assert_eq!(found_below(dir.path(), &text), BTreeSet::new());
+
+    let mut pi = pi_turn();
+    pi.rows.truncate(1);
+    pi.rows[0]["message"]["content"] = json!(RETOLD[0]);
+    pi.rows[0]["summary"] = json!(true);
+    pi.rows[0]["info"] = json!({ "summary": true });
+    let (_handler, _store, dir) = behind_a_pass(&pi, true, &Arc::default()).await;
+    let found = found_below(dir.path(), &text);
+    for place in ["store.db:tags.source_bytes", "/objects/"] {
+        assert!(
+            found.iter().any(|found| found.contains(place)),
+            "{place}: {found:#?}"
+        );
+    }
+}
+
+/// The class of a window asks for the list itself: without one there is no summary to withhold, whoever asks.
+#[test]
+fn a_window_on_a_route_without_a_list_withholds_nothing() {
+    let turn = behind_a_summary("compactionSummary", RETOLD[0]);
+    let dir = tempfile::tempdir().unwrap();
+    let store = crate::transform::tests::store(dir.path());
+    let mut request: TransformRequest = serde_json::from_value(turn.request(0, 1_000)).unwrap();
+    for (tools, is_listed) in [(listed(&[]), false), (listed(&[VAULT]), true)] {
+        request.transient_tools = tools;
+        let found = TransientAnswers::in_window(&store, &request, &Default::default()).unwrap();
+        assert_eq!(
+            found.is_a_summary("eidnara:compactionSummary:c0ffee00"),
+            is_listed
+        );
+    }
+}
+
+/// The search for a hint asks what the user's newest message says, and stores what it found. A withheld summary that ends the
+/// window is no such question. Without the list it is one, as before.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn no_hint_is_looked_for_by_what_a_withheld_summary_says() {
+    let mut turn = behind_a_summary("compactionSummary", &RETOLD.join(". "));
+    turn.rows.truncate(1);
+    for tools in [listed(&[VAULT]), listed(&[])] {
+        let is_listed = !tools.is_empty();
+        let (handler, store, _dir, project) =
+            handler_with_store_and_kernel(Arc::default(), keeping(listed(&[]))).await;
+        let mut bound = binding_with_harness(project.to_str().unwrap(), turn.harness, SESSION);
+        bound.config = keeping(tools);
+        bound.config.auto_search.enabled = true;
+        handler.bind_route(test_route(7), bound);
+        for _ in 0..2 {
+            source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
+        }
+        let hints = store.load_user_hints(SESSION).unwrap();
+        assert_eq!(hints.is_empty(), is_listed, "{hints:?}");
+    }
 }

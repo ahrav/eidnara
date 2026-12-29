@@ -10429,6 +10429,7 @@ fn maybe_decide_live_user_hint(
     let Some(block) = projection.blocks.iter().find(|block| {
         block.mid == message.mid
             && block.role == "user"
+            && !block.transient
             && matches!(block.wire.kind(), wire::BlockKind::Text { .. })
     }) else {
         return Ok(Err(UserHintSkip::NoTextBlock));

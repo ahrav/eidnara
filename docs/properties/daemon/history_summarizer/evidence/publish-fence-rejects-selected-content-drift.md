@@ -202,4 +202,4 @@ Dependencies:
   (`crates/daemon/src/history_summarizer_chunk.rs#the_fingerprint_of_a_chunk_counts_nothing_of_a_transient_result`).
   Since #2361 it holds of a summary that the harness made itself, while a tool is
   listed (`crates/daemon/src/transient.rs#is_a_summary`): the summarizer is shown
-  its size alone.
+  the size of its text. A block more, or one of another kind, is seen.

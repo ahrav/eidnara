@@ -488,9 +488,11 @@ Open questions:
   results of its calls has the fixed word, and so has the result of a to-do or
   `question` call in it, which repeats what the call was given. The summarizer is shown the size of its
   text and the name of each tool that it calls, so an edit can make these stale.
-- Update, 2026-12-29 (#2361): nor, while a tool is listed, an edit of a summary
-  that the harness made itself (`crates/daemon/src/transient.rs#is_a_summary`):
-  each of its blocks has the fixed word, and the summarizer is shown its size.
+- Update, 2026-12-29 (#2361): nor, while a tool is listed, an edit of what a block
+  of a summary says that the harness made itself
+  (`crates/daemon/src/transient.rs#is_a_summary`): each has the fixed word, and
+  the summarizer is shown the size of its text. A block more, or one of another
+  kind, is seen.
 - Update, 2026-09-27, superseded by the 2026-09-29 update: at `f2442b2f`,
   #833 (spec D12) pruned the session's `block_identities` rows to the
   submitted window inside the transform's meta CAS, so a selected mid

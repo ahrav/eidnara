@@ -7,8 +7,9 @@
 //! fixed word in the place of a digest; and the summarizer is shown its call, its status and its size.
 //! Where the list or the user's file cannot be read, every tool result of the route is transient.
 //!
-//! The model's first answer to a transient result is transient too, whole ([`TransientAnswers`]), and so is each summary
-//! that the harness made itself, since it can repeat a result and nothing tells whether it does.
+//! The model's first answer to a transient result is transient too, whole ([`TransientAnswers`]), and so is, while a
+//! tool is listed or the list cannot be read, each summary that the harness made itself: it can repeat a result, and
+//! nothing tells whether it does or whether one of these tools ran.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -18,6 +19,7 @@ use memory_store::{BlockIdentity, MemoryStore, MemoryStoreError, ModuleMeta};
 use serde_json::Value;
 
 use crate::codec;
+use crate::healing::SerializerProfile;
 use crate::injection::{id_digest, is_prompt};
 use crate::memory_capture::execution_id;
 use crate::retained_size::{ARC_ALLOCATION_OVERHEAD_BYTES, btree_map_allocation_bytes};
@@ -305,12 +307,16 @@ impl TransientAnswers {
         }
     }
 
-    /// The answers in the window of `request`, by what `store` holds of its session, and the harness's own summaries in it. It is asked only where a tool is listed.
+    /// The answers in the window of `request`, by what `store` holds of its session, and the harness's own summaries in it. Without a listed tool there is neither.
     pub(crate) fn in_window(
         store: &MemoryStore,
         request: &TransformRequest,
         meta: &ModuleMeta,
     ) -> Result<Self, MemoryStoreError> {
+        let tools = &request.transient_tools;
+        if tools.is_empty() {
+            return Ok(Self::default());
+        }
         let mids = request.messages.iter().map(|message| message.mid.as_str());
         let mids: Vec<_> = mids.collect();
         let mut known = store.load_block_identities(&request.session_id, &mids)?;
@@ -334,12 +340,13 @@ impl TransientAnswers {
         }
         let last = LastWindow::of(taken_over.as_ref().unwrap_or(meta));
         let native = request.native_messages.as_deref().unwrap_or_default();
-        let tools = &request.transient_tools;
         let mut withheld = Self::of(&request.messages, native, tools, &known, last);
-        let summaries = native.iter().filter(|row| codec::is_harness_summary(row));
-        let summaries: BTreeSet<String> = summaries
-            .filter_map(|row| Some(row_id(row, tools)?.into_owned()))
-            .collect();
+        let profile = SerializerProfile::parse(&request.serializer_profile);
+        let summaries = native.iter().filter_map(|row| {
+            let profile = profile.filter(|profile| codec::is_harness_summary(*profile, row))?;
+            Some(codec::native_id(profile, row, tools)?.into_owned())
+        });
+        let summaries: BTreeSet<String> = summaries.collect();
         for mid in &summaries {
             let blocks = Arc::make_mut(&mut withheld.blocks);
             blocks.entry(mid.clone()).or_default();
@@ -348,10 +355,11 @@ impl TransientAnswers {
         Ok(withheld)
     }
 
-    /// The rows of `window`, OpenCode's or Pi's, without what the model said in the answers and without the text of OpenCode's own summaries, and how many rows hold an answer. The results of an answer's calls stay, but for a to-do list. A `question` call keeps what it asked and its result, by which the person's typed answer is told, under the mark that no unit is made of the result itself ([`IS_WITHHELD`]).
+    /// The rows of `window`, the native one of `profile`, without what the model said in the answers and without the text of OpenCode's own summaries, and how many rows hold an answer. The results of an answer's calls stay, but for a to-do list. A `question` call keeps what it asked and its result, by which the person's typed answer is told, under the mark that no unit is made of the result itself ([`IS_WITHHELD`]).
     pub(crate) fn cut_from(
         &self,
         mut window: Vec<Arc<Value>>,
+        profile: SerializerProfile,
         tools: &TransientTools,
     ) -> (Vec<Arc<Value>>, usize) {
         let mut answers = 0;
@@ -359,7 +367,8 @@ impl TransientAnswers {
             return (window, answers);
         }
         for row in &mut window {
-            let Some(id) = row_id(row, tools).filter(|id| self.include(id)) else {
+            let id = codec::native_id(profile, row, tools);
+            let Some(id) = id.filter(|id| self.include(id)) else {
                 continue;
             };
             answers += usize::from(self.hold_an_answer(&id));
@@ -423,7 +432,7 @@ impl TransientAnswers {
             || (self.blocks.get(mid)).is_some_and(|blocks| blocks.contains(&index))
     }
 
-    /// Whether the message `mid` is a summary that the harness made itself.
+    /// Whether the message `mid` is a summary that the harness made itself and that this window withholds.
     pub(crate) fn is_a_summary(&self, mid: &str) -> bool {
         self.summaries.contains(mid)
     }
@@ -543,10 +552,11 @@ fn withheld_before(content: &[WireBlock], stored: &[BlockIdentity]) -> BTreeSet<
 
 /// The id of `row`, a native row of OpenCode or Pi, as its codec gives it to the message.
 fn row_id<'r>(row: &'r Value, tools: &TransientTools) -> Option<Cow<'r, str>> {
-    match row.get("message") {
-        Some(_) => codec::pi::row_id(row).map(Cow::Borrowed),
-        None => Some(codec::opencode::message_key(row, tools)),
-    }
+    let profile = match row.get("message") {
+        Some(_) => SerializerProfile::Pi,
+        None => SerializerProfile::OpencodeAiSdk,
+    };
+    codec::native_id(profile, row, tools)
 }
 
 /// Whether `row`, a native row of OpenCode or Pi, is of a step that the model did not end: the person aborted it in Pi, or its process ended in OpenCode. A step that failed or was aborted in OpenCode has the codec's own mark.

@@ -282,7 +282,7 @@ fn the_first_answer_behind_a_transient_result_is_transient_and_no_later_one() {
         assert_eq!(answers.waits_behind, waits_behind, "{case}");
         if let Some(at) = shown.iter().position(|shown| *shown == "bare") {
             assert!(answers.include(&messages[at].mid), "{case}");
-            let (cut, count) = answers.cut_from(native.clone(), &tools);
+            let (cut, count) = answers.cut_from(native.clone(), SerializerProfile::Pi, &tools);
             assert_eq!(
                 (&cut[at]["message"]["content"], count),
                 (&Value::Null, 1),

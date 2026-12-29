@@ -2512,10 +2512,12 @@ async fn a_withheld_summary_under_a_fold_is_unknown_until_a_pass_can_remove_the_
 /// of a text that was stored ahead of the list is, and so is a text part more: each lets the fold go.
 #[tokio::test(flavor = "current_thread")]
 async fn a_fold_over_a_withheld_summary_stands_over_an_edit_of_what_was_withheld() {
-    for (id, is_listed_ahead, has_a_part_more, stands) in [
-        ("withheld-edited", true, false, true),
-        ("stored-edited", false, false, false),
-        ("withheld-longer", true, true, false),
+    for (id, is_listed_ahead, edit, stands) in [
+        ("withheld-edited", true, "other words", true),
+        ("stored-edited", false, "other words", false),
+        ("withheld-longer", true, "one part more", false),
+        // The list alone is no edit.
+        ("stored-as-it-was", false, "", true),
     ] {
         let (handler, store, dir) = handler_for(id);
         if is_listed_ahead {
@@ -2535,9 +2537,10 @@ async fn a_fold_over_a_withheld_summary_stands_over_an_edit_of_what_was_withheld
         let epoch = store.load(session()).unwrap().meta.revert_epoch;
         list_every_tool(&handler, &dir);
         let parts = host[1]["parts"].as_array_mut().unwrap();
-        match has_a_part_more {
-            true => parts.push(json!({ "type": "text", "text": "one part more" })),
-            false => parts[0]["text"] = json!("other words"),
+        match edit {
+            "" => {}
+            "one part more" => parts.push(json!({ "type": "text", "text": edit })),
+            _ => parts[0]["text"] = json!(edit),
         }
         let served = call(&handler, native_rows(&host, Value::Null)).await;
         assert_eq!(served["status"], "ok", "{id}: {served}");

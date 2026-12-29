@@ -156,7 +156,8 @@ fn own_id(value: &Value) -> Option<&str> {
 
 /// The id the decoder gives `message`, which the encoder writes into the `info` of a message it
 /// renders: its `info.id`, else its own `id`, else a hash of the whole message but for the results of transient `tools`
-/// and, where there are any, for the parts of OpenCode's own summary.
+/// and, where there are any, for the parts of OpenCode's own summary. So the key of such a row is another one once the
+/// user's list takes up its first tool or lets go of its last, and what stands under the old key stays there.
 pub(crate) fn message_key<'m>(message: &'m Value, tools: &TransientTools) -> Cow<'m, str> {
     own_id(message_info(message))
         .or_else(|| own_id(message))
