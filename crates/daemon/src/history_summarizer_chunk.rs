@@ -1451,18 +1451,13 @@ fn text_parts<'a>(message: &FlatMessage<'a>) -> Vec<(String, Option<(&'a str, us
         .blocks
         .iter()
         .filter_map(|block| match block.wire.kind() {
-            BlockKind::Text { .. } if block.transient => {
-                let shown = block
-                    .shown_text(message.blocks.iter().copied())
-                    .into_owned();
-                (!shown.is_empty()).then_some((shown, None))
-            }
             BlockKind::Media(_) if block.transient => None,
             BlockKind::Text { text } => {
+                let shown = block.shown_text(message.blocks.iter().copied());
                 let cleaned = if message.role == "user" {
-                    clean_user_text(text)
+                    clean_user_text(&shown)
                 } else {
-                    text.trim().to_string()
+                    shown.trim().to_string()
                 };
                 let normalized = normalize_text(&cleaned);
                 // Of a block the adapter marks, the typed line it names is the user's and nothing behind it.
@@ -1472,7 +1467,9 @@ fn text_parts<'a>(message: &FlatMessage<'a>) -> Vec<(String, Option<(&'a str, us
                 };
                 let typed = text
                     .get(..typed_bytes)
-                    .filter(|typed| !typed.is_empty() && is_typed_text(&block.wire, typed))
+                    .filter(|typed| {
+                        !block.transient && !typed.is_empty() && is_typed_text(&block.wire, typed)
+                    })
                     .map(|_| (text.as_str(), typed_bytes));
                 (!normalized.is_empty()).then_some((normalized, typed))
             }

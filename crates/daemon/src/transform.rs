@@ -9469,7 +9469,9 @@ fn tag_mint_inputs_from(
             block_id: block.id.clone(),
             kind: kind.as_store_kind().to_string(),
             token_count: crate::token_cache::cached_estimate_tokens(source) as i64,
-            source_bytes: block.kept(source).as_bytes().to_vec(),
+            source_bytes: (block.line_without_output())
+                .unwrap_or_else(|| block.kept(source).to_owned())
+                .into_bytes(),
         });
     }
     // Cache hits tokenize nothing, so the cost metric is the tokenizer's byte delta.
@@ -33104,6 +33106,57 @@ pub(crate) mod tests {
             let units =
                 new_terse_text_compression_units(&core, &request, &tags, &live, None, true, 1);
             assert_eq!(units.len(), count, "{min_chars} of {characters}");
+        }
+    }
+
+    /// The shortened text is stored, and the output of a shell line of the user's stands in it word for word, since a code
+    /// fence is left as it is. So where the user lists `bash`, such a line is served whole and no unit of it is stored.
+    #[test]
+    fn terse_text_compression_leaves_a_transient_shell_line_alone() {
+        let output = "granite whistle borrows a slow umbrella";
+        let command = terse_text_compression_test_source("`ls`\n");
+        let row = json!({ "type": "message", "id": "line", "message": { "role": "bashExecution",
+            "command": command, "output": output, "exitCode": 0, "timestamp": 1 } });
+        let line = crate::codec::pi::derive_pi_window(&[Arc::new(row)]).unwrap();
+        let mut messages = vec![item("anchor", 1, "covered")];
+        messages.extend(line);
+        messages.extend((3..=6).map(|ordinal| item(&format!("later-{ordinal}"), ordinal, "go on")));
+        messages[1].ordinal = 2;
+        let whole = format!("Ran `{command}`\n```\n{output}\n```");
+        let listed = |name: &str| {
+            let user = json!({ "retention": { "transient_tools": [name] } });
+            TransientTools::read(Some(&user)).unwrap()
+        };
+        for (tools, is_shortened) in [(listed("bash"), false), (listed("vault"), true)] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            store
+                .replace_history_segments("ses", &[comp(1, 1, 1, "anchor", "covered")])
+                .unwrap();
+            let mut request = req("ses", "cfg0", messages.clone());
+            request.terse_text_compression_enabled = true;
+            request.terse_text_compression_min_chars = 100;
+            request.protected_tags = 0;
+            let mut ctx = pctx("git:made", "/nonexistent-docs", 0);
+            ctx.transient_tools = &tools;
+            let served = transform(&store, &request, &ctx).unwrap();
+            let served = &served.messages()[message_index(&served, "line")];
+            let served = first_block_text(&served.content()[0]).unwrap();
+            let units = stored_terse_text_compression_units(&store, "ses");
+            let units: Vec<_> = units
+                .iter()
+                .map(|unit| unit.frozen_payload.as_str())
+                .collect();
+            if is_shortened {
+                assert_eq!(units, [served]);
+                assert!(
+                    served.len() < whole.len() && served.contains(output),
+                    "{served}"
+                );
+            } else {
+                assert_eq!(units, [""; 0]);
+                assert_eq!(served, whole);
+            }
         }
     }
 

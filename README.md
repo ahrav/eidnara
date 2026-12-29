@@ -1550,7 +1550,9 @@ nested objects: `memory.enabled` means `enabled` inside `memory`, not a key name
 
 A transient tool is one whose results Eidnara keeps nowhere. List it in `retention.transient_tools` in your own file,
 by the name your harness reports or by a prefix that ends in `*` (`github_*` in OpenCode, `mcp__github__*` in Pi; a
-tool that a Pi script calls runs as `codemode`). Of such a tool's result, and of the model's first answer to a request
+tool that a Pi script calls runs as `codemode`). In Pi, a command that you run yourself with `!` counts as `bash`: where
+the list names `bash`, Eidnara keeps the command and how it ended, and none of its output.
+Of such a tool's result, and of the model's first answer to a request
 that carried it, Eidnara writes no text and no digest: not into the session's stored history, a summary, a captured
 source, a memory, a log or a temporary file. A memory or a note that the model writes inside that answer is refused,
 but Eidnara can take one where it has not seen the result yet or where later messages already followed it. It keeps

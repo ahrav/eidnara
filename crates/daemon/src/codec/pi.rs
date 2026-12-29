@@ -14,6 +14,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::ops::Range;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -282,7 +283,9 @@ fn decode_content(message: &Value, role: PiRole, ordinal: u64) -> (Vec<WireBlock
         }
         PiRole::BashExecution => {
             if message.get("excludeFromContext").and_then(Value::as_bool) != Some(true) {
-                push_message_text(&mut content, &mut block_metas, bash_execution_text(message));
+                let (text, output) = bash_execution(message);
+                push_message_text(&mut content, &mut block_metas, text);
+                content[0].shell_output = Some(output);
             }
         }
         PiRole::BranchSummary => push_message_text(
@@ -341,8 +344,14 @@ fn classify_row(index: usize, row: &Value) -> Result<(&str, &Value, PiRole), PiD
     Ok((id, message, role))
 }
 
-/// Pi 1.8.0 `bashExecutionToText`, with `bashTruncationNote` for a truncated result.
+#[cfg(test)]
 fn bash_execution_text(message: &Value) -> String {
+    bash_execution(message).0
+}
+
+/// Pi 1.8.0 `bashExecutionToText`, with `bashTruncationNote` for a truncated result, and where in that text the output
+/// stands. A command can hold the same words, so the place is counted from the pieces.
+fn bash_execution(message: &Value) -> (String, Range<usize>) {
     let field = |key| message.get(key).and_then(Value::as_str);
     let command = field("command").unwrap_or_default();
     let output = field("output").filter(|output| !output.is_empty());
@@ -360,15 +369,18 @@ fn bash_execution_text(message: &Value) -> String {
     };
     // The pieces borrow the row and the text is sized once, so a long output is copied once.
     let mut pieces = vec!["Ran `", command, "`\n"];
+    pieces.extend(output.map(|_| "```\n"));
+    let start: usize = pieces.iter().map(|piece| piece.len()).sum();
+    let place = start..start + output.map_or(0, str::len);
     match output {
-        Some(output) => pieces.extend(["```\n", output, "\n```"]),
+        Some(output) => pieces.extend([output, "\n```"]),
         None => pieces.push("(no output)"),
     }
     pieces.extend(status.as_deref());
     if message.get("truncated").and_then(Value::as_bool) == Some(true) {
         pieces.extend(["\n\n[Output truncated", note[0], note[1], "]"]);
     }
-    pieces.concat()
+    (pieces.concat(), place)
 }
 
 /// Pi's `${exitCode}` uses JavaScript number formatting: JavaScript reads every JSON number as

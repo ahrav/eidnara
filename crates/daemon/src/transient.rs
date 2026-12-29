@@ -7,6 +7,9 @@
 //! fixed word in the place of a digest; and the summarizer is shown its call, its status and its size.
 //! Where the list or the user's file cannot be read, every tool result of the route is transient.
 //!
+//! A shell line that the user ran, which a codec marks by [`WireBlock::shell_output`], is a result of [`SHELL_TOOL`]. Its
+//! row and the summarizer have the line with its output's size in the output's place.
+//!
 //! The model's first answer to a transient result is transient too, whole ([`TransientAnswers`]).
 
 use std::borrow::Cow;
@@ -29,6 +32,8 @@ pub(crate) use kernel::TRANSIENT_DIGEST;
 
 /// The name that a codec gives a tool whose record names none.
 pub(crate) const UNNAMED_TOOL: &str = "tool";
+/// The tool whose result the output of a shell line is that the user ran.
+const SHELL_TOOL: &str = "bash";
 
 /// The two paths that refuse a write made while a transient result waits for its answer: the memory tool's, a `kernel.commit`, and the note tool's.
 pub(crate) const MEMORY_WRITE: &str = "memory_write";
@@ -91,9 +96,13 @@ impl TransientTools {
             })
     }
 
-    /// Whether `block` is a transient result: the result of a listed tool, by the name that the result itself holds.
+    /// Whether `block` is a transient result: the result of a listed tool, by the name that the result itself holds, or a
+    /// shell line of the user's where [`SHELL_TOOL`] is listed.
     pub(crate) fn marks(&self, block: &WireBlock) -> bool {
-        matches!(block.kind(), BlockKind::ToolResult { tool_name, .. } if self.matches(tool_name))
+        match block.kind() {
+            BlockKind::ToolResult { tool_name, .. } => self.matches(tool_name),
+            _ => block.shell_output.is_some() && self.matches(SHELL_TOOL),
+        }
     }
 
     /// Lists the tools of `other` too.
@@ -184,7 +193,7 @@ pub(crate) struct LastWindow<'a> {
 /// The transient answers of one window. A transient answer is the first assistant message, or the first step of one that holds several, that the model made behind a transient result: of it no text, no reasoning, no argument of a call and no digest is kept.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct TransientAnswers {
-    /// The indexes of what is withheld, by the id of the message that holds it: an answer's blocks but for the results of its calls, and the result of a to-do call, which repeats the list that the call was given.
+    /// The indexes of what is withheld, by the id of the message that holds it: an answer's blocks but for the results of its calls, the result of a to-do call, which repeats the list that the call was given, and a shell line of the user's that is a transient result.
     blocks: Arc<BTreeMap<String, BTreeSet<usize>>>,
     /// The ids of the assistant messages whose step the model did not end ([`is_not_ended`]).
     not_ended: Arc<BTreeSet<String>>,
@@ -237,6 +246,10 @@ impl TransientAnswers {
             }
             for (index, block) in content.iter().enumerate() {
                 let kind = block.kind();
+                if block.shell_output.is_some() && tools.marks(block) {
+                    is_awaited = true;
+                    withheld.insert(index);
+                }
                 if let BlockKind::ToolResult {
                     id,
                     tool_name,
@@ -345,6 +358,14 @@ impl TransientAnswers {
             if !row_id(row, tools).is_some_and(|id| self.include(&id)) {
                 continue;
             }
+            // A shell line has no member for what was said. No source is made of it, so none is left out.
+            if row
+                .get("parts")
+                .or(row.pointer("/message/content"))
+                .is_none()
+            {
+                continue;
+            }
             answers += 1;
             let row = Arc::make_mut(row);
             // Pi's to-do tool keeps the list here too.
@@ -402,7 +423,7 @@ impl TransientAnswers {
         (self.blocks.get(mid)).is_some_and(|blocks| blocks.contains(&index))
     }
 
-    /// Whether the message `mid` is an answer, or holds one, or the result of its to-do call.
+    /// Whether the message `mid` is an answer, or holds one, or the result of its to-do call, or is a transient shell line.
     pub(crate) fn include(&self, mid: &str) -> bool {
         self.blocks.contains_key(mid)
     }
@@ -491,7 +512,7 @@ fn is_the_word(stored: &BlockIdentity) -> bool {
     stored.byte_fingerprint == TRANSIENT_DIGEST
 }
 
-/// The blocks of `content` that stand in an answer by the word that an earlier pass has `stored` of it: each behind such a block in its step. Where a block was taken out or put in since, so that the kinds do not line up, each that the model said is one.
+/// The blocks of `content` that stand in an answer by the word that an earlier pass has `stored` of it: each behind such a block in its step. Where a block was taken out or put in since, so that the kinds do not line up, each that the model said is one. A result and a shell line go by the list alone.
 fn withheld_before(content: &[WireBlock], stored: &[BlockIdentity]) -> BTreeSet<usize> {
     let is_answer =
         |stored: &BlockIdentity| stored.kind_tag != "tool_result" && is_the_word(stored);
@@ -505,7 +526,9 @@ fn withheld_before(content: &[WireBlock], stored: &[BlockIdentity]) -> BTreeSet<
     let said = content.iter().enumerate().filter(|(index, block)| {
         is_behind &= !is_mark(block.kind(), "step-start");
         is_behind |= stored.get(*index).is_some_and(is_answer);
-        (is_behind || !lines_up) && !matches!(block.kind(), BlockKind::ToolResult { .. })
+        let is_a_result =
+            matches!(block.kind(), BlockKind::ToolResult { .. }) || block.shell_output.is_some();
+        (is_behind || !lines_up) && !is_a_result
     });
     said.map(|(index, _)| index).collect()
 }
