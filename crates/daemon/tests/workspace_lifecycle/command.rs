@@ -20,7 +20,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::files::{commit, send, start};
 use super::scene::*;
-use super::support::data_files::rows_holding;
+use super::support::data_files::{holding, rows_holding};
 use super::support::direct_host::{FixtureProcess, request_json, wait_for_store};
 use super::support::gateway_process::{
     GatewayProcess, bind, ended, erase_command, find, gateway_command, handle_of, put, read,
@@ -53,8 +53,8 @@ fn applied(status: i32, erase: Value) -> (i32, Value, String) {
     (status, erase, line.to_owned())
 }
 
-/// The commits of the Kernel store by the command's producer: the key, behind the daemon's own prefix of the project,
-/// the actor and the cause of each.
+/// The commits of the Kernel store by the command's producer: the key as the command sent it, without the daemon's own
+/// prefix of the project and of the principal that the route names, the actor and the cause of each.
 fn commits(root: &Path) -> Vec<[String; 3]> {
     let store = kernel(root);
     let sql = "SELECT substr(operation_key, -70), actor, cause FROM commit_log WHERE producer = 'eidnara-host' ORDER BY commit_seq";
@@ -63,42 +63,60 @@ fn commits(root: &Path) -> Vec<[String; 3]> {
     rows.unwrap().map(Result::unwrap).collect()
 }
 
-/// Writes a note with `text` in `workspace-a` that `principal` alone reads, and returns its key. The daemon's store is open.
-async fn own_note(root: &Path, principal: &str, text: &str) -> String {
+/// A workspace and a principal.
+type Reader<'a> = (&'a str, &'a str);
+
+/// Writes a note with `text` that `reader` alone reads. The daemon's store is open.
+async fn own_note(daemon: &FixtureProcess, reader: Reader<'_>, text: &str) -> Written {
     let note = SeedStatement::Put {
         // The name stands in the key's digest alone; the text's own keeps two notes apart.
         name: text,
         memory: SeedMemory::tool("DECISION", text),
-        writer: principal,
+        writer: reader.1,
     };
-    state_own(root, principal, note).await.object_id
+    state_own(daemon, reader, note).await
 }
 
-/// Makes `statement` of a record of `workspace-a` that `principal` alone reads.
-async fn state_own(root: &Path, principal: &str, statement: SeedStatement<'_>) -> Written {
-    let publication = host_runtime::runtime_dir_path(Some(root)).unwrap();
-    let config = GatewayConfig::new(publication.join(host_runtime::CONNECTION_FILE_NAME));
-    let request: BindRequest = serde_json::from_value(bound_as(principal)["bind"].take()).unwrap();
+/// Makes `statement` of a record that `reader` alone reads.
+async fn state_own(
+    daemon: &FixtureProcess,
+    reader: Reader<'_>,
+    statement: SeedStatement<'_>,
+) -> Written {
+    let config = GatewayConfig::new(daemon.connection_file());
+    let request: BindRequest = serde_json::from_value(bound_as(reader)["bind"].take()).unwrap();
     let written = seed_as(&config, &request, &statement, SeedStanding::Own).await;
     written.expect("the statement is written")
 }
 
-/// A Bind of version 2 of `workspace-a` for `principal`.
-fn bound_as(principal: &str) -> Value {
-    let mut request = bind("b-1", "workspace-a");
+/// A Bind of version 2 for `reader`.
+fn bound_as((workspace, principal): Reader<'_>) -> Value {
+    let mut request = bind("b-1", workspace);
     request["bind"]["versions"] = json!([2]);
     request["bind"]["principal"] = json!(principal);
     request
 }
 
 /// The answer to a Read of `key` at revision 1 under the binding of [`bound_as`].
-fn read_as(root: &Path, principal: &str, key: &str) -> Value {
+fn read_as(root: &Path, reader: Reader<'_>, key: &str) -> Value {
     let mut gateway = GatewayProcess::start(root, &[]);
-    let answer = gateway.exchange(&bound_as(principal));
+    let answer = gateway.exchange(&bound_as(reader));
     let answer = gateway.exchange(&read("r-1", &handle_of(&answer, "b-1"), key, 1));
     assert_eq!(gateway.finish().0, 0);
     answer
 }
+
+/// Asserts that `reader` is served `key` with `text`, as a record of its own.
+fn assert_serves(root: &Path, reader: Reader<'_>, key: &str, text: &str) {
+    let answer = read_as(root, reader, key);
+    let served = (
+        &answer["content"]["summary"],
+        &answer["provenance"]["scope"],
+    );
+    assert_eq!(served, (&json!(text), &json!("principal")), "{answer}");
+}
+
+const ALICE: Reader<'static> = ("workspace-a", "alice");
 
 /// The fixture daemon on `root` with an open store, which holds the shared record `shared` of `workspace-a`.
 async fn start_with_shared(root: &Path) -> FixtureProcess {
@@ -111,24 +129,37 @@ async fn start_with_shared(root: &Path) -> FixtureProcess {
 }
 
 /// LC1 and LC3: with the principal that two notes are kept for, the erase takes each: no file holds a piece of its text
-/// and the principal reads it as missing. The same command again makes no second commit. The shared record and another
-/// principal's note stand. The command without the name then answers as for a key never written, with no commit.
+/// and the principal reads it as missing. The same command again makes no second commit. The shared record, another
+/// principal's note and a note of hers in another workspace stand, each with its text for its reader. The command without
+/// the name then answers as for a key never written, with no commit.
 #[tokio::test]
 async fn the_command_erases_a_principals_own_note_where_it_names_the_principal() {
     let state = tempfile::tempdir().expect("a state root");
     let root = std::fs::canonicalize(state.path()).expect("the root resolves");
     let daemon = start_with_shared(&root).await;
-    let bobs = own_note(&root, "bob", &prose("bobs", 12)).await;
+    let mut others = Vec::new();
+    for (reader, tag) in [
+        (("workspace-a", "bob"), "bobs"),
+        (("workspace-b", "alice"), "elsewhere"),
+    ] {
+        let text = prose(tag, 12);
+        let key = own_note(&daemon, reader, &text).await.object_id;
+        assert_serves(&root, reader, &key, &text);
+        others.push((reader, key, text));
+    }
     let mut hers = Vec::new();
     for tag in ["own", "second"] {
         let text = prose(tag, 12);
-        let key = own_note(&root, "alice", &text).await;
-        let served = read_as(&root, "alice", &key);
-        assert_eq!(served["content"]["summary"], text, "{served}");
+        let key = own_note(&daemon, ALICE, &text).await.object_id;
+        assert_serves(&root, ALICE, &key, &text);
         hers.push(key);
     }
     let live = "SELECT COUNT(*) FROM decisions WHERE invalidated_commit_seq IS NULL";
-    assert_eq!(count(&root, live), 4);
+    assert_eq!(count(&root, live), 5);
+    let before: Vec<_> = others
+        .iter()
+        .map(|(_, key, _)| payload(&root, key))
+        .collect();
     let named = ["--workspace", "workspace-a", "--principal", "alice"];
     let missing = json!({"request_id": "r-1", "outcome": "missing"});
     for (made, key) in (1..).zip(&hers) {
@@ -138,11 +169,13 @@ async fn the_command_erases_a_principals_own_note_where_it_names_the_principal()
             assert_gone(&root, &texts);
             assert_eq!(commits(&root).len(), made);
         }
-        assert_eq!(read_as(&root, "alice", key), missing);
+        assert_eq!(read_as(&root, ALICE, key), missing);
     }
-    assert_eq!(count(&root, live), 2);
-    for key in ["shared", &bobs] {
-        needles(&root, &[key]);
+    assert_eq!(count(&root, live), 3);
+    assert_eq!(payload(&root, "shared")["summary"], prose("shared", 12));
+    for ((reader, key, text), payload_before) in others.iter().zip(before) {
+        assert_serves(&root, *reader, key, text);
+        assert_eq!(payload(&root, key), payload_before);
     }
     let unnamed = erase_in(&root, &["--workspace", "workspace-a"], &hers[0]);
     assert_eq!(unnamed, (1, Value::Null, NO_MEMORY.to_owned()));
@@ -157,19 +190,14 @@ async fn an_erase_leaves_the_digest_of_the_name_in_each_revisions_scope_and_in_i
     let state = tempfile::tempdir().expect("a state root");
     let root = std::fs::canonicalize(state.path()).expect("the root resolves");
     let daemon = start_with_shared(&root).await;
-    let (first, second) = (prose("first", 12), prose("second", 12));
-    let note = SeedStatement::Put {
-        name: "note",
-        memory: SeedMemory::tool("DECISION", &first),
-        writer: "alice",
-    };
-    let first = state_own(&root, "alice", note).await;
+    let first = own_note(&daemon, ALICE, &prose("first", 12)).await;
+    let second = prose("second", 12);
     let correction = SeedStatement::Correct {
         predecessor: &first,
         memory: SeedMemory::tool("DECISION", &second),
         writer: "alice",
     };
-    let second = state_own(&root, "alice", correction).await;
+    let second = state_own(&daemon, ALICE, correction).await;
     let revisions = [&first.object_id, &second.object_id];
     let scopes = || {
         let sql = "SELECT scope_id FROM decisions WHERE object_id=?1";
@@ -193,14 +221,19 @@ async fn an_erase_leaves_the_digest_of_the_name_in_each_revisions_scope_and_in_i
 /// RM1, RM4 and I2: the key of a note kept for a principal is answered, where the command names another principal, none,
 /// or that one in another workspace, with the line and the status of a key never written, and nothing is written. One
 /// note is kept for the principal of the command's own Bind, which a command that names no principal does not name to
-/// the daemon either.
+/// the daemon either. Behind the refusals each note is served to its reader, and goes where the command names it.
 #[tokio::test]
 async fn a_key_under_another_principal_is_answered_as_a_key_that_does_not_exist() {
     let state = tempfile::tempdir().expect("a state root");
     let root = std::fs::canonicalize(state.path()).expect("the root resolves");
     let daemon = start_with_shared(&root).await;
-    let hers = own_note(&root, "alice", &prose("hers", 12)).await;
-    let hosts = own_note(&root, "eidnara-host", &prose("hosts", 12)).await;
+    let hosts = ("workspace-a", "eidnara-host");
+    let mut notes = Vec::new();
+    for (reader, tag) in [(ALICE, "hers"), (hosts, "hosts")] {
+        let text = prose(tag, 12);
+        let key = own_note(&daemon, reader, &text).await.object_id;
+        notes.push((reader, key, text));
+    }
     let commits = || count(&root, "SELECT COUNT(*) FROM commit_log");
     let before = commits();
     let refused = (1, Value::Null, NO_MEMORY.to_owned());
@@ -210,22 +243,37 @@ async fn a_key_under_another_principal_is_answered_as_a_key_that_does_not_exist(
         &["--workspace", "workspace-a", "--principal", "Alice"],
         &["--workspace", "workspace-b", "--principal", "alice"],
     ] {
-        for key in [&*hers, &hosts, "never-written"] {
+        for key in [&*notes[0].1, &notes[1].1, "never-written"] {
             assert_eq!(erase_in(&root, args, key), refused, "{args:?} {key}");
         }
     }
+    // Her name left out, with the flag of the help in its place: a usage error, and no erase.
+    let left_out = [
+        "--key",
+        &notes[0].1,
+        "--operator",
+        OPERATOR,
+        "--principal",
+        "--help",
+    ];
+    let left_out = [&["--workspace", "workspace-a"][..], &left_out].concat();
+    assert_eq!(ended(erase_command(&root, &left_out)).0, 2);
     assert_eq!(commits(), before);
-    // Taken anew, the needles of each are found in its row.
-    for key in [&hers, &hosts] {
-        needles(&root, &[key]);
+    for (reader, key, text) in &notes {
+        assert_serves(&root, *reader, key, text);
+        let texts = needles(&root, &[key]);
+        let named = ["--workspace", reader.0, "--principal", reader.1];
+        assert_eq!(erase_in(&root, &named, key), applied(0, done()));
+        assert_gone(&root, &texts);
     }
     daemon.shutdown();
 }
 
 /// LC1 and LC3: a record of the whole workspace is erased with the argument as without it. Where one that was erased
 /// without it is erased again with it, or the other way round, the two routes keep their receipts apart, so that run
-/// commits once more, and it changes no row. Each commit has the key, the actor and the cause of an erase that names no principal; the two keys are
-/// worked by `sha256sum`.
+/// commits once more, and it changes no row. On both routes the command sends one key for one record, with one actor and one
+/// cause; the two keys are worked by `sha256sum`. The operator stands in the audit of the erase that changed the rows, and
+/// the principal's name, which nothing but the command gives here, in no file.
 #[tokio::test]
 async fn with_a_principal_the_command_still_erases_a_record_of_the_whole_workspace() {
     let state = tempfile::tempdir().expect("a state root");
@@ -239,20 +287,44 @@ async fn with_a_principal_the_command_still_erases_a_record_of_the_whole_workspa
     let workspace = ["--workspace", "workspace-a"];
     assert_eq!(erase_in(&root, &workspace, "shared"), applied(0, done()));
     assert_gone(&root, &texts);
+    const NAME: &str = "quokka-principal";
     let changes = || count(&root, "SELECT COUNT(*) FROM change_event");
-    let before = changes();
-    let named = [&workspace[..], &["--principal", "alice"]].concat();
+    let stored = || {
+        let store = kernel(&root);
+        let sql = "SELECT object_id, hex(decision_payload), invalidated_commit_seq FROM decisions ORDER BY object_id";
+        let mut statement = store.prepare(sql).unwrap();
+        let row = |row: &rusqlite::Row<'_>| -> rusqlite::Result<(String, String, Option<i64>)> {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        };
+        let rows = statement.query_map([], row).unwrap();
+        (changes(), rows.map(Result::unwrap).collect::<Vec<_>>())
+    };
+    let before = stored();
+    let named = [&workspace[..], &["--principal", NAME]].concat();
     for _ in 0..2 {
         assert_eq!(erase_in(&root, &named, "shared"), applied(0, done()));
     }
-    assert_eq!(changes(), before);
+    assert_eq!(stored(), before);
     assert_eq!(erase_in(&root, &named, "live"), applied(0, done()));
     assert_gone(&root, &live);
+    assert!(changes() > before.0);
+    let audited = format!(
+        "SELECT COUNT(*) FROM change_event WHERE change_kind='operator_remediation' AND object_id='live'
+         AND json_extract(CAST(payload AS TEXT),'$.audit.operator_id')='{OPERATOR}'"
+    );
+    assert_eq!(count(&root, &audited), 1);
     let standing = "SELECT COUNT(*) FROM decisions WHERE invalidated_commit_seq IS NULL";
     assert_eq!(count(&root, standing), 0);
-    let before = changes();
+    let before = stored();
     assert_eq!(erase_in(&root, &workspace, "live"), applied(0, done()));
-    assert_eq!(changes(), before);
+    assert_eq!(stored(), before);
+    let [name, operator] = &holding(&root, &[NAME, OPERATOR])[..] else {
+        panic!("two values are looked for");
+    };
+    assert!(
+        name.is_empty() && !operator.is_empty(),
+        "{name:?} {operator:?}"
+    );
     let shared = "erase-ab1f756b14919d09986c90007d162ef3b62d6f399fc6387b36e04ff740378b95";
     let live = "erase-dad97f8ea3c71c5a69eb2b4b9a61b16bd57886bf2324084b726cfa4967c5cafb";
     let made = |key| [key, "operator", "workspace_erase_record"].map(str::to_owned);
@@ -674,6 +746,23 @@ fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
         let reason = ["workspace erase-record requires", left_out].join(" ");
         rows.push((args, reason.leak()));
     }
+    // Each value spelled as an option of the command's, or as its help, is a value left out.
+    for name in ["--workspace", "--key", "--operator", "--principal"] {
+        for word in [
+            "--workspace",
+            "--directory",
+            "--key",
+            "--operator",
+            "--principal",
+            "--help",
+            "-h",
+        ] {
+            rows.push((
+                marked(name, word),
+                format!("{name} requires a value").leak(),
+            ));
+        }
+    }
     for (args, reason) in rows {
         let (status, stdout, stderr) = run(&args);
         assert_eq!((status, stdout.as_str()), (2, ""), "{args:?}: {stderr}");
@@ -681,6 +770,8 @@ fn a_wrong_argument_is_a_usage_error_with_no_value_repeated() {
         assert!(stderr.starts_with(&said), "{args:?}: {stderr}");
         assert!(!stderr.contains("zebrine"), "{args:?}: {stderr}");
     }
+    let made = std::fs::read_dir(root.path()).unwrap().count();
+    assert_eq!(made, 0, "a usage error lays nothing under the data root");
     // Each at its bound passes the parser, and the run ends where it would with any other value: a directory of one
     // name that long resolves to none, and no daemon runs.
     let unreachable = "daemon_unreachable";
@@ -986,6 +1077,30 @@ async fn each_end_without_a_line_says_whether_anything_was_written() {
             "zebrine-principal",
             state("invalid", "zebrine-principal"),
             nothing("erase rejected (invalid: reason_withheld)"),
+        ),
+        (
+            "--principal",
+            "zebrine_busy",
+            Err("zebrine_busy"),
+            unknown("reason_withheld: reason_withheld"),
+        ),
+        (
+            "--principal",
+            "server_busy",
+            Err("server_busy"),
+            nothing("erase refused with reason_withheld"),
+        ),
+        (
+            "--principal",
+            "invalid_params",
+            Err("invalid_params"),
+            nothing("erase rejected (reason_withheld)"),
+        ),
+        (
+            "--principal",
+            "host.invalid_params",
+            Err("invalid_params"),
+            nothing("erase rejected (reason_withheld)"),
         ),
         (
             "--operator",

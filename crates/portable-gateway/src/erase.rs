@@ -30,7 +30,9 @@ pub struct RecordErase {
     /// Who ordered the erase, in 1 to 512 bytes that are not all blank; the daemon stores it.
     pub operator: String,
     /// The principal whose own memories the erase reaches beside the workspace's, in 1 to 256 bytes with no NUL.
-    /// It is a claim of the operator's, which nothing checks.
+    /// It is a claim of the operator's, which nothing checks. The operation key leaves it out, and yet it is a part of what
+    /// makes an erase the same: the daemon keeps the receipts of each principal's route apart, so a memory of the workspace
+    /// that is erased again under another principal, or none, takes one more commit, which changes no row.
     pub principal: Option<String>,
 }
 
@@ -100,11 +102,12 @@ fn refused_with(word: &str) -> String {
 
 /// The member `erase` of an answer that applied the erase, or the operator's line. The daemon decides `invalid` and
 /// `conflict` before it writes; an `unavailable` answer can stand behind a commit, and so can an answer of any other
-/// form, so each of those leaves the outcome unknown. So does an answer that lacks a part of an applied erase's. No line holds one
-/// of `values`: a reason or a code that is spelled as one is withheld.
+/// form, so each of those leaves the outcome unknown. So does an answer that lacks a part of an applied erase's. A reason or
+/// a code that is spelled as one of `values` is withheld, a code also where it is so behind the client's `host.`.
 fn applied(answer: Result<Value, Failure>, values: &[&str]) -> Result<Value, String> {
     let said = |text: &str| {
-        worded(if values.contains(&text) {
+        let code = text.strip_prefix("host.").unwrap_or(text);
+        worded(if values.contains(&text) || values.contains(&code) {
             WITHHELD
         } else {
             text
@@ -118,7 +121,7 @@ fn applied(answer: Result<Value, Failure>, values: &[&str]) -> Result<Value, Str
     };
     let mut answer = answer.map_err(|failure| match failure {
         Failure::NoEffect(code) if code == "host.invalid_params" => {
-            "erase rejected (host.invalid_params); nothing was written".to_owned()
+            format!("erase rejected ({}); nothing was written", said(&code))
         }
         Failure::NoEffect(code) => refused_with(&said(&code)),
         Failure::Unknown(code) => unknown(&said(&code), WITHHELD),

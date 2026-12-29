@@ -922,19 +922,14 @@ fn a_principals_scope_leaves_the_other_readers_walks_to_one_scope() {
     let [his, hers] =
         ["his", "hers"].map(|name| everyone.clone().with_entity(&format!("principal:{name}")));
     for (reader, by_scope) in [(everyone, true), (his, true), (hers, false)] {
-        let (lists, budget) = (ScopeListSlot::default(), EvalBudget::unbounded());
-        let keeps = &mut |_: &str, _: &[u8]| true;
-        let found = store
-            .matching_decisions_within_budget(
-                tip, None, ALPHA, &reader, None, &lists, UNBOUNDED, keeps, &budget,
-            )
-            .unwrap();
         let rows = tested_at(&written, tip) + usize::from(!by_scope);
-        assert_eq!((found.by_scope, ids(&found).len()), (by_scope, rows));
+        let (form, candidates) = walk_of(&store, &reader);
+        assert_eq!((form, candidates.len()), (by_scope, rows));
     }
 }
 
-/// Lays the scope `scope-<name>` of the rows of `alpha` that `principal:<name>` alone reads, for each of `names`.
+/// Lays the scope `scope-<name>` of the rows of `alpha` that `principal:<name>` alone reads, for each of `names`, once
+/// for a store.
 fn insert_principals(store: &KernelStore, names: &[String]) {
     let laid = store.commit(intent("principals"), |envelope| {
         for name in names {
@@ -947,7 +942,10 @@ fn insert_principals(store: &KernelStore, names: &[String]) {
         }
         Ok(String::new())
     });
-    laid.unwrap();
+    assert!(
+        !laid.unwrap().replayed,
+        "the principals of a store are laid once"
+    );
 }
 
 /// A reader with no scope of its own is walked by the commits of the whole store where more than 511 principals of the
@@ -997,7 +995,8 @@ fn walk_of(store: &KernelStore, reader: &ProjectScope) -> (bool, Vec<String>) {
 
 /// A principal's scope counts for the form of a walk also where its only row is retired: that of its own reader beside
 /// a shared scope, and that of another reader where two principals' rows were written and none is shared. Where one of the
-/// two rows stands, a listing that left out the scope of the other would find one scope and walk by it.
+/// two rows stands, a listing that left out the scope of the other would find one scope and walk by it. With no shared
+/// scope the rows hold that the walk is not by one scope, and not that it reads a commit.
 #[test]
 fn a_principals_scope_turns_a_walk_to_the_commits_behind_its_only_rows_retirement() {
     let everyone = ProjectScope::new(ALPHA_DIGEST).unwrap();

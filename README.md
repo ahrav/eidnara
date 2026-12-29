@@ -1297,7 +1297,9 @@ the memory of a home directory. `--operator` names who ordered the erase, in 1 t
 erase, nothing checks it and no erase removes it, so put no text of the memory there. A memory kept for one principal
 needs `--principal` with the name that its host gives in Bind, or that you set as `principal` in the user
 configuration. Without `--principal`, or with another name, the command answers for such a memory as for an id never
-written, and its text stays.
+written, and its text stays. A principal, a key, a workspace or an operator whose name is spelled like one of the
+command's own options, or like `--help` or `-h`, cannot be given: the command takes it for a value left out, ends with
+status 2 and erases nothing.
 
 For a rule that you stated in a project of yours, with its id from the list and a harness open, from the directory in
 which you installed Eidnara:
