@@ -87,7 +87,8 @@ fn a_build_that_lists_a_word_under_one_version_alone_fails_a_run_that_binds_both
     }
 }
 
-/// A build that serves none of a case's words leaves it unserved, and its wrong `unsupported` still fails it.
+/// The build lists `capture` and `select` and no `summarize`, which the Bind lists beside `capture`, so the case is unserved.
+/// The answer is still held to naming `capture`, and to naming nothing else.
 #[test]
 fn a_wrong_unsupported_fails_a_case_that_the_build_would_leave_unserved() {
     let lacks = |word| json!({"operation": word, "reason": "needs_inference"});
