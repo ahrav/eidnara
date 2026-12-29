@@ -1,0 +1,86 @@
+H228	EQ	principal	route-opencode-list-Y	one	1 rows
+H228	EQ	principal	route-opencode-block-Y	two	0 rows
+H228	EQ	principal	route-pi-list-Y	one	1 rows
+H228	EQ	principal	route-pi-block-Y	two	0 rows
+H228	NORM	principal	route-opencode-list-Y	two	0 rows
+H228	NORM	principal	route-opencode-block-Y	two	0 rows
+H228	NORM	principal	route-pi-list-Y	two	0 rows
+H228	NORM	principal	route-pi-block-Y	two	0 rows
+H228	CASE	principal	route-opencode-list-Y	two	0 rows
+H228	CASE	principal	route-opencode-block-Y	two	0 rows
+H228	CASE	principal	route-pi-list-Y	two	0 rows
+H228	CASE	principal	route-pi-block-Y	two	0 rows
+H228	SPACE	principal	route-opencode-list-Y	two	0 rows
+H228	SPACE	principal	route-opencode-block-Y	two	0 rows
+H228	SPACE	principal	route-pi-list-Y	two	0 rows
+H228	SPACE	principal	route-pi-block-Y	two	0 rows
+H228	TAB	principal	route-opencode-list-Y	two	0 rows
+H228	TAB	principal	route-opencode-block-Y	two	0 rows
+H228	TAB	principal	route-pi-list-Y	two	0 rows
+H228	TAB	principal	route-pi-block-Y	two	0 rows
+H228	FFFD	principal	route-opencode-list-Y	two	0 rows
+H228	FFFD	principal	route-opencode-block-Y	two	0 rows
+H228	FFFD	principal	route-pi-list-Y	two	0 rows
+H228	FFFD	principal	route-pi-block-Y	two	0 rows
+H228	CONF	principal	route-opencode-list-Y	two	0 rows
+H228	CONF	principal	route-opencode-block-Y	two	0 rows
+H228	CONF	principal	route-pi-list-Y	two	0 rows
+H228	CONF	principal	route-pi-block-Y	two	0 rows
+H228	LEN	principal	route-opencode-open-Y	refused	invalid_identity: not_sent: route identity exceeds the protocol's bounds (invalid_identity)
+H228	LEN	principal	route-pi-open-Y	refused	invalid_identity: not_sent: route identity exceeds the protocol's bounds (invalid_identity)
+H228	NUL	principal	route-opencode-open-Y	refused	invalid_identity: not_sent: route identity exceeds the protocol's bounds (invalid_identity)
+H228	NUL	principal	route-pi-open-Y	refused	invalid_identity: not_sent: route identity exceeds the protocol's bounds (invalid_identity)
+H228	EMPTY	principal	route-opencode-open-Y	refused	invalid_identity: not_sent: route identity exceeds the protocol's bounds (invalid_identity)
+H228	EMPTY	principal	route-pi-open-Y	refused	invalid_identity: not_sent: route identity exceeds the protocol's bounds (invalid_identity)
+H228	EQ	session	route-opencode-open-X	opened	0 rows
+H228	EQ	session	route-opencode-open-Y	opened	0 rows
+H228	EQ	session	route-pi-open-X	opened	0 rows
+H228	EQ	session	route-pi-open-Y	opened	0 rows
+H228	NORM	session	route-opencode-open-X	opened	0 rows
+H228	NORM	session	route-opencode-open-Y	opened	0 rows
+H228	NORM	session	route-pi-open-X	opened	0 rows
+H228	NORM	session	route-pi-open-Y	opened	0 rows
+H228	CASE	session	route-opencode-open-X	opened	0 rows
+H228	CASE	session	route-opencode-open-Y	opened	0 rows
+H228	CASE	session	route-pi-open-X	opened	0 rows
+H228	CASE	session	route-pi-open-Y	opened	0 rows
+H228	SPACE	session	route-opencode-open-X	opened	0 rows
+H228	SPACE	session	route-opencode-open-Y	opened	0 rows
+H228	SPACE	session	route-pi-open-X	opened	0 rows
+H228	SPACE	session	route-pi-open-Y	opened	0 rows
+H228	TAB	session	route-opencode-open-X	opened	0 rows
+H228	TAB	session	route-opencode-open-Y	opened	0 rows
+H228	TAB	session	route-pi-open-X	opened	0 rows
+H228	TAB	session	route-pi-open-Y	opened	0 rows
+H228	FFFD	session	route-opencode-open-X	opened	0 rows
+H228	FFFD	session	route-opencode-open-Y	opened	0 rows
+H228	FFFD	session	route-pi-open-X	opened	0 rows
+H228	FFFD	session	route-pi-open-Y	opened	0 rows
+H228	CONF	session	route-opencode-open-X	opened	0 rows
+H228	CONF	session	route-opencode-open-Y	opened	0 rows
+H228	CONF	session	route-pi-open-X	opened	0 rows
+H228	CONF	session	route-pi-open-Y	opened	0 rows
+H228	SLASH	session	route-opencode-open-X	opened	0 rows
+H228	SLASH	session	route-opencode-open-Y	opened	0 rows
+H228	SLASH	session	route-pi-open-X	opened	0 rows
+H228	SLASH	session	route-pi-open-Y	opened	0 rows
+H228	DOTDOT	session	route-opencode-open-X	opened	0 rows
+H228	DOTDOT	session	route-opencode-open-Y	opened	0 rows
+H228	DOTDOT	session	route-pi-open-X	opened	0 rows
+H228	DOTDOT	session	route-pi-open-Y	opened	0 rows
+H228	LEN	session	route-opencode-open-X	opened	0 rows
+H228	LEN	session	route-opencode-open-Y	refused	invalid_identity: not_sent: route identity exceeds the protocol's bounds (invalid_identity)
+H228	LEN	session	route-pi-open-X	opened	0 rows
+H228	LEN	session	route-pi-open-Y	refused	invalid_identity: not_sent: route identity exceeds the protocol's bounds (invalid_identity)
+H228	NEWLINE	principal	route-opencode-list-Y	two	0 rows
+H228	NEWLINE	principal	route-opencode-block-Y	two	0 rows
+H228	NEWLINE	principal	route-pi-list-Y	two	0 rows
+H228	NEWLINE	principal	route-pi-block-Y	two	0 rows
+H228	NEWLINE	session	route-opencode-open-X	opened	0 rows
+H228	NEWLINE	session	route-opencode-open-Y	opened	0 rows
+H228	NEWLINE	session	route-pi-open-X	opened	0 rows
+H228	NEWLINE	session	route-pi-open-Y	opened	0 rows
+H228	LEN256	session	route-opencode-open-X	refused	invalid_identity: not_sent: route identity exceeds the protocol's bounds (invalid_identity)
+H228	LEN256	session	route-opencode-open-Y	refused	invalid_identity: not_sent: route identity exceeds the protocol's bounds (invalid_identity)
+H228	LEN256	session	route-pi-open-X	opened	0 rows
+H228	LEN256	session	route-pi-open-Y	opened	0 rows

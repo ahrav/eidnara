@@ -1,0 +1,63 @@
+EQ	principal	seed-author-X	stored	{"object_id":"mem_80c98f31ff076921d036f7a9324cbcd5","revision":1}
+EQ	principal	seed-author-Y	one	eidnara-host gateway: seeding rejected (invalid: operation_key_reused); nothing was written
+EQ	principal	bind-v1	none(v1 names no principal: find=0)	find=0 read=missing scope_echo=same-bytes author=none
+EQ	principal	bind-v2	one	find=1 read=content scope_echo=same-bytes author=X-bytes
+EQ	principal	tool-v2	one	TOOL exit=0 answer={"results":["mem_80c98f31ff076921d036f7a9324cbcd5"],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":3137,"wait_us":0,"mapped":false,"capabilities":[{"operations":["find","read"],"retention":"durable","source":"memory"
+EQ	principal	erase-no-principal	not-reached	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+EQ	principal	delete-workspace	X:gone Y:gone	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with 
+NORM	principal	seed-author-X	stored	{"object_id":"mem_67d45c0416f8a58ae674ac4b5fd36509","revision":1}
+NORM	principal	seed-author-Y	refused	eidnara-host gateway: seeding refused with malformed_request; nothing was written
+NORM	principal	bind-v1	none(v1 names no principal: find=0)	find=0 read=missing scope_echo=same-bytes author=none
+NORM	principal	bind-v2	refused:malformed_request	{"request_id":"b","refusal":"malformed_request"}
+NORM	principal	tool-v2	no-answer	TOOL exit=3 answer= TOOL-LOG {"event":"answered","outcome":"malformed_request","fault":{"what":"out_of_range","member":"principal"},"duration_us":88,"wait_us":0,"mapped":false}|
+NORM	principal	erase-no-principal	not-reached	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+NORM	principal	delete-workspace	X:gone Y:unbound	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with 
+CASE	principal	seed-author-X	stored	{"object_id":"mem_a850d0e37137740efb9592f18fbd2632","revision":1}
+CASE	principal	seed-author-Y	two	{"object_id":"mem_230d147bdc06b99fc6dd7c1d363c6e5c","revision":1}
+CASE	principal	bind-v1	none(v1 names no principal: find=0)	find=0 read=missing scope_echo=same-bytes author=none
+CASE	principal	bind-v2	two	find=0 read=missing scope_echo=same-bytes author=none
+CASE	principal	tool-v2	two	TOOL exit=0 answer={"results":[],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2870,"wait_us":0,"mapped":false,"capabilities":[{"operations":["find","read"],"retention":"durable","source":"memory"
+CASE	principal	erase-no-principal	not-reached	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+CASE	principal	delete-workspace	X:gone Y:gone	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with 
+SPACE	principal	seed-author-X	stored	{"object_id":"mem_3b20c135bb070ff0ed339c4a6e93c7d4","revision":1}
+SPACE	principal	seed-author-Y	refused	eidnara-host gateway: seeding refused with malformed_request; nothing was written
+SPACE	principal	bind-v1	none(v1 names no principal: find=0)	find=0 read=missing scope_echo=same-bytes author=none
+SPACE	principal	bind-v2	refused:malformed_request	{"request_id":"b","refusal":"malformed_request"}
+SPACE	principal	tool-v2	no-answer	TOOL exit=3 answer= TOOL-LOG {"event":"answered","outcome":"malformed_request","fault":{"what":"out_of_range","member":"principal"},"duration_us":94,"wait_us":0,"mapped":false}|
+SPACE	principal	erase-no-principal	not-reached	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+SPACE	principal	delete-workspace	X:gone Y:unbound	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with 
+NEWLINE	principal	seed-author-X	stored	{"object_id":"mem_c1ffc92ce4ce50e3d821968f71ffa282","revision":1}
+NEWLINE	principal	seed-author-Y	refused	eidnara-host gateway: seeding refused with malformed_request; nothing was written
+NEWLINE	principal	bind-v1	none(v1 names no principal: find=0)	find=0 read=missing scope_echo=same-bytes author=none
+NEWLINE	principal	bind-v2	refused:malformed_request	{"request_id":"b","refusal":"malformed_request"}
+NEWLINE	principal	tool-v2	no-answer	TOOL exit=3 answer= TOOL-LOG {"event":"answered","outcome":"malformed_request","fault":{"what":"out_of_range","member":"principal"},"duration_us":94,"wait_us":0,"mapped":false}|
+NEWLINE	principal	erase-no-principal	not-reached	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+NEWLINE	principal	delete-workspace	X:gone Y:unbound	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with 
+TAB	principal	seed-author-X	stored	{"object_id":"mem_0b4695e1fe78877514158c1b91e50857","revision":1}
+TAB	principal	seed-author-Y	refused	eidnara-host gateway: seeding refused with malformed_request; nothing was written
+TAB	principal	bind-v1	none(v1 names no principal: find=0)	find=0 read=missing scope_echo=same-bytes author=none
+TAB	principal	bind-v2	refused:malformed_request	{"request_id":"b","refusal":"malformed_request"}
+TAB	principal	tool-v2	no-answer	TOOL exit=3 answer= TOOL-LOG {"event":"answered","outcome":"malformed_request","fault":{"what":"out_of_range","member":"principal"},"duration_us":83,"wait_us":0,"mapped":false}|
+TAB	principal	erase-no-principal	not-reached	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+TAB	principal	delete-workspace	X:gone Y:unbound	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with 
+FFFD	principal	seed-author-X	stored	{"object_id":"mem_b1f133af0adc78ffd49528e06d07869e","revision":1}
+FFFD	principal	seed-author-Y	refused	eidnara-host gateway: seeding refused with malformed_request; nothing was written
+FFFD	principal	bind-v1	none(v1 names no principal: find=0)	find=0 read=missing scope_echo=same-bytes author=none
+FFFD	principal	bind-v2	refused:malformed_request	{"request_id":"b","refusal":"malformed_request"}
+FFFD	principal	tool-v2	no-answer	TOOL exit=3 answer= TOOL-LOG {"event":"answered","outcome":"malformed_request","fault":{"what":"out_of_range","member":"principal"},"duration_us":91,"wait_us":0,"mapped":false}|
+FFFD	principal	erase-no-principal	not-reached	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+FFFD	principal	delete-workspace	X:gone Y:unbound	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with 
+CONF	principal	seed-author-X	stored	{"object_id":"mem_d900a18ecc7ae375b9b6263ba9698734","revision":1}
+CONF	principal	seed-author-Y	two	{"object_id":"mem_3f9438fbd4dab8027f1dda674dfb2a1c","revision":1}
+CONF	principal	bind-v1	none(v1 names no principal: find=0)	find=0 read=missing scope_echo=same-bytes author=none
+CONF	principal	bind-v2	two	find=0 read=missing scope_echo=same-bytes author=none
+CONF	principal	tool-v2	two	TOOL exit=0 answer={"results":[],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2889,"wait_us":0,"mapped":false,"capabilities":[{"operations":["find","read"],"retention":"durable","source":"memory"
+CONF	principal	erase-no-principal	not-reached	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+CONF	principal	delete-workspace	X:gone Y:gone	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with 
+LEN	principal	seed-author-X	stored	{"object_id":"mem_b73bea34020ebcf838070a2b36e4307b","revision":1}
+LEN	principal	seed-author-Y	refused	eidnara-host gateway: seeding refused with malformed_request; nothing was written
+LEN	principal	bind-v1	refused:malformed_request	{"request_id":"b","refusal":"malformed_request"}
+LEN	principal	bind-v2	refused:malformed_request	{"request_id":"b","refusal":"malformed_request"}
+LEN	principal	tool-v2	no-answer	TOOL exit=3 answer= TOOL-LOG {"event":"answered","outcome":"malformed_request","fault":{"what":"out_of_range","member":"principal"},"duration_us":35,"wait_us":0}|
+LEN	principal	erase-no-principal	not-reached	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+LEN	principal	delete-workspace	X:gone Y:unbound	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with 

@@ -1,0 +1,80 @@
+EQ	principal	seed-author-X	stored	{"object_id":"mem_b8154455b4e87bc75bdb5c171af664ce","revision":1}
+EQ	principal	seed-author-Y	one	eidnara-host gateway: seeding rejected (invalid: operation_key_reused); nothing was written
+EQ	principal	bind-v1	none(v1 names no principal: find=0)	find=0 read=missing scope_echo=same-bytes author=none
+EQ	principal	bind-v2	one	find=1 read=content scope_echo=same-bytes author=X-bytes
+EQ	principal	tool-v2	one	TOOL exit=0 answer={"results":["mem_b8154455b4e87bc75bdb5c171af664ce"],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2827,"wait_us":0,"mapped":false,"capabilities":[{"operations":["find","read"],"retention":"durable","source":"memory"
+EQ	principal	other-root-X	two	BIND version=2 scope={"workspace":"pw2-eq","principal":"alice"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+EQ	principal	erase-no-principal	not-reached	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+EQ	principal	delete-workspace	X:gone Y:gone	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with 
+NORM	principal	seed-author-X	stored	{"object_id":"mem_f9c1e0efb54bf164a8ccc4e836e2c161","revision":1}
+NORM	principal	seed-author-Y	two	{"object_id":"mem_eae83eefe0a2c1f2f2aca858b5a2611e","revision":1}
+NORM	principal	bind-v1	none(v1 names no principal: find=0)	find=0 read=missing scope_echo=same-bytes author=none
+NORM	principal	bind-v2	two	find=0 read=missing scope_echo=same-bytes author=none
+NORM	principal	tool-v2	two	TOOL exit=0 answer={"results":[],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2587,"wait_us":0,"mapped":false,"capabilities":[{"operations":["find","read"],"retention":"durable","source":"memory"
+NORM	principal	other-root-X	two	BIND version=2 scope={"workspace":"pw2-norm","principal":"José"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+NORM	principal	erase-no-principal	not-reached	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+NORM	principal	delete-workspace	X:gone Y:gone	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with 
+CASE	principal	seed-author-X	stored	{"object_id":"mem_de4dcceb148e31f7facfc23f6f0916e2","revision":1}
+CASE	principal	seed-author-Y	two	{"object_id":"mem_616ab4459d51154a4c5955c358ade707","revision":1}
+CASE	principal	bind-v1	none(v1 names no principal: find=0)	find=0 read=missing scope_echo=same-bytes author=none
+CASE	principal	bind-v2	two	find=0 read=missing scope_echo=same-bytes author=none
+CASE	principal	tool-v2	two	TOOL exit=0 answer={"results":[],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2715,"wait_us":0,"mapped":false,"capabilities":[{"operations":["find","read"],"retention":"durable","source":"memory"
+CASE	principal	other-root-X	two	BIND version=2 scope={"workspace":"pw2-case","principal":"Alice"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+CASE	principal	erase-no-principal	not-reached	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+CASE	principal	delete-workspace	X:gone Y:gone	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with 
+SPACE	principal	seed-author-X	stored	{"object_id":"mem_a2f7f1c678046a9f75cd119b323bc151","revision":1}
+SPACE	principal	seed-author-Y	two	{"object_id":"mem_a987f5960d645ab326feab2afc549386","revision":1}
+SPACE	principal	bind-v1	none(v1 names no principal: find=0)	find=0 read=missing scope_echo=same-bytes author=none
+SPACE	principal	bind-v2	two	find=0 read=missing scope_echo=same-bytes author=none
+SPACE	principal	tool-v2	two	TOOL exit=0 answer={"results":[],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2874,"wait_us":0,"mapped":false,"capabilities":[{"operations":["find","read"],"retention":"durable","source":"memory"
+SPACE	principal	other-root-X	two	BIND version=2 scope={"workspace":"pw2-space","principal":"alice"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+SPACE	principal	erase-no-principal	not-reached	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+SPACE	principal	delete-workspace	X:gone Y:gone	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with 
+SLASH	principal	seed-author-X	stored	{"object_id":"mem_db47981f550891c0c354a537cc9a13d9","revision":1}
+SLASH	principal	seed-author-Y	two	{"object_id":"mem_842445b5b7475f50901d3deab18d053c","revision":1}
+SLASH	principal	bind-v1	none(v1 names no principal: find=0)	find=0 read=missing scope_echo=same-bytes author=none
+SLASH	principal	bind-v2	two	find=0 read=missing scope_echo=same-bytes author=none
+SLASH	principal	tool-v2	two	TOOL exit=0 answer={"results":[],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2732,"wait_us":0,"mapped":false,"capabilities":[{"operations":["find","read"],"retention":"durable","source":"memory"
+SLASH	principal	other-root-X	two	BIND version=2 scope={"workspace":"pw2-slash","principal":"alice"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+SLASH	principal	erase-no-principal	not-reached	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+SLASH	principal	delete-workspace	X:gone Y:gone	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with 
+TAB	principal	seed-author-X	stored	{"object_id":"mem_bca133707041b1a45e7d3b7eb4a22384","revision":1}
+TAB	principal	seed-author-Y	two	{"object_id":"mem_0140ea8be0688b2fc3ddd1dcd504ff0d","revision":1}
+TAB	principal	bind-v1	none(v1 names no principal: find=0)	find=0 read=missing scope_echo=same-bytes author=none
+TAB	principal	bind-v2	two	find=0 read=missing scope_echo=same-bytes author=none
+TAB	principal	tool-v2	two	TOOL exit=0 answer={"results":[],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2835,"wait_us":0,"mapped":false,"capabilities":[{"operations":["find","read"],"retention":"durable","source":"memory"
+TAB	principal	other-root-X	two	BIND version=2 scope={"workspace":"pw2-tab","principal":"al ice"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+TAB	principal	erase-no-principal	not-reached	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+TAB	principal	delete-workspace	X:gone Y:gone	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with 
+FFFD	principal	seed-author-X	stored	{"object_id":"mem_cd312736be803e7997f74b505d0b0405","revision":1}
+FFFD	principal	seed-author-Y	two	{"object_id":"mem_c46da41a71eebb5d67fec6234bea4f67","revision":1}
+FFFD	principal	bind-v1	none(v1 names no principal: find=0)	find=0 read=missing scope_echo=same-bytes author=none
+FFFD	principal	bind-v2	two	find=0 read=missing scope_echo=same-bytes author=none
+FFFD	principal	tool-v2	two	TOOL exit=0 answer={"results":[],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2763,"wait_us":0,"mapped":false,"capabilities":[{"operations":["find","read"],"retention":"durable","source":"memory"
+FFFD	principal	other-root-X	two	BIND version=2 scope={"workspace":"pw2-fffd","principal":"al�ice"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+FFFD	principal	erase-no-principal	not-reached	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+FFFD	principal	delete-workspace	X:gone Y:gone	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with 
+CONF	principal	seed-author-X	stored	{"object_id":"mem_b296898dddb47a048fcd19d238234d74","revision":1}
+CONF	principal	seed-author-Y	two	{"object_id":"mem_19a9c88edefab23a27d1c47fe7ca90f9","revision":1}
+CONF	principal	bind-v1	none(v1 names no principal: find=0)	find=0 read=missing scope_echo=same-bytes author=none
+CONF	principal	bind-v2	two	find=0 read=missing scope_echo=same-bytes author=none
+CONF	principal	tool-v2	two	TOOL exit=0 answer={"results":[],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2693,"wait_us":0,"mapped":false,"capabilities":[{"operations":["find","read"],"retention":"durable","source":"memory"
+CONF	principal	other-root-X	two	BIND version=2 scope={"workspace":"pw2-conf","principal":"alice"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+CONF	principal	erase-no-principal	not-reached	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+CONF	principal	delete-workspace	X:gone Y:gone	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with 
+LEN	principal	seed-author-X	stored	{"object_id":"mem_3eac965dcb4b9abffaa418a494cef3cd","revision":1}
+LEN	principal	seed-author-Y	refused	eidnara-host gateway: seeding refused with malformed_request; nothing was written
+LEN	principal	bind-v1	refused:malformed_request	{"request_id":"b","refusal":"malformed_request"}
+LEN	principal	bind-v2	refused:malformed_request	{"request_id":"b","refusal":"malformed_request"}
+LEN	principal	tool-v2	no-answer	TOOL exit=3 answer= TOOL-LOG {"event":"answered","outcome":"malformed_request","fault":{"what":"out_of_range","member":"principal"},"duration_us":37,"wait_us":0}|
+LEN	principal	other-root-X	two	BIND version=2 scope={"workspace":"pw2-len","principal":"ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp
+LEN	principal	erase-no-principal	not-reached	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+LEN	principal	delete-workspace	X:gone Y:unbound	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with 
+NEWLINE	principal	seed-author-X	stored	{"object_id":"mem_fecc0a10cc486ff855b816fd1048f8c9","revision":1}
+NEWLINE	principal	seed-author-Y	two	{"object_id":"mem_f881156ac7fcc1f58003c714f2bf05cf","revision":1}
+NEWLINE	principal	bind-v1	none(v1 names no principal: find=0)	find=0 read=missing scope_echo=same-bytes author=none
+NEWLINE	principal	bind-v2	two	find=0 read=missing scope_echo=same-bytes author=none
+NEWLINE	principal	tool-v2	two	TOOL exit=0 answer={"results":[],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":3015,"wait_us":0,"mapped":false,"capabilities":[{"operations":["find","read"],"retention":"durable","source":"memory"
+NEWLINE	principal	other-root-X	two	BIND version=2 scope={"workspace":"pw2-newline2","principal":"alice"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+NEWLINE	principal	erase-no-principal	not-reached	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+NEWLINE	principal	delete-workspace	X:gone Y:gone	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with 

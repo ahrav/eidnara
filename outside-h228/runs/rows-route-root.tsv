@@ -1,0 +1,101 @@
+H228	EQ	root	route-opencode-write-X	opened	{"kind":"available"}
+H228	EQ	root	route-opencode-list-Y	one	1 rows
+H228	EQ	root	route-opencode-block-Y	two	0 rows
+H228	EQ	root	route-pi-write-X	opened	{"kind":"available"}
+H228	EQ	root	route-pi-list-Y	one	2 rows
+H228	EQ	root	route-pi-block-Y	two	0 rows
+H228	NORM	root	route-opencode-write-X	opened	{"kind":"available"}
+H228	NORM	root	route-opencode-list-Y	two	0 rows
+H228	NORM	root	route-opencode-block-Y	two	0 rows
+H228	NORM	root	route-pi-write-X	opened	{"kind":"available"}
+H228	NORM	root	route-pi-list-Y	two	0 rows
+H228	NORM	root	route-pi-block-Y	two	0 rows
+H228	CASE	root	route-opencode-write-X	opened	{"kind":"available"}
+H228	CASE	root	route-opencode-list-Y	two	0 rows
+H228	CASE	root	route-opencode-block-Y	two	0 rows
+H228	CASE	root	route-pi-write-X	opened	{"kind":"available"}
+H228	CASE	root	route-pi-list-Y	two	0 rows
+H228	CASE	root	route-pi-block-Y	two	0 rows
+H228	SPACE	root	route-opencode-write-X	opened	{"kind":"available"}
+H228	SPACE	root	route-opencode-list-Y	two	0 rows
+H228	SPACE	root	route-opencode-block-Y	two	0 rows
+H228	SPACE	root	route-pi-write-X	opened	{"kind":"available"}
+H228	SPACE	root	route-pi-list-Y	two	0 rows
+H228	SPACE	root	route-pi-block-Y	two	0 rows
+H228	SLASH	root	route-opencode-write-X	opened	{"kind":"available"}
+H228	SLASH	root	route-opencode-list-Y	one	1 rows
+H228	SLASH	root	route-opencode-block-Y	two	0 rows
+H228	SLASH	root	route-pi-write-X	opened	{"kind":"available"}
+H228	SLASH	root	route-pi-list-Y	one	2 rows
+H228	SLASH	root	route-pi-block-Y	two	0 rows
+H228	DOTSLASH	root	route-opencode-write-X	opened	{"kind":"available"}
+H228	DOTSLASH	root	route-opencode-list-Y	one	1 rows
+H228	DOTSLASH	root	route-opencode-block-Y	two	0 rows
+H228	DOTSLASH	root	route-pi-write-X	opened	{"kind":"available"}
+H228	DOTSLASH	root	route-pi-list-Y	one	2 rows
+H228	DOTSLASH	root	route-pi-block-Y	two	0 rows
+H228	DSLASH	root	route-opencode-write-X	opened	{"kind":"available"}
+H228	DSLASH	root	route-opencode-list-Y	one	1 rows
+H228	DSLASH	root	route-opencode-block-Y	two	0 rows
+H228	DSLASH	root	route-pi-write-X	opened	{"kind":"available"}
+H228	DSLASH	root	route-pi-list-Y	one	2 rows
+H228	DSLASH	root	route-pi-block-Y	two	0 rows
+H228	DOTDOT	root	route-opencode-write-X	opened	{"kind":"available"}
+H228	DOTDOT	root	route-opencode-list-Y	one	1 rows
+H228	DOTDOT	root	route-opencode-block-Y	two	0 rows
+H228	DOTDOT	root	route-pi-write-X	opened	{"kind":"available"}
+H228	DOTDOT	root	route-pi-list-Y	one	2 rows
+H228	DOTDOT	root	route-pi-block-Y	two	0 rows
+H228	SYMLINK	root	route-opencode-write-X	opened	{"kind":"available"}
+H228	SYMLINK	root	route-opencode-list-Y	one	1 rows
+H228	SYMLINK	root	route-opencode-block-Y	two	0 rows
+H228	SYMLINK	root	route-pi-write-X	opened	{"kind":"available"}
+H228	SYMLINK	root	route-pi-list-Y	one	2 rows
+H228	SYMLINK	root	route-pi-block-Y	two	0 rows
+H228	NEWLINE	root	route-opencode-write-X	opened	{"kind":"available"}
+H228	NEWLINE	root	route-opencode-list-Y	two	0 rows
+H228	NEWLINE	root	route-opencode-block-Y	two	0 rows
+H228	NEWLINE	root	route-pi-write-X	opened	{"kind":"available"}
+H228	NEWLINE	root	route-pi-list-Y	two	0 rows
+H228	NEWLINE	root	route-pi-block-Y	two	0 rows
+H228	TAB	root	route-opencode-write-X	opened	{"kind":"available"}
+H228	TAB	root	route-opencode-list-Y	two	0 rows
+H228	TAB	root	route-opencode-block-Y	two	0 rows
+H228	TAB	root	route-pi-write-X	opened	{"kind":"available"}
+H228	TAB	root	route-pi-list-Y	two	0 rows
+H228	TAB	root	route-pi-block-Y	two	0 rows
+H228	FFFD	root	route-opencode-write-X	opened	{"kind":"available"}
+H228	FFFD	root	route-opencode-list-Y	one	1 rows
+H228	FFFD	root	route-opencode-block-Y	two	0 rows
+H228	FFFD	root	route-pi-write-X	opened	{"kind":"available"}
+H228	FFFD	root	route-pi-list-Y	one	2 rows
+H228	FFFD	root	route-pi-block-Y	two	0 rows
+H228	LOSSY	root	route-opencode-write-X	opened	{"kind":"available"}
+H228	LOSSY	root	route-opencode-list-Y	one	1 rows
+H228	LOSSY	root	route-opencode-block-Y	two	0 rows
+H228	LOSSY	root	route-pi-write-X	opened	{"kind":"available"}
+H228	LOSSY	root	route-pi-list-Y	one	2 rows
+H228	LOSSY	root	route-pi-block-Y	two	0 rows
+H228	CONF	root	route-opencode-write-X	opened	{"kind":"available"}
+H228	CONF	root	route-opencode-list-Y	two	0 rows
+H228	CONF	root	route-opencode-block-Y	two	0 rows
+H228	CONF	root	route-pi-write-X	opened	{"kind":"available"}
+H228	CONF	root	route-pi-list-Y	two	0 rows
+H228	CONF	root	route-pi-block-Y	two	0 rows
+H228	ABSENTSLASH	root	route-opencode-write-X	opened	{"kind":"available"}
+H228	ABSENTSLASH	root	route-opencode-list-Y	two	0 rows
+H228	ABSENTSLASH	root	route-opencode-block-Y	two	0 rows
+H228	ABSENTSLASH	root	route-pi-write-X	opened	{"kind":"available"}
+H228	ABSENTSLASH	root	route-pi-list-Y	two	0 rows
+H228	ABSENTSLASH	root	route-pi-block-Y	two	0 rows
+H228	ABSENTDOT	root	route-opencode-write-X	opened	{"kind":"available"}
+H228	ABSENTDOT	root	route-opencode-list-Y	two	0 rows
+H228	ABSENTDOT	root	route-opencode-block-Y	two	0 rows
+H228	ABSENTDOT	root	route-pi-write-X	opened	{"kind":"available"}
+H228	ABSENTDOT	root	route-pi-list-Y	two	0 rows
+H228	ABSENTDOT	root	route-pi-block-Y	two	0 rows
+H228	LEN	root	route-opencode-write-X	opened	{"kind":"available"}
+H228	LEN	root	route-opencode-open-Y	refused	invalid_identity: not_sent: route identity exceeds the protocol's bounds (invalid_identity)
+H228	LEN	root	route-pi-write-X	opened	{"kind":"available"}
+H228	LEN	root	route-pi-open-Y	refused	invalid_identity: not_sent: route identity exceeds the protocol's bounds (invalid_identity)
+H228	RAW	root	route-opencode-open	refused	invalid_identity: not_sent: route identity path is not UTF-8 (invalid_identity)

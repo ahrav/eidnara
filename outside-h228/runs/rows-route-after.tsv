@@ -1,0 +1,12 @@
+H228	LOSSYAFTER	root	route-opencode-write-X	opened	{"kind":"available"}
+H228	LOSSYAFTER	root	route-opencode-list-Y	two	0 rows
+H228	LOSSYAFTER	root	route-opencode-block-Y	two	0 rows
+H228	LOSSYAFTER	root	route-pi-write-X	opened	{"kind":"available"}
+H228	LOSSYAFTER	root	route-pi-list-Y	two	0 rows
+H228	LOSSYAFTER	root	route-pi-block-Y	two	0 rows
+H228	FFFDAFTER	root	route-opencode-write-X	opened	{"kind":"available"}
+H228	FFFDAFTER	root	route-opencode-list-Y	two	0 rows
+H228	FFFDAFTER	root	route-opencode-block-Y	two	0 rows
+H228	FFFDAFTER	root	route-pi-write-X	opened	{"kind":"available"}
+H228	FFFDAFTER	root	route-pi-list-Y	two	0 rows
+H228	FFFDAFTER	root	route-pi-block-Y	two	0 rows

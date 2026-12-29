@@ -1,0 +1,11 @@
+EQ	"alice" hex=616c696365 bytes=5
+NORM-nfc	"José" hex=4a6f73c3a9 bytes=5
+NORM-nfd	threw The "principal" in /data/tsw/tmp/h228.Oz1fgm/cfg/cfg-Alemli/eidnara/eidnara.jsonc cannot be read as a name of 1 to 256 bytes in compose
+CASE	"Alice" hex=416c696365 bytes=5
+SPACE-trailing	threw The "principal" in /data/tsw/tmp/h228.Oz1fgm/cfg/cfg-lODD7y/eidnara/eidnara.jsonc cannot be read as a name of 1 to 256 bytes in c
+NEWLINE	threw The "principal" in /data/tsw/tmp/h228.Oz1fgm/cfg/cfg-ORp1bm/eidnara/eidnara.jsonc cannot be read as a name of 1 to 256 bytes in composed
+TAB	threw The "principal" in /data/tsw/tmp/h228.Oz1fgm/cfg/cfg-VOZybz/eidnara/eidnara.jsonc cannot be read as a name of 1 to 256 bytes in composed for
+FFFD	threw The "principal" in /data/tsw/tmp/h228.Oz1fgm/cfg/cfg-LUhxPw/eidnara/eidnara.jsonc cannot be read as a name of 1 to 256 bytes in composed fo
+CONF	"аlice" hex=d0b06c696365 bytes=6
+FILE-newline	"alice" hex=616c696365 bytes=5
+ENV-trailing-space	threw The "principal" in /data/tsw/tmp/h228.Oz1fgm/cfg/cfg-exwzU5/eidnara/eidnara.jsonc cannot be read as a name of 1 to 256 bytes 

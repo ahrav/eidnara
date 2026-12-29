@@ -1,0 +1,126 @@
+EQ	directory	seed-X	stored	{"object_id":"mem_84f99b3490d49d348b25bb2f9999bbf9","revision":1}
+EQ	directory	seed-Y	one	eidnara-host gateway: seeding rejected (invalid: operation_key_reused); nothing was written
+EQ	directory	bind-v1	one	find=1 read=content
+EQ	directory	bind-v2	one	find=1 read=content
+EQ	directory	reach-v2	one	reach=refused:malformed_request
+EQ	directory	tool	one	TOOL exit=0 answer={"results":["mem_84f99b3490d49d348b25bb2f9999bbf9"],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2780,"wait_us":0,"mapped":true,"capabilities":[{"operations":["find","read"],"source":"memory"},{"candidates":true,"o
+EQ	directory	other-root-X	two	BIND version=1 scope={"workspace":"ws-x","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+EQ	directory	erase-under-Y	one(X's record missing)	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt t
+EQ	directory	delete-under-Y	one(X's sentence gone)	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the c ; X finds: {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+NORM	directory	seed-X	stored	{"object_id":"mem_8de765f972f258bef98a993c348bf09d","revision":1}
+NORM	directory	seed-Y	two	{"object_id":"mem_8cc6e8512e2ab51b34edde214be3a211","revision":1}
+NORM	directory	bind-v1	two	find=0 read=missing
+NORM	directory	bind-v2	two	find=0 read=missing
+NORM	directory	reach-v2	two	reach=reached
+NORM	directory	tool	two	TOOL exit=0 answer={"results":[],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2704,"wait_us":0,"mapped":true,"capabilities":[{"operations":["find","read"],"source":"memory"},{"candidates":true,"o
+NORM	directory	other-root-X	two	BIND version=1 scope={"workspace":"ws-x","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+NORM	directory	erase-under-Y	two	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+NORM	directory	delete-under-Y	two	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the c ; X finds: {"results":["mem_ff66dbaaf6817b7b2f56842a69ca7b8d"],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+CASE	directory	seed-X	stored	{"object_id":"mem_e5c444130cddc11acc3af89ec53cee76","revision":1}
+CASE	directory	seed-Y	two	{"object_id":"mem_5db5715e8c805dd6b9181737dc8ccd64","revision":1}
+CASE	directory	bind-v1	two	find=0 read=missing
+CASE	directory	bind-v2	two	find=0 read=missing
+CASE	directory	reach-v2	two	reach=reached
+CASE	directory	tool	two	TOOL exit=0 answer={"results":[],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2834,"wait_us":0,"mapped":true,"capabilities":[{"operations":["find","read"],"source":"memory"},{"candidates":true,"o
+CASE	directory	other-root-X	two	BIND version=1 scope={"workspace":"ws-x","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+CASE	directory	erase-under-Y	two	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+CASE	directory	delete-under-Y	two	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the c ; X finds: {"results":["mem_a3f96dda6040309b7b4a240a9aac1649"],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+SPACE	directory	seed-X	stored	{"object_id":"mem_59ecb3afe29574f52e142df000e9874b","revision":1}
+SPACE	directory	seed-Y	two	{"object_id":"mem_c190f168d56c32036b9a76497e191a9c","revision":1}
+SPACE	directory	bind-v1	two	find=0 read=missing
+SPACE	directory	bind-v2	two	find=0 read=missing
+SPACE	directory	reach-v2	two	reach=reached
+SPACE	directory	tool	two	TOOL exit=0 answer={"results":[],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2753,"wait_us":0,"mapped":true,"capabilities":[{"operations":["find","read"],"source":"memory"},{"candidates":true,"o
+SPACE	directory	other-root-X	two	BIND version=1 scope={"workspace":"ws-x","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+SPACE	directory	erase-under-Y	two	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+SPACE	directory	delete-under-Y	two	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the c ; X finds: {"results":["mem_d76dad68482f77c56b23d2720bde526f"],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+SLASH	directory	seed-X	stored	{"object_id":"mem_68c51015aef09b5b2a1b08aaa0f65692","revision":1}
+SLASH	directory	seed-Y	one	eidnara-host gateway: seeding rejected (invalid: operation_key_reused); nothing was written
+SLASH	directory	bind-v1	one	find=1 read=content
+SLASH	directory	bind-v2	one	find=1 read=content
+SLASH	directory	reach-v2	one	reach=refused:malformed_request
+SLASH	directory	tool	one	TOOL exit=0 answer={"results":["mem_68c51015aef09b5b2a1b08aaa0f65692"],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2687,"wait_us":0,"mapped":true,"capabilities":[{"operations":["find","read"],"source":"memory"},{"candidates":true,"o
+SLASH	directory	other-root-X	two	BIND version=1 scope={"workspace":"ws-x","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+SLASH	directory	erase-under-Y	one(X's record missing)	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt t
+SLASH	directory	delete-under-Y	one(X's sentence gone)	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the c ; X finds: {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+DOTSLASH	directory	seed-X	stored	{"object_id":"mem_ce86918bc66b76539bc6a62cc4c64d1c","revision":1}
+DOTSLASH	directory	seed-Y	one	eidnara-host gateway: seeding rejected (invalid: operation_key_reused); nothing was written
+DOTSLASH	directory	bind-v1	one	find=1 read=content
+DOTSLASH	directory	bind-v2	one	find=1 read=content
+DOTSLASH	directory	reach-v2	one	reach=refused:malformed_request
+DOTSLASH	directory	tool	one	TOOL exit=0 answer={"results":["mem_ce86918bc66b76539bc6a62cc4c64d1c"],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2740,"wait_us":0,"mapped":true,"capabilities":[{"operations":["find","read"],"source":"memory"},{"candidates":true,"o
+DOTSLASH	directory	other-root-X	two	BIND version=1 scope={"workspace":"ws-x","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+DOTSLASH	directory	erase-under-Y	one(X's record missing)	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt t
+DOTSLASH	directory	delete-under-Y	one(X's sentence gone)	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the c ; X finds: {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+DSLASH	directory	seed-X	stored	{"object_id":"mem_836eb47dc40007aae9fd4b9370f6a1ab","revision":1}
+DSLASH	directory	seed-Y	one	eidnara-host gateway: seeding rejected (invalid: operation_key_reused); nothing was written
+DSLASH	directory	bind-v1	one	find=1 read=content
+DSLASH	directory	bind-v2	one	find=1 read=content
+DSLASH	directory	reach-v2	one	reach=refused:malformed_request
+DSLASH	directory	tool	one	TOOL exit=0 answer={"results":["mem_836eb47dc40007aae9fd4b9370f6a1ab"],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2742,"wait_us":0,"mapped":true,"capabilities":[{"operations":["find","read"],"source":"memory"},{"candidates":true,"o
+DSLASH	directory	other-root-X	two	BIND version=1 scope={"workspace":"ws-x","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+DSLASH	directory	erase-under-Y	one(X's record missing)	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt t
+DSLASH	directory	delete-under-Y	one(X's sentence gone)	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the c ; X finds: {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+DOTDOT	directory	seed-X	stored	{"object_id":"mem_8befeb91865c88ea7d5fde508aefbe11","revision":1}
+DOTDOT	directory	seed-Y	one	eidnara-host gateway: seeding rejected (invalid: operation_key_reused); nothing was written
+DOTDOT	directory	bind-v1	one	find=1 read=content
+DOTDOT	directory	bind-v2	one	find=1 read=content
+DOTDOT	directory	reach-v2	one	reach=refused:malformed_request
+DOTDOT	directory	tool	one	TOOL exit=0 answer={"results":["mem_8befeb91865c88ea7d5fde508aefbe11"],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2773,"wait_us":0,"mapped":true,"capabilities":[{"operations":["find","read"],"source":"memory"},{"candidates":true,"o
+DOTDOT	directory	other-root-X	two	BIND version=1 scope={"workspace":"ws-x","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+DOTDOT	directory	erase-under-Y	one(X's record missing)	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt t
+DOTDOT	directory	delete-under-Y	one(X's sentence gone)	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the c ; X finds: {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+SYMLINK	directory	seed-X	stored	{"object_id":"mem_e4cf068e594fe30371944752e9d770c1","revision":1}
+SYMLINK	directory	seed-Y	one	eidnara-host gateway: seeding rejected (invalid: operation_key_reused); nothing was written
+SYMLINK	directory	bind-v1	one	find=1 read=content
+SYMLINK	directory	bind-v2	one	find=1 read=content
+SYMLINK	directory	reach-v2	one	reach=refused:malformed_request
+SYMLINK	directory	tool	one	TOOL exit=0 answer={"results":["mem_e4cf068e594fe30371944752e9d770c1"],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2597,"wait_us":0,"mapped":true,"capabilities":[{"operations":["find","read"],"source":"memory"},{"candidates":true,"o
+SYMLINK	directory	other-root-X	two	BIND version=1 scope={"workspace":"ws-x","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+SYMLINK	directory	erase-under-Y	one(X's record missing)	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt t
+SYMLINK	directory	delete-under-Y	one(X's sentence gone)	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the c ; X finds: {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+NEWLINE	directory	seed-X	stored	{"object_id":"mem_44fffb478f4b1bcb04992afab47451cb","revision":1}
+NEWLINE	directory	seed-Y	two	{"object_id":"mem_f39af40d0daa999982f48cf1d8ccddba","revision":1}
+NEWLINE	directory	bind-v1	two	find=0 read=missing
+NEWLINE	directory	bind-v2	two	find=0 read=missing
+NEWLINE	directory	reach-v2	two	reach=reached
+NEWLINE	directory	tool	two	TOOL exit=0 answer={"results":[],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2885,"wait_us":0,"mapped":true,"capabilities":[{"operations":["find","read"],"source":"memory"},{"candidates":true,"o
+NEWLINE	directory	other-root-X	two	BIND version=1 scope={"workspace":"ws-x","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+NEWLINE	directory	erase-under-Y	two	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+NEWLINE	directory	delete-under-Y	two	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the c ; X finds: {"results":["mem_eeff140d453c7bf857db2d1be5ee151e"],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+TAB	directory	seed-X	stored	{"object_id":"mem_169f6460ec799d3cf92b92fa69f95c7c","revision":1}
+TAB	directory	seed-Y	two	{"object_id":"mem_1089984f2b1f92d42c29aea8eff41690","revision":1}
+TAB	directory	bind-v1	two	find=0 read=missing
+TAB	directory	bind-v2	two	find=0 read=missing
+TAB	directory	reach-v2	two	reach=reached
+TAB	directory	tool	two	TOOL exit=0 answer={"results":[],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2784,"wait_us":0,"mapped":true,"capabilities":[{"operations":["find","read"],"source":"memory"},{"candidates":true,"o
+TAB	directory	other-root-X	two	BIND version=1 scope={"workspace":"ws-x","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+TAB	directory	erase-under-Y	two	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+TAB	directory	delete-under-Y	two	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the c ; X finds: {"results":["mem_ce3297dffc9e5acb407c704cd1163fbe"],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+FFFDLINK	directory	seed-X	stored	{"object_id":"mem_73179a5b2d0ecb44c064567a52fa63e2","revision":1}
+FFFDLINK	directory	seed-Y	refused	eidnara-host gateway: seeding refused with directory_unresolved; nothing was written
+FFFDLINK	directory	bind-v1	refused:directory_unresolved	{"request_id":"b","refusal":"directory_unresolved"}
+FFFDLINK	directory	bind-v2	refused:directory_unresolved	{"request_id":"b","refusal":"directory_unresolved"}
+FFFDLINK	directory	reach-v2	refused:directory_unresolved	reach=refused:directory_unresolved
+FFFDLINK	directory	tool	no-answer	TOOL exit=3 answer= TOOL-LOG {"event":"answered","outcome":"directory_unresolved","duration_us":101,"wait_us":0,"mapped":true}|
+FFFDLINK	directory	other-root-X	two	BIND version=1 scope={"workspace":"ws-x","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+FFFDLINK	directory	erase-under-Y	two	exit=1 eidnara-host workspace: erase refused with directory_unresolved; nothing was written
+FFFDLINK	directory	delete-under-Y	two	exit=1 eidnara-host workspace: delete refused with directory_unresolved; nothing was written ; X finds: {"results":["mem_311bb51cd358d0029d44b873fabdcedd"],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+CONF	directory	seed-X	stored	{"object_id":"mem_8b69fd864777528659e1d5079bb25dbd","revision":1}
+CONF	directory	seed-Y	two	{"object_id":"mem_439b554f4fee5c914886c8b7b4801485","revision":1}
+CONF	directory	bind-v1	two	find=0 read=missing
+CONF	directory	bind-v2	two	find=0 read=missing
+CONF	directory	reach-v2	two	reach=reached
+CONF	directory	tool	two	TOOL exit=0 answer={"results":[],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2576,"wait_us":0,"mapped":true,"capabilities":[{"operations":["find","read"],"source":"memory"},{"candidates":true,"o
+CONF	directory	other-root-X	two	BIND version=1 scope={"workspace":"ws-x","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+CONF	directory	erase-under-Y	two	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+CONF	directory	delete-under-Y	two	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the c ; X finds: {"results":["mem_c2001ab638e93eb4a70c1847b27dde72"],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+LEN	directory	seed-X	stored	{"object_id":"mem_f2bd94c9c5a88349b2d37fcf61f37502","revision":1}
+LEN	directory	seed-Y	refused	eidnara-host gateway: seeding refused with malformed_request; nothing was written
+LEN	directory	bind-v1	refused:malformed_request	{"request_id":"b","refusal":"malformed_request"}
+LEN	directory	bind-v2	refused:malformed_request	{"request_id":"b","refusal":"malformed_request"}
+LEN	directory	reach-v2	one	reach=refused:malformed_request
+LEN	directory	tool	no-answer	TOOL exit=3 answer= TOOL-LOG {"event":"answered","outcome":"malformed_request","fault":{"what":"out_of_range","member":"directory"},"duration_us":58,"wait_us":0}|
+LEN	directory	other-root-X	two	BIND version=1 scope={"workspace":"ws-x","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+LEN	directory	erase-under-Y	two	exit=2 eidnara-host: --directory requires an absolute path of at most 4096 bytes|usage: eidnara-host <command>||  serve|      (the daemon's own process: start runs it with its envelope on standard input; by hand, run start)|  start [--pa
+LEN	directory	delete-under-Y	two	exit=2 eidnara-host: --directory requires an absolute path of at most 4096 bytes|usage: eidnara-host <command>||  serve|      (the daemon's own process: start runs it with its envelope on standard input; by hand, run start)|  start [--payload-dir <dir>] [--payload-ma ; X finds: {"results":["mem_b1c799bf582f340e98b24f6178daa1a5"],"sources":[{"outcome":"complete","gap":null}],"refusal":null}

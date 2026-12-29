@@ -1,0 +1,120 @@
+EQ	workspace	seed-X	stored	{"object_id":"mem_d491a2f161888394b9e0330ce43cdf6b","revision":1}
+EQ	workspace	seed-Y	one	eidnara-host gateway: seeding rejected (invalid: operation_key_reused); nothing was written
+EQ	workspace	bind-v1	one	find=1 read=content scope_echo=same-bytes
+EQ	workspace	bind-v2	one	find=1 read=content scope_echo=same-bytes
+EQ	workspace	reach-v2	one	reach=refused:malformed_request
+EQ	workspace	tool	one	TOOL exit=0 answer={"results":["mem_d491a2f161888394b9e0330ce43cdf6b"],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2782,"wait_us":0,"mapped":false,"capabilities":[{"operations":["find","read"],"source":"memory"},{"candidates":true,"operations":["find"]
+EQ	workspace	other-root-X	two	BIND version=1 scope={"workspace":"acme-eq2","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+EQ	workspace	other-root-Y	two	BIND version=1 scope={"workspace":"acme-eq2","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+EQ	workspace	erase-under-Y	one(X's record missing)	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt t
+EQ	workspace	delete-under-Y	one(X's sentence gone)	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting me ; X finds: {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+NORM	workspace	seed-X	stored	{"object_id":"mem_8bb41d86ddad29502de1b9669713958e","revision":1}
+NORM	workspace	seed-Y	two	{"object_id":"mem_975fc6fc8320f7748b13670135688684","revision":1}
+NORM	workspace	bind-v1	two	find=0 read=missing scope_echo=same-bytes
+NORM	workspace	bind-v2	two	find=0 read=missing scope_echo=same-bytes
+NORM	workspace	reach-v2	two	reach=reached; alias finds ["mem_975fc6fc8320f7748b13670135688684"] (X's key mem_8bb41d86ddad29502de1b9669713958e, Y's key mem_975fc6fc8320f7748b13670135688684)
+NORM	workspace	tool	two	TOOL exit=0 answer={"results":[],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2847,"wait_us":0,"mapped":false,"capabilities":[{"operations":["find","read"],"source":"memory"},{"candidates":true,"operations":["find"]
+NORM	workspace	other-root-X	two	BIND version=1 scope={"workspace":"café-n","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+NORM	workspace	other-root-Y	two	BIND version=1 scope={"workspace":"café-n","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+NORM	workspace	erase-under-Y	two	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+NORM	workspace	delete-under-Y	two	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting me ; X finds: {"results":["mem_4736060467efe0dbe3807c6b8a04eeb9"],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+CASE	workspace	seed-X	stored	{"object_id":"mem_25a0b2282b7beddc68e1c127fb034d41","revision":1}
+CASE	workspace	seed-Y	two	{"object_id":"mem_dfceec933540ad04bfafe96c23cee766","revision":1}
+CASE	workspace	bind-v1	two	find=0 read=missing scope_echo=same-bytes
+CASE	workspace	bind-v2	two	find=0 read=missing scope_echo=same-bytes
+CASE	workspace	reach-v2	two	reach=reached; alias finds ["mem_dfceec933540ad04bfafe96c23cee766"] (X's key mem_25a0b2282b7beddc68e1c127fb034d41, Y's key mem_dfceec933540ad04bfafe96c23cee766)
+CASE	workspace	tool	two	TOOL exit=0 answer={"results":[],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2940,"wait_us":0,"mapped":false,"capabilities":[{"operations":["find","read"],"source":"memory"},{"candidates":true,"operations":["find"]
+CASE	workspace	other-root-X	two	BIND version=1 scope={"workspace":"Acme-c","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+CASE	workspace	other-root-Y	two	BIND version=1 scope={"workspace":"acme-c","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+CASE	workspace	erase-under-Y	two	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+CASE	workspace	delete-under-Y	two	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting me ; X finds: {"results":["mem_0769a419f175a715632364c112d9de8d"],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+SPACE	workspace	seed-X	stored	{"object_id":"mem_60dbf8792f933987608e9be47124c344","revision":1}
+SPACE	workspace	seed-Y	two	{"object_id":"mem_3c2abcdda0897eb5ceb2fb674d9c04fa","revision":1}
+SPACE	workspace	bind-v1	two	find=0 read=missing scope_echo=same-bytes
+SPACE	workspace	bind-v2	two	find=0 read=missing scope_echo=same-bytes
+SPACE	workspace	reach-v2	two	reach=reached; alias finds ["mem_3c2abcdda0897eb5ceb2fb674d9c04fa"] (X's key mem_60dbf8792f933987608e9be47124c344, Y's key mem_3c2abcdda0897eb5ceb2fb674d9c04fa)
+SPACE	workspace	tool	two	TOOL exit=0 answer={"results":[],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2804,"wait_us":0,"mapped":false,"capabilities":[{"operations":["find","read"],"source":"memory"},{"candidates":true,"operations":["find"]
+SPACE	workspace	other-root-X	two	BIND version=1 scope={"workspace":"acme-s","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+SPACE	workspace	other-root-Y	two	BIND version=1 scope={"workspace":"acme-s ","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+SPACE	workspace	erase-under-Y	two	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+SPACE	workspace	delete-under-Y	two	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting me ; X finds: {"results":["mem_705f9ca8ada446586301e6da014b1570"],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+SLASH	workspace	seed-X	stored	{"object_id":"mem_e63b67a3bfde69c23e48f04a0410e87a","revision":1}
+SLASH	workspace	seed-Y	two	{"object_id":"mem_a563a8e1199be47ac1ce5dc37200a78e","revision":1}
+SLASH	workspace	bind-v1	two	find=0 read=missing scope_echo=same-bytes
+SLASH	workspace	bind-v2	two	find=0 read=missing scope_echo=same-bytes
+SLASH	workspace	reach-v2	two	reach=reached; alias finds ["mem_a563a8e1199be47ac1ce5dc37200a78e"] (X's key mem_e63b67a3bfde69c23e48f04a0410e87a, Y's key mem_a563a8e1199be47ac1ce5dc37200a78e)
+SLASH	workspace	tool	two	TOOL exit=0 answer={"results":[],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2799,"wait_us":0,"mapped":false,"capabilities":[{"operations":["find","read"],"source":"memory"},{"candidates":true,"operations":["find"]
+SLASH	workspace	other-root-X	two	BIND version=1 scope={"workspace":"acme-t","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+SLASH	workspace	other-root-Y	two	BIND version=1 scope={"workspace":"acme-t/","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+SLASH	workspace	erase-under-Y	two	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+SLASH	workspace	delete-under-Y	two	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting me ; X finds: {"results":["mem_1f52a9b8a52bb4042f5812cb1d59ef4a"],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+DOTSLASH	workspace	seed-X	stored	{"object_id":"mem_eab86450de97e7bb9cd4e9949b863244","revision":1}
+DOTSLASH	workspace	seed-Y	two	{"object_id":"mem_8b0a5ad9ea10915c3d0fd9b25112bb8c","revision":1}
+DOTSLASH	workspace	bind-v1	two	find=0 read=missing scope_echo=same-bytes
+DOTSLASH	workspace	bind-v2	two	find=0 read=missing scope_echo=same-bytes
+DOTSLASH	workspace	reach-v2	two	reach=reached; alias finds ["mem_8b0a5ad9ea10915c3d0fd9b25112bb8c"] (X's key mem_eab86450de97e7bb9cd4e9949b863244, Y's key mem_8b0a5ad9ea10915c3d0fd9b25112bb8c)
+DOTSLASH	workspace	tool	two	TOOL exit=0 answer={"results":[],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2718,"wait_us":0,"mapped":false,"capabilities":[{"operations":["find","read"],"source":"memory"},{"candidates":true,"operations":["find"]
+DOTSLASH	workspace	other-root-X	two	BIND version=1 scope={"workspace":"acme-d","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+DOTSLASH	workspace	other-root-Y	two	BIND version=1 scope={"workspace":"./acme-d","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+DOTSLASH	workspace	erase-under-Y	two	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+DOTSLASH	workspace	delete-under-Y	two	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting me ; X finds: {"results":["mem_9dd01c3a143a9e28e4b9d765ac582139"],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+DSLASH	workspace	seed-X	stored	{"object_id":"mem_dd95d989847c1559ac5511db3b143826","revision":1}
+DSLASH	workspace	seed-Y	two	{"object_id":"mem_5e8a38215d788f91ad81ab45e06e4cfe","revision":1}
+DSLASH	workspace	bind-v1	two	find=0 read=missing scope_echo=same-bytes
+DSLASH	workspace	bind-v2	two	find=0 read=missing scope_echo=same-bytes
+DSLASH	workspace	reach-v2	two	reach=reached; alias finds ["mem_5e8a38215d788f91ad81ab45e06e4cfe"] (X's key mem_dd95d989847c1559ac5511db3b143826, Y's key mem_5e8a38215d788f91ad81ab45e06e4cfe)
+DSLASH	workspace	tool	two	TOOL exit=0 answer={"results":[],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2800,"wait_us":0,"mapped":false,"capabilities":[{"operations":["find","read"],"source":"memory"},{"candidates":true,"operations":["find"]
+DSLASH	workspace	other-root-X	two	BIND version=1 scope={"workspace":"ac/me","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+DSLASH	workspace	other-root-Y	two	BIND version=1 scope={"workspace":"ac//me","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+DSLASH	workspace	erase-under-Y	two	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+DSLASH	workspace	delete-under-Y	two	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting me ; X finds: {"results":["mem_f3273d849e221e814e5cb2f470937ae5"],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+NEWLINE	workspace	seed-X	stored	{"object_id":"mem_d441f806e37752dfeed3474005b32a1a","revision":1}
+NEWLINE	workspace	seed-Y	two	{"object_id":"mem_375f381779248948a71e623f265eae71","revision":1}
+NEWLINE	workspace	bind-v1	two	find=0 read=missing scope_echo=same-bytes
+NEWLINE	workspace	bind-v2	two	find=0 read=missing scope_echo=same-bytes
+NEWLINE	workspace	reach-v2	two	reach=reached; alias finds ["mem_375f381779248948a71e623f265eae71"] (X's key mem_d441f806e37752dfeed3474005b32a1a, Y's key mem_375f381779248948a71e623f265eae71)
+NEWLINE	workspace	tool	two	TOOL exit=0 answer={"results":[],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2959,"wait_us":0,"mapped":false,"capabilities":[{"operations":["find","read"],"source":"memory"},{"candidates":true,"operations":["find"]
+NEWLINE	workspace	other-root-X	two	BIND version=1 scope={"workspace":"acme-nl","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+NEWLINE	workspace	other-root-Y	two	BIND version=1 scope={"workspace":"acme-nl\nx","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+NEWLINE	workspace	erase-under-Y	two	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+NEWLINE	workspace	delete-under-Y	two	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting me ; X finds: {"results":["mem_bc1f51ebc8fd36f55369630438959d28"],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+TAB	workspace	seed-X	stored	{"object_id":"mem_0c5356002b4cb4636166f65bab397c04","revision":1}
+TAB	workspace	seed-Y	two	{"object_id":"mem_3413f4cf4503c070980ad69f9e898064","revision":1}
+TAB	workspace	bind-v1	two	find=0 read=missing scope_echo=same-bytes
+TAB	workspace	bind-v2	two	find=0 read=missing scope_echo=same-bytes
+TAB	workspace	reach-v2	two	reach=reached; alias finds ["mem_3413f4cf4503c070980ad69f9e898064"] (X's key mem_0c5356002b4cb4636166f65bab397c04, Y's key mem_3413f4cf4503c070980ad69f9e898064)
+TAB	workspace	tool	two	TOOL exit=0 answer={"results":[],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2845,"wait_us":0,"mapped":false,"capabilities":[{"operations":["find","read"],"source":"memory"},{"candidates":true,"operations":["find"]
+TAB	workspace	other-root-X	two	BIND version=1 scope={"workspace":"acme tab","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+TAB	workspace	other-root-Y	two	BIND version=1 scope={"workspace":"acme\ttab","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+TAB	workspace	erase-under-Y	two	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+TAB	workspace	delete-under-Y	two	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting me ; X finds: {"results":["mem_f61514e78976f1ecfe090acf1d2f98dc"],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+FFFD	workspace	seed-X	stored	{"object_id":"mem_bb05522858aff53e4202033521b852ca","revision":1}
+FFFD	workspace	seed-Y	two	{"object_id":"mem_893935769d4cc2d17cbb44b2437fab4c","revision":1}
+FFFD	workspace	bind-v1	two	find=0 read=missing scope_echo=same-bytes
+FFFD	workspace	bind-v2	two	find=0 read=missing scope_echo=same-bytes
+FFFD	workspace	reach-v2	two	reach=reached; alias finds ["mem_893935769d4cc2d17cbb44b2437fab4c"] (X's key mem_bb05522858aff53e4202033521b852ca, Y's key mem_893935769d4cc2d17cbb44b2437fab4c)
+FFFD	workspace	tool	two	TOOL exit=0 answer={"results":[],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2811,"wait_us":0,"mapped":false,"capabilities":[{"operations":["find","read"],"source":"memory"},{"candidates":true,"operations":["find"]
+FFFD	workspace	other-root-X	two	BIND version=1 scope={"workspace":"acme�x","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+FFFD	workspace	other-root-Y	two	BIND version=1 scope={"workspace":"acme?x","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+FFFD	workspace	erase-under-Y	two	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+FFFD	workspace	delete-under-Y	two	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting me ; X finds: {"results":["mem_c5271c9eff2733f9bf9c9f83618f5762"],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+CONF	workspace	seed-X	stored	{"object_id":"mem_2cb266a520fea47551264c75e4a165e9","revision":1}
+CONF	workspace	seed-Y	two	{"object_id":"mem_a8744edacdb37df084b8092c6339ac50","revision":1}
+CONF	workspace	bind-v1	two	find=0 read=missing scope_echo=same-bytes
+CONF	workspace	bind-v2	two	find=0 read=missing scope_echo=same-bytes
+CONF	workspace	reach-v2	two	reach=reached; alias finds ["mem_a8744edacdb37df084b8092c6339ac50"] (X's key mem_2cb266a520fea47551264c75e4a165e9, Y's key mem_a8744edacdb37df084b8092c6339ac50)
+CONF	workspace	tool	two	TOOL exit=0 answer={"results":[],"sources":["complete"],"refusal":null} TOOL-LOG {"event":"answered","request_id":"launch","outcome":"bound","duration_us":2863,"wait_us":0,"mapped":false,"capabilities":[{"operations":["find","read"],"source":"memory"},{"candidates":true,"operations":["find"]
+CONF	workspace	other-root-X	two	BIND version=1 scope={"workspace":"acme-k","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+CONF	workspace	other-root-Y	two	BIND version=1 scope={"workspace":"аcme-k","principal":"p-1"} FIND {"results":[],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+CONF	workspace	erase-under-Y	two	exit=1 eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+CONF	workspace	delete-under-Y	two	exit=1 {"cause":"claim_artifacts","joined":[],"state":"pending"}|eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting me ; X finds: {"results":["mem_98e523cba1f18cca1f838658e838ce45"],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
+LEN	workspace	seed-X	stored	{"object_id":"mem_94038980d5af344c7575b622f9051970","revision":1}
+LEN	workspace	seed-Y	refused	eidnara-host gateway: seeding refused with malformed_request; nothing was written
+LEN	workspace	bind-v1	refused:malformed_request	{"request_id":"b","refusal":"malformed_request"}
+LEN	workspace	bind-v2	refused:malformed_request	{"request_id":"b","refusal":"malformed_request"}
+LEN	workspace	reach-v2	one	reach=refused:malformed_request
+LEN	workspace	tool	no-answer	TOOL exit=3 answer= TOOL-LOG {"event":"answered","outcome":"malformed_request","fault":{"what":"out_of_range","member":"workspace"},"duration_us":51,"wait_us":0}|
+LEN	workspace	other-root-X	two	BIND version=1 scope={"workspace":"wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+LEN	workspace	other-root-Y	refused	BIND {"request_id":"b","refusal":"malformed_request"}
+LEN	workspace	erase-under-Y	two	exit=2 eidnara-host: --workspace requires 1 to 256 bytes|usage: eidnara-host <command>||  serve|      (the daemon's own process: start runs it with its envelope on standard input; by hand, run start)|  start [--payload-dir <dir>] [--payl
+LEN	workspace	delete-under-Y	two	exit=2 eidnara-host: --workspace requires 1 to 256 bytes|usage: eidnara-host <command>||  serve|      (the daemon's own process: start runs it with its envelope on standard input; by hand, run start)|  start ; X finds: {"results":["mem_d919aff958b55c80cd5b40bde36cd958"],"sources":[{"outcome":"complete","gap":null}],"refusal":null}
