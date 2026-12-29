@@ -87,9 +87,10 @@ pub(crate) const WAIT: Duration = Duration::from_millis(500);
 /// real question to the reader, and every later ask of the pass waits only
 /// for what is left of it, so a pass that asks twice, for the
 /// `NAMED_FILES` lines and for the document listing, waits at most
-/// [`WAIT`] in all.
+/// [`WAIT`] in all. The second member says whether a file that the pass
+/// asked about got no answer.
 #[derive(Default)]
-pub(crate) struct PassWait(std::cell::Cell<Option<Instant>>);
+pub(crate) struct PassWait(std::cell::Cell<Option<Instant>>, std::cell::Cell<bool>);
 
 impl PassWait {
     /// The pass's deadline, started now when no ask has started it.
@@ -97,6 +98,11 @@ impl PassWait {
         let until = self.0.get().unwrap_or_else(|| Instant::now() + WAIT);
         self.0.set(Some(until));
         until
+    }
+
+    /// Whether a file that the pass asked about got no answer.
+    pub(crate) fn lacks_an_answer(&self) -> bool {
+        self.1.get()
     }
 }
 /// How long past a pass's wait a worker works on the pass's files, so a
@@ -883,6 +889,9 @@ pub(crate) fn last_changes(
             found[*index] = answer;
         }
     }
+    if hashed.iter().any(|(index, _)| found[*index].is_none()) {
+        wait.1.set(true);
+    }
     samples
         .into_iter()
         .zip(found)
@@ -1631,7 +1640,9 @@ mod tests {
         );
         // The reader moves on at the piped job's end; a fresh pass asks again.
         std::thread::sleep(GRACE + WORKER_SLACK);
-        assert_eq!(ask(other, &PassWait::default()), [committed(2 * DAY)]);
+        let fresh = PassWait::default();
+        assert_eq!(ask(other, &fresh), [committed(2 * DAY)]);
+        assert!(pass.lacks_an_answer() && !fresh.lacks_an_answer());
     }
 
     /// Parked workers are bounded: once [`MAX_PARKED`] roots each hold one, a

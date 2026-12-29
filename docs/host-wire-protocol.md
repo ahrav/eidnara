@@ -4662,6 +4662,33 @@ Where a batch of an `erase_project` overwrote the text of a revision that a `ker
 
 The operation retires no observation but the source descriptors that the daemon published from the text of the project's decisions, and takes no stored source message, no record of which decisions a session was served, and no row of another project, and it stops no writer. Outside it, and unsaid by `done`, is what Section 7.16 puts outside an erase, for every row, but for the capture plans of the messages that it abandoned and the log that it truncated. Outside it too, and unsaid by `done`, is a gap that a moved row left in the Memory Store's file, which can hold a copy of an abandoned message's text. A daemon that predates `erase_project` refuses it as Section 7.16 says of an operation it does not know, and the TypeScript client sends none.
 
+### 7.18 `kernel.read` with `block_room`
+
+`block_room` is an optional boolean of `kernel.read` (Section 7.13). `true` asks which memories of the project the
+`<project-memory>` block of a new session under the route's own principal has no room for. It stands with `surface: "explicit_search"`, `gated` or not,
+and beside no `as_of`, `object_ids`, `before` or `matching`; elsewhere the body is `invalid_params`, before any row is
+read. Both plugins send it for `/eidnara-memory-mark list` and for nothing else.
+
+The answer then carries `block_left_out`, an array with the `object_id` of each memory that can enter a block and is
+left out of this one for its room, in the order in which a block takes them and 8,192 at most. The block is fitted for the answer and
+kept nowhere: the read, the order and the token budget are those of a pass, for a session that has stated none of
+the memories. So a rule that the asking session has stated itself is judged as any other, though its own block
+leaves it out while its messages hold it. The answer is no word of what a session that is open now was given.
+
+`block_left_out` is absent where `block_room` is not `true`; where memory is off for the route; where the
+configuration, as it stands now, gives the next session no block, by `memory.enabled` or
+`memory.auto_inject.enabled`; where the read behind the block was cut short by its caps, of which open work and the
+records of the files have some of their own; where the history of such a file or of a document gave no answer in time;
+where more than 8,192 memories find no room; where the read took more than two seconds, or failed, or was of another
+snapshot than the page's `known_as_of`; and where the request ended ahead of it. The page is as it would be without
+the question. Then nothing is known of the room, and a client says no more than that. An empty array says that each
+memory that can enter the block has room in it.
+
+The two seconds and the end of the request end a wait for one of the Kernel's readers and a statement that is under
+way, and no other begins behind them. The answer still waits for what a pass reads beside these without a bound of its
+own, the configuration files, the files that the block names and the names of the project's documents, and for a lock of
+SQLite's.
+
 ## 8. Host and handler lifecycle
 
 ### 8.1 Startup and readiness

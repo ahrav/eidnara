@@ -33,7 +33,7 @@ const READ_POOL_SIZE: usize = 2;
 /// compile-time limit, which `.cargo/config.toml` sets to the same 16 GiB.
 const READER_MMAP_BYTES: i64 = 0x4_0000_0000;
 const WRITER_ACQUIRE_POLL: std::time::Duration = std::time::Duration::from_millis(1);
-const SQL_BUDGET_PROGRESS_STEPS: i32 = 1_000;
+pub(crate) const SQL_BUDGET_PROGRESS_STEPS: i32 = 1_000;
 const RESTORE_MARKER_SUFFIX: &str = ".restore";
 const SQLITE_HEADER: &[u8; 16] = b"SQLite format 3\0";
 /// The first bytes of a rollback journal, by SQLite's file format.
@@ -983,6 +983,9 @@ impl KernelStore {
     }
 
     pub(super) fn lock_reader(&self) -> Result<PooledConnection<'_>, KernelError> {
+        if let Some(limit) = READS_WITHIN.with_borrow(Clone::clone) {
+            return self.lock_reader_within(&limit)?.held_to(limit);
+        }
         if self.poisoned.load(Ordering::Acquire) {
             return Err(KernelError::InvalidRestore);
         }
@@ -2810,6 +2813,27 @@ mod tests {
     }
 }
 
+thread_local! {
+    /// The limit that [`reads_within`] holds this thread's reads to.
+    static READS_WITHIN: std::cell::RefCell<Option<AcquireLimit>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `work` with the reads that it makes on this thread by functions that take no budget held to `budget`: at its
+/// deadline or interrupt the wait for a pooled reader ends with [`KernelError::Deadline`], and a statement that is under
+/// way fails. It is for a read made of many such functions, which end one after the other then. A read under a budget of
+/// its own keeps that one, and a write is not held.
+pub fn reads_within<T>(budget: &crate::applicability::EvalBudget, work: impl FnOnce() -> T) -> T {
+    struct Before(Option<AcquireLimit>);
+    impl Drop for Before {
+        fn drop(&mut self) {
+            READS_WITHIN.set(self.0.take());
+        }
+    }
+    let _before = Before(READS_WITHIN.replace(Some(budget.acquire_limit())));
+    work()
+}
+
 /// When a bounded caller stops waiting for a connection.
 ///
 /// A deadline and a cooperative interrupt are separate mechanisms: a caller can
@@ -2881,7 +2905,11 @@ impl AcquireLimit {
         Ok(ProgressInterrupt { connection })
     }
 
-    fn set_progress_handler(self, connection: &Connection, steps: i32) -> Result<(), KernelError> {
+    pub(crate) fn set_progress_handler(
+        self,
+        connection: &Connection,
+        steps: i32,
+    ) -> Result<(), KernelError> {
         connection
             .progress_handler(steps, Some(move || self.should_stop()))
             .map_err(|_| KernelError::Io)
