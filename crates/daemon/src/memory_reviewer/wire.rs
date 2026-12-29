@@ -404,7 +404,7 @@ impl HandlerCore {
             record
                 .admits_memory_store(&memstore_incarnation)
                 .map_err(|_| "disabled")?;
-            // The Kernel checks its live incarnation against the one the record names before it reads anything else, so an acceptance it answers ran under an open gate. A refusal reads the live Kernel incarnation, so a closed gate answers `disabled` before any other terminal.
+            // The Kernel's acceptance checks its live incarnation against the one the record names before it reads anything else, so an acceptance it answers ran under an open gate. A refusal reads the live Kernel incarnation, so a closed gate answers `disabled` before any other terminal.
             let outcome = accept_selected_proposal(
                 &scope.kernel,
                 receipt.clone(),

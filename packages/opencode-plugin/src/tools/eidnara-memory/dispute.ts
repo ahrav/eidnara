@@ -82,6 +82,9 @@ export async function executeDispute(input: ExecuteDisputeArgs): Promise<string>
                     : {}),
             });
         case "refused":
+            // The preview saw the receipt of this dispute, and the send for its verdict found no place.
+            if (outcome.open === "sent" && stateKey(outcome.state) === "unavailable:lane_full")
+                return "Error: dispute refused at commit: The mark is recorded, and the daemon does not say what it did. (unavailable:lane_full)";
             return `Error: dispute refused at ${outcome.step}: ${renderToolStateText(outcome.state)} (${stateKey(outcome.state)})`;
         default:
             // `confirmed: true` means the runner never stops for confirmation.

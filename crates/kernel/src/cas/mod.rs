@@ -237,9 +237,10 @@ pub struct ArtifactEgressFacts {
 pub enum ArtifactErrorKind {
     PayloadTooLarge,
     Capacity,
-    /// A write was counted as refused for lack of room: of the store's files, or of a single ingest's reservation, its
+    /// A write was counted as refused for lack of room: of the store's files, or of an ingest's reservation, its
     /// reference or the removal it owes ahead of them, where the engine names a full device, or where a write failed
     /// beside a log at or past the process's soft file-size limit. The last is a rule for the retry and proves no cause.
+    /// A held batch answers [`KernelError::Io`] and names this kind in its `refused`.
     StorageExhausted,
     IngestionFailClosed,
     ReAdmissionBlocked,
@@ -248,8 +249,8 @@ pub enum ArtifactErrorKind {
     ReferenceUnavailable,
     /// An ingest or a deletion was refused at the database and no other kind says why: a step failed and was not counted
     /// as exhausted storage, which it can still have been, as at an exhausted quota; the writer's fence was lost; the
-    /// operation key of a deletion holds another request's receipt; or the commit stands and the store could not record
-    /// it as acknowledged, which a repeat reports.
+    /// operation key of a deletion holds another request's receipt; the row of a held ingest did not read back as its
+    /// holder's; or the commit stands and the store could not record it as acknowledged, which a repeat reports.
     ReferenceCommit,
     AlignmentRebuild,
     ReclaimInProgress,

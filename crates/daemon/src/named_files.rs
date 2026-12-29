@@ -189,6 +189,8 @@ pub(crate) struct Observed {
     paths: Vec<String>,
     /// When the user's message was said, as its harness has it, or typed, where the plugin sent it later.
     said_at_ms: Option<i64>,
+    /// The message's own time. It was said no later, so it can speak against the message where `said_at_ms` is not known.
+    made_at_ms: Option<i64>,
     /// The memo's deletion count before the window was read.
     deletes: u64,
 }
@@ -891,6 +893,7 @@ impl HandlerCore {
         (!paths.is_empty()).then_some(Observed {
             paths,
             said_at_ms: said_at(&native[opener], made_at_ms),
+            made_at_ms,
             deletes,
         })
     }
@@ -917,11 +920,14 @@ impl HandlerCore {
         let consent = self
             .capture_consent
             .for_session(&binding.config.session_keys);
-        let said_at_ms = observed.said_at_ms;
+        let (said_at_ms, made_at_ms) = (observed.said_at_ms, observed.made_at_ms);
         let _ = self
             .admission()
             .spawn_blocking(move || match consent.word() {
-                CaptureWord::Yes { read_from, .. } if read_from.takes(said_at_ms) => {
+                CaptureWord::Yes { read_from, .. }
+                    if read_from.takes(said_at_ms)
+                        && (made_at_ms.is_none() || read_from.takes(made_at_ms)) =>
+                {
                     record.write(&kernel, &gate, &files)
                 }
                 _ => 0,
@@ -2025,6 +2031,7 @@ mod bounds_tests {
                     &Observed {
                         paths: names.clone(),
                         said_at_ms: None,
+                        made_at_ms: None,
                         deletes: 0,
                     },
                     7
@@ -2037,6 +2044,7 @@ mod bounds_tests {
         let observed = Observed {
             paths,
             said_at_ms: None,
+            made_at_ms: None,
             deletes: 0,
         };
         let taken: Vec<_> = (0..4)

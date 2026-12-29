@@ -298,9 +298,15 @@ impl SessionBinding {
             .read_by(self.principal.as_deref())
     }
 
-    /// An observational binding authorizes and resolves its project like any route and is excluded from every background view; see [`RouteBindings::participating`]. `kernel.commit` commits on it also where its memory is off.
+    /// An observational binding authorizes and resolves its project like any route and is excluded from every background view; see [`RouteBindings::participating`]. `kernel.commit` commits on it also where its memory is off. Its capture work names no model, waits for no summarizer chain and is made as [`Self::capture_keeps_to`] says, and its drained queue starts no judging.
     pub(crate) fn is_observational(&self) -> bool {
         self.harness == OBSERVATIONAL_HARNESS
+    }
+
+    /// The session that capture's reads of unread sources keep this route to, or `None` where it gets those of each session of its queue. An observational route gets no source of another session, whenever it was queued. A plugin's session that shows a key the daemon lacks gets none that waited when the daemon was started, and those that came since. A frozen plan of any session is published by either.
+    pub(crate) fn capture_keeps_to(&self) -> Option<&str> {
+        (self.is_observational() || self.config.capture_keeps_to_session)
+            .then_some(self.session.as_str())
     }
 
     /// The memory switch as the configuration this route was opened with has it. The copy that a pass takes for itself holds it joined with the pass's `memory_enabled`.
@@ -316,8 +322,8 @@ impl SessionBinding {
     }
 }
 
-/// The harness whose bindings are observational. `harness` is scoping metadata the client claims on `route.open`, never authority: the value selects observation, and that `kernel.commit` commits on a route whose memory is off, where it refuses every other harness.
-pub const OBSERVATIONAL_HARNESS: &str = "cli";
+/// The harness whose bindings are observational. `harness` is scoping metadata the client claims on `route.open`, never authority: the value selects observation, and that `kernel.commit` commits on a route whose memory is off, where it refuses every other harness. `SessionBinding::is_observational` says what capture does on such a route.
+pub const OBSERVATIONAL_HARNESS: &str = memory_store::memory_capture::OBSERVATIONAL_CAPTURE_HARNESS;
 
 #[derive(Default)]
 pub(crate) struct RouteBindings {
@@ -3175,7 +3181,7 @@ pub struct HandlerCore {
     /// How many milliseconds of a paused clock each look of `capture_consent` takes in such a handler.
     #[cfg(test)]
     capture_look_ms: Arc<std::sync::atomic::AtomicU64>,
-    /// The change time of the file that `capture_consent` says yes by, in such a handler.
+    /// The change time of the file that `capture_consent` says yes by, in such a handler, and 0 where there is no file.
     #[cfg(test)]
     capture_changed_ms: Arc<std::sync::atomic::AtomicI64>,
     /// The models that `capture_consent` finds in such a handler: the first of these at each look, until the last one is left.
@@ -3892,9 +3898,9 @@ struct PassEnv {
     project_memory: Option<canonical_memory::CanonicalMemoryRead>,
     /// The project files the submitted window showed in use, recorded once the pass's transform has succeeded.
     named_files: Option<named_files::Observed>,
-    /// `use_outcome_settled` records this pass's serve-write handoff to a Ready Kernel, regardless of outcome. If the Kernel is
-    /// not Ready, `use_outcome_settled` remains clear so a rerun can retry.
-    use_outcome_settled: std::sync::atomic::AtomicBool,
+    /// What the block holds that this pass composed last and committed. It is put on record once, as the pass ends: a run
+    /// that the pass repeats can compose another block, and the answer carries the last one alone.
+    composed: Mutex<Option<canonical_memory::ServedSet>>,
     /// Set when this pass handed its serve to a tracked job: that job advances `last_transform_at` after its serve commits, so the pass thread makes no touch of its own.
     touch_delegated: std::sync::atomic::AtomicBool,
     snapshot_generation: u64,
@@ -4672,6 +4678,9 @@ impl HandlerCore {
                 // The samplers of the capture queue and of the MemoryReviewer, and its cleanup, start as soon as the store is installed; the Kernel joins the MemoryReviewer's passes only while it is ready. A test alone turns the first one off, with the Kernel's own.
                 if opened && let Some(store) = store_slot.lock().expect("store slot mutex").clone()
                 {
+                    // A no of the user's that is gone by the first message counts by this look. The open does not wait for it. This task is counted until its end, so the look is too, also behind a stop that has closed admission. The stop waits for it: for two seconds for the file, and then for the store where the look has its answer.
+                    let consent = capture_consent.clone();
+                    task_admission.tasks.spawn_blocking(move || consent.word());
                     if kernel.background_sampler_enabled() {
                         task_admission.spawn(capture_queue_sampler.run(Arc::clone(&store)));
                     }
@@ -5120,23 +5129,25 @@ impl Handler {
                             .try_update(SeqCst, SeqCst, |yeses| yeses.checked_sub(1))
                             .is_ok();
                         if !is_yes {
-                            return config::CaptureSetting::No {
+                            return Some(config::CaptureSetting::No {
                                 in_jsonc: true,
                                 unread: false,
-                            };
+                            });
                         }
-                        let changed_ms = changed.load(SeqCst);
-                        let nanoseconds = changed_ms % 1_000 * 1_000_000 + 1;
+                        let changed = match changed.load(SeqCst) {
+                            0 => config::Changed::NEVER,
+                            at => config::Changed::at((at / 1_000, at % 1_000 * 1_000_000 + 1)),
+                        };
                         let mut named = named.lock().expect("named models mutex");
                         let models = named.front().cloned().expect("a look finds models");
                         if named.len() > 1 {
                             named.pop_front();
                         }
-                        config::CaptureSetting::Yes {
+                        Some(config::CaptureSetting::Yes {
                             in_jsonc: true,
-                            changed: config::Changed::at((changed_ms / 1_000, nanoseconds)),
+                            changed,
                             models,
-                        }
+                        })
                     })
                 })
             },
@@ -11373,7 +11384,7 @@ impl HandlerCore {
             note_project_path,
             project_memory,
             named_files,
-            use_outcome_settled: std::sync::atomic::AtomicBool::new(false),
+            composed: Mutex::default(),
             touch_delegated: std::sync::atomic::AtomicBool::new(false),
             snapshot_generation,
             pass_now,
@@ -11428,8 +11439,26 @@ impl HandlerCore {
                 provenance: config::CacheTtlProvenance::Default,
             },
         );
+        let reader = binding.reader();
+        let own_statements =
+            |common: &_, stood: &_, joins: Option<&canonical_memory::MayJoin<'_>>| {
+                canonical_memory::with_own_statements(
+                    &self.kernel,
+                    &reader,
+                    &parsed.session_id,
+                    binding.config.memory_budget_tokens,
+                    common,
+                    stood,
+                    joins,
+                )
+                .map_or_else(
+                    canonical_memory::CanonicalMemoryRead::Withheld,
+                    canonical_memory::CanonicalMemoryRead::Available,
+                )
+            };
         let producer_ctx = transform::ProducerContext {
             project_memory: project_memory.clone(),
+            own_statements: Some(&own_statements),
             project_path,
             note_project_path,
             project_directory: route_project_root,
@@ -11457,7 +11486,7 @@ impl HandlerCore {
                 bind_seq: fold_authority.bind_seq,
             },
             memory_project: binding.kernel_project.digest(),
-            memory_reader: binding.reader().principal_term().map(str::to_owned),
+            memory_reader: reader.principal_term().map(str::to_owned),
             smart_drops: binding.config.smart_drops,
             folding_epoch_hold: transform::FOLDING_EPOCH_HOLD,
             // Claude Code omits the value, so the host resolves the request model and records whether lookup matched.
@@ -11488,57 +11517,34 @@ impl HandlerCore {
         };
         let mut pass = transform_with_projection_cached(store, parsed, &producer_ctx)?;
         self.promote_derived_state(store, env, &mut pass);
-        // A boundary read failure fails the pass after its commit froze the composition, so the serve is recorded here; a successful pass records it after the bookkeeping its commit implies.
+        if pass.response.committed
+            && let Some(served) = pass.froze_composition.take()
+        {
+            *env.composed.lock().expect("composed set mutex") = served;
+        }
+        // A boundary read failure fails the pass after its commit froze the composition, so the serve is recorded here; a successful pass records it as it ends.
         if pass.boundary_read_error.is_some() {
-            self.record_use_outcome(env, &pass);
+            self.record_use_outcome(env);
         }
         pass.finished()
     }
 
-    fn record_use_outcome(&self, env: &PassEnv, pass: &TransformWithProjection) {
-        if !(pass.froze_composition
-            && pass.response.committed
-            && env.binding.config.memory_auto_inject)
-        {
-            return;
-        }
-        let Some(canonical_memory::CanonicalMemoryRead::Available(snapshot)) =
-            env.project_memory.as_ref()
-        else {
+    fn record_use_outcome(&self, env: &PassEnv) {
+        // A read at sequence 0 precedes every commit, so its serve has no commit to name.
+        let composed = env.composed.lock().expect("composed set mutex").take();
+        let Some(served) = composed.filter(|served| served.known_as_of() != 0) else {
             return;
         };
-        debug_assert_eq!(
-            pass.response.project_memory,
-            env.project_memory
-                .as_ref()
-                .map(canonical_memory::CanonicalMemoryRead::composition),
-            "the recorded snapshot is the composition the pass froze"
-        );
-        // A read at sequence 0 precedes every commit, so its serve has no commit to name.
-        if snapshot.known_as_of() == 0 {
-            return;
-        }
-        if env
-            .use_outcome_settled
-            .load(std::sync::atomic::Ordering::Relaxed)
-        {
-            return;
-        }
         let fault = self.use_outcome_fault();
         let ready = match &fault {
             Some(injected) => injected.is_some(),
             None => self.kernel.kernel_store().is_ok(),
         };
-        // A Kernel that is not Ready at the hand-off leaves the pass eligible to retry in a rerun; a write handed to a
-        // Ready Kernel settles the pass regardless of outcome.
         if !ready {
             self.use_outcome_writes
                 .record(use_outcome_writer::UseOutcomeWrite::KernelUnavailable);
             return;
         }
-        env.use_outcome_settled
-            .store(true, std::sync::atomic::Ordering::Relaxed);
-        // The slot is reserved before the served set is built, so a full set of slots allocates nothing.
         let Some(slot) = self.use_outcome_writes.reserve() else {
             return;
         };
@@ -11549,7 +11555,6 @@ impl HandlerCore {
         let harness = env.binding.harness.clone();
         let session_id = env.parsed.session_id.clone();
         let is_subagent = env.parsed.is_subagent;
-        let served = snapshot.served_set();
         let recorded_at = env.pass_now;
         let write_budget = self.use_outcome_writes.write_budget();
         // The job touches after its serve attempt, so the serving pass's record carries this pass's time, as a serve made on the pass thread would.
@@ -11689,7 +11694,11 @@ impl HandlerCore {
         let edited = std::mem::take(&mut pass.result.edited_mids);
         pass.result = self
             .run_transform(env, PassState::Reload, derived.as_ref(), Some(&edited))
-            .map_err(|error| self.reject_transform(&env.receipt, &env.parsed, error))?;
+            .map_err(|error| {
+                // The run before it committed the block that the next pass replays.
+                self.record_use_outcome(env);
+                self.reject_transform(&env.receipt, &env.parsed, error)
+            })?;
         pass.result.edited_mids.extend(edited);
         project_docs::restore_reads(env.document_reads.as_deref(), first_run_reads);
         pass.native_attached = false;
@@ -11717,7 +11726,6 @@ impl HandlerCore {
             pass.result.response.user_hint = decided_before;
         }
         self.forget_guidance_pin_on_commit(env, &pass.result);
-        self.record_use_outcome(env, &pass.result);
         Ok(())
     }
 
@@ -11788,7 +11796,6 @@ impl HandlerCore {
         // The guidance pin is stale once a pass commits; the removal moves with the commit,
         // since nothing else recomputes it before the next pass renders.
         self.forget_guidance_pin_on_commit(env, &result);
-        self.record_use_outcome(env, &result);
         let emergency_pre_floor = if result.scheduler_pass == scheduler::PassDecision::Emergency95 {
             Self::read_publication_floor(env)
         } else {
@@ -11880,6 +11887,7 @@ impl HandlerCore {
                 return outcome;
             }
         }
+        self.record_use_outcome(env);
         let touch = pass.result.response.committed && self.touch_wanted(env);
         let outcome = self.respond_to_settled_pass(env, pass, diagnostics);
         if matches!(outcome, PreparedOutcome::Response(_)) {
@@ -15679,6 +15687,8 @@ impl CompositeComponent for Handler {
             .expect("prompt surface epoch mutex")
             .clear();
         *self.store.lock().expect("store slot mutex") = None;
+        // A look at the user's file runs on a thread of its own and can have taken the store since.
+        kernel_routes::store_jobs_ended().await;
         self.kernel
             .mark_unavailable(kernel_routes::UnavailableKind::Store);
         match unresolved {
@@ -21342,6 +21352,8 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[path = "configuration_home_tests.rs"]
     mod configuration_home_tests;
+    #[path = "contract_host_capture_tests.rs"]
+    mod contract_host_capture_tests;
     #[path = "fold_authority_handler_tests.rs"]
     mod fold_authority_handler_tests;
     #[path = "memory_auto_delivery_tests.rs"]
@@ -29543,10 +29555,24 @@ mod tests {
             "stale"
         );
         submit["lease"] = second["lease"].clone();
-        submit["model"] = json!("different/model");
-        assert!(
-            matches!(handler.handle_native_capture_submit(test_route(7), &submit).await, PreparedOutcome::Error { ref code, .. } if code == "invalid_params")
-        );
+        for model in [
+            Some(json!("different/model")),
+            Some(json!(1)),
+            Some(Value::Null),
+            None,
+        ] {
+            submit.as_object_mut().unwrap().remove("model");
+            if let Some(model) = &model {
+                submit["model"] = model.clone();
+            }
+            let refused = handler
+                .handle_native_capture_submit(test_route(7), &submit)
+                .await;
+            assert!(
+                matches!(refused, PreparedOutcome::Error { ref code, .. } if code == "invalid_params"),
+                "{model:?}"
+            );
+        }
         submit["model"] = second["model"].clone();
         let deleted = handler
             .core
@@ -49132,11 +49158,11 @@ mod tests {
                     looks.send(()).unwrap();
                     // It answers from the moment on in which the other end is gone.
                     let _ = disk.lock().unwrap().recv();
-                    config::CaptureSetting::Yes {
+                    Some(config::CaptureSetting::Yes {
                         in_jsonc: true,
                         changed: config::Changed::at((0, 1)),
                         models: config::CaptureModels::Any,
-                    }
+                    })
                 })
             });
             let mut disk_waits = Some(disk_waits);
@@ -55043,6 +55069,7 @@ mod tests {
                 project_memory: Some(canonical_memory::CanonicalMemoryRead::Available(
                     canonical_memory::CanonicalMemorySnapshot::new(0, false, Vec::new()),
                 )),
+                own_statements: None,
                 project_path: &baseline_project_path,
                 note_project_path: &baseline_project_path,
                 project_directory: &baseline_project_path,
