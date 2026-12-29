@@ -1,0 +1,96 @@
+
+## pi: capture with select off  -- differs in 0 of 4 states of the other two (1111>1011:alike; 1110>1010:alike; 1101>1001:alike; 1100>1000:alike)
+all on (pi-1111): memories 7, the user's rules stored 5, extraction calls 31, queue rows stored 80 waiting 0 (0 bytes of text)
+select off (pi-1011): memories 7, the user's rules stored 5, extraction calls 31, queue rows stored 80 waiting 0 (0 bytes of text)
+
+## pi: capture with summarize off  -- differs in 4 of 4 states of the other two (1111>1101:differs; 1110>1100:differs; 1011>1001:differs; 1010>1000:differs)
+all on (pi-1111): memories 7, the user's rules stored 5, extraction calls 31, queue rows stored 80 waiting 0 (0 bytes of text)
+summarize off (pi-1101): memories 2, the user's rules stored 0, extraction calls 0, queue rows stored 0 waiting 94 (659489 bytes of text)
+
+## pi: capture with edit off  -- differs in 0 of 4 states of the other two (1111>1110:alike; 1101>1100:alike; 1011>1010:alike; 1001>1000:alike)
+all on (pi-1111): memories 7, the user's rules stored 5, extraction calls 31, queue rows stored 80 waiting 0 (0 bytes of text)
+edit off (pi-1110): memories 7, the user's rules stored 5, extraction calls 35, queue rows stored 94 waiting 0 (0 bytes of text)
+
+## pi: select with capture off  -- differs in 2 of 4 states of the other two (1111>0111:differs; 1110>0110:differs; 1101>0101:alike; 1100>0100:alike)
+all on (pi-1111): block in 18 of 33 requests, 11814 bytes; long session's last request 654b[plovdiv,zq17,kestrelbox,quillcheck]; behind the restart 654b[plovdiv,zq17,kestrelbox,quillcheck]; next morning 767b[plovdiv,zq17,kestrelbox,quillcheck,brindlemoor]; last session 767b[plovdiv,zq99,kestrelbox,quillcheck,brindlemoor]
+capture off (pi-0111): block in 0 of 33 requests, 0 bytes; long session's last request 0b[]; behind the restart 0b[]; next morning 0b[]; last session 0b[]
+
+## pi: select with summarize off  -- differs in 2 of 4 states of the other two (1111>1101:differs; 1110>1100:differs; 0111>0101:alike; 0110>0100:alike)
+all on (pi-1111): block in 18 of 33 requests, 11814 bytes; long session's last request 654b[plovdiv,zq17,kestrelbox,quillcheck]; behind the restart 654b[plovdiv,zq17,kestrelbox,quillcheck]; next morning 767b[plovdiv,zq17,kestrelbox,quillcheck,brindlemoor]; last session 767b[plovdiv,zq99,kestrelbox,quillcheck,brindlemoor]
+summarize off (pi-1101): block in 0 of 35 requests, 0 bytes; long session's last request 0b[]; behind the restart 0b[]; next morning 0b[]; last session 0b[]
+
+## pi: select with edit off  -- differs in 1 of 4 states of the other two (1111>1110:differs; 1101>1100:alike; 0111>0110:alike; 0101>0100:alike)
+all on (pi-1111): block in 18 of 33 requests, 11814 bytes; long session's last request 654b[plovdiv,zq17,kestrelbox,quillcheck]; behind the restart 654b[plovdiv,zq17,kestrelbox,quillcheck]; next morning 767b[plovdiv,zq17,kestrelbox,quillcheck,brindlemoor]; last session 767b[plovdiv,zq99,kestrelbox,quillcheck,brindlemoor]
+edit off (pi-1110): block in 20 of 35 requests, 12480 bytes; long session's last request 547b[plovdiv,zq17,kestrelbox]; behind the restart 547b[plovdiv,zq17,kestrelbox]; next morning 767b[plovdiv,zq17,kestrelbox,quillcheck,brindlemoor]; last session 767b[plovdiv,zq99,kestrelbox,quillcheck,brindlemoor]
+
+## pi: summarize with capture off  -- differs in 0 of 4 states of the other two (1111>0111:alike; 1110>0110:alike; 1011>0011:alike; 1010>0010:alike)
+all on (pi-1111): summarizer calls 5, segments 6, rows in history_segments 5, compaction entries in Pi's session file 3
+capture off (pi-0111): summarizer calls 5, segments 6, rows in history_segments 5, compaction entries in Pi's session file 3
+
+## pi: summarize with select off  -- differs in 0 of 4 states of the other two (1111>1011:alike; 1110>1010:alike; 0111>0011:alike; 0110>0010:alike)
+all on (pi-1111): summarizer calls 5, segments 6, rows in history_segments 5, compaction entries in Pi's session file 3
+select off (pi-1011): summarizer calls 5, segments 6, rows in history_segments 5, compaction entries in Pi's session file 3
+
+## pi: summarize with edit off  -- differs in 4 of 4 states of the other two (1111>1110:differs; 1011>1010:differs; 0111>0110:differs; 0011>0010:differs)
+all on (pi-1111): summarizer calls 5, segments 6, rows in history_segments 5, compaction entries in Pi's session file 3
+edit off (pi-1110): summarizer calls 0, segments 0, rows in history_segments 0, compaction entries in Pi's session file 0
+
+## pi: edit with capture off  -- differs in 0 of 4 states of the other two (1111>0111:alike; 1101>0101:alike; 1011>0011:alike; 1001>0001:alike)
+all on (pi-1111): first summary at long turn 5, requests that hold a summary 4, the long session's last request 347633b m10 marks3, behind the restart 265882b m10 marks4 at message 0 (user), eidnara_reduce offered in 33 of 33 requests
+capture off (pi-0111): first summary at long turn 5, requests that hold a summary 4, the long session's last request 346967b m10 marks3, behind the restart 265216b m10 marks4 at message 0 (user), eidnara_reduce offered in 33 of 33 requests
+
+## pi: edit with select off  -- differs in 0 of 4 states of the other two (1111>1011:alike; 1101>1001:alike; 0111>0011:alike; 0101>0001:alike)
+all on (pi-1111): first summary at long turn 5, requests that hold a summary 4, the long session's last request 347633b m10 marks3, behind the restart 265882b m10 marks4 at message 0 (user), eidnara_reduce offered in 33 of 33 requests
+select off (pi-1011): first summary at long turn 5, requests that hold a summary 4, the long session's last request 346967b m10 marks3, behind the restart 265216b m10 marks4 at message 0 (user), eidnara_reduce offered in 33 of 33 requests
+
+## pi: edit with summarize off  -- differs in 4 of 4 states of the other two (1111>1101:differs; 1011>1001:differs; 0111>0101:differs; 0011>0001:differs)
+all on (pi-1111): first summary at long turn 5, requests that hold a summary 4, the long session's last request 347633b m10 marks3, behind the restart 265882b m10 marks4 at message 0 (user), eidnara_reduce offered in 33 of 33 requests
+summarize off (pi-1101): first summary at long turn -1, requests that hold a summary 0, the long session's last request 673821b m25 marks0, behind the restart 673992b m27 marks0 at , eidnara_reduce offered in 0 of 35 requests
+
+## oc: capture with select off  -- differs in 0 of 4 states of the other two (1111>1011:alike; 1110>1010:alike; 1101>1001:alike; 1100>1000:alike)
+all on (oc-1111): memories 7, the user's rules stored 5, extraction calls 35, queue rows stored 87 waiting 0 (0 bytes of text)
+select off (oc-1011): memories 7, the user's rules stored 5, extraction calls 35, queue rows stored 87 waiting 0 (0 bytes of text)
+
+## oc: capture with summarize off  -- differs in 4 of 4 states of the other two (1111>1101:differs; 1110>1100:differs; 1011>1001:differs; 1010>1000:differs)
+all on (oc-1111): memories 7, the user's rules stored 5, extraction calls 35, queue rows stored 87 waiting 0 (0 bytes of text)
+summarize off (oc-1101): memories 2, the user's rules stored 0, extraction calls 0, queue rows stored 0 waiting 94 (659520 bytes of text)
+
+## oc: capture with edit off  -- differs in 0 of 4 states of the other two (1111>1110:alike; 1101>1100:alike; 1011>1010:alike; 1001>1000:alike)
+all on (oc-1111): memories 7, the user's rules stored 5, extraction calls 35, queue rows stored 87 waiting 0 (0 bytes of text)
+edit off (oc-1110): memories 7, the user's rules stored 5, extraction calls 38, queue rows stored 94 waiting 0 (0 bytes of text)
+
+## oc: select with capture off  -- differs in 2 of 4 states of the other two (1111>0111:differs; 1110>0110:differs; 1101>0101:alike; 1100>0100:alike)
+all on (oc-1111): block in 19 of 34 requests, 12361 bytes; long session's last request 654b[plovdiv,zq17,kestrelbox,quillcheck]; behind the restart 654b[plovdiv,zq17,kestrelbox,quillcheck]; next morning 767b[plovdiv,zq17,kestrelbox,quillcheck,brindlemoor]; last session 767b[plovdiv,zq99,kestrelbox,quillcheck,brindlemoor]
+capture off (oc-0111): block in 0 of 34 requests, 0 bytes; long session's last request 0b[]; behind the restart 0b[]; next morning 0b[]; last session 0b[]
+
+## oc: select with summarize off  -- differs in 2 of 4 states of the other two (1111>1101:differs; 1110>1100:differs; 0111>0101:alike; 0110>0100:alike)
+all on (oc-1111): block in 19 of 34 requests, 12361 bytes; long session's last request 654b[plovdiv,zq17,kestrelbox,quillcheck]; behind the restart 654b[plovdiv,zq17,kestrelbox,quillcheck]; next morning 767b[plovdiv,zq17,kestrelbox,quillcheck,brindlemoor]; last session 767b[plovdiv,zq99,kestrelbox,quillcheck,brindlemoor]
+summarize off (oc-1101): block in 0 of 35 requests, 0 bytes; long session's last request 0b[]; behind the restart 0b[]; next morning 0b[]; last session 0b[]
+
+## oc: select with edit off  -- differs in 1 of 4 states of the other two (1111>1110:differs; 1101>1100:alike; 0111>0110:alike; 0101>0100:alike)
+all on (oc-1111): block in 19 of 34 requests, 12361 bytes; long session's last request 654b[plovdiv,zq17,kestrelbox,quillcheck]; behind the restart 654b[plovdiv,zq17,kestrelbox,quillcheck]; next morning 767b[plovdiv,zq17,kestrelbox,quillcheck,brindlemoor]; last session 767b[plovdiv,zq99,kestrelbox,quillcheck,brindlemoor]
+edit off (oc-1110): block in 20 of 35 requests, 12480 bytes; long session's last request 547b[plovdiv,zq17,kestrelbox]; behind the restart 547b[plovdiv,zq17,kestrelbox]; next morning 767b[plovdiv,zq17,kestrelbox,quillcheck,brindlemoor]; last session 767b[plovdiv,zq99,kestrelbox,quillcheck,brindlemoor]
+
+## oc: summarize with capture off  -- differs in 0 of 4 states of the other two (1111>0111:alike; 1110>0110:alike; 1011>0011:alike; 1010>0010:alike)
+all on (oc-1111): summarizer calls 4, segments 5, rows in history_segments 4
+capture off (oc-0111): summarizer calls 4, segments 5, rows in history_segments 4
+
+## oc: summarize with select off  -- differs in 0 of 4 states of the other two (1111>1011:alike; 1110>1010:alike; 0111>0011:alike; 0110>0010:alike)
+all on (oc-1111): summarizer calls 4, segments 5, rows in history_segments 4
+select off (oc-1011): summarizer calls 4, segments 5, rows in history_segments 4
+
+## oc: summarize with edit off  -- differs in 4 of 4 states of the other two (1111>1110:differs; 1011>1010:differs; 0111>0110:differs; 0011>0010:differs)
+all on (oc-1111): summarizer calls 4, segments 5, rows in history_segments 4
+edit off (oc-1110): summarizer calls 0, segments 0, rows in history_segments 0
+
+## oc: edit with capture off  -- differs in 0 of 4 states of the other two (1111>0111:alike; 1101>0101:alike; 1011>0011:alike; 1001>0001:alike)
+all on (oc-1111): first summary at long turn 6, requests that hold a summary 4, the long session's last request 544964b m13 marks2, behind the restart 463159b m13 marks3 at message 0 (user), eidnara_reduce offered in 34 of 34 requests
+capture off (oc-0111): first summary at long turn 6, requests that hold a summary 4, the long session's last request 544298b m13 marks2, behind the restart 462493b m13 marks3 at message 0 (user), eidnara_reduce offered in 34 of 34 requests
+
+## oc: edit with select off  -- differs in 0 of 4 states of the other two (1111>1011:alike; 1101>1001:alike; 0111>0011:alike; 0101>0001:alike)
+all on (oc-1111): first summary at long turn 6, requests that hold a summary 4, the long session's last request 544964b m13 marks2, behind the restart 463159b m13 marks3 at message 0 (user), eidnara_reduce offered in 34 of 34 requests
+select off (oc-1011): first summary at long turn 6, requests that hold a summary 4, the long session's last request 544298b m13 marks2, behind the restart 462493b m13 marks3 at message 0 (user), eidnara_reduce offered in 34 of 34 requests
+
+## oc: edit with summarize off  -- differs in 4 of 4 states of the other two (1111>1101:differs; 1011>1001:differs; 0111>0101:differs; 0011>0001:differs)
+all on (oc-1111): first summary at long turn 6, requests that hold a summary 4, the long session's last request 544964b m13 marks2, behind the restart 463159b m13 marks3 at message 0 (user), eidnara_reduce offered in 34 of 34 requests
+summarize off (oc-1101): first summary at long turn -1, requests that hold a summary 0, the long session's last request 704544b m23 marks0, behind the restart 704715b m25 marks0 at , eidnara_reduce offered in 0 of 35 requests
