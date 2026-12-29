@@ -146,7 +146,7 @@ describe("packed search text rendering", () => {
             expect(formatSearchResults("import", [long]).split("\n").slice(2, 5)).toEqual([
                 header,
                 cutStored(finding.objectId, "c", pad),
-                `Evidence: ${cut("e", pad)}`,
+                `Evidence: ${cutStored(finding.objectId, "e", pad)}`,
             ]);
         }
     });

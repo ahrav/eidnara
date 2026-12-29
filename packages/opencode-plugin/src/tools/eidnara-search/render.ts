@@ -67,7 +67,9 @@ function formatResult(result: KernelMemorySearchResult, index: number): string {
     const contest = result.contestedBy
         ? `\nContested by ${contestMemoryId(result.contestedBy.memory)}${result.contestedBy.excerpt === undefined ? "" : `: ${result.contestedBy.excerpt}`}`
         : "";
-    const evidence = result.evidence ? `\nEvidence: ${boundDynamicField(result.evidence)}` : "";
+    const evidence = result.evidence
+        ? `\nEvidence: ${boundStoredText(result.evidence, result.objectId)}`
+        : "";
     const state = result.work?.state ? ` state=${result.work.state}` : "";
     const work = result.work ? ` lifetime=current_work${state}` : "";
     const ended =
