@@ -565,18 +565,25 @@ export class PiArm extends Arm {
             end.catch(() => undefined);
             return end;
         };
-        let end = agentEnd();
+        const first = agentEnd();
         const settled = async (): Promise<PiRpcEvent> => {
+            let event = await first;
+            // The wait for a later end stands before the state is read, so a retry's end cannot pass between.
+            let later = agentEnd();
             for (;;) {
-                const event = await end;
-                // The wait for the next end stands before the state is read, so a retry's end cannot pass between.
-                end = agentEnd();
                 const state = await this.command<{ isStreaming?: boolean } | undefined>(
                     "get_state",
                     {},
                     DRAIN_MS,
                 );
                 if (!state?.isStreaming) return event;
+                // A run that is still active ends in another `agent_end` where Pi retries a failed attempt and in
+                // none where it compacts behind the turn, so the state is read again either way.
+                const ended = await Promise.race([later, Bun.sleep(100).then(() => null)]);
+                if (ended) {
+                    event = ended;
+                    later = agentEnd();
+                }
             }
         };
         // The command's own deadline sits past the turn's, so a Pi that stops answering the
