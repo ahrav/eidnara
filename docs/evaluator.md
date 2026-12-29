@@ -4683,9 +4683,9 @@ the harness alone (`none`), a lookup by exact identifier and a keyword search
 `crates/eval-core/src/compare.rs` holds the form of what a run leaves in its
 directory, and the eight scores read from it. It reads text and names no file. Every
 object of the form is closed: a reader refuses a member that the form does not name.
-No driver writes a run's directory yet; the invented run under
-`crates/eval-core/testdata/compare/run-invented/` holds the form until one does
-(#2027).
+The driver `packages/e2e-tests/src/ab-eval/compare.ts` writes a run's directory. The
+invented run under `crates/eval-core/testdata/compare/run-invented/` holds the form:
+the tests of the reader and of the driver's writer both read its record.
 
 `manifest.json` states what the run was asked to do
 (`parse_comparison_manifest`):
