@@ -66,7 +66,10 @@ for (const dir of process.argv.slice(2)) {
         const fault = of("fault");
         const recovery = of("recovery");
         const req = (turns: Turn[]) => turns.flatMap((turn) => (turn.reqMs === null ? [] : [turn.reqMs]));
-        const ans = (turns: Turn[]) => turns.map((turn) => turn.ansMs);
+        // The scripted model held the answer of the turn in which the daemon was killed for 1,500 ms, so that the
+        // kill fell inside the turn. The hold is the rig's and is taken off.
+        const held = (turn: Turn) => (cell.state === "killed" && turn.phase === "fault" && turn.n === 1 ? 1_500 : 0);
+        const ans = (turns: Turn[]) => turns.map((turn) => turn.ansMs - held(turn));
         const baseReq = quantile(req(healthy), 0.5);
         const baseAns = quantile(ans(healthy), 0.5);
         const addedReq = req(fault).map((value) => value - baseReq);
