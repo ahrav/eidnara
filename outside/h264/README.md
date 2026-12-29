@@ -73,3 +73,11 @@ so that between two routes whose bindings froze different lists the one that com
 `crates/daemon/src/source_capture.rs` +62 -11 against the tip; `cargo nextest run --profile ci -p daemon
 --all-features --locked --lib`: 4482 passed, 19 skipped. `records/prototype-2/` holds the three cells run with it,
 `records/tip-run2/` and `records/prototype-run2/` the second runs of the cells.
+
+## The message that a memory cites
+
+`rig/walk-cited.test.ts` (after `packages/e2e-tests/tests/standing-rules-opencode.test.ts`): OpenCode on the
+repository's Bedrock peer, whose scripted extractor quotes one sentence of a typed message of two; with
+`H264_CAPTURE=0` and `1` it shows what the kernel keeps of the rest. It needs `XDG_CACHE_HOME` set to a scratch
+directory, where the harness installs its pinned Pi. Records: `records/tip/oc-cited-off`, `oc-cited-on` and the same
+under `records/prototype-2/` (the run on the branch's fixture).

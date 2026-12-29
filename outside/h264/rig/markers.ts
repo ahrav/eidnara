@@ -104,9 +104,15 @@ export function allTexts(): Marked[] {
     return [...CELLS.flatMap((cell) => textsOf(cell)), ...contractTexts()];
 }
 
+/* The check of the words runs where this file is the program. */
 if (import.meta.main) {
     const texts = allTexts();
     const words = texts.flatMap((t) => [t.s, t.q, t.k]);
     if (new Set(words).size !== words.length) throw new Error("a word stands twice");
     console.log(JSON.stringify(texts.map(({ body: _body, ...rest }) => rest), null, 1));
+}
+
+/** The one text of the cells `oc-cited-*`: a typed message of which a memory quotes one sentence (Q) and leaves the rest (S). */
+export function citedText(): Marked {
+    return marked(44, "cited", "cited-message", null);
 }

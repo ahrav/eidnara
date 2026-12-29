@@ -10,11 +10,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync, inflateRawSync, inflateSync } from "node:zlib";
 
-import { type Cell, CELLS, contractTexts, type Marked, textsOf } from "./markers.ts";
+import { type Cell, CELLS, citedText, contractTexts, type Marked, textsOf } from "./markers.ts";
 
 const [cellName, root, label = ""] = process.argv.slice(2) as [string, string, string?];
 const base = cellName.replace(/(-(keep|search|stale))+$/, "");
-const texts: Marked[] = (CELLS as readonly string[]).includes(base) ? textsOf(base as Cell) : contractTexts();
+const texts: Marked[] = (CELLS as readonly string[]).includes(base) ? textsOf(base as Cell) : base.startsWith("oc-cited") ? [citedText()] : contractTexts();
 
 interface Needle {
     needle: string;

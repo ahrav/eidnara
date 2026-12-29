@@ -1,0 +1,50 @@
+{
+ "cell": "oc-cited-off",
+ "label": "snap1",
+ "root": "/data/tsw/tmp/h264e.LKsHXF/out/oc-cited-off/snap1",
+ "files": 113,
+ "tables": 119,
+ "cells": 1337,
+ "places": {
+  "data/eidnara/context/kernel/kernel.sqlite [raw bytes of the file]": {
+   "cited-message.q": 3
+  },
+  "data/eidnara/context/kernel/kernel.sqlite [table decisions.decision_payload]": {
+   "cited-message.q": 3
+  },
+  "data/eidnara/context/store.db [raw bytes of the file]": {
+   "cited-message.q": 1,
+   "cited-message.s": 1
+  },
+  "data/eidnara/context/store.db [table tags.source_bytes]": {
+   "cited-message.q": 1,
+   "cited-message.s": 1
+  },
+  "data/opencode/opencode.db [table event.data]": {
+   "cited-message.q": 1,
+   "cited-message.s": 1
+  },
+  "data/opencode/opencode.db [table part.data]": {
+   "cited-message.q": 1,
+   "cited-message.s": 1
+  },
+  "data/opencode/opencode.db-wal [raw bytes of the file]": {
+   "cited-message.q": 72,
+   "cited-message.s": 41
+  }
+ },
+ "first": {
+  "data/opencode/opencode.db [table event.data]\tcited-message.s": "tonukezofa. The harbor chart of this project is filed under hxlamitutonu in the old cabinet.\"},\"time\":1798560805",
+  "data/opencode/opencode.db [table event.data]\tcited-message.q": "e\":\"text\",\"text\":\"Name every temporary file with the prefix hxtonukezofa. The harbor chart of this project is fi",
+  "data/opencode/opencode.db [table part.data]\tcited-message.s": "tonukezofa. The harbor chart of this project is filed under hxlamitutonu in the old cabinet.\"}",
+  "data/opencode/opencode.db [table part.data]\tcited-message.q": "e\":\"text\",\"text\":\"Name every temporary file with the prefix hxtonukezofa. The harbor chart of this project is fi",
+  "data/opencode/opencode.db-wal [raw bytes of the file]\tcited-message.s": "tonukezofa. The harbor chart of this project is filed under hxlamitutonu in the old cabinet.\"},\"time\":1798560805",
+  "data/opencode/opencode.db-wal [raw bytes of the file]\tcited-message.q": "e\":\"text\",\"text\":\"Name every temporary file with the prefix hxtonukezofa. The harbor chart of this project is fi",
+  "data/eidnara/context/store.db [raw bytes of the file]\tcited-message.s": "tonukezofa. The harbor chart of this project is filed under hxlamitutonu in the old cabinet.....................",
+  "data/eidnara/context/store.db [raw bytes of the file]\tcited-message.q": "uz#0message\".....%Name every temporary file with the prefix hxtonukezofa. The harbor chart of this project is fi",
+  "data/eidnara/context/store.db [table tags.source_bytes]\tcited-message.s": "tonukezofa. The harbor chart of this project is filed under hxlamitutonu in the old cabinet.",
+  "data/eidnara/context/store.db [table tags.source_bytes]\tcited-message.q": "Name every temporary file with the prefix hxtonukezofa. The harbor chart of this project is fi",
+  "data/eidnara/context/kernel/kernel.sqlite [raw bytes of the file]\tcited-message.q": "ry\":\"User stated: Name every temporary file with the prefix hxtonukezofa.\",\"rationale\":\"{\\\"memory\\\":\\\"mem_13ac71",
+  "data/eidnara/context/kernel/kernel.sqlite [table decisions.decision_payload]\tcited-message.q": "ry\":\"User stated: Name every temporary file with the prefix hxtonukezofa.\",\"rationale\":\"{\\\"anchor\\\":\\\"head_unava"
+ }
+}
