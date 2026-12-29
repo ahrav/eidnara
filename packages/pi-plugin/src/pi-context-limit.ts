@@ -5,11 +5,11 @@ import {
 import {
     deriveWindowGeometry,
     getWindowOverlay,
+    MIN_SANE_LIMIT,
     resolveWindowOverlayFacts,
     type WindowGeometryResult,
 } from "@eidnara/opencode/shared/window-geometry";
 
-const MIN_SANE_LIMIT = 16_000;
 const MAX_SANE_LIMIT = 10_000_000;
 
 export interface PiModelLimit {

@@ -627,6 +627,36 @@ describe("Pi status dialog", () => {
         expect(text()).not.toContain("42.0%");
     });
 
+    it("says in one line that the model has no window here, with what it states, and only under 16,000 tokens", async () => {
+        const line =
+            "Context: no window for this model (12,000 tokens stated; Eidnara reads one from 16,000 on)";
+        for (const [contextWindow, times] of [
+            [12_000, 1],
+            [15_999, 1],
+            [16_000, 0],
+            [0, 0],
+            [undefined, 0],
+        ] as const) {
+            // The line is longer than this dialog, and wraps.
+            const { ctx, rows } = renderingContext("ses-status-no-window", 60);
+            const model = { provider: "local", id: "small", contextWindow };
+            await showStatusDialog(
+                fakePi,
+                { ...ctx, model } as never,
+                deps(),
+                daemonSource(DAEMON_STATUS),
+            );
+            const text = rows()
+                .map((row) => row.replace(/^│ | *│$/g, ""))
+                .join(" ");
+            expect([contextWindow, text.split("no window for this model").length - 1]).toEqual([
+                contextWindow,
+                times,
+            ]);
+            if (contextWindow === 12_000) expect(text).toContain(line);
+        }
+    });
+
     it("labels the history block's budget as history compression on its own row", async () => {
         // A 100,000-token limit and a 0.15 history share give 13,500 tokens at 90% and 9,750 at 65%.
         for (const [executeThresholdPercentage, row] of [

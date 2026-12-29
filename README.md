@@ -3,7 +3,8 @@
 Eidnara continuously turns project history, context, and artifacts into a trusted, evolving model of project knowledge.
 
 It runs beside a coding agent as a local daemon and a harness plugin. The agent keeps what a user told it across
-sessions, and a long session keeps working inside its context window.
+sessions, and a long session keeps working inside its context window where the harness states a window of at least
+16,000 tokens for the model.
 
 [Install](#install) says how to try it, and [Taking Eidnara out](#taking-eidnara-out) how to be rid of it again.
 
@@ -1723,6 +1724,10 @@ too large. OpenCode takes a notice off the screen; `/eidnara-status` says it the
 is also left out at that point with fewer than 48,000 usable tokens, under a virtual model of Pi's, in a turn that you
 begin with more than about 20,000 tokens of text, such as a long pasted log (images do not count), in a run that goes on
 behind a compaction with no message of yours left in it, and from one request that delivers a note.
+
+Eidnara's own tools and guidance are part of every request, whatever the window and with nothing stored. Under a window
+of 16,000 tokens Eidnara reads no window for the model: it says so once, starts no summary before the model refuses a
+request, and the model can refuse or cut a long session.
 
 When such a request gets no complete answer, whatever the error says and unless you stopped it, requests over the
 estimate go out without the addition until one is under the estimate behind a later compaction or fold. A rate limit or

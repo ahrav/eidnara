@@ -9,8 +9,9 @@
  * Warm its table once at startup from the SDK.
  * Seed the table from persisted values so restarts retain limits before SDK warming completes.
  *
- * A context window outside [20,000, 3,000,000] is ignored, in OpenCode's answer and in the saved file. A cap on
- * the prompt alone has a floor of its own, 1,024, and a row that has only such a cap counts too.
+ * A context window outside [16,000, 3,000,000] is ignored, in OpenCode's answer and in the saved file. A cap on
+ * the prompt alone has a floor of its own, 1,024, and a row that has only such a cap counts too. A window under the
+ * floor is kept apart, for the notice that Eidnara reads none.
  * Retry startup warming when OpenCode's provider service is unavailable.
  *
  * Pi resolves its limit through `ctx.getModel().contextWindow`, not `getSdkContextLimit()`.
@@ -41,6 +42,7 @@ import {
     isSanePromptCap,
     resolveWindowOverlayFacts,
     type WindowGeometryResult,
+    windowUnderFloor,
 } from "./window-geometry";
 import { HOST_SDK_READ_TIMEOUT_MS, TimeoutError, withTimeout } from "./with-timeout";
 
@@ -93,6 +95,8 @@ export interface ModelLimits {
      * read once it is filled. Pi leaves it `null` and resolves limits from `contextWindow`.
      */
     table: Map<string, CachedModelMetadata> | null;
+    /** The windows under the floor in OpenCode's newest answer, of the models whose rows `table` leaves out. Not saved. */
+    underFloor: ReadonlyMap<string, number>;
     seedLoaded: boolean;
     /** A result whose request started before the last applied request is discarded. */
     refreshGeneration: number;
@@ -121,6 +125,7 @@ export function createModelLimits(
     return {
         directory,
         table: null,
+        underFloor: new Map(),
         seedLoaded: false,
         refreshGeneration: 0,
         appliedGeneration: 0,
@@ -347,6 +352,7 @@ function setCachedModelMetadata(
               attachment?: unknown;
           }
         | undefined,
+    underFloor: Map<string, number>,
 ): void {
     const contextLimit = model?.limit?.context;
     const inputLimit = model?.limit?.input;
@@ -358,7 +364,11 @@ function setCachedModelMetadata(
           : undefined;
 
     // Raw-metadata validation precedes reservation so a valid raw limit remains cacheable after output reservation.
-    if (rawLimit === undefined) return;
+    if (rawLimit === undefined) {
+        const stated = windowUnderFloor(contextLimit);
+        if (stated !== undefined) underFloor.set(key, stated);
+        return;
+    }
 
     const vision = [model?.capabilities, model?.modalities, model?.input, model?.attachment].some(
         hasVisionMarker,
@@ -486,6 +496,7 @@ async function refreshModelLimitsOnce(
         }
 
         const map = new Map<string, CachedModelMetadata>();
+        const underFloor = new Map<string, number>();
         for (const entry of providers) {
             const p = entry as {
                 id?: string;
@@ -499,9 +510,11 @@ async function refreshModelLimitsOnce(
             };
             if (!p?.id || !p.models || typeof p.models !== "object") continue;
             for (const [modelId, model] of Object.entries(p.models)) {
-                setCachedModelMetadata(map, `${p.id}/${modelId}`, model);
+                setCachedModelMetadata(map, `${p.id}/${modelId}`, model, underFloor);
             }
         }
+        // Ahead of the return below: the model under the floor can be the only one.
+        if (generation >= limits.appliedGeneration) limits.underFloor = underFloor;
         if (map.size === 0) {
             sessionLog(
                 "global",
@@ -632,6 +645,16 @@ export function getSdkWindowGeometry(
     };
 }
 
+/** The window that OpenCode states for the model, where it is under the floor and Eidnara reads no other for it. */
+export function getSdkWindowUnderFloor(
+    limits: ModelLimits | undefined,
+    model: { providerID: string; modelID: string } | undefined,
+): number | undefined {
+    if (!limits || !model || getSdkWindowGeometry(limits, model.providerID, model.modelID))
+        return undefined;
+    return lookupMetadataWithTagFallback(limits.underFloor, model.providerID, model.modelID);
+}
+
 export function getSdkContextLimit(
     limits: ModelLimits,
     providerID: string,
@@ -702,11 +725,11 @@ export function getSdkInputLimit(
  * Exact lookup precedes fallback so models with tagged metadata remain distinct.
  *
  */
-function lookupMetadataWithTagFallback(
-    cache: Map<string, CachedModelMetadata> | null,
+function lookupMetadataWithTagFallback<T>(
+    cache: ReadonlyMap<string, T> | null,
     providerID: string,
     modelID: string,
-): CachedModelMetadata | undefined {
+): T | undefined {
     if (!cache) return undefined;
     const exact = cache.get(`${providerID}/${modelID}`);
     if (exact) return exact;

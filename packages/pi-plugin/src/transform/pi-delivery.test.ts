@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
-import type { FauxResponseStep } from "@earendil-works/pi-ai";
+import { type FauxResponseStep, getCurrentTools } from "@earendil-works/pi-ai";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/compat";
 import { type ExtensionFactory, SessionManager } from "@earendil-works/pi-coding-agent";
 import { __setProjectIdentityTestHooks } from "@eidnara/opencode/features/context/project-identity";
@@ -1571,6 +1571,112 @@ describe("Pi context handler in compaction-off mode", () => {
         } finally {
             call.mockRestore();
         }
+    });
+
+    describe("a model whose window Pi states under 16,000 tokens", () => {
+        const NOTICE =
+            "Eidnara has no context window for this model: the harness states 12,000 tokens, and Eidnara reads a " +
+            "window from 16,000 tokens on. It starts no summary in this session before the model refuses a request. " +
+            "The model can cut its answers or refuse a long session; a model with a larger window does not.";
+        const SMALL = "faux-small";
+        let notices: string[];
+
+        const opened = async (more: Partial<Parameters<typeof createTestAgentSession>[0]>) => {
+            writeUserConfig(CHAIN);
+            notices = [];
+            harness = await createTestAgentSession({
+                cwd: root,
+                extensionFactories: [eidnaraPiExtension],
+                ui: { notify: (message) => void notices.push(message) },
+                ...more,
+            });
+            return harness;
+        };
+
+        it("is told of once in a session, with the figure", async () => {
+            const { call, transforms } = daemon(keepWindow);
+            try {
+                const { session } = await opened({ contextWindow: 12_000 });
+                for (const turn of ["first", "second", "third"]) await session.prompt(turn);
+                expect(transforms).toHaveLength(3);
+                expect(notices).toEqual([NOTICE]);
+            } finally {
+                call.mockRestore();
+            }
+        });
+
+        it("is told of where the daemon refuses the pass as well", async () => {
+            const { call } = daemon(daemonError("store_load_failed"));
+            try {
+                const { session } = await opened({ contextWindow: 12_000 });
+                await session.prompt("first");
+                expect(notices).toEqual([NOTICE]);
+            } finally {
+                call.mockRestore();
+            }
+        });
+
+        it("is not told of at 16,000 tokens, and not where the model states none", async () => {
+            const { call, transforms } = daemon(keepWindow);
+            try {
+                for (const contextWindow of [16_000, 0]) {
+                    const { session } = await opened({ contextWindow });
+                    for (const turn of ["first", "second"]) await session.prompt(turn);
+                    expect([contextWindow, notices]).toEqual([contextWindow, []]);
+                    await disposeHarness();
+                }
+                expect(transforms).toHaveLength(4);
+            } finally {
+                call.mockRestore();
+            }
+        });
+
+        it("is told of once where an open session changes into it", async () => {
+            const { call } = daemon(keepWindow);
+            try {
+                const { session, modelRuntime } = await opened({
+                    contextWindow: 200_000,
+                    additionalModelId: SMALL,
+                    additionalContextWindow: 12_000,
+                });
+                const large = session.model;
+                const small = modelRuntime.getModel("faux", SMALL);
+                if (!large || !small) throw new Error("the test session has no second model");
+                await session.prompt("first");
+                expect(notices).toEqual([]);
+                for (const model of [small, large, small]) {
+                    await session.setModel(model);
+                    await session.prompt("on");
+                }
+                expect(notices).toEqual([NOTICE]);
+            } finally {
+                call.mockRestore();
+            }
+        });
+
+        it("still has the tools that Eidnara registers in each request", async () => {
+            const { call } = daemon(keepWindow);
+            const tools = ["eidnara_memory", "eidnara_note", "eidnara_reduce", "eidnara_search"];
+            const offered: string[][] = [];
+            const answer: FauxResponseStep = ({ messages }) => {
+                offered.push(
+                    getCurrentTools(messages)
+                        .map(({ name }) => name)
+                        .sort(),
+                );
+                return fauxAssistantMessage("ok");
+            };
+            try {
+                // Pi enables of these the ones that an extension registered.
+                const h = await opened({ contextWindow: 12_000, tools });
+                h.respond([answer, answer]);
+                for (const turn of ["first", "second"]) await h.session.prompt(turn);
+                expect(offered).toEqual([tools, tools]);
+                expect(notices).toEqual([NOTICE]);
+            } finally {
+                call.mockRestore();
+            }
+        });
     });
 
     it("says once in a session that two requests in a row went out without the summary that it has", async () => {

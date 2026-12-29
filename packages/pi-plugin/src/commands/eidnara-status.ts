@@ -16,7 +16,11 @@ import {
     formatTailHygiene,
     resolveTailHygieneStatus,
 } from "@eidnara/opencode/shared/tail-hygiene-status";
-import { formatWindowDerivationLine } from "@eidnara/opencode/shared/window-geometry";
+import {
+    formatWindowDerivationLine,
+    noWindowLine,
+    windowUnderFloor,
+} from "@eidnara/opencode/shared/window-geometry";
 import {
     memoryCountText,
     readStatusMemory,
@@ -170,6 +174,8 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                             `- ${formatWindowDerivationLine(statusInputTokens(value), windowGeometry)}`,
                         );
                     }
+                    const statedWindow = windowUnderFloor(ctx.model?.contextWindow);
+                    if (statedWindow !== undefined) lines.push(`- ${noWindowLine(statedWindow)}`);
                 } else {
                     lines.push(
                         "",

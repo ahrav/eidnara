@@ -604,6 +604,27 @@ describe("Pi /eidnara-status", () => {
         expect(noLimit?.text).toContain("42k / 80k usable (52.5%)");
     });
 
+    it("says that the model has no window here only where it states one under 16,000 tokens", async () => {
+        const { pi, run } = harness();
+        const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
+        registerCtxStatusCommand(pi, statusDeps(module.client));
+        for (const [contextWindow, lines] of [
+            [
+                12_000,
+                [
+                    "- Context: no window for this model (12,000 tokens stated; Eidnara reads one from 16,000 on)",
+                ],
+            ],
+            [16_000, []],
+            [0, []],
+        ] as const) {
+            const model = { provider: "local", id: "small", contextWindow };
+            const entry = (await run("eidnara-status", "", { model })).at(-1);
+            const said = entry?.text.split("\n").filter((line) => line.includes("no window"));
+            expect([contextWindow, said]).toEqual([contextWindow, [...lines]]);
+        }
+    });
+
     it("resolves project settings and the daemon route from the same invoking cwd", async () => {
         const { pi, run } = harness();
         const module = fakeModuleClient(() => ({ result: {} }));

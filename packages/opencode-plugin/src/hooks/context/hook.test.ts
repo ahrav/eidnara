@@ -35,6 +35,7 @@ import {
     openCodeCaptureMessages,
     rejectedRepeatNotice,
 } from "../../shared/memory-capture";
+import { refreshModelLimitsFromApi } from "../../shared/models-dev-cache";
 import {
     __blankScreenForTest,
     endTurns,
@@ -10647,6 +10648,159 @@ describe("eidnara hook", () => {
             if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = configHome;
         }
+    });
+
+    describe("a model whose window OpenCode states under 16,000 tokens", () => {
+        const NOTICE =
+            "Eidnara has no context window for this model: the harness states 12,000 tokens, and Eidnara reads a " +
+            "window from 16,000 tokens on. It starts no summary in this session before the model refuses a request. " +
+            "When the model refuses a request as too long, type /compact, and OpenCode makes one.";
+        const LINE =
+            "Context: no window for this model (12,000 tokens stated; Eidnara reads one from 16,000 on)";
+        const under = { limit: { context: 12_000 } };
+
+        async function opened(models: Record<string, object>) {
+            useTempDataHome("hook-no-window-");
+            const client = createClientMock();
+            const liveSessionState = createLiveSessionState();
+            const list = (listed: Record<string, object>) =>
+                refreshModelLimitsFromApi(liveSessionState.modelLimits, {
+                    config: {
+                        providers: async () => ({
+                            data: { providers: [{ id: "local", models: listed }] },
+                        }),
+                    },
+                });
+            await list(models);
+            const fake = createFakeModuleClient(({ method, body }) =>
+                method === "transform"
+                    ? recipeResponse(body, (body as { native_messages: unknown[] }).native_messages)
+                    : { result: {} },
+            );
+            const hook = requireHook(
+                createEidnaraHook(
+                    createDeps({ client, liveSessionState, rustModeModuleClient: fake.client }),
+                ),
+            );
+            const pass = async (sessionId: string, modelID: string) => {
+                liveSessionState.liveModelBySession.set(sessionId, {
+                    providerID: "local",
+                    modelID,
+                });
+                const messages = installOneRawMessage(sessionId);
+                Object.assign(messages[0]!.info!, { model: { providerID: "local", modelID } });
+                const before = fake.calls.length;
+                await hook["experimental.chat.messages.transform"]({}, { messages });
+                await Bun.sleep(0);
+                const sent = fake.calls.slice(before).map((call) => call.method);
+                expect(sent).toContain("transform");
+            };
+            const toasts = () =>
+                (
+                    client.tui.showToast as unknown as ReturnType<
+                        typeof mock<(toast: { body: TuiToast }) => unknown>
+                    >
+                ).mock.calls
+                    .map(([{ body }]) => body.message)
+                    // Each status that no terminal takes has a toast of its own.
+                    .filter((message) => !message.includes("/eidnara-status was answered"));
+            const status = (sessionID: string) =>
+                answerOf(
+                    hook["command.execute.before"](
+                        { command: "eidnara-status", sessionID, arguments: "" },
+                        { parts: [{ type: "text", text: "" }] },
+                    ),
+                );
+            return { client, hook, liveSessionState, list, pass, toasts, status };
+        }
+
+        it("is said once in a session, with the figure, and stands in its status", async () => {
+            // The row under the floor is the only one, as with one local model.
+            const { client, hook, pass, toasts, status } = await opened({ under });
+            for (let turn = 0; turn < 4; turn += 1) await pass("ses-under", "under");
+            expect(toasts()).toEqual([NOTICE]);
+            expect(client.tui.showToast).toHaveBeenLastCalledWith({
+                body: {
+                    title: "Eidnara memory",
+                    message: NOTICE,
+                    variant: "warning",
+                    duration: 20_000,
+                },
+            });
+            expect(
+                (await status("ses-under")).split("\n").filter((l) => l.includes("window")),
+            ).toEqual([`- ${LINE}`]);
+            // Another session is told as well, and one that was deleted leaves nothing behind.
+            await pass("ses-under-2", "under");
+            expect(toasts()).toEqual([NOTICE, NOTICE]);
+            await hook.event({
+                event: { type: "session.deleted", properties: { info: { id: "ses-under-2" } } },
+            });
+        });
+
+        it("is not said of a window that is read, of none, or in a subagent's session", async () => {
+            const { liveSessionState, pass, toasts, status } = await opened({
+                under,
+                floor: { limit: { context: 16_000 } },
+                capped: { limit: { context: 12_000, input: 8_000 } },
+                zero: { limit: { context: 0, output: 0 } },
+                none: {},
+            });
+            for (const [model, line] of [
+                ["floor", "/ 16k usable (0.0%)"],
+                // Its cap on the prompt is what Eidnara counts against, and folds by.
+                ["capped", "/ 8k usable (0.0%)"],
+                ["zero", undefined],
+                ["none", undefined],
+                ["unlisted", undefined],
+            ] as const) {
+                for (let turn = 0; turn < 2; turn += 1) await pass(`ses-${model}`, model);
+                const said = await status(`ses-${model}`);
+                expect([model, said.includes("no window")]).toEqual([model, false]);
+                expect([model, said.includes("- Context:")]).toEqual([model, line !== undefined]);
+                if (line) expect(said).toContain(line);
+            }
+            liveSessionState.subagentSessions.add("ses-child");
+            await pass("ses-child", "under");
+            expect(toasts()).toEqual([]);
+            // The same hook says it where it is due.
+            await pass("ses-under", "under");
+            expect(toasts()).toEqual([NOTICE]);
+        });
+
+        it("is said once where an open session changes into it, and its status follows the model", async () => {
+            const { pass, toasts, status } = await opened({
+                under,
+                small: { limit: { context: 8_192 } },
+                large: { limit: { context: 200_000 } },
+            });
+            await pass("ses-changes", "large");
+            expect(toasts()).toEqual([]);
+            expect(await status("ses-changes")).toContain("/ 200k usable");
+            for (const model of ["under", "large", "small", "under"])
+                await pass("ses-changes", model);
+            expect(toasts()).toEqual([NOTICE]);
+            expect(await status("ses-changes")).toContain(LINE);
+            await pass("ses-changes", "large");
+            const back = await status("ses-changes");
+            expect([back.includes("/ 200k usable"), back.includes("no window")]).toEqual([
+                true,
+                false,
+            ]);
+        });
+
+        it("goes by OpenCode's newest answer, and waits for a turn at which it still holds", async () => {
+            const { client, list, pass } = await opened({ under });
+            const first = screenHeld(client);
+            await pass("ses-waits", "under");
+            await list({ under: { limit: { context: 32_000 } } });
+            expect(await first.leave()).toEqual([0, 0]);
+            await list({ under, large: { limit: { context: 200_000 } } });
+            const second = screenHeld(client);
+            await pass("ses-waits", "under");
+            expect(await second.leave()).toEqual([0, 1]);
+            expect(second.said()).toEqual([NOTICE]);
+        });
     });
 
     it("/eidnara-status names the window that OpenCode gives the model in this directory", async () => {

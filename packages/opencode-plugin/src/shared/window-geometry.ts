@@ -14,16 +14,38 @@ const OPENCODE_OUTPUT_CAP = 32_000;
  * Plausibility bounds for any source that claims a whole context window:
  * SDK catalog rows, the persisted cache, and overlay `window.*` facts. Values
  * below the floor are torn reads or unconfigured runtime defaults; values
- * above the ceiling exceed every shipping model. The floor is the one the Pi
- * plugin holds (`pi-context-limit.ts`): a model that states a smaller window
- * gets no geometry, so its session is counted against 128,000 tokens here and
- * 200,000 in the daemon and is never folded.
+ * above the ceiling exceed every shipping model. The Pi plugin holds the same
+ * floor: a model that states a smaller window gets no geometry, and a session
+ * with it no summary before the model refuses a request.
  */
 export const MIN_SANE_LIMIT = 16_000;
 export const MAX_SANE_LIMIT = 3_000_000;
 
 export function isSaneLimit(limit: number | undefined): limit is number {
     return typeof limit === "number" && limit >= MIN_SANE_LIMIT && limit <= MAX_SANE_LIMIT;
+}
+
+/** `stated` where it is a window under the floor. A harness that states none, or 0 for one it does not know, gives `undefined`. */
+export function windowUnderFloor(stated: number | undefined): number | undefined {
+    return stated !== undefined && stated > 0 && stated < MIN_SANE_LIMIT ? stated : undefined;
+}
+
+const inTokens = (tokens: number): string => tokens.toLocaleString("en-US");
+
+const UNDER_FLOOR_REMEDIES = {
+    opencode:
+        "When the model refuses a request as too long, type /compact, and OpenCode makes one.",
+    pi: "The model can cut its answers or refuse a long session; a model with a larger window does not.",
+} as const;
+
+/** Shown once in a session whose model has a {@link windowUnderFloor}. */
+export function noWindowNotice(stated: number, harness: keyof typeof UNDER_FLOOR_REMEDIES): string {
+    return `Eidnara has no context window for this model: the harness states ${inTokens(stated)} tokens, and Eidnara reads a window from ${inTokens(MIN_SANE_LIMIT)} tokens on. It starts no summary in this session before the model refuses a request. ${UNDER_FLOOR_REMEDIES[harness]}`;
+}
+
+/** What a status says of such a model, in the place of {@link formatWindowDerivationLine}. */
+export function noWindowLine(stated: number): string {
+    return `Context: no window for this model (${inTokens(stated)} tokens stated; Eidnara reads one from ${inTokens(MIN_SANE_LIMIT)} on)`;
 }
 
 /** The daemon judges no context limit below this one. */
