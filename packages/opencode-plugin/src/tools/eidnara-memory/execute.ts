@@ -20,6 +20,7 @@ import {
     OPERATION_KEY_SEPARATOR,
     type ReadDecision,
     type ReadRow,
+    readStaleMarks,
     renderToolStateText,
     SENSITIVITIES,
     type Sensitivity,
@@ -215,8 +216,10 @@ interface RootedWriteIdentity extends EidnaraMemoryWriteIdentity {
  *
  * An earlier build's ids hold no root, and no stored id is derived again. Where
  * such a build delivered a call first and this build delivers it again:
- * - a create derives another id under the same operation key, so the daemon
- *   answers `operation_key_reused` and writes nothing;
+ * - a create whose words that earlier record still holds is answered with that
+ *   record, as `storedTwin` finds it, and sends no commit; with other words it
+ *   derives another id under the same operation key, so the daemon answers
+ *   `operation_key_reused` and writes nothing;
  * - an archive has no derived id in its operation, so it replays and reports
  *   success;
  * - a revise or a merge never reaches the commit: it looks for its successor
@@ -658,6 +661,57 @@ function renderReplayedOutcome(action: EidnaraMemoryAction, row: ReadRow): strin
     });
 }
 
+/** How many equal memories `storedTwin` asks the stale marks of: the ids that one `kernel.chain` takes. */
+const TWIN_MARKS_ROWS = 64;
+
+/**
+ * The memory that an earlier call of this tool stored with the category, the text and the reason of this create, where
+ * the explicit search serves it and no mark holds it stale or disputed; `ownId` is the id of this call, whose own
+ * redelivery the daemon's receipt answers. A call id names one attempt, so a model that asks again in a new turn
+ * sends a new one: without this look its create stores the words a second time. The look is one read of the
+ * project's rows. An equal memory behind the daemon's row cap, one whose marks were not read, and one that a first
+ * call still has in flight are not seen, and the create then stores as before.
+ */
+async function storedTwin(
+    client: KernelClient,
+    args: EidnaraMemoryArgs,
+    ownId: string,
+    signal?: AbortSignal,
+): Promise<{ row: ReadRow; knownAsOf: number } | undefined> {
+    const read = await readMemoryRows(client, signal);
+    if (!read.ok) return undefined;
+    const nowMs = Date.now();
+    const equal = read.rows
+        .filter(
+            (row) =>
+                row.object.object_id !== ownId &&
+                isServedMemoryDecisionRow(row, nowMs) &&
+                replayMatchesRow(args, row),
+        )
+        .slice(0, TWIN_MARKS_ROWS);
+    if (equal.length === 0) return undefined;
+    const disputed = new Set<string>();
+    const stale = await readStaleMarks(client, equal, signal, undefined, disputed);
+    if (stale === undefined) return undefined;
+    const row = equal.find(
+        ({ object }) => !stale.has(object.object_id) && !disputed.has(object.object_id),
+    );
+    return row && { row, knownAsOf: read.knownAsOf };
+}
+
+/** The answer to a create whose words an earlier call stored: that memory's id, and that this call wrote nothing. */
+function renderStoredOutcome(action: EidnaraMemoryAction, row: ReadRow, knownAsOf: number): string {
+    return JSON.stringify({
+        action,
+        outcome: "already stored",
+        commitSeq: row.object.created_commit_seq,
+        knownAsOf,
+        objectId: row.object.object_id,
+        ...WRITE_SERVED,
+        objects: [row.object.object_id],
+    });
+}
+
 /** `get` reads additional head rows at the first read's `knownAsOf` so both row reads use the same store snapshot. */
 async function readNewestVersions(
     client: KernelClient,
@@ -791,6 +845,8 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             sourceRevision: 1,
         });
         const createMutation = sourceKind === undefined ? mutation : { ...mutation, sourceKind };
+        const twin = await storedTwin(client, args, spec.object_id, signal);
+        if (twin) return renderStoredOutcome(action, twin.row, twin.knownAsOf);
         const result = await client.create(spec, createMutation);
         // A redelivery of a generated-expiry create answers `operation_key_reused` because its digest drifted, and `outcome_unknown` where the client sent it again behind a lost answer. The object id derives from the same project root and identity, so a visible object under it proves the first delivery committed; answer the replay the daemon would have given. An object that an earlier build wrote stands under another id, so its create keeps the rejection.
         if (

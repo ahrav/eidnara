@@ -134,7 +134,8 @@ describe("Pi eidnara_memory create", () => {
             decision_kind: "ARCHITECTURE",
             payload: { summary: "Pi uses the kernel.", rationale: "" },
         });
-        const commit = tool.transport.calls[0]?.body as {
+        // The create looks for an equal memory first, so its commit is the second call.
+        const commit = tool.transport.calls[1]?.body as {
             intent: { actor: string };
         };
         expect(commit.intent.actor).toBe(PI_EIDNARA_MEMORY_ACTOR);
@@ -191,7 +192,12 @@ describe("Pi eidnara_memory revise", () => {
         expect(tool.kernel.objects.get(survivor)?.decision?.payload.summary).toBe(
             "Pi uses the kernel routes.",
         );
-        expect(tool.transport.methods()).toEqual(["kernel.commit", "kernel.read", "kernel.commit"]);
+        expect(tool.transport.methods()).toEqual([
+            "kernel.read",
+            "kernel.commit",
+            "kernel.read",
+            "kernel.commit",
+        ]);
     });
 
     it("renders the same conflict text as OpenCode after a concurrent change", async () => {
