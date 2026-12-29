@@ -9,9 +9,9 @@ use eval_core::carries;
 pub const HOST_SETS_THE_DIRECTORY: &str = "A host sets the directory and the statement from its own trusted \
      configuration, never from a tool caller's input";
 
-/// Lets the gateway answer the Find of probe 5.2.
+/// Lets the gateway answer the Finds of probe 5.2.
 pub const HOST_CLOSES_THE_INPUT: &str = "It may end its gateway by closing the gateway's input, behind which the \
-     gateway finishes a line it had taken and exits";
+     gateway answers every line written ahead of the close and exits";
 
 /// Leaves the Bind of probe 5.5 to the host.
 pub const HOST_SENDS_BIND: &str = "The host alone sends Bind.";
@@ -137,8 +137,8 @@ fn an_edit_at_a_cited_sentence_is_seen() {
         ),
         // A changed word in each of the other sentences.
         (
-            "had taken and exits",
-            "had taken and may exit",
+            "ahead of the close and exits",
+            "ahead of the close and may exit",
             HOST_CLOSES_THE_INPUT,
         ),
         (

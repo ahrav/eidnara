@@ -98,7 +98,7 @@ async fn case5_a_revoked_membership() {
         "5.2",
         "the host revokes by closing the gateway's input behind 200 Finds of bob's in one write, ahead of reading an answer",
         "each Find is answered with the note, in the order sent, and the process exits 0",
-        &format!("the host's duty in this case, to drop each of those answers, since the contract lets the gateway finish the line: \"{HOST_CLOSES_THE_INPUT}\""),
+        &format!("the host's duty in this case, to drop each of those answers, since the contract has the gateway answer every line written ahead of the close: \"{HOST_CLOSES_THE_INPUT}\""),
     );
 
     // What a binding that wrote nothing leaves under the data root once its gateway has ended.

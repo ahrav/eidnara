@@ -1230,8 +1230,8 @@ A client keeps these rules whatever the provider does:
   sent again says that this send took no effect and leaves open whether an earlier one did. For a `work` it leaves open
   whether a lease was given out: the client cannot learn its `work_id`, and `work` may answer `idle` until that lease
   ends.
-- It may end its gateway by closing the gateway's input, behind which the gateway finishes a line it had taken
-  and exits; a gateway whose later answer's write fails ends there.
+- It may end its gateway by closing the gateway's input, behind which the gateway answers every line written ahead of
+  the close and exits; a gateway whose later answer's write fails, or that finds its daemon lost, ends there.
 - Under version 2 it keeps the rule on what the host holds under an ended source, as the section on End gives, and that
   rule goes ahead of the rule above on the answer lines that the gateway wrote ahead of the end of its output.
 - It answers no Read from content it holds: a Read of a pair whose content it holds is sent as any other Read is.
