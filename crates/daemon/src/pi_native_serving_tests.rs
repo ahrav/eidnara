@@ -1156,7 +1156,7 @@ impl NativeMemory {
 
 /// Admits decision `id` as current code on an observation of its own source kind, lineage and
 /// revision.
-pub(super) fn verify_on(
+pub(crate) fn verify_on(
     envelope: &mut kernel::Envelope<'_>,
     id: &str,
     (source_kind, source_id, source_revision): (&str, &str, i64),
@@ -1496,7 +1496,7 @@ fn label_report(envelope: &mut kernel::Envelope<'_>) -> Result<(), kernel::Kerne
 }
 
 /// A capture statement `id` at revision `revision` of the capture lineage.
-pub(super) fn statement(scope: &str, id: &str, revision: i64) -> kernel::DecisionSpec {
+pub(crate) fn statement(scope: &str, id: &str, revision: i64) -> kernel::DecisionSpec {
     let mut spec = kernel_route_fixtures::memory_decision_spec(
         id,
         scope,
@@ -1543,7 +1543,7 @@ async fn adding_and_withdrawing_a_quote_each_rebuilds_native_pi_m0_once() {
         assert_eq!(rows[0].object_id, plain[0].object_id);
         assert_eq!(rows[0].category, plain[0].category);
         if quoted {
-            assert!(rows[0].content.contains(&quote), "{rows:?}");
+            assert!(rows[0].mark.contains(&quote), "{rows:?}");
         } else {
             assert_eq!(rows, plain, "the same statement without its quote");
         }
@@ -1553,10 +1553,12 @@ async fn adding_and_withdrawing_a_quote_each_rebuilds_native_pi_m0_once() {
             rebuilt["materialize_reason"], "project_memory_epoch",
             "{rebuilt}"
         );
-        assert!(
-            m0.contains("mem-stated: User stated: The limit is 300."),
-            "{m0}"
-        );
+        let shown = if quoted {
+            format!("{quote}): User stated: The limit is 300.")
+        } else {
+            "mem-stated: User stated: The limit is 300.".to_owned()
+        };
+        assert!(m0.contains(&shown), "{m0}");
         assert_eq!(m0.contains(&quote), quoted, "{step}: {m0}");
         assert_eq!(m0.contains(REPORT), quoted, "{step}: {m0}");
         assert!(!m0.contains(&format!("mem-report: {REPORT}")), "{m0}");
@@ -1663,11 +1665,11 @@ async fn a_lineage_mark_behind_the_pinned_block_read_changes_only_the_next_read(
     });
     let pinned = s.read();
     assert_eq!(pinned.len(), 1, "{pinned:?}");
-    assert!(pinned[0].content.contains(REPORT), "{pinned:?}");
+    assert!(pinned[0].mark.contains(REPORT), "{pinned:?}");
     let fresh = s.read();
     assert_eq!(fresh.len(), 1, "{fresh:?}");
     assert_eq!(fresh[0].object_id, pinned[0].object_id);
-    assert!(!fresh[0].content.contains(REPORT), "{fresh:?}");
+    assert!(!fresh[0].mark.contains(REPORT), "{fresh:?}");
 
     let marked_at = s.kernel.tip().unwrap();
     let future = ["mem-future-report".to_owned()];
@@ -2123,13 +2125,13 @@ async fn another_sessions_first_file_use_dates_a_held_statement_and_keeps_native
     write_statement_and_report(&s, false);
     let (first, m0) = s.m0().await;
     let statement = "User stated: The limit is 300.";
-    assert!(m0.contains(statement), "{first}");
-    assert!(!m0.contains(&format!("{statement} [")), "{first}");
+    let undated = format!("mem-stated: {statement}");
+    assert!(m0.contains(&undated), "{first}");
     let path = "docs/release-notes.md";
     s.use_file("writer", path, 1_000);
     let dated = s.read();
     let minute = |row: &canonical_memory::CanonicalMemory| {
-        row.content.starts_with(&format!("{statement} ["))
+        row.content == statement && row.mark.starts_with(" [")
     };
     assert!(dated.iter().any(minute), "{dated:?}");
     let held = s.pass().await;
@@ -2160,10 +2162,9 @@ async fn a_statement_that_ends_in_a_minute_of_its_own_keeps_native_pi_m0_dated_a
     });
     let (first, m0) = s.m0().await;
     assert!(m0.contains(&format!("mem-stated: {stored}")), "{first}");
-    assert!(!m0.contains(&format!("{stored} [")), "{first}");
     let dated = |rows: Vec<canonical_memory::CanonicalMemory>| {
-        let marked = format!("{stored} [");
-        rows.iter().any(|row| row.content.starts_with(&marked))
+        rows.iter()
+            .any(|row| row.content == stored && row.mark.starts_with(" ["))
     };
     let path = "docs/release-notes.md";
     s.use_file("writer", path, 1_000);
@@ -2196,9 +2197,9 @@ fn write_quoted_report(kernel: &kernel::KernelStore, scope: &str, report: &str) 
 #[tokio::test(flavor = "current_thread")]
 async fn a_restore_that_changes_only_a_quoted_reports_text_rebuilds_native_pi_m0_once() {
     let quote = |report: &str| format!("by mem-report: \"{report}\")");
-    let line = |rows: Vec<canonical_memory::CanonicalMemory>| {
+    let mark = |rows: Vec<canonical_memory::CanonicalMemory>| {
         let stated = rows.into_iter().find(|row| row.object_id == "mem-stated");
-        stated.map(|row| row.content)
+        stated.map(|row| row.mark)
     };
     for (restored_report, kept) in [
         (REPORT, true),
@@ -2209,7 +2210,7 @@ async fn a_restore_that_changes_only_a_quoted_reports_text_rebuilds_native_pi_m0
         write_quoted_report(&s.kernel, &scope, REPORT);
         let (first, m0) = s.m0().await;
         assert!(m0.contains(&quote(REPORT)), "{first}");
-        let held = line(s.read()).unwrap();
+        let held = mark(s.read()).unwrap();
         let other = tempfile::tempdir().unwrap();
         let restored = kernel::KernelStore::open(other.path()).unwrap();
         ensure_project_scope(&restored, &s.bound, "restored-scope");
@@ -2217,7 +2218,7 @@ async fn a_restore_that_changes_only_a_quoted_reports_text_rebuilds_native_pi_m0
         let (_backups, backup) = backup_of(&restored);
         s.kernel.restore(&backup).unwrap();
         let fresh = held.replace(&quote(REPORT), &quote(restored_report));
-        assert_eq!(line(s.read()), Some(fresh));
+        assert_eq!(mark(s.read()), Some(fresh));
         let after = s.pass().await;
         if kept {
             assert_eq!(after["action"], "SOFT+", "{after}");

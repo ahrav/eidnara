@@ -361,6 +361,7 @@ fn read_showing_nothing(known_as_of: i64, rows: &[(&str, &str, &str)]) -> Canoni
         .map(|(object_id, category, content)| CanonicalMemory {
             object_id: object_id.to_string(),
             category: category.to_string(),
+            mark: String::new(),
             content: content.to_string(),
         });
     let rows = rows.collect();
@@ -473,6 +474,61 @@ fn an_m0_from_before_the_principals_mark_rebuilds_once_and_the_marked_one_stands
             "{case}"
         );
         assert_eq!(served(&steady), served(&rebuilt), "{case}");
+    }
+}
+
+/// A session whose m0 an earlier build composed, with the daemon's mark behind the statement. A native Pi or OpenCode
+/// session keeps that m0 across the moved mark, since each line has the digest it had, and shows the mark ahead of the
+/// colon from its next HARD on. The folding path and the other profiles rebuild m0 once.
+#[test]
+fn an_m0_from_before_the_mark_moved_is_held_natively_and_rebuilds_once_elsewhere() {
+    let mark = " (stated 2026-03-01; contested 2026-04-09 by mem_b: \"500.\")";
+    let of = |mark: &str, content: String| {
+        let row = CanonicalMemory {
+            object_id: FIRST.0.to_owned(),
+            category: FIRST.1.to_owned(),
+            mark: mark.to_owned(),
+            content,
+        };
+        let read = crate::canonical_memory::CanonicalMemorySnapshot::new(5, false, vec![row]);
+        Some(CanonicalMemoryRead::Available(read.showing_its_rows()))
+    };
+    let json = |line: String| serde_json::to_string(&line).unwrap().replace('"', "");
+    let behind = json(format!("mem_first: {}{mark}", FIRST.2));
+    let ahead = json(format!("mem_first{mark}: {}", FIRST.2));
+    let others = ["claude-code-anthropic", "owned-llmrunner"];
+    let native = NATIVE.map(|profile| (profile, false));
+    let folding = NATIVE.map(|profile| (profile, true));
+    for (profile, folds) in native
+        .into_iter()
+        .chain(folding)
+        .chain(others.map(|profile| (profile, false)))
+    {
+        let case = format!("{profile}, folds {folds}");
+        let shown = |pass: &TransformResponse| {
+            let bytes = served(pass).replace('"', "");
+            (bytes.contains(&behind), bytes.contains(&ahead))
+        };
+        let mut s = Session::first_read(profile, folds, of("", format!("{}{mark}", FIRST.2)));
+        assert_eq!(shown(&s.first), (true, false), "{case}");
+
+        s.ctx.project_memory = of(mark, FIRST.2.to_owned());
+        let updated = s.pass(1_000);
+        if native.contains(&(profile, folds)) {
+            assert_eq!(outcome(&updated), HELD, "{case}");
+            assert_eq!(served(&updated), served(&s.first), "{case}");
+            s.cfg = "cfg-2";
+            assert_eq!(shown(&s.pass(1_000)), (false, true), "{case}");
+        } else {
+            assert_eq!(outcome(&updated), HARD_EPOCH, "{case}");
+            assert_eq!(shown(&updated), (false, true), "{case}");
+        }
+        let steady = s.pass(1_000);
+        assert_eq!(
+            (outcome(&steady), steady.committed),
+            (STEADY, false),
+            "{case}"
+        );
     }
 }
 
@@ -592,6 +648,7 @@ fn another_reader_takes_the_hard_also_where_its_read_shows_every_line_of_m0() {
             let mut rows = vec![CanonicalMemory {
                 object_id: FIRST.0.to_owned(),
                 category: FIRST.1.to_owned(),
+                mark: String::new(),
                 content: FIRST.2.to_owned(),
             }];
             rows.extend(crate::memory_render::also_in_memory_rows(hers, false));

@@ -875,6 +875,7 @@ mod trim_memories_tests {
         CanonicalMemory {
             object_id: format!("{category}-{}", content.len()),
             category: category.to_owned(),
+            mark: String::new(),
             content: content.to_owned(),
         }
     }
@@ -948,6 +949,7 @@ mod trim_memories_tests {
         CanonicalMemory {
             object_id: format!("work-{id}"),
             category: CURRENT_WORK_SECTION.to_owned(),
+            mark: String::new(),
             content: content.to_owned(),
         }
     }
@@ -1044,6 +1046,7 @@ mod trim_memories_tests {
                 category: NAMED_FILES_SECTION.to_owned(),
                 // Each line ends with the clause the packer charges, so a
                 // line's charge is the bytes it renders.
+                mark: String::new(),
                 content: format!(
                     "docs/guide-{id}.md (the agent used it in 1 earlier session{}",
                     crate::named_files::CHARGED_CLAUSE
@@ -1133,6 +1136,7 @@ mod trim_memories_tests {
         let short = [CanonicalMemory {
             object_id: "nfu-0".to_owned(),
             category: NAMED_FILES_SECTION.to_owned(),
+            mark: String::new(),
             content: format!("docs/guide.md (use day{clause}"),
         }];
         assert_eq!(tags_free(&(render_memory_line(&short[0]) + "\n")), 24);
@@ -1152,6 +1156,7 @@ mod trim_memories_tests {
             "; last changed at a time the read history does not show)",
         ] {
             let other = [CanonicalMemory {
+                mark: String::new(),
                 content: format!("docs/guide.md (use day{own}"),
                 ..short[0].clone()
             }];
@@ -1277,6 +1282,7 @@ mod trim_memories_tests {
         let largest = CanonicalMemory {
             object_id: format!("mem_{}", "0".repeat(32)),
             category: CURRENT_WORK_SECTION.to_owned(),
+            mark: String::new(),
             content: statement,
         };
         let section = |budget: f64| {
@@ -2490,6 +2496,7 @@ mod charged_text_tests {
         CanonicalMemory {
             object_id: id.to_owned(),
             category: category.to_owned(),
+            mark: String::new(),
             content: content.to_owned(),
         }
     }
@@ -2635,6 +2642,7 @@ mod numbered_block_tests {
         CanonicalMemory {
             object_id: id(seed),
             category: category.to_owned(),
+            mark: String::new(),
             content: content.to_owned(),
         }
     }
@@ -2679,6 +2687,7 @@ mod numbered_block_tests {
         vec![CanonicalMemory {
             object_id: "nfu_1".to_owned(),
             category: NAMED_FILES_SECTION.to_owned(),
+            mark: String::new(),
             content: "docs/guide.md (used twice; last commit 2026-03-01T09:30Z)".to_owned(),
         }]
     }
@@ -2788,6 +2797,7 @@ mod numbered_block_tests {
         let long = |n: u64| CanonicalMemory {
             object_id: format!("{}{n}", "i".repeat(200 * 1024)),
             category: "PROJECT_RULES".to_owned(),
+            mark: String::new(),
             content: format!("rule {n}"),
         };
         let lasting: Vec<CanonicalMemory> = (0..6).map(long).collect();

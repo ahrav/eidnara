@@ -1059,6 +1059,7 @@ pub(crate) fn delivered(
             Some(CanonicalMemory {
                 object_id: file.id,
                 category: NAMED_FILES_SECTION.to_owned(),
+                mark: String::new(),
                 content: format!(
                     "{} (the agent used it in {} earlier session{}, last on {}{LAST_CHANGE_CLAUSE}{})",
                     crate::served_text::served(path),
@@ -1143,20 +1144,15 @@ const HISTORY_UNREAD: &str = "at a time the read history does not show";
 pub(crate) const CHARGED_CLAUSE: &str = "; last changed 2888-08-28T18:58Z on disk)";
 
 /// A statement of the user that a read serves: its id, the commit that
-/// first recorded it, the commit that wrote its row, and the length of its
-/// stored text.
+/// first recorded it, and the commit that wrote its row.
 pub(crate) struct UserStatement {
     id: String,
     stated_seq: i64,
     row_seq: i64,
-    stored_len: usize,
 }
 
 /// The user's statements `response` serves: the visible rows capture wrote
 /// whose text opens with the label capture gives the user's words and `: `.
-/// Taken once a pass has written the two-span line of each statement with
-/// a lead and before it rewrites any other line, so each holds the length
-/// of that text.
 pub(crate) fn user_statements(response: &kernel_routes::read::ReadResponse) -> Vec<UserStatement> {
     response
         .rows
@@ -1174,19 +1170,18 @@ pub(crate) fn user_statements(response: &kernel_routes::read::ReadResponse) -> V
                     id: decision.object_id.clone(),
                     stated_seq: crate::memory_capture::stated_commit(decision),
                     row_seq: row.object.created_commit_seq,
-                    stored_len: summary.len(),
                 })
         })
         .collect()
 }
 
-/// Appends ` [<minute>]` to the line of each of `statements` in
-/// `response`: the UTC minute of the commit that first recorded the
-/// statement, read from the store in one statement for the pass. Capture
+/// Marks each of `statements` in `response` with ` [<minute>]`: the UTC
+/// minute of the commit that first recorded the statement, read from the
+/// store in one statement for the pass. Capture
 /// records a statement after the user made it, so the statement was made at
-/// that minute or before it. A failed read fails the pass. The rewritten
-/// lines are the pass's facts wherever the pass's read serves them: the
-/// block, and the summarizer prompt of a firing that read serves, as a
+/// that minute or before it. A failed read fails the pass. The marks are
+/// on the lines wherever the pass's read serves them: in the
+/// block, and in the summarizer prompt of a firing that read serves, as a
 /// contest mark is.
 pub(crate) fn date_statements(
     store: &kernel::KernelStore,
@@ -1207,12 +1202,12 @@ pub(crate) fn date_statements(
     Ok(())
 }
 
-/// Appends to the line of each of `statements` the minute `recorded_ms`
-/// holds for the commit that first recorded it. A line another mark
-/// already rewrote, which is longer than the stored text, is left as that
-/// mark wrote it: a contest mark dates its statement itself. A statement
+/// Marks each of `statements` with the minute `recorded_ms`
+/// holds for the commit that first recorded it. A statement with a mark
+/// keeps that one alone: the mark of a contest or of a replaced
+/// value dates its statement itself. A statement
 /// whose commit `recorded_ms` holds no time for, or whose commit is later
-/// than the one that wrote its row, keeps its stored text.
+/// than the one that wrote its row, takes no mark.
 pub(crate) fn mark_recorded(
     response: &mut kernel_routes::read::ReadResponse,
     statements: &[UserStatement],
@@ -1222,15 +1217,10 @@ pub(crate) fn mark_recorded(
         let recorded = recorded_ms
             .get(&statement.stated_seq)
             .filter(|_| statement.stated_seq <= statement.row_seq);
-        let (Some(decision), Some(at_ms)) = (response.decisions.get_mut(&statement.id), recorded)
-        else {
-            continue;
-        };
-        if decision.payload.summary.len() == statement.stored_len {
-            decision
-                .payload
-                .summary
-                .push_str(&format!(" [{}]", minute(*at_ms)));
+        if let Some(at_ms) = recorded {
+            let mark = format!(" [{}]", minute(*at_ms));
+            let id = statement.id.clone();
+            response.line_marks.entry(id).or_insert(mark);
         }
     }
 }

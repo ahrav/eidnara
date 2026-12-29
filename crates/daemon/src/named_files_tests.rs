@@ -1885,7 +1885,7 @@ fn store_row(
     store.tip().unwrap()
 }
 
-/// The facts of the block a pass of `session` reads, each as its id and its line's text.
+/// The facts of the block a pass of `session` reads, each as its id and its line's text with the mark behind it.
 fn delivered_facts(handler: &Handler, project: &Path, session: &str) -> Vec<(String, String)> {
     let binding = session_binding(project, session);
     let mut facts: Vec<(String, String)> = canonical_memory::read_project_memory(
@@ -1897,7 +1897,7 @@ fn delivered_facts(handler: &Handler, project: &Path, session: &str) -> Vec<(Str
     .rows()
     .iter()
     .filter(|row| row.category == "PROJECT_RULES")
-    .map(|row| (row.object_id.clone(), row.content.clone()))
+    .map(|row| (row.object_id.clone(), row.text_and_mark()))
     .collect();
     facts.sort();
     facts
@@ -2131,18 +2131,25 @@ async fn a_block_that_lists_a_file_dates_the_users_statements() {
             .format("%Y-%m-%dT%H:%MZ")
             .to_string()
     };
+    let binding = session_binding(&project, "reader");
+    let mut lines: Vec<String> = canonical_memory::read_project_memory(
+        &handler.kernel,
+        &binding.kernel_project,
+        "reader",
+        binding.config.memory_budget_tokens,
+    )
+    .rows()
+    .iter()
+    .filter(|row| row.category == "PROJECT_RULES")
+    .map(memory_render::render_memory_line)
+    .collect();
+    lines.sort();
     assert_eq!(
-        delivered_facts(&handler, &project, "reader"),
+        lines,
         [
-            stored[0].clone(),
-            (
-                "mem-tabs".to_owned(),
-                format!("User stated: {tabs} [{}]", minute(tabs_seq))
-            ),
-            (
-                "mem-width".to_owned(),
-                format!("User stated: {width} [{}]", minute(width_seq))
-            ),
+            "mem-other: User stated: Tag every release.".to_owned(),
+            format!("mem-tabs [{}]: User stated: {tabs}", minute(tabs_seq)),
+            format!("mem-width [{}]: User stated: {width}", minute(width_seq)),
         ]
     );
     // The session that made a statement is delivered neither it nor its time.
@@ -2153,7 +2160,6 @@ async fn a_block_that_lists_a_file_dates_the_users_statements() {
             .collect::<Vec<_>>(),
         ["mem-other", "mem-tabs"]
     );
-    let binding = session_binding(&project, "reader");
     let mut facts_alone: Vec<(String, String)> = canonical_memory::read_project_facts(
         &handler.kernel,
         &binding.kernel_project,
@@ -2163,16 +2169,16 @@ async fn a_block_that_lists_a_file_dates_the_users_statements() {
     )
     .rows()
     .iter()
-    .map(|row| (row.object_id.clone(), row.content.clone()))
+    .map(|row| (row.object_id.clone(), row.text_and_mark()))
     .collect();
     facts_alone.sort();
     assert_eq!(facts_alone, stored);
 }
 
-/// Each statement's line takes the minute of the commit that first recorded it: its own
-/// commit, or the commit its settled record names, whenever its row was written. A line
-/// another mark rewrote, a statement whose commit has no time, and a row of another writer
-/// stay as they are.
+/// Each statement takes as its mark the minute of the commit that first recorded it: its own
+/// commit, or the commit its settled record names, whenever its row was written. A statement
+/// with another mark keeps that one, of a contest and of a replaced value alike, and a statement
+/// whose commit has no time and a row of another writer take none.
 #[tokio::test]
 async fn a_statement_is_dated_by_the_commit_that_first_recorded_it() {
     let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
@@ -2190,6 +2196,8 @@ async fn a_statement_is_dated_by_the_commit_that_first_recorded_it() {
         true,
     );
     store_statement(&handler, &project, ("mem-marked", "s3", "Sign tags."), true);
+    let replacing = ("mem-replacing", "s3", "Cut on Tuesdays.");
+    store_statement(&handler, &project, replacing, true);
     // A row written again after a contest settled names the commit that first recorded
     // its statement.
     let settled_seq = store_settled_statement(
@@ -2210,15 +2218,14 @@ async fn a_statement_is_dated_by_the_commit_that_first_recorded_it() {
     )
     .unwrap();
     let statements = named_files::user_statements(&response);
-    let marked = "User stated: Sign tags. (stated 2026-01-05; contested 2026-02-01 by m: \"x\")";
-    response
-        .decisions
-        .get_mut("mem-marked")
-        .unwrap()
-        .payload
-        .summary = marked.to_owned();
+    let marked = " (stated 2026-01-05; contested 2026-02-01 by m: \"x\")";
+    let replaced = " (stated 2026-01-05; it replaces a value recorded 2026-01-02 that the user had not stated)";
+    response.line_marks = HashMap::from([
+        ("mem-marked".to_owned(), marked.to_owned()),
+        ("mem-replacing".to_owned(), replaced.to_owned()),
+    ]);
     // 2026-03-01T09:30Z, two hours later, and four hours later. No time is held for the
-    // commits of the statement `mem-late` and of the marked one.
+    // commits of the statement `mem-late` and of the two marked ones.
     let first_ms = 1_772_357_400_000;
     let times = HashMap::from([
         (tabs_seq, first_ms),
@@ -2226,34 +2233,26 @@ async fn a_statement_is_dated_by_the_commit_that_first_recorded_it() {
         (settled_seq, first_ms + 14_400_000),
     ]);
     named_files::mark_recorded(&mut response, &statements, &times);
-    let line = |response: &kernel_routes::read::ReadResponse, id: &str| {
-        response.decisions[id].payload.summary.clone()
+    let shown = |response: &kernel_routes::read::ReadResponse| -> Vec<(String, String)> {
+        let mut marks: Vec<_> = response.line_marks.clone().into_iter().collect();
+        marks.sort();
+        marks
     };
-    let line_of = |id: &str| line(&response, id);
-    assert_eq!(
-        line_of("mem-tabs"),
-        format!("User stated: {tabs} [2026-03-01T09:30Z]")
-    );
-    assert_eq!(
-        line_of("mem-width"),
-        format!("User stated: {width} [2026-03-01T11:30Z]")
-    );
-    assert_eq!(
-        line_of("mem-settled"),
-        "User stated: Squash merges. [2026-03-01T09:30Z]"
-    );
-    assert_eq!(line_of("mem-late"), "User stated: Pin versions.");
-    assert_eq!(line_of("mem-marked"), marked);
-    assert_eq!(line_of("mem-other"), "User stated: Tag every release.");
+    let entry = |id: &str, mark: &str| (id.to_owned(), mark.to_owned());
+    let mut expected = vec![
+        entry("mem-marked", marked),
+        entry("mem-replacing", replaced),
+        entry("mem-settled", " [2026-03-01T09:30Z]"),
+        entry("mem-tabs", " [2026-03-01T09:30Z]"),
+        entry("mem-width", " [2026-03-01T11:30Z]"),
+    ];
+    assert_eq!(shown(&response), expected);
 
-    // With a time for every commit the marked line stays as its mark wrote it.
+    // With a time for every commit the marked ones keep their marks.
     let every = HashMap::from_iter((1..=store.tip().unwrap()).map(|seq| (seq, first_ms)));
     named_files::mark_recorded(&mut response, &statements, &every);
-    assert_eq!(line(&response, "mem-marked"), marked);
-    assert_eq!(
-        line(&response, "mem-late"),
-        "User stated: Pin versions. [2026-03-01T09:30Z]"
-    );
+    expected.insert(0, entry("mem-late", " [2026-03-01T09:30Z]"));
+    assert_eq!(shown(&response), expected);
 }
 
 /// The registry row under `id`, as its kind and its domain, when the registry holds one.

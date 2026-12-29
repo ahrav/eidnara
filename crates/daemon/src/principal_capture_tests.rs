@@ -626,11 +626,8 @@ async fn a_contested_or_rejected_row_of_the_workspace_keeps_no_statement_of_hers
     .await;
     let block = rig.block(ALICE_LATER).await.expect("her statements");
     for text in [THURSDAY, RULE, WORK] {
-        let line = stated(text);
-        assert!(
-            block.lines().any(|held| held.ends_with(&line)),
-            "{text}: {block}"
-        );
+        let line = format!("(for this user alone) {}", stated(text));
+        assert!(shows_as_stated(&block, &line), "{text}: {block}");
         let mine = rig.rows_of(text).into_iter();
         let mine = mine.filter(|(.., said)| *said == by("alice")).count();
         assert_eq!(mine, 2, "{text}: the memory and its approval");
