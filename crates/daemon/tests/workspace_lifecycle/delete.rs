@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use daemon::claim_sources::ClaimMaterializer;
+use daemon::claim_sources::{CLAIM_CONSUMER, ClaimMaterializer};
 use daemon::harness_sources::{Harness, SessionIdentity, SourcePublisher, pi_units};
 use daemon::kernel_route_fixtures::{
     admission, decision_spec_in_domain, ensure_domain, ensure_route_scope, intent,
@@ -24,11 +24,11 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
-use super::claims::{NOW, cite, evidence_of, live, materialize_within};
+use super::claims::{NOW, behind, cite, evidence_of, live, materialize_within, others};
 use super::command::{Scripted, printed};
 use super::files::{commit, send, start};
 use super::projection;
-use super::route::{approve, preview_under, reused, state, write};
+use super::route::{approve, preview_under, reused, state, write, write_within};
 use super::scene::*;
 use super::support::data_files::{holding, rows_holding};
 use super::support::direct_host::FixtureProcess;
@@ -254,6 +254,60 @@ async fn a_delete_takes_every_record_of_the_project_and_none_of_another() {
     assert_eq!(batch_keys(&daemon), (2, 2));
 }
 
+/// The first call of a delete with time to wait answers `done`, and no file holds a text then: the consumer passes the
+/// batch while the call waits for it. So does the first call of another delete, under a key of its own, with no row
+/// left to take: the consumer has to pass that request's commit too. Ahead of each it has records of another project to
+/// publish, so a call that looks once finds it behind.
+#[tokio::test]
+async fn a_delete_that_worked_answers_done_at_its_first_call() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    materialize(&store);
+    let texts = needles(root, &["note"]);
+    assert_eq!(published(root), [2, 2]);
+    let elsewhere = tempfile::tempdir().unwrap();
+    let route = daemon.bind_root(9, elsewhere.path()).await;
+    // The request's commit, and behind the first request's a batch.
+    for (key, commits) in [("delete", 2), ("anew", 1)] {
+        let theirs = commit_request(elsewhere.path(), key, key, others(key));
+        let written = daemon.call_on(route, theirs).await;
+        assert_eq!(state_kind(&written), "available", "{written}");
+        let taken = daemon.tip() + commits;
+        let consumer = behind(
+            {
+                let store = Arc::clone(&store);
+                move || store.tip().unwrap() >= taken
+            },
+            {
+                let store = Arc::clone(&store);
+                move || materialize(&store)
+            },
+        );
+        let first = write_within(&daemon, key, delete(), 30_000).await;
+        assert_eq!(first["erase"], done(), "{key}");
+        consumer.join().unwrap();
+        assert_eq!(first["receipt"]["replayed"], false, "{key}");
+        assert_gone(root, &texts);
+    }
+}
+
+/// Where the consumer never passes the batch, the wait for it ends ahead of the deadline: the delete answers `pending`
+/// with every row taken and the claims retired.
+#[tokio::test]
+async fn a_delete_whose_consumer_never_passes_is_pending_with_its_claims_retired() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    materialize(&store);
+    assert_eq!(published(root), [2, 2]);
+    let answer = write_within(&daemon, "delete", delete(), 6_000).await;
+    assert_eq!(answer["erase"], pending("claim_artifacts"));
+    assert_eq!((left(root), published(root)), (0, [0, 0]));
+}
+
 /// The clock of a batch's audit.
 fn audited_at() -> u128 {
     let now = std::time::UNIX_EPOCH.elapsed();
@@ -337,9 +391,10 @@ async fn a_deadline_with_rows_left_and_a_held_off_log_are_pending() {
     let stands = (daemon.tip(), left(root), live(root, "evidence"));
     assert_eq!(stands, (tip + 1, 1, evidence));
 
-    // The consumer passes the request's commit here, and no batch: the newest batch is what it has to pass.
+    // The consumer passes the request's commit here, and no batch: the newest batch is what it has to pass. The held-off
+    // log takes five seconds of the deadline, and the steps behind the wait for the consumer have five.
     materialize(&store);
-    assert_eq!(within(30_000).await, pending("claim_artifacts"));
+    assert_eq!(within(12_000).await, pending("claim_artifacts"));
     assert_eq!((left(root), live(root, "evidence")), (0, 0));
     materialize(&store);
     assert_eq!(within(30_000).await, pending("write_ahead_log"));
@@ -386,7 +441,7 @@ async fn a_deadline_between_two_batches_leaves_rows_and_evidence() {
     // The call left rows, and the write of a row that it took is refused already.
     let again = daemon.commit("note", vec![insert("note", "note")]).await;
     assert_eq!(again, reused());
-    request["deadline_ms"] = json!(30_000);
+    request["deadline_ms"] = json!(10_000);
     assert_eq!(
         erased(&daemon.call(request).await),
         &pending("claim_artifacts")
@@ -549,6 +604,12 @@ async fn a_cancel_ends_the_claims_between_two_of_their_commits() {
     ClaimMaterializer::register(&store, NOW).unwrap();
     fill(&daemon, 0..420).await;
     materialize(&store);
+    // The call waits for no consumer where none is registered.
+    let leave = store.commit(intent("leave"), |envelope| {
+        envelope.deregister_outbox_consumer(CLAIM_CONSUMER, NOW)?;
+        Ok(String::new())
+    });
+    leave.unwrap();
     let evidence = live(root, "evidence");
     let cancel = CancellationToken::new();
     let holder = std::thread::spawn({

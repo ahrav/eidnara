@@ -107,7 +107,7 @@ const RECEIPT_FAMILY: &str = "commit";
 /// names, or on the project, so no receipt of another operation may answer it. A project's batches have a namespace of
 /// their own.
 const ERASE_FAMILY: &str = "erase";
-const DEFAULT_DEADLINE: Duration = Duration::from_secs(5);
+pub(super) const DEFAULT_DEADLINE: Duration = Duration::from_secs(5);
 const MAX_DEADLINE: Duration = Duration::from_secs(30);
 /// The whole envelope runs inside one exclusive-writer transaction. `deadline_ms` bounds
 /// admission, including the blocking queue and SQLite's lock wait, not the admitted work;
@@ -1510,10 +1510,11 @@ fn run_and_settle(
     }
     let receipt = run(store, &plan, budget)?;
     let erase = match object_id {
-        // The commit or receipt is already applied. Settlement observes its existing deadline, not cancellation.
+        // The commit or receipt is already applied. Settlement observes its existing deadline; a cancel ends its wait for
+        // the claim consumer alone.
         Some(object_id) => {
             let record = (object_id, receipt.commit_seq);
-            super::erase::settle(store, &plan.project, record, waiting, data_home, deadline)
+            super::erase::settle(store, &plan.project, record, waiting, data_home, budget)
         }
         // A cancel ends the project's batches and claims between two commits, and a repeat takes what is left.
         None => {

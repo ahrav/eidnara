@@ -4,19 +4,22 @@
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use daemon::claim_sources::{
     CLAIM_CONSUMER, ClaimMaterializer, ClaimSubject, MaterializationEnd, claim_units,
 };
 use daemon::harness_sources::SourcePublisher;
 use daemon::kernel_route_fixtures::{ingest_request, intent, sha256_hex};
+use daemon::search_lifecycle_owner::CLAIM_SLICE_BOUNDS;
 use kernel::{
     ArtifactIngestRequest, ArtifactStorageStep, CommitPageBounds, DecisionEventPayload,
     DecisionEventSpec, KernelStore, ProviderEgress, Sensitivity,
 };
 use serde_json::json;
+use tokio_util::sync::CancellationToken;
 
-use super::route::write;
+use super::route::{write, write_within};
 use super::scene::*;
 use super::support::kernel_daemon::{KernelDaemon, commit_request, retire_decision};
 use super::support::query_route::commit_bounds;
@@ -49,6 +52,29 @@ pub fn materialize_within(store: &KernelStore, bounds: CommitPageBounds) {
             return;
         }
     }
+}
+
+/// Waits in a thread of its own until `committed` holds and then takes `step`. A step of the claim consumer's stands in
+/// for the daemon's own runner, which looks for new commits every few seconds.
+pub fn behind(
+    committed: impl Fn() -> bool + Send + 'static,
+    step: impl FnOnce() + Send + 'static,
+) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !committed() {
+            assert!(Instant::now() < deadline, "never committed");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        step();
+    })
+}
+
+/// Records that the consumer has to publish ahead of a commit behind them, each with files of its own.
+pub fn others(tag: &str) -> Vec<serde_json::Value> {
+    (0..24)
+        .map(|row| insert(&format!("{tag}-{row}"), &format!("{tag}{row}x")))
+        .collect()
 }
 
 /// The object file of the artifact whose bytes are `text`.
@@ -183,6 +209,106 @@ async fn an_erase_removes_what_the_claim_materializer_published() {
         .await;
     let summary = &served["rows"][0]["decision"]["payload"]["summary"];
     assert_eq!(summary, &json!(prose("note", 12)));
+}
+
+/// The first call of an erase with time to wait answers `done`, and no file holds a text then: the consumer passes the
+/// erase's commit while the call waits for it. It has other records to publish ahead of that commit, so a call that
+/// looks once, right behind the commit, finds it behind.
+#[tokio::test]
+async fn an_erase_that_worked_answers_done_at_its_first_call() {
+    let daemon = start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    materialize(&store);
+    let texts = needles(root, &["note"]);
+    assert!(published(&daemon, &prose("note", 12)));
+    write(&daemon, "others", others("others")).await;
+    let tip = daemon.tip();
+    let consumer = behind(
+        {
+            let store = Arc::clone(&store);
+            move || store.tip().unwrap() > tip
+        },
+        move || materialize_within(&store, CLAIM_SLICE_BOUNDS.commits),
+    );
+    let first = write_within(&daemon, "erase", erase("note"), 30_000).await;
+    assert_eq!(first["erase"], done());
+    consumer.join().unwrap();
+    assert_eq!(first["receipt"]["replayed"], false);
+    assert_gone(root, &texts);
+}
+
+/// Where the consumer never passes the erase's commit, the wait for it ends ahead of the deadline: the call answers
+/// `pending`, with the claims retired and no checkpoint missed. The same erase sent again, with a consumer that runs,
+/// is `done` and makes no further commit of the request.
+#[tokio::test]
+async fn an_erase_whose_consumer_never_passes_is_pending_with_its_claims_retired() {
+    let daemon = start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    materialize(&store);
+    let stood = (live(root, "observation"), live(root, "evidence"));
+    assert_eq!(stood, (2, 2));
+    let tip = daemon.tip();
+    let first = write_within(&daemon, "erase", erase("note"), 6_000).await;
+    assert_eq!(first["erase"], pending("claim_artifacts"));
+    let retired = (live(root, "observation"), live(root, "evidence"));
+    assert_eq!(
+        (retired, daemon.tip()),
+        ((0, 0), tip + 2),
+        "one more for the claims"
+    );
+    let log = std::fs::metadata(root.join(KERNEL_LOG)).unwrap();
+    assert_eq!(log.len(), 0, "the checkpoint ran");
+
+    // As above, a call that looks once finds the consumer behind.
+    write(&daemon, "others", others("others")).await;
+    let consumer = behind(
+        || true,
+        move || materialize_within(&store, CLAIM_SLICE_BOUNDS.commits),
+    );
+    let again = write_within(&daemon, "erase", erase("note"), 30_000).await;
+    assert_eq!(again["erase"], done());
+    consumer.join().unwrap();
+    assert_eq!(
+        again["receipt"],
+        json!({"commit_seq": first["receipt"]["commit_seq"], "replayed": true})
+    );
+}
+
+/// A caller that is gone ends an erase's wait for a consumer that never passes, and no step behind the wait: the claims are
+/// retired. The call ends ahead of one beside it, whose wait has less time than its own.
+#[tokio::test]
+async fn a_cancel_ends_an_erases_wait_and_none_of_the_steps_behind_it() {
+    let daemon = start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    for id in ["note", "beside"] {
+        write(&daemon, id, vec![insert(id, id)]).await;
+    }
+    materialize(&store);
+    assert_eq!(live(root, "evidence"), 4);
+    let gone = CancellationToken::new();
+    let caller = behind(
+        {
+            let root = root.to_owned();
+            move || payload(&root, "note") == marker()
+        },
+        {
+            let gone = gone.clone();
+            move || gone.cancel()
+        },
+    );
+    let mut request = commit_request(daemon.project(), "erase", "erase", vec![erase("note")]);
+    request["deadline_ms"] = json!(30_000);
+    // Held past the last assertion: its drop is a cancel too, behind which it would retire its own claims.
+    let beside = write_within(&daemon, "beside", erase("beside"), 10_000);
+    let mut beside = std::pin::pin!(beside);
+    tokio::select! {
+        _ = daemon.outcome_cancellable(request, gone) => {}
+        _ = &mut beside => panic!("the wait goes on behind the cancel"),
+    }
+    caller.join().unwrap();
+    assert_eq!(live(root, "evidence"), 2, "those of the other record");
 }
 
 /// An erase waits for no consumer where none is registered. One that left behind its publication leaves an artifact
@@ -415,7 +541,7 @@ async fn a_deadline_that_passed_ahead_of_the_checkpoint_is_pending() {
         if unlinks == 1 {
             return Some(rustix::io::Errno::NOSPC.raw_os_error());
         }
-        std::thread::sleep(std::time::Duration::from_millis(3_100));
+        std::thread::sleep(Duration::from_millis(3_100));
         None
     });
     let first = write(&daemon, "erase", vec![erase("note")]).await;

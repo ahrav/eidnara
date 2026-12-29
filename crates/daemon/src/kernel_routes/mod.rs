@@ -829,7 +829,8 @@ pub(crate) async fn write_unit(
 
 const WRITE_GATE_POLL: Duration = Duration::from_millis(5);
 
-/// Keeps the existing mutex and its poison policy. A stop leaves no waiter or guard behind.
+/// Asks `try_lock` until it answers or `stopped` holds. A mutex keeps its poison policy, and a stop leaves no waiter or
+/// guard behind.
 pub(crate) fn wait_write_gate<T>(
     stopped: &dyn Fn() -> bool,
     mut try_lock: impl FnMut() -> Option<T>,
