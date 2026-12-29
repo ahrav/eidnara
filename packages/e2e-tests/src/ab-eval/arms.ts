@@ -115,7 +115,7 @@ export function keyedToolName(harness: ArmSpec["harness"], tool: "lookup" | "sea
 export const ARM_NAMES = Object.keys(ARM_SPECS);
 
 export function armSpec(name: string): ArmSpec {
-    const spec = ARM_SPECS[name];
+    const spec = ARM_NAMES.includes(name) && ARM_SPECS[name];
     if (!spec) {
         throw new Error(`unknown arm ${JSON.stringify(name)}; arms are ${ARM_NAMES.join(", ")}`);
     }
@@ -130,6 +130,11 @@ export interface PromptResult {
     timedOut?: true;
     /** The tools that the harness says it called, from a harness whose output names them. */
     calls?: string[];
+}
+
+/** A turn that broke off has no answer, whatever text came first, and neither has one that ended blank. */
+export function hasAnswer({ answer, error }: Pick<PromptResult, "answer" | "error">): boolean {
+    return error === undefined && answer.trim() !== "";
 }
 
 export interface ArmContext {
@@ -440,7 +445,7 @@ export function piOutcome(messages: Array<Record<string, unknown>>): Omit<Prompt
     const answer = textOf(last);
     const stop =
         last?.stopReason === "error"
-            ? String(last.errorMessage ?? "error")
+            ? String(last.errorMessage || "error")
             : last?.stopReason === "aborted"
               ? "aborted"
               : undefined;

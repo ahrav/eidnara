@@ -178,15 +178,38 @@ describe("compare", () => {
         }
     });
 
-    it("names the deadline where the model's answer began and did not end ahead of it", async () => {
-        // The provider's client ends the stream at the abort and throws nothing.
-        const hanging: Comparison["upstream"] = async (_, { abortSignal }) => ({
+    const late = (signal: AbortSignal) =>
+        new Promise((done) => signal.addEventListener("abort", done));
+    /** Gives `events` and holds the stream open to the abort, at which the provider's client ends it and throws nothing. */
+    const holding =
+        (...events: object[]): Comparison["upstream"] =>
+        async (_, { abortSignal }) => ({
             stream: (async function* () {
-                yield { messageStart: { role: "assistant" } };
-                await new Promise((done) => abortSignal.addEventListener("abort", done));
+                yield* events;
+                await late(abortSignal);
             })(),
         });
-        await expect(checkModel("invented.model", 20, hanging)).rejects.toThrow("timed out");
+
+    it.each<[string, Comparison["upstream"]]>([
+        ["its answer began and did not end", holding({ messageStart: { role: "assistant" } })],
+        [
+            "it does not hear the signal and gives up long behind the deadline",
+            () => new Promise((_, reject) => setTimeout(reject, 1_000, new Error("too late"))),
+        ],
+        [
+            "its client gives the call up",
+            async (_, { abortSignal }) => {
+                await late(abortSignal);
+                throw new Error("Request aborted");
+            },
+        ],
+    ])("names the deadline of a model where %s", async (_name, upstream) => {
+        await expect(checkModel("invented.model", 20, upstream)).rejects.toThrow("timed out");
+    });
+
+    it("takes a whole answer whose stream closes behind the deadline", async () => {
+        const whole = holding({ messageStop: { stopReason: "end_turn" } }, { metadata: {} });
+        await checkModel("invented.model", 20, whole);
     });
 
     it("refuses inputs that no file of a run can state, ahead of asking the model", async () => {

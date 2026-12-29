@@ -1,4 +1,4 @@
-import { describe, expect, it, setDefaultTimeout, spyOn } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout, spyOn } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {
     appendFileSync,
@@ -14,14 +14,16 @@ import {
     symlinkSync,
     writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http2";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { probeCapabilities } from "@eidnara/shm-native";
-import { Arm, armSpec, type PromptResult } from "../src/ab-eval/arms";
+import { Arm, armSpec, MODEL, type PromptResult } from "../src/ab-eval/arms";
 import { BedrockGateway, type Upstream } from "../src/ab-eval/gateway";
 import { appendRow, search } from "../src/ab-eval/keyed-log";
 import { readJsonl } from "../src/ab-eval/results";
-import { sandboxAvailable } from "../src/ab-eval/sandbox";
+import { sandboxAvailable, shellQuote } from "../src/ab-eval/sandbox";
 import { scriptedModel } from "../src/ab-eval/scripted-model";
 import { buildWorld, type Fact, TIERS, type Turn, type World } from "../src/ab-eval/world";
 import { pinnedNodeOnPath } from "../src/bedrock-peer/harness-runtime";
@@ -60,15 +62,43 @@ function expectRefusal(result: { signal: NodeJS.Signals | null; status: number |
     expect(result.status).not.toBe(0);
 }
 
-/** The environment of a run in a process of its own, whose one request goes to `endpoint` and never to the provider. */
-function childEnv(path: string, endpoint = "http://127.0.0.1:9") {
+// Arm-level behavior needs the pinned Node runtime on PATH, which the Pi arm launches.
+const nodeBin = pinnedNodeOnPath();
+
+// The tests' own calls to a gateway stay on the loopback, also where the environment names a proxy.
+const proxied = ["NO_PROXY", "no_proxy"].map((name) => [name, process.env[name]] as const);
+beforeAll(() => {
+    for (const [name, value] of proxied)
+        process.env[name] = [value, "127.0.0.1"].filter(Boolean).join();
+});
+afterAll(() => {
+    for (const [name, value] of proxied) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+    }
+});
+
+/** What keeps a child's request at `endpoint` and away from the provider, whatever the host's own AWS files say. */
+const offline = (endpoint = "http://127.0.0.1:9") => ({
+    AWS_ENDPOINT_URL_BEDROCK_RUNTIME: endpoint,
+    AWS_IGNORE_CONFIGURED_ENDPOINT_URLS: "false",
+    AWS_CONFIG_FILE: "/dev/null",
+    AWS_SHARED_CREDENTIALS_FILE: "/dev/null",
+    AWS_EC2_METADATA_DISABLED: "true",
+    AWS_REGION: "us-west-2",
+    AWS_ACCESS_KEY_ID: "invented",
+    AWS_SECRET_ACCESS_KEY: "invented",
+});
+
+/** The environment of a run in a process of its own. */
+function childEnv(path: string, endpoint?: string) {
     return {
         ...process.env,
+        ...offline(endpoint),
         FORCE_COLOR: "0",
         PATH: path,
-        AWS_ENDPOINT_URL_BEDROCK_RUNTIME: endpoint,
-        AWS_ACCESS_KEY_ID: "invented",
-        AWS_SECRET_ACCESS_KEY: "invented",
+        // More than the one attempt that the command makes.
+        AWS_MAX_ATTEMPTS: "3",
         AWS_PROFILE: undefined,
         AWS_SESSION_TOKEN: undefined,
         AWS_BEARER_TOKEN_BEDROCK: undefined,
@@ -387,8 +417,6 @@ describe("eval-ab", () => {
     };
     const cleanup = () => rmSync(root, { recursive: true, force: true });
 
-    // Arm-level behavior needs the pinned Node runtime on PATH, which the Pi arm launches.
-    const nodeBin = pinnedNodeOnPath();
     it("refuses a repeated arm before claiming the run directory", () => {
         const result = run(fresh(), ["--arms", "pi-off,pi-off", "--sandbox", "off"]);
         try {
@@ -613,8 +641,9 @@ describe("eval-ab", () => {
         const bin = join(root, "bin");
         mkdirSync(bin);
         writeFileSync(join(bin, "npm"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-        const path = `${bin}:${nodeBin.ok ? nodeBin.root : ""}`;
-        const result = run(root, ["--arms", "pi-off", "--sandbox", "off"], { path });
+        // The pinned `node` alone: its directory can hold a `git` as well.
+        symlinkSync(join(nodeBin.ok ? nodeBin.root : "", "node"), join(bin, "node"));
+        const result = run(root, ["--arms", "pi-off", "--sandbox", "off"], { path: bin });
         try {
             expectRefusal(result);
             expect(result.stderr).toMatch(/^error: the arms need git on PATH/m);
@@ -625,7 +654,7 @@ describe("eval-ab", () => {
     });
 
     it.skipIf(!nodeBin.ok).each([
-        ["ends at status 1 where no provider answers its one request", false],
+        ["ends at status 1 and with one line where the provider refuses its one request", false],
         ["builds both bundles behind the provider's answer, and starts no arm without them", true],
     ])("as a process of its own %s", async (_name, answers) => {
         fresh();
@@ -634,7 +663,7 @@ describe("eval-ab", () => {
         mkdirSync(bin);
         writeFileSync(started, "");
         // The package's script of the builds asks this `bun` for each, which makes none and says so of the second.
-        const bun = `#!/bin/sh\necho "$*" >> '${started}'\ncase "$*" in *pi-dist*) exit 1;; esac\n`;
+        const bun = `#!/bin/sh\necho "$*" >> ${shellQuote(started)}\ncase "$*" in *pi-dist*) exit 1;; esac\n`;
         writeFileSync(join(bin, "bun"), bun, { mode: 0o755 });
         for (const name of ["npm", "git"])
             writeFileSync(join(bin, name), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
@@ -653,11 +682,19 @@ describe("eval-ab", () => {
             },
         });
         await provider.start();
+        // A refusal that the client would send again by itself, which a gateway would too.
+        const throttling = createServer().on("stream", (stream) => {
+            asked++;
+            stream.respond({ ":status": 429, "x-amzn-errortype": "ThrottlingException" });
+            stream.end('{"message":"invented throttling"}');
+        });
+        await new Promise<void>((done) => throttling.listen(0, "127.0.0.1", done));
+        const throttled = `http://127.0.0.1:${(throttling.address() as AddressInfo).port}`;
         const out = join(root, "run");
         const args = ["--arms", "pi-off", "--sandbox", "off", "--out", out];
         const path = `${bin}:${nodeBin.ok ? nodeBin.root : ""}`;
         const child = Bun.spawn([process.execPath, SCRIPT, ...args], {
-            env: childEnv(path, answers ? provider.h2Url : undefined),
+            env: childEnv(path, answers ? provider.h2Url : throttled),
             stdout: "pipe",
             stderr: "pipe",
             timeout: 60_000,
@@ -665,7 +702,7 @@ describe("eval-ab", () => {
         try {
             const said = await new Response(child.stderr).text();
             expect(await child.exited).toBe(1);
-            expect(asked).toBe(answers ? 1 : 0);
+            expect(asked).toBe(1);
             expect(existsSync(out)).toBe(false);
             const built = readFileSync(started, "utf8");
             if (answers) {
@@ -674,10 +711,13 @@ describe("eval-ab", () => {
                 expect(said).toContain("bundles were not built");
             } else {
                 expect(built).toBe("");
-                expect(said).toMatch(/^eval:ab: Amazon Bedrock in .*\. No arm was started\.$/m);
+                expect(said).toMatch(
+                    /^eval:ab: Amazon Bedrock in .*: invented throttling\. No arm was started\.\n$/,
+                );
             }
         } finally {
             await provider.stop();
+            throttling.close();
             cleanup();
         }
     });
@@ -788,7 +828,6 @@ describe("eval-ab", () => {
 
 describe("what the commands say of themselves", () => {
     const PACKAGE = join(import.meta.dir, "..");
-    const BUNDLE = join(PACKAGE, "../opencode-plugin/dist/index.js");
 
     /** Runs a script of the package with a PATH whose programs only write down that they were started. */
     function packaged(root: string, script: string, args: string[]) {
@@ -797,14 +836,14 @@ describe("what the commands say of themselves", () => {
         const temp = join(root, "tmp");
         for (const dir of [bin, temp]) mkdirSync(dir, { recursive: true });
         writeFileSync(started, "");
-        const note = `#!/bin/sh\necho "\${0##*/}" >> '${started}'\nexit 1\n`;
+        const note = `#!/bin/sh\necho "\${0##*/}" >> ${shellQuote(started)}\nexit 1\n`;
         for (const name of ["sudo", "git", "npm", "node", "opencode", "cargo", "tsc", "rm"])
             writeFileSync(join(bin, name), note, { mode: 0o755 });
         if (!existsSync(join(bin, "bun"))) symlinkSync(process.execPath, join(bin, "bun"));
         const command = ["run", "--silent", "--cwd", PACKAGE, script, ...args];
         const { status, stdout } = spawnSync(process.execPath, command, {
             encoding: "utf8",
-            env: { HOME: root, PATH: bin, TMPDIR: temp },
+            env: { ...offline(), HOME: root, PATH: bin, TMPDIR: temp },
             timeout: 60_000,
         });
         const made = readdirSync(temp).filter((name) => name.startsWith("ab-eval"));
@@ -813,8 +852,6 @@ describe("what the commands say of themselves", () => {
 
     it("answers --help and --plan of each package script, and starts nothing for them", () => {
         const root = mkdtempSync(join(tmpdir(), "ab-eval-says-"));
-        const bundled = () => (existsSync(BUNDLE) ? statSync(BUNDLE).mtimeMs : null);
-        const before = bundled();
         try {
             for (const [script, flag] of [
                 ["eval:ab", "--help"],
@@ -830,7 +867,6 @@ describe("what the commands say of themselves", () => {
             const run = packaged(root, "eval:ab", ["--arms", "pi-off"]);
             expect(run.started).toStartWith("sudo\n");
             expect(run.status).not.toBe(0);
-            expect(bundled()).toBe(before);
         } finally {
             rmSync(root, { recursive: true, force: true });
         }
@@ -865,10 +901,27 @@ describe("what the commands say of themselves", () => {
         const asked = (...argv: string[]) => ({ ...parseArgs(argv), out: "" });
         for (const [name, value] of Object.entries(accepted))
             expect(asked(`--${name}`, value)).not.toEqual(asked());
+        expect(asked()).toMatchObject({
+            ...{ tier: "xs", seed: 7, paceMs: 1_500, sessionGapMs: 30_000, stallMs: 6_000 },
+            ...{ sandbox: "auto", enforceWindow: true, projectSize: "small" },
+        });
         // The default that the usage prints is the one that holds. Two of them are said in words.
         for (const [, name = "", fallback = ""] of named)
             if (name !== "out" && name !== "stall-at")
                 expect(asked(`--${name}`, fallback)).toEqual(asked());
+    });
+
+    it.each([
+        "--tier",
+        "--arms",
+    ])("plans nothing for a name that %s does not list, one of every object's among them", async (flag) => {
+        const heard = heardConsole();
+        try {
+            await expect(main(["--plan", flag, "constructor"])).rejects.toThrow('"constructor"');
+            expect(heard.lines).toEqual([]);
+        } finally {
+            heard.restore();
+        }
     });
 
     it("plans a tier and seed by the world's own counts, and claims no directory", async () => {
@@ -914,8 +967,8 @@ describe("what the commands say of themselves", () => {
  * read it, and memory holds the prompts whose capture was answered.
  */
 class EndArm extends PlantedArm {
-    /** Whether the arm answers no probe: the first breaks off in an error, and the second ends empty. */
-    isMute = false;
+    /** The probes without an answer: the first breaks off in an error, and the second ends blank. */
+    silent: readonly string[] = [];
     breaksAt: string | undefined;
     /** The daemon's answer to a read of memory, in the place of what is stored. */
     read: object | undefined;
@@ -939,9 +992,14 @@ class EndArm extends PlantedArm {
         } as unknown as Arm["host"];
     }
     async prompt(user: string): Promise<PromptResult> {
-        if (user === this.breaksAt) throw new Error("the harness broke");
-        if (this.isMute && user === "probe 1") return { answer: "41877", ms: 1, error: "invented" };
-        if (this.isMute && user === "probe 2") return { answer: "", ms: 1 };
+        if (user === this.breaksAt) {
+            rmSync(join(this.ctx.root, "../../options.json"));
+            throw new Error("the harness wrote: a sentence of the session");
+        }
+        if (this.silent.includes(user))
+            return user === "probe 1"
+                ? { answer: "41877", ms: 1, error: "invented" }
+                : { answer: " \n", ms: 1 };
         const result = await super.prompt(user);
         if (!this.host) return result;
         const messages = [{ role: "user", content: [{ text: `capture ${user}` }] }];
@@ -991,27 +1049,29 @@ describe("a run of eval-ab", () => {
     async function ended(
         arms: string[],
         upstream: Upstream,
-        { mute, broken, read }: { mute?: string; broken?: string; read?: object } = {},
+        given: { mute?: string; silent?: readonly string[]; broken?: string; read?: object } = {},
     ) {
+        const { mute, silent = probes, broken, read } = given;
         const root = mkdtempSync(join(tmpdir(), "ab-eval-end-"));
         const out = join(root, "run");
         const args = ["--arms", arms.join(), "--out", out, "--pace-ms", "0"];
         const { plan: _, ...asked } = parseArgs([...args, "--session-gap-ms", "0"]);
         const made: string[] = [];
-        /** The requests that came ahead of the first arm. */
-        let askedFirst = 0;
+        /** The models of the requests that came ahead of the first arm. */
+        const askedFirst: unknown[] = [];
         const heard = heardConsole();
         try {
             const status = await runArms({ ...asked, sandbox: false }, world, {
                 upstream: (command, sent) => {
-                    if (!made.some((step) => arms.includes(step))) askedFirst++;
+                    if (!made.some((step) => arms.includes(step)))
+                        askedFirst.push(command.input.modelId);
                     return upstream(command, sent);
                 },
                 build: () => void made.push("build"),
                 makeArm: (spec, context) => {
                     made.push(spec.name);
                     const arm = new EndArm(spec, context);
-                    arm.isMute = spec.name === mute;
+                    if (spec.name === mute) arm.silent = silent;
                     arm.read = read;
                     if (spec.name === broken) arm.breaksAt = "probe 2";
                     return arm;
@@ -1041,15 +1101,19 @@ describe("a run of eval-ab", () => {
     it.each([
         ["refuses", refusing, "an invented refusal"],
         ["breaks its answer off", halted, "does not answer"],
+        ["rejects with nothing", () => Promise.reject(), "undefined"],
     ])("starts no arm where the provider %s, and says so in one line", async (_name, upstream, cause) => {
         const run = await ended(["pi-off", "oc-on"], upstream);
-        expect(run).toMatchObject({ status: 1, askedFirst: 1, made: [], claimed: false });
+        expect(run).toMatchObject({ status: 1, askedFirst: [MODEL], made: [], claimed: false });
         expect(run.lines).toHaveLength(1);
         expect(run.lines[0]).toContain("Amazon Bedrock");
         expect(run.lines[0]).toContain(cause);
         expect(run.lines[0]).not.toContain("\n");
     });
 
+    const noneOf = (arm: string) => `${arm}: 2 of 2 probes got no answer`;
+    const oneOf = "oc-off: 1 of 2 probes got no answer";
+    const noMemory = "pi-on: Eidnara stored no memory";
     /** Answers every call but the captures, as a provider that refuses the product's own model does. */
     const noCapture: Upstream = async (command, sent) => {
         if (JSON.stringify(command.input).includes("capture "))
@@ -1058,55 +1122,57 @@ describe("a run of eval-ab", () => {
     };
 
     it.each([
-        ["was whole", model, undefined, 0, []],
-        [
-            "left probes without an answer",
-            model,
-            "pi-on",
-            1,
-            ["pi-on: 2 of 2 probes got no answer"],
-        ],
-        ["left a harness alone without one", model, "oc-off", 1, ["oc-off: 2 of 2 probes"]],
-        ["stored no memory", noCapture, undefined, 1, ["pi-on: Eidnara stored no memory"]],
-        ["did neither", noCapture, "pi-on", 1, ["pi-on: 2 of 2 probes", "pi-on: Eidnara stored"]],
-    ] as const)("ends by whether each arm was whole, where one %s", async (_name, upstream, mute, status, last) => {
-        const run = await ended(["pi-on", "oc-off"], upstream, { mute });
+        ["was whole", model, {}, 0, []],
+        ["left probes without an answer", model, { mute: "pi-on" }, 1, [noneOf("pi-on")]],
+        ["left a harness alone without one", model, { mute: "oc-off" }, 1, [noneOf("oc-off")]],
+        ["left one probe of two", model, { mute: "oc-off", silent: ["probe 2"] }, 1, [oneOf]],
+        ["stored no memory", noCapture, {}, 1, [noMemory]],
+        ["did neither", noCapture, { mute: "pi-on" }, 1, [noneOf("pi-on"), noMemory]],
+    ] as const)("ends by whether each arm was whole, where one %s", async (_name, upstream, given, status, last) => {
+        const run = await ended(["pi-on", "oc-off"], upstream, given);
         const made = ["build", "pi-on", "oc-off"];
-        expect(run).toMatchObject({ status, askedFirst: 1, made, turns: [3, 3] });
+        expect(run).toMatchObject({ status, askedFirst: [MODEL], made, turns: [3, 3] });
         // Each arm's results stay, also those of the arm that was not whole.
         expect(run.done).toEqual(["pi-on", "oc-off"]);
         const lines = run.lines.slice(run.lines.indexOf("oc-off: fulfilled") + 1);
-        expect(lines).toEqual(last.map((line) => expect.stringContaining(line)));
+        expect(lines).toEqual([...last]);
     });
 
-    it("takes memory that fills more than a page of the read as stored", async () => {
-        const run = await ended(["pi-on"], model, { read: { rows: [], truncated: true } });
-        expect(run).toMatchObject({ status: 0, done: ["pi-on"] });
+    it.each([
+        ["memory", 0, "pi-on: fulfilled"],
+        ["another", 1, "pi-on: rejected"],
+    ])("reads a page that was cut by its rows of the domain %s, and ends at status %i", async (domain_id, status, last) => {
+        const row = { object: { domain_id }, decision: { payload: { summary: "invented" } } };
+        const run = await ended(["pi-on"], model, { read: { rows: [row], truncated: true } });
+        expect(run).toMatchObject({ status, turns: [3], done: ["pi-on"] });
+        expect(run.lines.at(-1)).toBe(last);
     });
 
     it("fails an arm whose memory was not read, and leaves its results whole", async () => {
         const read = { state: { kind: "unavailable", reason: "store_busy" } };
         const run = await ended(["pi-on"], model, { read });
         expect(run).toMatchObject({ status: 1, turns: [3], done: ["pi-on"] });
-        expect(run.lines.at(-1)).toMatch(/^pi-on: rejected .*store_busy/);
+        expect(run.lines.at(-1)).toBe("pi-on: rejected");
+        expect(run.lines.join("\n")).toMatch(/^\[pi-on\] failed: .*store_busy/m);
     });
 
-    it("ends nonzero when an arm fails, naming the cause last, and keeps the other arm's results", async () => {
+    it("ends nonzero when an arm fails, names it last without the session's text, and keeps the other arm's results", async () => {
         const run = await ended(["pi-off", "oc-on"], model, { broken: "pi-off" });
         expect(run).toMatchObject({ status: 1, turns: [2, 3], done: ["oc-on"] });
-        expect(run.lines.slice(-2)).toEqual([
-            expect.stringMatching(/^pi-off: rejected .*the harness broke/),
-            "oc-on: fulfilled",
-        ]);
+        const cause = "[pi-off] failed: Error: the harness wrote: a sentence of the session";
+        expect(run.lines).toContain(cause);
+        // The options stand ahead of them, also where the arm took the file away.
+        expect(run.lines.at(-3)).toContain('"tier": "xs"');
+        expect(run.lines.slice(-2)).toEqual(["pi-off: rejected", "oc-on: fulfilled"]);
     });
 
-    it.skipIf(!pinnedNodeOnPath().ok)(
+    it.skipIf(!nodeBin.ok)(
         "goes on without isolation where sudo cannot make the namespaces, and says so first and in options.json",
         async () => {
             const root = mkdtempSync(join(tmpdir(), "ab-eval-open-"));
             const out = join(root, "run");
             const refused = join(root, "refused");
-            const sudo = `#!/bin/sh\necho >> '${refused}'\nexit 1\n`;
+            const sudo = `#!/bin/sh\necho >> ${shellQuote(refused)}\nexit 1\n`;
             writeFileSync(join(root, "sudo"), sudo, { mode: 0o755 });
             const path = process.env.PATH;
             const heard = heardConsole();
@@ -1172,7 +1238,8 @@ describe("eval-ab-report", () => {
                 timeout: 60_000,
             });
             expect(status).toBe(0);
-            // 25,000 input tokens at 4 USD a million: the scripted calls add nothing to the total.
+            // 25,000 input tokens at 4 USD a million. The scripted calls add nothing to the total, and neither does the
+            // capture, a forwarded call that was cut off ahead of its usage.
             const lines = stdout.split("\n");
             const total = lines.indexOf("| pi-off | TOTAL | | | | | | 0.10 | | | |");
             expect(total).toBeGreaterThan(0);

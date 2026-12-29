@@ -47,7 +47,7 @@ const NEEDS = [
     "- `opencode` 1.19.6 and the pinned `node` on PATH",
     "- `npm` on PATH for a Pi arm or an arm with Eidnara, and `git`",
     `- the release \`${DIRECT_HOST_FIXTURE.example}\` (\`${FIXTURE_BUILD}\`), or \`--fixture-bin <path>\``,
-    "- the shared-memory addon (`bun run --cwd packages/shm-native build:native`)",
+    "- the shared-memory addon (`bun run --cwd packages/shm-native build:native` at the repository's root)",
     "- AWS credentials that Bedrock answers for in `AWS_REGION`, else `us-west-2`",
     "- for isolation between arms, passwordless `sudo` that can create mount and PID namespaces",
     "- an `--out` that is missing or empty",

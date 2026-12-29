@@ -10,7 +10,7 @@ import { ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
 import { canonicalJson } from "../canonical-json";
 import { waitFor } from "../harness-primitives";
 import { memoryBlock, storedStatements } from "../standing-rules";
-import { type Arm, type ArmContext, type ArmSpec, armRoot, makeArm } from "./arms";
+import { type Arm, type ArmContext, type ArmSpec, armRoot, hasAnswer, makeArm } from "./arms";
 import { CommandArm } from "./command-arm";
 import {
     type CallRecord,
@@ -445,7 +445,7 @@ async function taskRow(
         throw new Error(`turn ${at.id} offered ${offered} and the inputs state ${stated}`);
     }
     const { stored, ...stages } = await memoryStages(arm, at.id, before);
-    const isAnswered = error === undefined && answer !== "";
+    const isAnswered = hasAnswer({ answer, error });
     arm.logTurn({ ...at, user: task.prompt, answer: isAnswered ? answer : "" });
     const request = main.mainRequest(at.id);
     const modelCalls = calls.filter((call) => call.turn === at.id).map(modelCall);
@@ -704,15 +704,19 @@ export async function checkModel(
     const messages = [{ role: "user" as const, content: [{ text: "Answer with one word." }] }];
     const command = new ConverseStreamCommand({ modelId: identifier, messages });
     const abortSignal = AbortSignal.timeout(deadlineMs);
-    const { stream } = (await upstream(command, { abortSignal })) as {
+    // The client does not hear the signal while it asks for credentials, and it names no deadline where it does.
+    const late = new Promise<never>((_, reject) => {
+        abortSignal.addEventListener("abort", () => reject(abortSignal.reason));
+    });
+    const { stream } = (await Promise.race([late, upstream(command, { abortSignal })])) as {
         stream: AsyncIterable<Record<string, unknown>>;
     };
     const seen = new Set<string>();
     for await (const event of stream) for (const type of Object.keys(event)) seen.add(type);
-    // The client ends the stream at the deadline and throws nothing.
-    abortSignal.throwIfAborted();
     const failed = [...seen].some((type) => type.endsWith("Exception"));
     if (failed || !seen.has("messageStop") || !seen.has("metadata")) {
+        // The client ends the stream at the deadline and throws nothing.
+        abortSignal.throwIfAborted();
         throw new Error(`the model ${identifier} does not answer`);
     }
 }

@@ -209,7 +209,7 @@ function main(): void {
     }
     lines.push(
         "",
-        "`TOTAL` prices the calls that were forwarded to the provider; a scripted turn is answered by the gateway and has no price.",
+        "`TOTAL` prices the usage that the provider reported for the calls that were forwarded to it; a scripted call is answered by the gateway and has no price.",
         "",
     );
 
