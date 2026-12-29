@@ -1495,6 +1495,74 @@ fn label_report(envelope: &mut kernel::Envelope<'_>) -> Result<(), kernel::Kerne
     Ok(())
 }
 
+/// A project with the user's `statement` and the report that contests it, which has no line of its own.
+async fn contested(report: &str, statement: &str) -> NativeMemory {
+    let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+    let scope = s.bound.kernel_project.scope_id();
+    s.change("contested", |envelope| {
+        kernel_route_fixtures::ensure_domain(envelope, kernel_route_fixtures::MEMORY_DOMAIN)?;
+        envelope.insert_decision(kernel_route_fixtures::memory_decision_spec(
+            "mem-report",
+            &scope,
+            "PROJECT_RULES",
+            report,
+        ))?;
+        label_report(envelope)?;
+        let mut stated = self::statement(&scope, "mem-stated", 1);
+        stated.payload.summary = format!("User stated: {statement}");
+        stated.payload.rationale =
+            json!({ "contested_by": { "memory": "mem-report", "stated_seq": 1 } }).to_string();
+        envelope.insert_decision(stated)?;
+        verify_on(envelope, "mem-stated", ("assistant", "memory_capture", 1))
+    });
+    s
+}
+
+/// The block of the summarizer's request with `rows`.
+fn summarizers(rows: &[canonical_memory::CanonicalMemory]) -> String {
+    crate::history_summarizer_prompt::render_history_summarizer_memory_block_with(
+        rows,
+        memory_render::RowHandle::ObjectId,
+    )
+}
+
+/// A value that a statement opens with a quotation mark and does not close is one that the scan finds where the contest
+/// stands behind it. The contest stands ahead of it in the block, and the value is masked there as well, also where the
+/// contest quotes nothing. The statement is the last line of its block, so no other quotation mark follows it.
+#[tokio::test(flavor = "current_thread")]
+async fn a_contested_statement_that_opens_a_quoted_value_is_shown_without_it() {
+    for (open, report, quote) in [
+        ('"', "It is ready.", ": \"It is ready.\""),
+        ('"', "The script sets API_KEY=", ""),
+        ('\'', "It isn't ready.", ": \"It isn't ready.\""),
+        ('\'', "It isn't API_KEY=", ""),
+    ] {
+        let s = contested(report, &format!("token = {open}correct horse battery")).await;
+        let (_, served) = s.m0().await;
+        for block in [&served, &summarizers(&s.read())] {
+            let opens = format!(" by mem-report{quote}): User stated: token = ");
+            assert!(block.contains(&opens), "{open}, {report}: {block}");
+            assert!(!block.contains("horse"), "{open}, {report}: {block}");
+        }
+    }
+}
+
+/// The block writes a template such as `<token>` with entities, in which the scan no longer reads it as a template: the mask
+/// would run through the quotation mark, the parenthesis and the colon that end the mark. Such a contest quotes nothing.
+#[tokio::test(flavor = "current_thread")]
+async fn a_contest_that_ends_in_a_template_leaves_the_end_of_its_mark_in_place() {
+    let s = contested("Run the deploy with --token <token>", "Write main.").await;
+    let (_, served) = s.m0().await;
+    for block in [&served, &summarizers(&s.read())] {
+        let line = block.lines().find(|line| line.starts_with("mem-stated"));
+        let line = line.unwrap();
+        assert!(
+            line.ends_with(" by mem-report): User stated: Write main."),
+            "{line}"
+        );
+    }
+}
+
 /// The scan of a whole block for secrets can take the quotation mark that ends a contest's excerpt for the one that opens a
 /// value, and mask the statement behind it. Such a contest names its memory and quotes nothing, so the statement and the
 /// line behind it stand whole in the stored first message and in the summarizer's block. Behind `API_KEY=` a cut
@@ -1510,38 +1578,11 @@ async fn a_contest_whose_quote_would_mask_its_statement_names_its_memory_alone()
             .flat_map(|report| [(report, "Write \"main\" in full."), (report, "Write main.")])
         {
             let case = format!("{report}, {statement}");
-            let s = NativeMemory::new(native_config_with_a_live_chain()).await;
-            let scope = s.bound.kernel_project.scope_id();
-            s.change("contested", |envelope| {
-                kernel_route_fixtures::ensure_domain(
-                    envelope,
-                    kernel_route_fixtures::MEMORY_DOMAIN,
-                )?;
-                envelope.insert_decision(kernel_route_fixtures::memory_decision_spec(
-                    "mem-report",
-                    &scope,
-                    "PROJECT_RULES",
-                    report,
-                ))?;
-                label_report(envelope)?;
-                let mut stated = self::statement(&scope, "mem-stated", 1);
-                stated.payload.summary = format!("User stated: {statement}");
-                stated.payload.rationale =
-                    json!({ "contested_by": { "memory": "mem-report", "stated_seq": 1 } })
-                        .to_string();
-                envelope.insert_decision(stated)?;
-                verify_on(envelope, "mem-stated", ("assistant", "memory_capture", 1))
-            });
+            let s = contested(report, statement).await;
             s.write("mem-tag", "Tag it \"v1\", don't wait.");
             let (_, served) = s.m0().await;
             let core = s.store.load("ses").unwrap().core;
             let stored = core.frozen_units.iter().find(|unit| unit.key == "m0");
-            let summarizers = |rows: &[canonical_memory::CanonicalMemory]| {
-                crate::history_summarizer_prompt::render_history_summarizer_memory_block_with(
-                    rows,
-                    memory_render::RowHandle::ObjectId,
-                )
-            };
             let mut rows = s.read();
             let shown_there = summarizers(&rows);
             let mark = if report == &cut && name == "API_KEY=" {

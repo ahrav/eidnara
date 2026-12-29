@@ -46,7 +46,8 @@ pub struct CanonicalMemory {
 }
 
 impl CanonicalMemory {
-    /// The text with the mark behind it: what the line's digest covers and what the Memory Reviewer's request shows.
+    /// The text with the mark behind it, which the Memory Reviewer's request shows and from which the digest of a line
+    /// other than a file's is taken, less a statement's trailing minutes (`proven_content`).
     pub fn text_and_mark(&self) -> String {
         format!("{}{}", self.content, self.mark)
     }
@@ -1263,7 +1264,8 @@ fn contest_id(id: &str) -> std::borrow::Cow<'_, str> {
 /// The block sets the mark ahead of `statement`, and the scan of the whole block for secrets can take the quotation mark
 /// that ends the excerpt for the one that opens a value: the excerpt then masks the statement up to the next quotation
 /// mark, in it or behind it. Where the scan finds more in the two together than in each alone, the excerpt is left out.
-/// The two quotation marks set behind the statement stand for the next one of the block: some rules run across lines.
+/// The two quotation marks set behind the statement stand for the next one of the block: some rules run across lines. The
+/// scan reads the two with the entities that the block writes, since a template such as `<token>` is none with them.
 fn contest_mark(
     statement: &str,
     stated_ms: Option<i64>,
@@ -1279,7 +1281,8 @@ fn contest_mark(
     );
     let quoted = format!("{named}: {})", contest_excerpt(&served(text)));
     let behind = format!(": {statement}\"'");
-    if served(&format!("{quoted}{behind}")) == served(&quoted) + served(&behind) {
+    let scan = |text: &str| served(&crate::memory_render::escape_xml_content(text)).into_owned();
+    if scan(&format!("{quoted}{behind}")) == scan(&quoted) + &scan(&behind) {
         quoted
     } else {
         named + ")"
@@ -1424,6 +1427,9 @@ fn line_mark(
 /// contest. A pass with no contested statement marks the replacements
 /// too.
 ///
+/// A contested statement that opens a quoted value and does not close it is masked as the line reads with the contest
+/// behind the statement: the contest's quotation marks close the value, also where the mark leaves the excerpt out.
+///
 /// The observations are read by id in one project-scoped read on explicit
 /// search at the response's snapshot, so a contest shows the text of a
 /// memory that is live, belongs to the project, is not hidden, stale or disputed,
@@ -1457,11 +1463,16 @@ fn show_contests(
         None => store.commits_recorded_at(&seqs)?,
     };
     for mark in marked {
-        let Some(decision) = response.decisions.get(&mark.statement) else {
+        let Some(decision) = response.decisions.get_mut(&mark.statement) else {
             continue;
         };
         let line = line_mark(&decision.payload.summary, &mark, observation(&mark), &times);
         if let Some(line) = line {
+            let summary = &mut decision.payload.summary;
+            let quotes = observation(&mark).map_or("", |_| "\"'");
+            let parts = [summary.as_str(), &line, quotes];
+            let shown = crate::served_text::served_parts(&parts, "").swap_remove(0);
+            *summary = shown.map_or_else(|| served(&parts.concat()).into(), |text| text.into());
             response.line_marks.insert(mark.statement, line);
         }
     }

@@ -13,7 +13,7 @@ pub const M1_PLACEHOLDER: &str = "(no new content since last materialization)";
 /// Default pre-pressure token budget for rendered session history.
 pub const DEFAULT_HISTORY_BUDGET_TOKENS: f64 = 60_000.0;
 
-fn escape_xml_content(s: &str) -> String {
+pub(crate) fn escape_xml_content(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     push_escaped_xml_content(&mut out, s);
     out
