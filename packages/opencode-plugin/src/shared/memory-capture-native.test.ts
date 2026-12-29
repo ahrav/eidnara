@@ -543,20 +543,20 @@ describe("memory capture drain", () => {
     });
 
     it("gives an answer that the daemon did not judge to the same work's next hand-out, once, and to no other work", async () => {
-        const [a, b, c, d, e, f, g] = ["a", "b", "c", "d", "e", "f", "0"].map((digit) => ({
-            ...work,
-            lease: digit.repeat(32),
-        }));
-        const other = { ...d, prompt: "Another fact." };
+        const [a, b, c, d, e, f, g, h, i] = ["a", "b", "c", "d", "e", "f", "0", "1", "2"].map(
+            (digit) => ({ ...work, lease: digit.repeat(32) }),
+        );
+        const other = { ...f, prompt: "Another fact." };
         // One drain a line: the daemon's answers in order, where an `Error` is a submit that did not arrive.
         const drains: unknown[][] = [
-            [a, { state: "stale" }],
-            [b, { state: "stale" }],
-            [c, new Error("the daemon was away")],
+            [a, { state: "stale" }, b, { state: "processed" }, { state: "ready" }],
+            [c, { state: "stale" }, { state: "pending" }],
+            [d, { state: "stale" }],
+            [e, new Error("the daemon was away")],
             [other, { state: "processed" }, { state: "ready" }],
-            [e, { state: "pending" }],
-            [f, new Error("the daemon was away")],
-            [g, { state: "processed" }, { state: "ready" }],
+            [g, { state: "pending" }],
+            [h, new Error("the daemon was away")],
+            [i, { state: "processed" }, { state: "ready" }],
         ];
         let replies: unknown[] = [];
         const submits: unknown[] = [];
@@ -588,20 +588,25 @@ describe("memory capture drain", () => {
         }
         expect(submits).toEqual([
             [a.lease, "answer 1"],
-            // The lease had run out, or the daemon was started anew: the same work gets the answer that was made for it.
+            // The lease had run out, or the daemon was started anew: the drain asks again at once, and the same work
+            // gets the answer that was made for it.
             [b.lease, "answer 1"],
-            // It was given a second time once, so a model reads again.
             [c.lease, "answer 2"],
+            // Another holds the work behind that `stale`, and a later drain is handed it.
+            [d.lease, "answer 2"],
+            // It was given a second time once, so a model reads again.
+            [e.lease, "answer 3"],
             // Another prompt is another work, whatever was kept.
-            [other.lease, "answer 3"],
+            [other.lease, "answer 4"],
             // What was kept for the first prompt went with the other work.
-            [e.lease, "answer 4"],
-            // `pending` is the daemon's word on an answer, so a model reads again.
-            [f.lease, "answer 5"],
-            // The submit did not arrive, and the same work gets its answer.
             [g.lease, "answer 5"],
+            // `pending` is the daemon's word on an answer, so a model reads again.
+            [h.lease, "answer 6"],
+            // The submit did not arrive, and the same work gets its answer.
+            [i.lease, "answer 6"],
         ]);
         expect(settled).toEqual([
+            "ready",
             "pending",
             "pending",
             "failed",

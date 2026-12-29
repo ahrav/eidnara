@@ -1443,6 +1443,8 @@ export async function flushMemoryCapture(
         if (receipt !== "stale") unjudged?.delete(input.projectRoot);
         if (receipt === "processed") continue;
         if (receipt === "disabled") return "disabled";
+        // A fresh answer that came back `stale` is asked for again at once, ahead of a later message that would join its work.
+        if (receipt === "stale" && held === undefined && unjudged?.has(input.projectRoot)) continue;
         if (receipt === "pending" || receipt === "stale") return "pending";
         throw unfinished();
     }
