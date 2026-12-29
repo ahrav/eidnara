@@ -115,6 +115,17 @@ pub(crate) fn unexplained_pause_ms(
     longer.min(crate::history_summarizer_chunk::EXHAUSTED_CHUNK_PAUSE_MS)
 }
 
+/// Whether at least as many runs in a row ended without a summary as a chunk has before a placeholder can take its place, whatever the cause was: up to there each run tries something else. A user is told of it once. A placeholder does not end the row, and a run that gave way or that a restart cut is none of it. It is `false` where every model of the chain failed for what the harness has told already.
+pub(crate) fn keeps_failing(summarizer: &HistorySummarizerDurableState) -> bool {
+    summarizer.model_failures.as_ref().is_some_and(|ended| {
+        ended.runs >= crate::history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES
+            && ended
+                .models
+                .iter()
+                .any(|model| !model.cause.is_told_at_the_route())
+    })
+}
+
 /// The failed firings in a row behind which [`unexplained_pause_ms`] adds nothing yet.
 const UNEXPLAINED_AT_A_MINUTE: u32 = 3;
 
@@ -7699,6 +7710,39 @@ mod tests {
         assert!(last(AbandonClass::ProducerFailed, false), "a stop");
         assert!(!last(AbandonClass::ProducerFailed, true), "a filter's");
         assert!(!last(AbandonClass::ValidationRejected, false), "refused");
+    }
+
+    #[test]
+    fn a_session_keeps_failing_behind_eight_runs_that_failed_in_a_row() {
+        let keeps = |runs: u32, causes: &[ModelFailureCause]| {
+            keeps_failing(&HistorySummarizerDurableState {
+                model_failures: Some(ModelFailures {
+                    runs,
+                    ..failed_models(&["prov/model-a", "prov/model-b"], causes)
+                }),
+                ..Default::default()
+            })
+        };
+        let busy = [ModelFailureCause::Unavailable; 2];
+        assert!(!keeps(7, &busy), "two models a run, and seven runs");
+        assert!(keeps(8, &busy));
+        assert!(keeps(9, &busy));
+        assert!(!keeps_failing(&HistorySummarizerDurableState::default()));
+
+        // The harness has told of the first two by the route, and of no other.
+        let told = [
+            ModelFailureCause::CredentialMissing,
+            ModelFailureCause::HarnessUnavailable,
+        ];
+        assert!(!keeps(8, &told));
+        assert!(keeps(8, &[told[0], ModelFailureCause::TooLong]));
+        for cause in [
+            ModelFailureCause::Unknown,
+            ModelFailureCause::UnusableAnswer,
+            ModelFailureCause::CredentialRefused,
+        ] {
+            assert!(keeps(8, &[cause]), "{cause:?}");
+        }
     }
 
     /// `retry_after_secs` is a floor input: a short value cannot shorten the

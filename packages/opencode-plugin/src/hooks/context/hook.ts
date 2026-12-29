@@ -77,7 +77,11 @@ import {
     notifySession,
 } from "../../shared/rpc-notifications";
 import { resendDeletions } from "../../shared/session-deletions";
-import { summaryOutage } from "../../shared/summarizer-failure";
+import {
+    KEEPS_FAILING_ELSEWHERE_NOTICE,
+    KEEPS_FAILING_NOTICE,
+    summaryOutage,
+} from "../../shared/summarizer-failure";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
 import { createEidnaraCommandHandler, moduleResponseValue } from "./command-handler";
@@ -1399,6 +1403,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const bareNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const refusedNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const stateNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
+    const keepsFailingNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
+    const keepsFailingNoticedElsewhere: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
+    /** The sessions whose summaries keep failing, by the daemon's latest word on each. */
+    const keepsFailing = new BoundedSessionMap<true>(MAX_TRACKED_SESSIONS);
     const noHistoryNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const noHistoryNoticedElsewhere: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     /** The latest request without its history: where that ends, and the prompt that the model has from then on. */
@@ -1434,7 +1442,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         });
     };
     /** Tells the terminals that show the session `here`, once, or all others `elsewhere` where none does. What it says
-     * `here` is asked at its turn. */
+     * `here` is asked at its turn, and so is whether it `holds`. One that does not stays untold. */
     const noticeSessionOnce = (
         sessionId: string,
         noticed: Noticed,
@@ -1442,6 +1450,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         noticedElsewhere: Noticed,
         elsewhere: string,
         isAhead: boolean,
+        holds: () => boolean = () => true,
     ): void => {
         const isNoted = note(noticed, sessionId);
         const show = () => {
@@ -1454,10 +1463,20 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             if (notifySession("toast", toast, sessionId)) return holdScreen(toast.duration);
             // It waits by the end of this turn, so nothing that says less comes ahead of it.
             noticed.delete(sessionId);
-            noticeOnce(noticedElsewhere, sessionId, elsewhere, isAhead, () => true);
+            noticeOnce(noticedElsewhere, sessionId, elsewhere, isAhead, holds);
             return false;
         };
-        void inTurn(deps.client, { isAhead, holds: isNoted }, show);
+        const told = inTurn(deps.client, { isAhead, holds: () => isNoted() && holds() }, show);
+        void told.then((isTold) => isTold || !isNoted() || noticed.delete(sessionId));
+    };
+    /** OpenCode takes a toast also where no terminal is left, so the other terminals are told only while one is connected. */
+    const noticeKeepsFailing = (sessionId: string): void => {
+        if (keepsFailingNoticed.has(sessionId)) return;
+        const here = () => KEEPS_FAILING_NOTICE;
+        const inOthers = keepsFailingNoticedElsewhere;
+        const elsewhere = KEEPS_FAILING_ELSEWHERE_NOTICE;
+        const holds = () => keepsFailing.has(sessionId) && !isUnattended();
+        noticeSessionOnce(sessionId, keepsFailingNoticed, here, inOthers, elsewhere, false, holds);
     };
     /** For words that say "this request", once in a session that was told `behind` last. The first one, with nothing
      * behind it, is of a declined request, and the one behind it of an applied one. At its turn the session's own terminals
@@ -1642,6 +1661,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             if (outcome.kernelStoreRefused)
                 noticeKernelRefusal(sessionId, outcome.kernelStoreRefused);
             if (outcome.hasMemoryBlock) noticeOwn(sessionId, UP_AGAIN_NOTICE, NOT_UP_NOTICE);
+            if (outcome.keepsFailing === false) keepsFailing.delete(sessionId);
+            else if (outcome.keepsFailing && !subagentSessions.has(sessionId)) {
+                keepsFailing.set(sessionId, true);
+                noticeKeepsFailing(sessionId);
+            }
             return;
         }
         const refused = refusedNotice(outcome, "opencode");
@@ -1708,6 +1732,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             memoryNoticed.delete(sessionId);
             ended.delete(sessionId);
             stateNoticed.delete(sessionId);
+            keepsFailingNoticed.delete(sessionId);
+            keepsFailingNoticedElsewhere.delete(sessionId);
+            keepsFailing.delete(sessionId);
             noHistoryNoticed.delete(sessionId);
             noHistoryNoticedElsewhere.delete(sessionId);
             noHistory.delete(sessionId);

@@ -134,7 +134,10 @@ import {
 } from "@eidnara/opencode/shared/provider-address";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { resolveFallbackChain } from "@eidnara/opencode/shared/resolve-fallbacks";
-import { refusedModelNotices } from "@eidnara/opencode/shared/summarizer-failure";
+import {
+    KEEPS_FAILING_NOTICE,
+    refusedModelNotices,
+} from "@eidnara/opencode/shared/summarizer-failure";
 import {
     summarizerOffNotice,
     tellSummarizerOff,
@@ -1214,6 +1217,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const notUpNoticed = new Set<string>();
     const upAgainNoticed = new Set<string>();
     const stateNoticed = new Set<string>();
+    const keepsFailingNoticed = new Set<string>();
     // The names of missing models each session has been told of.
     const refusedModelsNoticed = new Map<string, Set<string>>();
     // Pi shares these options across before_agent_start handlers. Read the override flag only
@@ -1325,6 +1329,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 refusedSessions.add(sessionId);
             } else if (outcome && !refused) refusedNotices.delete(sessionId);
             if (outcome?.kind === "applied") refusedSessions.delete(sessionId);
+            const keepsFailing = outcome?.kind === "applied" && outcome.keepsFailing;
             const isBack = outcome?.kind === "applied" && outcome.hasMemoryBlock;
             // With no project, or with memory or its block off by the user's own setting, no request lacks it.
             const { enabled, auto_inject } = deps.config.memory;
@@ -1345,6 +1350,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 [lacksMemory, notUpNoticed, NOT_UP_NOTICE],
                 [isBack && notUpNoticed.has(sessionId), upAgainNoticed, UP_AGAIN_NOTICE],
                 [declined?.sessionStateUnsupported, stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE],
+                [keepsFailing, keepsFailingNoticed, KEEPS_FAILING_NOTICE],
             ] as const) {
                 if (!isDue || noticed.has(sessionId)) continue;
                 // Pi throws on a context it has replaced. The notice waits for the next pass that

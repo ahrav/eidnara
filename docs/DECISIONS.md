@@ -2781,3 +2781,34 @@ exception and no precedent.
   `packages/opencode-plugin/src/shared/memory-capture-native.test.ts`,
   `packages/opencode-plugin/src/hooks/context/hook.test.ts` and
   `packages/pi-plugin/src/index-session-release.test.ts`.
+
+### D125. Eight failed tries in a row at a session's summary are told once, whatever the cause was
+
+- State: in force with the pull request that adds this entry.
+- Choice: where eight runs of the summarizer for a session in a row gave no summary, the terminal says so once in that
+  session, with `/eidnara-status` for the cause and what helps. One rule stands for all causes, also for one that
+  nobody has a name for yet.
+- How long *once* holds: for as long as the plugin's process holds that it told. OpenCode's holds it for the last 1,000
+  such sessions. Pi begins a new runtime at a reload, a resume and a switch, so a session that is opened again is told
+  again while the row lasts. The daemon has the count, and no plugin tells it what a user has read.
+- Where: in OpenCode the terminals that show the session, or else the others by words that name no session as theirs. A
+  server without a terminal of Eidnara's plugin leaves it untold, since OpenCode takes a toast there also where nobody
+  is. A notice that waits for its turn is dropped once the daemon says that the row has ended.
+- Why eight: where a failure counts for the part, a run differs from the one before it, by other examples from the
+  third on and by a shorter part from the fifth on, so a user has nothing to do yet. Behind the eighth nothing new is
+  tried. With a minute between two tries the eighth comes some eight minutes behind the first, and where the cause has
+  no name some half an hour, by the waits of D78. A shorter failure of a provider stays untold.
+- What counts: a run, however many models of the chain it asked. The store's list of the last eight firings has an entry
+  for each model, so with two models it can show no more than four runs. The count is therefore a number of its own in
+  the record that such a run leaves. An earlier release reads past it, and a row that such a release wrote counts from
+  nothing.
+- What does not end the row: the note that takes the place of a part. It is no summary, and with a content filter it
+  comes behind five runs, so the user would hear nothing while one part after another leaves the request.
+- What it leaves out: a daemon without the key or without a copy of the harness, which the terminal has told of by
+  then, and a run that gave way to an edit of the session or to a restart of the daemon.
+- Known limits: a provider that is down can bring this notice and the one on memory that is not read, since each is
+  another loss. A request that is full before the eighth try and waits says so by a notice of its own.
+- Evidence: `a_session_keeps_failing_behind_eight_runs_that_failed_in_a_row` in
+  `crates/daemon/src/history_summarizer.rs`, and the tests of "keep failing" in
+  `packages/opencode-plugin/src/hooks/context/hook.test.ts` and
+  `packages/pi-plugin/src/transform/pi-delivery.test.ts`.

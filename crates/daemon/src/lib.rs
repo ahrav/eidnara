@@ -6742,6 +6742,7 @@ impl HandlerCore {
                     last_failure: None,
                     project_memory: None,
                     refused_models: None,
+                    keeps_failing: None,
                 });
             }
         };
@@ -6770,6 +6771,9 @@ impl HandlerCore {
             last_failure: loaded.meta.history_summarizer.last_failure.clone(),
             project_memory: None,
             refused_models: None,
+            keeps_failing: Some(history_summarizer::keeps_failing(
+                &loaded.meta.history_summarizer,
+            )),
         };
         // Written once per pending eligibility. A firing persisting its own transitions (entering awaiting, validating, publishing) would lose its row-version race to this write, so only an idle or awaiting row takes it.
         let blocked = |reason: &str| {
@@ -57062,6 +57066,11 @@ mod tests {
         expire_history_summarizer_backoff(&store);
         let waiting = call_transform_request(&handler, kept_request(big_messages(), 45_000)).await;
         assert_eq!(waiting["history_summarizer"]["no_fire"], "backoff");
+        assert_eq!(
+            waiting["history_summarizer"]["keeps_failing"],
+            tries >= 8,
+            "eight runs, however far a stop counts: {waiting}"
+        );
         let loaded = store.load("ses").unwrap();
         let mut meta = loaded.meta;
         meta.history_summarizer.failure_backoff_at_ms =
@@ -57087,7 +57096,15 @@ mod tests {
             "{title:?}"
         );
         assert_eq!(calls(), tries + 1, "the note calls no model");
-        let prompts = producer.prompts.lock().unwrap();
+        let prompts = producer.prompts.lock().unwrap().clone();
+        // This request begins a run over the next chunk, which asks a model at any moment from here on.
+        let behind = call_transform_request(&handler, kept_request(big_messages(), 45_000)).await;
+        let said = &behind["history_summarizer"];
+        assert_eq!(
+            said["keeps_failing"],
+            tries >= 8,
+            "the note is no summary: {said}"
+        );
         prompts.iter().map(String::len).collect()
     }
 

@@ -4162,6 +4162,22 @@ The host's own lines. For `opencode-aisdk` the reconstructed array holds each `u
 
 The `ok` response of a pass the daemon transformed carries `history_summarizer` diagnostics. Under native fold authority they hold `"no_fire": "native_authority"`; a consumer reads that member as the pass's fold authority (Section 7.10.3). They also name a run of the History Summarizer: `"fired": true` one that the pass began, but for `"started": false`, and `no_fire` with `"busy"`, `"reattaching"` or `"recovering"` one that the daemon follows already. `session.status`, a call of the same route that begins no pass, answers with the member `history_summarizer.run_alive`, `true` while the daemon's process follows a run of the session whose summary can still be stored, be it one that a pass began or one that a later pass has taken up. A run ends with the daemon's process: behind a restart the member is `true` only for the moment in which the daemon looks for the earlier one, and the daemon begins it once more, a minute later. The summary of a run that `session.wrapup` began in this process is stored only while no later pass has begun: such a pass ends that run. Where it begins none in its place, it answers `no_fire` with `"superseded"`, which names no run to wait for, and `run_alive` is `false` until a later pass begins one. `"no_models"`, `"eidnara_off"`, `"compaction_off"` and `"config_unread"` name no run either: the daemon makes no new summary until the user's file names a model, turns none off, can be read, and holds no key at its top, in `memory`, in `history_summarizer` or in `compaction` that the schema does not name. A consumer that holds a request back for a summary asks by that call, and begins another pass for that request only behind the answer `false`. An absent member, or a call that fails, says nothing of the run. For a `pi` session the diagnostics hold `refused_models` while its configuration names a model that Pi does not have and a model call of the daemon has ended on that: `{"models": [{"named", "taken"}], "summarizer_stopped"}`, where `named` is the configured `provider/model`, `taken` the listed model that Pi would have used in its place, and `summarizer_stopped` says that the summarizer has no other model. A consumer tells its user once for each name and session. `session.status` carries the same member at its top level.
 
+The same diagnostics have the member `keeps_failing`, `true` where eight runs of the session in a
+row, or more, ended without a summary, whatever the cause was. A run counts once, however many
+models it asked. A run that gave way to an edit of the session, or that a restart of the daemon cut,
+does not count and does not end the row, nor does a placeholder. A summary by a model ends it, and so
+does another model chain. The member is `false` otherwise, and also where each model of the chain
+failed with `credential_missing` or `harness_unavailable`, which the answer to the route has told. So
+`false` does not say that the next run will succeed. The member is absent where the pass did not load
+the state that counts the runs, as under native fold authority.
+
+Both plugins tell their user of it once in a session for as long as they hold that they did: OpenCode's
+in its process and for the last 1,000 such sessions, Pi's in its runtime, which a reload, a resume and a
+switch of the session begin anew. So a session that is opened again is told again while the row lasts.
+OpenCode's plugin tells the terminals that show the session, or else the others without the words "this
+session". It stays untold where a server has no terminal of Eidnara's plugin connected, and it is
+dropped where `false` comes ahead of its turn.
+
 `project_memory_epoch` is `"held"` on the pass that keeps m0 as composed across a changed
 project-memory revision or a pending state-sync epoch (Section 7.9) and is absent otherwise. It
 travels only in the `ok` response of the pass that committed the hold, and a later pass does not

@@ -13,7 +13,11 @@ import * as capture from "./memory-capture";
 import { OTHER_LIBRARY, OTHER_THAN_FIRST, UNSTATED_ADDRESS } from "./moved-address";
 import { networkNotice } from "./network-report";
 import { fitNotice, MAX_NOTICE_WORDS, wholeNotice, wordsIn } from "./notice-limit";
-import { refusedModelNotices } from "./summarizer-failure";
+import {
+    KEEPS_FAILING_ELSEWHERE_NOTICE,
+    KEEPS_FAILING_NOTICE,
+    refusedModelNotices,
+} from "./summarizer-failure";
 import { summarizerOffNotice } from "./summarizer-off-notice";
 
 const REST = "Eidnara's log has the rest.";
@@ -204,6 +208,8 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
             elsewhere: capture.givenUpToast({ count: 3, unopened: 1, elsewhere: 2, ...days }),
             "all three": capture.givenUpToast(all),
             "without a model": capture.givenUpToast(all, off),
+            "keeps failing": KEEPS_FAILING_NOTICE,
+            "keeps failing elsewhere": KEEPS_FAILING_ELSEWHERE_NOTICE,
             repeat: capture.rejectedRepeatNotice([`mem_${"0".repeat(32)}`]),
             foreign: capture.foreignSessionNotice("start a new session"),
             "came on": capture.captureCameOnNotice(undefined),

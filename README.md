@@ -709,10 +709,10 @@ What a fresh install does:
 - When the last try to summarize a session failed, because of a key, the name of the model, or anything else,
   `/eidnara-status` names each model, the reason and what to do; Pi's status dialog does so for the first model and
   names the others with the reason, and the OpenCode sidebar names the first model and the reason. The line goes when a
-  model gives a usable summary. After you configure another model it goes at the next message that finds no summary under
-  way. `eidnara doctor` tells the same of the last run of all sessions of a harness, from the daemon's start on; it does
-  not ask a daemon that `host.connection_file` names. It names no model where your model chain has changed since that
-  run.
+  model gives a usable summary. After eight failed tries in a row a notice says so once in the session. After you
+  configure another model the line goes at the next message that finds no summary under way. `eidnara doctor` tells the
+  same of the last run of all sessions of a harness, from the daemon's start on; it does not ask a daemon that
+  `host.connection_file` names. It names no model where your model chain has changed since that run.
 - The daemon passes the starter's network settings to the harnesses that make its model calls: `HTTPS_PROXY`,
   `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY`, in both cases, and a copy of the certificates from `NODE_EXTRA_CA_CERTS`.
   For Pi, `httpProxy` of your own Pi settings counts too. The daemon keeps the settings until it stops; a session that

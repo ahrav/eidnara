@@ -168,6 +168,11 @@ pub enum ModelFailureCause {
 }
 
 impl ModelFailureCause {
+    /// Whether the harness tells its user of this ahead of any run, by the answer to the session's route.
+    pub fn is_told_at_the_route(self) -> bool {
+        matches!(self, Self::CredentialMissing | Self::HarnessUnavailable)
+    }
+
     /// Whether nothing tells why the run ended, so nothing tells either that it cost nothing or that another one ends in a better way. Every cause stands here by its name: one that is added has to be sorted.
     pub fn is_unexplained(self) -> bool {
         match self {
