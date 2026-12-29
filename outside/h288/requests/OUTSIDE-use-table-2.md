@@ -6,7 +6,7 @@ Nothing. This is an outside seat's result table for the lead (seat h288, use, us
 
 ## What I have
 
-Seven tellings typed into the terminals of Pi and OpenCode (a tmux pane; six of the story as the documents tell it, table C2, and `tuiE` of the first finding), 78 tellings by the rig's `cell.ts` (one data root, one home and one folder each) and twenty-one sessions by hand (`trial1`, `hand1` to `hand19`, `hand15` twice; `hand1` void by a fault of my own scripted model), on the release `eidnara-2026.12.28.4` (a932e6fb7, "rel") and the default branch's tip 64398ec5b ("tip"), 29 December 2026, host x86_64. R: the old decision's value stands at that place. M: the correction's. "Right at": seconds from the first command of the telling to the host's `RESULT` line with the correction, the typing done by the rig.
+Seven tellings typed into the terminals of Pi and OpenCode (a tmux pane; six of the story as the documents tell it, table C2, and `tuiE` of the first finding), 78 tellings by the rig's `cell.ts` (one data root, one home and one folder each) and twenty-two sessions by hand (`trial1`, `hand1` to `hand20`, `hand15` twice; `hand1` void by a fault of my own scripted model), on the release `eidnara-2026.12.28.4` (a932e6fb7, "rel") and the default branch's tip 64398ec5b ("tip"), 29 December 2026, host x86_64. R: the old decision's value stands at that place. M: the correction's. "Right at": seconds from the first command of the telling to the host's `RESULT` line with the correction, the typing done by the rig.
 
 ### C2. The six tellings typed into the terminals
 
@@ -54,6 +54,7 @@ The same telling against itself (Pi first, checkout, H, tip, five times): 18.8 t
 | `cut`: K at the worst moment, the power cut behind the agent's `Noted.` to the correction; tip | 4 | no list between | step 8 (after `eidnara daemon start`): `RESULT: ... release branch only. [the Read of the saved pair answered content: unchanged since the task read it]`; step 9: block, search and list R; no surface of the first harness or of the host said that a correction waits. Opening the second harness again read it (4 of 4), and the host's task then printed the correction with `changed`. Finding `OUTSIDE-use-power-cut-behind-the-correction`. |
 | `hand8`: U into another install directory, the host's task left on the old gateway | 1 | `daemon_unreachable`, `another_build` | a loop of two notices. Finding `OUTSIDE-use-another-build-loop`. |
 | `hand9`, `hand10`: each act one `pi -p` or `opencode run` | 2 | `1 message waits to be read for memory` | no memory at all. Finding `OUTSIDE-use-one-shot-says-waits`. |
+| `hand20`: the id that the harnesses' lists show behind the correction (the newest version's, not the contract's key), handed to the host's Read at revision 1, 2 and 3 | 1 | none | `{"outcome":"changed","key":"<the first id>","revision":2}` and then the correction, 3 of 3: a person can hand the list's id to a host, as the tool mode's section says. |
 
 ### E. The counts
 
