@@ -8,7 +8,7 @@ Nothing. This is an outside seat's finding for the lead.
 
 Seat h293 (explore, system), the close of the bet "the edit without the summary", for the source's statement O5.2. The figures are those of `OUTSIDE-explore-table-requests-1`, `-2`, `OUTSIDE-explore-cache-cost-of-a-drop` and `OUTSIDE-explore-table-ways-wrong`; the code is the prototype on `eid-outside/eid-1/outside-h293-system`.
 
-**The smallest ticket, in lines of code.** One user-tier key, `compaction.edits`, false where it is not set: where it is true, `eidnara_reduce` is offered and the fold engine serves the session's marks and drops also where Eidnara makes no summary; nothing else of the fold changes, and the harness's own compaction stays on. That is the prototype's first commit, `e620f5029`, by `git diff --numstat`:
+**The smallest ticket, in lines of code.** One user-tier key, `compaction.edits`, false where it is not set: where it is true, `eidnara_reduce` is offered and the fold engine serves the session's marks and drops also where Eidnara makes no summary; no summary is made there, and the harness's own compaction stays on. That is the prototype's first commit, `e620f5029`, by `git diff --numstat`:
 
 | File | + | − | What |
 | --- | --- | --- | --- |
@@ -22,6 +22,8 @@ Seat h293 (explore, system), the close of the bet "the edit without the summary"
 | `packages/pi-plugin/src/index.ts` | 7 | 4 | Pi registers the tool, sends `tool_present` and strips echoed tags by the offer |
 | `assets/eidnara.schema.json` (generated) | 7 | 1 | |
 | 9 files | 68 | 17 | no test and no document in the prototype |
+
+Of the 61 lines added to the 8 source files, 48 are code and 13 are comments; the count is `git diff --numstat`, since I found no script of the repository that counts production lines. The second commit's 6 lines are 2 of code.
 
 What the repository's own checks said of it on this host: `tsc` of both plugin packages passes, their lint exits 0, `scripts/forbid-comment-markers.sh` exits 0, `cargo fmt --check` exits 0. The tests name what the ticket still has to touch: the daemon's tests did not compile until two lines of test code knew the key (a test's `DaemonConfig` literal in `lib.rs`, the match of `who_is_asked_tests.rs`); then `cargo test -p daemon --lib -- config:: who_is_asked fold_authority` passes 271 of 273 (`hostile_project_tier_cannot_change_privileged_values_and_warns_per_key`: "hostile fixture must set CompactionEdits"; `every_consumed_pointer_is_a_classified_config_key`: 38 against 37), `bun test` of `packages/opencode-plugin` passes 6,960 of 6,966 with 2 skipped (4 expectations of the default configuration, each `+ "edits": false`), of `packages/pi-plugin` 1,588 of 1,591 (3 of the same kind), and `cargo test -p context-core -p cache-stability` passes whole. So: about 70 lines of production code in 9 files, about ten expectations, and its own tests (the key's tier, the three sessions offer the tool, a session with the key and no model fires no summarizer). Without the key the build changes nothing in a session that Eidnara does not fold: the day with the fold off on the build of both commits sends 4,348,665 tokens in Pi, the tip's figure to the token, and 4,907,852 against 4,906,197 in OpenCode, with no tag and no tool in any request (cells `pi-B-offc-N`, `oc-B-offc-N`). Not in the prototype and owed by a ticket: a word of its own in `/eidnara-status`, the doctor and setup, which today say "Eidnara does not fold" or "OpenCode's native compaction folds" of a session that the daemon reports as "Eidnara folds".
 
