@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HostCallError } from "@eidnara/opencode/shared/host-client";
+import { MockProvider } from "../src/mock-provider/server";
+import { PiRpcClient, type PiRpcEvent } from "../src/pi-runner/rpc-client";
 import {
     awaitStore,
     BASE_MS,
@@ -17,7 +19,7 @@ import {
     userConfig,
     writeTextSession,
 } from "../src/pi-runner/rust-fixture";
-import { detectPiPrereqs } from "../src/pi-runner/spawn";
+import { createPiIsolatedEnv, detectPiPrereqs } from "../src/pi-runner/spawn";
 import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import { detectRustModePrereqs, type HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import {
@@ -2723,4 +2725,108 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
             }
         });
     }
+
+    // Way 4 with the shipped program: two `pi` processes in RPC mode on one session file, as two terminals of one
+    // directory give, over a mock provider that reports a nearly full window.
+    cell("pi w4 the pi command twice", async () => {
+        const session = "pi-cli-two";
+        const { root, stack } = await start(session);
+        const env = createPiIsolatedEnv();
+        const file = join(root, `${session}.jsonl`);
+        writeTextSession(file, session, env.workdir, 50);
+        const identity = { project_root: env.workdir, harness: "pi", session };
+        const mock = new MockProvider();
+        const { baseURL } = await mock.start();
+        const SENTENCES = SENTENCE.repeat(12);
+        mock.setDefault({
+            text: `${SENTENCES}answered.`,
+            usage: { input_tokens: 172_000, output_tokens: 200, cache_creation_input_tokens: 0 },
+        });
+        const options = {
+            env,
+            mockProviderURL: baseURL,
+            modelContextLimit: 200_000,
+            piSettingsExtra: EVICTING,
+            sessionFile: file,
+            eidnaraConfig: {
+                history_summarizer: { model: "fixture/deterministic" },
+                host: { connection_file: stack.connectionFile },
+                memory: { auto_search: { enabled: false } },
+            },
+        };
+        const first = new PiRpcClient(options);
+        const second = new PiRpcClient({ ...options, keepsConfigs: true });
+        const notices: Record<string, string[]> = { first: [], second: [] };
+        /** One prompt of `who`, and the request that the provider got for it: its first text and its size. */
+        const turn = async (who: "first" | "second", n: number): Promise<string> => {
+            const rpc = who === "first" ? first : second;
+            const marker = `${who} turn ${n}.`;
+            const before = (await stack.backendCounters()).started;
+            const ended = new Promise<void>((resolve, reject) => {
+                const timer = setTimeout(() => reject(new Error(`${marker} did not end`)), 120_000);
+                const off = rpc.onEvent((event: PiRpcEvent) => {
+                    if (event.type !== "agent_end") return;
+                    clearTimeout(timer);
+                    off();
+                    resolve();
+                });
+            });
+            await rpc.sendCommand("prompt", { message: `${SENTENCES}${marker}` });
+            await ended;
+            // The eviction runs behind the turn, once Pi is idle.
+            await Bun.sleep(400);
+            await settled(stack);
+            const sent = mock
+                .requests()
+                .filter(({ body }) =>
+                    JSON.stringify(body.messages?.at(-1)?.content ?? "").includes(marker),
+                )
+                .at(-1);
+            const texts = (sent?.body.messages ?? []).map(({ content }) =>
+                typeof content === "string"
+                    ? content
+                    : (content as { text?: string }[]).map(({ text }) => text ?? "").join(""),
+            );
+            const headings = segmentRanges(texts.slice(0, 2).join("\n")).length;
+            const stored = await storedSegments(stack, identity);
+            return `${marker} request: ${texts.length} messages, ${texts.join("").length} chars, ${headings} summaries shown, begins "${(texts[0] ?? "").slice(0, 44).replace(/\n/g, " ")}"; runs+${(await stack.backendCounters()).started - before}; stored ${stored.length === 0 ? "none" : `${stored[0]?.range}..${stored.at(-1)?.range} (${stored.length})`}; rendered ${await renderedEnd(stack, identity)}`;
+        };
+        const trace: string[] = [];
+        try {
+            for (const [name, rpc] of [
+                ["first", first],
+                ["second", second],
+            ] as const) {
+                rpc.onEvent((event: PiRpcEvent) => {
+                    const text = JSON.stringify(event);
+                    if (event.type === "extension_ui_request" && text.includes("notify"))
+                        notices[name]?.push(text.slice(0, 260));
+                });
+                await rpc.start();
+                // Pi answers its state once it has read the file, so both hold it before any turn.
+                await rpc.sendCommand("get_state");
+            }
+            for (let n = 1; n <= 14; n += 1) trace.push(await turn("first", n));
+            for (let n = 1; n <= 4; n += 1) {
+                trace.push(await turn("second", n));
+                trace.push(await turn("first", 14 + n));
+            }
+            const lines = readFileSync(file, "utf8").trimEnd().split("\n");
+            const rows = lines.filter((line) => line.includes('"type":"compaction"')).length;
+            console.log(
+                `[h266] pi w4 the pi command twice\n    ${trace.join("\n    ")}\n    Pi's file: ${lines.length} lines, ${rows} compaction rows\n    notices: ${JSON.stringify(notices)}`,
+            );
+            writeFileSync(
+                OUT,
+                `${JSON.stringify({ harness: "pi", way: "w4 the pi command twice on one session file", run: 1, trace, notices, fileLines: lines.length, compactionRows: rows })}\n`,
+                { flag: "a" },
+            );
+        } finally {
+            await first.shutdown().catch(() => undefined);
+            await second.shutdown().catch(() => undefined);
+            await mock.stop();
+            await stack.stop();
+            rmSync(env.baseDir, { recursive: true, force: true });
+        }
+    });
 });
