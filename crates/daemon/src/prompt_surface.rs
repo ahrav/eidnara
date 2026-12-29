@@ -225,12 +225,14 @@ pub fn guidance_asset(preset: PromptSurfacePreset, variant: GuidanceVariant) -> 
 
 /// The authored guidance for a route whose memory is off: that of [`guidance_asset`] less what it says of `eidnara_memory`, with no word that the other lacks. So a change of the one is a change of both.
 pub fn memory_off_guidance(preset: PromptSurfacePreset, variant: GuidanceVariant) -> &'static str {
-    use {GuidanceVariant::NoReduce, PromptSurfacePreset::Light};
+    use {GuidanceVariant as V, PromptSurfacePreset as P};
     match (preset, variant) {
-        (Light, NoReduce) => include_str!("../assets/guidance_light_no_reduce_memory_off.txt"),
-        (Light, _) => include_str!("../assets/guidance_light_primary_memory_off.txt"),
-        (_, NoReduce) => include_str!("../assets/guidance_no_reduce_memory_off.txt"),
-        _ => include_str!("../assets/guidance_primary_memory_off.txt"),
+        (P::Full, V::Full) => include_str!("../assets/guidance_primary_memory_off.txt"),
+        (P::Full, V::NoReduce) => include_str!("../assets/guidance_no_reduce_memory_off.txt"),
+        (P::Light, V::Full) => include_str!("../assets/guidance_light_primary_memory_off.txt"),
+        (P::Light, V::NoReduce) => {
+            include_str!("../assets/guidance_light_no_reduce_memory_off.txt")
+        }
     }
 }
 

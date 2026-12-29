@@ -37224,27 +37224,27 @@ mod tests {
         let own = "## Eidnara\n\nMy own words on eidnara_memory.";
         std::fs::write(files.path().join("own.md"), own).unwrap();
         let mut routes = 0;
-        let mut ask = |text: &str, preset: &str, tool_present: bool, profile: &str| {
-            std::fs::write(&user, text).unwrap();
-            routes += 1;
-            let session = format!("ses-{routes}");
-            let mut route = binding(project.to_str().unwrap(), &session);
-            route.config = ConfigCache::default().effective_for_paths(&user, files.path());
-            handler.bind_route(test_route(100 + routes), route);
-            handler
-                .guidance_dates
-                .lock()
-                .unwrap()
-                .insert(session.clone(), "Today's date: Fri Jan 01 2016".to_string());
-            let request = json!({
-                "kind": "guidance.get",
-                "session_id": session,
-                "serializer_profile": profile,
-                "tool_present": tool_present,
-                "preset": preset,
-            });
-            call_dispatch_request_on_channel(&handler, 100 + routes, request)
-        };
+        // One session for a preset: each request is of a route that it opened anew, under the file as it then stood.
+        let mut ask =
+            |session: &str, text: &str, preset: &str, tool_present: bool, profile: &str| {
+                std::fs::write(&user, text).unwrap();
+                routes += 1;
+                let mut route = binding(project.to_str().unwrap(), session);
+                route.config = ConfigCache::default().effective_for_paths(&user, files.path());
+                handler.bind_route(test_route(100 + routes), route);
+                handler.guidance_dates.lock().unwrap().insert(
+                    session.to_string(),
+                    "Today's date: Fri Jan 01 2016".to_string(),
+                );
+                let request = json!({
+                    "kind": "guidance.get",
+                    "session_id": session,
+                    "serializer_profile": profile,
+                    "tool_present": tool_present,
+                    "preset": preset,
+                });
+                call_dispatch_request_on_channel(&handler, 100 + routes, request)
+            };
         let off = r#"{ "memory": { "enabled": false } }"#;
         for (preset, tool_present, standing) in [
             ("full", true, prompt_surface::GUIDANCE_FULL_PRIMARY),
@@ -37257,15 +37257,23 @@ mod tests {
             ),
         ] {
             let dated = |text: &str| format!("{text}\nToday's date: Fri Jan 01 2016");
-            for profile in ["claude-code-anthropic", "opencode-aisdk", "pi"] {
+            // The last one has no tags, so it goes without the lines on them, whatever tool it has.
+            let profiles = [
+                "claude-code-anthropic",
+                "opencode-aisdk",
+                "pi",
+                "owned-llmrunner",
+            ];
+            for profile in &profiles[..if tool_present { 3 } else { 4 }] {
+                let tool_present = tool_present || *profile == "owned-llmrunner";
                 let case = format!("{preset} {tool_present} {profile}");
                 for on in ["{}", r#"{ "memory": { "auto_capture": false } }"#] {
-                    let given = ask(on, preset, tool_present, profile).await;
+                    let given = ask(preset, on, preset, tool_present, profile).await;
                     assert_eq!(given["bytes"], dated(standing), "{case} {on}");
                     let hash = sha256_hex(dated(standing).as_bytes());
                     assert_eq!(given["hash"], hash, "{case} {on}");
                 }
-                let given = ask(off, preset, tool_present, profile).await;
+                let given = ask(preset, off, preset, tool_present, profile).await;
                 let bytes = given["bytes"].as_str().unwrap();
                 assert_eq!(bytes.find("eidnara_memory"), None, "{case}: {bytes}");
                 assert_eq!(
@@ -37281,7 +37289,7 @@ mod tests {
             "memory": { "enabled": false },
             "prompt_surface": { "guidance_override_path": "own.md" }
         }"#;
-        let given = ask(own_file, "full", true, "opencode-aisdk").await;
+        let given = ask("own", own_file, "full", true, "opencode-aisdk").await;
         assert_eq!(
             given["bytes"],
             format!("{own}\nToday's date: Fri Jan 01 2016")

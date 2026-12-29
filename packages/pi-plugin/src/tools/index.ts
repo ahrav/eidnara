@@ -79,10 +79,13 @@ export function registerEidnaraTools(pi: ExtensionAPI, opts: RegisterToolsOption
             warn: (message) => console.warn(`[eidnara][pi] config warning: ${message}`),
         });
     const registration = promptSurfaceRuntime.resolveRegistration(opts.promptSurface);
-    const full = opts.memoryToolEnabled === false ? withoutMemoryTool : (text: string) => text;
+    const asOffered = opts.memoryToolEnabled === false ? withoutMemoryTool : (text: string) => text;
     const surfaceTool = <T extends { name: string; description: string }>(definition: T): T => ({
         ...definition,
-        description: registration.descriptionFor(definition.name, full(definition.description)),
+        description: registration.descriptionFor(
+            definition.name,
+            asOffered(definition.description),
+        ),
     });
 
     pi.registerTool(
@@ -257,8 +260,8 @@ export function giveBackTools(
     if (inactive.length === 0) return [];
     const list = argv.filter((_, at) => ["--tools", "-t"].includes(argv[at - 1] ?? "")).at(-1);
     const switches = list?.split(",").map((entry) => entry.trim()) ?? [];
-    const lost = toolsIn(gone, pi, ctx);
-    const back = inactive.filter((name) => lost.includes(name) && !switches.includes(`-${name}`));
+    const taken = toolsIn(gone, pi, ctx);
+    const back = inactive.filter((name) => taken.includes(name) && !switches.includes(`-${name}`));
     if (back.length === 0) return [];
     pi.setActiveTools([...pi.getActiveTools(), ...back]);
     return back.filter((name) => pi.getActiveTools().includes(name));

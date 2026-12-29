@@ -67,8 +67,9 @@ schemas, and the pi `allowedActions` since `3a3b916b7`.
   registers it with `allowedActions: opts.memoryActions`, and the default
   applies where that option is left out;
   `packages/pi-plugin/src/subagent-entry.ts:63` `memoryToolEnabled: false`;
-  `packages/pi-plugin/src/index.ts#startPiEidnaraRuntime` `memoryToolEnabled: true`
-  and `memoryActions: eidnaraMemoryActions(bootProjectDeps.config)`.
+  `packages/pi-plugin/src/index.ts#startPiEidnaraRuntime`
+  `memoryToolEnabled: !memoryLeftOut`, off where the user's own file turned memory
+  off, and `memoryActions: eidnaraMemoryActions(bootProjectDeps.config)`.
 - Tests (opencode, `tools.test.ts`):
   `packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1273-1282` approve, enforce, and
   `delete` refusals; `:1285-1363` allowlist suite (`:1308` empty list refuses

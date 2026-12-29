@@ -880,9 +880,12 @@ describe("a session that was opened without Eidnara", () => {
                 isLeftOut ? [LEFT_OUT] : [],
             );
             const [said] = registered.filter((line) => line.includes("registered tools: "));
-            const four = kept.filter((name) => FOUR.includes(name));
-            for (const name of FOUR)
-                expect(said?.split(" (")[0]?.includes(name)).toBe(four.includes(name));
+            const memory = isLeftOut ? "" : " eidnara_memory,";
+            expect(said).toBe(
+                isUnread
+                    ? "[eidnara][pi] registered tools: eidnara_search, eidnara_memory, eidnara_note, todowrite; registered /todos (eidnara_reduce unavailable in compaction-off mode)"
+                    : `[eidnara][pi] registered tools: eidnara_search,${memory} eidnara_note, todowrite, eidnara_reduce; registered /todos`,
+            );
             const refuses = isUnread || project?.enabled === false;
             if (isLeftOut) expect(answer).toBeUndefined();
             else if (refuses)
@@ -931,6 +934,46 @@ describe("a session that was opened without Eidnara", () => {
             await open([eidnara], OFF);
             expect(await open([eidnara])).toEqual(LESS);
             expect([marks(), logged]).toEqual([[], []]);
+        });
+
+        // Rejects an entry that holds for a later removal, and a return that asks nothing of this opening's switch.
+        it("keeps off what Pi's own switch removed behind a return", async () => {
+            await open([eidnara]);
+            await open([eidnara], OFF);
+            const argv = process.argv;
+            process.argv = [...argv, "--tools", "-eidnara_memory"];
+            try {
+                expect(await open([eidnara], { tools: ["-eidnara_memory"] })).toEqual(LESS);
+            } finally {
+                process.argv = argv;
+            }
+            expect(logged).toEqual([]);
+            expect(await open([eidnara])).toEqual(ALL);
+            expect(await open([eidnara], { tools: ["-eidnara_memory"] })).toEqual(LESS);
+            expect(await open([eidnara])).toEqual(LESS);
+            expect(logged).toEqual([BACK]);
+        });
+
+        // Rejects a return at the session's start alone.
+        it("has it still behind a step in the tree to where memory was off", async () => {
+            await open([eidnara]);
+            const on = sessionAt().getLeafId() ?? "";
+            await open([eidnara], OFF);
+            const off = sessionAt().getLeafId() ?? "";
+            const behindFirst = (_: Pi, session: Session) => session.navigateTree(off);
+            const listed = await open([eidnara], { from: on, behindFirst });
+            expect(listed).toContain("eidnara_memory");
+            expect(logged).toEqual([BACK]);
+        });
+
+        // Rejects a removal that counts as one of an opening without Eidnara, since the tool was the last of its own.
+        it("names memory as the cause where the tool was the only one of Eidnara's that was on", async () => {
+            const config = { todowrite: { enabled: false } };
+            const rest = drop("eidnara_search", "eidnara_note", "eidnara_reduce");
+            await open([eidnara], { config, behindFirst: rest });
+            await open([eidnara], { config: { ...config, ...OFF.config } });
+            expect(await open([eidnara], { config })).toEqual([...PI, "eidnara_memory"].sort());
+            expect(logged).toEqual([BACK]);
         });
 
         it("writes no entry where the session never had the tool, which Pi then adds itself", async () => {

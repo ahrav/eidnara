@@ -182,6 +182,12 @@ describe("createToolRegistry — memory off", () => {
         }
     });
 
+    it("leaves both tools out where compaction is off as well", () => {
+        const memoryOffSources = [{ tier: "user", shownPath: "/home/u/eidnara.jsonc" }] as const;
+        const tools = buildRegistry({ memoryOffSources, compaction: { enabled: false } as never });
+        expect(Object.keys(tools).sort()).toEqual(["eidnara_note", "eidnara_search"]);
+    });
+
     // Rejects a note tool that sends the agent to a tool which is not offered, and a cut in the user's own words.
     it("says in eidnara_note to use eidnara_memory where that one is registered alone", () => {
         const described = (config: Partial<EidnaraPluginConfig>) =>

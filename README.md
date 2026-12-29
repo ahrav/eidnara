@@ -1637,9 +1637,9 @@ memory off in your own file the agent is offered no `eidnara_memory`, and in Ope
 to memory. The tool goes by your file as the harness read it when its process loaded the plugin; the guidance goes by
 the daemon's read of its own user file each time a session's route opens. Where the two read different files, or until
 both have read an edit, the tool and the guidance can differ. With memory off in a project's file alone
-`eidnara_memory` is offered and refuses. In both, `eidnara_search` has the summaries alone; in OpenCode the tool and the
-guidance go, of a project's files, by the one at the checkout's root alone, wherever the session starts. Eidnara's
-other tools, its context management and what the session stored stay as they are. One command deletes the memories of one
+`eidnara_memory` is offered and refuses. In both, `eidnara_search` has the summaries alone; in OpenCode the tool goes,
+of a project's files, by the one at the checkout's root alone, wherever the session starts. Eidnara's other
+tools, its context management and what the session stored stay as they are. One command deletes the memories of one
 project and leaves its sessions' history and its notes, as
 [Deleting one project's memory](#deleting-one-projects-memory) says.
 Given a directory below a checkout's root it refuses, with nothing deleted; given the root, it does not delete what
