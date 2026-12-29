@@ -1196,6 +1196,15 @@ pub(super) async fn set_archive(handler: &Handler, project: &Path, archived: boo
     answer
 }
 
+/// Archives the project and restores it, and answers the time of the restore.
+pub(super) async fn restore_anew(handler: &Handler, project: &Path) -> i64 {
+    for archived in [true, false] {
+        set_archive(handler, project, archived).await;
+    }
+    let bindings = handler.bindings.lock().unwrap();
+    bindings.restored_at_ms(&capture_key(project)).unwrap()
+}
+
 /// A harness's routes that were bound ahead of the archive answer each call of the table as routes whose memory is off,
 /// read no store for it and store nothing, and behind the restore the same routes answer each as in the control. Rejects
 /// a state that is joined for the kernel routes alone, and one that a Bind alone reads.
@@ -1340,10 +1349,11 @@ async fn a_pass_under_an_archive_composes_no_memory() {
 }
 
 /// A route that was bound while the Kernel store was still closed is a route of an archived project once the store is
-/// open, and the open brings back when another project was restored. A message that is handed in before is queued, since
-/// nothing knows of the archive yet, and it waits: no request for work hands it out, and the restore abandons it. Rejects
-/// a load that a later Bind alone meets, one of the archives that stand alone, behind which a restart reads what was typed
-/// under an earlier one, and one that lets the queue drain under the archive or behind it.
+/// open. A message that is handed in before is queued, since nothing knows of the archive yet, and it waits: no request
+/// for work hands it out, and the restore abandons it. In another project, which was restored, a message said ahead of the
+/// restore is queued before the open and passed over behind it. Rejects a load that a later Bind alone meets, one of the
+/// archives that stand alone, behind which a restart reads what was typed under an earlier one, and one that lets the queue
+/// drain under the archive or behind it.
 #[tokio::test]
 async fn a_route_bound_ahead_of_the_stores_open_meets_the_stored_archive() {
     let data = tempfile::tempdir().unwrap();
@@ -1354,12 +1364,14 @@ async fn a_route_bound_ahead_of_the_stores_open_meets_the_stored_archive() {
         panic!("the test's descriptor is SQLite's");
     };
     let held = kernel::KernelStore::open(kernel_routes::kernel_root_for(path)).unwrap();
-    for (digest, state) in [
-        (capture_key(&project).as_str(), "archived"),
-        ("restored", "archived"),
-        ("restored", "open"),
+    let restored = data.path().join("restored");
+    std::fs::create_dir(&restored).unwrap();
+    for (root, state) in [
+        (&project, "archived"),
+        (&restored, "archived"),
+        (&restored, "open"),
     ] {
-        kernel_routes::archive::tests::log_archive(&held, digest, state, 0);
+        kernel_routes::archive::tests::log_archive(&held, &capture_key(root), state, 0);
     }
 
     let config = DaemonConfig {
@@ -1392,13 +1404,24 @@ async fn a_route_bound_ahead_of_the_stores_open_meets_the_stored_archive() {
     let typed = json!([{"id": "u1", "role": "user", "text": text}]);
     let queued = capture("memory.capture", "messages", typed).await;
     assert_eq!(queued["state"], "accepted", "{queued}");
+    let identity = kernel_route_fixtures::route_identity(&restored, "pi", "ses-2");
+    let bound = handler.bind(test_route(OTHER), identity).await;
+    assert!(matches!(bound, BindOutcome::Accept));
+    let said_early = async |id: &str| {
+        let message = json!({"id": id, "role": "user", "text": text, "created_at_ms": 1_000});
+        let request =
+            json!({"method": "memory.capture", "session_id": "ses-2", "messages": [message]});
+        tool_body(handler.dispatch_value(test_route(OTHER), request).await)
+    };
+    let early = said_early("u1").await;
+    assert_eq!(early["jobs"].as_array().map(Vec::len), Some(1), "{early}");
     drop(held);
     while handler.kernel.state() != kernel_routes::KernelState::Ready {
         assert!(Instant::now() < until, "the Kernel store opens");
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
-    let restored_at = (handler.bindings.lock().unwrap()).restored_at_ms("restored");
-    assert!(restored_at.is_some());
+    let behind = said_early("u2").await;
+    assert_eq!(behind, json!({"state": "accepted", "jobs": []}));
     let behind = ask().await;
     assert_eq!(behind["state"]["kind"], "available", "{behind}");
     // The store's tip is 3, so a page at snapshot 0 is one that read no store.
@@ -1421,7 +1444,8 @@ async fn a_route_bound_ahead_of_the_stores_open_meets_the_stored_archive() {
 /// behind the restore for the first time; what is said behind the restore is queued. A message of another workspace that
 /// is as old is queued, and so is one that a project's own no refused, once that file says yes. Rejects a state that stops
 /// the reading and not the intake, a floor at the archive's time, one that covers the last archive or all of them and not
-/// what came before, one kept for the whole data root, and one that a project's own file sets too.
+/// what came before, one that reads a message of the restore's own time or of none, one kept for the whole data root, one that
+/// a project's own file sets too, and one that a harness is told of as of the user's own yes.
 #[tokio::test]
 async fn what_is_typed_while_archived_is_not_read_into_memory_later() {
     /// Ahead of each archive of the test, and in the year 2100, behind each restore.
@@ -1429,11 +1453,15 @@ async fn what_is_typed_while_archived_is_not_read_into_memory_later() {
     const LATE: i64 = 4_102_444_800_000;
     let typed = |port: u32| format!("Use port {port} for staging.");
     let replied = |port: u32| format!("Staging uses port {port}.");
-    let request = |session: &str, port: u32, said_at_ms: i64| {
-        json!({"method": "memory.capture", "session_id": session, "messages": [
-            {"id": format!("u{port}"), "role": "user", "text": typed(port), "created_at_ms": said_at_ms},
-        ]})
+    let request = |session: &str, port: u32, said_at_ms: Option<i64>| {
+        let mut message = json!({"id": format!("u{port}"), "role": "user", "text": typed(port)});
+        if let Some(at) = said_at_ms {
+            message["created_at_ms"] = json!(at);
+        }
+        json!({"method": "memory.capture", "session_id": session, "messages": [message]})
     };
+    // Taken with no id, and with no word on a change of the user's file.
+    let passed_over = json!({"state": "accepted", "jobs": []});
     for archives in [true, false] {
         let (handler, _producer, store, dir, project) = session_over(Some(WHOLE)).await;
         let queued = || queued_texts(&store, &capture_key(&project));
@@ -1443,7 +1471,9 @@ async fn what_is_typed_while_archived_is_not_read_into_memory_later() {
             let answer = tool_body(asked.await);
             let reply = capture_ingress(&format!("m{port}"), "assistant", &replied(port), 1);
             let mut pass = serde_json::to_value(capture_transform_request(&[reply])).unwrap();
-            pass["native_messages"][0]["message"]["timestamp"] = json!(said_at_ms);
+            if let Some(at) = said_at_ms {
+                pass["native_messages"][0]["message"]["timestamp"] = json!(at);
+            }
             let served = call_transform_request(&handler, pass).await;
             assert_eq!(served["status"], "ok", "{served}");
             handler.tasks.close();
@@ -1461,39 +1491,43 @@ async fn what_is_typed_while_archived_is_not_read_into_memory_later() {
         };
         close(true).await;
         let meanwhile = now_ms();
-        assert_eq!(offer(4321, meanwhile).await["state"], "disabled");
+        assert_eq!(offer(4321, Some(meanwhile)).await["state"], "disabled");
         assert_eq!(queued(), [""; 0]);
         close(false).await;
-        let again = offer(4321, meanwhile).await;
-        assert_eq!(again["state"], "accepted", "{again}");
+        let again = offer(4321, Some(meanwhile)).await;
         if !archives {
+            assert_eq!(again["state"], "accepted", "{again}");
             assert_eq!(queued(), [typed(4321), replied(4321)]);
             continue;
         }
-        assert_eq!(again["jobs"], json!([]));
-        offer(6543, EARLY).await;
+        assert_eq!(again, passed_over);
+        let restored_at = {
+            let bindings = handler.bindings.lock().unwrap();
+            bindings.restored_at_ms(&capture_key(&project))
+        };
+        assert!(restored_at >= Some(meanwhile));
+        for (port, said_at_ms) in [(6543, Some(EARLY)), (7654, restored_at), (8765, None)] {
+            assert_eq!(offer(port, said_at_ms).await, passed_over, "{port}");
+        }
         assert_eq!(queued(), [""; 0]);
         let elsewhere = dir.path().join("elsewhere");
         std::fs::create_dir(&elsewhere).unwrap();
         let identity = kernel_route_fixtures::route_identity(&elsewhere, "pi", "ses-2");
         let bound = handler.bind(test_route(OTHER), identity).await;
         assert!(matches!(bound, BindOutcome::Accept));
-        let asked = handler.dispatch_value(test_route(OTHER), request("ses-2", 4321, meanwhile));
+        let asked =
+            handler.dispatch_value(test_route(OTHER), request("ses-2", 4321, Some(meanwhile)));
         assert_eq!(tool_body(asked.await)["state"], "accepted");
         assert_eq!(
             queued_texts(&store, &capture_key(&elsewhere)),
             [typed(4321)]
         );
-        offer(5432, LATE).await;
+        offer(5432, Some(LATE)).await;
         assert_eq!(queued(), [typed(5432), replied(5432)]);
 
         close(true).await;
         close(false).await;
-        let again = offer(4321, meanwhile).await;
-        assert_eq!(
-            (&again["state"], &again["jobs"]),
-            (&json!("accepted"), &json!([]))
-        );
+        assert_eq!(offer(4321, Some(meanwhile)).await, passed_over);
         assert!(!queued().contains(&typed(4321)));
     }
 }

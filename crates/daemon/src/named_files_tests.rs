@@ -1705,6 +1705,29 @@ async fn a_file_that_was_named_while_capture_was_off_is_not_recorded() {
     }
 }
 
+/// In a restored project a file that was named at the restore's time has no record, and one that was named behind it has
+/// one. Rejects a recorder that asks the user's file alone since when it may read.
+#[tokio::test]
+async fn a_file_that_was_named_ahead_of_a_restore_is_not_recorded() {
+    for (named_behind, records) in [(0, 0), (1, 1)] {
+        let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+        handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
+        let restored_at = memory_off_tests::restore_anew(&handler, &project).await;
+        let mut turn = pi_turn(true);
+        let opener = turn[0].as_object_mut().unwrap();
+        opener.extend([
+            ("type".to_owned(), json!("message")),
+            ("parentId".to_owned(), Value::Null),
+        ]);
+        turn[0]["message"]["timestamp"] = json!(restored_at + named_behind);
+        let served = serve_pi(&handler, WRITER, "writer", &turn).await.unwrap();
+        assert_eq!(served["status"], "ok", "{served}");
+        settle(&handler).await;
+        let stored = stored_records(&handler, &project).len();
+        assert_eq!(stored, records, "named {named_behind} ms behind it");
+    }
+}
+
 /// Over the routes: a Pi session's passes show the user naming a file and the agent reading
 /// it, the pass that shows the read records the file with the pass's time once its transform
 /// has succeeded, and another session's served block lists the file. A pass the daemon

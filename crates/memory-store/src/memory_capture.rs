@@ -5335,8 +5335,8 @@ mod tests {
 
     /// A restore takes what was first queued at the archive's time or later, of each principal and with a frozen plan too,
     /// and what a harness offered again meanwhile counts from its first time. Rejects a restore that leaves a message of
-    /// the archive's own millisecond, one that takes the project's own queue alone, and a status that counts what it took
-    /// as failed.
+    /// the archive's own millisecond, one that takes the project's own queue alone or a source that has its outcome, and a
+    /// status that counts what it took as failed.
     #[test]
     fn a_restored_projects_sources_are_kept_where_they_waited_at_the_archive() {
         let dir = tempfile::tempdir().unwrap();
@@ -5359,6 +5359,23 @@ mod tests {
             store.prepare_memory_capture(row, "[]").unwrap();
             offer(project, "waited", 11);
         }
+        // Two of the same time that wait no more: one gave its memory, and one expired.
+        let done = offer("/project", "done", 10);
+        let row = store.capture_row_for_test("/project", &done);
+        store.prepare_memory_capture(row, "[]").unwrap();
+        assert!(store.complete_memory_capture(row, 7).unwrap());
+        offer("/project", "expired", 10);
+        let expire =
+            "UPDATE memory_capture_jobs SET abandoned_at_ms=11,text='',last_error='source_expired'
+                      WHERE project='/project' AND message_id='expired'";
+        store.execute_tag_sql_for_test(expire).unwrap();
+        let outcomes = || {
+            let sql = "SELECT json_group_array(json_array(message_id,commit_seq,abandoned_at_ms,last_error))
+                       FROM memory_capture_jobs WHERE message_id IN ('done','expired')";
+            let read = store.with_conn_for_test(|conn| conn.query_row(sql, [], |row| row.get(0)));
+            read.unwrap()
+        };
+        let before: String = outcomes();
         let act = OperatorAct::Restore { archived_at_ms: 10 };
         let restore = || {
             let deadline = Instant::now() + Duration::from_secs(60);
@@ -5368,9 +5385,16 @@ mod tests {
         assert!(!restore().unwrap());
         let status = |project: &str| {
             let status = store.memory_capture_status(project).unwrap();
-            [status.pending, status.prepared, status.failed]
+            [
+                status.pending,
+                status.prepared,
+                status.completed,
+                status.failed,
+            ]
         };
-        assert_eq!(queues.map(status), [[1, 0, 0], [1, 0, 0], [2, 1, 0]]);
+        let expected = [[1, 0, 1, 1], [1, 0, 0, 0], [2, 1, 0, 0]];
+        assert_eq!(queues.map(status), expected);
+        assert_eq!(outcomes(), before);
         let waits = store.pending_memory_captures("/project", "pi", 12).unwrap();
         let waits: Vec<_> = waits.iter().map(|job| job.message_id.as_str()).collect();
         assert_eq!(waits, ["waited"]);
