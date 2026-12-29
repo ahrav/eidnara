@@ -6648,7 +6648,12 @@ fn status_fails_for_a_daemon_that_refused_a_malformed_store() {
     let out = run(&data, &["start", "--payload-dir", payload_arg]);
     assert_eq!(out.code, 0, "start failed: {} {}", out.stdout, out.stderr);
     let line = wait_for_log_line(&data, "daemon: store open ");
-    assert!(line.contains("daemon: store open failed: "), "{line}");
+    assert!(
+        line.contains("daemon: store open failed: ")
+            && line.contains("database disk image is malformed")
+            && line.contains(store.to_str().expect("the store's path")),
+        "{line}"
+    );
     assert_status_fails(&data, "readiness.storage", "storage_unavailable");
     let stopped = run(&data, &["stop"]);
     janitor.active = stopped.code != 0;

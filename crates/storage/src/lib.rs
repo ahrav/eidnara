@@ -51,14 +51,16 @@ pub enum StoreError {
     /// A backend (database driver) operation failed.
     #[error("storage backend: {0}")]
     Backend(String),
-    /// SQLite reads the store's file as damaged or as no database. [`open_sqlite_by_header`] answers so, and of a store
-    /// that it opened so does the callback of a read or of a fenced write. Every other call and every other store answers
-    /// [`StoreError::Backend`], in the same words. SQLite takes some failed reads for damage too.
+    /// SQLite reads the store's file as damaged or as no database. `open_sqlite_by_header` answers so, and of a store
+    /// that it opened so do the callback of a read or a write and most of a fenced write's own statements. Elsewhere, and
+    /// from every other store, the same words are a [`StoreError::Backend`]. The code alone decides: SQLite takes some
+    /// failed reads for damage too, and a callback that hands out the error of another database is told with this store's
+    /// path.
     #[error("storage backend: {cause}")]
     Damaged {
         /// The store's own file, never the copy that an inspection read.
         path: std::path::PathBuf,
-        /// The engine's words, uncut. They can quote a name that the file holds.
+        /// The engine's words, uncut. They can quote a name that the file holds, and the error of a cleanup can follow.
         cause: String,
     },
     /// A bounded write that reaches its deadline before `BEGIN` runs applies nothing.
@@ -188,6 +190,9 @@ mod sqlite_backend {
     thread_local! {
         /// Runs once between the inspection's shared lease and the open's exclusive one.
         pub(super) static BETWEEN_LEASES: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+            const { std::cell::RefCell::new(None) };
+        /// Runs once behind the inspection's first look at what tells that the store's files changed.
+        pub(super) static BEHIND_THE_STAMP: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
             const { std::cell::RefCell::new(None) };
     }
 
@@ -688,15 +693,16 @@ mod sqlite_backend {
             // A superseded writer must not touch the file at all, and the durability pin
             // rewrites the journal mode. This read-only precheck refuses it before the
             // pragmas run; the claim inside the transaction remains the authoritative check.
+            let engine = |e| damage_or(self.damage_of.as_deref(), e, backend_error);
             let tx = match deadline {
                 None => {
-                    precheck_fence(conn, self.epoch)?;
-                    self.gate.pin_durability_once(conn, None)?;
+                    precheck_fence_via(conn, self.epoch, engine)?;
+                    self.gate.pin_durability_once(conn, None, engine)?;
                     rusqlite::Transaction::new_unchecked(
                         conn,
                         rusqlite::TransactionBehavior::Immediate,
                     )
-                    .map_err(|e| StoreError::Backend(e.to_string()))?
+                    .map_err(engine)?
                 }
                 Some(deadline) => {
                     prepare_fenced_within(conn, &self.gate, self.epoch, deadline)?;
@@ -704,17 +710,16 @@ mod sqlite_backend {
                 }
             };
 
-            claim_fence(&tx, self.epoch)?;
+            claim_fence(&tx, self.epoch, engine)?;
 
             let scope = CallbackScope::install(&tx, &self.gate)?;
             let out = f(&GuardedConn::new(&tx, &self.gate));
             // The callback error outranks a release error: losing the reason the
             // write failed is worse than losing the scope-release failure.
             let released = scope.release();
-            let out = out.map_err(|e| damage_or(self.damage_of.as_deref(), e, backend_error))?;
+            let out = out.map_err(engine)?;
             released?;
-            tx.commit()
-                .map_err(|e| StoreError::Backend(e.to_string()))?;
+            tx.commit().map_err(engine)?;
             #[cfg(feature = "test-support")]
             AFTER_COMMIT.with(|hook| {
                 if let Some(hook) = hook.borrow_mut().take() {
@@ -775,7 +780,7 @@ mod sqlite_backend {
         with_busy_timeout_until(conn, deadline, |conn| {
             precheck_fence_via(conn, holder_epoch, deadline_on_lock_wait)
         })?;
-        gate.pin_durability_once(conn, Some(deadline))
+        gate.pin_durability_once(conn, Some(deadline), backend_error)
     }
 
     /// Runs one potentially blocking statement under the caller's remaining wait budget.
@@ -816,7 +821,7 @@ mod sqlite_backend {
         }
     }
 
-    fn backend_error(e: rusqlite::Error) -> StoreError {
+    pub(crate) fn backend_error(e: rusqlite::Error) -> StoreError {
         StoreError::Backend(e.to_string())
     }
 
@@ -900,7 +905,7 @@ mod sqlite_backend {
     }
 
     /// Folds a cleanup result into the callback result without discarding either error.
-    /// A `StoreError::Backend` keeps its variant and appends the cleanup error message.
+    /// A `StoreError::Backend` or a `StoreError::Damaged` keeps its variant and appends the cleanup error message.
     /// Other earlier errors are returned unchanged.
     /// A cleanup failure after success becomes the error.
     fn with_cleanup_failure<T>(
@@ -912,6 +917,10 @@ mod sqlite_backend {
             (Ok(_), Err(cleanup_error)) => Err(cleanup_error),
             (Err(StoreError::Backend(message)), Err(cleanup_error)) => {
                 Err(StoreError::Backend(format!("{message}; {cleanup_error}")))
+            }
+            (Err(StoreError::Damaged { path, cause }), Err(cleanup_error)) => {
+                let cause = format!("{cause}; {cleanup_error}");
+                Err(StoreError::Damaged { path, cause })
             }
             (Err(earlier), Err(_)) => Err(earlier),
         }
@@ -1613,15 +1622,16 @@ mod sqlite_backend {
             &self,
             conn: &Connection,
             deadline: Option<Instant>,
+            engine: impl Fn(rusqlite::Error) -> StoreError + Copy,
         ) -> Result<(), StoreError> {
             if self.lock().durability_pinned {
                 return Ok(());
             }
             match deadline {
                 Some(deadline) => with_busy_timeout_until(conn, deadline, |conn| {
-                    pin_fence_durability_via(conn, deadline_on_lock_wait)
+                    pin_fence_durability(conn, deadline_on_lock_wait)
                 })?,
-                None => pin_fence_durability(conn)?,
+                None => pin_fence_durability(conn, engine)?,
             }
             self.lock().durability_pinned = true;
             Ok(())
@@ -2040,13 +2050,9 @@ mod sqlite_backend {
     /// `with_conn_unfenced` remains unrestricted by contract, so `synchronous` and the
     /// journal mode can still be lowered between protected transactions. With WAL and
     /// `synchronous=NORMAL`, power loss can roll back committed transactions.
-    fn pin_fence_durability(conn: &Connection) -> Result<(), StoreError> {
-        pin_fence_durability_via(conn, backend_error)
-    }
-
-    fn pin_fence_durability_via(
+    fn pin_fence_durability(
         conn: &Connection,
-        map: fn(rusqlite::Error) -> StoreError,
+        map: impl Fn(rusqlite::Error) -> StoreError + Copy,
     ) -> Result<(), StoreError> {
         conn.pragma_update(None, "synchronous", "FULL")
             .map_err(map)?;
@@ -2177,10 +2183,9 @@ mod sqlite_backend {
     /// restore the first page of a file that has pages from either; one of a single byte has none, and the engine fills
     /// it there too.
     ///
-    /// The engine's word that the file is damaged or no database is [`StoreError::Damaged`] here, with two exceptions that
-    /// answer [`StoreError::Backend`]: the first statements of the baseline, which only a file with no table meets, and
-    /// the change of a file's journal mode to WAL, which a store has kept since its first open. The open checks no page
-    /// that its own statements do not read.
+    /// The engine's word that the file is damaged or no database is [`StoreError::Damaged`] here, unless the store's files
+    /// changed while the inspection read them without a lock of SQLite's: that answer is [`StoreError::Backend`]. The
+    /// open checks no page that its own statements do not read.
     pub fn open_sqlite_by_header(
         descriptor: &StorageDescriptor,
         baseline: &str,
@@ -2330,10 +2335,10 @@ mod sqlite_backend {
         // The read-write connection re-establishes identity so the connection handed out
         // is classified on its own view of the file, not on the inspection that preceded
         // this open.
-        let state = expected
-            .classify(&conn, damage_of)
-            .map_err(|error| name_refused_store(Path::new(path), error))?;
         let engine = |e| damage_or(damage_of, e, backend_error);
+        let state = expected
+            .classify(&conn, engine)
+            .map_err(|error| name_refused_store(Path::new(path), error))?;
         if state == FileState::Baseline {
             precheck_fence_via(&conn, epoch, engine)?;
         }
@@ -2345,7 +2350,7 @@ mod sqlite_backend {
         // A VFS that cannot switch to WAL answers the pragma with the unchanged
         // mode; the fence claim must not commit under a journal mode every later
         // fenced write would reject.
-        gate.pin_durability_once(&conn, None)?;
+        gate.pin_durability_once(&conn, None, engine)?;
         // The busy timeout makes transient locks wait rather than fail, and
         // foreign-key enforcement is enabled.
         conn.busy_timeout(BUSY_TIMEOUT)
@@ -2355,11 +2360,11 @@ mod sqlite_backend {
 
         let tx = conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-            .map_err(|e| StoreError::Backend(e.to_string()))?;
+            .map_err(engine)?;
         if state == FileState::Pristine {
-            expected.apply(&tx, &gate)?;
+            expected.apply(&tx, &gate, engine)?;
         }
-        claim_fence_strict(&tx, epoch, state, damage_of)?;
+        claim_fence_strict(&tx, epoch, state, engine)?;
         tx.commit().map_err(engine)?;
         Ok(ClaimedConnection { conn, gate })
     }
@@ -2505,6 +2510,17 @@ mod sqlite_backend {
                 source: error,
             },
         ))
+    }
+
+    /// What tells that a store's files changed between two looks: the identity, the length and the time of the last write
+    /// of the database, its log and its journal, and nothing for a file that is not there.
+    fn family_stamp(path: &Path) -> [Option<(FileIdentity, u64, std::time::SystemTime)>; 3] {
+        ["", "-wal", "-journal"].map(|suffix| {
+            let file = PathBuf::from(format!("{}{suffix}", path.display()));
+            let meta = std::fs::symlink_metadata(&file).ok()?;
+            let identity = FileIdentity::of_path(&file).ok()?;
+            Some((identity, meta.len(), meta.modified().ok()?))
+        })
     }
 
     /// Names the store's file in a refusal of [`ExpectedIdentity::classify`], which sees a connection alone.
@@ -2845,7 +2861,7 @@ mod sqlite_backend {
     ///
     /// Returns [`StoreError::Baseline`] naming the difference, including for a pristine (empty) database, [`StoreError::FenceMissing`] when the schema is right but the fence row is absent, [`StoreError::FenceExhausted`] when no successor epoch is representable, and [`StoreError::Backend`] when a read fails.
     pub fn verify_baseline(conn: &Connection, consumer: &str) -> Result<(), StoreError> {
-        match ExpectedIdentity::for_baseline(consumer)?.classify(conn, None)? {
+        match ExpectedIdentity::for_baseline(consumer)?.classify(conn, backend_error)? {
             FileState::Baseline => {
                 let db_epoch = read_fence_epoch_in(conn)?.ok_or(StoreError::FenceMissing)?;
                 // The same bound `open_sqlite` applies: the lease issues at least `db_epoch + 1`, which must be storable.
@@ -2863,21 +2879,27 @@ mod sqlite_backend {
     /// `sqlite_schema` of `conn`'s main database, by kind and then by name. SQLite orders text by the bytes of the
     /// file's own encoding, so the rows are sorted here.
     pub fn schema_inventory(conn: &Connection) -> Result<Vec<SchemaObject>, StoreError> {
-        read_schema(conn).map_err(backend_error)
+        schema_inventory_via(conn, backend_error)
     }
 
-    fn read_schema(conn: &Connection) -> rusqlite::Result<Vec<SchemaObject>> {
-        let mut statement =
-            conn.prepare("SELECT type, name, tbl_name, sql FROM main.sqlite_schema")?;
-        let rows = statement.query_map([], |row| {
-            Ok(SchemaObject {
-                kind: row.get(0)?,
-                name: row.get(1)?,
-                table: row.get(2)?,
-                sql: row.get(3)?,
+    fn schema_inventory_via(
+        conn: &Connection,
+        map: impl Fn(rusqlite::Error) -> StoreError + Copy,
+    ) -> Result<Vec<SchemaObject>, StoreError> {
+        let mut statement = conn
+            .prepare("SELECT type, name, tbl_name, sql FROM main.sqlite_schema")
+            .map_err(map)?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok(SchemaObject {
+                    kind: row.get(0)?,
+                    name: row.get(1)?,
+                    table: row.get(2)?,
+                    sql: row.get(3)?,
+                })
             })
-        })?;
-        let mut objects = rows.collect::<Result<Vec<_>, _>>()?;
+            .map_err(map)?;
+        let mut objects = rows.collect::<Result<Vec<_>, _>>().map_err(map)?;
         objects.sort_unstable();
         Ok(objects)
     }
@@ -3097,6 +3119,11 @@ mod sqlite_backend {
                 return Ok((0, None));
             }
             let identity = FileIdentity::of_path(path).map_err(StoreError::Io)?;
+            let before = family_stamp(path);
+            #[cfg(test)]
+            if let Some(behind) = BEHIND_THE_STAMP.take() {
+                behind();
+            }
             // Any ordinary SQLite connection to a WAL-mode file creates the `-wal` and
             // `-shm` sidecars if they are missing, so the inspection never opens the file
             // itself in that mode. Without a `-wal` or a `-journal` the main file is the
@@ -3115,6 +3142,7 @@ mod sqlite_backend {
                 .into_iter()
                 .any(|exists| exists);
             let damage_of = by_header.then_some(path);
+            let engine = |e| damage_or(damage_of, e, backend_error);
             let floor = if has_sidecar {
                 let scratch =
                     InspectionCopy::of(path).map_err(|error| name_refused_copy(path, error))?;
@@ -3123,7 +3151,7 @@ mod sqlite_backend {
                     OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
                 )
                 .map_err(|e| StoreError::Backend(e.to_string()))?;
-                self.floor_of(&conn, damage_of)
+                self.floor_of(&conn, engine)
             } else {
                 if by_header && is_no_database(path).map_err(StoreError::Io)? {
                     return Err(StoreError::Baseline(format!(
@@ -3138,20 +3166,30 @@ mod sqlite_backend {
                         | OpenFlags::SQLITE_OPEN_URI,
                 )
                 .map_err(|e| StoreError::Backend(e.to_string()))?;
-                self.floor_of(&conn, damage_of)
+                self.floor_of(&conn, engine)
             };
-            let floor = floor.map_err(|error| name_refused_store(path, error))?;
+            let floor = floor.map_err(|error| match error {
+                // Both looks read without a lock of SQLite's. A file that is still being copied into place ends too early
+                // for its header, so files that changed meanwhile are left to the next attempt.
+                StoreError::Damaged { cause, .. } if family_stamp(path) != before => {
+                    StoreError::Backend(cause)
+                }
+                error => name_refused_store(path, error),
+            })?;
             Ok((floor, Some(identity)))
         }
 
         /// The fence floor an inspected connection yields: zero for a pristine file, the
         /// stored epoch for this store's file, and a refusal for anything else.
-        fn floor_of(&self, conn: &Connection, damage_of: Option<&Path>) -> Result<u64, StoreError> {
-            match self.classify(conn, damage_of)? {
+        fn floor_of(
+            &self,
+            conn: &Connection,
+            engine: impl Fn(rusqlite::Error) -> StoreError + Copy,
+        ) -> Result<u64, StoreError> {
+            match self.classify(conn, engine)? {
                 FileState::Pristine => Ok(0),
                 FileState::Baseline => {
-                    read_fence_epoch_via(conn, |e| damage_or(damage_of, e, backend_error))?
-                        .ok_or(StoreError::FenceMissing)
+                    read_fence_epoch_via(conn, engine)?.ok_or(StoreError::FenceMissing)
                 }
             }
         }
@@ -3162,12 +3200,11 @@ mod sqlite_backend {
         fn classify(
             &self,
             conn: &Connection,
-            damage_of: Option<&Path>,
+            engine: impl Fn(rusqlite::Error) -> StoreError + Copy,
         ) -> Result<FileState, StoreError> {
-            let engine = |e| damage_or(damage_of, e, backend_error);
             let application_id: u32 = pragma_u32(conn, "application_id").map_err(engine)?;
             let user_version: u32 = pragma_u32(conn, "user_version").map_err(engine)?;
-            let objects = read_schema(conn).map_err(engine)?;
+            let objects = schema_inventory_via(conn, engine)?;
             if application_id == 0 && user_version == 0 && objects.is_empty() {
                 return Ok(FileState::Pristine);
             }
@@ -3216,22 +3253,23 @@ mod sqlite_backend {
             &self,
             tx: &rusqlite::Transaction<'_>,
             gate: &AuthorityGate,
+            engine: impl Fn(rusqlite::Error) -> StoreError + Copy,
         ) -> Result<(), StoreError> {
             let applied = {
                 let _baseline = gate.enter(ConnectionMode::Baseline);
                 tx.execute_batch(&self.text)
             };
-            applied.map_err(|e| StoreError::Backend(e.to_string()))?;
+            applied.map_err(engine)?;
             tx.pragma_update(None, "application_id", APPLICATION_ID)
-                .map_err(|e| StoreError::Backend(e.to_string()))?;
+                .map_err(engine)?;
             tx.pragma_update(None, "user_version", USER_VERSION)
-                .map_err(|e| StoreError::Backend(e.to_string()))?;
+                .map_err(engine)?;
             let rows = tx
                 .execute(
                     "INSERT INTO format_marker (id, baseline_sha256) VALUES (0, ?1)",
                     rusqlite::params![self.digest],
                 )
-                .map_err(|e| StoreError::Backend(e.to_string()))?;
+                .map_err(engine)?;
             let stored: Option<String> = tx
                 .query_row(
                     "SELECT baseline_sha256 FROM format_marker WHERE id = 0",
@@ -3242,7 +3280,7 @@ mod sqlite_backend {
                     rusqlite::Error::QueryReturnedNoRows => Ok(None),
                     other => Err(other),
                 })
-                .map_err(|e| StoreError::Backend(e.to_string()))?;
+                .map_err(engine)?;
             if rows != 1 || stored.as_deref() != Some(self.digest.as_str()) {
                 return Err(StoreError::Backend(format!(
                     "format marker write affected {rows} rows and reads back as {stored:?}; expected {}",
@@ -3288,10 +3326,11 @@ mod sqlite_backend {
     pub(crate) fn claim_fence(
         tx: &rusqlite::Transaction<'_>,
         holder_epoch: u64,
+        engine: impl Fn(rusqlite::Error) -> StoreError + Copy,
     ) -> Result<(), StoreError> {
         let holder_epoch_sql = fence_epoch_sql_value(holder_epoch)?;
         // Fenced writes run on an initialized store, where the row is the authority.
-        let db_epoch = read_fence_epoch_in(tx)?.ok_or(StoreError::FenceMissing)?;
+        let db_epoch = read_fence_epoch_via(tx, engine)?.ok_or(StoreError::FenceMissing)?;
 
         if db_epoch > holder_epoch {
             return Err(StoreError::Fenced {
@@ -3300,7 +3339,7 @@ mod sqlite_backend {
             });
         }
         if holder_epoch > db_epoch {
-            write_fence(tx, holder_epoch_sql, None)?;
+            write_fence(tx, holder_epoch_sql, engine)?;
         }
         Ok(())
     }
@@ -3310,14 +3349,13 @@ mod sqlite_backend {
         tx: &rusqlite::Transaction<'_>,
         holder_epoch: u64,
         state: FileState,
-        damage_of: Option<&Path>,
+        engine: impl Fn(rusqlite::Error) -> StoreError + Copy,
     ) -> Result<(), StoreError> {
         let holder_epoch_sql = fence_epoch_sql_value(holder_epoch)?;
         // A pristine file has no fence row until this claim writes it. On an initialized
         // file the row is the writer authority; a file that lost it is not adopted at epoch
         // zero, since a reissued epoch could readmit a retained stale writer.
-        let stored = read_fence_epoch_via(tx, |e| damage_or(damage_of, e, backend_error))?;
-        let db_epoch = match (stored, state) {
+        let db_epoch = match (read_fence_epoch_via(tx, engine)?, state) {
             (Some(epoch), _) => epoch,
             (None, FileState::Pristine) => 0,
             (None, FileState::Baseline) => return Err(StoreError::FenceMissing),
@@ -3329,7 +3367,7 @@ mod sqlite_backend {
                 db_epoch,
             });
         }
-        write_fence(tx, holder_epoch_sql, damage_of)
+        write_fence(tx, holder_epoch_sql, engine)
     }
 
     /// `i64::try_from` rejects unrepresentable epochs before any database access.
@@ -3344,9 +3382,8 @@ mod sqlite_backend {
     fn write_fence(
         tx: &rusqlite::Transaction<'_>,
         holder_epoch_sql: i64,
-        damage_of: Option<&Path>,
+        engine: impl Fn(rusqlite::Error) -> StoreError + Copy,
     ) -> Result<(), StoreError> {
-        let engine = |e| damage_or(damage_of, e, backend_error);
         // The write checks more of the page than the reads ahead of it do.
         let rows = tx
             .execute(FENCE_CLAIM_SQL, rusqlite::params![holder_epoch_sql])
@@ -3738,9 +3775,9 @@ pub mod log_sync_fault; // Test-only: its inner `cfg` requires `sqlite`, `test-s
 #[cfg(all(test, feature = "sqlite"))]
 mod tests {
     use super::sqlite_backend::{
-        AT_EACH_COPY, BETWEEN_LEASES, ClaimedConnection, ExpectedIdentity, FileState,
-        InspectionCopy, before_next_busy_wait_for_test, claim_fence, claim_fence_strict,
-        create_database_file_owner_only, immutable_uri, open_claimed,
+        AT_EACH_COPY, BEHIND_THE_STAMP, BETWEEN_LEASES, ClaimedConnection, ExpectedIdentity,
+        FileState, InspectionCopy, backend_error, before_next_busy_wait_for_test, claim_fence,
+        claim_fence_strict, create_database_file_owner_only, immutable_uri, open_claimed,
     };
     use super::*;
     use std::path::{Path, PathBuf};
@@ -4829,9 +4866,11 @@ mod tests {
 
     /// The engine's word that a store is damaged, or no database, names the store's own file for the open by header,
     /// also where the inspection read a copy, and for a read and a write of a store so opened. The other open tells it
-    /// as any failed call, in the same words. Each refused open keeps every byte of the store.
+    /// as any failed call, in the same words. Each refused open of these keeps every byte of the store's file.
     ///
-    /// Fails an open that names the copy, and one that tells the word at the open alone or to every caller.
+    /// Fails an open that names the copy, one that tells the word at the open alone or to every caller, and one that
+    /// leaves out a statement whose damage stands here. No damage is known that the switch to WAL, `BEGIN` or a fenced
+    /// write's own statements are the first to meet.
     #[test]
     fn the_engines_word_of_a_damaged_store_names_its_file_for_the_open_by_header() {
         let (root, d) = tmp();
@@ -4864,6 +4903,17 @@ mod tests {
         // The header's count of free pages and its mark of a file that gives free pages back, which the commit reads.
         let mut at_the_commit = damaged_in(36..40);
         at_the_commit[52..56].fill(0xff);
+        // A file with no table and the same count of free pages, which the first table of the baseline takes a page from.
+        let empty = root.join("empty.db");
+        rusqlite::Connection::open(&empty)
+            .and_then(|c| {
+                c.execute_batch(
+                    "PRAGMA journal_mode = WAL; CREATE TABLE gone (k TEXT); DROP TABLE gone;",
+                )
+            })
+            .expect("a file with no table");
+        let mut at_the_baseline = std::fs::read(&empty).expect("the empty file");
+        at_the_baseline[36..40].fill(0xff);
         let openers = [open_sqlite, open_sqlite_by_header];
         for (by_header, open) in [false, true].into_iter().zip(openers) {
             for (store, beside_a_journal, words) in [
@@ -4880,6 +4930,7 @@ mod tests {
                     malformed,
                 ),
                 (at_the_commit.clone(), false, malformed),
+                (at_the_baseline.clone(), false, malformed),
             ] {
                 std::fs::write(&path, &store).expect("the damaged store");
                 if beside_a_journal {
@@ -4891,12 +4942,66 @@ mod tests {
                     std::fs::remove_file(&journal).expect("the journal stands");
                 }
             }
+            // Damage that comes between the inspection and the read-write connection, whose own look meets it.
+            for damaged in [&marker, &fence] {
+                std::fs::write(&path, &whole).expect("the whole store");
+                let (laid, damaged) = (path.clone(), damaged_in(damaged.clone()));
+                BETWEEN_LEASES.set(Some(Box::new(move || {
+                    std::fs::write(laid, damaged).expect("in place");
+                })));
+                assert_told(open(&d, KV_BASELINE).map(drop), malformed, by_header);
+            }
             std::fs::write(&path, damaged_in(kv.clone())).expect("the damaged table");
             let store = open(&d, KV_BASELINE).expect("no statement of the open reads the table");
             let read = store.with_conn(|c| c.query_row("SELECT v FROM kv", [], |_| Ok(())));
             assert_told(read, malformed, by_header);
             let write = store.with_conn_fenced(|c| c.execute("DELETE FROM kv", []).map(drop));
             assert_told(write, malformed, by_header);
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A store's files that change while the inspection reads them, as those of a copy that is still being put in place
+    /// do, are not yet called damaged: the engine's word is that of a failed call, which a caller may try again. The same
+    /// bytes at rest are, and the store opens once the rest of it has come. That holds for the look at a file alone and
+    /// for the one at a copy of a file and its journal.
+    ///
+    /// Fails an inspection that calls a store damaged whatever happened to its files meanwhile, and one that looks at the
+    /// main file alone.
+    #[test]
+    fn a_store_whose_files_change_under_the_inspection_is_not_yet_called_damaged() {
+        let (root, d) = tmp();
+        let path = sqlite_path(&d);
+        drop(open_sqlite(&d, KV_BASELINE).expect("the first open"));
+        let whole = std::fs::read(&path).expect("the store");
+        let half = &whole[..whole.len() / 2];
+        let journal = format!("{path}-journal");
+        let refused = || open_sqlite_by_header(&d, KV_BASELINE).map(drop);
+        for (beside_a_journal, grows) in [(false, &path), (true, &path), (true, &journal)] {
+            std::fs::write(&path, half).expect("half of the store");
+            if beside_a_journal {
+                std::fs::write(&journal, b"").expect("an empty journal");
+            }
+            let grows = grows.clone();
+            BEHIND_THE_STAMP.set(Some(Box::new(move || {
+                let file = std::fs::File::options().append(true).open(&grows);
+                let grown =
+                    file.and_then(|mut file| std::io::Write::write_all(&mut file, &[0; 512]));
+                grown.expect("the file grows");
+            })));
+            let changing = refused();
+            assert!(
+                matches!(&changing, Err(StoreError::Backend(words)) if words == "database disk image is malformed"),
+                "{changing:?}"
+            );
+            let at_rest = refused();
+            assert!(
+                matches!(&at_rest, Err(StoreError::Damaged { path: named, .. }) if *named == Path::new(&path)),
+                "{at_rest:?}"
+            );
+            let _ = std::fs::remove_file(&journal);
+            std::fs::write(&path, &whole).expect("the whole store");
+            refused().expect("the rest has come");
         }
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -6079,7 +6184,7 @@ mod tests {
         let tx = conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
             .expect("claim transaction");
-        match claim_fence_strict(&tx, stored, FileState::Baseline, None) {
+        match claim_fence_strict(&tx, stored, FileState::Baseline, backend_error) {
             Err(StoreError::Fenced {
                 holder_epoch,
                 db_epoch,
@@ -6090,10 +6195,10 @@ mod tests {
             other => panic!("expected an equal epoch to be rejected, got {other:?}"),
         }
         assert!(
-            claim_fence(&tx, stored).is_ok(),
+            claim_fence(&tx, stored, backend_error).is_ok(),
             "an equal epoch stays authorized for a holder that already claimed it"
         );
-        claim_fence_strict(&tx, stored + 1, FileState::Baseline, None)
+        claim_fence_strict(&tx, stored + 1, FileState::Baseline, backend_error)
             .expect("a strictly greater epoch claims");
         drop(tx);
 
@@ -6305,7 +6410,7 @@ mod tests {
             let mut conn = rusqlite::Connection::open(&path).expect("reopen raw");
             conn.execute_batch(trigger).expect("install trigger");
             let tx = conn.transaction().expect("tx");
-            match claim_fence(&tx, 99) {
+            match claim_fence(&tx, 99, backend_error) {
                 Err(StoreError::Backend(m)) => {
                     assert!(m.contains(needle), "{trigger}: unexpected message: {m}")
                 }

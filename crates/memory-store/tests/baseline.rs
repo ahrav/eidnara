@@ -700,7 +700,7 @@ fn a_file_beside_a_journal_is_left_to_the_engine() {
 }
 
 /// The open resumes the capture queue behind the storage crate's own open. Damage that this statement is the first to
-/// meet is told as damage too, with the store's file.
+/// meet is told as damage too, with the store's file. By then the open has written its epoch to the store.
 #[test]
 fn a_store_whose_capture_queue_is_damaged_is_refused_by_name() {
     let dir = tempfile::tempdir().unwrap();

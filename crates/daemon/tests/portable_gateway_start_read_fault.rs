@@ -654,10 +654,11 @@ fn the_line_of_a_malformed_store_is_one_line_whatever_the_engine_quotes() {
     drop(store);
     host.start();
     let ended = format!(
-        "daemon: store open failed: store: storage backend: malformed database schema (a?b?[2J); the memory store \
-         {} is damaged and is not served. A copy taken while a daemon ran is a likely cause. Stop the daemon, move \
-         `store.db` and the files beside it that begin with its name away, and put a whole copy in their place.",
-        file.display()
+        "daemon: store open failed: store: storage backend: malformed database schema (a?b?[2J); SQLite reads the \
+         memory store {file:?} as damaged, and it is not served. A copy taken while a daemon ran is a likely cause; a \
+         failed read of the disk can look the same, so check the disk first. Close every harness, stop the daemon, move \
+         that file, any `-wal`, `-shm` and `-journal` file beside it and the `kernel` directory away, and put a whole \
+         copy of them in their place (docs/memory-reviewer-operations.md, section 5)."
     );
     assert_eq!(host.told(1), [ended]);
 }

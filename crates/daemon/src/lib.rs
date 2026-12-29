@@ -819,10 +819,10 @@ fn store_open_failure(error: &MemoryStoreError) -> String {
                 .to_owned()
         }
         MemoryStoreError::Store(StoreError::Damaged { path, .. }) => format!(
-            "; the memory store {} is damaged and is not served. A copy taken while a daemon ran is a likely cause. \
-             Stop the daemon, move `store.db` and the files beside it that begin with its name away, and put a whole copy \
-             in their place.",
-            path.display()
+            "; SQLite reads the memory store {path:?} as damaged, and it is not served. A copy taken while a daemon ran \
+             is a likely cause; a failed read of the disk can look the same, so check the disk first. Close every \
+             harness, stop the daemon, move that file, any `-wal`, `-shm` and `-journal` file beside it and the `kernel` \
+             directory away, and put a whole copy of them in their place (docs/memory-reviewer-operations.md, section 5)."
         ),
         _ => String::new(),
     };
@@ -22993,7 +22993,7 @@ mod tests {
     }
 
     /// The engine quotes a name that the store's file holds, which can hold a line break, and the path can hold one too;
-    /// the log's line stays one line.
+    /// the log's line stays one line, and the path in the remedy can still be read back.
     #[test]
     fn the_line_of_a_store_that_did_not_open_is_one_line_whatever_its_error_quotes() {
         let quoted = "malformed database schema (a\nb\u{1b}[2J) - near \"x\": syntax error";
@@ -23006,8 +23006,9 @@ mod tests {
             cause: quoted.to_owned(),
         });
         let line = store_open_failure(&damaged);
-        let named =
-            format!("{words}; the memory store /data?root/store.db is damaged and is not served. ");
+        let named = format!(
+            "{words}; SQLite reads the memory store \"/data\\nroot/store.db\" as damaged, "
+        );
         assert!(line.starts_with(&named), "{line}");
     }
 
@@ -23383,23 +23384,24 @@ mod tests {
         }
 
         /// The whole lines that hold `words`, without their time, once there are `count` of them. The words are ones that
-        /// no other test's lines hold, since another test of this process may write to the file too.
+        /// no other test's lines hold, since another test of this process may write to the file too. The log's thread takes
+        /// real time, so the wait does too, also where the runtime's clock is paused.
         pub(crate) async fn lines(&self, count: usize, words: &str) -> Vec<String> {
-            let found = async {
-                loop {
-                    let text = std::fs::read_to_string(self.log).unwrap();
-                    let whole = text.rsplit_once('\n').map_or("", |(whole, _)| whole);
-                    let lines = whole.lines().filter(|line| line.contains(words));
-                    let untimed = |line: &str| line.split_once("Z ").expect("a time").1.to_owned();
-                    let lines: Vec<_> = lines.map(untimed).collect();
-                    if lines.len() >= count {
-                        return lines;
-                    }
-                    tokio::time::sleep(Duration::from_millis(5)).await;
+            let until = std::time::Instant::now() + Duration::from_secs(30);
+            loop {
+                let text = std::fs::read_to_string(self.log).unwrap();
+                let whole = text.rsplit_once('\n').map_or("", |(whole, _)| whole);
+                let lines = whole.lines().filter(|line| line.contains(words));
+                let untimed = |line: &str| line.split_once("Z ").expect("a time").1.to_owned();
+                let lines: Vec<_> = lines.map(untimed).collect();
+                if lines.len() >= count {
+                    return lines;
                 }
-            };
-            let found = tokio::time::timeout(Duration::from_secs(30), found).await;
-            found.unwrap_or_else(|_| panic!("the log holds no {count} lines with {words:?}"))
+                let waits = std::time::Instant::now() < until;
+                assert!(waits, "the log holds no {count} lines with {words:?}");
+                let pause = || std::thread::sleep(Duration::from_millis(5));
+                tokio::task::spawn_blocking(pause).await.unwrap();
+            }
         }
     }
 
@@ -23491,16 +23493,16 @@ mod tests {
             handler
         };
 
-        let engine_words = "database disk image is malformed";
+        let path = store.to_str().unwrap();
         let handler = open();
         assert_eq!(
-            standard_error.lines(1, engine_words).await,
+            standard_error.lines(1, path).await,
             [format!(
-                "daemon: store open failed: store: storage backend: database disk image is malformed; the memory \
-                 store {} is damaged and is not served. A copy taken while a daemon ran is a likely cause. Stop the \
-                 daemon, move `store.db` and the files beside it that begin with its name away, and put a whole copy in \
-                 their place.",
-                store.display()
+                "daemon: store open failed: store: storage backend: database disk image is malformed; SQLite reads the \
+                 memory store \"{path}\" as damaged, and it is not served. A copy taken while a daemon ran is a likely \
+                 cause; a failed read of the disk can look the same, so check the disk first. Close every harness, stop \
+                 the daemon, move that file, any `-wal`, `-shm` and `-journal` file beside it and the `kernel` directory \
+                 away, and put a whole copy of them in their place (docs/memory-reviewer-operations.md, section 5)."
             )]
         );
         wait_for_store_open_phase(&handler, STORE_OPEN_IDLE).await;
@@ -23511,18 +23513,15 @@ mod tests {
         let holder = rusqlite::Connection::open(&store).unwrap();
         holder.execute_batch("BEGIN IMMEDIATE").unwrap();
         let handler = open();
-        assert_eq!(
-            standard_error.lines(1, "database is locked").await,
-            [
-                "daemon: store open attempt failed: store: storage backend: database is locked; trying again for up \
-                 to 30s"
-            ]
-        );
+        // The whole line, which names no store, so that no other line that quotes the engine ends the wait.
+        let attempt = "daemon: store open attempt failed: store: storage backend: database is locked; trying again for \
+                       up to 30s";
+        standard_error.lines(1, attempt).await;
         holder.execute_batch("ROLLBACK").unwrap();
         wait_for_store_open(&handler).await;
         assert_eq!(storage_state(&handler).await, "ready");
         // The log holds its lines in the order they were told in, so a second one of the malformed store would stand here.
-        assert_eq!(standard_error.lines(1, engine_words).await.len(), 1);
+        assert_eq!(standard_error.lines(1, path).await.len(), 1);
     }
 
     #[test]
