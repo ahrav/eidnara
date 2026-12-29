@@ -11,7 +11,9 @@ use portable_conformance::{
 use portable_contract::{DEADLINE_MS, Operation};
 
 use super::data_files::scan;
-use super::{Build, HOST_REVISION, cautioned_find, derived_find, sequences};
+use super::{
+    Build, HOST_REVISION, cautioned_find, comparison, derived_find, sequences, through_client,
+};
 
 fn shared_cases_dir() -> PathBuf {
     fixtures_dir().join("../fixtures-shared-cases")
@@ -167,5 +169,41 @@ fn the_transient_input_of_shared_case_3_stands_in_no_file_of_the_data_root() {
     assert!(
         kept.iter().any(|place| place.contains("kernel.sqlite")),
         "{kept:?}"
+    );
+}
+
+/// The shared cases whose Binds offer version 1 alone, through the contract crate's client on a real build, the
+/// transport that a host links and that carries no later version yet: each case has the result of the run at the
+/// interface, no step leaves its route, and the client answers no step with its own `unavailable` but, at most, the
+/// two calls that the replay's file sends behind the loss of the store on a gateway that was bound ahead of it.
+#[test]
+fn the_shared_cases_of_version_1_give_the_same_results_through_the_contract_s_client() {
+    let of_version_1 = |case: &Case| {
+        (case.steps.iter()).all(|step| !matches!(step, Step::Bind(bind) if bind.versions != [1]))
+    };
+    let cases: Vec<Case> = (load_cases(&shared_cases_dir()).expect("the case files load"))
+        .into_iter()
+        .filter(of_version_1)
+        .collect();
+    let build = Build::new();
+    let mut provider = build.provider();
+    let direct = run(&mut provider, &cases, HOST_REVISION);
+    provider.stop().expect("the daemon stops");
+    let (through, routes) = through_client(&cases);
+    assert!(direct.passed && through.passed, "{through:#?}");
+    assert_eq!(comparison(&direct, &through), Vec::<String>::new());
+    let results = |report: &portable_conformance::Report| -> Vec<bool> {
+        (report.cases.iter())
+            .map(|case| case.result == CaseResult::Pass)
+            .collect()
+    };
+    // The delayed search and the hidden record are not served, in both runs.
+    assert_eq!(results(&direct), [false, true, true, false, true, true]);
+    assert_eq!(results(&through), results(&direct));
+    assert_eq!(routes.left, Vec::<String>::new());
+    assert!(routes.unavailable <= 2, "{}", routes.unavailable);
+    println!(
+        "{} steps sent through the client, {} refused by it, {} raw, {} answered by its own unavailable",
+        routes.sent, routes.refused, routes.raw, routes.unavailable
     );
 }
