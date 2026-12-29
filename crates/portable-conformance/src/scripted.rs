@@ -1208,8 +1208,7 @@ impl Provider for ScriptedProvider {
 mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
 
-    use portable_contract::{MemoryContent, PutForm, WriteForm};
-    use serde_json::{Map, Value, json};
+    use serde_json::{Map, Value};
 
     use super::*;
     use crate::suite::NO_BINDING;
@@ -1385,7 +1384,15 @@ mod tests {
         let mut provider = ScriptedProvider::optional_operations();
         let handle = bound(&mut provider, "g", ["w", "p", "s"], "capture infer");
         // An id of 128 bytes, each of which JSON escapes, and the longest text of one `offer`.
-        let texts = ["a", "b", "c", "d", "e"].map(|n| n.repeat(65_536));
+        // The fourth fits what the first three leave by its text alone.
+        let texts = [
+            ("a", 65_536),
+            ("b", 65_536),
+            ("c", 65_536),
+            ("d", 63_000),
+            ("e", 65_536),
+        ];
+        let texts = texts.map(|(letter, bytes)| letter.repeat(bytes));
         let id = "\u{1}".repeat(128);
         for text in &texts {
             let part = [id.as_str(), "tool", text];
@@ -1396,11 +1403,12 @@ mod tests {
             assert!((1..=262_144).contains(&work.prompt.len()));
             assert!(work.system.len() <= 65_536 && work.max_output_tokens >= 1);
             let of_it = |text: &&String| work.prompt.contains(text.as_str());
-            held.push(texts.iter().filter(of_it).count());
+            held.push((texts.iter().filter(of_it).map(|text| &text[..1])).collect::<String>());
+            assert!(held.len() <= texts.len(), "{held:?}");
             let id = &work.work_id;
             assert_eq!(returns(&mut provider, "g", &handle, id, "[]"), TAKEN);
         }
-        assert_eq!(held, [3, 2]);
+        assert_eq!(held, ["abc", "de"]);
     }
 
     /// One lease of a workspace stands at a time, for its own three names; a restart ends it, and its parts wait again under
@@ -1465,6 +1473,8 @@ mod tests {
         let answer = returns(&mut provider, "g", &own, &second.work_id, both);
         assert_eq!(answer, TAKEN);
         assert_eq!(summaries(&provider), ["User stated: kite"]);
+        // The statement's author is the binding's principal.
+        assert_eq!(provider.store.rows[0].memory.author.as_deref(), Some("p"));
         let third = asked(&mut provider, "g", &own).expect("the later part's");
         assert!(third.prompt.contains("lamp") && !third.prompt.contains("kite"));
         let answer = returns(&mut provider, "g", &own, &third.work_id, both);
@@ -1544,6 +1554,8 @@ mod tests {
             let work = asked(&mut provider, "g", &handle).expect("a piece");
             let answer = returns(&mut provider, "g", &handle, &work.work_id, &output);
             assert_eq!(answer, TAKEN, "{output}");
+            let again = returns(&mut provider, "g", &handle, &work.work_id, &output);
+            assert_eq!(again, EXPIRED, "{output}");
             assert_eq!(summaries(&provider), expected, "{output}");
             assert_eq!(asked(&mut provider, "g", &handle), None);
         }

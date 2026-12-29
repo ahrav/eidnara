@@ -930,6 +930,12 @@ fn each_value_of_leased_work_is_held_to_its_bound() {
         (leased("w", "", "", r#""1""#, "1"), false),
         (leased("w", "", "", "1", "-1"), false),
         (leased("w", "", "", "1", "null"), false),
+        (
+            leased("w", "", "", "18446744073709551615", "18446744073709551615"),
+            true,
+        ),
+        (leased("w", "", "", "18446744073709551616", "1"), false),
+        (leased("w", "", "", "1", "18446744073709551616"), false),
     ] {
         let read: Option<CaptureAnswer> = decode_answer(line.as_bytes());
         let shown: String = line.chars().take(120).collect();

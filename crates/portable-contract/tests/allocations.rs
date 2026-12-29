@@ -282,6 +282,7 @@ fn an_outcome_of_a_reach_an_end_or_a_capture_costs_its_request_id_alone() {
         "unavailable",
         "idle",
         "taken",
+        "expired",
         "later",
     ] {
         let line = line(outcome);
@@ -305,6 +306,18 @@ fn leased_work_costs_each_of_its_strings_once_and_its_line_nothing_where_a_membe
         let (answer, bytes) = asked(|| decode_answer::<CaptureAnswer>(line.as_bytes()));
         let expected = (kept.is_some(), kept.unwrap_or(0));
         assert_eq!((answer.is_some(), bytes), expected, "{line}");
+    }
+    let whole = format!(r#"{{"request_id":"r-1","outcome":"work"{texts}{numbers}}}"#);
+    for member in [
+        "work_id",
+        "system",
+        "prompt",
+        "max_output_tokens",
+        "lease_ms",
+    ] {
+        let line = whole.replace(&format!(r#""{member}":"#), r#""other":"#);
+        let (answer, bytes) = asked(|| decode_answer::<CaptureAnswer>(line.as_bytes()));
+        assert_eq!((answer.is_some(), bytes), (false, 0), "{line}");
     }
 }
 

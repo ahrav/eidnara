@@ -1307,9 +1307,9 @@ pub struct LeasedWork {
     pub work_id: String,
     pub system: String,
     pub prompt: String,
-    /// At least 1.
+    /// At least 1. The contract sets no most; this crate reads none past `u64`, and an answer that states one is no answer.
     pub max_output_tokens: u64,
-    /// The milliseconds from the answer behind which the lease has ended. It can end sooner.
+    /// The milliseconds from the answer behind which the lease has ended. It can end sooner. Read as far as the tokens are.
     pub lease_ms: u64,
 }
 

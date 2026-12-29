@@ -755,6 +755,7 @@ fn a_capture_of_two_forms_of_none_or_of_a_form_out_of_its_shape_is_refused() {
         (r#""work":[]"#.to_owned(), "wrong_type", Some("work")),
         (r#""work":null"#.to_owned(), "wrong_type", Some("work")),
         (r#""work":true"#.to_owned(), "wrong_type", Some("work")),
+        (r#""result":null"#.to_owned(), "wrong_type", Some("result")),
         (
             r#""result":["w","o"]"#.to_owned(),
             "wrong_type",
