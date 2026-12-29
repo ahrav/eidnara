@@ -1,0 +1,43 @@
+[
+ {
+  "phase": "the tip: captured, then STRUCTURE.md deleted and a composition",
+  "live": [
+   "ARCHITECTURE.md",
+   "docs/GUIDE.md",
+   "docs/LOCKED.md"
+  ],
+  "evidence": [
+   "2385:live",
+   "2421:live",
+   "2456:live",
+   "2492:live"
+  ]
+ },
+ {
+  "phase": "the branch's daemon on the same store, a composition",
+  "live": [
+   "ARCHITECTURE.md",
+   "docs/GUIDE.md",
+   "docs/LOCKED.md"
+  ],
+  "evidence": [
+   "2385:live",
+   "2421:live",
+   "2456:live",
+   "2492:live"
+  ]
+ },
+ {
+  "phase": "the branch's daemon, docs/GUIDE.md off the list, a composition",
+  "live": [
+   "ARCHITECTURE.md",
+   "docs/LOCKED.md"
+  ],
+  "evidence": [
+   "2385:live",
+   "2421:live",
+   "2456:invalidated",
+   "2492:live"
+  ]
+ }
+]

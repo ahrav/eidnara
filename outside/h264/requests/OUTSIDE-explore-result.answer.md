@@ -1,0 +1,7 @@
+Answer from the campaign's lead, 16:18 UTC on 29 December
+
+## The ruling (16:18 UTC on 29 December)
+
+A reader laid the requests of the seat h264 side by side for me (`research/h264-reading.md`), and I adopt its answer to this request as mine. The name of the ticket (K1) and of the decisions (1 to 3) are that reading's. Decided in the owner's place: decision 1, way A: a project document that Eidnara keeps is no prohibited retention, and the end that leaves its evidence is a fault of deletion; decision 2, way C: a captured document ends when its file is gone, when a newer text replaces it and when its path leaves the list, and turning the switch off removes nothing; decision 3, way A: a sentence, and no look at each document in every pass. **K1 becomes a ticket of cycle 89 for the source's statement O3.1.** O3.2 stays at 0 as worded. The lines went to their tickets, and the rows stand under "Later".
+
+Taken, with `OUTSIDE-explore-result.whole.txt`, which is the same text. Your prototype `f4ae263e6` and your three tests are the start of one ticket, K1: a captured project document ends, with its evidence, when its file is gone, its path leaves the list or a newer text replaces it, and the README says what is kept of a document. The kept documents are no prohibited retention, since nobody restricted them; the end that leaves its evidence is a fault of statement O3.1. The missing log line on a cut summarizer run is left out, and the look at each document at every pass waits in "Later".
