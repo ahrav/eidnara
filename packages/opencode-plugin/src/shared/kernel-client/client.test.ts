@@ -374,6 +374,8 @@ describe("KernelClient transport mapping", () => {
         const silent = () =>
             Object.assign(new Error("refused"), { code: "startup_timeout", state: "running" });
         const cancelled = { kind: "cancelled" };
+        const waited = () => Object.assign(new Error("late"), { code: "ETIMEDOUT" });
+        const refused = () => Object.assign(new Error("connect"), { code: "ECONNREFUSED" });
         for (const [name, error, isAborted, read, write] of [
             ["sent", sent, false, passed, unavailable("outcome_unknown")],
             ["sent, aborted", sent, true, cancelled, unavailable("outcome_unknown")],
@@ -394,6 +396,10 @@ describe("KernelClient transport mapping", () => {
                 ...Array(2).fill(unavailable("store_unavailable")),
             ],
             ["silent start", silent, false, ...Array(2).fill(unavailable("daemon_silent"))],
+            ["silent start, aborted", silent, true, cancelled, cancelled],
+            // The transport's own timer ended a wait ahead of the send, half a millisecond early by this clock.
+            ["waited", waited, false, passed, passed],
+            ["refused", refused, false, passed, passed],
             // An unbound route ran nothing, and the time for a second send is over.
             ["route", terminal("route_unbound"), false, passed, passed],
         ] as [string, () => Error, boolean, object, object][]) {
@@ -404,7 +410,7 @@ describe("KernelClient transport mapping", () => {
                 let now = 0;
                 const controller = new AbortController();
                 const transport = new FakeTransport().queue(() => {
-                    now = 5_000;
+                    now = error === waited ? 4_999.5 : 5_000;
                     if (isAborted) controller.abort();
                     return error();
                 });
@@ -421,18 +427,24 @@ describe("KernelClient transport mapping", () => {
     });
 
     test("a write that may have been sent stays outcome_unknown where the time ends ahead of its second send", async () => {
-        let now = 0;
-        const transport = new FakeTransport().queue(
-            new HostCallError("outcome_unknown", "dropped", "connection_dropped"),
-            () => {
-                now = 5_000;
-                return new HostCallError("not_sent", "deadline", "deadline_expired");
-            },
-        );
-        const kernel = client(transport, true, { clock: () => now });
-        const result = await kernel.create(spec, { ...intent, deadlineMs: 5_000 });
-        expect(result.state).toEqual({ kind: "unavailable", reason: "outcome_unknown" });
-        expect(transport.calls).toHaveLength(2);
+        for (const second of [
+            new HostCallError("not_sent", "deadline", "deadline_expired"),
+            new HostCallError("terminal", "no binding", "route_unbound"),
+            Object.assign(new Error("late"), { code: "ETIMEDOUT" }),
+        ]) {
+            let now = 0;
+            const transport = new FakeTransport().queue(
+                new HostCallError("outcome_unknown", "dropped", "connection_dropped"),
+                () => {
+                    now = 5_000;
+                    return second;
+                },
+            );
+            const kernel = client(transport, true, { clock: () => now });
+            const result = await kernel.create(spec, { ...intent, deadlineMs: 5_000 });
+            expect(result.state).toEqual({ kind: "unavailable", reason: "outcome_unknown" });
+            expect(transport.calls).toHaveLength(2);
+        }
     });
 
     test("a negative or non-finite deadlineMs is invalid_input, never a thrown RangeError", async () => {
@@ -637,6 +649,7 @@ describe("KernelClient transport mapping", () => {
             ["startup_timeout", "running", unavailable("daemon_silent"), "daemon_silent"],
             ["startup_timeout", "stopped", internal, "daemon_absent"],
             ["startup_timeout", undefined, internal, "daemon_absent"],
+            ["startup_timeout", "wedged", internal, "daemon_absent"],
             ["authentication_failed", "running", internal, "daemon_absent"],
             // A daemon that was met with no start has no state.
             [

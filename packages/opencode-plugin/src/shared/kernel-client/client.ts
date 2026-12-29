@@ -367,6 +367,9 @@ function isDaemonAbsent(error: unknown): boolean {
     return isConnectTransient(error) || errorCodeOf(error) === "EIDNARA_HOST_CONNECTION_BACKOFF";
 }
 
+/** The code of a call that the transport ended with its time over while it waited, ahead of any send, for a place in its lane, a connection or a route. */
+const WAIT_EXPIRED_CODE = "ETIMEDOUT";
+
 /** The host ends a cancelled request with this code. A commit that was under way can have gone through behind it (host wire protocol §9.2). */
 const CANCELLED_CODE = "cancelled";
 
@@ -528,11 +531,14 @@ export class KernelClient {
                     (isHostCallError(error) && error.kind === "outcome_unknown");
                 // What the daemon said, or the check of it ahead of the send, holds also where it came as the time ended.
                 const refusal = startRefusalOf(error);
-                const isAnswered =
+                const isConclusive =
                     refusal !== undefined ||
                     error instanceof StoreLifecycleError ||
                     (isHostCallError(error) && error.kind === "terminal");
-                if (options.signal?.aborted || (options.deadline.isExpired() && !isAnswered)) {
+                // The transport's timer can end a wait ahead of the send a moment before this clock reads the end.
+                const isLate =
+                    options.deadline.isExpired() || errorCodeOf(error) === WAIT_EXPIRED_CODE;
+                if (options.signal?.aborted || (isLate && !isConclusive)) {
                     return interrupted(unknownOutcome);
                 }
                 if (identityChanged) return failed(unavailable("snapshot_diverged"));

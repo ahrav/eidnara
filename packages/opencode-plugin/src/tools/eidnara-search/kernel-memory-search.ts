@@ -730,7 +730,7 @@ export async function scanSnapshotForLexicalSearch(args: {
             deadlineMs: deadline.remainingMs(),
         });
         if (!isAvailable(read)) {
-            // The client reports an expired deadline as `cancelled` too, so only the caller's own signal marks a cancelled search.
+            // An expired deadline ends a page too, so only the caller's own signal marks a cancelled search.
             const cancelled = args.signal?.aborted === true;
             return prior === null || cancelled
                 ? { ok: false, state: read.state }

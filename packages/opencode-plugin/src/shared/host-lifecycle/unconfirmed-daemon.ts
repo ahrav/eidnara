@@ -72,15 +72,15 @@ export function unconfirmedDaemonOf(error: unknown): string | undefined {
 
 /**
  * The memory client's reason for a call that ended with the check of the daemon ahead of its send, on the error or on the
- * failure in `behind`. `daemon_unconfirmed` is what {@link unconfirmedDaemonOf} has advice on, and a daemon of another
+ * failure in `behind`. `daemon_unconfirmed` is what {@link unconfirmedDaemon} has advice on, and a daemon of another
  * build that was met without a `state`. `daemon_silent` is a daemon that holds the data root and gave a start no answer in
  * time. With another state neither code says that a daemon runs.
  */
 export function startRefusalOf(error: unknown): "daemon_unconfirmed" | "daemon_silent" | undefined {
-    if (unconfirmedDaemonOf(error)) return "daemon_unconfirmed";
     const failure = caughtField(error, "behind") ?? error;
     const state = caughtField(failure, "state");
     const code = caughtField(failure, "code");
-    if (code === "incompatible_daemon" && state === undefined) return "daemon_unconfirmed";
+    const isOfAnotherBuild = code === "incompatible_daemon" && state === undefined;
+    if (isOfAnotherBuild || unconfirmedDaemon(state, code)) return "daemon_unconfirmed";
     return code === "startup_timeout" && state === "running" ? "daemon_silent" : undefined;
 }
