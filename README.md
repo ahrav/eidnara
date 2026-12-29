@@ -174,7 +174,12 @@ sessions, and a long session keeps working inside its context window.
   instructions typed after it are not used. A warning then says so where Pi has an interface; its print and JSON
   modes show none. No warning comes where Pi refuses the command ("Nothing to compact", "Already compacted"),
   where it is interrupted, or where Pi compacts by itself and uses the instructions, as it can after a request
-  Eidnara could not fold.
+  Eidnara could not fold. Where a notice says that Eidnara can take in nothing more of the session, or could not
+  prepare its last three requests, a `/compact` that would be cancelled asks you first. On a yes Pi makes a summary of
+  its own, with your instructions, from Eidnara's latest one and the messages behind it, and keeps the newest messages
+  as they are. That can take the cause out of the session. Once Eidnara can take the session in again, its own
+  summaries of it are deleted, and a search finds nothing in them any more; until then a search still finds them. Your
+  memories stay. On a no, without an answer in two minutes, or without an interface, it is cancelled.
   In OpenCode, `/compact` makes OpenCode's own summary, from OpenCode's own messages. A session that Eidnara folds needs
   none. Where such a session is long, its messages can be too many for the model, which refuses the summary then, and
   nothing is lost.
@@ -182,14 +187,15 @@ sessions, and a long session keeps working inside its context window.
   anything more of its session, and a notice says so. In OpenCode `/compact` can take the message out once enough stands
   behind it; OpenCode's own summary then takes the place of Eidnara's, and a search finds nothing in those any more.
   While it stands in your newest turn, `/undo` takes it out at once, and takes back the files that the turn
-  changed. In Pi `/tree` goes back to before it.
+  changed. In Pi `/tree` goes back to before it, and `/compact` can take it out once enough stands behind it.
   You can go back ahead of a compaction that OpenCode or Pi made itself, with `/undo` or in Pi's tree. Where Eidnara had
   summarized since then, the agent can go on with the harness's own summary in place of the messages ahead of the
   compaction, and nothing says so. For all of them take `/fork` and choose the last prompt from before the compaction:
   the new session has everything that stood ahead of that prompt. This helps behind an `/undo` as well.
 - **One local store.** The daemon, `eidnara-host`, keeps everything under the user's data directory on the machine.
   Text is redacted for secrets before it is stored. The model that summarizes gets what you and the agent wrote, and the
-  pieces of a tool's output that it is shown, as they stand, with the secrets in them. In the command, the path or the
+  pieces of a tool's output that it is shown, as they stand, with the secrets in them; of a tool that you name in
+  `retention.transient_tools` it gets no output. In the command, the path or the
   description of a call it gets a mark in the place of each secret that the scan knows. It also gets the memories that are
   stored for the project, of all your sessions there, so that it does not state them again.
   Your harness reads the memories out of your messages, at the address
@@ -480,15 +486,22 @@ Pi has no to-do list, and Eidnara brings one: the agent keeps it with the tool `
 while tasks are active, and `/todos` shows it. Where another extension has a tool of that name, Eidnara adds none and says
 so once at the start of Pi. `"todowrite": { "enabled": false }` in your own file turns the list off, and that notice.
 
-The daemon's own Pi model calls run from a verified copy of Pi 1.10.0, 1.11.0 or 1.12.0, installed with Pi's own
-installer or with `npm install -g @earendil-works/pi-coding-agent@1.12.0`, and run by Node.js 24.24.0. Where Pi's
-installer brought a Node.js of its own, in `pi-node` under `$XDG_DATA_HOME` or `~/.local/share`, the `pi` that it laid
-runs on that one and not on the one in your `PATH`. If that is another release, run that `npm install -g` with Node.js
-24.24.0 from nodejs.org, and put the `pi` that it lays first on your `PATH`. A Pi session from another install gives the
-daemon no copy. The plugin log names the reason, and so does `eidnara doctor --harness pi` where the launcher shows it
-where Pi lies; both go by the releases, and the daemon alone compares the files. A daemon that such a session starts
-goes on with a copy from before, where there is one, so an upgrade of Pi or of Node.js does not stop the folding by
-itself.
+The daemon makes its own Pi model calls with a verified copy of Pi 1.10.0, 1.11.0 or 1.12.0 and of Node.js 24.24.0, and
+not with the Pi that you type into. A session on a Pi of one of these releases, under that Node.js, brings the daemon
+both. Where a file of yours is another, `eidnara setup --harness pi` asks once whether to fetch them, on x64 Linux: 63
+MB to load, and 364 MB of the disk for good, of which 221 MB are what comes and 143 MB the daemon's copy. A Node.js
+24.24.0 that a distribution built counts as another one. A yes has your npm lay Pi, three packages that Pi needs, and
+`node-linux-x64` in `eidnara/pi-runner` below the data root, from the registry and through the proxy that you gave npm.
+No script of a package runs, and your Pi, your Node.js and your `PATH` stay as they are. npm refuses each archive that
+differs from the one in npm's own registry, so a registry that repacks packages does not serve, and the daemon compares
+each file again as it copies it. After a no, or where the fetch fails, the daemon folds no history of Pi sessions and
+sorts no memories of them until it has a copy. All else works. Only setup fetches them, and only by your yes.
+
+A Pi session that starts the daemon names your own Pi to it where that one fits, and what setup fetched where it does
+not, also where setup saw that a file of yours is another one than its release has. A daemon that runs with another copy
+goes on with that until `eidnara daemon stop`. The copy stays when you upgrade your Pi or your Node.js. For these
+calls `eidnara doctor --harness pi` says what there is, whether each file of it is whole, and when setup has a newer
+Pi. You can delete `pi-runner` once a session has given the daemon its copy.
 
 Name each model by the whole id in Pi's list, as in `openai/gpt-6.3-astra`; the region, vendor, date and version of an
 Amazon Bedrock id can be left out, but not the region `us-gov.` of GovCloud, nor a `-v2` that ends the id, which belongs
@@ -1169,7 +1182,7 @@ eidnara-host gateway --tools '{"request_id":"launch","versions":[1],"workspace":
   ```
 
 - A `key` is the first id of a memory and stays through its corrections; Pi and OpenCode list a corrected memory under the id of its newest version. Under either id their list, a search and a `get` of `eidnara_memory` answer for the newest version; a mark under the first id writes nothing and names the command for the newest id; and a revision, an archive and a merge refuse the first id.
-- **What this release gives.** A harness with tool access alone gets retrieval, through Find and Read. Explicit memory waits for the contract's writes. A harness with tool access alone is given no rule unasked: a standing rule of yours reaches it only through a Find that holds a word of the rule's record. Have it ask Find once for the words of what it is about to change (a path, a tool, a file type) and once for the act, such as a commit or a push, before it acts. Under version 1, as in the launches above, no Find reaches a rule that was captured under a `principal` of your configuration.
+- **What this release gives.** A harness with tool access alone gets retrieval, through Find and Read. Explicit memory waits for the contract's writes. A harness with tool access alone is given no rule unasked: a standing rule of yours reaches it only through a Find for a word of the rule's record or for a part of one, or through a Read of its key. Have it ask Find once for the words of what it is about to change (a path, a tool, a file type) and once for the act, such as a commit or a push, before it acts. Under version 1, as in the launches above, no Find reaches a rule that was captured under a `principal` of your configuration.
 
 **In Claude Code.** From the root of the project in which you will run it, register the server once:
 
@@ -1355,8 +1368,10 @@ rejected the erased one. In Pi that can happen without a word of yours: a fork o
 closed and opened again within 48 hours of the message, offers the message once more. Look at the list behind it, or go
 on in a new session. A write of the memory tool, a seeding statement or any other `kernel.commit` that stored the
 memory or a correction of it, sent again behind the erase, is refused with `operation_key_reused`, whatever it holds, so
-a writer that lost the answer to its first send learns that the key is used and not that its write was applied. The
-memory tool's own second send of a write whose answer was lost says that the request may have been applied.
+a writer that lost the answer to its first send learns that the key is used and not that its write was applied. A seeding
+`put` that another build sent first can be taken in place of that refusal, and then it stores the erased words once more:
+send it no more once you have erased them. The memory tool's own second send of a write whose answer was lost says that
+the request may have been applied.
 
 A memory of one principal is erased under that principal's route: a route that names nobody answers it as an id
 never written, and its text stays.
@@ -1399,14 +1414,14 @@ Your user file is `eidnara/eidnara.jsonc`, or `eidnara/eidnara.json` where no `.
 `$XDG_CONFIG_HOME` where that is an absolute path and under `$HOME/.config` otherwise. Where neither variable is an
 absolute path there is none, and the defaults hold.
 
-Each process finds it by its own environment: OpenCode, Pi, `eidnara setup` and `eidnara doctor` by the one in which you
-start them, the daemon by the one in which it was started or restarted. A harness that joins a running daemon under
+Each process finds it by its own environment: OpenCode, Pi, `eidnara setup` and `eidnara doctor` by the one in which
+you start them, the daemon by the one in which it was started or restarted. A harness that joins a running daemon under
 another configuration directory changes nothing there: its own file says what the plugin does, and the daemon's file
 what the daemon takes in, keeps and sends to a model. So with two files, set a switch on memory, capture, summaries or
-reviews in both. OpenCode's `/eidnara-status` names the daemon's file beside its own where it knows of two directories,
-and `eidnara doctor` looks at its own file. To keep two configurations apart, give each an `XDG_DATA_HOME` of its own as
-well, and so a daemon of its own. A file with `host.connection_file` goes by the daemon that is named there, whatever
-the data home: name another daemon in it.
+reviews, and the list of transient tools, in both. OpenCode's `/eidnara-status` names the daemon's file beside its own
+where it knows of two directories, and `eidnara doctor` looks at its own file. To keep two configurations apart, give
+each an `XDG_DATA_HOME` of its own as well, and so a daemon of its own. A file with `host.connection_file` goes by the
+daemon that is named there, whatever the data home: name another daemon in it.
 
 The schema of the file is [`assets/eidnara.schema.json`](assets/eidnara.schema.json). The file can be a symbolic link,
 as a tool that keeps your
@@ -1460,9 +1475,22 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 | `compaction.enabled` | `true` | Eidnara's management of the context window; with `false` an open session gets no new summary from then on, and when the harness starts anew the window goes back and no more of a session's messages and tool results go into its stored history |
 | `history_summarizer.model` | unset | the model `eidnara setup` asks for; the effective chain is used for history folding, extraction and sorting, with `history_summarizer.module_model` taking precedence when set |
 | `history_summarizer.disable` | unset | `true` turns the summarizer off, whatever models are named: no history is folded and no memory is taken from new messages, and the harness's own compaction may be off as well. The statement reading and the memory reviewer, both off by default, stop as well, also with a model of their own. To have the review without summaries, take the summarizer's models out in place of setting this key |
+| `retention.transient_tools` | `[]` | tools whose results Eidnara does not keep or summarize; user file only |
 
 Keys marked user-only in the schema are read from the user file alone. Dotted names in this table are paths through
 nested objects: `memory.enabled` means `enabled` inside `memory`, not a key named `memory.enabled`.
+
+A transient tool is one whose results Eidnara keeps nowhere. List it in `retention.transient_tools` in your own file,
+by the name your harness reports or by a prefix that ends in `*` (`github_*` in OpenCode, `mcp__github__*` in Pi; a
+tool that a Pi script calls runs as `codemode`). Of such a tool's result Eidnara writes no text and no digest: not
+into the session's stored history, a summary, a captured source, a memory, a log or a temporary file. It keeps the
+call with its arguments as it keeps any call, whether the call failed, and how long the result was, and a summary can
+say that much. Eidnara does not keep out what it does not write: your harness's own transcript holds each result and
+the whole conversation, and the provider of your model received both. A change of the list holds from the next start
+of your harness, and listing a tool removes nothing that Eidnara stored before. Where Eidnara cannot read the list, or
+cannot read your file whole, it treats every tool's result as transient until you repair the file: no tool result of
+the session is kept, summarized or captured, and the session and `eidnara doctor` say so once, with the file and the
+cause.
 
 The daemon also turns memory off for a switch in another spelling or place, where its value is `false` or no boolean:
 `enabled` at the top level, `memory.enabled` written as one key there, and `enabled` inside `memory`, each name in any

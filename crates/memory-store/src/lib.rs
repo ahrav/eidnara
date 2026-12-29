@@ -2075,7 +2075,7 @@ pub struct PendingRewriteState {
 
 /// The durable identity fingerprint for one block of a message. The transform records
 /// the ordered vector per `mid` and rejects later drift instead of silently applying
-/// frozen reductions to a different block list.
+/// frozen reductions to a different block list. The word `transient` stands for the fingerprint of the result of a tool that the user lists as transient, and says nothing of its content.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BlockIdentity {
     pub kind_tag: String,
@@ -2163,7 +2163,7 @@ pub struct NoteNudgeAnchorSeed {
 }
 
 /// One entry per served block. `content_hash` is the first 128 bits of the block's SHA-256 in
-/// lowercase hex, which is enough to detect a changed block and keeps the O(W) list small.
+/// lowercase hex, which is enough to detect a changed block and keeps the O(W) list small. A result of a tool that the user lists as transient has the word `transient` there and the length 0.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServedBlockFingerprint {
     pub block_id: String,
@@ -2248,7 +2248,7 @@ pub enum TailHygienePartKind {
 /// passes record newly appended content and update which content is considered recent without
 /// tokenizing the historical prefix again. One entry is stored per live-tail part, so an absent
 /// tag is omitted; a reader without `skip_serializing_if` still reads a missing `Option` as
-/// `None`. `content_hash` is the first 128 bits of the part's SHA-256 in lowercase hex.
+/// `None`. `content_hash` is the first 128 bits of the part's SHA-256 in lowercase hex, or the word `transient` for a result of a tool that the user lists as transient.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TailHygienePartMeasurement {
     pub key: String,

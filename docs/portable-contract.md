@@ -1799,6 +1799,12 @@ says so.
   states, answers it no receipt of that commit. Each build from `eidnara-2026.12.27.2` on whose Section 7.16 does not
   state that refusal still answers that receipt where the write is sent again under its operation key, so there such a
   party can confirm such a guess by it.
+- On builds that support it, the user's own configuration file can name tools of a harness whose results the daemon
+  does not keep, as the README's section [Configuration](../README.md#configuration) describes. This is no part of
+  the contract, and no request or answer of it names such a tool. The daemon writes neither the text of such a result
+  nor a digest of it under the data root, into a log or into a temporary file; it can keep a token count or byte
+  count of the result, and it keeps the call with its arguments as it keeps any call. What it stored before the tool
+  was named stays, and the harness's own transcript is outside the store.
 - On builds that support it, an operator deletes the memory of one workspace with
   `eidnara-host workspace delete-memory`, as [Deleting one project's
   memory](../README.md#deleting-one-projects-memory) describes. It is not an operation of this contract and works even

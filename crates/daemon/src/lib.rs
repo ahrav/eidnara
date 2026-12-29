@@ -118,6 +118,7 @@ pub mod window_coverage;
 pub mod wire;
 
 pub mod transform;
+pub(crate) mod transient;
 pub(crate) mod use_outcome_writer;
 
 pub mod production_inputs;
@@ -197,6 +198,7 @@ use crate::metered_decode::RAW_VALUE_TOKEN;
 use crate::metered_decode::{
     DecodeFailure, Refusal, ResidentMeter, decode_metered, footprint_floor_exceeds,
 };
+use crate::transient::TransientTools;
 use host_runtime::{BlockingWorkFailed, CancelSignal};
 
 use crate::transform_unit::{
@@ -5203,6 +5205,7 @@ impl HandlerCore {
         config.capture_keeps_to_session = differences
             .map(|found| &found.credentials)
             .is_some_and(|found| config.shows_a_key_the_daemon_lacks(&identity.harness, found));
+        config.transient_tools = config.transient_tools.for_a_route();
         let context_capabilities = self.latch_capabilities(&identity.harness);
         self.bind_route_by(
             route,
@@ -5967,7 +5970,7 @@ impl HandlerCore {
         }
     }
 
-    /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it and takes its answer where its reads began behind the open. Otherwise it waits for one more, so that an edit saved ahead of the open, such as one that turned memory off, is in force; opens share that load while it runs. Where its load missed the file of a document that turns memory off ([`DaemonConfig::opt_out_missing`]), it waits [`config::REMOVAL_WAIT`] and loads once more, inside the same bound, and binds with that load: a save may have moved the file aside. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
+    /// Waits for what an open of `project_root` binds with, for [`Self::open_load_bound`] and no longer. `None` where it has not loaded by then, or where the root's running load is already older than the bound. An open that finds a load running waits for it and takes its answer where its reads began behind the open. Otherwise it waits for one more, so that an edit saved ahead of the open, such as one that turned memory off, is in force; opens share that load while it runs. Where its load missed the file of a document that turns memory off, or of a user's that lists transient tools ([`DaemonConfig::opt_out_missing`]), it waits [`config::REMOVAL_WAIT`] and loads once more, inside the same bound, and binds with that load: a save may have moved the file aside. The answer of a load that ends with no open waiting is dropped; the tiers it read stand in the config cache, as any load's.
     async fn load_for_open(&self, project_root: &Path) -> Option<OpenLoad> {
         let (arrived, bound) = (Instant::now(), self.open_load_bound);
         let deadline = arrived + bound;
@@ -9228,7 +9231,15 @@ impl HandlerCore {
         if let Some(refusal) = wrapup_fold_refusal(&store, &parsed) {
             return Self::retryable_wrapup_response(RetryableWrapupReason::SnapshotStale, refusal);
         }
-        let projection = match transform::window_projection(&parsed).project() {
+        let transient_tools = &binding.config.transient_tools;
+        // Another route of the session, of another list, left this window.
+        if parsed.transient_tools != *transient_tools {
+            return Self::retryable_wrapup_response(
+                RetryableWrapupReason::SnapshotStale,
+                "wrapup unavailable until this route has observed a full session transform",
+            );
+        }
+        let projection = match transform::window_projection(&parsed).project(transient_tools) {
             Ok(projection) => projection,
             Err(error) => {
                 return Self::retryable_wrapup_response(
@@ -10554,6 +10565,9 @@ impl HandlerCore {
                     .to_string(),
             };
         }
+        if let Ok(binding) = self.resolve_binding(channel, &parsed.session_id) {
+            parsed.transient_tools = binding.config.transient_tools;
+        }
         let derive_ck = match derive_native_window(entry.meter, &mut parsed, serializer_profile) {
             Ok(span) => span,
             Err(refusal) => return refusal,
@@ -10731,6 +10745,7 @@ impl HandlerCore {
             epoch: self.source_capture.epoch(),
             documents: document_reads.clone(),
             candidates: binding.config.contradiction_candidates_enabled,
+            transient_tools: binding.config.transient_tools.clone(),
         });
         // Read after the lane wait, so a preceding pass's first-pass settlement is visible. A
         // route unbound or rebound during the waits no longer holds the resolved binding; the
@@ -11268,6 +11283,7 @@ impl HandlerCore {
             memory_auto_inject: binding.config.memory_auto_inject,
             inject_docs: binding.config.inject_docs,
             project_doc_files: &binding.config.project_doc_files,
+            transient_tools: &binding.config.transient_tools,
             document_reads: document_reads.as_deref(),
             temporal_awareness: binding.config.temporal_awareness,
             user_profile_budget_tokens: binding.config.user_profile_budget_tokens,
@@ -16643,7 +16659,8 @@ fn derive_native_window(
     meter
         .charge(codec::derivation_charge(native))
         .map_err(resident_refusal)?;
-    request.messages = derive_ck(profile, native)?.into_iter().collect();
+    let messages = derive_ck(profile, native, &request.transient_tools)?;
+    request.messages = messages.into_iter().collect();
     Ok(Some((started_at, Instant::now())))
 }
 
@@ -16653,11 +16670,12 @@ fn derive_native_window(
 fn derive_ck(
     profile: SerializerProfile,
     native: &[Arc<Value>],
+    tools: &TransientTools,
 ) -> Result<Vec<wire::IngressMessage>, PreparedOutcome> {
     match profile {
         SerializerProfile::Pi => codec::pi::derive_pi_window(native)
             .map_err(|decline| invalid_params_error(decline.to_string())),
-        SerializerProfile::OpencodeAiSdk => codec::opencode::derive_opencode_window(native)
+        SerializerProfile::OpencodeAiSdk => codec::opencode::derive_opencode_window(native, tools)
             .map_err(|error| PreparedOutcome::Error {
                 code: "bad_request".to_string(),
                 message: error.to_string(),
@@ -16734,7 +16752,7 @@ fn attach_native_messages_with_tags(
                 .collect::<Vec<&wire::WireMessage>>();
             let mut native_messages = codec::opencode::encode_opencode_shared(
                 &served_messages,
-                &codec::opencode::decode_opencode_sidecar(native_input),
+                &codec::opencode::decode_opencode_sidecar(native_input, &request.transient_tools),
                 Some(&request.session_id),
                 &mutation_exempt_mids,
             );
@@ -16752,7 +16770,11 @@ fn attach_native_messages_with_tags(
             }
             // Behind the step that pairs the encoded messages with the served ones, and before the
             // answer is stored, measured and turned into a recipe.
-            codec::opencode::restore_host_lines(native_input, &mut native_messages);
+            codec::opencode::restore_host_lines(
+                native_input,
+                &mut native_messages,
+                &request.transient_tools,
+            );
             native_messages
         }
     };
@@ -19564,7 +19586,7 @@ pub fn derive_native_window_for_test(
     let profile = SerializerProfile::parse(profile)
         .filter(|profile| profile.serves_native())
         .ok_or_else(|| format!("{profile} derives no CK"))?;
-    match derive_ck(profile, native) {
+    match derive_ck(profile, native, TransientTools::none()) {
         Ok(messages) => Ok(messages.into_iter().collect()),
         Err(PreparedOutcome::Error { code, message }) => Err(format!("{code}: {message}")),
         Err(other) => Err(format!("{other:?}")),
@@ -20342,6 +20364,13 @@ fn cached_boundary_messages<'a>(
                             _ => None,
                         },
                     );
+                    // The cache holds what a durable result shows, whichever list a route had.
+                    let outcome = match block.wire.kind() {
+                        crate::wire::BlockKind::ToolResult { output, .. } if block.transient => {
+                            Some(Arc::from(crate::tool_outcome::shown_outcome(true, output)))
+                        }
+                        _ => outcome,
+                    };
                     BoundaryBlock {
                         id: std::borrow::Cow::Borrowed(&block.id),
                         ordinal: block.ordinal,
@@ -21175,6 +21204,8 @@ mod tests {
     mod source_recovery_tests;
     #[path = "tool_vocabulary_tests.rs"]
     mod tool_vocabulary_tests;
+    #[path = "transient_tests.rs"]
+    mod transient_tests;
     #[path = "unknown_shape_tests.rs"]
     mod unknown_shape_tests;
     #[path = "use_outcome_lifecycle_tests.rs"]
@@ -32352,6 +32383,7 @@ mod tests {
             memory_pasted_text: false,
             source_capture_enabled: false,
             contradiction_candidates_enabled: false,
+            transient_tools: Default::default(),
             verifier_enabled: false,
             memory_reviewer: crate::config::MemoryReviewerConfig::default(),
             statement_reading: crate::config::StatementReadingConfig::default(),
@@ -34528,7 +34560,9 @@ mod tests {
     pub(crate) fn opencode_native_window(messages: &[IngressMessage]) -> Vec<Value> {
         let native = opencode_native_of(messages);
         let shared: Vec<Arc<Value>> = native.iter().cloned().map(Arc::new).collect();
-        let derived = codec::opencode::derive_opencode_window(&shared).unwrap();
+        let derived =
+            codec::opencode::derive_opencode_window(&shared, transient::TransientTools::none())
+                .unwrap();
         assert_derives_the_stated_ck(derived, messages);
         native
     }
@@ -34670,7 +34704,9 @@ mod tests {
     /// The request over `native` and its derived CK, with ordinals as a resolved pass carries.
     fn derived_native_request(native: &[Value]) -> (TransformRequest, Vec<WireMessage>) {
         let shared: Vec<Arc<Value>> = native.iter().cloned().map(Arc::new).collect();
-        let mut messages = codec::opencode::derive_opencode_window(&shared).unwrap();
+        let mut messages =
+            codec::opencode::derive_opencode_window(&shared, transient::TransientTools::none())
+                .unwrap();
         for (index, message) in messages.iter_mut().enumerate() {
             message.ordinal = index as u64 + 1;
         }
@@ -34881,7 +34917,8 @@ mod tests {
             "info": { "role": "user" },
             "parts": [{ "type": "text", "text": "no id" }]
         }))];
-        let _ = codec::opencode::decode_opencode_sidecar(&anonymous);
+        let _ =
+            codec::opencode::decode_opencode_sidecar(&anonymous, transient::TransientTools::none());
         assert_eq!(
             codec::sidecar::codec_digests(),
             before + 1,
@@ -54656,6 +54693,7 @@ mod tests {
                 memory_auto_inject: true,
                 inject_docs: true,
                 project_doc_files: crate::project_docs::default_document_paths_for_test(),
+                transient_tools: transient::TransientTools::none(),
                 document_reads: None,
                 temporal_awareness: true,
                 now_ms: now_ms(),
