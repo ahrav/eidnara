@@ -4873,7 +4873,10 @@ describe("a request of a session behind an attempt that did not reach the daemon
         expect(attempts.count).toBe(1);
     });
 
-    test("behind a request that the daemon gave no answer, the next one does not wait for the session's lane", async () => {
+    test.each([
+        "transform",
+        "session.status",
+    ] as const)("behind a %s that the daemon gave no answer, the next request does not wait for the session's lane", async (method) => {
         const transport = internals(new HostModuleTransport("/tmp/unused-eidnara-host.json"));
         const route = { channel: 7, epoch: 1 } as unknown as RouteHandle;
         // The request runs out of time behind its sending, and the daemon never answers its cancel.
@@ -4888,7 +4891,8 @@ describe("a request of a session behind an attempt that did not reach the daemon
         const client = { request: () => Promise.reject(unanswered) } as unknown as HostClient;
         transport.client = client;
         transport.ensureRoute = async () => ({ client, route, routeKey: "s\0/tmp", generation: 0 });
-        await expect(transform(transport)).rejects.toBe(unanswered);
+        const first = { sessionId: "s", projectRoot: "/tmp", method, body: { method } };
+        await expect(transport.call(first)).rejects.toBe(unanswered);
 
         const outcome = await Promise.race([
             transform(transport).then(

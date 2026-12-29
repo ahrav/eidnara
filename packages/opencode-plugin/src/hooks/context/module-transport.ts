@@ -904,7 +904,7 @@ export class HostModuleTransport {
     private failedConnect: Promise<HostClient> | undefined;
     private backoffMs = CONNECT_BACKOFF_INITIAL_MS;
     /**
-     * A request of a session ran out of time behind its sending, and nothing has answered since. The daemon can stand
+     * A call ran out of time behind its sending, and nothing has answered since. The daemon can stand
      * still: until one of its answers or a new connection says otherwise, no request of a session waits for it longer
      * than {@link PROMPT_REDIAL_WAIT_MS} again.
      */
@@ -1306,7 +1306,8 @@ export class HostModuleTransport {
                         throw error;
                     }
                     cleanupTicket = cleanupTicketOf(error);
-                    if (isPromptPath && requestInvoked && errorCodeOf(error) === "request_deadline")
+                    // Whatever the call was: a capture that runs out between two turns says the same of the daemon.
+                    if (requestInvoked && errorCodeOf(error) === "request_deadline")
                         this.unanswered = true;
                     const kind = hostCallErrorKind(error);
                     // The retry path evicts the route and retries once when the host proves no dispatch.
