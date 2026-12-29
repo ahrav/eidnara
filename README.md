@@ -594,8 +594,8 @@ When a gateway binds, the daemon reads whether memory is on, from the user confi
 was started with and from the project's own: by `memory.enabled`, by the product's switch `enabled`, and by either in
 another spelling that the section [Configuration](#configuration) gives. A gateway bound while one of them turns memory
 off reaches none of the project's memory. One bound before that serves it until its host ends the binding with an
-`end` or the gateway ends: when its host closes its input or, once the daemon is stopped, at its next Find or Read
-that calls the daemon. The
+`end` or the gateway ends: when its host closes its input or, once the daemon is stopped, at its next Find, Read or
+`capture` that calls the daemon. The
 [pinned build](#the-contract-releases-pinned-build) of release 1 follows `memory.enabled` alone. A gateway bound while
 the daemon cannot read an existing configuration file whole and holds no whole version of it serves none of the
 project's memory until it ends, also where the file never turned memory off, as the
@@ -923,7 +923,8 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
   least coverage word among the sources it searched for a Find (`unavailable`, `partial` or `complete`; `denied` where
   it searched none), and the refusal word or the outcome word for a Read. A gateway built from this checkout's source
   also logs `reached`, `denied` or the refusal word for a `reach`, and `ended`, `denied` or the refusal word for an
-  `end`. The two times are in microseconds: `duration_us` from the gateway's take-up of the line to the end of the
+  `end`, and the refusal word or the outcome word for a `capture`. The two times are in microseconds: `duration_us` from
+  the gateway's take-up of the line to the end of the
   answer's write, `wait_us` from the gateway's read of the line's last byte to that take-up. The line of the end holds `event` alone: `input_ended` with status 0,
   `daemon_lost` with status 1. The gateway waits for no reader while it serves, so read the log while the gateway runs:
   a line that finds 1,024 waiting is dropped and counted in a `log_lines_dropped` line. At its end the gateway of this
@@ -1127,8 +1128,8 @@ Version 2's cases stand in `crates/portable-conformance/fixtures-version-2` of a
 names these cases yet. The suite's own test runs them on its scripted provider that lists every operation they need, in
 the mode that serves a `write` (`ScriptedProvider::optional_operations().with_write()`), and a test of the daemon's crate
 runs them on a build of the default branch, whose gateway binds version 2 and lists no `write` yet, so its report names
-the six cases that need one as not served, and which leaves the cases that need `capture`, `select`, `summarize` or
-`edit` not served; they are part of no run against the pinned build of release 1, which binds version 1 alone.
+the six cases that need one as not served, and which leaves the cases that need `select`, `summarize` or `edit` not
+served; they are part of no run against the pinned build of release 1, which binds version 1 alone.
 
 A client that is a program, in any language, runs through `ThroughProgram`: in the block above, the lines from
 `let mut provider` to `provider.stop().unwrap();` become these.
