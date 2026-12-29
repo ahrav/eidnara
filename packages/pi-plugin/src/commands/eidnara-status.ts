@@ -166,7 +166,10 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                     lines.push("", formatRustStatusText(value, unserved, deps.isNamedDaemon));
                     // A daemon limit that differs from `usableSoft` would put two denominators on one status, so the derivation renders only when the daemon limit is absent or agrees.
                     const daemonLimit = statusContextLimitTokens(value);
-                    if (
+                    // A pass goes by what the model states, also where a virtual model's last answer had a larger window.
+                    const statedWindow = windowUnderFloor(ctx.model?.contextWindow);
+                    if (statedWindow !== undefined) lines.push(`- ${noWindowLine(statedWindow)}`);
+                    else if (
                         windowGeometry &&
                         (daemonLimit ?? windowGeometry.usableSoft) === windowGeometry.usableSoft
                     ) {
@@ -174,8 +177,6 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                             `- ${formatWindowDerivationLine(statusInputTokens(value), windowGeometry)}`,
                         );
                     }
-                    const statedWindow = windowUnderFloor(ctx.model?.contextWindow);
-                    if (statedWindow !== undefined) lines.push(`- ${noWindowLine(statedWindow)}`);
                 } else {
                     lines.push(
                         "",

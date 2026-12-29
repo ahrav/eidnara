@@ -533,25 +533,40 @@ describe.skipIf(!rustPrereqs.ok)(
         }, 600_000);
 
         it("under Eidnara's floor for a window, sends Eidnara's tools in each request of a turn, folds nothing in ten turns, and leaves a compaction that the user asks for to OpenCode", async () => {
-            // The settings and the ten turns with which the first test's session, at 30,000 tokens, gets a fold.
-            h = await RustTestHarness.create({ modelContextLimit: 12_000, eidnaraConfig: FOLDING });
-            const sessionId = await h.createSession();
-            const turn = turnOf(h, sessionId);
-            await turn(STATEMENT, 3_000);
-            for (let i = 2; i <= 10; i += 1)
-                await turn(`later turn ${i}: ${h.ballast(2_500)}`, 3_000 * i);
-            const ahead = h.mainRequests() as Request[];
-            expect(ahead).toHaveLength(10);
+            const tenTurns = async (modelContextLimit: number) => {
+                h = await RustTestHarness.create({ modelContextLimit, eidnaraConfig: FOLDING });
+                const sessionId = await h.createSession();
+                const turn = turnOf(h, sessionId);
+                await turn(STATEMENT, 3_000);
+                for (let i = 2; i <= 10; i += 1)
+                    await turn(`later turn ${i}: ${h.ballast(2_500)}`, 3_000 * i);
+                const ahead = h.mainRequests() as Request[];
+                expect(ahead).toHaveLength(10);
+                return { h, sessionId, ahead };
+            };
+            // The same turns bring a fold at a window that Eidnara reads.
+            const read = await tenTurns(30_000);
+            expect(held(read.ahead.at(-1)).fold).toBe(true);
+            await read.h.dispose();
+            const { h: harness, sessionId, ahead } = await tenTurns(12_000);
             expect(held(ahead.at(-1))).toEqual({ fold: false, ownSummary: false, statement: true });
 
-            const behind = await compactAndGoOn(h, sessionId);
+            harness.mock.enqueue({
+                error: {
+                    status: 400,
+                    type: "invalid_request_error",
+                    message: "prompt is too long: 12100 tokens > 12000 maximum",
+                },
+            });
+            await turnOf(harness, sessionId)(REFUSED, 2_000);
+            const behind = await compactAndGoOn(harness, sessionId);
             const own = { fold: false, ownSummary: true, statement: true };
             expect(behind).toEqual([own, own, own]);
             // OpenCode offers no tools to the model that writes its summary.
-            const turns = (h.mainRequests() as Request[]).filter(
+            const turns = (harness.mainRequests() as Request[]).filter(
                 ({ body }) => !JSON.stringify(body).includes("anchored summary"),
             );
-            expect(turns).toHaveLength(13);
+            expect(turns).toHaveLength(14);
             for (const { body } of turns) {
                 const tools = body.tools as { name: string }[] | undefined;
                 expect(tools?.map(({ name }) => name)).toEqual(

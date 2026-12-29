@@ -1576,7 +1576,7 @@ describe("Pi context handler in compaction-off mode", () => {
     describe("a model whose window Pi states under 16,000 tokens", () => {
         const NOTICE =
             "Eidnara has no context window for this model: the harness states 12,000 tokens, and Eidnara reads a " +
-            "window from 16,000 tokens on. It starts no summary in this session before the model refuses a request. " +
+            "window from 16,000 tokens on. It makes no summary to keep this session inside that window. " +
             "The model can cut its answers or refuse a long session; a model with a larger window does not.";
         const SMALL = "faux-small";
         let notices: string[];
@@ -1598,7 +1598,11 @@ describe("Pi context handler in compaction-off mode", () => {
             try {
                 const { session } = await opened({ contextWindow: 12_000 });
                 for (const turn of ["first", "second", "third"]) await session.prompt(turn);
-                expect(transforms).toHaveLength(3);
+                expect(transforms.map(({ geometry }) => geometry)).toEqual([
+                    undefined,
+                    undefined,
+                    undefined,
+                ]);
                 expect(notices).toEqual([NOTICE]);
             } finally {
                 call.mockRestore();
@@ -1619,10 +1623,14 @@ describe("Pi context handler in compaction-off mode", () => {
         it("is not told of at 16,000 tokens, and not where the model states none", async () => {
             const { call, transforms } = daemon(keepWindow);
             try {
-                for (const contextWindow of [16_000, 0]) {
+                for (const [contextWindow, isRead] of [
+                    [16_000, true],
+                    [0, false],
+                ] as const) {
                     const { session } = await opened({ contextWindow });
                     for (const turn of ["first", "second"]) await session.prompt(turn);
                     expect([contextWindow, notices]).toEqual([contextWindow, []]);
+                    expect(transforms.at(-1)?.geometry !== undefined).toBe(isRead);
                     await disposeHarness();
                 }
                 expect(transforms).toHaveLength(4);
@@ -1654,9 +1662,15 @@ describe("Pi context handler in compaction-off mode", () => {
             }
         });
 
-        it("still has the tools that Eidnara registers in each request", async () => {
+        it("still has the tools and the guidance that Eidnara registers in each request", async () => {
             const { call } = daemon(keepWindow);
-            const tools = ["eidnara_memory", "eidnara_note", "eidnara_reduce", "eidnara_search"];
+            const tools = [
+                "eidnara_memory",
+                "eidnara_note",
+                "eidnara_reduce",
+                "eidnara_search",
+                "todowrite",
+            ];
             const offered: string[][] = [];
             const answer: FauxResponseStep = ({ messages }) => {
                 offered.push(
@@ -1672,6 +1686,11 @@ describe("Pi context handler in compaction-off mode", () => {
                 h.respond([answer, answer]);
                 for (const turn of ["first", "second"]) await h.session.prompt(turn);
                 expect(offered).toEqual([tools, tools]);
+                const guidance = "Pass the COMPLETE updated todo list every time.";
+                const guided = h.requests.map(({ systemPrompt }) =>
+                    systemPrompt?.includes(guidance),
+                );
+                expect(guided).toEqual([true, true]);
                 expect(notices).toEqual([NOTICE]);
             } finally {
                 call.mockRestore();

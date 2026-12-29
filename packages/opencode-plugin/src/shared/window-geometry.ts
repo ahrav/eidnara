@@ -13,10 +13,9 @@ const OPENCODE_OUTPUT_CAP = 32_000;
 /**
  * Plausibility bounds for any source that claims a whole context window:
  * SDK catalog rows, the persisted cache, and overlay `window.*` facts. Values
- * below the floor are torn reads or unconfigured runtime defaults; values
+ * below the floor are torn reads, unconfigured runtime defaults or too small; values
  * above the ceiling exceed every shipping model. The Pi plugin holds the same
- * floor: a model that states a smaller window gets no geometry, and a session
- * with it no summary before the model refuses a request.
+ * floor.
  */
 export const MIN_SANE_LIMIT = 16_000;
 export const MAX_SANE_LIMIT = 3_000_000;
@@ -27,7 +26,7 @@ export function isSaneLimit(limit: number | undefined): limit is number {
 
 /** `stated` where it is a window under the floor. A harness that states none, or 0 for one it does not know, gives `undefined`. */
 export function windowUnderFloor(stated: number | undefined): number | undefined {
-    return stated !== undefined && stated > 0 && stated < MIN_SANE_LIMIT ? stated : undefined;
+    return typeof stated === "number" && stated > 0 && stated < MIN_SANE_LIMIT ? stated : undefined;
 }
 
 const inTokens = (tokens: number): string => tokens.toLocaleString("en-US");
@@ -40,7 +39,7 @@ const UNDER_FLOOR_REMEDIES = {
 
 /** Shown once in a session whose model has a {@link windowUnderFloor}. */
 export function noWindowNotice(stated: number, harness: keyof typeof UNDER_FLOOR_REMEDIES): string {
-    return `Eidnara has no context window for this model: the harness states ${inTokens(stated)} tokens, and Eidnara reads a window from ${inTokens(MIN_SANE_LIMIT)} tokens on. It starts no summary in this session before the model refuses a request. ${UNDER_FLOOR_REMEDIES[harness]}`;
+    return `Eidnara has no context window for this model: the harness states ${inTokens(stated)} tokens, and Eidnara reads a window from ${inTokens(MIN_SANE_LIMIT)} tokens on. It makes no summary to keep this session inside that window. ${UNDER_FLOOR_REMEDIES[harness]}`;
 }
 
 /** What a status says of such a model, in the place of {@link formatWindowDerivationLine}. */

@@ -654,6 +654,7 @@ describe("Pi status dialog", () => {
                 times,
             ]);
             if (contextWindow === 12_000) expect(text).toContain(line);
+            if (times > 0) expect(text).not.toContain("Window ");
         }
     });
 

@@ -1725,10 +1725,6 @@ is also left out at that point with fewer than 48,000 usable tokens, under a vir
 begin with more than about 20,000 tokens of text, such as a long pasted log (images do not count), in a run that goes on
 behind a compaction with no message of yours left in it, and from one request that delivers a note.
 
-Eidnara's own tools and guidance are part of every request, whatever the window and with nothing stored. Under a window
-of 16,000 tokens Eidnara reads no window for the model: it says so once, starts no summary before the model refuses a
-request, and the model can refuse or cut a long session.
-
 When such a request gets no complete answer, whatever the error says and unless you stopped it, requests over the
 estimate go out without the addition until one is under the estimate behind a later compaction or fold. A rate limit or
 a lost connection has that effect too, and in a session whose images keep it over the estimate the block stays out. Pi
@@ -1738,6 +1734,10 @@ Pi has nothing to compact, the turn ends in the provider's error. Your message i
 in a short one, or go back before it and send a shorter one, since a second copy of a long text makes the next request
 longer. A compaction or fold comes earlier by the size of that addition. With the harness's compaction turned off and no
 summarizer for Eidnara, nothing makes room, and a session meets the end of the window earlier by that size.
+
+Eidnara's own tools and guidance are part of every request of the agent's turns, whatever the window and with nothing
+stored. Under a window of 16,000 tokens Eidnara reads no window for the model: it says so once, makes no summary to keep
+a session inside that window, and the model can refuse or cut a long session.
 
 If a short message is refused as too long as well in OpenCode, send it again: Eidnara tries to make room ahead of your
 next message, and a long session can need a second try. `/eidnara-flush` says what is waiting for that message. If no

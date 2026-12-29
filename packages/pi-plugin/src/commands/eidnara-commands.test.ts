@@ -608,20 +608,21 @@ describe("Pi /eidnara-status", () => {
         const { pi, run } = harness();
         const module = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
         registerCtxStatusCommand(pi, statusDeps(module.client));
-        for (const [contextWindow, lines] of [
+        // Pi's count of the usage names a window of its own, as behind a virtual model: that of the last answer.
+        const counted =
+            "- Context: 42k / 100k usable (42.0%) — window 100k − 0 reserve [shared_upfront]";
+        for (const [contextWindow, line] of [
             [
                 12_000,
-                [
-                    "- Context: no window for this model (12,000 tokens stated; Eidnara reads one from 16,000 on)",
-                ],
+                "- Context: no window for this model (12,000 tokens stated; Eidnara reads one from 16,000 on)",
             ],
-            [16_000, []],
-            [0, []],
+            [16_000, counted],
+            [0, counted],
         ] as const) {
             const model = { provider: "local", id: "small", contextWindow };
             const entry = (await run("eidnara-status", "", { model })).at(-1);
-            const said = entry?.text.split("\n").filter((line) => line.includes("no window"));
-            expect([contextWindow, said]).toEqual([contextWindow, [...lines]]);
+            const said = entry?.text.split("\n").filter((line) => line.startsWith("- Context:"));
+            expect([contextWindow, said]).toEqual([contextWindow, [line]]);
         }
     });
 

@@ -10653,7 +10653,7 @@ describe("eidnara hook", () => {
     describe("a model whose window OpenCode states under 16,000 tokens", () => {
         const NOTICE =
             "Eidnara has no context window for this model: the harness states 12,000 tokens, and Eidnara reads a " +
-            "window from 16,000 tokens on. It starts no summary in this session before the model refuses a request. " +
+            "window from 16,000 tokens on. It makes no summary to keep this session inside that window. " +
             "When the model refuses a request as too long, type /compact, and OpenCode makes one.";
         const LINE =
             "Context: no window for this model (12,000 tokens stated; Eidnara reads one from 16,000 on)";
@@ -10672,23 +10672,28 @@ describe("eidnara hook", () => {
                     },
                 });
             await list(models);
-            const fake = createFakeModuleClient(({ method, body }) =>
-                method === "transform"
-                    ? recipeResponse(body, (body as { native_messages: unknown[] }).native_messages)
-                    : { result: {} },
-            );
+            let failure: Error | undefined;
+            const fake = createFakeModuleClient(({ method, body }) => {
+                if (method !== "transform") return { result: {} };
+                if (failure) throw failure;
+                return recipeResponse(
+                    body,
+                    (body as { native_messages: unknown[] }).native_messages,
+                );
+            });
+            const fails = (error: Error) => {
+                failure = error;
+            };
             const hook = requireHook(
                 createEidnaraHook(
                     createDeps({ client, liveSessionState, rustModeModuleClient: fake.client }),
                 ),
             );
+            const chooses = (sessionID: string, modelID: string) =>
+                hook["chat.message"]({ sessionID, model: { providerID: "local", modelID } });
             const pass = async (sessionId: string, modelID: string) => {
-                liveSessionState.liveModelBySession.set(sessionId, {
-                    providerID: "local",
-                    modelID,
-                });
+                await chooses(sessionId, modelID);
                 const messages = installOneRawMessage(sessionId);
-                Object.assign(messages[0]!.info!, { model: { providerID: "local", modelID } });
                 const before = fake.calls.length;
                 await hook["experimental.chat.messages.transform"]({}, { messages });
                 await Bun.sleep(0);
@@ -10711,12 +10716,12 @@ describe("eidnara hook", () => {
                         { parts: [{ type: "text", text: "" }] },
                     ),
                 );
-            return { client, hook, liveSessionState, list, pass, toasts, status };
+            return { client, liveSessionState, list, fails, chooses, pass, toasts, status };
         }
 
         it("is said once in a session, with the figure, and stands in its status", async () => {
             // The row under the floor is the only one, as with one local model.
-            const { client, hook, pass, toasts, status } = await opened({ under });
+            const { client, pass, toasts, status } = await opened({ under });
             for (let turn = 0; turn < 4; turn += 1) await pass("ses-under", "under");
             expect(toasts()).toEqual([NOTICE]);
             expect(client.tui.showToast).toHaveBeenLastCalledWith({
@@ -10730,12 +10735,32 @@ describe("eidnara hook", () => {
             expect(
                 (await status("ses-under")).split("\n").filter((l) => l.includes("window")),
             ).toEqual([`- ${LINE}`]);
-            // Another session is told as well, and one that was deleted leaves nothing behind.
+            // Another session is told as well.
             await pass("ses-under-2", "under");
             expect(toasts()).toEqual([NOTICE, NOTICE]);
-            await hook.event({
-                event: { type: "session.deleted", properties: { info: { id: "ses-under-2" } } },
+        });
+
+        it("is said where the daemon declines the pass as well", async () => {
+            const { fails, pass, toasts } = await opened({ under });
+            fails(new HostCallError("terminal", "refused", "store_load_failed"));
+            await pass("ses-declined", "under");
+            expect(toasts()).toEqual([NOTICE]);
+        });
+
+        it("goes by the row of the model itself, whatever a row without its tag states", async () => {
+            const { pass, toasts, status } = await opened({
+                big: { limit: { context: 200_000 } },
+                "big:small": under,
+                tiny: under,
+                "tiny:none": { limit: { context: 0 } },
             });
+            await pass("ses-none", "tiny:none");
+            expect(toasts()).toEqual([]);
+            expect(await status("ses-none")).not.toContain("- Context:");
+            await pass("ses-small", "big:small");
+            expect(toasts()).toEqual([NOTICE]);
+            const said = await status("ses-small");
+            expect([said.includes(LINE), said.includes("usable")]).toEqual([true, false]);
         });
 
         it("is not said of a window that is read, of none, or in a subagent's session", async () => {
@@ -10790,16 +10815,23 @@ describe("eidnara hook", () => {
         });
 
         it("goes by OpenCode's newest answer, and waits for a turn at which it still holds", async () => {
-            const { client, list, pass } = await opened({ under });
+            const { client, list, chooses, pass, status } = await opened({ under });
             const first = screenHeld(client);
             await pass("ses-waits", "under");
             await list({ under: { limit: { context: 32_000 } } });
             expect(await first.leave()).toEqual([0, 0]);
-            await list({ under, large: { limit: { context: 200_000 } } });
+            expect(await status("ses-waits")).toContain("/ 32k usable");
+            // The user lowers the one model that there is.
+            await list({ under });
             const second = screenHeld(client);
             await pass("ses-waits", "under");
-            expect(await second.leave()).toEqual([0, 1]);
-            expect(second.said()).toEqual([NOTICE]);
+            await chooses("ses-waits", "another");
+            expect(await second.leave()).toEqual([0, 0]);
+            const third = screenHeld(client);
+            await pass("ses-waits", "under");
+            expect(await third.leave()).toEqual([0, 1]);
+            expect(third.said()).toEqual([NOTICE]);
+            expect(await status("ses-waits")).toContain(LINE);
         });
     });
 
