@@ -8,6 +8,12 @@ import type { ArmSpec } from "./arms";
 
 const REPO_ROOT = resolve(import.meta.dir, "../../../..");
 
+/**
+ * Where the launcher finds `sudo` and what the script starts ahead of its drop of rights: in no directory that an arm
+ * can write. A test puts its stand-ins there; no harness file can.
+ */
+export const launcher = { path: "/usr/sbin:/usr/bin:/sbin:/bin" };
+
 /** The namespace options every arm runs under; the availability probe creates the same namespaces. */
 const UNSHARE_ARGS = ["--mount", "--pid", "--fork", "--mount-proc", "--propagation", "private"];
 
@@ -56,14 +62,19 @@ export function assertRunRootMaskable(runRoot: string, shared: readonly string[]
  */
 export function checkRunRoot(out: string, keep: readonly string[]): void {
     const runRoot = realDirectory(out);
-    assertRunRootMaskable(runRoot, keep);
+    // A kept directory can be a link, and the launcher binds what it names.
+    const real = keep.map((path) => realpathSync(path));
+    assertRunRootMaskable(runRoot, real);
     // The launcher takes every path as one plain word; a path it cannot name fails here.
     for (const path of [...keep, resolve(out), runRoot]) plainPath(path);
 }
 
-/** Whether the sandbox hides the file at `path`, which stands outside a run's root, from arms that keep `keep`. */
+/**
+ * Whether the sandbox hides what stands or will stand at `path`, by its masks of `/tmp` and the home alone, from arms
+ * that keep `keep`.
+ */
 export function isHidden(path: string, keep: readonly string[]): boolean {
-    const real = realpathSync(path);
+    const real = realDirectory(path);
     const holds = (dir: string) => within(real, dir);
     return maskedPaths("/tmp").some(holds) && !keep.map((dir) => realpathSync(dir)).some(holds);
 }
@@ -74,7 +85,10 @@ export function isHidden(path: string, keep: readonly string[]): boolean {
  * the last command of a `-c` script through `exec`, so the trailing `exit 0` keeps `setpriv` a
  * child of the shell. A sudoers file can set `HOME` as it sets `PATH`, so the script restores both. The
  * directory it was started in lies on the mounts from before the masks, where `..` reaches the other
- * arms, so it enters that directory again. Exec preserves ignored signal dispositions, so `env --default-signal`
+ * arms, so it enters that directory again. An arm runs as the user who owns the checkout and the tools, so
+ * each kept path but the arm's own root, the first argument, is read-only with every mount below it.
+ * The harness gets the PATH and the HOME of its caller and none of the names that the launcher and `sudo`
+ * add. Exec preserves ignored signal dispositions, so `env --default-signal`
  * restores SIGINT and SIGTERM defaults for the harness. With a non-root invoking UID,
  * `--no-new-privs` keeps `sudo` unprivileged across exec.
  */
@@ -82,22 +96,33 @@ function sandboxScript(hidden: readonly string[]): string {
     const mounts = hidden
         .map((dir) => `mount -t tmpfs -o mode=1777 tmpfs ${plainPath(dir)}`)
         .join("\n");
+    const path = `export PATH=${launcher.path}`;
     return `#!/bin/sh
-AB_PATH="$PATH" AB_HOME="$HOME" exec sudo -n --preserve-env unshare ${UNSHARE_ARGS.join(" ")} /bin/sh -c '
+export AB_PATH="$PATH" AB_HOME="$HOME"
+${path}
+exec sudo -n --preserve-env unshare ${UNSHARE_ARGS.join(" ")} /bin/sh -c '
 set -e
+${path}
+own="$1"
+shift
 keep=""
 while [ "$1" != "--" ]; do keep="$keep $1"; shift; done
 shift
 st=$(mktemp -d /dev/shm/abst.XXXXXX)
-for p in $keep; do mkdir -p "$st$p"; mount --rbind "$p" "$st$p"; done
+for p in $keep "$own"; do mkdir -p "$st$p"; mount --rbind "$p" "$st$p"; done
 ${mounts}
 for p in $keep; do mkdir -p "$p"; mount --rbind "$st$p" "$p"; done
+while read -r _ _ _ _ at _; do
+for p in $keep; do case "$at/" in "$p"/*) mount -o remount,bind,ro "$at"; break;; esac; done
+done < /proc/self/mountinfo
+mkdir -p "$own"
+mount --rbind "$st$own" "$own"
 cd "$PWD"
-for p in $keep; do umount -R "$st$p" || true; done
-find "$st" -depth -type d -empty -delete || true
-export PATH="$AB_PATH"
-[ -z "$AB_HOME" ] || export HOME="$AB_HOME"
-setpriv --reuid=${process.getuid?.() ?? 0} --regid=${process.getgid?.() ?? 0} --init-groups --no-new-privs --inh-caps=-all --bounding-set=-all -- env --default-signal=INT,TERM "$@"
+for p in $keep "$own"; do umount -R "$st$p" || true; done
+find "$st" -xdev -depth -type d -empty -delete || true
+home="HOME=$AB_HOME"
+[ -n "$AB_HOME" ] || home=-uHOME
+setpriv --reuid=${process.getuid?.() ?? 0} --regid=${process.getgid?.() ?? 0} --init-groups --no-new-privs --inh-caps=-all --bounding-set=-all -- env --default-signal=INT,TERM -u AB_PATH -u AB_HOME -u SUDO_COMMAND -u SUDO_USER -u SUDO_UID -u SUDO_GID "$home" PATH="$AB_PATH" "$@"
 exit 0' sh "$@"
 `;
 }
@@ -157,23 +182,24 @@ export function sharedKeep(specs: readonly ArmSpec[], own: readonly string[] = [
     }
     if (specs.some((spec) => spec.memory === "keyed")) keep.push(dirname(process.execPath));
     const masked = ["/tmp", realpathSync(homedir())];
-    const broad = keep.find((path) => masked.some((hidden) => within(hidden, path)));
+    const broad = keep.find((path) => masked.some((hidden) => within(hidden, realpathSync(path))));
     if (broad !== undefined) {
         throw new Error(`kept path ${broad} contains a masked path; every arm could read it`);
     }
     return keep;
 }
 
+/**
+ * The launcher's arguments: the arm's own root, and behind it each shared path once. A directory comes ahead of one in
+ * it: the script binds them in this order, and would else unmount the wrong one and clear away through the other.
+ */
 export function sandboxKeep(spec: ArmSpec, armRoot: string, own?: readonly string[]): string[] {
-    return [...sharedKeep([spec], own), armRoot].map(plainPath);
+    return [armRoot, ...[...new Set(sharedKeep([spec], own))].sort()].map(plainPath);
 }
 
-/**
- * The directory of `program`, and the one of the file that a link there names. A directory comes ahead of one in it:
- * the script binds them in this order, and would else unmount the wrong one.
- */
+/** The directory of `program`, and the one of the file that a link there names. */
 export function programDirs(program: string): string[] {
-    return [dirname(program), dirname(realpathSync(program))].sort();
+    return [dirname(program), dirname(realpathSync(program))];
 }
 
 /**
@@ -215,7 +241,7 @@ export function sandboxAvailable(): boolean {
             "-c",
             '[ "$AB_SANDBOX_PROBE" = preserved ]',
         ],
-        { env: { ...process.env, AB_SANDBOX_PROBE: "preserved" } },
+        { env: { ...process.env, PATH: launcher.path, AB_SANDBOX_PROBE: "preserved" } },
     );
     return probe.status === 0;
 }

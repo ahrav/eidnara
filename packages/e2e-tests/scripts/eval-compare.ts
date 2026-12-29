@@ -7,9 +7,9 @@ import {
     readdirSync,
     readFileSync,
     realpathSync,
-    rmSync,
+    renameSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 import { checkPlatform } from "@eidnara/opencode/shared/host-lifecycle/bootstrap";
 import * as driver from "../src/ab-eval/compare";
@@ -23,6 +23,7 @@ import { realDirectory } from "../src/atomic-publish";
 import * as runtime from "../src/bedrock-peer/harness-runtime";
 import { EVAL_RUNNER, isExecutableFile } from "../src/rust-runner/daemon-examples";
 import { buildDaemonExample } from "../src/rust-runner/hermetic-host";
+import { missingPayloadFiles } from "../src/rust-runner/payload-host";
 import { buildBundles, checkHost } from "./eval-ab";
 
 /** What stands in the place of the provider, of the driver, of each process and of this host. A test gives its own. */
@@ -116,10 +117,8 @@ function readAs<T>(path: string, parse: (text: string) => T): T {
 /** Git over `repo`, whatever repository the caller's environment names. */
 function git(repo: string, ...words: string[]) {
     const own = Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_"));
-    return spawnSync("git", ["-C", repo, ...words], {
-        encoding: "utf8",
-        env: Object.fromEntries(own),
-    });
+    const env = Object.fromEntries(own);
+    return spawnSync("git", ["-C", repo, ...words], { encoding: "utf8", env });
 }
 
 function checkoutOf(repo: string): { commit: string; clean: boolean } {
@@ -147,11 +146,8 @@ function checkRecord(
         );
     if (!isClean) refuse("a clean checkout; `git status` shows changes");
     for (const [i, path] of asked.harnesses.entries()) {
-        if (
-            git(repo, "--literal-pathspecs", "ls-files", "--error-unmatch", realpathSync(path))
-                .status !== 0
-        )
-            refuse(`a clean checkout; ${path} is not tracked`);
+        const find = ["--literal-pathspecs", "ls-files", "--error-unmatch", realpathSync(path)];
+        if (git(repo, ...find).status !== 0) refuse(`a clean checkout; ${path} is not tracked`);
         const { driver: way, version } = harnesses[i] as files.HarnessFile;
         // An arm of the driver `command` asks its program for the release itself.
         if (way === "command") continue;
@@ -161,6 +157,8 @@ function checkRecord(
                 `harness files of the pinned releases; ${path} states ${version} and the pinned release is ${pinned}`,
             );
     }
+    if (!sandbox.isHidden(asked.out, []))
+        refuse("--out below `/tmp` or the home directory, where the sandbox hides earlier runs");
     const keep = driver.keepOf({ harnesses, means: asked.means });
     for (const path of [asked.workflow, asked.labels, asked.thresholds])
         if (path && !sandbox.isHidden(path, keep))
@@ -252,7 +250,8 @@ async function run(asked: Asked, given: Given): Promise<number> {
     if (kind) checkRecord(asked, harnesses, checkout.clean, given);
     if (payloadManifest) {
         const { schema } = readAs(payloadManifest, JSON.parse);
-        if (schema !== PAYLOAD_MANIFEST_SCHEMA) fail(`${payloadManifest} is no payload manifest`);
+        if (schema !== PAYLOAD_MANIFEST_SCHEMA || missingPayloadFiles(dirname(payloadManifest))[0])
+            fail(`${payloadManifest} is no payload manifest`);
     }
     // The manifest states the fixture as the run's build, also where no arm starts it.
     if (!isExecutableFile(fixtureBin))
@@ -264,17 +263,20 @@ async function run(asked: Asked, given: Given): Promise<number> {
     // OpenCode's configuration names the bundle with each means, and the older-store test loads the Pi extension.
     if (releaseFixture || specs.some(({ harness }) => harness !== "command"))
         (given.build ?? buildBundles)();
-    const named: [string, string][] = [
-        ["direct_host_fixture", fixtureBin],
-        ["eval_runner", runner],
-        ["bun", process.execPath],
-        ...harnesses.flatMap(programsOf),
-        ["payload_manifest", payloadManifest],
-        ["release_direct_host_fixture", releaseFixture],
-    ];
-    const binaries = new Map(named.filter(([, path]) => path));
-    const taken = named.find(([name, path]) => path && binaries.get(name) !== path);
+    const named = Object.entries({
+        direct_host_fixture: fixtureBin,
+        eval_runner: runner,
+        bun: process.execPath,
+        payload_manifest: payloadManifest,
+        release_direct_host_fixture: releaseFixture,
+    }).filter(([, path]) => path);
+    named.unshift(...harnesses.flatMap(programsOf));
+    const binaries = new Map(named);
+    const taken = named.find(([name, path]) => binaries.get(name) !== path);
     if (taken) fail(`two binaries of the run are named ${taken[0]}`);
+    const digests = () =>
+        [...binaries].map(([name, path]) => ({ name, digest: driver.binaryDigest(path) }));
+    const stated = digests();
     const reports = await live({
         workflow,
         harnesses,
@@ -288,10 +290,7 @@ async function run(asked: Asked, given: Given): Promise<number> {
         stated: {
             kind,
             started_at: new Date().toISOString(),
-            binaries: [...binaries].map(([name, path]) => ({
-                name,
-                digest: driver.binaryDigest(path),
-            })),
+            binaries: stated,
             ...asked.bound,
             checkout,
         },
@@ -305,11 +304,17 @@ async function run(asked: Asked, given: Given): Promise<number> {
             probes: workflow.tasks.length,
         })),
     );
-    lacks.push(...runIsolation(out, start));
+    lacks.push(...runIsolation(out, start), ...runOlderStore(asked, start));
     // A trial may keep its directory in the checkout, which then differs by that alone.
-    const isMoved = kind && !isDeepStrictEqual(checkoutOf(repo), checkout);
-    if (isMoved) lacks.push("the checkout changed while the run was made");
-    lacks.push(...runOlderStore(asked, start));
+    let changed = "";
+    const isThere = [...binaries.values()].every((path) => existsSync(path));
+    if (kind && !(isThere && isDeepStrictEqual(digests(), stated))) changed = "a binary";
+    if (kind && !isDeepStrictEqual(checkoutOf(repo), checkout)) changed = "the checkout";
+    if (changed) {
+        lacks.push(`${changed} changed while the run was made`);
+        // Without the isolation target's records neither this report nor a later one gives the directory a gate object.
+        renameSync(join(out, "isolation"), join(out, "isolation-of-a-changed-checkout"));
+    }
     const [scores, report] = [join(out, "scores.json"), join(out, "report")];
     const bounds = thresholds ? ["--thresholds", thresholds] : [];
     const scored = ["--run", join(out, "records"), "--labels", labels, ...bounds];
@@ -318,8 +323,7 @@ async function run(asked: Asked, given: Given): Promise<number> {
         start({
             argv: [runner, "compare-report", "--run", out, "--scores", scores, "--out", report],
         });
-    // The step reads no checkout, so it wrote the object of a run that began on another one.
-    if (isMoved) rmSync(join(report, "gate.json"), { force: true });
+    // The report's step has said why on its own line.
     if (status === 0 && kind && !existsSync(join(report, "gate.json")))
         lacks.push("the run has no gate object");
     for (const line of lacks) console.log(line);

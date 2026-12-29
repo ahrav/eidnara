@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
     Arm,
     type ArmContext,
@@ -64,6 +64,16 @@ export function readOutput(
         isBroken,
         calls: callsAt === undefined ? [] : textsAt(callsAt),
     };
+}
+
+/**
+ * The directories that each arm of a harness with a command keeps: its program's and, where one of its means is the keyed
+ * log, the one of the Bun that runs the log's server. So a command of a task finds the same programs with each means.
+ */
+export function toolDirs({ command, memory }: HarnessFile): string[] {
+    if (!command) return [];
+    const bun = memory.includes("keyed") ? [dirname(process.execPath)] : [];
+    return [...programDirs(programOf(command)), ...bun];
 }
 
 /**
@@ -132,13 +142,14 @@ export class CommandArm extends Arm {
         const { sandboxDir, root } = this.ctx;
         const program = programOf(this.command);
         if (!sandboxDir) return [program, ...argv];
-        const keep = sandboxKeep(this.spec, root, programDirs(program));
+        const keep = sandboxKeep(this.spec, root, toolDirs(this.harness));
         return [ensureSandboxScript(sandboxDir), ...keep, "--", program, ...argv];
     }
 
     /** Runs the harness to its end or to its stop at `timeoutMs`, and ends what is left of its process group. */
     private async run(argv: string[], timeoutMs: number) {
         const line = this.launch(argv);
+        // The time of a sandboxed run holds its sandbox's start, which is the same for each arm of this harness.
         const started = performance.now();
         const child = Bun.spawn(line, {
             cwd: this.ctx.workdir,

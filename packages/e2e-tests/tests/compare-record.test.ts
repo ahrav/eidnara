@@ -2,8 +2,9 @@
  * The command `eval:compare` from its arguments to a run's whole directory, scored and reported by `eval_runner`. The
  * harness is a program that this test writes, with its file, in a checkout of the test's own; the workflow, the labels,
  * the isolation target's records and every figure are invented. No model call leaves the loopback and no credential is
- * set. An arm with Eidnara stands here for its daemon's command line alone: no daemon of this build runs. A host that has
- * no copy of the pinned Pi yet installs one through npm, as each file with a daemon does.
+ * set. One run is OpenCode's, with a daemon of this build behind its arms with Eidnara; elsewhere such an arm stands for
+ * its daemon's command line alone. A host that has no copy of the pinned Pi yet installs one through npm, as each file
+ * with a daemon does.
  */
 import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import {
@@ -22,17 +23,21 @@ import type { Arm } from "../src/ab-eval/arms";
 import { armOf, compare, livedRun } from "../src/ab-eval/compare";
 import { readHarness } from "../src/ab-eval/harness-file";
 import {
+    ASKED,
     inventedArguments,
     inventedFile,
     inventedInputs,
     model,
+    PORT,
+    SETTLED,
     WORKFLOW,
     withoutNamespaces,
 } from "../src/ab-eval/invented-harness";
 import type { Start } from "../src/ab-eval/isolation-run";
+import { opencodeBinary } from "../src/ab-eval/sandbox";
+import { scriptedModel } from "../src/ab-eval/scripted-model";
 import { detectHarnessRuntimeSources } from "../src/bedrock-peer/harness-runtime";
-import { EVAL_RUNNER } from "../src/rust-runner/daemon-examples";
-import { buildDaemonExample } from "../src/rust-runner/hermetic-host";
+import { buildDirectHostFixture } from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
 
 const WINDOW_MS = 600_000;
@@ -47,7 +52,6 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
         // The sandbox hides this directory on every host, so a run of record takes the labels that stand in it.
         root = realpathSync(mkdtempSync("/tmp/compare-record-"));
         given = inventedArguments(root);
-        await buildDaemonExample(EVAL_RUNNER);
         whole = await run("whole");
     }, WINDOW_MS);
     afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -231,19 +235,107 @@ describe.skipIf(!rustPrereqs.ok)("one command makes a run's directory", () => {
             for (const arm of readdirSync(join(whole.out, "arms")))
                 expect(readdirSync(join(whole.out, "arms", arm))).not.toContain("results");
             expect(readdirSync(join(whole.out, "results")).length).toBe(4);
+            const file = readFileSync(given.files.harness);
             const { env } = inventedFile(given.program).command;
             const linking = { env: { ...env, INVENTED_MODE: "link" } };
             writeFileSync(
                 given.files.harness,
                 JSON.stringify(inventedFile(given.program, linking)),
             );
-            const { status, out, heard, printed } = await run("linked");
+            const { status, out, heard, printed } = await run("linked").finally(() =>
+                writeFileSync(given.files.harness, file),
+            );
             expect({ status, printed }).toEqual({ status: 1, printed: [] });
             expect(heard.length).toBe(1);
             expect(heard[0]).toContain("outside-fresh-keyed");
             expect(heard[0]).toContain("calls.jsonl");
             // The program that the link named was not taken for the calls.
             expect(readdirSync(join(out, "records"))).not.toContain("outside-fresh-keyed.jsonl");
+        },
+        WINDOW_MS,
+    );
+});
+
+describe.skipIf(!rustPrereqs.ok || !sources.ok)("a run of OpenCode through the command", () => {
+    it(
+        "leaves each means of both ages, the digests of what ran, the scores and the report",
+        async () => {
+            const root = realpathSync(mkdtempSync(join(tmpdir(), "product-")));
+            const heard: string[] = [];
+            const spies = (["log", "error"] as const).map((of) =>
+                spyOn(console, of).mockImplementation((text) => void heard.push(String(text))),
+            );
+            try {
+                const { repo, files } = inventedArguments(root);
+                const basic =
+                    "bash edit glob grep question read skill task todowrite webfetch write".split(
+                        " ",
+                    );
+                const own = ["memory", "note", "reduce", "search"].map((name) => `eidnara_${name}`);
+                const inputs = inventedInputs(120_000);
+                inputs.permissions.tools = {
+                    opencode: {
+                        none: basic,
+                        keyed: [...basic, "keyed_lookup", "keyed_search"],
+                        eidnara: [...basic, ...own],
+                    },
+                };
+                writeFileSync(files.inputs, JSON.stringify(inputs));
+                const out = join(root, "run");
+                const fixture = await buildDirectHostFixture();
+                const argv = ["--workflow", files.workflow, "--inputs", files.inputs]
+                    .concat("--harnesses", join(import.meta.dir, "../harnesses/opencode.json"))
+                    .concat("--means", "none,keyed,eidnara")
+                    .concat("--labels", files.labels, "--fixture-bin", fixture, "--out", out);
+                const status = await main(argv, {
+                    repo,
+                    // The file of the plugin's bundle is a condition of this test, and a build would change it.
+                    build: () => {},
+                    platform: () => ({ ok: true, target: "linux-x64-gnu" }),
+                    start: ({ argv }) => (argv[0] === "cargo" ? 0 : Bun.spawnSync(argv).exitCode),
+                    upstream: scriptedModel({
+                        abstain: "UNKNOWN",
+                        tasks: [
+                            { prompt: ASKED, query: "invented port", required: PORT, replaced: [] },
+                        ],
+                        captures: [{ category: "PROJECT_RULES", quote: SETTLED }],
+                    }),
+                });
+                expect({ status, heard }).toEqual({ status: 0, heard: [] });
+                const cells = ["aged", "fresh"].flatMap((age) =>
+                    ["eidnara", "keyed", "none"].map((means) => `${age}-${means}`),
+                );
+                expect(readdirSync(join(out, "records")).sort()).toEqual(
+                    ["manifest.json", ...cells.map((cell) => `opencode-${cell}.jsonl`)].sort(),
+                );
+                const { binaries } = JSON.parse(
+                    readFileSync(join(out, "records/manifest.json"), "utf8"),
+                );
+                const digestOf = (path: string) =>
+                    Bun.spawnSync(["sha256sum", realpathSync(path)])
+                        .stdout.toString()
+                        .split(" ")[0];
+                const ran = { opencode: opencodeBinary(), direct_host_fixture: fixture };
+                for (const [name, path] of Object.entries({ ...ran, bun: process.execPath }))
+                    expect(binaries).toContainEqual({
+                        name,
+                        digest: { kind: "present", sha256: digestOf(path) },
+                    });
+                // The harness alone knows nothing of the earlier session; the log and the memory hold its value.
+                const { scores } = JSON.parse(readFileSync(join(out, "scores.json"), "utf8"));
+                const right = scores.map(({ age, means, correctness: of }: any) => [
+                    `${age}-${means}`,
+                    of.numerator,
+                ]);
+                expect(Object.fromEntries(right)).toEqual(
+                    Object.fromEntries(cells.map((cell) => [cell, cell.endsWith("none") ? 0 : 1])),
+                );
+                expect(readdirSync(join(out, "report"))).toEqual(["report.md"]);
+                expect(readFileSync(join(out, "report/report.md"), "utf8")).toContain("opencode");
+            } finally {
+                for (const spy of spies) spy.mockRestore();
+                rmSync(root, { recursive: true, force: true });
+            }
         },
         WINDOW_MS,
     );

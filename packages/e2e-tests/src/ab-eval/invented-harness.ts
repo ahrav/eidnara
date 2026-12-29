@@ -3,8 +3,10 @@
  * test writes into its temporary directory, and what a run of it is given. Every text and figure is invented.
  */
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { missingPayloadFiles } from "../rust-runner/payload-host";
 import type { GivenInputs } from "./compare";
+import { launcher } from "./sandbox";
 import { scriptedModel } from "./scripted-model";
 import type { Labels, Workflow } from "./workflow";
 
@@ -238,6 +240,10 @@ export function inventedArguments(root: string) {
     writeFileSync(fixture, "#!/bin/sh\nexit 1\n");
     chmodSync(fixture, 0o755);
     writeFileSync(files.payload, JSON.stringify({ schema: "eidnara.payload-manifest/v1" }));
+    for (const file of missingPayloadFiles(root)) {
+        mkdirSync(dirname(join(root, file)), { recursive: true });
+        writeFileSync(join(root, file), "An invented part of a payload.");
+    }
     writeFileSync(join(repo, "crates/eval-core/fault-cases.tsv"), "# An invented registry.\n");
     writeFileSync(files.harness, JSON.stringify(inventedFile(program)));
     writeFileSync(files.workflow, JSON.stringify(WORKFLOW));
@@ -267,9 +273,9 @@ export function inventedArguments(root: string) {
 
 /** A program for each command that the sandbox's script starts as root. None makes a namespace or a mount. */
 const STAND_INS = {
-    // `sudo` can set both variables for the user that it runs as.
+    // `sudo` can set both variables for the user that it runs as, and adds names of its own.
     sudo: `while [ "$1" != /bin/sh ]; do shift; done
-HOME=/root PATH="$(dirname "$0"):/usr/bin:/bin" exec "$@"`,
+HOME=/root PATH=/nonexistent SUDO_USER=invented SUDO_COMMAND=invented exec "$@"`,
     // The script first binds each kept path into a staging directory of its own.
     mount: `case "$3" in /dev/shm/*) echo "$3" >> "$(dirname "$0")/binds";; esac`,
     umount: "exit 0",
@@ -292,12 +298,12 @@ export async function withoutNamespaces(
         writeFileSync(join(dir, name), `#!/bin/sh\n${script}\n`);
         chmodSync(join(dir, name), 0o755);
     }
-    const path = process.env.PATH;
-    process.env.PATH = `${dir}:${path}`;
+    const { path } = launcher;
+    launcher.path = `${dir}:/usr/bin:/bin`;
     try {
         await use();
     } finally {
-        process.env.PATH = path;
+        launcher.path = path;
     }
     const launches = new Map<string, string[]>();
     for (const line of readFileSync(join(dir, "binds"), "utf8").trim().split("\n")) {

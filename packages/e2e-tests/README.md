@@ -562,28 +562,31 @@ and seed and starts nothing. Run reports stay outside the repository.
 
 `bun run eval:compare` makes one run of the comparison of memory means: for each harness file and each age of a workflow's
 project it lives the harness alone, with a keyed lookup and with Eidnara, and leaves one directory. The directory holds
-`records/` with the manifest and a record for each cell, `isolation/` with the records of the isolation test set,
+`records/` with the manifest and a record for each means of a cell, `isolation/` with the records of the isolation test set,
 `fault-cases.tsv`, the scores, and `report/` with the report and, for a run of record, the gate's report object. The means
 are `none`, `keyed`, `eidnara` and `eidnara_off`, Eidnara installed with its memory turned off.
 
 It takes harness files, a workflow file, a file of the four fixed inputs, a labels file and optionally a thresholds file,
-which it hands to the scoring step by path and does not open, and an output directory that is missing or empty. `--help` says
-what it needs, and `--plan` prints the cells, the sessions, the turns and the probes and starts nothing. No command writes
-a workflow file or its labels file: `splitPair` (`src/ab-eval/workflow.ts`) makes both from a pair of projects, and
-`buildPair` (`src/ab-eval/world.ts`) generates such a pair.
+which it hands to the scoring step by path and does not open, and an output directory that is missing or empty. Its form is
+`GivenInputs` in `src/ab-eval/compare.ts`. `--help` says what it needs, and `--plan` prints the cells, the sessions, the
+turns and the probes and starts nothing. No command writes a workflow file or its labels file: `splitPair`
+(`src/ab-eval/workflow.ts`) makes both from a pair of projects, and `buildPair` (`src/ab-eval/world.ts`) generates such a
+pair.
 
 With `--kind` the run is a run of record. The command then refuses to start without the sandbox, without a payload manifest
-for the production search route, on a checkout that is not clean, and with a harness file that the checkout does not track; it
+for the production search route, on a checkout that is not clean, with a harness file that the checkout does not track, with
+a harness file of another release than the pinned one, and with labels, thresholds or a workflow that an arm could read; it
 launches each arm in the sandbox and on the production search route. Without `--kind` it runs the same cells as a trial and
 writes no gate object.
 Ahead of a run of record, build the release `direct_host_fixture` at the commit that the manifest will name.
 
-The command ends nonzero, and names the state, where a task got no answer or an arm with Eidnara stored no memory; the report
-is written all the same. It writes no gate object where an input is absent, where the isolation records are of the fixture
-daemon alone, where a case is short, or where two records of a cell differ in a fixed input; the scoring step refuses such
-records, and the command ends there with that step's line and status.
+The command ends nonzero, and names the state, where a task got no answer or an arm with Eidnara stored no memory, where the
+isolation target or the older-store test failed, where the checkout or a binary changed under a run of record, or where a
+run of record has no gate object; the report is written all the same. It writes no gate object where an input is absent,
+where the isolation records are of the fixture daemon alone, where a case is short, or where two records of a cell differ in
+a fixed input; the scoring step refuses such records, and the command ends there with that step's line and status.
 
-A run's report stays outside the repository.
+Keep a run's report outside the repository.
 
 Given an earlier release's fixture and Pi plugin, the command also runs the older-store test and leaves its result in the
 run's directory.

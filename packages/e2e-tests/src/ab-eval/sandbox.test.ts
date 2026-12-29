@@ -5,24 +5,27 @@ import {
     mkdirSync,
     mkdtempSync,
     readdirSync,
+    readFileSync,
+    realpathSync,
     rmSync,
     symlinkSync,
     writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { ensurePiInstall, pinnedOpencodeOnPath } from "../bedrock-peer/harness-runtime";
 import { armSpec } from "./arms";
 import { stopOwnedTree } from "./procs";
 import {
     assertRunRootMaskable,
+    checkRunRoot,
     ensureSandboxScript,
     maskedPaths,
     nodeRoot,
     opencodeBinary,
     opencodeKeepRoot,
-    programDirs,
     sandboxAvailable,
+    sandboxKeep,
     sandboxPath,
     sharedKeep,
     shellQuote,
@@ -112,7 +115,7 @@ describe("sandbox availability", () => {
         writeFileSync(join(bin, "sudo"), passThrough, { mode: 0o755 });
         writeFileSync(join(bin, "unshare"), passThrough, { mode: 0o755 });
         const env = { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` };
-        const probe = `import { sandboxAvailable } from ${JSON.stringify(join(import.meta.dir, "sandbox.ts"))}; console.log(sandboxAvailable());`;
+        const probe = `import { launcher, sandboxAvailable } from ${JSON.stringify(join(import.meta.dir, "sandbox.ts"))}; launcher.path = process.env.PATH; console.log(sandboxAvailable());`;
         try {
             const result = spawnSync(process.execPath, ["-e", probe], { env, encoding: "utf8" });
             expect(result.stdout.trim()).toBe("true");
@@ -130,7 +133,7 @@ describe("sandbox availability", () => {
             { mode: 0o755 },
         );
         const env = { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` };
-        const probe = `import { sandboxAvailable } from ${JSON.stringify(join(import.meta.dir, "sandbox.ts"))}; console.log(sandboxAvailable());`;
+        const probe = `import { launcher, sandboxAvailable } from ${JSON.stringify(join(import.meta.dir, "sandbox.ts"))}; launcher.path = process.env.PATH; console.log(sandboxAvailable());`;
         try {
             const result = spawnSync(process.execPath, ["-e", probe], { env, encoding: "utf8" });
             expect(result.stdout.trim()).toBe("false");
@@ -148,7 +151,7 @@ describe("sandbox availability", () => {
             { mode: 0o755 },
         );
         const env = { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` };
-        const probe = `import { sandboxAvailable } from ${JSON.stringify(join(import.meta.dir, "sandbox.ts"))}; console.log(sandboxAvailable());`;
+        const probe = `import { launcher, sandboxAvailable } from ${JSON.stringify(join(import.meta.dir, "sandbox.ts"))}; launcher.path = process.env.PATH; console.log(sandboxAvailable());`;
         try {
             const result = spawnSync(process.execPath, ["-e", probe], { env, encoding: "utf8" });
             expect(result.stdout.trim()).toBe("false");
@@ -166,7 +169,7 @@ describe("sandbox availability", () => {
         );
         // Bun resolves executables through the PATH it started with, so the probe runs in a child.
         const env = { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` };
-        const probe = `import { sandboxAvailable } from ${JSON.stringify(join(import.meta.dir, "sandbox.ts"))}; console.log(sandboxAvailable());`;
+        const probe = `import { launcher, sandboxAvailable } from ${JSON.stringify(join(import.meta.dir, "sandbox.ts"))}; launcher.path = process.env.PATH; console.log(sandboxAvailable());`;
         try {
             expect(spawnSync("sudo", ["-n", "true"], { env }).status).toBe(0);
             const result = spawnSync(process.execPath, ["-e", probe], { env, encoding: "utf8" });
@@ -177,18 +180,33 @@ describe("sandbox availability", () => {
     });
 });
 
-describe("programDirs", () => {
-    it("names the directory of a linked program ahead of one in it", () => {
-        const root = mkdtempSync(join(tmpdir(), "program-"));
-        try {
-            mkdirSync(join(root, "app/bin"), { recursive: true });
-            writeFileSync(join(root, "app/invented"), "");
-            symlinkSync("../invented", join(root, "app/bin/invented"));
-            const dirs = programDirs(join(root, "app/bin/invented"));
-            expect(dirs).toEqual([join(root, "app"), join(root, "app/bin")]);
-        } finally {
-            rmSync(root, { recursive: true, force: true });
-        }
+describe("the paths that an arm keeps", () => {
+    let root = "";
+    beforeAll(() => {
+        root = realpathSync(mkdtempSync("/tmp/ab-keep-"));
+    });
+    afterAll(() => rmSync(root, { recursive: true, force: true }));
+    const spec = { ...armSpec("oc-off"), harness: "command" as const };
+
+    it("name the arm's own root first, and each shared one once and ahead of one in it", () => {
+        const checkout = resolve(import.meta.dir, "../../../..");
+        const above = dirname(checkout);
+        const own = [join(root, "app/bin"), join(root, "app"), above, join(root, "app/bin")];
+        for (const dir of own) mkdirSync(dir, { recursive: true });
+        const [first, ...shared] = sandboxKeep(spec, "/invented/arm", own);
+        expect(first).toBe("/invented/arm");
+        expect(shared).toEqual([above, checkout, join(root, "app"), join(root, "app/bin")].sort());
+    });
+
+    it("are held by what a link among them names", () => {
+        mkdirSync(join(root, "tools/runs"), { recursive: true });
+        const link = join(root, "link");
+        symlinkSync(join(root, "tools"), link);
+        expect(() => checkRunRoot(join(root, "tools/runs/one"), [link])).toThrow("can read");
+        checkRunRoot(join(root, "runs/one"), [link]);
+        const home = join(root, "home");
+        symlinkSync("/tmp", home);
+        expect(() => sharedKeep([spec], [home])).toThrow("contains a masked path");
     });
 });
 
@@ -258,6 +276,35 @@ echo tmp=$(ls -A /tmp | wc -l)
             expect(seen).toEqual({ own: "own arm", beside: "0" });
         } finally {
             rmSync(others, { recursive: true });
+        }
+    });
+
+    it("leaves a shared directory readable alone, and the arm's own root writable", () => {
+        const shared = mkdtempSync("/dev/shm/ab-shared-");
+        try {
+            mkdirSync(join(shared, "empty"));
+            writeFileSync(join(shared, "tool"), "a tool");
+            const run = spawnSync(
+                ensureSandboxScript(runRoot),
+                [
+                    armRoot,
+                    shared,
+                    "--",
+                    "/bin/sh",
+                    "-c",
+                    'cat "$1/tool"; echo x > "$1/tool"; echo x > mine',
+                    "sh",
+                    shared,
+                ],
+                { cwd: armRoot, encoding: "utf8", timeout: 30_000 },
+            );
+            expect(run.stdout).toBe("a tool");
+            expect(readFileSync(join(shared, "tool"), "utf8")).toBe("a tool");
+            expect(readFileSync(join(armRoot, "mine"), "utf8")).toBe("x\n");
+            // The script clears away its own staging directories and nothing of a kept one.
+            expect(existsSync(join(shared, "empty"))).toBe(true);
+        } finally {
+            rmSync(shared, { recursive: true, force: true });
         }
     });
 

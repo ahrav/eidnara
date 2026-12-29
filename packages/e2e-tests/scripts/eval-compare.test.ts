@@ -17,7 +17,7 @@ import {
     symlinkSync,
     writeFileSync,
 } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import type { ArmReport, Comparison, RecordHead } from "../src/ab-eval/compare";
 import type { Upstream } from "../src/ab-eval/gateway";
 import {
@@ -30,6 +30,7 @@ import {
 } from "../src/ab-eval/invented-harness";
 import type { Start } from "../src/ab-eval/isolation-run";
 import { readJsonl } from "../src/ab-eval/results";
+import { launcher } from "../src/ab-eval/sandbox";
 import { COMPARE_FLAGS } from "../src/ab-eval/usage";
 import { type Given, main } from "./eval-compare";
 
@@ -237,8 +238,8 @@ describe("eval:compare", () => {
         const sudo = join(root, "bin/sudo");
         writeFileSync(sudo, "#!/bin/sh\nexit 1\n");
         chmodSync(sudo, 0o755);
-        const path = process.env.PATH;
-        process.env.PATH = `${join(root, "bin")}:${path}`;
+        const { path } = launcher;
+        launcher.path = join(root, "bin");
         try {
             await refusal(
                 "a run of record needs the sandbox (passwordless `sudo` that can create mount and PID namespaces)",
@@ -246,13 +247,8 @@ describe("eval:compare", () => {
                 { isSandboxed: undefined },
             );
         } finally {
-            process.env.PATH = path;
+            launcher.path = path;
         }
-        await refusal(
-            "a run of record needs the sandbox (passwordless `sudo` that can create mount and PID namespaces)",
-            ofRecord(),
-            { isSandboxed: () => false },
-        );
         await refusal(
             "a run of record needs `--payload-manifest`, the path of a built payload's manifest, for the production search route",
             ["--kind", "held_out"],
@@ -332,19 +328,32 @@ describe("eval:compare", () => {
         }
     });
 
-    it("refuses a run of record in a place that each sandboxed arm can read, ahead of its claim", async () => {
+    it("refuses a run of record in a place where the arms could read it or an earlier one, ahead of its claim", async () => {
         // The program's own directory is kept for the arms.
-        const inside = join(root, "bin/run");
-        expect(await command([...ofRecord()].concat("--out", inside))).toBe(1);
-        expect(heard).toEqual(["eval:compare: --out given twice"]);
-        out = inside;
-        heard.length = 0;
+        out = join(root, "bin/run");
         expect(await command(ofRecord())).toBe(1);
         expect(heard.join()).toContain("which every sandboxed arm can read");
+        expectUntouched();
+        heard.length = 0;
+        out = "/dev/shm/eval-compare-nowhere/run";
+        expect(await command(ofRecord())).toBe(1);
+        expect(heard).toEqual([
+            "eval:compare: a run of record needs --out below `/tmp` or the home directory, where the sandbox hides earlier runs. Nothing was started.",
+        ]);
         expectUntouched();
     });
 
     it("launches each arm of a run of record in the sandbox and states that it did", async () => {
+        // Programs of these names on the harness's own PATH are the arm's, and the launcher starts none of them.
+        const ran = join(root, "ran");
+        for (const name of ["sudo", "mount", "setpriv", "env", "find"]) {
+            writeFileSync(join(root, "bin", name), `#!/bin/sh\necho ${name} >> ${ran}\nexit 1\n`);
+            chmodSync(join(root, "bin", name), 0o755);
+        }
+        const file = JSON.parse(readFileSync(given.files.harness, "utf8"));
+        file.command.env.PATH = `${join(root, "bin")}:{path}`;
+        writeFileSync(given.files.harness, JSON.stringify(file));
+        given.git("commit", "--quiet", "-am", "An own PATH");
         const launches = await withoutNamespaces(root, async () => {
             // The planted report's step writes no gate's object, which a run of record is held to.
             expect(await command(ofRecord())).toBe(1);
@@ -373,11 +382,20 @@ describe("eval:compare", () => {
             for (const hidden of ["/tmp", root, given.repo, given.files.labels])
                 expect(kept).not.toContain(hidden);
         }
+        // Each arm keeps the same directories beside its own root, the one of the keyed log's Bun among them.
+        const shared = launches.map((kept) =>
+            kept.filter((path) => !path.startsWith(`${root}/runs`)),
+        );
+        for (const kept of shared) expect(kept).toEqual(shared[0] as string[]);
+        expect(shared[0]).toContain(dirname(process.execPath));
+        expect(existsSync(ran)).toBe(false);
         // The script stands in the run's root, which it masks with the user's home and /tmp.
         expect(existsSync(join(out, "sandbox.sh"))).toBe(true);
         // The stand-in for `sudo` set another home, and the harness was given the one of its file.
         const env = JSON.parse(readFileSync(join(out, "arms/0-fresh-none/home/env.json"), "utf8"));
         expect(env.HOME).toBe(join(out, "arms/0-fresh-none/home"));
+        expect(env.PATH).toBe(`${join(root, "bin")}:${process.env.PATH}`);
+        expect(Object.keys(env).filter((name) => /^(AB|SUDO)_/.test(name))).toEqual([]);
         expect(manifest.kind).toBe("development");
         expect(manifest.fixed.permissions.value.sandbox).toBe("on");
         for (const age of ["fresh", "aged"])
@@ -490,8 +508,25 @@ describe("eval:compare", () => {
     });
 
     it.each([
-        ["an edit", () => {}],
+        ["the checkout", "an edit", () => {}],
         [
+            "a binary",
+            "another program",
+            () => {
+                rmSync(join(given.repo, "an edit"));
+                writeFileSync(given.program, `${readFileSync(given.program, "utf8")}\n`);
+            },
+        ],
+        [
+            "a binary",
+            "no program",
+            () => {
+                rmSync(join(given.repo, "an edit"));
+                rmSync(given.program);
+            },
+        ],
+        [
+            "the checkout",
             "a commit",
             () => {
                 const before = given.git("rev-parse", "HEAD");
@@ -501,25 +536,29 @@ describe("eval:compare", () => {
                 expect(given.git("status", "--porcelain")).toBe("");
             },
         ],
-    ])("leaves no gate object of a run of record under which the checkout changed: %s", async (_, then) => {
+    ])("leaves no gate object of a run of record under which %s changed: %s", async (what, _, then) => {
         const start = (of: Start) => {
-            // The isolation target's first run is built from what stands then.
-            if (of.env?.PORTABLE_ISOLATION_DAEMON === "build") {
+            // The older-store test is the last step that runs from the checkout.
+            if (of.env?.EIDNARA_E2E_REQUIRE_RELEASE) {
                 writeFileSync(join(given.repo, "an edit"), "");
                 then();
             }
             const status = planting(of);
-            if (of.argv[1] === "compare-report") writeFileSync(join(out, "report/gate.json"), "{}");
+            // The report's step gives an object to a directory that holds the isolation target's records.
+            if (of.argv[1] === "compare-report" && existsSync(join(out, "isolation")))
+                writeFileSync(join(out, "report/gate.json"), "{}");
             return status;
         };
+        const release = ["--release-fixture", given.fixture, "--release-pi-plugin", given.repo];
         await withoutNamespaces(root, async () => {
-            expect(await command(ofRecord(), { start })).toBe(1);
+            expect(await command([...ofRecord(), ...release], { start })).toBe(1);
         });
         expect(heard).toEqual([
-            "the checkout changed while the run was made",
+            `${what} changed while the run was made`,
             "the run has no gate object",
         ]);
         expect(readdirSync(join(out, "report"))).toEqual(["report.md"]);
+        expect(readdirSync(join(out, "isolation-of-a-changed-checkout")).length).toBe(8);
     });
 
     it("takes the directory of a trial for no change of the checkout that it stands in", async () => {
@@ -756,6 +795,14 @@ describe("eval:compare", () => {
         await refused("--kind needs a value", ["--kind", ""]);
         await refused("--kind needs a value", ["--kind"]);
         await refused("is no payload manifest", ["--payload-manifest", given.files.labels]);
+        // The schema alone is no payload: what the daemon starts from it stands beside it.
+        const bare = join(root, "bare");
+        mkdirSync(bare);
+        writeFileSync(join(bare, "payload-manifest.json"), readFileSync(given.files.payload));
+        await refused("is no payload manifest", [
+            "--payload-manifest",
+            join(bare, "payload-manifest.json"),
+        ]);
         await refused("--kind needs a value", ["--kind", "--plan"]);
         await refused("--kind given twice", ["--kind", "held_out", "--kind", "held_out"]);
         await refused("is absent", ["--thresholds", join(root, "absent.json")]);

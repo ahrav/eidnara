@@ -10,10 +10,10 @@ import { ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
 import { publishJsonAtomically, realDirectory } from "../atomic-publish";
 import { canonicalJson } from "../canonical-json";
 import { waitFor } from "../harness-primitives";
-import { waitForSearchCaughtUp } from "../rust-runner/payload-host";
+import { isSearchCaughtUp } from "../rust-runner/payload-host";
 import { memoryBlock, storedStatements } from "../standing-rules";
 import { type Arm, type ArmContext, type ArmSpec, armRoot, makeArm } from "./arms";
-import { CommandArm } from "./command-arm";
+import { CommandArm, toolDirs } from "./command-arm";
 import {
     type CallRecord,
     converseRequest,
@@ -25,11 +25,11 @@ import {
     turnExchanges,
     type Upstream,
 } from "./gateway";
-import { type HarnessFile, MEANS, parseHarness, parseInputs, programOf } from "./harness-file";
+import { type HarnessFile, MEANS, parseHarness, parseInputs } from "./harness-file";
 import { type KeyedRow, rowText } from "./keyed-log";
 import { procStats } from "./procs";
 import { claimRunDir } from "./run-dir";
-import { checkRunRoot, programDirs, runsEidnara, sharedKeep } from "./sandbox";
+import { checkRunRoot, runsEidnara, sharedKeep } from "./sandbox";
 import { digestsOf, readWorkflow, sha256, type Workflow, type WorkflowTurn } from "./workflow";
 import { initRepo, type Turn, writeRepo } from "./world";
 
@@ -331,6 +331,27 @@ async function settled({ arm, calls }: LivingArm, awaited: number): Promise<void
     );
 }
 
+/** An allowance for the embedding of a memory, of whose end the daemon tells nothing. */
+const EMBEDDING_MS = 10_000;
+
+/**
+ * Waits, with the arm's session open, for what a search on the production route reads: an index that trails the store by
+ * its texts and then by their vectors. The first is seen. The second is given a pause, which is no proof, and the look
+ * behind it sees a text that was published during the pause. A look that finds nothing in its time ends the run.
+ */
+async function indexed(arm: Arm): Promise<void> {
+    const { host, identity } = daemonOf(arm);
+    const { session: session_id, project_root } = identity;
+    const look = async () => {
+        const body = { method: "search.lifecycle.status", session_id, project_root };
+        return isSearchCaughtUp(await host.contextRequest(identity, body)) || undefined;
+    };
+    const caughtUp = () => waitFor("the search index's end", look, SETTLE_MS, () => host.hostLog());
+    await caughtUp();
+    await Bun.sleep(EMBEDDING_MS);
+    await caughtUp();
+}
+
 /** Lives one turn, with the wait for what it caused behind it and outside its time. */
 async function live({ arm, calls }: LivingArm, key: string, turn: Turn, deadlineMs: number) {
     const done = arm.spec.memory === "eidnara" ? (await captured(arm)).done : 0;
@@ -343,13 +364,7 @@ async function live({ arm, calls }: LivingArm, key: string, turn: Turn, deadline
     // While memory is on, the capture queue takes the user's message of every turn that reached the model.
     const isQueued = arm.spec.memory === "eidnara" && arm.main.mainTurn(key) !== undefined;
     await settled({ arm, calls }, isQueued ? done + 1 : 0);
-    // On the production route a search reads an index that trails the store. The next step, and the turn's own upkeep,
-    // are read once it has caught up. The wait throws at its limit, which ends the run. The daemon tells of no end of
-    // the embedding of a new memory, which follows some seconds later, so `session_gap_ms` has to cover that.
-    if (isQueued && arm.ctx.productionSearchManifest) {
-        const { host, identity } = daemonOf(arm);
-        await waitForSearchCaughtUp(host, identity.project_root, identity.session, SETTLE_MS);
-    }
+    if (isQueued && arm.ctx.productionSearchManifest) await indexed(arm);
     return result;
 }
 
@@ -508,7 +523,10 @@ export interface WorkTurn {
     requests: number;
     requestBytes: number;
     estimatedInputTokens: number;
-    /** The product's own model calls behind the turn, which stand in no row of the record. */
+    /**
+     * The product's own model calls behind the turn, heard by the end of the wait behind it, which stand in no row of the
+     * record. One that starts later still is in no count.
+     */
     productCalls: number;
     /**
      * Their tokens, the input with what each call read from a cache and wrote to one. A figure that never arrived adds
@@ -682,10 +700,7 @@ export function specsOf(of: Pick<Comparison, "harnesses" | "means">): ArmSpec[] 
 
 /** The paths that the sandbox leaves readable to some arm of a run, the arms' own roots aside. */
 export function keepOf(of: Pick<Comparison, "harnesses" | "means">): string[] {
-    const own = of.harnesses.flatMap(({ command }) =>
-        command ? programDirs(programOf(command)) : [],
-    );
-    return sharedKeep(specsOf(of), own);
+    return sharedKeep(specsOf(of), of.harnesses.flatMap(toolDirs));
 }
 
 /** Lives one means in one cell, writes its record once the arm has stopped, and says what it did. */
@@ -806,8 +821,11 @@ export const binaryDigest = (path: string): BinaryDigest => ({
     sha256: createHash("sha256").update(readFileSync(path)).digest("hex"),
 });
 
-/** The longest data root of the daemon's fixture, whose control socket stands in it. */
-const MAX_ROOT_BYTES = 82;
+/**
+ * The longest run directory of an arm with Eidnara. The daemon's fixture, whose control socket stands in its data root,
+ * takes a root of 82 bytes, and `/arms/0-fresh-eidnara_off/host-data` is the longest one below a run's directory.
+ */
+const MAX_DIR_BYTES = 47;
 
 /**
  * The caller's values as they stand at the start, held to what the forms of the run's files can state. A run of record
@@ -828,16 +846,10 @@ function taken(given: Comparison): Comparison {
     if (given.stated?.kind && !(given.sandbox && given.productionSearchManifest))
         throw new Error("a run of record has the sandbox and the production search route");
     if (given.sandbox) checkRunRoot(given.dir, keepOf(comparison));
-    const roots = specsOf(comparison)
-        .filter(runsEidnara)
-        .map(({ memory }) => `/arms/${harnesses.length - 1}-fresh-${memory}/host-data`.length);
-    const [bytes, room] = [
-        Buffer.byteLength(realDirectory(given.dir)),
-        MAX_ROOT_BYTES - Math.max(0, ...roots),
-    ];
-    if (roots.length > 0 && bytes > room)
+    const bytes = Buffer.byteLength(realDirectory(given.dir));
+    if (bytes > MAX_DIR_BYTES && specsOf(comparison).some(runsEidnara))
         throw new Error(
-            `--out is ${bytes} bytes long, and an arm with Eidnara has room for ${room}. Nothing was started.`,
+            `--out is ${bytes} bytes long, and an arm with Eidnara has room for ${MAX_DIR_BYTES}. Nothing was started.`,
         );
     return comparison;
 }

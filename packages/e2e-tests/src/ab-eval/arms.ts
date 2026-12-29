@@ -192,6 +192,13 @@ function treeBytes(dir: string): number {
 /** The databases that every daemon has under its stores, each with a write-ahead log and a shared-memory file beside it. */
 const STORES = ["store.db", "kernel/kernel.sqlite"];
 
+/** Where the production search route keeps its index: the copy it serves, the seed of that copy, and one in the making. */
+const INDEXES = [
+    "search-families/*/search",
+    "eidnara/lifecycle/generations/*",
+    "search-lifecycle/replacement/search",
+];
+
 export abstract class Arm {
     readonly main: BedrockGateway;
     readonly closure: BedrockGateway;
@@ -405,13 +412,17 @@ export abstract class Arm {
 
     /** What the daemon's stores hold on disk by kind; a store that is not there throws. */
     storeBytes(): { file: number; wal: number; shm: number } {
-        // The production search route keeps an index of its own.
-        const indexes = new Bun.Glob("search-families/*/search/search.sqlite");
-        const paths = STORES.map((name) => join(this.hostDataDir, "eidnara/context", name));
-        paths.push(...indexes.scanSync({ cwd: this.hostDataDir, absolute: true }));
+        const stores = join(this.hostDataDir, "eidnara/context");
+        const paths = STORES.map((name) => join(stores, name));
+        for (const place of INDEXES) {
+            const index = new Bun.Glob(`${place}/search.sqlite`);
+            paths.push(...index.scanSync({ cwd: this.hostDataDir, absolute: true }));
+        }
         const sum = (suffix: string) =>
             paths.reduce((total, path) => {
-                const stat = statSync(`${path}${suffix}`, { throwIfNoEntry: suffix === "" });
+                const stat = statSync(`${path}${suffix}`, {
+                    throwIfNoEntry: suffix === "" && path.startsWith(stores),
+                });
                 return total + (stat?.size ?? 0);
             }, 0);
         return { file: sum(""), wal: sum("-wal"), shm: sum("-shm") };
