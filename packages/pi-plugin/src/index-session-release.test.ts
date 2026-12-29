@@ -1361,16 +1361,31 @@ describe("Pi daemon transport across runtime teardown", () => {
                 "warning",
             );
 
-            // Print mode has no UI: the log alone tells of it, by the id.
+            // Print mode has no UI: the log alone tells of it, by the id. Its standard error is a log too, and the loss that
+            // the same answer names shows that what is printed there is taken.
             const headless = { ...ctx, hasUI: false, mode: "print" };
             await sessionStart({ reason: "startup" }, headless);
-            replies.push(answer);
+            replies.push({ ...answer, given_up: 2 });
             await agentEnd({}, headless);
             await __test.settleMemoryCapture();
             expect(ctx.ui.notify).toHaveBeenCalledTimes(1);
             const line = [`[eidnara][pi] ${rejectedRepeatNotice([memory])}`];
             expect(logged.calls.filter(([said]) => said === line[0])).toEqual([line, line, line]);
+            expect(logged.calls).toContainEqual([
+                expect.stringMatching(/^\[eidnara\] Eidnara gave up on 2 messages/),
+            ]);
             expect(logged.text()).not.toMatch(/zebras|lanterns/i);
+
+            // An answer to a run without a UI is shown by no context with one that the session uses by then: the daemon
+            // tells it to the next terminal.
+            const late = Promise.withResolvers<unknown>();
+            replies.push(late.promise);
+            await agentEnd({}, headless);
+            await sessionStart({ reason: "startup" }, ctx);
+            late.resolve(answer);
+            await __test.settleMemoryCapture();
+            expect(ctx.ui.notify).toHaveBeenCalledTimes(1);
+            expect(logged.calls.filter(([said]) => said === line[0])).toHaveLength(4);
         } finally {
             logged.restore();
             call.mockRestore();
