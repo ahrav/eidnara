@@ -24,7 +24,9 @@ use super::projection::{FAMILIES, REPLACEMENT, SEEDS, rebuild, start_as};
 use super::route::write;
 use super::scene::*;
 use super::support::data_files::{holding, rows_holding};
-use super::support::kernel_daemon::{KernelDaemon, SESSION, StartOptions, commit_request};
+use super::support::kernel_daemon::{
+    KernelDaemon, SESSION, StartOptions, commit_request, envelope,
+};
 use super::support::memory_reviewer_forms::live_descriptors;
 use super::support::memory_reviewer_publish::now_ms;
 
@@ -624,4 +626,103 @@ async fn a_session_delete_in_one_workspace_leaves_the_others_capture_of_equal_by
     materialize(&store);
     twins.assert_theirs_whole();
     twins.assert_ours_reads_nothing();
+}
+
+/// Waits until the daemon's own slices have the projection current and at the Kernel's tip, as `search.lifecycle.status`
+/// tells it.
+async fn caught_up(daemon: &KernelDaemon) {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        let request = envelope("search.lifecycle.status", daemon.project(), json!({}));
+        let status = daemon.call(request).await;
+        let is_level =
+            status["record"]["state"] == "current" && status["progress"]["lag_commits"] == 0;
+        if is_level {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the projection is not level: {status}"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// The capture that a live memory cited is refused by its evidence id once its session was deleted and the memory was
+/// erased, in either order: no row cites it then and no descriptor of a session names it. Outside seat h227's lab met
+/// the first order on a release build (the wire's `session.delete`, then `eidnara-host workspace erase-record` to its
+/// `done`): the capture read its 74 bytes behind both, and OpenCode had no session left whose delete would end it.
+/// It rejects an erase that leaves, behind a deleted session, the source message of the erased memory readable until
+/// its retention deadline.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn an_erase_behind_a_session_delete_ends_the_capture_that_the_memory_cited() {
+    let ended = prose("deleted", 12);
+    let scene = Scene::with(&ended, async |daemon, at| {
+        capture(&daemon.store(), daemon.project(), "msg-ended", &ended, at);
+    });
+    let (scene, ()) = scene.await;
+    let store = scene.daemon.store();
+    delete_session(&scene.daemon).await;
+    let cited = store.read_artifact(&scene.kept).expect("the cited capture");
+    assert_eq!(cited, prose(KEPT, 12).as_bytes());
+
+    write(&scene.daemon, "erase", vec![erase("citer")]).await;
+    materialize(&store);
+    rebuild(&scene.daemon).await;
+    erased_record(&scene.daemon, "citer").await;
+
+    let read = store
+        .read_artifact(&scene.kept)
+        .map_err(|error| error.kind());
+    assert_eq!(read, Err(ArtifactErrorKind::ReferenceUnavailable));
+}
+
+/// The control of the test above, in the order that the README gives: the memory is erased first and the session is
+/// deleted behind it. The delete then finds the capture uncited and ends it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_session_delete_behind_an_erase_ends_the_capture_that_the_memory_cited() {
+    let ended = prose("deleted", 12);
+    let scene = Scene::with(&ended, async |daemon, at| {
+        capture(&daemon.store(), daemon.project(), "msg-ended", &ended, at);
+    });
+    let (scene, ()) = scene.await;
+    let store = scene.daemon.store();
+    write(&scene.daemon, "erase", vec![erase("citer")]).await;
+    materialize(&store);
+    rebuild(&scene.daemon).await;
+    erased_record(&scene.daemon, "citer").await;
+    let cited = store
+        .read_artifact(&scene.kept)
+        .expect("the capture of a live session");
+    assert_eq!(cited, prose(KEPT, 12).as_bytes());
+
+    delete_session(&scene.daemon).await;
+    let read = store
+        .read_artifact(&scene.kept)
+        .map_err(|error| error.kind());
+    assert_eq!(read, Err(ArtifactErrorKind::ReferenceUnavailable));
+}
+
+/// Behind the delete of a session, once the daemon's own slices have applied the delete to the selected family, no
+/// cell of that family holds the session's uncited text. No rebuild is asked for: a person who deletes a session runs
+/// none, and the delete's answer names none. Outside seat h227's lab met it on a release build with the production
+/// search route: two minutes behind the delete's `ok`, with the projection current and its lag 0, the family's table
+/// `payloads` still held the capture's whole text in a live row, where its rows of `lexical` had gone. The slice that
+/// takes such a row (`MessageCleanup::run_slice`, `crates/daemon/src/message_cleanup.rs`) has no caller outside the
+/// tests. It rejects a projection that keeps the text of an ended capture in its selected family until a rebuild.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_family_that_applied_a_session_delete_holds_nothing_of_its_text() {
+    let ended = prose("deleted", 12);
+    let scene = Scene::with(&ended, async |daemon, at| {
+        capture(&daemon.store(), daemon.project(), "msg-ended", &ended, at);
+    });
+    let (scene, ()) = scene.await;
+    let root = scene.daemon.data_home();
+    delete_session(&scene.daemon).await;
+    materialize(&scene.daemon.store());
+    caught_up(&scene.daemon).await;
+
+    let mut families = databases(root);
+    families.retain(|database| database.starts_with(FAMILIES));
+    assert_eq!(cells(root, families, &ended), []);
 }
