@@ -562,7 +562,9 @@ export async function runDoctor(
         for (const file of opencodeFiles) if (file.present) pass(`OpenCode config: ${file.path}`);
     }
 
-    // Both loader tiers are checked; a project-only config is a supported layout.
+    // Both loader tiers are checked; a project-only config is a supported layout. A link can come or go while the path is
+    // made, which then names the folded place, so a fault on either side of that counts, as for the loaders.
+    const before = homeFault();
     const userTierBase = eidnaraUserConfigBasePath() ?? null;
     if (userTierBase === null && userPathsAvailable) {
         fail(
@@ -570,7 +572,7 @@ export async function runDoctor(
         );
     }
     // Under a home that no reader reads there is no user's file, and the loader's warning says why.
-    const fault = homeFault();
+    const fault = before ?? homeFault();
     const eidnaraConfigTiers = (
         [
             ...(userTierBase !== null && !fault

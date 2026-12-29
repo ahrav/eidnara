@@ -11,6 +11,7 @@ import {
     realpathSync,
     rmSync,
     statSync,
+    symlinkSync,
     writeFileSync,
 } from "node:fs";
 import os, { tmpdir } from "node:os";
@@ -735,6 +736,69 @@ describe("doctor OpenCode conflict repair", () => {
                 rmSync(project, { recursive: true });
             }
         } finally {
+            warnSpy.mockRestore();
+            restore();
+        }
+    });
+
+    // One run for each look of the doctor at the variable, with the link made or taken away at that look. The folded place
+    // is the user's at no moment: with the link the file behind it is read, and without it none. Rejects a doctor that
+    // looks for the fault on one side alone of the path that it makes, and then lists the file at the folded place. The
+    // run without the change is the control: it lists the file behind the link, or says the sentence.
+    it.each([
+        "comes",
+        "goes away",
+    ])("lists no file at the folded place where a link %s at any look of a run at the home", async (what) => {
+        const { configDir } = installIsolatedHome();
+        const root = join(configDir, "..", "..");
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        mkdirSync(join(root, "real", "deep"), { recursive: true });
+        for (const home of ["cfg", join("real", "cfg")]) {
+            mkdirSync(join(root, home, "eidnara"), { recursive: true });
+            writeJsonc(join(root, home, "eidnara", "eidnara.jsonc"), { memory: { enabled: true } });
+        }
+        const makeLink = () => symlinkSync(join("real", "deep"), join(root, "link"));
+        const { successes, restore } = captureDoctorLog();
+        const warns: string[] = [];
+        const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
+            warns.push(unjudged(message));
+        });
+        // Each run says some dozen lines of its own.
+        const infoSpy = spyOn(log, "info").mockImplementation(() => {});
+        const given = process.env;
+        try {
+            let looks = 0;
+            for (let changesAt = 0; changesAt <= looks; changesAt++) {
+                rmSync(join(root, "link"), { force: true });
+                if (what === "goes away") makeLink();
+                process.env.XDG_CONFIG_HOME = `${root}/link/../cfg`;
+                for (const lines of [successes, warns]) lines.length = 0;
+                let reads = 0;
+                process.env = new Proxy(given, {
+                    get(env, name) {
+                        if (name === "XDG_CONFIG_HOME" && ++reads === changesAt) {
+                            if (what === "comes") makeLink();
+                            else rmSync(join(root, "link"));
+                        }
+                        return env[name as string];
+                    },
+                });
+                await runDoctor({ cwd });
+                process.env = given;
+                looks = Math.max(looks, reads);
+                const listed = successes.filter((line) => line.startsWith("Eidnara user config: "));
+                const folded = join(root, "cfg", "eidnara");
+                const wrong = listed.filter((line) => line.includes(folded));
+                expect({ changesAt, wrong }).toEqual({ changesAt, wrong: [] });
+                if (changesAt > 0) continue;
+                const behind = join(root, "real", "cfg", "eidnara", "eidnara.jsonc");
+                expect(listed).toEqual(what === "comes" ? [] : [`Eidnara user config: ${behind}`]);
+                const said = warns.filter((line) => line.includes("Eidnara did not read"));
+                expect(said).toHaveLength(what === "comes" ? 1 : 0);
+            }
+        } finally {
+            process.env = given;
+            infoSpy.mockRestore();
             warnSpy.mockRestore();
             restore();
         }
