@@ -316,6 +316,15 @@ fn a_miss_is_traced_to_the_stage_that_lost_the_value() {
     let gap = |selection| [held(), unseen(), selection, empty(), empty()];
     assert_eq!(missed(gap(empty()), port()).lost, one_at(None));
     assert_eq!(missed(gap(held()), port()).lost, one_at(Some(ModelInput)));
+    // The prototype of the outside seat h283. A loss that no stage names stands between the last
+    // seen stage with the value and the first seen one without it: here the capture held it, the
+    // retrieval was not seen and the selection lacked it. A trace that names the capture or the
+    // selection, or that brackets a loss no seen stage held the value ahead of, is rejected.
+    let between = |texts| missed(texts, port()).lost_between;
+    let bracketed = BTreeMap::from([("capture..selection".to_string(), 1)]);
+    assert_eq!(between(gap(empty())), bracketed);
+    assert!(between(behind_unseen(empty())).is_empty());
+    assert!(between(gap(held())).is_empty());
     // A final action that carries the value beside an answer that does not names no stage.
     let contradiction = std::array::from_fn(|_| held());
     assert_eq!(missed(contradiction, port()).lost, one_at(None));

@@ -928,6 +928,13 @@ pub struct QualityScores {
     ///
     /// The count starts at the label's `entry` and includes the final action.
     pub replaced_entered: StageCounts,
+    /// A prototype of the outside seat h283, which lands nowhere. For each miss that `lost` counts
+    /// as `indeterminate` though a seen stage held the required value and a later seen stage
+    /// lacked it: the last stage that held it and the first that lacked it, as `held..lacked`.
+    /// The value was lost behind the first and at or ahead of the second, at a stage between
+    /// them that the run did not see or at the second itself.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub lost_between: BTreeMap<String, usize>,
 }
 
 /// `abstain` is the word of the rows' workflow. `None` where the rows, each of a task of its own, and
@@ -1011,13 +1018,44 @@ impl QualityScores {
             occurrence: required.to_string(),
             entry,
         };
-        self.lost
-            .count(ledger.verdict(&[path], &BTreeSet::new(), through));
+        let loss = ledger.verdict(&[path], &BTreeSet::new(), through);
+        if matches!(loss, StageVerdict::Clean | StageVerdict::Indeterminate)
+            && let Some(between) = bracket(stages, entry, required)
+        {
+            *self.lost_between.entry(between).or_default() += 1;
+        }
+        self.lost.count(loss);
         let entered = ledger.verdict(&[], &replaced, through);
         if !old.is_empty() && entered != StageVerdict::Clean {
             self.replaced_entered.count(entered);
         }
     }
+}
+
+/// The last of the stages from `entry` on that was seen with `required` in it ahead of the first
+/// one that was seen without it, and that one, as `held..lacked`. `None` where no seen stage
+/// held the value ahead of one that lacked it.
+fn bracket(
+    stages: [(ComparisonStage, &StageText); 5],
+    entry: ComparisonStage,
+    required: &str,
+) -> Option<String> {
+    let name = |stage: ComparisonStage| match stage {
+        ComparisonStage::Capture => "capture",
+        ComparisonStage::Retrieval => "retrieval",
+        ComparisonStage::Selection => "selection",
+        ComparisonStage::ModelInput => "model_input",
+        ComparisonStage::FinalAction => "final_action",
+    };
+    let mut held = None;
+    for (stage, text) in stages.into_iter().skip(entry.ordinal()) {
+        match text {
+            StageText::Text(text) if carries(text, required) => held = Some(stage),
+            StageText::Text(_) => return Some(format!("{}..{}", name(held?), name(stage))),
+            StageText::Unseen(_) => {}
+        }
+    }
+    None
 }
 
 pub const COMPARISON_SCORES_SCHEMA: &str = "eval-compare-scores/v1";
