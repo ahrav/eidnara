@@ -1820,10 +1820,13 @@ says so.
 
   Neither answer certifies that the text is absent from every file. The erase does not reach copies in store pages
   freed by earlier builds or in gaps left by moved rows, the Memory Store's capture queue and write-ahead log, stored
-  histories or prompts of sessions that were shown the record, cited source messages, staged review facts, review
+  histories or prompts of sessions that were shown the record, a cited source message that a live source descriptor of its
+  session or another live row still cites, staged review facts, review
   proposals that wrote no revision of the record, a statement record (the store's own record of words that it approved
   as the user's own statement) that stands under another scope than the record and on whose approval a revision of the
   record was admitted, or host copies such as backups.
+  A cited source message that no live row still cites is retired with the erase, and a read by its evidence id is refused
+  from that commit on.
   The erase does not reach a copy made by the host through Find and Read or a separate record the host wrote from that copy; Find and Read do not report whether a key that disappears was erased or only retired. The store keeps object ids, source
   kind, source id, decision kind and links, the record's scope, which for a record kept for one principal holds a digest
   of that principal's name, and each commit's operation key, `request_digest`, `actor` and `cause`. The operation key of
