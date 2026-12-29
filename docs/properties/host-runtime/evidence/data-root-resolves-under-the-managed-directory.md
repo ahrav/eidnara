@@ -1,5 +1,7 @@
 # data-root-resolves-under-the-managed-directory
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 At U3 the managed directory leaf was renamed to `eidnara` and the resolver
@@ -45,6 +47,20 @@ absolute, so an empty and a relative `XDG_DATA_HOME` are refused alike.
 `NoDataDir`'s display text (`instance.rs:78-81`) asks for one of the variables
 as an absolute path;
 the refusal's text (`instance.rs:82-84`) holds the value, quoted and escaped.
+
+Parent components. Since the change for issue #2281,
+`crates/host-runtime/src/instance.rs#default_data_root` returns
+`Err(InstanceError::DataRootClimbs { variable, value })` for an absolute
+`XDG_DATA_HOME`, or an absolute `HOME` where `XDG_DATA_HOME` is absent, that
+holds a `..` component. The walks of the root follow no such component, so
+before that change each lifecycle command answered `wedged` with the words of
+insecure evidence, also beside a healthy daemon. The component is not folded
+out: behind a link, `<link>/..` is the parent of the link's target. The plugins
+refuse the same spelling with the same reason
+(`packages/opencode-plugin/src/shared/host-lifecycle/paths.ts#rootSpellingRefusal`).
+The refusal stands ahead of the length bound, so a value that is too long and
+holds `..` gets it. An override (`Some(dir)`) is not looked at here; the walks
+refuse a `..` in it as `Insecure`.
 
 Layout. `MANAGED_DIR_NAME` is `eidnara` (`instance.rs:174`) and
 `RUNTIME_DIR_NAME` is `run` (`instance.rs:178`). `managed_dir_path` joins the
@@ -121,6 +137,21 @@ daemon under a home directory's default root:
 Both fail on the resolver that fell back to `HOME`: the Bind returns a handle,
 and `status` answers `healthy`.
 
+Three more run the built host under a root spelled with `..`:
+
+- `a_data_root_spelled_with_a_parent_component_is_refused_by_its_variable_and_left_as_it_is`
+  asserts, for each of the two variables, the answer and the line of the five
+  commands over an empty root, which stays empty, and beside a healthy daemon,
+  which keeps its identity.
+- `the_refusal_of_a_parent_component_takes_that_component_alone` asserts that
+  `status` finds the daemon behind a trailing slash, a `.` component and a doubled
+  slash, takes a name that begins or ends with `..`, refuses `../share` as a value
+  that is not absolute, and refuses a value past the length bound that holds `..`
+  by that component, with a line break in a value escaped.
+- `a_gateway_under_a_data_root_spelled_with_a_parent_component_says_why_it_is_unreachable`
+  asserts the first line of a gateway's log and the refusals of a seeding and of
+  `workspace erase-record`.
+
 ## Failure scenario
 
 1. A launcher exports `XDG_DATA_HOME=data` and starts the host from
@@ -149,10 +180,10 @@ no longer needs to.
 ## What a test must construct
 
 The record's check is fully constructed: the unit test's table pairs each
-shape of `XDG_DATA_HOME` with each shape of `HOME`. An `is_absolute` value that
-is not a canonical path, such as `/xdg-root/../other`, is accepted without
-normalization; the record does not claim normalization, and no test asserts
-either behaviour.
+shape of `XDG_DATA_HOME` that holds no `..` with each such shape of `HOME`. An
+absolute value with a `..` component, such as `/root/../root`, is refused for the
+variable that names the root. One with a `.`
+component or a doubled slash is accepted as it is spelled.
 
 ## Investigation log
 

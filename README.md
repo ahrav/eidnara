@@ -862,7 +862,9 @@ SHA-256 of its program file, or exits 1 where it cannot read that file; neither 
 - **A start that is refused.** Where a directory or a link on the way to the root breaks that rule, `start` answers at
   once with the state `unavailable`, the reason `data_dir_insecure` and the remediation `secure_data_directory`, and one
   line on standard error names the directory or the link. There is no daemon log then, since nothing was created. Bring
-  that directory under the rule and run `host start` with its arguments again.
+  that directory under the rule and run `host start` with its arguments again. Where an absolute `XDG_DATA_HOME`
+  holds a `..` component, a build of this checkout's source gives that same answer at `start`, `status` and `stop`,
+  whether or not a daemon runs under the root, and the line names the variable: name the directory without the `..`.
   Where you may not open the root or a directory above it, a
   build of this checkout's source gives that same answer and names on standard error the directory that did not open; it
   changes the mode of none of them and writes nothing below that one. The pinned build of release 1 answers the state

@@ -3779,6 +3779,175 @@ fn a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_d
     assert_result(&status, "status", false, "stopped", "not_running");
 }
 
+/// The two launches whose data root is `.local/share` below `home`, spelled with `..`: by `XDG_DATA_HOME`, and by `HOME`
+/// where `XDG_DATA_HOME` is absent. Each comes with its variable, its value and the words of its refusal.
+#[cfg(target_os = "linux")]
+fn climbing_roots(home: &Path) -> [(&'static str, PathBuf, String); 2] {
+    let climbing = home.join("..").join(home.file_name().expect("a name"));
+    let root = climbing.join(".local/share");
+    [("XDG_DATA_HOME", root), ("HOME", climbing)].map(|(variable, value)| {
+        let line = format!(
+            r#"{variable}="{}" holds a ".." component: name the directory without it"#,
+            value.display()
+        );
+        (variable, value, line)
+    })
+}
+
+/// Each command refuses a data root spelled with `..` in the words that the plugins give that spelling, with a line that
+/// names the variable: over an empty root, which stays empty, and beside a daemon that runs healthy under the plain
+/// spelling, which runs on. A build that answers `wedged` with the four causes of insecure evidence fails here, and so
+/// does one that folds the `..` out and serves.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn a_data_root_spelled_with_a_parent_component_is_refused_by_its_variable_and_left_as_it_is() {
+    let root = tempfile::tempdir().expect("root");
+    let (home, janitor) = daemon_under_home(root.path());
+    let incumbent = daemon_id(&janitor.root);
+    let unused = root.path().join("unused");
+    let empty = unused.join(".local/share");
+    std::fs::create_dir_all(&empty).expect("an empty data root");
+
+    for (variable, value, line) in [&unused, &home]
+        .into_iter()
+        .flat_map(|at| climbing_roots(at))
+    {
+        for command in ["start", "status", "stop", "restart", "probe"] {
+            let out = Command::new(BIN)
+                .arg(command)
+                .env_clear()
+                .env(variable, &value)
+                .output()
+                .expect("eidnara-host runs");
+            assert_eq!(out.status.code(), Some(1), "{command} {line}: {out:?}");
+            let answer: Value = serde_json::from_slice(&out.stdout).expect("one result line");
+            assert_result(&answer, command, false, "unavailable", "data_dir_insecure");
+            assert_eq!(answer["remediation"], "secure_data_directory");
+            if command == "restart" {
+                assert_eq!(effects(&answer), (false, false));
+            }
+            assert_eq!(
+                String::from_utf8_lossy(&out.stderr),
+                format!("eidnara-host: {line}\n"),
+                "{command}"
+            );
+        }
+    }
+
+    let made = std::fs::read_dir(&empty).expect("data root").count();
+    assert_eq!(made, 0, "a refused command wrote under the root");
+    let observed = run(&janitor.root, &["status"]).json();
+    assert_result(&observed, "status", true, "running", "healthy");
+    assert_eq!(
+        daemon_id(&janitor.root),
+        incumbent,
+        "the daemon was replaced"
+    );
+}
+
+/// The refusal of a `..` takes that component alone, behind the refusal of a value that is not absolute and ahead of the
+/// bound on the length. A check by the text `..` fails here at a name that begins or ends with it, and a refusal ahead of
+/// the one for a value that is not absolute fails at `../share`.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn the_refusal_of_a_parent_component_takes_that_component_alone() {
+    let root = tempfile::tempdir().expect("root");
+    let (_home, janitor) = daemon_under_home(root.path());
+    let above = janitor.root.parent().expect("a parent").display();
+    let long = format!("/{}/../share", "x".repeat(100));
+    let serves = (true, "running", "healthy");
+    let fresh = (false, "stopped", "not_running");
+    let insecure = (false, "unavailable", "data_dir_insecure");
+    let climbs = "holds a \"..\" component: name the directory without it";
+    let relative = "is not an absolute path; a harness given this value goes by $HOME/.local/share";
+    for (value, (ok, state, reason), told) in [
+        (format!("{above}/share/"), serves, None),
+        (format!("{above}/./share"), serves, None),
+        (format!("{above}//share"), serves, None),
+        (format!("{above}/..share"), fresh, None),
+        (format!("{above}/share.."), fresh, None),
+        (
+            "../share".to_owned(),
+            (false, "unavailable", "no_data_dir"),
+            Some(relative),
+        ),
+        (long, insecure, Some(climbs)),
+        ("/up\n/../share".to_owned(), insecure, Some(climbs)),
+    ] {
+        let out = host_command(Path::new(&value), &["status"])
+            .current_dir(&janitor.root)
+            .output()
+            .expect("eidnara-host runs");
+        let answer: Value = serde_json::from_slice(&out.stdout).expect("one result line");
+        assert_result(&answer, "status", ok, state, reason);
+        // A line break in the value stays escaped, so the refusal is one line.
+        let quoted = value.replace('\n', r"\n");
+        let told = told.map(|words| format!("eidnara-host: XDG_DATA_HOME=\"{quoted}\" {words}\n"));
+        assert_eq!(
+            String::from_utf8_lossy(&out.stderr),
+            told.unwrap_or_default(),
+            "{value:?}"
+        );
+    }
+}
+
+/// Under a data root spelled with `..` the first line of a gateway's log says why its Bind answers `daemon_unreachable`,
+/// and a seeding and a `workspace` command end with 1 and a line of their own. A build whose log says of such a Bind
+/// only that discovery failed fails here.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_gateway_under_a_data_root_spelled_with_a_parent_component_says_why_it_is_unreachable() {
+    use support::gateway_process::{
+        GatewayProcess, bind, ended, erase_command, gateway_command, put,
+    };
+
+    let root = tempfile::tempdir().expect("root");
+    let home = root.path().join("home");
+    let empty = home.join(".local/share");
+    std::fs::create_dir_all(&empty).expect("an empty data root");
+    for (variable, value, line) in climbing_roots(&home) {
+        let under = |mut command: Command| {
+            command.env_remove("XDG_DATA_HOME").env(variable, &value);
+            command
+        };
+        let mut gateway = GatewayProcess::spawn(under(gateway_command(&value, &[])));
+        assert_eq!(
+            gateway.exchange(&bind("b-1", "ws-climbing")),
+            serde_json::json!({"request_id": "b-1", "refusal": "daemon_unreachable"})
+        );
+        let (status, left, log) = gateway.finish();
+        assert_eq!((status, left), (0, Vec::<String>::new()), "{log}");
+        let notice = format!(
+            "eidnara-host gateway: refused data directory ({line}), so Bind answers daemon_unreachable"
+        );
+        assert_eq!(log.lines().next(), Some(notice.as_str()));
+
+        let seed = put("ws-climbing", "name", "summary");
+        let erase = [
+            "--workspace",
+            "ws-climbing",
+            "--key",
+            "k-1",
+            "--operator",
+            "op-1",
+        ];
+        for (command, said) in [
+            (
+                gateway_command(&value, &["--seed", &seed]),
+                "eidnara-host gateway: no data directory\n",
+            ),
+            (
+                erase_command(&value, &erase),
+                "eidnara-host workspace: no data directory; nothing was written\n",
+            ),
+        ] {
+            assert_eq!(ended(under(command)), (1, String::new(), said.to_owned()));
+        }
+    }
+    let made = std::fs::read_dir(&empty).expect("data root").count();
+    assert_eq!(made, 0, "a refused launch wrote under the root");
+}
+
 /// A home directory behind a link has one daemon by either spelling, with its files in the directory that the link
 /// leads to.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
@@ -4416,9 +4585,9 @@ fn a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_
     );
 }
 
-/// A data root that everybody may write is refused with words of its own, and nothing is written there. Insecure evidence
-/// beneath the root, a root spelled with `..` and a root that is not UTF-8 keep their words; standard error names the
-/// path that each was refused for.
+/// A data root that everybody may write is refused with words of its own, and nothing is written there. A root spelled
+/// with `..`, insecure evidence beneath the root and a root that is not UTF-8 have theirs; standard error names what each
+/// was refused for.
 #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #[test]
 fn a_data_root_the_rule_refuses_is_told_from_what_lies_beneath_it() {
@@ -4474,9 +4643,12 @@ fn a_data_root_the_rule_refuses_is_told_from_what_lies_beneath_it() {
         ),
         (
             &dotted,
-            "wedged",
-            "wedged",
-            format!(" at {}", dotted.display()),
+            "unavailable",
+            "data_dir_insecure",
+            format!(
+                "eidnara-host: XDG_DATA_HOME=\"{}\" holds a \"..\" component: name the directory without it\n",
+                dotted.display()
+            ),
         ),
         (
             &not_utf8,

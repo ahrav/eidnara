@@ -1496,6 +1496,7 @@ fn instance_failure(error: &InstanceError) -> (&'static str, &'static str) {
     match error {
         InstanceError::NoDataDir => ("unavailable", "no_data_dir"),
         InstanceError::DataHomeNotAbsolute(_) => ("unavailable", "no_data_dir"),
+        InstanceError::DataRootClimbs { .. } => ("unavailable", "data_dir_insecure"),
         InstanceError::DataDirTooLong(_) => ("unavailable", "data_dir_too_long"),
         InstanceError::UnsupportedPlatform => ("stopped", "unsupported_platform"),
         InstanceError::AlreadyRunning => ("stopped", "lifecycle_busy"),
