@@ -313,6 +313,17 @@ describe("a stored text that is longer than its field", () => {
         expect(await namedRead(kernel, text)).toMatchObject({ objectId: ID, content: LONG });
     });
 
+    // Rejects words that name the contesting memory.
+    it("a cut memory that another one contests names itself", () => {
+        const contested = {
+            ...memoryResult(5, LONG),
+            contestedBy: { memory: ID, excerpt: '"The import runs by day."' },
+        };
+        expect(formatSearchResults("q", [contested])).toEndWith(
+            `${endFor(contested.objectId)}\nContested by ${ID}: "The import runs by day."`,
+        );
+    });
+
     it("a cut rationale of a rejected approach names the read that returns all of it", async () => {
         const kernel = new FakeKernel();
         kernel.seedDecision({
@@ -412,6 +423,9 @@ describe("a stored text that is longer than its field", () => {
         const text = formatSearchResults(long("q"), [memory]);
         expect(text).toStartWith(`Found 1 result for "${kept("q")}":\n`);
         expect(text).toContain(` category=${kept("c")} match=exact\nshort`);
+        // Rejects a mark behind a cut rationale, and one that is cut short of the field's end.
+        const reasoned = { ...memoryResult(5, "short"), rationale: long("w") };
+        expect(formatSearchResults("q", [reasoned])).toEndWith(`\nshort\n${"w".repeat(1_018)}`);
         const rejected = {
             ...antiMemoryResult(),
             trigger: long("t"),
