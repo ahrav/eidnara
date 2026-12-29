@@ -497,6 +497,8 @@ export function memoryResultFromRow(
         objectId: row.object.object_id,
         category: decision?.decision_kind ?? row.object.object_kind,
         matchType,
+        // Capture's rows open with their own attribution. The text of any other row is its writer's own, whatever its first words are, so the result names that writer.
+        ...(isCaptureRow(row) ? {} : { sourceName: row.object.source_id }),
         ...(row.labeled ? { policyLabel: "labeled" } : {}),
         ...(contestingMemoryId === undefined ? {} : { contestingMemoryId }),
         ...(work === undefined ? {} : { work }),

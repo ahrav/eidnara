@@ -804,10 +804,10 @@ describe("eidnara_search through the fused route", () => {
             fused([{ object: id(1) }, { object: id(2) }, { object: id(1), labeled: true }]);
         const execution = await run({ query: "rule" });
         expect(execution.text).toContain(
-            `id=${id(1)} category=NAMING match=fused lanes=dense provenance=unknown trust=[labeled]`,
+            `id=${id(1)} category=NAMING source=eidnara_memory match=fused lanes=dense provenance=unknown trust=[labeled]`,
         );
         expect(execution.text).toContain(
-            `id=${id(2)} category=NAMING match=fused lanes=dense provenance=unknown\n`,
+            `id=${id(2)} category=NAMING source=eidnara_memory match=fused lanes=dense provenance=unknown\n`,
         );
     });
 
@@ -829,10 +829,10 @@ describe("eidnara_search through the fused route", () => {
             fused([{ object: id(1) }, { object: id(2), causality: "direct_observation" }]);
         const execution = await run({ query: "rule" });
         const first = execution.text.indexOf(
-            `id=${id(1)} category=NAMING match=fused lanes=dense provenance=unknown\n`,
+            `id=${id(1)} category=NAMING source=eidnara_memory match=fused lanes=dense provenance=unknown\n`,
         );
         const second = execution.text.indexOf(
-            `id=${id(2)} category=NAMING match=fused lanes=dense provenance=direct_observation\n`,
+            `id=${id(2)} category=NAMING source=eidnara_memory match=fused lanes=dense provenance=direct_observation\n`,
         );
         expect(first).toBeGreaterThan(-1);
         expect(second).toBeGreaterThan(first);

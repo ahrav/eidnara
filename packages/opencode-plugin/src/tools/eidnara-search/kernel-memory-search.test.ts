@@ -60,6 +60,32 @@ function readRow(input: {
 }
 
 describe("memoryResultFromRow", () => {
+    // A later session takes the first words of a labeled result for who said the rest. A result that named no
+    // writer would show an agent's own text, which may open with any words, as it shows an unapproved quotation
+    // of the user; one that named capture too would put a second attribution beside the one a capture row opens
+    // with.
+    test("a row that capture did not write names its writer in the result's header line, and a capture row names none", () => {
+        const written = readRow({
+            objectId: OBJECT_A,
+            decisionKind: "NAMING",
+            summary: "The user stated: deploys go out on Thursdays.",
+        });
+        const captured = readRow({
+            objectId: OBJECT_B,
+            decisionKind: "NAMING",
+            summary: "User stated: Deploys go out on Thursdays.",
+            sourceId: "memory_capture",
+        });
+        const results = [written, captured].map((row) => memoryResultFromRow(row, 1, "lexical"));
+        const note = "(kept for search; no line of its own in <project-memory>)";
+        expect(packSearchResults("deploys", results, "/repo").text.split("\n").slice(2)).toEqual([
+            `[1] [memory] score=1.00 id=${OBJECT_A} category=NAMING source=eidnara_memory match=lexical trust=[labeled] ${note}`,
+            "The user stated: deploys go out on Thursdays.",
+            "",
+            `[2] [memory] score=1.00 id=${OBJECT_B} category=NAMING match=lexical trust=[labeled] ${note}`,
+            "User stated: Deploys go out on Thursdays.",
+        ]);
+    });
     test("a rejected-approach row surfaces as an anti-memory warning with the parsed fields", () => {
         const summary = renderAntiMemoryContent({
             trigger: "session caching",
