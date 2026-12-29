@@ -49539,6 +49539,16 @@ mod tests {
     const EMERGENCY_REPLY_MARGIN_MS: f64 =
         history_summarizer::EMERGENCY_REPLY_MARGIN.as_millis() as f64;
 
+    /// A transform claims its firing before returning. Its guard signals after the firing stops
+    /// writing the row. An idle row alone can mean the task has not started or is between models.
+    async fn join_transform_firing(handler: &Handler) {
+        if let Some(completion) = handler.live_history_summarizer_completion_wait("ses") {
+            tokio::time::timeout(TEST_WAIT_BUDGET, completion)
+                .await
+                .expect("the transform's summary firing ends");
+        }
+    }
+
     async fn wait_for_idle(store: &MemoryStore) {
         let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
         while std::time::Instant::now() < deadline {
@@ -56396,39 +56406,26 @@ mod tests {
     }
 
     async fn fire_request_and_settle(handler: &Handler, store: &MemoryStore, request: &Value) {
-        let deadline = std::time::Instant::now() + TEST_WAIT_BUDGET;
-        loop {
-            let firing_seq = match store.load("ses") {
-                Ok(loaded) => {
-                    expire_history_summarizer_backoff(store);
-                    loaded.meta.history_summarizer.firing_seq
-                }
-                Err(_) => 0,
-            };
-            let remaining = deadline.saturating_duration_since(std::time::Instant::now());
-            let response =
-                tokio::time::timeout(remaining, call_transform_request(handler, request.clone()))
-                    .await
-                    .expect("the transform answered within the wait budget");
-            if response["history_summarizer"]["fired"] == true {
-                // The spawned firing persists its fired state after the response, so the
-                // settled row is the one whose sequence advanced and returned to idle.
-                wait_for_history_summarizer_state(store, |state| {
-                    state.firing_seq > firing_seq && state.state == HistorySummarizerPhase::Idle
-                })
-                .await;
-                return;
+        // Do not reset the backoff while an earlier firing can still change it.
+        join_transform_firing(handler).await;
+        let firing_seq = match store.load("ses") {
+            Ok(loaded) => {
+                expire_history_summarizer_backoff(store);
+                loaded.meta.history_summarizer.firing_seq
             }
-            assert_eq!(
-                response["history_summarizer"]["no_fire"], "busy",
-                "{response}"
-            );
-            assert!(
-                std::time::Instant::now() < deadline,
-                "history_summarizer stayed busy for the whole wait budget"
-            );
-            tokio::time::sleep(TEST_WAIT_POLL).await;
-        }
+            Err(_) => 0,
+        };
+        let response = tokio::time::timeout(
+            TEST_WAIT_BUDGET,
+            call_transform_request(handler, request.clone()),
+        )
+        .await
+        .expect("the transform answered within the wait budget");
+        assert_eq!(response["history_summarizer"]["fired"], true, "{response}");
+        join_transform_firing(handler).await;
+        let state = store.load("ses").unwrap().meta.history_summarizer;
+        assert!(state.firing_seq > firing_seq, "{state:?}");
+        assert_eq!(state.state, HistorySummarizerPhase::Idle, "{state:?}");
     }
 
     /// A chunk every model refuses varies its prompt, shrinks, and finally publishes a placeholder, so folding continues past it within a bounded number of firings.
