@@ -31,3 +31,28 @@ round 2 tip     median 4.64 p10 4.10 p90 6.08 (n=40)
 round 2 changed median 52.00 p10 50.97 p90 54.82 (n=40)
 round 3 tip     median 4.89 p10 4.23 p90 6.76 (n=40)
 round 3 changed median 53.95 p10 52.44 p90 56.87 (n=40)
+# the same on a release build of the fixture daemon (cargo build --locked --release -p daemon --example direct_host_fixture --features direct-host-fixture), behind 15dfd4cc5, 3 rounds of 40
+## release daemon, fill 200
+project filled; a plain read serves 200 rows, truncated false
+round 1 tip     median 3.56 p10 2.97 p90 5.21 (n=40)
+round 1 changed median 6.67 p10 5.98 p90 8.78 (n=40)
+round 2 tip     median 3.74 p10 3.19 p90 5.30 (n=40)
+round 2 changed median 7.16 p10 6.51 p90 8.96 (n=40)
+round 3 tip     median 3.74 p10 3.14 p90 4.71 (n=40)
+round 3 changed median 7.85 p10 7.17 p90 10.15 (n=40)
+## release daemon, fill 2000
+project filled; a plain read serves 2000 rows, truncated false
+round 1 tip     median 3.86 p10 3.17 p90 5.69 (n=40)
+round 1 changed median 21.38 p10 20.13 p90 24.77 (n=40)
+round 2 tip     median 3.88 p10 3.21 p90 6.11 (n=40)
+round 2 changed median 21.70 p10 20.47 p90 25.34 (n=40)
+round 3 tip     median 3.70 p10 3.17 p90 5.45 (n=40)
+round 3 changed median 22.08 p10 20.48 p90 26.54 (n=40)
+## release daemon, fill 8000
+project filled; a plain read serves 8000 rows, truncated false
+round 1 tip     median 3.92 p10 3.12 p90 6.65 (n=40)
+round 1 changed median 66.90 p10 64.42 p90 69.81 (n=40)
+round 2 tip     median 3.96 p10 3.29 p90 5.86 (n=40)
+round 2 changed median 68.70 p10 65.04 p90 71.62 (n=40)
+round 3 tip     median 3.97 p10 3.25 p90 6.30 (n=40)
+round 3 changed median 65.71 p10 63.50 p90 69.52 (n=40)
