@@ -7194,15 +7194,14 @@ fn enforce_block_identity(
         if lineage_anchor_mid == Some(mid.as_str()) {
             continue;
         }
-        // No pass keeps the identity of the message that the turn can still be writing. One that is stored is of a pass
+        // No pass keeps the identity of the message that the turn can still be writing, but for a transient answer's. One that is stored is of a pass
         // that took the message as settled, so a fold or a frozen unit can have been made of it. This pass is the last
         // that can compare the two: it takes the identity away.
         let is_provisional = provisional_tail_mid == Some(mid.as_str());
         let Some(stored) = stored_identities.get(mid) else {
             continue;
         };
-        // The row of an answer that the turn can still be writing says which message it is, and what comes to it is no edit.
-        if stored == vector || (is_provisional && req.transient_answers.include(mid)) {
+        if stored == vector {
             continue;
         }
         // The digest of a transient block shows an edit from a stored digest. It is for this comparison alone.
@@ -7349,6 +7348,9 @@ fn apply_ingress_scalars(
     projection: &FlatProjection,
 ) {
     (meta.transient_behind).clone_from(&req.transient_answers.waits_behind);
+    if let Some(behind) = (meta.transient_behind.as_mut()).filter(|_| req.suffix_follows) {
+        behind.push(crate::transient::SUFFIX_FOLLOWS);
+    }
     // The newest message stands behind a window that a suffix follows, and has no ordinal yet.
     if !req.suffix_follows {
         let newest_live = projection
@@ -7417,7 +7419,7 @@ fn new_answer_identities(
     Ok(rows)
 }
 
-/// Identity adoption belongs to the folding path: only folds read stored identities, so a
+/// Identity adoption belongs to the folding path: only folds, and the walk of the transient answers, read stored identities, so a
 /// native-folds session keeps those of its transient answers alone ([`new_answer_identities`]).
 fn apply_ingress_identities(
     meta: &mut ModuleMeta,
@@ -7450,7 +7452,7 @@ fn apply_ingress_identities(
     let head = retry.and_then(|retry| ordinals.find(|at| *at >= retry.chunk_start));
     // The chunk's first block counts also where it stands behind the counted range: a host's compaction message has no block and can take the whole range.
     // So does another message in the place of the one that the count began with, also one that the session has held before: a user can go back to another branch.
-    // A re-adopted message inside the counted chunk, or one the session has not held before, changes the bytes a retry would send; its failure count no longer describes those bytes. No pass keeps the identity of the message that the turn can still be writing, so that one says nothing here.
+    // A re-adopted message inside the counted chunk, or one the session has not held before, changes the bytes a retry would send; its failure count no longer describes those bytes. No pass keeps the identity of the message that the turn can still be writing, but for a transient answer's, so that one says nothing here.
     if let Some(retry) = &meta.history_summarizer.chunk_retry
         && projection.blocks.iter().any(|block| {
             ((retry.chunk_start..=retry.chunk_end).contains(&block.ordinal)
@@ -25132,7 +25134,7 @@ pub(crate) mod tests {
                 .get_mut("a")
                 .unwrap()
                 .iter_mut()
-                .filter(|block| block.kind_tag == "tool_result" && is_kept(block))
+                .filter(|block| is_kept(block))
             {
                 block.byte_fingerprint = wire::fingerprint(&block.byte_fingerprint);
             }

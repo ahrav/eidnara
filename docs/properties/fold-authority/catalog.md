@@ -1408,6 +1408,14 @@ derived state promoted (`derived: None`, `transform.rs:3296`), while
 `newest_live_block_id` and `last_usage` follow ingress. `always` because
 every native writer must hold it. Falsifier: identity adoption runs through
 shared ingress; seeding repopulates forbidden state.
+Update, 2026-12-29 (#2073): where the user lists a transient tool, a native
+session has the `block_identities` rows of its transient answers, and of no
+other message (`crates/daemon/src/transform.rs#new_answer_identities`). Each
+has the word `transient` for what is withheld, by which a later pass knows the
+answer once the harness's compaction has taken its result.
+`crates/daemon/src/transient_answer_tests.rs#an_answer_stays_withheld_once_its_result_has_left_the_window`
+reads the rows. Without a listed tool the guarantee stands as written, and so
+what the evidence record, FA-E01 and FA-N12 say of the additive path.
 Fault/timing angle: The authority reset into native, state sync with seeds,
 lineage descent, and the additive passes that follow.
 Required faults and enabling state: A large prior folding state followed by

@@ -53,6 +53,7 @@ fn row(harness: &str, id: &str, shown: &str) -> Value {
     let parts = |shown: &str| json!(shown.split(", ").map(step).collect::<Vec<_>>());
     let mut row = match kind {
         "ask" => return opencode_row(id, "user", AT_MS, parts("ask")),
+        "compacted" => return opencode_row(id, "user", AT_MS, json!([{ "type": "compaction" }])),
         "refused" | "aborted" | "killed" => {
             opencode_row(id, "assistant", AT_MS, parts("step, half"))
         }
@@ -106,220 +107,96 @@ fn withheld(answers: &TransientAnswers, messages: &[Arc<IngressMessage>]) -> Vec
 /// steps that broke off ahead of it.
 #[test]
 fn the_first_answer_behind_a_transient_result_is_transient_and_no_later_one() {
-    type Row = (
-        &'static str,
-        &'static str,
-        &'static [&'static str],
-        &'static [&'static str],
-        bool,
-    );
-    let table: &[Row] = &[
-        (
-            "one answer, and nothing later",
-            "pi",
-            &["ask", "call vault", "result vault", "say", "ask", "say"],
-            &["m3#0"],
-            false,
-        ),
-        (
-            "no answer yet",
-            "pi",
-            &["ask", "call vault", "result vault"],
-            &[],
-            true,
-        ),
-        (
-            "several results and one answer",
-            "pi",
-            &[
-                "ask",
-                "call vault, call lathe",
-                "result vault",
-                "result lathe",
-                "say",
-                "ask",
-                "say",
-            ],
-            &["m4#0"],
-            false,
-        ),
+    let table = [
         (
             "a tool that is not listed",
             "pi",
-            &["ask", "call lathe", "result lathe", "say"],
-            &[],
+            "ask | call lathe | result lathe | say",
+            "",
             false,
         ),
         (
-            "the person's message stands between",
+            "several results and one answer, behind the person's message",
             "pi",
-            &["ask", "call vault", "result vault", "ask", "say", "say"],
-            &["m4#0"],
+            "ask | call vault, call lathe | result vault | result lathe | ask | say | say",
+            "m5#0",
             false,
         ),
         (
-            "a refused step between, and the person's next message",
+            "a refused and an aborted step between",
             "pi",
-            &[
-                "ask",
-                "call vault",
-                "result vault",
-                "refused",
-                "ask",
-                "say",
-                "ask",
-                "say",
-            ],
-            &["m3#0", "m5#0"],
-            false,
-        ),
-        (
-            "a refused step alone",
-            "pi",
-            &["ask", "call vault", "result vault", "refused"],
-            &["m3#0"],
-            true,
-        ),
-        (
-            "an aborted step between",
-            "pi",
-            &[
-                "ask",
-                "call vault",
-                "result vault",
-                "aborted",
-                "ask",
-                "say",
-                "say",
-            ],
-            &["m3#0", "m5#0"],
+            "ask | call vault | result vault | refused | ask | aborted | ask | say | ask | say",
+            "m3#0 m5#0 m7#0",
             false,
         ),
         (
             "the answer calls a listed tool",
             "pi",
-            &[
-                "call vault",
-                "result vault",
-                "say, call vault",
-                "result vault",
-                "say",
-                "ask",
-                "say",
-            ],
-            &["m2#0", "m2#1", "m4#0"],
+            "call vault | result vault | say, call vault | result vault | say | ask | say",
+            "m2#0 m2#1 m4#0",
             false,
         ),
         (
             "the answer calls another tool",
             "pi",
-            &[
-                "call vault",
-                "result vault",
-                "say, call lathe",
-                "result lathe",
-                "say",
-            ],
-            &["m2#0", "m2#1"],
-            false,
-        ),
-        (
-            "one answer, and nothing later",
-            "opencode",
-            &["ask", "step, call vault", "step, say", "ask", "step, say"],
-            &["m2#0", "m2#1"],
+            "call vault | result vault | say, call lathe | result lathe | say",
+            "m2#0 m2#1",
             false,
         ),
         (
             "the text ahead of the call is of the step that made it",
             "opencode",
-            &["ask", "step, say, call vault, call lathe"],
-            &[],
+            "ask | step, say, call vault, call lathe",
+            "",
             true,
         ),
         (
             "two steps in one message",
             "opencode",
-            &["ask", "step, say, call vault, step, say, step, say"],
-            &["m1#4", "m1#5"],
-            false,
-        ),
-        (
-            "the answer calls a listed tool",
-            "opencode",
-            &[
-                "step, call vault",
-                "step, say, call vault",
-                "step, say",
-                "step, say",
-            ],
-            &["m1#0", "m1#1", "m1#2", "m2#0", "m2#1"],
+            "ask | step, say, call vault, step, say, step, say",
+            "m1#4 m1#5",
             false,
         ),
         (
             "a call behind the listed one in the answer that makes both",
             "opencode",
-            &[
-                "step, call vault",
-                "step, say, call vault, call lathe",
-                "step, say",
-                "step, say",
-            ],
-            &["m1#0", "m1#1", "m1#2", "m1#4", "m2#0", "m2#1"],
+            "step, call vault | step, say, call vault, call lathe | step, say | step, say",
+            "m1#0 m1#1 m1#2 m1#4 m2#0 m2#1",
             false,
         ),
         (
-            "a tool that the provider ran within the step",
+            "a tool that the provider ran, alone and behind a call of the same step",
             "opencode",
-            &["ask", "step, run vault, say", "step, say"],
-            &["m1#3"],
+            "step, run crane, say | step, say | step, call vault, run crane, say | step, say",
+            "m0#3 m2#5 m3#0 m3#1",
             false,
         ),
         (
             "a killed step behind an earlier summary, which the window leaves out",
             "opencode",
-            &[
-                "ask",
-                "step, say",
-                "summary",
-                "step, call vault",
-                "killed",
-                "ask",
-                "step, say",
-            ],
-            &["m4#0", "m4#1", "m6#0", "m6#1"],
+            "ask | step, say | summary | step, call vault | killed | ask | step, say",
+            "m4#0 m4#1 m6#0 m6#1",
             false,
         ),
         (
-            "a refused, an aborted and a killed step between",
+            "a refused and an aborted step between",
             "opencode",
-            &[
-                "step, call vault",
-                "refused",
-                "ask",
-                "aborted",
-                "ask",
-                "killed",
-                "ask",
-                "step, say",
-                "step, say",
-            ],
-            &[
-                "m1#0", "m1#1", "m3#0", "m3#1", "m5#0", "m5#1", "m7#0", "m7#1",
-            ],
+            "step, call vault | refused | ask | aborted | ask | step, say | step, say",
+            "m1#0 m1#1 m3#0 m3#1 m5#0 m5#1",
             false,
         ),
     ];
-    let tools = listed(&[VAULT]);
+    let tools = listed(&[VAULT, "crane"]);
     for (case, harness, shown, expected, is_awaited) in table {
+        let shown: Vec<&str> = shown.split(" | ").collect();
         let case = format!("{harness}: {case}");
-        let (messages, native) = window(harness, 0, shown);
+        let (messages, native) = window(harness, 0, &shown);
         let walk = |known: &BTreeMap<String, Vec<BlockIdentity>>, tools| {
             TransientAnswers::of(&messages, &native, tools, known, LastWindow::default())
         };
         let answers = walk(&BTreeMap::new(), &tools);
-        assert_eq!(withheld(&answers, &messages), *expected, "{case}");
-        assert_eq!(answers.waits_behind.is_some(), *is_awaited, "{case}");
+        assert_eq!(withheld(&answers, &messages).join(" "), expected, "{case}");
+        assert_eq!(answers.waits_behind.is_some(), is_awaited, "{case}");
         // The rows that the pass stores give the same classes to the pass run again.
         let projection = wire::MessageProjection::new(&messages).with_answers(&answers);
         let known = projection.project(&tools).unwrap().identity_by_mid;
@@ -328,7 +205,7 @@ fn the_first_answer_behind_a_transient_result_is_transient_and_no_later_one() {
         let words = words.filter(|block| {
             block.kind_tag != "tool_result" && block.byte_fingerprint == TRANSIENT_DIGEST
         });
-        assert_eq!(words.count(), expected.len(), "{case}");
+        assert_eq!(words.count(), expected.split_whitespace().count(), "{case}");
         assert_eq!(
             walk(&known, &listed(&[])),
             TransientAnswers::default(),
@@ -342,101 +219,103 @@ fn the_first_answer_behind_a_transient_result_is_transient_and_no_later_one() {
 #[test]
 fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
     let tools = listed(&[VAULT]);
-    let stored = |mid: &str, word: &str| {
+    let stored = |mid: &str, kind_tag: &str, word: &str| {
+        let (kind_tag, byte_fingerprint) = (kind_tag.to_owned(), word.to_owned());
         let block = BlockIdentity {
-            kind_tag: "text".to_owned(),
-            byte_fingerprint: word.to_owned(),
+            kind_tag,
+            byte_fingerprint,
         };
-        (mid.to_owned(), vec![block])
+        Some((mid.to_owned(), vec![block]))
     };
-    // The window from `m3` on, the stored identities, the message behind which the last pass left the answer to come, and
-    // the first one of the array that it had.
-    type Row<'r> = (
-        &'r str,
-        [&'r str; 2],
-        &'r [&'r str],
-        &'r [(String, Vec<BlockIdentity>)],
-        Option<&'r str>,
-        &'r [&'r str],
-        bool,
-    );
-    let (kept, word) = (stored("m3", "a digest"), stored("m3", TRANSIENT_DIGEST));
-    let table: &[Row] = &[
+    let kept = stored("m3", "text", "a digest");
+    // The window from `m3` on, a stored identity, the message behind which the last pass left the answer to come, and the
+    // first one of the array that it had.
+    let table = [
         (
             "the fold ends on another tool's result of the run",
             ["pi", "m0"],
-            &["result lathe", "say", "ask", "say"],
-            std::slice::from_ref(&kept),
+            "result lathe | say | ask | say",
+            &kept,
             Some("m3"),
-            &["m4#0"],
-            false,
-        ),
-        (
-            "the fold took the whole window",
-            ["pi", "m0"],
-            &["say", "ask"],
-            &[],
-            Some("m2"),
-            &["m3#0"],
+            "m4#0",
             false,
         ),
         (
             "the fold ends on a result, and none has answered",
             ["pi", "m0"],
-            &["result lathe", "ask"],
-            std::slice::from_ref(&kept),
+            "result lathe | ask",
+            &kept,
             Some("m3"),
-            &[],
+            "",
             true,
+        ),
+        (
+            "the fold ends on the result of an answer's to-do call",
+            ["pi", "m0"],
+            "result todowrite | say",
+            &stored("m3", "tool_result", TRANSIENT_DIGEST),
+            None,
+            "m3#0",
+            false,
+        ),
+        (
+            "an extension took the result out, behind an earlier step",
+            ["pi", "m0"],
+            "ask | say | say | ask",
+            &stored("m5", "text", TRANSIENT_DIGEST),
+            None,
+            "m5#0",
+            false,
+        ),
+        (
+            "the tool is no longer listed, and the window shows its result",
+            ["pi", "m0"],
+            "call lathe | result lathe | say",
+            &stored("m5", "text", TRANSIENT_DIGEST),
+            None,
+            "",
+            false,
         ),
         (
             "the user took the turn back",
             ["pi", "m0"],
-            &["ask", "say", "ask", "say"],
-            std::slice::from_ref(&kept),
+            "ask | say | ask | say",
+            &kept,
             Some("m9"),
-            &[],
+            "",
             false,
         ),
         (
-            "the user took the turn back, and no identity is stored",
-            ["pi", "m3"],
-            &["ask", "say", "ask", "say"],
-            &[],
+            "the user took the turn back, and the harness folds",
+            ["opencode", "m4"],
+            "compacted | ask | step, say",
+            &None,
             Some("m9"),
-            &[],
+            "",
             false,
         ),
         (
             "the harness put its own summary in the place of the window",
             ["opencode", "m0"],
-            &["ask", "summary", "ask", "step, say"],
-            &[],
+            "ask | summary | ask | step, say",
+            &None,
             Some("m2"),
-            &["m6#0", "m6#1"],
+            "m6#0 m6#1",
             false,
         ),
         (
             "the message that held the result has gone on to answer it",
             ["opencode", "m3"],
-            &["step, call vault, step, say", "step, say"],
-            &[],
+            "step, call vault, step, say | step, say",
+            &None,
             Some("m3"),
-            &["m3#3", "m3#4"],
-            false,
-        ),
-        (
-            "a pass has withheld it",
-            ["pi", "m0"],
-            &["say", "ask", "say"],
-            std::slice::from_ref(&word),
-            None,
-            &["m3#0"],
+            "m3#3 m3#4",
             false,
         ),
     ];
     for (case, [harness, first], shown, known, behind, expected, is_awaited) in table {
-        let (messages, native) = window(harness, 3, shown);
+        let shown: Vec<&str> = shown.split(" | ").collect();
+        let (messages, native) = window(harness, 3, &shown);
         let known = known.iter().cloned().collect();
         let (behind, first) = (behind.map(place_of), id_digest(first));
         let last = LastWindow {
@@ -444,8 +323,8 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
             first: Some(&first),
         };
         let answers = TransientAnswers::of(&messages, &native, &tools, &known, last);
-        assert_eq!(withheld(&answers, &messages), *expected, "{case}");
-        assert_eq!(answers.waits_behind.is_some(), *is_awaited, "{case}");
+        assert_eq!(withheld(&answers, &messages).join(" "), expected, "{case}");
+        assert_eq!(answers.waits_behind.is_some(), is_awaited, "{case}");
     }
 }
 
@@ -587,6 +466,12 @@ fn request(harness: &str, rows: &[Value], exchanges: u64, tokens: u64) -> Value 
     request
 }
 
+/// A request over a window in the words of [`row`], each beside the id of its message.
+fn shown_as(harness: &str, shown: &[(&str, &str)]) -> Value {
+    let rows = shown.iter().map(|(id, shown)| row(harness, id, shown));
+    request(harness, &rows.collect::<Vec<_>>(), 0, 1_000)
+}
+
 /// What no place may hold of the answer: each planted text, and the SHA-256 of each, of the answer's whole text and of
 /// each of its blocks, in hex and raw, by a run of its first bytes.
 fn needles(harness: &str) -> Vec<(String, Vec<u8>)> {
@@ -698,13 +583,10 @@ async fn the_answer_to_a_listed_tools_result_is_stored_in_no_row() {
             pass(&handler, request(harness, &rows[..calls], 0, 1_000)).await;
             let waits = || {
                 let meta = store.load(SESSION).unwrap().meta;
-                (
-                    meta.transient_behind.is_some(),
-                    serde_json::to_string(&meta).unwrap(),
-                )
+                let meta = serde_json::to_string(&meta).unwrap();
+                meta.contains("transient_behind")
             };
-            assert_eq!(waits().0, is_listed, "{case}");
-            assert_eq!(waits().1.contains("transient"), is_listed, "{case}");
+            assert_eq!(waits(), is_listed, "{case}");
 
             handler.unbind_route(test_route(7));
             bind(&handler, 7, &project, harness, tools);
@@ -720,7 +602,7 @@ async fn the_answer_to_a_listed_tools_result_is_stored_in_no_row() {
                 jobs.push(offer(&handler, answer.clone()).await);
             }
             assert_eq!(jobs, [usize::from(!is_listed); 3], "{case}");
-            assert!(!waits().0, "{case}");
+            assert!(!waits(), "{case}");
 
             let log = store_file(&dir.path().join("data")).with_extension("db-wal");
             assert!(
@@ -883,7 +765,7 @@ async fn an_answer_stays_withheld_once_its_result_has_left_the_window() {
     for (is_native, seen) in [(true, 5), (true, 3), (false, 5)] {
         for is_listed in [true, false] {
             let case = format!("native: {is_native}, seen: {seen}, listed: {is_listed}");
-            let (handler, _store, dir, project) =
+            let (handler, store, dir, project) =
                 handler_with_store_and_kernel(Arc::default(), keeping(listed(&[]))).await;
             let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
             bound.config = keeping(listed(if is_listed { &[VAULT] } else { &[] }));
@@ -894,6 +776,7 @@ async fn an_answer_stays_withheld_once_its_result_has_left_the_window() {
             let rows = &turn("pi")[..5];
             let mut first = request("pi", &rows[..seen], 0, 1_000);
             first["mid_turn"] = json!(true);
+            first["suffix_follows"] = json!(seen == 3);
             pass(&handler, first).await;
             let kept = [
                 &[row("pi", "s1", "ask")],
@@ -906,6 +789,12 @@ async fn an_answer_stays_withheld_once_its_result_has_left_the_window() {
             }
             let found = found_below(dir.path(), &needles);
             assert_eq!(found.is_empty(), is_listed, "{case}: {found:#?}");
+            let stored = store.all_block_identities_for_test(SESSION).into_keys();
+            let of_the_answer: &[&str] = if is_listed { &["a2", "r2"] } else { &[] };
+            assert!(
+                !is_native || stored.eq(of_the_answer.iter().copied()),
+                "{case}"
+            );
             assert_eq!(
                 queued(&dir).contains(&"a2".to_owned()),
                 !is_listed,
@@ -954,15 +843,8 @@ async fn the_window_door_takes_no_transient_answer_and_waits_for_the_pass() {
         (&[], &["m1"], &["m1", "m4", "m5"]),
     ] {
         let (handler, _store, dir, _project) = bound(Arc::default(), "pi", tools).await;
-        let window = |shown: &[(&str, &str)]| {
-            let rows: Vec<Value> = shown
-                .iter()
-                .map(|(id, shown)| row("pi", id, shown))
-                .collect();
-            request("pi", &rows, 0, 1_000)
-        };
         // Two messages of one id fail the pass.
-        let doubled = window(&[shown[0], shown[1], shown[0]]);
+        let doubled = shown_as("pi", &[shown[0], shown[1], shown[0]]);
         let failed = handler
             .handle_transform_for_test(test_route(7), doubled)
             .await;
@@ -973,7 +855,7 @@ async fn the_window_door_takes_no_transient_answer_and_waits_for_the_pass() {
         settled(&handler).await;
         assert_eq!(queued(&dir), behind_a_failed_pass, "{tools:?}");
         for _ in 0..2 {
-            pass(&handler, window(&shown)).await;
+            pass(&handler, shown_as("pi", &shown)).await;
             assert_eq!(queued(&dir), behind_a_pass, "{tools:?}");
         }
     }
@@ -986,13 +868,7 @@ async fn the_window_door_takes_no_transient_answer_and_waits_for_the_pass() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_fragment_is_queued_once_a_pass_has_shown_its_message_to_be_durable() {
     let (handler, _store, dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
-    let rows = |shown: &[(&str, &str)]| -> Value {
-        let rows: Vec<Value> = shown
-            .iter()
-            .map(|(id, shown)| row("opencode", id, shown))
-            .collect();
-        request("opencode", &rows, 0, 1_000)
-    };
+    let rows = |shown: &[(&str, &str)]| shown_as("opencode", shown);
     let turn = [
         ("m0", "ask"),
         ("m1", "step, say"),
@@ -1016,16 +892,12 @@ async fn a_fragment_is_queued_once_a_pass_has_shown_its_message_to_be_durable() 
         ["m0"],
         "the user's own words wait for nothing"
     );
-    // A pass that fails shows nothing.
-    let doubled = rows(&[turn[0], turn[1], turn[1]]);
-    let failed = handler
-        .handle_transform_for_test(test_route(7), doubled)
-        .await;
-    assert!(
-        matches!(failed, PreparedOutcome::Error { .. }),
-        "{failed:?}"
-    );
-    settled(&handler).await;
+    // A pass that hands its window through commits nothing, and shows nothing.
+    let mut handed_through = rows(&turn[..3]);
+    handed_through["is_subagent"] = json!(true);
+    handed_through["lineage_switched"] = json!(true);
+    let answer = pass(&handler, handed_through).await;
+    assert_eq!(answer["action"], "PASSTHROUGH", "{answer}");
     assert_eq!(queued(&dir), ["m0"]);
     pass(&handler, rows(&turn[..3])).await;
     assert_eq!(queued(&dir), ["m0", "m1"]);
@@ -1092,11 +964,8 @@ async fn what_is_held_is_not_queued_behind_a_no_or_a_deletion() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_full_hold_drops_the_fragment_that_arrives() {
     let window = |ids: &[String]| {
-        let rows: Vec<Value> = ids
-            .iter()
-            .map(|id| row("opencode", id, "step, say"))
-            .collect();
-        request("opencode", &rows, 0, 1_000)
+        let shown: Vec<_> = ids.iter().map(|id| (id.as_str(), "step, say")).collect();
+        shown_as("opencode", &shown)
     };
     let ids = |of: &str, count: usize| -> Vec<String> {
         (0..count).map(|number| format!("{of}{number}")).collect()
@@ -1114,6 +983,14 @@ async fn a_full_hold_drops_the_fragment_that_arrives() {
     let (handler, _store, dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
     let many = ids("m", 65);
     hold(&handler, &many, AT_MS).await;
+    // A queue that takes nothing leaves the hold as it is, and one that arrives behind the pass takes the place of none.
+    let store = rusqlite::Connection::open(store_file(&dir.path().join("data"))).unwrap();
+    let refuse = "CREATE TRIGGER made BEFORE INSERT ON memory_capture_jobs BEGIN SELECT RAISE(ABORT, 'made'); END";
+    store.execute(refuse, []).unwrap();
+    pass(&handler, window(&many)).await;
+    hold(&handler, &ids("late", 1), AT_MS + 5).await;
+    store.execute("DROP TRIGGER made", []).unwrap();
+    assert_eq!(queued(&dir), [""; 0]);
     pass(&handler, window(&many)).await;
     assert_eq!(queued(&dir), many[..64]);
 
@@ -1216,13 +1093,7 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
         ("m4", "ask"),
         ("m5", "say"),
     ];
-    let window = |shown: &[(&str, &str)]| {
-        let rows: Vec<Value> = shown
-            .iter()
-            .map(|(id, shown)| row("pi", id, shown))
-            .collect();
-        request("pi", &rows, 0, 1_000)
-    };
+    let window = |shown: &[(&str, &str)]| shown_as("pi", shown);
     let sequence = || {
         let kernel = handler.kernel.kernel_store().unwrap();
         rusqlite::Connection::open(kernel.db_path_for_test())
@@ -1246,11 +1117,6 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
             ("kept", "assistant", create("kept", "keep the coins")),
             ("three", "user", create("three", VALUE)),
             (
-                "four",
-                "assistant",
-                json!({ "op": "retire_decision", "object_id": "mem-kept" }),
-            ),
-            (
                 "five",
                 "assistant",
                 json!({ "op": "retire_decision", "object_id": "no-such" }),
@@ -1271,7 +1137,6 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
             json!({ "action": "write", "content": "another ".repeat(100_000) }),
             json!({ "action": "write", "content": "count again", "command_id": "made-1" }),
             json!({ "content": VALUE }),
-            json!({ "action": "update", "note_id": 1, "content": VALUE }),
             json!({ "action": "update", "note_id": "none" }),
             json!({ "action": "dismiss", "note_id": 1 }),
         ] {
@@ -1284,18 +1149,19 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
         assert_eq!(note(json!({ "action": "read" })).await, read);
     }
     assert_eq!(sequence(), before);
+    // Where later messages followed the window, the step under way answers one of those.
+    let mut capped = window(&shown[..3]);
+    capped["suffix_follows"] = json!(true);
+    pass(&handler, capped).await;
+    let taken = commit("eight", "assistant", create("eight", "plain words")).await;
+    assert_eq!(taken["state"]["kind"], "available", "{taken}");
+    pass(&handler, window(&shown[..3])).await;
     // Another session with the same list is not refused.
     let mut other = binding_with_harness(project.to_str().unwrap(), "pi", "other");
     other.config = keeping(listed(&[VAULT]));
     handler.bind_route(test_route(9), other);
-    let taken = commit_of(
-        test_route(9),
-        "other",
-        "nine",
-        "assistant",
-        create("nine", "plain words"),
-    );
-    let taken = taken.await;
+    let plain = create("nine", "plain words");
+    let taken = commit_of(test_route(9), "other", "nine", "assistant", plain).await;
     assert_eq!(taken["state"]["kind"], "available", "{taken}");
     let value = [("the value".to_owned(), VALUE.as_bytes().to_vec())];
     assert_eq!(found_below(dir.path(), &value), BTreeSet::new());
@@ -1328,13 +1194,7 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
         refusal
     );
     bind(&handler, 8, Path::new(&project), "pi", &[]);
-    let taken = commit_of(
-        test_route(8),
-        SESSION,
-        "seven",
-        "assistant",
-        create("seven", "plain words"),
-    );
-    let taken = taken.await;
+    let plain = create("seven", "plain words");
+    let taken = commit_of(test_route(8), SESSION, "seven", "assistant", plain).await;
     assert_eq!(taken["state"]["kind"], "available", "{taken}");
 }

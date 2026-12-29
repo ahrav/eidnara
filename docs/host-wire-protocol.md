@@ -751,7 +751,7 @@ text, an identity, a path, a digest, or a project.
 | `refused_queue_full`, `refused_resident_short`, `refused_window_too_large`, `refused_shutting_down` | unsigned integer | windows refused before or at handoff, by reason; `refused_resident_short` also counts jobs whose unit copies the capture budget refused |
 | `completed`, `discarded`, `session_invalidated`, `kernel_unavailable`, `deadline`, `kernel_error`, `worker_panicked` | unsigned integer | job ends by reason |
 | `adapter_refused` | unsigned integer | native records the adapters refused |
-| `transient_source_capture` | unsigned integer | source captures skipped because the result was transient, or the message was or held a transient answer |
+| `transient_source_capture` | unsigned integer | source captures skipped because the result was transient, or because the message holds what is withheld with a transient answer |
 | `transient_failed_command` | unsigned integer | failed-command records skipped because the result was transient, or its call stood in a transient answer |
 | `units_published`, `units_replayed`, `units_memo_skipped`, `units_deferred`, `units_unit_too_large`, `units_identity_conflict`, `units_refused_terminal`, `units_refused_retryable`, `units_superseded` | unsigned integer | unit dispositions |
 | `active`, `draining` | unsigned integer | jobs holding the publication slot, reported as `draining` once shutdown began |
@@ -2892,9 +2892,9 @@ another character admits relative paths alone. A call after the message uses a n
 whose `command` names the file in one of its first 256 such runs, read as written with their periods, and when the
 call's id is the id of no other call after the message and of exactly one result, which follows the call, is text, JSON,
 or content that carries no error, and whose Pi row states the outcome: its `isError` is the boolean `false` and its
-`content` is an array. A result whose row holds no `isError`, or one of another type, shows no use. A call that stands in a transient answer (below) shows none either. The Pi codec decodes
+`content` is an array. A result whose row holds no `isError`, or one of another type, shows no use. The Pi codec decodes
 such a row as a result that carries no error, as text or as content by what its `content` holds, so the window holds it
-as it holds any result. An id here is the one the row itself holds, item suffix included: a call part's string `id`,
+as it holds any result. A call that stands in a transient answer (below) shows no use either. An id here is the one the row itself holds, item suffix included: a call part's string `id`,
 else its string `callId`, and a result row's string `toolCallId`. A call or a result whose row holds no such string
 shows no use; the window holds it under an id the codec makes, subject to the tool pairing rule of Section 7.10. The
 `bash` match is one of spelling: a path the command line names in a comment, or after a `cd`, matches as the same path
@@ -3122,12 +3122,12 @@ neither writes nor summarizes that content, and writes no digest of it. The Hist
 unit of it. A later message is kept as any message is, also where it repeats the content. When the tool list is
 nonempty, invalid or unreadable, an assistant fragment sent to `memory.capture` can enter the queue only after a
 committed pass classifies its message as durable. Until then the daemon holds it in memory alone, under a bound in
-count and in bytes, and it drops it at a restart, past that bound, and where it follows a transient result; so a
+count and in bytes, and it drops it when its route or its session ends, at a restart, past that bound, and where it follows a transient result; so a
 session's last assistant message is queued only when a later request of the session follows it. A transient fragment is
 skipped, and `accepted` does not acknowledge durable queueing of a held or skipped fragment. What a person types into a
 listed `question` call of OpenCode is part of its result: a fragment of it is skipped, and on such a route a `user`
 fragment with the id of a part of a longer text enters the queue only once a committed pass has shown the message that
-it is of, so a part of a long command line or line comment, which no pass shows, is not queued. Neither plugin's search returns a hit from content withheld under this rule.
+it is of, so a part of a long line comment, or of the long line of a command that runs in a subagent, which no pass shows, is not queued. Neither plugin's search returns a hit from content withheld under this rule.
 
 Of the selected reference memories, up to
 32 are ranked by BM25 (k1 1.2, b 0.75, over the project's memory summaries)

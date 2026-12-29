@@ -453,6 +453,12 @@ impl RouteBindings {
     ) -> Option<SessionBinding> {
         let seq = self.next_bind_seq;
         self.next_bind_seq += 1;
+        let held = self.holds_of(&binding.session);
+        let held = held
+            .first()
+            .map_or_else(memory_capture::RouteHold::default, |held| {
+                memory_capture::lock_hold(held).beside()
+            });
         self.by_route
             .insert(
                 channel,
@@ -462,7 +468,7 @@ impl RouteBindings {
                     other_keys,
                     first_pass_settled: false,
                     scope_lists: Arc::default(),
-                    held: memory_capture::RouteHold::default(),
+                    held,
                 },
             )
             .map(|previous| previous.binding)
@@ -8105,7 +8111,7 @@ impl HandlerCore {
         };
         let store = self.store();
         let meta = store.and_then(|store| store.load_meta(&session).ok());
-        meta.is_none_or(|meta| meta.transient_behind.is_some())
+        meta.is_none_or(|meta| transient::is_answering(&meta))
     }
 
     async fn handle_todo_state_set_value(
@@ -10750,16 +10756,22 @@ impl HandlerCore {
         // run after a commit read the store again.
         let pass_state_load_started_at = Instant::now();
         let pass_load = store.load_meta(&parsed.session_id);
-        parsed.transient_answers = match TransientAnswers::in_window(&store, &parsed) {
-            Ok(answers) => answers,
-            Err(error) => {
-                let error = transform::TransformError::Store(error);
-                return PreparedOutcome::Error {
-                    code: error.code().to_string(),
-                    message: error.to_string(),
-                };
-            }
-        };
+        if !parsed.transient_tools.is_empty() {
+            let answers = pass_load.as_ref().map_err(ToString::to_string);
+            let answers = answers.and_then(|meta| {
+                TransientAnswers::in_window(&store, &parsed, meta)
+                    .map_err(|error| error.to_string())
+            });
+            parsed.transient_answers = match answers {
+                Ok(answers) => answers,
+                Err(message) => {
+                    return PreparedOutcome::Error {
+                        code: "transform_failed".to_owned(),
+                        message,
+                    };
+                }
+            };
+        }
         let pass_state_load_ms = pass_state_load_started_at.elapsed().as_secs_f64() * 1_000.0;
         let permit = match self.acquire_unit_permit().await {
             Ok(permit) => permit,

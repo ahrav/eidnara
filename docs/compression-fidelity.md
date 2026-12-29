@@ -181,8 +181,8 @@ shows a larger one through two excerpts. A result of a transient tool
 (`retention.transient_tools`) is shown as `<call>; <status>; bytes=N` alone,
 whatever its size. Of the model's answer to such a result the summarizer is shown
 `[answer withheld; bytes=N]` in the place of the text. A call that stands in it is
-shown as `TC: <tool>` alone, on its own line, also beside the text, and on the
-line of its result.
+shown as `TC: <tool>` alone, also beside the text, and so is it on the line of its
+result. The result of a to-do call in it is shown as a transient tool's is.
 
 `<call>` is the call's `TC:` summary: `TC: <description>`, `TC: <name>(<key
 arg>)`, or `TC: <name>`, and `TC: <tool name>` for a result whose call is

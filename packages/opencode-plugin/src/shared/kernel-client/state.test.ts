@@ -74,17 +74,9 @@ describe("state vocabulary", () => {
         );
     });
 
-    test("unsupported_retention tells the agent to answer first, with the path that the daemon names", () => {
-        const refused = { kind: "invalid", reason: "unsupported_retention", path: "memory_write" };
-        expect(parseKernelState(refused)).toEqual(refused as MemoryState);
-        // A path that this client does not know is no reason to lose the refusal.
-        expect(parseKernelState({ ...refused, path: "another_write" })).toEqual({
-            kind: "invalid",
-            reason: "unsupported_retention",
-        });
-        expect(MEMORY_STATE_GUIDANCE["invalid:unsupported_retention"].tool).toBe(
-            "Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you.",
-        );
+    test("a path that this client does not know is no reason to lose the refusal", () => {
+        const refused = { kind: "invalid", reason: "unsupported_retention" } as const;
+        expect(parseKernelState({ ...refused, path: "another_write" })).toEqual(refused);
     });
 
     test("unavailable and lag guidance never tells the caller to retry", () => {

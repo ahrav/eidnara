@@ -135,6 +135,14 @@ impl Shown {
 }
 
 impl Hold {
+    /// An empty hold for another route of the session, which knows what the passes have shown.
+    pub(crate) fn beside(&self) -> RouteHold {
+        Arc::new(Mutex::new(Self {
+            fragments: Vec::new(),
+            shown: Arc::clone(&self.shown),
+        }))
+    }
+
     /// The part of `offered` that can be queued now. What is transient is passed over, and what no pass has shown is held.
     pub(super) fn sort(
         &mut self,

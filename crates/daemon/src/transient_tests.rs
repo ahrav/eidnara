@@ -1017,7 +1017,11 @@ fn rows_behind(windows: &[&TransformRequest], tools: &TransientTools) -> Vec<(St
     let mut ctx = pctx("git:made", "/nonexistent-docs", 0);
     ctx.transient_tools = tools;
     for window in windows {
-        transform::transform_with_projection(&store, window, &ctx).unwrap();
+        let mut window = TransformRequest::clone(window);
+        let last = crate::transient::LastWindow::default();
+        window.transient_answers =
+            TransientAnswers::of(&window.messages, &[], tools, &BTreeMap::new(), last);
+        transform::transform_with_projection(&store, &window, &ctx).unwrap();
     }
     let mut rows = Vec::new();
     each_cell(&dir.path().join("store.db"), |cell, bytes| {
@@ -1038,8 +1042,14 @@ fn rows_behind(windows: &[&TransformRequest], tools: &TransientTools) -> Vec<(St
 /// there, also none that is mixed with other blocks. The same two windows unlisted leave two stores.
 #[test]
 fn a_pass_run_again_writes_the_same_rows() {
-    let [first, other] =
-        ["seven amber maps", "amber seven maps"].map(|words| made_window(1, words));
+    // The answer says what the result says.
+    let [first, other] = ["seven amber maps", "amber seven maps"].map(|words| {
+        let mut window = made_window(1, words);
+        let said = json!({ "mid": "b1", "ordinal": 4, "ck": { "role": "assistant", "meta": { "harness_id": "b1" },
+            "content": [{ "kind": { "type": "text", "text": words } }] } });
+        window.messages[3] = Arc::new(serde_json::from_value(said).unwrap());
+        window
+    });
     let tools = listed(&[VAULT]);
     let once = rows_behind(&[&first], &tools);
     assert_eq!(rows_behind(&[&other], &tools), once);
@@ -1176,9 +1186,6 @@ fn a_divergence_behind_a_transient_result_counts_nothing_of_it() {
         let later = json!({ "mid": "u2", "ordinal": 5, "ck": { "role": "user",
             "content": [{ "kind": { "type": "text", "text": "go on" } }] } });
         (first.messages).push(serde_json::from_value(later).unwrap());
-        let last = crate::transient::LastWindow::default();
-        first.transient_answers =
-            TransientAnswers::of(&first.messages, &[], tools, &BTreeMap::new(), last);
         let mut second = first.clone();
         let answer = json!({ "mid": "u2", "ordinal": 5, "ck": { "role": "user",
             "content": [{ "kind": { "type": "text", "text": "go on twice" } }] } });

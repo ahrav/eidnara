@@ -12,7 +12,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
-use memory_store::{BlockIdentity, MemoryStore, MemoryStoreError};
+use memory_store::{BlockIdentity, MemoryStore, MemoryStoreError, ModuleMeta};
 use serde_json::Value;
 
 use crate::harness_sources::QUESTION_TOOL;
@@ -207,56 +207,58 @@ impl TransientAnswers {
         let not_ended: BTreeSet<String> = not_ended.filter_map(|row| row_id(row)).collect();
         let is_broken_off =
             |message: &IngressMessage| message.ck.meta.errored || not_ended.contains(&message.mid);
-        // The first step that the model ended. From there on the window shows each result of a run beside its call.
-        let first_step = messages.iter().position(|message| {
-            let mut content = message.ck.content().iter();
-            is_the_models(message)
-                && !is_broken_off(message)
-                && content.any(|block| is_said(block.kind()))
-        });
         let resumes_at = last.resumes_at(messages, known);
         let mut is_awaited = resumes_at == Some(0);
         let mut blocks: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
         let mut withheld_lists: BTreeSet<&str> = BTreeSet::new();
+        // Whether a step that the model ended stands ahead, and whether the window shows its results too. It then shows
+        // itself what they were, and the word that a pass under another list has stored of their answer says nothing.
+        let (mut has_step, mut shows_its_results) = (false, false);
         for (at, message) in messages.iter().enumerate() {
+            let content = message.ck.content();
             let is_the_models = is_the_models(message);
             let is_broken_off = is_broken_off(message);
-            let stored = known
-                .get(&message.mid)
-                .filter(|_| first_step.is_none_or(|step| at <= step));
-            let stored = stored.map_or(&[][..], Vec::as_slice);
-            let mut is_answer = is_the_models && is_awaited;
-            // Whether the next thing said ends the wait. One step ends it once: a result of its own calls opens the next.
-            let mut ends_the_wait = is_answer;
+            let stored = known.get(&message.mid).map_or(&[][..], Vec::as_slice);
+            let has_the_word = |index: usize, kind: &BlockKind| {
+                stored.get(index).is_some_and(|stored| {
+                    stored.kind_tag == kind.tag() && stored.byte_fingerprint == TRANSIENT_DIGEST
+                })
+            };
+            let mut step = Step::behind(is_the_models && is_awaited);
+            // Whether a call of the step itself has brought a transient result, which the next step answers.
+            let mut opens_the_next = false;
             let mut has_answered = false;
             let mut withheld = BTreeSet::new();
-            for (index, block) in message.ck.content().iter().enumerate() {
+            for (index, block) in content.iter().enumerate() {
                 let kind = block.kind();
                 if let BlockKind::ToolResult {
                     id,
+                    tool_name,
                     provider_executed,
                     ..
                 } = kind
                 {
-                    if withheld_lists.contains(id.as_str()) {
+                    let is_cut_from_its_call =
+                        !has_step && is_injected_todo_tool(tool_name) && has_the_word(index, kind);
+                    if withheld_lists.remove(id.as_str()) || is_cut_from_its_call {
                         withheld.insert(index);
                     }
                     if tools.marks(block) {
                         is_awaited = true;
                         // The provider ran the tool within the step, and what stands behind the result answers it.
-                        is_answer |= *provider_executed && is_the_models;
-                        ends_the_wait |= *provider_executed && is_the_models;
+                        if *provider_executed && is_the_models {
+                            step = Step::Answers;
+                        } else {
+                            opens_the_next = true;
+                        }
                     }
                     continue;
                 }
                 if matches!(kind, BlockKind::Opaque(part) if part.kind == "step-start") {
-                    is_answer = is_the_models && is_awaited;
-                    ends_the_wait = is_answer;
+                    step = Step::behind(is_the_models && is_awaited);
+                    opens_the_next = false;
                 }
-                let was_withheld = stored.get(index).is_some_and(|stored| {
-                    stored.kind_tag == kind.tag() && stored.byte_fingerprint == TRANSIENT_DIGEST
-                });
-                if is_answer || was_withheld {
+                if step != Step::Durable || (!shows_its_results && has_the_word(index, kind)) {
                     withheld.insert(index);
                     if let BlockKind::ToolCall { id, name, .. } = kind
                         && is_injected_todo_tool(name)
@@ -264,9 +266,9 @@ impl TransientAnswers {
                         withheld_lists.insert(id);
                     }
                 }
-                if ends_the_wait && !is_broken_off && is_said(kind) {
-                    ends_the_wait = false;
-                    is_awaited = false;
+                if step == Step::Answers && !is_broken_off && is_said(kind) {
+                    step = Step::HasAnswered;
+                    is_awaited = opens_the_next;
                     has_answered = true;
                 }
             }
@@ -274,6 +276,14 @@ impl TransientAnswers {
                 blocks.insert(message.mid.clone(), withheld);
             }
             is_awaited |= resumes_at == Some(at + 1) && !has_answered;
+            let is_step = is_the_models
+                && !is_broken_off
+                && content.iter().any(|block| is_said(block.kind()));
+            let is_result =
+                |block: &WireBlock| matches!(block.kind(), BlockKind::ToolResult { .. });
+            shows_its_results = (shows_its_results && !is_step)
+                || ((is_step || has_step) && content.iter().any(is_result));
+            has_step |= is_step;
         }
         let newest = messages.last().map(|message| place_of(&message.mid));
         let newest = newest.or_else(|| last.waits_behind.map(str::to_owned));
@@ -288,15 +298,13 @@ impl TransientAnswers {
     pub(crate) fn in_window(
         store: &MemoryStore,
         request: &TransformRequest,
+        meta: &ModuleMeta,
     ) -> Result<Self, MemoryStoreError> {
-        if request.transient_tools.is_empty() {
-            return Ok(Self::default());
-        }
         let mids = request.messages.iter().map(|message| message.mid.as_str());
         let known = store.load_block_identities(&request.session_id, &mids.collect::<Vec<_>>())?;
-        let meta = store.load_meta(&request.session_id)?;
+        let behind = meta.transient_behind.as_deref();
         let last = LastWindow {
-            waits_behind: meta.transient_behind.as_deref(),
+            waits_behind: behind.map(|behind| behind.trim_end_matches(SUFFIX_FOLLOWS)),
             first: meta.first_message_digest.as_deref(),
         };
         let native = request.native_messages.as_deref().unwrap_or_default();
@@ -313,6 +321,10 @@ impl TransientAnswers {
             }
             answers += 1;
             let row = Arc::make_mut(row);
+            // Pi's to-do tool keeps the list here too.
+            if let Some(details) = row.pointer_mut("/message/details") {
+                *details = Value::Null;
+            }
             for said in ["/parts", "/message/content"] {
                 let Some(said) = row.pointer_mut(said).and_then(Value::as_array_mut) else {
                     continue;
@@ -371,6 +383,24 @@ impl TransientAnswers {
     }
 }
 
+/// What a step of the model's is to a transient result ahead of it. It answers with the first thing said, and once: a result of its own calls waits for the next step.
+#[derive(Clone, Copy, PartialEq)]
+enum Step {
+    Durable,
+    Answers,
+    HasAnswered,
+}
+
+impl Step {
+    fn behind(is_awaited: bool) -> Self {
+        if is_awaited {
+            Self::Answers
+        } else {
+            Self::Durable
+        }
+    }
+}
+
 impl LastWindow<'_> {
     /// The place in `messages` where the answer that the last pass left to come is awaited again: behind the last message that it had, or at the beginning where a fold or the harness's compaction has taken all that it had. A turn that the user took back leaves none.
     fn resumes_at(
@@ -383,11 +413,10 @@ impl LastWindow<'_> {
         if let Some(at) = messages.iter().rposition(is_last) {
             return Some(at + 1);
         }
-        let first = messages.first().zip(self.first);
-        let was_seen = first.is_some_and(|(message, first)| id_digest(&message.mid) == first)
-            || messages
-                .iter()
-                .any(|message| known.contains_key(&message.mid));
+        // OpenCode's own compaction message holds no block, so the first one that counts can stand behind it.
+        let was_seen = messages.iter().any(|message| {
+            known.contains_key(&message.mid) || Some(&*id_digest(&message.mid)) == self.first
+        });
         (!was_seen).then_some(0)
     }
 }
@@ -397,6 +426,15 @@ pub(crate) fn place_of(mid: &str) -> String {
     let mut place = id_digest(mid);
     place.truncate(8);
     place
+}
+
+/// Stands behind the place in the session's state where later messages followed the window. The answer is among them, or the user's next words are.
+pub(crate) const SUFFIX_FOLLOWS: char = '+';
+
+/// Whether the step under way in a session of the state `meta` answers a transient result, as far as its newest committed window shows.
+pub(crate) fn is_answering(meta: &ModuleMeta) -> bool {
+    let behind = meta.transient_behind.as_deref();
+    behind.is_some_and(|behind| !behind.ends_with(SUFFIX_FOLLOWS))
 }
 
 /// Whether the model made `message`: the daemon's own to-do pair and a harness's own summary are no answers.

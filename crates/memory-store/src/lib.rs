@@ -2551,7 +2551,7 @@ pub struct ModuleMeta {
     pub newest_live_block_id: Option<String>,
     /// Whether the window of the newest committed pass holds the result of a tool that the user lists as transient and no
     /// assistant message that answers it: the beginning of the digest of the id of that window's last message then, behind
-    /// which the answer comes. The step under way is that answer, so what it writes is kept nowhere. The id is only compared.
+    /// which the answer comes, with a `+` where later messages followed the window. The step under way is that answer, so what it writes is kept nowhere. The id is only compared.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transient_behind: Option<String>,
     /// A digest of the id of the array's first message, as the last pass saw it that had the array from its beginning. A
@@ -2910,7 +2910,7 @@ pub struct TransformOverlayBatch<'a> {
     pub identities: Option<&'a BlockIdentityDelta>,
     /// Releases every `block_identities` row of the session, with the receipts of the
     /// documents they came from. Native adoption sets it: a legacy compaction-off row
-    /// recorded identities no native pass reads. What `identities` writes comes behind it.
+    /// recorded identities, of which a native pass reads those of transient answers alone. What `identities` writes comes behind it.
     pub clear_identities: bool,
     pub covered_systems: Option<&'a CoveredSystemMessageDelta>,
     pub created_at_ms: i64,
