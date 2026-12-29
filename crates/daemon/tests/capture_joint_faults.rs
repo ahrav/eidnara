@@ -552,7 +552,7 @@ async fn a_correction_whose_target_moves_behind_an_outage_is_extracted_again() {
         (7, "cancelled"),
         (8, "cancelled"),
         (8, UNREPORTED),
-        // Behind eight such calls the model is shown no stored statement, so that its answer can name none.
+        // Behind eight such calls the model is shown the stored statements a correction can name, and behind nine all.
         (9, "provider_unavailable"),
     ] {
         let (stored, calls, trail) = a_correction_whose_target_moves_behind(outage, word).await;
@@ -621,7 +621,7 @@ async fn a_correction_behind_cut_answers(cut: u32) -> ([usize; 2], [usize; 2], b
 
 /// Pair 4 from the model's side: a correction of an earlier text whose first answers the model cut. Behind none and
 /// behind one cut answer the request shows the model the stored statement, the model names it as replaced, and the
-/// correction takes its place. Behind two the stored rows leave the request, so no answer can name the statement.
+/// correction takes its place. Behind two the request keeps the stored rows a correction can name, with the same end.
 #[tokio::test]
 async fn a_correction_behind_two_cut_answers_takes_the_place_of_the_statement_it_corrects() {
     if ran_in_a_child(
