@@ -3875,6 +3875,9 @@ struct PassEnv {
     route_project_root: String,
     project_path: String,
     note_project_path: String,
+    /// The budget of this pass's `<project-memory>` block, for its read and for each fit of the block with the session's
+    /// own statements.
+    block_budget_tokens: f64,
     project_memory: Option<canonical_memory::CanonicalMemoryRead>,
     /// The project files the submitted window showed in use, recorded once the pass's transform has succeeded.
     named_files: Option<named_files::Observed>,
@@ -6677,8 +6680,8 @@ impl HandlerCore {
         }
     }
 
-    /// The canonical memory read for one pass, trimmed to the configured memory
-    /// budget; `None` when memory is disabled, so a disabled deployment never
+    /// The canonical memory read for one pass, trimmed to `budget`, the block's
+    /// in this pass; `None` when memory is disabled, so a disabled deployment never
     /// touches the kernel store for it. It serves the canonical rows at the tip
     /// at any consumer lag; lag marks come from a fresh kernel health block,
     /// and a read without one keeps the report's prior verdict.
@@ -6687,21 +6690,23 @@ impl HandlerCore {
         binding: &SessionBinding,
         cfg: &DaemonConfig,
         session_id: &str,
+        budget: f64,
     ) -> Option<canonical_memory::CanonicalMemoryRead> {
         cfg.memory_enabled.then(|| {
             canonical_memory::read_project_memory_with(
                 &self.kernel,
                 &binding.reader(),
                 session_id,
-                cfg.memory_budget_tokens,
+                budget,
                 canonical_memory::session_row_handle(cfg.memory_numbered_block, &binding.harness),
             )
         })
     }
 
     /// The project's facts for a summarizer prompt that no pass read serves: the read of
-    /// [`Self::project_memory_read`] without the `NAMED_FILES` lines, which the prompt leaves out, and by the project
-    /// alone: the prompt goes to a background model, and its summary is no record of one principal.
+    /// [`Self::project_memory_read`] without the `NAMED_FILES` lines, which the prompt leaves out, with the configured
+    /// budget whatever window the pass states, and by the project alone: the prompt goes to a background model, and its
+    /// summary is no record of one principal.
     fn project_facts_read(
         &self,
         binding: &SessionBinding,
@@ -11349,6 +11354,16 @@ impl HandlerCore {
         // path, and the pass writes its receipt when it ends.
         let receipt = PassReceipt::owed(&store, &parsed.session_id, pass_now);
         let trace_received_ms = 0.0;
+        // The summaries' budget bounds the block only beside a stated window: without one it is a
+        // share of a window that the harness assumed.
+        let states_window = parsed
+            .geometry
+            .as_ref()
+            .is_some_and(|geometry| geometry.usable_soft >= scheduler::MIN_PLAUSIBLE_CONTEXT_LIMIT);
+        let block_budget_tokens = config::memory_budget_for_window(
+            binding.config.memory_budget_tokens,
+            parsed.history_budget_tokens.filter(|_| states_window),
+        );
         // One canonical read per pass: every memory surface of the pass (m0, the
         // m1 revision signal, and a history_summarizer firing this pass triggers), and
         // every attempt the transform makes, composes from the same pinned
@@ -11357,7 +11372,14 @@ impl HandlerCore {
         let project_memory = binding
             .config
             .memory_auto_inject
-            .then(|| self.project_memory_read(&binding, &binding.config, &parsed.session_id))
+            .then(|| {
+                self.project_memory_read(
+                    &binding,
+                    &binding.config,
+                    &parsed.session_id,
+                    block_budget_tokens,
+                )
+            })
             .flatten();
         let env = PassEnv {
             store,
@@ -11368,6 +11390,7 @@ impl HandlerCore {
             route_project_root,
             project_path,
             note_project_path,
+            block_budget_tokens,
             project_memory,
             named_files,
             composed: Mutex::default(),
@@ -11410,6 +11433,7 @@ impl HandlerCore {
             route_project_root,
             project_path,
             note_project_path,
+            block_budget_tokens,
             project_memory,
             pass_now,
             ..
@@ -11432,7 +11456,7 @@ impl HandlerCore {
                     &self.kernel,
                     &reader,
                     &parsed.session_id,
-                    binding.config.memory_budget_tokens,
+                    *block_budget_tokens,
                     common,
                     stood,
                     joins,

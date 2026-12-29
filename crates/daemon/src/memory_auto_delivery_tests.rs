@@ -297,6 +297,17 @@ async fn serve(handler: &Handler, channel: u16, session: &str) -> Value {
 }
 
 async fn serve_as(handler: &Handler, channel: u16, session: &str, is_subagent: bool) -> Value {
+    serve_with(
+        handler,
+        channel,
+        session,
+        json!({ "is_subagent": is_subagent }),
+    )
+    .await
+}
+
+/// `serve` with `fields` set in the request before it is sent.
+async fn serve_with(handler: &Handler, channel: u16, session: &str, fields: Value) -> Value {
     let messages = vec![
         ck("00000001", 1, "Please tidy the README headings."),
         wire_with_role(
@@ -308,7 +319,8 @@ async fn serve_as(handler: &Handler, channel: u16, session: &str, is_subagent: b
     ];
     let mut request = request_with_usage(messages, 1_000, 200_000);
     request["session_id"] = json!(session);
-    request["is_subagent"] = json!(is_subagent);
+    let filled = request.as_object_mut().unwrap();
+    filled.extend(fields.as_object().unwrap().clone());
     call_transform_request_on_channel(handler, channel, request).await
 }
 
@@ -3699,6 +3711,116 @@ async fn hundreds_of_statements_across_projects_are_all_approved_and_delivered_w
             "the budget keeps the newest statements: {block}"
         );
     }
+}
+
+/// The tokens that a harness states for the summaries of a window of 16,000 tokens: an output reserve of 4,000
+/// leaves 12,000 usable, a session may fill 65 percent of those before a fold, and the summaries take 15 percent of
+/// the 7,800.
+const SMALL_WINDOW_SHARE: f64 = 1_170.0;
+
+/// The newest statement of [`project_with_a_full_block`].
+const NEWEST: &str = "The billing service number 119 listens on its own port.";
+
+/// A project with more statements of another session, `s1`, than a block of the default budget holds.
+async fn project_with_a_full_block() -> (Handler, Arc<MemoryStore>, tempfile::TempDir, PathBuf) {
+    let (handler, store, dir, project) = delivery_handler(capture_config()).await;
+    capture_statements(&handler, FIRST, "s1", &numbered(120, "billing")).await;
+    (handler, store, dir, project)
+}
+
+/// The fields of a pass that states these usable tokens of its window and this budget for its summaries, each where it
+/// states one.
+fn stating(usable: Option<u64>, share: Option<f64>) -> Value {
+    let mut fields = json!({});
+    if let Some(usable) = usable {
+        fields["geometry"] =
+            json!({ "usable_soft": usable, "usable_hard": 12_000, "derivation": "d" });
+    }
+    if let Some(share) = share {
+        fields["history_budget_tokens"] = json!(share);
+    }
+    fields
+}
+
+/// A reader under a window of 16,000 tokens is served a block that takes the summaries' share of it and no more, and the
+/// newest statement is in it whole. So is one under the smallest window that the daemon takes for one, 1,024 usable
+/// tokens, and one with a budget that the person set, in a session in which Eidnara makes no summaries.
+#[tokio::test]
+async fn a_stated_window_bounds_the_block_and_the_newest_statement_stays() {
+    let (handler, _store, _dir, project) = project_with_a_full_block().await;
+    let set = DaemonConfig {
+        memory_budget_tokens: 20_000.0,
+        compaction_enabled: false,
+        ..capture_config()
+    };
+    bind(&handler, OTHER_PROJECT, &project, "s4", set);
+    for (channel, session, usable) in [
+        (SECOND, "s2", 12_000),
+        (THIRD, "s3", 1_024),
+        (OTHER_PROJECT, "s4", 12_000),
+    ] {
+        let fields = stating(Some(usable), Some(SMALL_WINDOW_SHARE));
+        let served = serve_with(&handler, channel, session, fields).await;
+        let block = delivered_block(&served).expect("a small window still carries a block");
+        let tokens = block_tokens(&block);
+        assert!(
+            tokens <= SMALL_WINDOW_SHARE,
+            "{session}, {usable} usable tokens and {SMALL_WINDOW_SHARE} for the summaries: a block of {tokens} tokens"
+        );
+        assert!(tokens > 1_000.0, "{session}: a block of {tokens} tokens");
+        assert!(block.contains(NEWEST), "{session}: {block}");
+    }
+}
+
+/// A share with no window beside it is one of a window that the harness assumed, and one beside fewer usable tokens than
+/// a model can have is no share of a window either. Neither bounds the block, and a window with no share does not.
+#[tokio::test]
+async fn a_share_with_no_stated_window_leaves_the_block_its_configured_budget() {
+    let (handler, _store, _dir, project) = project_with_a_full_block().await;
+    bind(&handler, OTHER_PROJECT, &project, "s4", capture_config());
+    for (channel, session, usable, share) in [
+        (SECOND, "s2", None, Some(SMALL_WINDOW_SHARE)),
+        (THIRD, "s3", Some(1_023), Some(SMALL_WINDOW_SHARE)),
+        (OTHER_PROJECT, "s4", Some(12_000), None),
+    ] {
+        let served = serve_with(&handler, channel, session, stating(usable, share)).await;
+        let block = delivered_block(&served).expect("the block of the configured budget");
+        let tokens = block_tokens(&block);
+        assert!(
+            tokens > 3_800.0 && tokens <= 4_000.0,
+            "{usable:?} usable tokens and {share:?} for the summaries: a block of {tokens} tokens"
+        );
+        assert!(block.contains(NEWEST), "{session}: {block}");
+    }
+}
+
+/// Behind a summary the block is fitted anew with the statements of its own session whose messages the request does not
+/// send, and it stays in the same bound.
+#[tokio::test]
+async fn a_stated_window_bounds_the_block_that_a_fold_fits_anew_with_the_sessions_own_statements() {
+    let (handler, store, _dir, _project) = project_with_a_full_block().await;
+    capture_statements(&handler, SECOND, "s2", &numbered(20, "search")).await;
+    let fields = || {
+        let mut fields = stating(Some(12_000), Some(SMALL_WINDOW_SHARE));
+        fields["messages"] = json!([
+            ck("00000001", 1, "Please tidy the README headings."),
+            wire_with_role("00000002", 2, "assistant", "Done."),
+            ck("00000003", 3, "Go on with the next step."),
+        ]);
+        fields
+    };
+    let own = "The search service number 19 listens on its own port.";
+    let block = delivered_block(&serve_with(&handler, SECOND, "s2", fields()).await).unwrap();
+    assert!(!block.contains(own), "{block}");
+    let summary = stored_comp(1, 1, 2, "00000002", "The headings were tidied.");
+    store.append_history_segments("s2", &[summary]).unwrap();
+    let flush = json!({ "method": "session.flush", "session_id": "s2" });
+    let route = test_route(SECOND);
+    body(handler.dispatch_value_for_test(route, flush).await);
+    let block = delivered_block(&serve_with(&handler, SECOND, "s2", fields()).await).unwrap();
+    assert!(block.contains(own), "{block}");
+    let tokens = block_tokens(&block);
+    assert!(tokens <= SMALL_WINDOW_SHARE, "a block of {tokens} tokens");
 }
 
 /// Fills the statement lineage of capture job `job` with 64 accepted records,

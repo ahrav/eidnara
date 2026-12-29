@@ -18,16 +18,18 @@ sessions, and a long session keeps working inside its context window.
   `read` or named in a `bash` command: paths of at most 256 bytes of
   ASCII letters, digits and `._-/+@`, up to eight from one model request and 64 a session. Once this is saved in the
   background, a later session of the same project may start with those statements, word for word, and a list of those
-  files, in a `<project-memory>` block of at most 4,000 tokens by default. Where the harness manages the context
-  window itself, an open session keeps its block while every line in it still stands: what another session adds comes
-  in when the block is next built, and `eidnara_search` finds it before that. Where Eidnara manages it, the block is
-  built anew for the next request after another session has added to it, and the provider's cache of the conversation
-  is written once more then. When the block is over its budget it tries the file and document lines first, then the
-  lasting statements, newest first and with those that a model has sorted as remarks about one piece of work last
-  among them, and then the open work, newest first, in the room that is left, up to a quarter of the budget. When it
-  leaves out a standing rule or open work and room remains for a notice, it ends with a notice that `eidnara_search`
-  returns the entries left out. Dropped file and document lines raise no notice, and a budget too small for the notice
-  beside one entry gives none, so a block without the notice can still leave entries out.
+  files, in a `<project-memory>` block of at most 4,000 tokens by default, and of no more than the share of the
+  model's window that summaries may take, where the harness states a window and that share is less. Where the harness
+  manages the context window itself, an open session keeps its block while every line in it still stands: what another
+  session adds comes in when the block is next built, and `eidnara_search` finds it before that. Where Eidnara
+  manages it, the block is built anew for the next request after another session has added to it, and the provider's
+  cache of the conversation is written once more then. When the block is over its budget it tries the file and
+  document lines first, then the lasting statements, newest first and with those that a model has sorted as remarks
+  about one piece of work last among them, and then the open work, newest first, in the room that is left, up to a
+  quarter of the budget. When it leaves out a standing rule or open work and room remains for a notice, it ends with
+  a notice that `eidnara_search` returns the entries left out. Dropped file and document lines raise no notice, and a
+  budget too small for the notice beside one entry gives none, so a block without the notice can still leave entries
+  out.
 - **What stays out of the block.** The block takes what you state in plain sentences. With the default settings a rule
   set out in another way reaches `eidnara_search` at most: for example a rule in a list, in a heading or in a quoted
   line, a rule that comes after a line of yours ending in a colon, a rule typed directly behind a file as in
@@ -1570,7 +1572,7 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 | `memory.enabled` | `true` | cross-session memory as a whole; with `false` no stored memory goes to the memory reviewer either |
 | `memory.auto_capture` | `true` | extraction and sorting of the user's statements, with the summarizer chain |
 | `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session; with `false` the stored memories still go to the models that summarize and that read your messages, to compare, and `memory.enabled` ends that too |
-| `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default |
+| `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default; under a small window that the harness states, the block takes at most the summaries' share of that window, but its budget never goes under 500 tokens |
 | `memory.auto_search.enabled` | `true` | while Eidnara manages the context window, a search hint that can stand beside an eligible user message that matches this session's own folded history; there is none before the first fold |
 | `compaction.enabled` | `true` | Eidnara's management of the context window; with `false` an open session gets no new summary from then on, and the window goes back when the harness starts anew |
 | `history_summarizer.model` | unset | the model `eidnara setup` asks for; the effective chain is used for history folding, extraction and sorting, with `history_summarizer.module_model` taking precedence when set |
