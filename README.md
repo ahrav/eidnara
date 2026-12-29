@@ -1463,6 +1463,8 @@ command again; every other cause is one of an erase, and that section says what 
 `--operator` goes on to take what is left. It also deletes what was stored since the last run, so do not leave it in a
 script that runs again by itself.
 
+To put a deleted workspace's memory back from your own records, send each memory's text in a `put` under a new `name`.
+
 A delete does not reach what an erase does not reach, but for four things that it takes: every statement of the
 workspace, whoever it is kept for; the list of files that your messages named; the text of each message that waited; and
 the Memory Store's log, where it truncated it. Of a message that waited it can leave a copy of the text in the
