@@ -267,16 +267,25 @@ describe("review list", () => {
     });
 
     test("an empty page says where a rule that a session review replaced is shown", async () => {
+        const page = [
+            "Project: /work/project/real",
+            "No completed outcomes on this page. A rule that a session review replaced is not listed here: `/eidnara-memory-mark list` shows it with what replaced it.",
+            "End of walk. Outcomes completing behind the cursor appear on a fresh walk.",
+        ].join("\n");
         const { deps, recorded } = harness();
         expect(await runReviewCommand(["list"], deps)).toBe(0);
-        expect(recorded.stdout).toEqual([
-            [
-                "Project: /work/project/real",
-                "No completed outcomes on this page. A rule that a session review replaced is not listed here: `/eidnara-memory-mark list` shows it with what replaced it.",
-                "End of walk. Outcomes completing behind the cursor appear on a fresh walk.",
-            ].join("\n"),
-        ]);
+        expect(recorded.stdout).toEqual([page]);
         expect(recorded.requests).toHaveLength(1);
+        // An empty page behind a cursor reads the same.
+        const later = harness();
+        expect(await runReviewCommand(["list", "--after", HEX], later.deps)).toBe(0);
+        expect(later.recorded.stdout).toEqual([page]);
+        // Under --json the page holds the members that it held before, and no sentence.
+        const json = harness();
+        expect(await runReviewCommand(["list", "--json"], json.deps)).toBe(0);
+        expect(json.recorded.stdout).toEqual([
+            '{"kind":"page","project_root":"/work/project/real","items":[],"next":null}',
+        ]);
     });
 
     test("the last page says nothing of that where it holds an outcome", async () => {
