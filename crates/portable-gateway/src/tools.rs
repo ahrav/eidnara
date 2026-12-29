@@ -464,8 +464,8 @@ fn next_step(word: &str, has_results: bool) -> &'static str {
              than `limit` means that no other unexpired record of the bound workspace that this server can read matched."
         }
         "complete" => {
-            "Nothing matched in the memory of the bound workspace: no unexpired record that this server can read holds a \
-             searched word of the query in its `summary` or `rationale`, or the query holds no word that is searched. \
+            "Nothing matched in the memory that this binding may read: no unexpired record that this server can read holds \
+             a searched word of the query in its `summary` or `rationale`, or the query holds no word that is searched. \
              This server reads the one workspace that its launch named."
         }
         "partial" => {
@@ -614,8 +614,8 @@ const READ_DESCRIPTION: &str = "Read one memory record, not a file, from the wor
     Pass the `source`, `key`, and `revision` from a `memory_find` result. The portable JSON answer has `request_id` and \
     either `outcome` or `refusal`; a refusal may omit `request_id`. For `content`, use `content` (`category`, \
     `summary`, `rationale`) with `provenance` (`source_kind`, `lineage`, `scope`, optional caution `label`) at the \
-    returned `revision`. `source_kind` names the kind of writer that recorded the memory and is no sign of the user's \
-    own word. `label` is `inferred` (no verification or approval stands behind the record: a claim to \
+    returned `revision`. `source_kind` names the kind of writer that recorded the memory, not the speaker, and is no \
+    sign of the user's own word: a summary that opens with `User stated:` can have `assistant` here. `label` is `inferred` (no verification or approval stands behind the record: a claim to \
     check), `outdated` (the store holds it as stale, as after the user's `mark_stale`: use it as history and look for \
     the current fact) or `disputed` (rely on \
     it only where another source confirms it); a result without one is served with no caution. For `changed`, read \

@@ -126,8 +126,8 @@ async fn the_listing_is_the_readmes_and_states_the_contracts_bounds() {
     let reads = listed["tools"][1]["description"].as_str();
     assert!(reads.is_some_and(|text| text.contains("at most three follows per original Read")));
     assert_eq!(MAX_CHANGED_FOLLOWS, 3, "the listing's `three`");
-    let source_kind = "`source_kind` names the kind of writer that recorded the memory and is no sign of the user's own \
-                       word.";
+    let source_kind = "`source_kind` names the kind of writer that recorded the memory, not the speaker, and is no \
+                       sign of the user's own word: a summary that opens with `User stated:` can have `assistant` here.";
     assert!(reads.is_some_and(|text| text.contains(source_kind)));
     for tool in [0, 1] {
         let described = listed["tools"][tool]["description"].as_str();
@@ -1028,7 +1028,7 @@ const WITH_RESULTS: &str = "Read each result you use with `memory_read`, its `so
     matched.";
 
 /// The sentence of a `complete` Find that has none, whatever the cause.
-const NOTHING_MATCHED: &str = "Nothing matched in the memory of the bound workspace: no unexpired record that this server \
+const NOTHING_MATCHED: &str = "Nothing matched in the memory that this binding may read: no unexpired record that this server \
     can read holds a searched word of the query in its `summary` or `rationale`, or the query holds no word that is \
     searched. This server reads the one workspace that its launch named.";
 
