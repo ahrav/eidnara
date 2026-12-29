@@ -533,7 +533,7 @@ describe("HostClient", () => {
 
     test("a principal is sent only where one is named, and no managed route is shared between two", async () => {
         const { client, daemon } = await connected();
-        const principals = [undefined, "alice", "bob"];
+        const principals = [undefined, "Jos\u{e9}", "Jose\u{301}", "Jose\u{301} "];
         for (const [index, principal] of principals.entries()) {
             const identity = principal === undefined ? IDENTITY : { ...IDENTITY, principal };
             const call = client.call("mod", "ping", undefined, { identity });
