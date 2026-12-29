@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { emptyChainCause } from "../config/fold-authority";
+import { loadedOffSources, type MemoryOptOutTier } from "../config/project-security";
 import { shownFilePath } from "../config/schema/eidnara";
 import {
     CAPTURE_MAX_AGE_MS,
@@ -29,6 +30,7 @@ import {
     openCodeQuestionAnswers,
     piCaptureMessages,
     piUserOffer,
+    projectCaptureOffText,
     SETTINGS_REFUSED_STATUS,
     tellingOfTheSwitch,
     WAITING_MESSAGES_EXPIRE,
@@ -103,7 +105,7 @@ describe("a configuration file that the daemon cannot read", () => {
         ]);
         // The last `disabled` does not say that the file was read.
         expect(counts).toEqual([0, 1, 1, 1, 1, 1, 2, 2, 2]);
-        expect(shown[0]).toContain("Run `eidnara doctor`");
+        expect(shown[0]).toContain("`eidnara doctor` says");
     });
 
     it("names the key that nobody knows, by the file as it stands", async () => {
@@ -573,7 +575,7 @@ describe("what is told of messages that were given up", () => {
     it("names those that waited elsewhere with what has the rest read, and setup only where no model answered", () => {
         const setup = "Run `eidnara setup`";
         const elsewhere =
-            "1 of 2 still waited after more than thirty days. What still waits is read once you open its project in its harness and send a message. ";
+            "1 of 2 still waited after more than thirty days. What still waits is read once you open its project in its harness, under the same `principal` or none, and send a message. ";
         const [plain, named] = [givenUpNotice(2), givenUpNotice(2, 0, 1)];
         expect(plain).not.toContain("thirty days");
         expect(named.replace(elsewhere, "")).toBe(plain);
@@ -663,6 +665,35 @@ describe("what a status says of memory", () => {
             `1 earlier message is still stored for it, the oldest since ${since}. It can be a part of a longer one. This session gives it to no model`,
         );
         expect(memoryStatusText(status(2, "on"), undefined)).toContain("2 messages wait");
+    });
+
+    it("keeps the words of the user's own no where the project's line is not all that keeps capture out", () => {
+        const file = "/repo/.eidnara/eidnara.jsonc";
+        const project = {
+            tier: "project" as const,
+            path: file,
+            raw: { memory: { auto_capture: false } },
+        };
+        const user = { tier: "user" as const, path: "/u/eidnara.jsonc", raw: {} };
+        const textOf = (...tiers: MemoryOptOutTier[]) =>
+            projectCaptureOffText(loadedOffSources(tiers));
+        for (const tiers of [
+            [user],
+            // Written by nobody: a file that could not be read holds no line to take out.
+            [user, { ...project, unread: true }],
+            [{ ...user, unread: true }, project],
+            [{ ...user, raw: { enabled: null } }, project],
+        ])
+            expect(textOf(...tiers)).toBeUndefined();
+        // The project's words stand for the first sentence alone, and only while capture is off.
+        const status = { waiting_messages: { count: 1, oldest_at_ms: Date.UTC(2026, 11, 24, 9) } };
+        const own = memoryStatusText({ ...status, capture: "off" }, undefined);
+        const said = textOf({ ...user, raw: { enabled: true } }, project);
+        expect(said).toStartWith("Automatic capture is off for this project (/repo/.eidnara/");
+        expect(memoryStatusText({ ...status, capture: "off" }, undefined, said)).toBe(
+            own?.replace(/^.*? now\./, () => said ?? ""),
+        );
+        expect(memoryStatusText(status, undefined, said)).toBe(memoryStatusText(status, undefined));
     });
 
     it("calls capture on only where the daemon says so and this process hands in what is said", () => {

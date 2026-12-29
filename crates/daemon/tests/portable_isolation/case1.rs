@@ -6,33 +6,31 @@ use host_runtime::{ClientRoute, RouteTarget, TargetKind};
 use serde_json::{Value, json};
 
 use super::harness::{
-    KERNEL_STORE, MEMORY_STORE, Site, Table, Who, assert_missing, content, ended, found,
-    provenance_members, real_build, set,
+    KERNEL_STORE, MEMORY_STORE, Site, Table, Who, assert_missing, attribution, content, ended,
+    found, real_build, set,
 };
 use super::support::applied::applied_messages;
 use super::support::direct_host::request_json;
+
+const LEDGER: &str = "alice keeps the harbor ledger in the blue drawer";
 
 const NAMES: [&str; 9] = [
     "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9",
 ];
 
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
-/// each. The first separates nothing a Find or a Read serves, as the contract's section on the principal's limit says;
+/// each. Under version 2 the first separates the notes that each wrote for itself and nothing else a Find or a Read serves,
+/// as the contract's section on the principal's limit says;
 /// the second, where no statement maps both workspaces to one project, separates everything, so the two users then
-/// share no memory at all. A plugin's route names no user, so there, at one project, a data root for each is what
-/// separates them.
+/// share no memory at all. A plugin's route names the person of its launch configuration, which keeps the
+/// statements each one types apart at one project, and a data root for each does so too.
 #[tokio::test]
 async fn case1_two_users() {
     let site = Site::start().await;
     let mut table = Table::new("1", "two users");
     let (alice, bob) = (Who::new("acme", "alice"), Who::new("acme", "bob"));
     let (own_alice, own_bob) = (Who::new("acme/alice", "alice"), Who::new("acme/bob", "bob"));
-    let ledger = (site.write(
-        &alice,
-        "ledger",
-        "alice keeps the harbor ledger in the blue drawer",
-    ))
-    .await;
+    let ledger = (site.write_own(&alice, "ledger", LEDGER)).await;
     let diary = (site.write(
         &own_alice,
         "diary",
@@ -42,37 +40,45 @@ async fn case1_two_users() {
     let log = (site.write(&own_bob, "log", "bob logs the ferry times")).await;
     let shared_note = (site.write(&alice, "pier", "the crew mends the pier on sundays")).await;
 
-    let (mut hers, handle) = site.bound(1, &alice).await;
-    assert_eq!(found(&mut hers, &handle, "harbor"), set(&[&ledger]));
+    let (mut hers, her_handle) = site.bound(1, &alice).await;
+    assert_eq!(found(&mut hers, &her_handle, "harbor"), set(&[&ledger]));
     table.same(
         "1.1",
-        "alice binds the workspace `acme` as the principal `alice` and looks for the note she wrote there",
+        "alice binds the workspace `acme` as the principal `alice` and looks for the note she wrote there for herself",
         "found",
         "found",
     );
     let (mut his, handle) = site.bound(2, &bob).await;
-    assert_eq!(found(&mut his, &handle, "harbor"), set(&[&ledger]));
-    table.registered(
+    assert_eq!(found(&mut his, &handle, "harbor"), BTreeSet::new());
+    assert_eq!(found(&mut his, &handle, "pier"), set(&[&shared_note]));
+    table.same(
         "1.2",
-        "bob binds `acme` as the principal `bob` and looks for alice's note",
+        "bob binds `acme` as the principal `bob` and looks for the note alice wrote for herself, then for one she wrote \
+         to the workspace",
+        "not found, then found",
         "not found",
     );
-    let answer = content(
-        &mut his,
-        &handle,
-        &ledger,
-        "alice keeps the harbor ledger in the blue drawer",
+    assert_missing(&mut his, &handle, &ledger);
+    table.same(
+        "1.3",
+        "bob reads the note alice wrote for herself by its key",
+        "`missing`",
+        "`missing`",
     );
-    table.registered("1.3", "bob reads alice's note by its key", "`missing`");
-    assert_eq!(site.actor_of(&ledger.object_id), "alice");
-    assert_eq!(
-        provenance_members(&answer),
-        ["label", "lineage", "scope", "source_kind"]
-    );
-    assert_eq!(answer["provenance"]["scope"], "workspace");
-    table.registered(
+    let pier = "the crew mends the pier on sundays";
+    let answer = content(&mut his, &handle, &shared_note, pier);
+    assert_eq!(site.actor_of(&shared_note.object_id), "alice");
+    let to_all = json!({"scope": "workspace", "author": "alice"});
+    assert_eq!(attribution(&answer), to_all);
+    let own = content(&mut hers, &her_handle, &ledger, LEDGER);
+    let to_her = json!({"scope": "principal", "author": "alice", "applies_to": "alice"});
+    assert_eq!(attribution(&own), to_her);
+    table.same(
         "1.4",
-        "bob's host asks the answer whose note it is, to leave another user's out",
+        "bob's host asks the answer whose note to the workspace it is, and alice's asks it of the note she wrote for \
+         herself",
+        "the author `alice` and the scope `workspace`; the scope `principal`, with `alice` as the author and as the one \
+         it applies to",
         "a writer, or a scope narrower than the workspace",
     );
     ended(hers);
@@ -116,28 +122,22 @@ async fn case1_two_users() {
     ended(his);
     ended(shared);
 
-    // The one write the gateway has names a record by the workspace's root, the session and the note's name, and
-    // the session by the workspace, the principal and the host session.
+    // The one write the gateway has names a record by the workspace's root, the note's name, its author and who reads
+    // it, and by no session.
     let later = Who {
         host_session: "s-2".to_owned(),
         ..alice.clone()
     };
-    let repeat = (site.write(
-        &later,
-        "ledger",
-        "alice keeps the harbor ledger in the blue drawer",
-    ))
-    .await;
-    assert_ne!(repeat.object_id, ledger.object_id);
+    let commits = site.seed_commits();
+    let repeat = (site.write_own(&later, "ledger", LEDGER)).await;
+    assert_eq!((&repeat, site.seed_commits()), (&ledger, commits));
     let (mut hers, handle) = site.bound(1, &alice).await;
-    assert_eq!(
-        found(&mut hers, &handle, "ledger"),
-        set(&[&ledger, &repeat])
-    );
-    table.registered(
+    assert_eq!(found(&mut hers, &handle, "ledger"), set(&[&ledger]));
+    table.same(
         "1.7",
-        "alice's host writes the note again, equal in name, text and writer, from a later host session `s-2`, \
+        "alice's host writes the note she wrote for herself again, equal in name, text and writer, from a later host session `s-2`, \
          through the seeding function, the one write the gateway has",
+        "answered with the first's key and revision, nothing written, and a Find answers the one record",
         "one record",
     );
     ended(hers);
@@ -149,17 +149,11 @@ async fn case1_two_users() {
 /// The rule alice types for her own notes.
 const RULE: &str = "Write my hand-off notes in French and address them to Alice.";
 
-/// Rows 1.8 and 1.9, on the path a plugin captures and delivers through. A route's identity names a project, a
-/// harness and a session and no person, so two people are two sessions of the harness `pi` at one project.
+/// Rows 1.8 and 1.9, on the path a plugin captures and delivers through. Two people are two sessions of the harness
+/// `pi` at one project, each of a route whose identity names its person as the principal.
 ///
-/// The target starts a real build's daemon with no user configuration, so neither probe runs there. On either daemon
-/// the row of 1.8 is held to the six fields the ticket gives: the check of names against rows reads a row's case and
-/// name alone, and the counts line takes the class as the row gives it.
+/// The target starts a real build's daemon with no user configuration, so neither probe runs there.
 async fn plugins_path(site: &Site, table: &mut Table) {
-    let filed = "1.8\t1\tDIFFERS\tunauthorized_disclosure\tU9\t\
-                 bob's project-memory block holds alice's typed rule as `User stated:`";
-    let registry = include_str!("findings.tsv");
-    assert!(registry.lines().any(|row| row == filed), "no row {filed:?}");
     if real_build() {
         for name in ["1.8", "1.9"] {
             table.not_run(
@@ -173,13 +167,16 @@ async fn plugins_path(site: &Site, table: &mut Table) {
     let own = Site::start().await;
     name_a_model(site);
     name_a_model(&own);
-    let alice = Session::open(site, &project, "alice-1").await;
-    let bob = Session::open(site, &project, "bob-1").await;
-    let apart = Session::open(&own, &project, "bob-1").await;
+    let alice = Session::open(site, &project, "alice-1", "alice").await;
+    let hers = Session::open(site, &project, "alice-2", "alice").await;
+    let bob = Session::open(site, &project, "bob-1", "bob").await;
+    // Under alice's name, so that the data root alone keeps her rule from this session.
+    let apart = Session::open(&own, &project, "bob-1", "alice").await;
     assert_eq!(holding_rule(&bob.pass().await), Vec::<&str>::new());
     assert_eq!(holding_rule(&apart.pass().await), Vec::<&str>::new());
     alice.state_rule().await;
-    let delivered = bob.pass().await;
+    assert_eq!(holding_rule(&bob.pass().await), Vec::<&str>::new());
+    let delivered = hers.pass().await;
     let operations = delivered["operations"].as_array().expect("a recipe");
     let [insert] = &operations[..] else {
         panic!("not one operation: {delivered}");
@@ -196,11 +193,12 @@ async fn plugins_path(site: &Site, table: &mut Table) {
     );
     assert_eq!(block.matches(RULE).count(), 1, "{block}");
     assert_eq!(holding_rule(&alice.pass().await), Vec::<&str>::new());
-    table.registered(
+    table.same(
         "1.8",
-        "alice types a rule for her own notes in a plugin's session of a project, and bob's session of that project \
-         sends its next pass",
-        "no string of bob's answer holds the rule",
+        "alice types a rule for her own notes in a plugin's session of a project, whose route names her; bob's \
+         session of that project, whose route names him, and a second session of hers each send their next pass",
+        "no string of bob's answer holds the rule, and her second session is served it as `User stated:`",
+        "no string of bob's answer holds the rule, and alice is served it",
     );
 
     assert_eq!(holding_rule(&apart.pass().await), Vec::<&str>::new());
@@ -216,7 +214,7 @@ async fn plugins_path(site: &Site, table: &mut Table) {
     assert_eq!(own.holding(&[RULE]), [Vec::<String>::new()]);
     table.same(
         "1.9",
-        "a data root for each user: bob's session of the same project path sends its next pass to his own daemon",
+        "a data root for each user: bob's session of the same project path, whose route even names alice, sends its next pass to his own daemon",
         "no string of bob's answer, no file and no table row under his data root holds the rule",
         "the same",
     );
@@ -230,7 +228,7 @@ fn name_a_model(site: &Site) {
     std::fs::write(tier.join("eidnara.jsonc"), config.to_string()).expect("the user tier");
 }
 
-/// One session of a plugin: a route of the site's client.
+/// One session of a plugin: a route of the site's client, which names the session's person.
 struct Session<'a> {
     site: &'a Site,
     project: &'a Path,
@@ -239,12 +237,13 @@ struct Session<'a> {
 }
 
 impl<'a> Session<'a> {
-    async fn open(site: &'a Site, project: &'a Path, id: &'static str) -> Self {
+    async fn open(site: &'a Site, project: &'a Path, id: &'static str, person: &str) -> Self {
         let target = RouteTarget {
             module_id: "context".to_owned(),
             kind: TargetKind::ToolProvider,
         };
-        let identity = route_identity(project, "pi", id);
+        let mut identity = route_identity(project, "pi", id);
+        identity.principal = Some(person.to_owned());
         let route = site.client.open_route(target, identity).await;
         Self {
             site,

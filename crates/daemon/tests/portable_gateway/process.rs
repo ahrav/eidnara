@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use super::Daemon;
 use crate::support::gateway_process::{
     GatewayProcess as Process, bind, ended, find, gateway_command, handle_of, private_dir, put,
-    read, signals_child, text,
+    read, seeding_command, signals_child, text,
 };
 #[cfg(target_os = "linux")]
 use crate::support::gateway_process::{huge_page_flag, require_own_huge_page_flag};
@@ -64,16 +64,17 @@ pub(super) fn place_marker(daemon: &Daemon) -> PathBuf {
     managed
 }
 
-/// Writes `statement` through the seeding mode and returns what it printed. The daemon counts a closed connection
+/// Writes `statement` through the test seeder and returns what it printed. The daemon counts a closed connection
 /// for some milliseconds behind its close, so the run waits until only the test's own connection is held.
 pub(super) async fn seeded(daemon: &Daemon, statement: &str) -> Value {
     daemon.await_live_connections(1).await;
-    let output = run(daemon.fixture.root(), &["--seed", statement], b"");
+    let output = seeding_command(daemon.fixture.root(), statement).output();
+    let output = output.expect("the test seeder runs");
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     let printed = String::from_utf8(output.stdout).expect("UTF-8 output");
     let mut lines = printed.lines();
     let written = serde_json::from_str(lines.next().expect("one line")).expect("a JSON line");
-    assert_eq!(lines.next(), None, "the mode prints one line");
+    assert_eq!(lines.next(), None, "the seeder prints one line");
     written
 }
 
@@ -376,8 +377,9 @@ async fn a_handle_of_one_process_is_denied_by_another() {
 /// CF3 and K12: a statement without the seed flag is a usage error, status 2, and the flag without the marker file,
 /// or with no data root to hold one, refuses with status 1; neither writes, as the store's tip shows. The refusal for
 /// want of the marker names the marker's file, where nothing, a link or a directory stands at its name. With both, a
-/// put, a correct and a retire are written under the scope a Bind of the workspace returns, by any principal, and
-/// the mode answers no line of its standard input. The serving mode takes its scan bound from its arguments.
+/// put is written under the scope a Bind of the workspace returns, by any principal, and the mode answers no line of its
+/// standard input; the correct and the retire go through the test seeder. The serving mode takes its scan bound from its
+/// arguments.
 #[tokio::test]
 async fn seeding_acts_only_with_its_flag_and_marker_and_writes_under_the_bound_scope() {
     let daemon = Daemon::start().await;
@@ -1411,7 +1413,7 @@ fn two_binds_of_one_gateway_that_find_no_daemon_each_log_their_own_cause() {
     assert_eq!(causes, own, "{log}");
 }
 
-/// I3: no word a caller sent but a request id reaches the log or an answer with the cause of a refusal. Eighteen
+/// I3: no word a caller sent but a request id reaches the log or an answer with the cause of a refusal. Nineteen
 /// refused lines hold one marked word in every other place a caller writes: a value, a member no table lists, the
 /// operation's name, a candidate, a line that is not UTF-8 and one too long to be read twice. The Bind behind them
 /// holds it in its workspace, principal, session and directory and finds no daemon under a data root whose path holds
@@ -1444,6 +1446,9 @@ fn no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause() {
     let mut unknown_operation = find("m", word, word);
     unknown_operation[word] = unknown_operation["find"].take();
     unknown_operation.as_object_mut().unwrap().remove("find");
+    let mut with_nul = bind("m", word);
+    with_nul["bind"]["versions"] = json!([2]);
+    with_nul["bind"]["principal"] = json!(format!("{word}\0"));
     let twice = format!(r#"{{"read":{{"request_id":"m","handle":"{word}","handle":"{word}"}}}}"#);
     #[rustfmt::skip]
     let rows = [
@@ -1465,8 +1470,9 @@ fn no_word_of_a_request_or_of_the_data_root_reaches_the_log_beside_a_cause() {
         (word.as_bytes().to_vec(), "not_json", None),
         ([word.as_bytes(), b"\xff"].concat(), "unread", None),
         (find_with(&word.repeat(7000), "limit", json!(word)), "wrong_type", None),
+        (with_nul.to_string().into_bytes(), "out_of_range", Some("principal")),
     ];
-    assert_eq!(rows.len(), 18);
+    assert_eq!(rows.len(), 19);
     // The list, the bare word and the line that is not UTF-8 yield no request id.
     let unnamed = [11, 15, 16];
     let mut input = Vec::new();

@@ -8362,6 +8362,8 @@ pub struct MemoryStore {
     pub(crate) memory_capture_unread: Mutex<()>,
     /// The captured messages given up that no answer has named yet.
     pub(crate) memory_capture_given_up: Mutex<memory_capture::GivenUpCaptures>,
+    /// See [`memory_capture::PlanCounts`].
+    pub(crate) memory_capture_plan_counts: Mutex<memory_capture::PlanCounts>,
     /// What left the capture queue, and what it refused, since the store opened.
     pub(crate) memory_capture_since_open: memory_capture::CaptureSinceOpen,
     /// Whether a write cleared the text of a queued message since this store was opened and its write-ahead log was last
@@ -8836,6 +8838,7 @@ impl MemoryStore {
             memory_capture_highest_rowid: std::sync::atomic::AtomicI64::new(0),
             memory_capture_unread: Mutex::default(),
             memory_capture_given_up: Mutex::default(),
+            memory_capture_plan_counts: Mutex::default(),
             memory_capture_since_open: memory_capture::CaptureSinceOpen::default(),
             memory_capture_text_cleared: std::sync::atomic::AtomicBool::new(false),
             transform_root_prune: TransformRootPrune::Pruned(0),
@@ -9349,6 +9352,19 @@ impl MemoryStore {
                     Ok((row.get(0)?, row.get(1)?))
                 })
                 .optional()
+            })
+            .map_err(Into::into)
+    }
+
+    /// Each route root that is bound to `project`, as it was spelled. What the project's authority is, each root's own
+    /// reader says ([`Self::module_authority_for_route`]).
+    pub fn authority_route_roots(&self, project: &str) -> Result<Vec<String>, MemoryStoreError> {
+        let sql = "SELECT route_project_root FROM authority_route_bindings WHERE project = ?1";
+        self.inner
+            .with_conn(|conn| {
+                let mut roots = conn.prepare_cached(sql)?;
+                let roots = roots.query_map(params![project], |row| row.get(0))?;
+                roots.collect()
             })
             .map_err(Into::into)
     }
@@ -36022,6 +36038,30 @@ mod shadow_tests {
             (None, None),
             "a DRAINING route serves no MODULE row"
         );
+    }
+
+    /// The listing has each spelling that is bound to the project, one whose directory is gone among them, and none of
+    /// another project.
+    #[test]
+    fn the_roots_of_a_project_are_listed_as_they_were_spelled() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let gone = dir.path().join("gone/");
+        let mut roots = ["/repo/", "/link/repo", gone.to_str().unwrap()].map(str::to_owned);
+        for root in &roots {
+            store
+                .bind_authority_route("store-uuid", "project", root)
+                .unwrap();
+        }
+        store
+            .bind_authority_route("store-uuid", "another", "/elsewhere")
+            .unwrap();
+        let mut listed = store.authority_route_roots("project").unwrap();
+        listed.sort();
+        roots.sort();
+        assert_eq!(listed, roots);
+        let none = store.authority_route_roots("nobody").unwrap();
+        assert_eq!(none, Vec::<String>::new());
     }
 
     #[test]

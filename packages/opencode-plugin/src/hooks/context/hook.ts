@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
+import { sessionConfigRoot } from "../../config";
 import {
     contextResearcherOffText,
     isCompactionEnabled,
@@ -10,7 +11,7 @@ import {
     compactionOffText,
     emptyChainCause,
 } from "../../config/fold-authority";
-import type { MemoryOffSource } from "../../config/project-security";
+import type { LoadedOffSources } from "../../config/project-security";
 import type { ContextResearcherConfig, HistorySummarizerConfig } from "../../config/schema/eidnara";
 import {
     clearHookInitFailure,
@@ -43,6 +44,7 @@ import {
     FOREIGN_SESSION_ELSEWHERE_NOTICE,
     foreignSessionNotice,
     givenUpNotice,
+    givenUpToast,
     isMemoryOffUnread,
     isSummarizerTurnedOff,
     type MemoryCaptureDrain,
@@ -57,6 +59,7 @@ import {
     openCodeLastFinalMessageId,
     openCodeMessagesSince,
     openCodeQuestionAnswers,
+    projectCaptureOffText,
     refusesForeignSession,
     rejectedRepeatNotice,
     storedMemoryOffNotice,
@@ -174,6 +177,9 @@ const FURTHER_FOR_MS = 30 * 60_000;
  * each checkpoint opens a route anew, so a daemon that answers a route and is lost at a call would be asked without a
  * pause. */
 const HOLD_MS = 60_000;
+/** Of each model that OpenCode does not list, what a terminal of this process was told: each directory has an instance of
+ * its own, and a toast reaches every terminal. */
+const UNLISTED_TOLD: unique symbol = Symbol.for("eidnara.unlisted-models-told") as never;
 /** How long a close waits for such checkpoints at most, beside what the user typed last and inside the same wait. */
 const CLOSE_ATTEMPT_MS = 1_800;
 /** Each reads a transcript, which can hold the event loop and with it the timer of that wait. */
@@ -189,7 +195,7 @@ export interface EidnaraDeps {
     directory: string;
     onSessionCacheInvalidated?: (sessionId: string) => void;
     liveSessionState?: LiveSessionState;
-    config: {
+    config: LoadedOffSources & {
         protected_tags: number;
         /** User-level setting that lets a session started exactly in the canonical home directory use it as the project. */
         allow_home_project?: boolean;
@@ -212,6 +218,7 @@ export interface EidnaraDeps {
                 score_threshold: number;
                 min_prompt_chars: number;
             };
+            statement_reading?: { enabled: boolean; model?: string };
         };
         context_researcher?: ContextResearcherConfig;
         /** Optional because Zod `.default()` supplies it in loaded configs. */
@@ -220,7 +227,6 @@ export interface EidnaraDeps {
             enabled: boolean;
             min_chars: number;
         };
-        memoryOffSources?: readonly MemoryOffSource[];
         host?: { connection_file: string };
         /** Compaction-off mode gate. Resolved ONCE here at the
          *  session-hook construction boundary via isCompactionEnabled; the
@@ -447,7 +453,18 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         }
         listedDirectories.set(directory, true);
     };
-    const executeCapture = openCodeMemoryCaptureExecutor(deps.client, deps.pluginUrl);
+    const readForMemory = openCodeMemoryCaptureExecutor(deps.client, deps.pluginUrl, deps.config);
+    const latest: Pick<LiveSessionState, "unlistedReader"> = deps.liveSessionState ?? {
+        unlistedReader: undefined,
+    };
+    const executeCapture: typeof readForMemory = async (work, signal) => {
+        const answer = await readForMemory(work, signal);
+        latest.unlistedReader = undefined;
+        return answer;
+    };
+    const shared = globalThis as { [UNLISTED_TOLD]?: Set<string> };
+    const unlistedTold = (shared[UNLISTED_TOLD] ??= new Set());
+    let unlistedLogged: string | undefined;
     /** One warning per project outage: the toast repeats only after that project's drain ends
      * with no work left. A checkpoint alone, a `pending` drain (retry backoff, another claimant),
      * or another project's recovery cannot re-arm it, or a persistent model outage would warn on
@@ -587,11 +604,27 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         },
         onFailed: (scope, error, isLossTold) => {
             sessionLog.warn(scope.sessionId, "memory capture drain failed:", error);
+            const unlisted = error instanceof NativeCaptureError ? error.obstacle : undefined;
+            if (unlisted) latest.unlistedReader = unlisted;
             // The loss is told in one notice alone. Nothing is noted as told or counted here then, so a later failure is
             // told as if it were this one.
             if (isLossTold) return;
             if (!(error instanceof NativeCaptureError)) {
                 warnCaptureIncomplete(scope.projectRoot, DRAIN, scope.sessionId, error);
+                return;
+            }
+            if (unlisted) {
+                if (unlistedTold.has(unlisted)) return;
+                if (unlistedLogged !== unlisted)
+                    sessionLog.warn(scope.sessionId, `memory capture: ${unlisted}`);
+                unlistedLogged = unlisted;
+                if (isUnattended()) return;
+                unlistedTold.add(unlisted);
+                void showCaptureWarning(
+                    () => unlisted,
+                    () => latest.unlistedReader === unlisted,
+                    20_000,
+                ).then((isShown) => isShown || unlistedTold.delete(unlisted));
                 return;
             }
             const { failed, holds } = failuresOf(scope.projectRoot);
@@ -606,14 +639,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         },
         onGivenUp: (scope, count, unopened, elsewhere, isAskedUnattended) => {
             const cause = emptyChainCause(deps.config.history_summarizer);
-            const notice = givenUpNotice(count, unopened, elsewhere, cause);
-            sessionLog.warn(scope.sessionId, `memory capture: ${notice}`);
+            const given = [count, unopened, elsewhere, cause] as const;
+            sessionLog.warn(scope.sessionId, `memory capture: ${givenUpNotice(...given)}`);
             // The daemon tells the next terminal of it.
             if (isAskedUnattended) return;
             // The daemon gives the number out once, and no status shows it again. What waits is lost when the instance
             // ends, so this comes at once, and it stays long enough for its length.
             holdScreen(20_000);
-            void showCaptureWarning(() => notice, undefined, 20_000);
+            void showCaptureWarning(() => givenUpToast(...given), undefined, 20_000);
         },
         onUnread: (scope, unread, isAskedUnattended) =>
             noticeUnreadText(
@@ -1674,13 +1707,27 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         compactionOff: compactionOffText(deps.foldAuthority.startup),
         servesEditor,
         foldAuthority: deps.foldAuthority,
-        memoryNotice: memoryExtractionNotice(deps.config, deps.admission),
+        get memoryNotice() {
+            const waits = memoryExtractionNotice(deps.config, deps.admission);
+            return waits ?? deps.liveSessionState?.unlistedReader;
+        },
+        // The settings are those of this directory's project, and a terminal can open a session of another one. A read that
+        // failed names none.
+        projectCaptureOff: (sessionId) => {
+            const named = namedDirectoryBySession.get(sessionId);
+            const isOwn = named && sessionConfigRoot(named) === sessionConfigRoot(deps.directory);
+            return isOwn ? projectCaptureOffText(deps.config, true) : undefined;
+        },
         memoryOffUnread: isMemoryOffUnread(deps.config)
             ? storedMemoryOffNotice(deps.config)
             : undefined,
         autoInject: deps.config.memory?.auto_inject?.enabled,
         offersCapture: () => !captureDisabled(),
         standingNotice: (sessionId) => standingNotices.get(sessionId),
+        keepsOldBlock: (sessionId) => {
+            const last = declined.peek(sessionId);
+            return last?.refusedFor !== undefined && last.servedLastApplied;
+        },
         rejectedRepeats: (sessionId) => rejectedRepeats.get(sessionId),
         resolveProjectRoot: projectRootForCommand,
         namedProjectRoot,

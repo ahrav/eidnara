@@ -41,6 +41,7 @@ import {
 } from "../adapters/opencode";
 import {
     type AgentBlockKind,
+    droppedAgentFields,
     pruneInvalidAgentFields,
     removeModuleChain,
 } from "../lib/agent-config";
@@ -436,9 +437,7 @@ export function withClaudeMaxCacheTtl(
 
 function warnPrunedAgentFields(configPath: string, kind: AgentBlockKind, removed: string[]): void {
     if (removed.length === 0) return;
-    log.warn(
-        `Dropped invalid ${kind} field${removed.length > 1 ? "s" : ""} ${removed.join(", ")} from ${configPath}; the plugin would otherwise ignore the whole ${kind} block.`,
-    );
+    log.warn(droppedAgentFields(configPath, kind, removed));
 }
 
 /** Chosen models count too: `pickModel` accepts manual entry when discovery returns nothing. */

@@ -4,11 +4,12 @@ use std::collections::HashMap;
 use std::fmt;
 
 use crate::{
-    Coverage, FindAnswer, FindBody, FindResult, Freshness, Label, MemoryContent, ReadAnswer,
-    ReadBody, ReadOutcome, ReadRequest, Reply, SourceReport,
+    Attribution, Coverage, FindAnswer, FindBody, FindResult, Freshness, Label, MemoryContent,
+    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Reply, SourceReport,
 };
 
-/// The most bytes of text a client holds: each record's source, key, three text fields, source kind and lineage.
+/// The most bytes of text a client holds: each record's source, key, three text fields, source kind, lineage, author and
+/// the principal it applies to.
 const MAX_HELD_BYTES: usize = 8 * 1024 * 1024;
 
 /// What a source, a key and a revision name, as a Read of this binding answered it, beside a later Find's result
@@ -31,8 +32,18 @@ type Pair = (String, String, u64);
 /// What a Read answered for a pair. The answer's label is left out: each Find that names the pair gives its own.
 struct Record {
     held: HeldContent,
+    /// What a later answer for the pair is held to beside `held`.
+    attribution: Attribution,
     /// The number of the last Find that named the pair in a source it reported current.
     named_by: Option<u64>,
+}
+
+impl Record {
+    /// Whether `result`, a Find's of the record's pair, says nothing else of it than the Read did.
+    fn agrees_with(&self, result: &FindResult) -> bool {
+        let stated = result.provenance.as_ref();
+        stated.is_none_or(|stated| *stated == self.attribution)
+    }
 }
 
 /// The records one binding's Reads answered, by their pairs.
@@ -59,7 +70,8 @@ impl Held {
     /// Keeps the record that `reply` answers for `request`: a `content` answer, which the client delivers at the
     /// revision asked for alone, where the record fits beside what is held. A pair that is held already keeps its
     /// record. Where the answer differs from
-    /// it, the provider has broken the rule that a pair names one content, and nothing it answers is held any more.
+    /// it, the provider has broken the rule that a pair names one content, one scope, one author and one principal it applies
+    /// to, and nothing it answers is held any more.
     pub(crate) fn keep(&mut self, request: &ReadRequest, reply: &Reply<ReadAnswer>) {
         let Reply::Answer(ReadAnswer {
             body:
@@ -74,9 +86,12 @@ impl Held {
             return;
         };
         let (source_kind, lineage) = (&provenance.source_kind, &provenance.lineage);
+        let attribution = provenance.attribution();
         let pair = (request.source.clone(), request.key.clone(), *revision);
-        if let Some(Record { held, .. }) = self.records.get(&pair) {
+        if let Some(record) = self.records.get(&pair) {
+            let held = &record.held;
             if (&held.content, &held.source_kind, &held.lineage) != (content, source_kind, lineage)
+                || record.attribution != attribution
             {
                 // Emptied and full: no record of this provider is kept before the next Bind.
                 *self = Self {
@@ -100,7 +115,9 @@ impl Held {
             source_kind,
             lineage,
         ];
-        let bytes = self.bytes + texts.iter().map(|text| text.len()).sum::<usize>();
+        let names = [&attribution.author, &attribution.applies_to];
+        let texts = texts.into_iter().chain(names.into_iter().flatten());
+        let bytes = self.bytes + texts.map(String::len).sum::<usize>();
         if bytes > MAX_HELD_BYTES {
             return;
         }
@@ -115,6 +132,7 @@ impl Held {
             pair,
             Record {
                 held,
+                attribution,
                 named_by: None,
             },
         );
@@ -142,6 +160,7 @@ impl Held {
             let report = sources.iter().find(|report| report.source == result.source);
             if report.is_some_and(current)
                 && let Some(record) = self.records.get_mut(&pair(result))
+                && record.agrees_with(result)
             {
                 record.held.label = result.label;
                 record.named_by = Some(self.finds);
@@ -149,10 +168,14 @@ impl Held {
         }
     }
 
-    /// The record held for `result`, where the latest Find named its pair with its label.
+    /// The record held for `result`, where the latest Find named its pair with its label, and neither that Find nor
+    /// `result` says anything else of it than the Read did.
     pub(crate) fn beside(&self, result: &FindResult) -> Option<HeldContent> {
-        let Record { held, named_by } = self.records.get(&pair(result))?;
-        (*named_by == Some(self.finds) && held.label == result.label).then(|| held.clone())
+        let record = self.records.get(&pair(result))?;
+        (record.named_by == Some(self.finds)
+            && record.held.label == result.label
+            && record.agrees_with(result))
+        .then(|| record.held.clone())
     }
 }
 

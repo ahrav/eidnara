@@ -30,6 +30,7 @@ import {
 } from "@eidnara/opencode/features/context/project-identity";
 import {
     configureManagedDemandStart,
+    configurePrincipal,
     createLazyManagedDemandStart,
 } from "@eidnara/opencode/hooks/context/module-transport";
 import { setHarness } from "@eidnara/opencode/shared/harness";
@@ -65,6 +66,7 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
             const { config: cfg, registrationPromptSurface } = loadPiConfig({
                 cwd: resolveProjectRootDirectory(process.cwd()),
             });
+            configurePrincipal(cfg.principal);
 
             registerEidnaraTools(pi, {
                 kernelClient: createPiKernelClientResolver(

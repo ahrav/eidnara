@@ -4,9 +4,11 @@ import { afterAll, afterEach, describe, expect, setSystemTime, spyOn, test } fro
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { inspectPluginConfig } from "../config";
 import type { ConfigAdmission } from "../config/fold-authority";
-import type { MemoryOffSource } from "../config/project-security";
+import type { LoadedOffSources } from "../config/project-security";
 import { EidnaraConfigSchema } from "../config/schema/eidnara";
+import { createEidnaraCommandHandler } from "../hooks/context/command-handler";
 import { createEventHandler } from "../hooks/context/event-handler";
 import { createEventHook } from "../hooks/context/hook-handlers";
 import { resetKernelClientsForTest } from "../hooks/context/kernel-transport";
@@ -18,9 +20,9 @@ import { BoundedSessionMap } from "../shared/bounded-session-map";
 import type { ConflictWarning } from "../shared/conflict-detector";
 import type { PluginFoldAuthority } from "../shared/fold-authority-status";
 import { UNCONFIRMED_DAEMON } from "../shared/host-lifecycle/unconfirmed-daemon";
-import { type KernelMemorySnapshot, unavailable } from "../shared/kernel-client";
+import { KernelClient, type KernelMemorySnapshot, unavailable } from "../shared/kernel-client";
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "../shared/kernel-client/anti-memory";
-import { FakeKernel } from "../shared/kernel-client-testing/fake-kernel";
+import { FakeKernel, FakeKernelTransport } from "../shared/kernel-client-testing/fake-kernel";
 import { MEMORY_EXTRACTION_WAITS_NOTICE, SETTINGS_REFUSED_NOTICE } from "../shared/memory-capture";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import {
@@ -31,7 +33,9 @@ import {
 } from "../shared/rpc-types";
 import { Database } from "../shared/sqlite";
 import { closeQuietly } from "../shared/sqlite-helpers";
+import { CAPTURE_OFF_FILES, writeCaptureOffFiles } from "../testing/capture-off-files";
 import { checkoutTree, youngCheckoutSentence } from "../testing/checkout-tree";
+import { answerOf } from "../testing/command-answer";
 import { gitEntryReads } from "../testing/git-entry-reads";
 import {
     BoundedTtlCache,
@@ -83,7 +87,7 @@ function register(
     /** The directory that OpenCode names for a session, by default this instance's; `null` where it names none. */
     named: (sessionId: string) => string | null = () => directory,
     admission: ConfigAdmission = ADMITTED,
-    memoryOffSources?: readonly MemoryOffSource[],
+    sources: LoadedOffSources = {},
 ): { handlers: Map<string, Handler>; calls: string[]; roots: string[]; looks: unknown[] } {
     const handlers = new Map<string, Handler>();
     const calls: string[] = [];
@@ -110,7 +114,7 @@ function register(
                 host: { connection_file: MISSING_CONNECTION_FILE },
                 ...configOverrides,
             }),
-            memoryOffSources,
+            ...sources,
         },
         admission,
         client: naming(named),
@@ -283,6 +287,20 @@ describe("registerRpcHandlers", () => {
         }
     });
 
+    test("status-detail says why the last reading brought nothing, as it stands when it is asked", async () => {
+        const liveSessionState = createLiveSessionState();
+        const chain = { history_summarizer: { model: "provider/summarizer" } };
+        const { handlers } = register(chain, DAEMON_STATUS, liveSessionState);
+        const noticeOf = async (sessionId: string) =>
+            ((await handlers.get("status-detail")?.({ sessionId })) as unknown as StatusDetail)
+                .memoryNotice;
+        expect(await noticeOf("ses-none")).toBeUndefined();
+        liveSessionState.unlistedReader = "OpenCode does not list that model.";
+        expect(await noticeOf("ses-unlisted")).toBe("OpenCode does not list that model.");
+        liveSessionState.unlistedReader = undefined;
+        expect(await noticeOf("ses-read")).toBeUndefined();
+    });
+
     test("status-detail says what a notice said of the session, ahead of what waits for a model", async () => {
         const liveSessionState = createLiveSessionState();
         liveSessionState.standingNotices.set("ses-stands", "Its requests go out without memory.");
@@ -313,13 +331,45 @@ describe("registerRpcHandlers", () => {
                 undefined,
                 undefined,
                 undefined,
-                [source],
+                { memoryOffSources: [source] },
             );
             const detail = (await handlers.get("status-detail")?.({
                 sessionId: "ses-handler-memory-off",
             })) as unknown as StatusDetail;
             expect(detail.memoryNotice).toStartWith(said);
             expect(detail.memoryNotice).toContain(capture);
+        }
+    });
+
+    test.each(
+        CAPTURE_OFF_FILES,
+    )("the_status_under_a_projects_no_says_what_can_still_be_read: status-detail, $name", async (files) => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-status-capture-off-"));
+        const configHome = process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = join(root, "config");
+        try {
+            const file = writeCaptureOffFiles(files, process.env.XDG_CONFIG_HOME, root);
+            const { memory, memoryOffSources, captureOffSources, isOffByUser } =
+                inspectPluginConfig(root).config;
+            const { handlers } = register(
+                { memory },
+                { ...DAEMON_STATUS, capture: "off" },
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                { memoryOffSources, captureOffSources, isOffByUser },
+            );
+            const detail = (await handlers.get("status-detail")?.({
+                sessionId: "ses-handler-capture-off",
+            })) as unknown as StatusDetail;
+            expect(detail.memoryNotice).toBe(files.said(file));
+        } finally {
+            if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = configHome;
+            rmSync(root, { recursive: true, force: true });
         }
     });
 
@@ -537,23 +587,29 @@ describe("registerRpcHandlers", () => {
         afterAll(() => rmSync(work, { recursive: true, force: true }));
 
         /** The terminal's instance and the one of the session's directory, each with settings that the other lacks. */
-        function two(named: (sessionId: string) => string | null, summary = "") {
+        function two(
+            named: (sessionId: string) => string | null,
+            status: { summary?: string; capture?: "off" } = {},
+        ) {
             const ends = new AbortController();
             const instance = (
                 directory: string,
                 percentage: number,
                 settings: Record<string, unknown>,
             ) => {
+                const shownPath = join(directory, "eidnara.jsonc");
                 const live = createLiveSessionState();
                 const { authority, published } = recordedAuthority();
                 const { handlers, calls } = register(
                     { execute_threshold_percentage: percentage, ...settings },
-                    { ...DAEMON_STATUS, summary },
+                    { ...DAEMON_STATUS, summary: "", ...status },
                     live,
                     authority,
                     ends.signal,
                     directory,
                     named,
+                    undefined,
+                    { captureOffSources: [{ tier: "project", shownPath }] },
                 );
                 return { live, handlers, calls, published };
             };
@@ -605,6 +661,27 @@ describe("registerRpcHandlers", () => {
             }
         });
 
+        test("is told of the file of its own project that turned capture off, and of none where no instance runs it", async () => {
+            for (const [at, said] of [
+                [
+                    otherAt,
+                    `Automatic capture is off for this project (${join(otherAt, "eidnara.jsonc")}).`,
+                ],
+                [join(work, "elsewhere"), "Automatic capture is off: it takes nothing"],
+            ] as const) {
+                const { poll, end } = two(() => at, { capture: "off" });
+                expect((await poll(`ses-off-${at.length}`)).notice).toStartWith(said);
+                end();
+            }
+            // Nothing that is said in a subagent's session is ever taken.
+            const { terminal, other, poll, end } = two(() => otherAt, { capture: "off" });
+            for (const { live } of [terminal, other]) live.subagentSessions.add("ses-off-child");
+            expect((await poll("ses-off-child")).notice).toStartWith(
+                "Automatic capture is off: it takes nothing",
+            );
+            end();
+        });
+
         test("is shown with none of the terminal's settings where no instance runs its directory, or none is named", async () => {
             const elsewhere = two(() => join(work, "elsewhere"));
             expect(await elsewhere.poll("ses-elsewhere")).toEqual(OF_NOBODY);
@@ -618,10 +695,9 @@ describe("registerRpcHandlers", () => {
             unnamed.end();
 
             // The daemon says that it does not fold this session.
-            const native = two(
-                () => null,
-                "fold authority native; user config none; session ses: idle",
-            );
+            const native = two(() => null, {
+                summary: "fold authority native; user config none; session ses: idle",
+            });
             expect(await native.poll("ses-native")).toEqual({ ...OF_NOBODY, compaction: false });
             native.end();
         });
@@ -977,6 +1053,107 @@ describe("registerRpcHandlers", () => {
         expect(await pending).toEqual({ error: "sidebar snapshot unavailable" });
         await handlers.get("sidebar-snapshot")?.({ sessionId });
         expect(calls).toBe(4);
+    });
+
+    test("a mark drops the count that the session's status keeps, and the answer of a read ahead of it", async () => {
+        const kernel = new FakeKernel();
+        seedMemories(kernel);
+        let holdsRead: (() => void) | undefined;
+        let release = () => {};
+        let holdsCommit: (() => void) | undefined;
+        let commit = () => {};
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) => {
+                const answer = kernel.reply(request);
+                if (holdsRead) {
+                    const gate = new Promise<void>((resolve) => {
+                        release = resolve;
+                    });
+                    holdsRead();
+                    holdsRead = undefined;
+                    await gate;
+                }
+                return answer;
+            },
+        );
+        const sessionId = "ses-marked-status";
+        const { handlers } = register({ host: { connection_file: import.meta.path } });
+        const answer = async (method: string) => await handlers.get(method)?.({ sessionId });
+        const memories = async (method: string) =>
+            formatMemoryStatus((await answer(method)) as unknown as SidebarSnapshot);
+        const { "command.execute.before": run } = createEidnaraCommandHandler({
+            moduleClient: { call: async () => ({ ok: true }) },
+            isSubagentSession: () => false,
+            showToast: () => undefined,
+            researcherOffText: "",
+            namedProjectRoot: async () => "/repo/project",
+            kernelClient: (scope) => {
+                const transport = new FakeKernelTransport(kernel);
+                const send = transport.call.bind(transport);
+                transport.call = async (request) => {
+                    const { method, body } = request;
+                    const isCommit = method === "kernel.commit" && !("preview" in (body as object));
+                    if (isCommit && holdsCommit) {
+                        const gate = new Promise<void>((resolve) => {
+                            commit = resolve;
+                        });
+                        holdsCommit();
+                        holdsCommit = undefined;
+                        await gate;
+                    }
+                    return send(request);
+                };
+                return new KernelClient({ transport, enabled: true, ...scope });
+            },
+        });
+        const mark = (id: string) => {
+            const asked = `mark_stale mem_${id.repeat(32)} --yes`;
+            const command = { command: "eidnara-memory-mark", sessionID: sessionId };
+            const parts = { parts: [{ type: "text", text: "" }] };
+            return answerOf(run({ ...command, arguments: asked }, parts, {}));
+        };
+        // The clock stands still, so no kept count expires.
+        setSystemTime(new Date());
+        try {
+            expect(await memories("sidebar-snapshot")).toBe("2 by search alone");
+            expect(await mark("a")).toContain("active -> stale");
+            for (const method of ["sidebar-snapshot", "status-detail"])
+                expect(await memories(method)).toBe("2, 1 by search alone (1 marked stale)");
+
+            clearSessionPollCaches(sessionId);
+            const isHeld = new Promise<void>((resolve) => {
+                holdsRead = resolve;
+            });
+            const ahead = answer("sidebar-snapshot");
+            await isHeld;
+            expect(await mark("b")).toContain("active -> stale");
+            release();
+            expect(await ahead).toEqual({ error: "sidebar snapshot unavailable" });
+            expect(await memories("sidebar-snapshot")).toBe("2 (2 marked stale)");
+
+            // A read that ends while the mark's commit is under way holds the count of before it, and the mark drops that one too.
+            kernel.seedDecision({
+                object_id: `mem_${"c".repeat(32)}`,
+                decision_kind: "PROJECT_RULES",
+                summary: "Use tabs.",
+            });
+            clearSessionPollCaches(sessionId);
+            const isSending = new Promise<void>((resolve) => {
+                holdsCommit = resolve;
+            });
+            const marking = mark("c");
+            await isSending;
+            expect(await memories("sidebar-snapshot")).toBe(
+                "3, 1 by search alone (2 marked stale)",
+            );
+            commit();
+            expect(await marking).toContain("active -> stale");
+            expect(await memories("sidebar-snapshot")).toBe("3 (3 marked stale)");
+        } finally {
+            setSystemTime();
+            clearSessionPollCaches(sessionId);
+            call.mockRestore();
+        }
     });
 
     test("what an instance reads as it ends is shown by no other, neither to a poll beside it nor to one behind it", async () => {

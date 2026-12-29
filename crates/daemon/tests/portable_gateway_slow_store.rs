@@ -29,7 +29,7 @@ use std::time::{Duration, Instant};
 use daemon::kernel_routes::health::SAMPLE_INTERVAL;
 use kernel::KernelStore;
 use serde_json::{Value, json};
-use support::gateway_process::{GatewayProcess, bind, find, gateway_command, put};
+use support::gateway_process::{GatewayProcess, bind, find, put, seeding_command};
 use support::held_calls::{Held, Scene, records_a_call};
 
 const BIN: &str = env!("CARGO_BIN_EXE_eidnara-host");
@@ -39,15 +39,15 @@ const WORKSPACE: &str = "ws-slow-store";
 const WORD: &str = "herdzq";
 
 impl Scene {
-    /// Puts one memory that holds [`WORD`] through the seeding mode: whether it was written.
+    /// Puts one memory that holds [`WORD`] through the test seeder: whether the seeder acknowledged the write. One that it
+    /// did not acknowledge may stand all the same.
     fn seed(&self, name: &str) -> bool {
         let marker = self.data_root().join("eidnara/portable-seeding.marker");
         std::fs::write(marker, b"").expect("the seeding marker");
         let statement = put(WORKSPACE, name, &format!("{WORD} {name} stands"));
-        gateway_command(&self.data_root(), &["--seed", &statement])
-            .stdin(Stdio::null())
+        seeding_command(&self.data_root(), &statement)
             .output()
-            .expect("the seeding mode runs")
+            .expect("the test seeder runs")
             .status
             .success()
     }
@@ -182,7 +182,7 @@ fn a_daemon_started_behind_a_stop_reads_its_store_once_a_held_sync_has_returned(
                     "the first daemon, process {}, still runs 30 s behind the last held sync",
                     first.pid
                 ));
-                first.kill();
+                let _ = first.kill();
             }
             if delay.is_some() {
                 let status = scene.lifecycle(&["status"]);
