@@ -436,7 +436,8 @@ repository.
   restatement stays out of every block and keeps its row. A contest puts the contesting memory's words beside the
   statement it names in every block, so the words the user rejected leave the statements they name as they are.
 - Known limits: "taken out" is said here of a memory with the mark `rejected` or `quarantined`, as the store holds it,
-  whoever had the right to set it. The check covers a memory that holds a visible statement record; for an agent's
+  whoever had the right to set it. A repeat that capture itself stored `rejected` is none, unless a person quarantines
+  it. The check covers a memory that holds a visible statement record; for an agent's
   report or a relayed text it also covers a labeled row that was taken out, by its text. A memory whose statement record
   was itself rejected has none. A `review_only` row is hidden on explicit search too. A user who states such a rule
   again in the same words, in the same delivery class and under the same lead, gets such a row, and is told so once, in
