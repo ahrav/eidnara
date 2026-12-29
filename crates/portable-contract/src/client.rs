@@ -296,7 +296,8 @@ impl Client {
 
     /// Sends a Find under a request id of the client's own and waits for its answer until its deadline and the
     /// grace, both counted from when the client hands the line to its writer. Every call decides anew what
-    /// [`Client::held`] gives, also one that is refused, cancelled or never written.
+    /// [`Client::held`] gives, also one that is refused, cancelled or never written. A found answer that reports a source
+    /// `denied` withdraws what is held of that source.
     pub fn find(&mut self, mut request: FindRequest) -> Reply<FindAnswer> {
         next_request(&mut request.request_id);
         let wait = self.with_grace(request.deadline_ms);
@@ -308,7 +309,8 @@ impl Client {
     /// Sends a Read under a request id of the client's own and waits for its answer until its deadline and the
     /// grace, both counted from when the client hands the line to its writer. A Read of a pair the client holds is
     /// sent as any other; a `content` answer is kept for [`Client::held`], unless an `end` named its source or it is
-    /// of `host_records`, within the bound it states.
+    /// of `host_records`, within the bound it states. A `missing` withdraws what is held of the request's key in its
+    /// source, and a `denied` what is held of its source, as [`Client::held`] says.
     pub fn read(&mut self, mut request: ReadRequest) -> Reply<ReadAnswer> {
         next_request(&mut request.request_id);
         let wait = self.with_grace(request.deadline_ms);
@@ -399,7 +401,9 @@ impl Client {
     /// withdraw it: it stands until the next Find, which decides anew. A pair the latest Find does not name stays held
     /// for a later one. What takes a record from the binding withdraws what is held of it at once: a Read of its key
     /// that answers `missing`, a Read or a Find's report that answers `denied` for its source, and [`Client::end`]
-    /// for its source.
+    /// for its source. A `denied` does so whatever its cause: a request under a handle that names no binding is answered
+    /// so too. Behind a `missing` or a `denied` the caller takes the action for that word, and reads on a `None` again
+    /// once a later Find names the pair.
     /// The client holds at most 8 MiB of text: a record that would pass the bound is not held, and
     /// what is held stays until the next Bind, an `end`, a `missing` or a `denied` as above, or the gateway's end, or
     /// until a Read answers a held pair with another content, source kind, lineage, scope, author or applicability,

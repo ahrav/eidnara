@@ -82,7 +82,7 @@ impl Held {
     ///
     /// An answer that takes a record from the binding withdraws what is held of it, as the contract has a caller do:
     /// a `missing` drops what is held under the request's source and key, at every revision, and a `denied` what is
-    /// held under its source.
+    /// held under its source. What is dropped is compared with no later answer: the pair is then held as new.
     pub(crate) fn keep(&mut self, request: &ReadRequest, reply: &Reply<ReadAnswer>) {
         let Reply::Answer(ReadAnswer {
             body: ReadBody::Answered(outcome),
@@ -191,8 +191,7 @@ impl Held {
 
     /// Takes `reply` as the latest Find's: no earlier Find's names stand behind it, and a reply that is no found
     /// answer names nothing. The client delivers a found answer that reports each source once and names a pair once.
-    /// A source that the answer reports `denied` is one the binding does not reach, and what is held under it is
-    /// dropped.
+    /// What is held under a source that the answer reports `denied` is dropped, whatever the cause of that word.
     pub(crate) fn name(&mut self, reply: &Reply<FindAnswer>) {
         self.finds += 1;
         let Reply::Answer(FindAnswer {
