@@ -727,7 +727,11 @@ describe("Pi doctor", () => {
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
         writeHealthyFiles(setEnv(root, cwd), cwd);
         mkdirSync(join(cwd, ".git"));
-        const user = join(root, ".config", "eidnara", "eidnara.jsonc");
+        // A directory whose name moves the cursor is shown with that escaped.
+        const home = join(root, "c\u001b[2K");
+        process.env.XDG_CONFIG_HOME = home;
+        mkdirSync(join(home, "eidnara"), { recursive: true });
+        const user = join(home, "eidnara", "eidnara.jsonc");
         const project = join(cwd, ".eidnara", "eidnara.jsonc");
         // With no capture nothing waits for a model, whichever way `enabled` stands, so no warning on that comes or goes.
         const memory = { auto_capture: false };
@@ -746,11 +750,14 @@ describe("Pi doctor", () => {
         expect(await run({ enabled: true }, {})).toEqual(without);
         expect(await run({ enabled: false }, {})).toEqual({
             lines: [
-                `info:INFO Eidnara is disabled (enabled: false in ${user}): Pi loads none of its tools and commands, and nothing that you type is read for memory.`,
+                `info:INFO Eidnara is disabled (enabled: false in ${user.replace("\u001b", "\\u001b")}): Pi loads none of its tools and commands, and nothing that you type is read for memory.`,
             ],
             summary: without.summary,
         });
         expect((await run({}, { enabled: false })).lines).toEqual([]);
+        // No value but the literal is that switch.
+        for (const enabled of ["false", 0, null])
+            expect([enabled, (await run({ enabled }, {})).lines]).toEqual([enabled, []]);
     });
 
     it("names each file that turns a memory switch off, and the switch", async () => {
