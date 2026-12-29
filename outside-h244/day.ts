@@ -135,7 +135,8 @@ function dayPlan(): Step[] {
     ];
     for (const text of other) steps.push(turn("B1", text, 500));
     steps.push({ op: "waitCapture", session: "A2" }, { op: "waitCapture", session: "B1" });
-    steps.push({ op: "waitSortingIdle" }, { op: "sleep", ms: 15_000 });
+    // `--end-sleep-ms`: how long the day rests behind its last sorting before the figures are read.
+    steps.push({ op: "waitSortingIdle" }, { op: "sleep", ms: Number(arg("end-sleep-ms", "15000")) });
     // `--review`: the fixture runs the reviewer's passes until one settles nothing, as a harness does between sessions.
     if (process.argv.includes("--review")) steps.push({ op: "reviewDrain", ms: 300_000 }, { op: "sleep", ms: 5_000 });
     steps.push({ op: "read", label: "end" });
@@ -146,7 +147,11 @@ const plan: Step[] = process.argv.includes("--plan")
     : dayPlan();
 
 const runName = out.split("/").filter(Boolean).at(-1) ?? "run";
-let controlExtra: Record<string, unknown> = { run: runName };
+/** `--control-extra`: what the meter is to do from the run's first request on, as a `control` step would say it. */
+let controlExtra: Record<string, unknown> = {
+    run: runName,
+    ...(JSON.parse(arg("control-extra", "{}")) as Record<string, unknown>),
+};
 const setControl = (stated: number) =>
     writeFileSync(controlFile, JSON.stringify({ harnessTurnInputTokens: stated, ...controlExtra }));
 const note = (line: string) => {
