@@ -820,6 +820,11 @@ describe("the notice of a daemon that has no runner for the harness", () => {
         expect(anyRelease(["1.9.0", "1.10.2", "1.11.0"])).toBe("1.9.0, 1.10.2 or 1.11.0");
     });
 
+    test("the daemon's own Pi is 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0", () => {
+        expect(PI_RELEASES).toEqual(["1.10.0", "1.11.0", "1.12.0"]);
+        expect(harness_runtimes.node).toBe("24.24.0");
+    });
+
     test("a Pi that brings no runner is sent to setup, whatever it is that keeps it from it", () => {
         setHarness("pi");
         const notice = of(anthropic, absent, {
