@@ -2822,18 +2822,19 @@ async fn an_own_statement_in_the_block_goes_when_it_is_withdrawn() {
 }
 
 /// At the smallest budget a session's own rules had 78 tokens behind a fold ahead of the sentence on a disagreement, which
-/// costs 30. A rule between the two has its line still, one over the 78 has none as before, and the block stays in its budget.
+/// costs 30. A rule of 78 tokens has its line still, one of 79 has none as before, and the block stays in its budget.
 #[tokio::test(flavor = "current_thread")]
 async fn a_rule_that_the_smallest_block_took_behind_a_fold_still_comes_back() {
-    let rule = "Never edit a migration that has been applied; write a new one, and name the ticket in its first line and the table in its second.";
-    let longer = format!(
-        "{rule} Tell the owner of the table ahead of the merge, and keep the old column for one release, as the last outage has taught this team."
-    );
+    let rule = "Never edit a migration that has been applied; write a new one, and name the ticket in its first line and the table in its second. Tell the owner of the table ahead of the merge and keep the old column for one release as the last outage has taught";
     let tokens = crate::token_cache::cached_estimate_tokens;
-    for (rule, costs, comes_back) in [(rule, 49..=78, true), (longer.as_str(), 79..=125, false)] {
+    for (rule, costs, comes_back) in [
+        (format!("{rule}."), 78, true),
+        (format!("{rule} us."), 79, false),
+    ] {
+        let rule = rule.as_str();
         let line = format!("{}: User stated: {rule}\n", OwnSession::id(1));
         let cost = tokens("<PROJECT_RULES>\n</PROJECT_RULES>\n") + tokens(&line);
-        assert!(costs.contains(&cost), "{cost}");
+        assert_eq!(cost, costs);
         let mut s = OwnSession::under(DaemonConfig {
             memory_budget_tokens: 500.0,
             ..default_test_config()
