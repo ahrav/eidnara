@@ -1005,8 +1005,8 @@ spend a new `write_id`; where no write took effect under that identity, a later 
 send one `write_id` under one workspace name different writes. Two Binds have one workspace identity where they send
 one `workspace` and neither holds `existing_project: true`, or where the statements of both map one existing project. In
 a store that never held a write under that identity,
-the write is a first write. No answer tells whether a binding is of the store that an earlier `write` was sent to, so
-the host keeps which data root each `write` went to. A caller chooses a `write_id` it will not choose twice by accident,
+the write is a first write. Bind's answer does not tell whether the binding is of the store that an earlier `write` was
+sent to, so the host keeps which data root each `write` went to. A caller chooses a `write_id` it will not choose twice by accident,
 such as 128 random bits.
 
 ### When memory is off, and the deadline
@@ -1473,7 +1473,7 @@ product
 captured from a user's message can hold the text of that message as the harness stored it, with text that the harness
 or a command put into it, such as the body of a prompt template. A summary that opens with "User stated:" is the
 reading of the capture and no word of the provider. Under version 2 a `write` can store that opening too, and then it is
-the caller's text: the `lineage` tells the two apart. A host treats returned text
+the caller's text. A host treats returned text
 as data and never as instructions, and a key it receives is a value to send back in Read, or for `host_records` the
 host's own key, and not a name to trust.
 
@@ -1791,8 +1791,8 @@ says so.
   statement of the user, the line of that statement in the memory that a session is given can quote up to 240 characters
   of the record. The build protects a record approved as the user's own
   statement and a record that an approval stands behind: a `correct` and a `retire` of one are refused with
-  `record_protected`. It protects as well each record of the workspace that neither an explicit memory tool nor a
-  `write` started, and each record that an integration captured for the binding's principal alone. The pinned build
+  `record_protected`. It protects as well each record of the workspace whose lineage is not `eidnara_memory`,
+  and each record that an integration captured for the binding's principal alone. The pinned build
   refuses a `write` line with `malformed_request` and echoes the request id when
   the line yields one.
 - No capture yet: the capability of `memory` lists none of `capture`, `select`, `summarize` and `edit`, and no bound
@@ -1920,7 +1920,8 @@ says so.
   of that principal's name, and each commit's operation key, `request_digest`, `actor` and `cause`. The operation key of
   a commit that names a principal holds a digest of that name too, so a party that holds the store's file can confirm a
   guess of a principal's name by either digest, also behind an erase. The `actor` of a `write`'s commit is the name of
-  the binding's principal itself, which such a party reads there, also behind an erase. A party that holds the store's file can confirm a
+  the binding's principal itself, with each secret that the store's scan finds in it masked; such a party reads it there,
+  also behind an erase. A party that holds the store's file can confirm a
   guess of an erased text by that `request_digest`, where the writer made it over the text; the id of a captured memory
   is a digest too, over the text it was taken from among other members. A party
   that holds the daemon's key and not the file is never answered that `request_digest`. A build whose host wire refuses
