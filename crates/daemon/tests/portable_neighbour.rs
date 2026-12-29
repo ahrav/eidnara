@@ -28,6 +28,22 @@
 //! Run a campaign: `NEIGHBOUR_PAIRS=<n>` schedules a kind from `NEIGHBOUR_SEED=<s>` on `NEIGHBOUR_WORKERS=<w>`
 //! threads, one JSON line a schedule into the file `NEIGHBOUR_OUT` names. `NEIGHBOUR_REPLAY=<file>` plays one
 //! schedule that an earlier run wrote (the member `schedule` of a line, with its `kind`), and prints both transcripts.
+//!
+//! What else the environment turns:
+//!
+//! - `NEIGHBOUR_KINDS=<names with commas between>`: the kinds of `lives::Kind` to run, all five without it.
+//! - `NEIGHBOUR_DAEMON=build`: each data root gets a daemon that this crate's `eidnara-host start` starts with a
+//!   development payload, in place of the fixture daemon.
+//! - `NEIGHBOUR_PLUGIN=1`: a life also holds the calls of a plugin's route (a typed message handed to capture, the
+//!   capture work, the session's delete, a pass), for the kinds whose tenants have a root each. `NEIGHBOUR_SESSIONS=apart`
+//!   then gives the two tenants' plugins session ids of their own, and `NEIGHBOUR_RESTARTS=none` leaves each restart out.
+//! - `NEIGHBOUR_CONTROL=<n>`: every nth seed plays the first life alone a second time.
+//! - `NEIGHBOUR_SHRINK=<checks>`: the most checks, of two plays each, that a difference is cut down in; 120 without it.
+//! - `NEIGHBOUR_HEAVY=<count>`: the second tenant also writes a block of `count` records.
+//! - `NEIGHBOUR_BESIDE=1`: the neighbour's life runs on a thread of its own at the same time as the first tenant's,
+//!   over and over, in place of being laid between its operations; no life then holds a restart.
+//! - `NEIGHBOUR_FLOOD=<queues>` and `NEIGHBOUR_GATE=<deletes>`: the two directed runs of `campaign::flood` and
+//!   `campaign::gate`, which show the two bounds of the capture path that every project of a data root shares.
 
 #![cfg(unix)]
 #![forbid(unsafe_code)]

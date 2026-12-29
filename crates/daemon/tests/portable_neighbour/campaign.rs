@@ -10,9 +10,9 @@ use std::time::Instant;
 
 use serde_json::{Value, json};
 
-use super::lives::{KINDS, Kind, Step, alone, schedule};
-use super::play::{Played, play};
-use super::site::Dirs;
+use super::lives::{KINDS, Kind, Op, Step, alone, schedule};
+use super::play::{Played, life, play};
+use super::site::{Dirs, Site};
 
 /// An answer less its request ids, and with a handle's bytes taken out.
 fn plain(answer: &Value) -> Value {
@@ -41,6 +41,12 @@ fn class(op: &str, alone: &Value, both: &Value) -> &'static str {
     let words = format!("{alone}{both}");
     if words.contains("\"unavailable\"") || words.contains("\"deadline\"") {
         return "time";
+    }
+    if words.contains("daemon_busy")
+        || words.contains("daemon_unreachable")
+        || words.contains("host.server_busy")
+    {
+        return "connections";
     }
     let less_state = |answer: &Value| {
         let mut answer = answer.clone();
@@ -184,6 +190,7 @@ struct Settings {
     plugin: bool,
     control: u64,
     budget: usize,
+    beside: bool,
 }
 
 /// One schedule on sites of its own: the whole schedule, each held life alone, the comparison and, where an answer
@@ -257,6 +264,9 @@ fn one(seed: u64, kind: Kind, settings: &Settings) -> Value {
     let plugin = settings.plugin && matches!(kind, Kind::Workspaces | Kind::Projects | Kind::Homes);
     let steps = schedule(seed, kind, plugin);
     let played = catch_unwind(AssertUnwindSafe(|| {
+        if settings.beside {
+            return beside(seed, kind, settings);
+        }
         runtime().block_on(three(&steps, seed, kind, settings))
     }));
     let mut line = played.unwrap_or_else(|panic| {
@@ -299,6 +309,7 @@ pub fn run() -> usize {
         plugin: number("NEIGHBOUR_PLUGIN", 0) == 1,
         control: number("NEIGHBOUR_CONTROL", 0),
         budget: number("NEIGHBOUR_SHRINK", 120) as usize,
+        beside: number("NEIGHBOUR_BESIDE", 0) == 1,
     };
     let (pairs, base) = (number("NEIGHBOUR_PAIRS", 3), number("NEIGHBOUR_SEED", 1));
     let named = std::env::var("NEIGHBOUR_KINDS").ok();
@@ -308,7 +319,11 @@ pub fn run() -> usize {
             .as_ref()
             .is_none_or(|list| list.split(',').any(|entry| entry == name))
     };
-    let kinds: Vec<Kind> = KINDS.into_iter().filter(wanted).collect();
+    // Two threads on one data root cannot play the kind whose tenants have a data root each.
+    let kinds = KINDS.into_iter().filter(wanted);
+    let kinds: Vec<Kind> = kinds
+        .filter(|kind| !(settings.beside && *kind == Kind::Homes))
+        .collect();
     let jobs: Vec<(u64, Kind)> = (0..pairs)
         .flat_map(|place| kinds.iter().map(move |kind| (base + place, *kind)))
         .collect();
@@ -571,4 +586,65 @@ fn census(kind: Kind, answers: &[Vec<Value>; 2]) -> BTreeMap<String, u64> {
         }
     }
     counts
+}
+
+/// One schedule with `NEIGHBOUR_BESIDE=1`: the first tenant's life is played alone, and then again while a second
+/// thread plays the neighbour's life on the same data root at the same time, over and over until the first is done.
+/// No restart is in either life, since the two share the daemon, and the neighbour names none of the first tenant's
+/// keys, since the two threads share no table. The first tenant's answers are held equal in both plays; every
+/// `control`th seed plays the life alone a second time.
+fn beside(seed: u64, kind: Kind, settings: &Settings) -> Value {
+    use std::sync::atomic::AtomicBool;
+    let bound = bound_of(seed);
+    let mut steps = schedule(seed, kind, false);
+    steps.retain(|step| step.1 != Op::Restart);
+    let (own, theirs) = (alone(&steps, 0), alone(&steps, 1));
+    let dirs = Dirs::new();
+    let runtime = runtime();
+    let once = || {
+        runtime.block_on(async {
+            let mut site = Site::start(&dirs).await;
+            life(&mut site, &own, kind, &dirs, bound, None).await
+        })
+    };
+    let single = once();
+    let mut control = Value::Null;
+    if settings.control > 0 && seed % settings.control == 0 {
+        let unequal = compare(
+            0,
+            &single.answers[0],
+            &once().answers[0],
+            &mut BTreeMap::new(),
+        );
+        control = json!(unequal.iter().map(Difference::line).collect::<Vec<_>>());
+    }
+    let mut site = runtime.block_on(Site::start(&dirs));
+    let (root, stop) = (site.root.clone(), AtomicBool::new(false));
+    let (both, neighbour) = std::thread::scope(|scope| {
+        let neighbour = scope.spawn(|| {
+            let own = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build();
+            own.expect("the neighbour's runtime").block_on(async {
+                let mut attached = Site::attached(root.clone());
+                life(&mut attached, &theirs, kind, &dirs, bound, Some(&stop)).await
+            })
+        });
+        let both = runtime.block_on(life(&mut site, &own, kind, &dirs, bound, None));
+        stop.store(true, Ordering::SeqCst);
+        (both, neighbour.join().expect("the neighbour's thread"))
+    });
+    drop(site);
+    let mut compared = BTreeMap::new();
+    let differences = compare(0, &single.answers[0], &both.answers[0], &mut compared);
+    json!({
+        "lives": [own.len(), theirs.len()],
+        "compared": compared,
+        "answered": census(kind, &[both.answers[0].clone(), Vec::new()]),
+        "collisions": {"the neighbour's operations at the same time": neighbour.answers[1].len()},
+        "again": single.again + both.again + neighbour.again,
+        "differences": differences.iter().map(Difference::line).collect::<Vec<_>>(),
+        "control": control,
+        "shortest": Value::Null,
+    })
 }

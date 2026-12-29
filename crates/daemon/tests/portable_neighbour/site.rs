@@ -150,6 +150,18 @@ impl Site {
         self.up(dirs).await;
     }
 
+    /// A handle on a data root whose daemon another thread's site runs: it starts and stops nothing and has no client.
+    pub fn attached(root: PathBuf) -> Self {
+        Self {
+            daemon: None,
+            scene: None,
+            _state: private_dir(),
+            tier: private_dir(),
+            root,
+            client: None,
+        }
+    }
+
     pub fn connection_file(&self) -> PathBuf {
         host_runtime::runtime_dir_path(Some(&self.root))
             .expect("the runtime directory's path")
@@ -188,6 +200,9 @@ impl Site {
 
     /// Waits until the daemon holds at most `held` connections: the test's own client and the gateways that run.
     pub async fn settled(&self, held: u64) {
+        if held == u64::MAX {
+            return;
+        }
         let deadline = Instant::now() + Duration::from_secs(20);
         while self.live().await > held {
             assert!(Instant::now() < deadline, "a connection was never released");

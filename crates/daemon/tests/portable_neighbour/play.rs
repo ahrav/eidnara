@@ -138,6 +138,10 @@ struct World {
     apart: bool,
     sessions_apart: bool,
     kind: Kind,
+    /// Whether another thread plays on the same data root, so that no call waits for the daemon's connections to
+    /// settle; and the round of a life that is played over and over.
+    loose: bool,
+    round: u64,
 }
 
 impl World {
@@ -158,6 +162,8 @@ pub async fn play(steps: &[Step], kind: Kind, dirs: &Dirs, bound: Option<u64>) -
         apart: kind == Kind::Homes,
         sessions_apart: std::env::var("NEIGHBOUR_SESSIONS").is_ok_and(|word| word == "apart"),
         kind,
+        loose: false,
+        round: 0,
     };
     for (who, op) in steps {
         let who = usize::from(*who);
@@ -184,9 +190,64 @@ pub async fn play(steps: &[Step], kind: Kind, dirs: &Dirs, bound: Option<u64>) -
     }
 }
 
+/// Plays `steps` on `site` while another thread may play on the same data root: no call waits for the daemon's
+/// connections to settle. With `until`, the steps are played over and over, each round's puts under new names, until
+/// the flag is set; the answers are then those of every round.
+pub async fn life(
+    site: &mut Site,
+    steps: &[Step],
+    kind: Kind,
+    dirs: &Dirs,
+    bound: Option<u64>,
+    until: Option<&std::sync::atomic::AtomicBool>,
+) -> Played {
+    let mut tenants = [Tenant::new(kind, 0, dirs), Tenant::new(kind, 1, dirs)];
+    let mut world = World {
+        collisions: BTreeMap::new(),
+        again: 0,
+        bound: bound.map(|rows| rows.to_string()),
+        apart: false,
+        sessions_apart: false,
+        kind,
+        loose: true,
+        round: 0,
+    };
+    let stopped = || until.is_none_or(|stop| stop.load(std::sync::atomic::Ordering::SeqCst));
+    loop {
+        for (who, op) in steps {
+            if until.is_some() && stopped() {
+                break;
+            }
+            let who = usize::from(*who);
+            let answer = act(site, dirs, &mut tenants, who, op, &mut world).await;
+            let name = format!("{op:?}");
+            let name = name.split([' ', '{']).next().unwrap_or_default().to_owned();
+            tenants[who]
+                .answers
+                .push(json!({"op": name, "answer": answer}));
+        }
+        world.round += 1;
+        if stopped() {
+            break;
+        }
+    }
+    for tenant in &mut tenants {
+        tenant.gateway = None;
+    }
+    let [first, second] = tenants;
+    Played {
+        answers: [first.answers, second.answers],
+        collisions: world.collisions,
+        again: world.again,
+    }
+}
+
 /// The connections that the daemon of `who` holds while the play stands still: the test's client and each bound
 /// gateway under its data root.
 fn held(tenants: &[Tenant; 2], who: usize, world: &World) -> u64 {
+    if world.loose {
+        return u64::MAX;
+    }
     if world.apart {
         return 1 + u64::from(tenants[who].gateway.is_some());
     }
@@ -452,8 +513,13 @@ async fn act(
                 standing,
                 principal,
             };
+            // A life that is played over and over beside another puts under new names in each round.
+            let named = match world.round {
+                0 => NAMES[usize::from(name)].to_owned(),
+                round => format!("{}-{round}", NAMES[usize::from(name)]),
+            };
             let statement = SeedStatement::Put {
-                name: NAMES[usize::from(name)],
+                name: &named,
                 memory: memory(text),
                 writer: PRINCIPALS[usize::from(principal)],
             };
