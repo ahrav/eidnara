@@ -1,0 +1,23 @@
+{
+  "name": "a correct at the head gives the record a new revision under its key, with the content sent and in the name of the binding's principal, and keeps its source kind, its lineage and whose own it is",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "delta echo", "rationale": "the text ahead of the correct", "writer": "model", "lineage": "kept", "author": "alice"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept"}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"latest": "kept"}, "content": {"category": "FACT", "summary": "delta foxtrot", "rationale": "the first text that a correct gave"}}}, "expect": {"written": {"memory": "kept"}}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"first": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "changed", "memory": "kept"}}},
+    {"find": {"gateway": "g", "query": "foxtrot", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["kept"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"find": {"gateway": "g", "query": "echo", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-second-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"latest": "kept"}, "content": {"category": "FACT", "summary": "delta golf", "rationale": ""}}}, "expect": {"written": {"memory": "kept"}}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept"}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["kept"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"put": {"memory": "his", "workspace": "a", "category": "DECISION", "summary": "hotel", "rationale": "bob's own note", "writer": "assistant", "lineage": "his", "author": "bob", "own": true}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-third-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"latest": "his"}, "content": {"category": "DECISION", "summary": "hotel india", "rationale": "bob's own note, corrected"}}}, "expect": {"written": {"memory": "his"}}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "his"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "his"}}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "alice", "host_session": "t", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "h", "query": "hotel", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "his"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}}
+  ]
+}

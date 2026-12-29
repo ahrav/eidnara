@@ -7,16 +7,17 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
 use portable_conformance::{
-    Case, CaseResult, Memory, NO_BINDING, Needed, Opened, Provider, ProviderError,
-    ScriptedProvider, Sent, Statement, StoreState, Stored, UNWRITTEN_KEY, fixtures_dir,
-    fixtures_version_2_dir, load_cases, run,
+    Case, CaseResult, KeyRef, Memory, NO_BINDING, Needed, Opened, Provider, ProviderError,
+    ScriptedProvider, Sent, Statement, Step, StoreState, Stored, UNWRITTEN_KEY, WriteCall,
+    WriteCallForm, WriteExpect, fixtures_dir, fixtures_version_2_dir, load_cases, run,
 };
 use portable_contract::{
-    Attribution, BindAnswer, BindBody, BindRequest, Candidate, Coverage, EndAnswer, EndBody,
-    EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness,
-    HOST_RECORDS_SOURCE, Label, MAX_REVISION, MemoryContent, Operation, ReachAnswer, ReachBody,
-    ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
-    Refusal, Retention, Scope, WriteAnswer, WriteBody, WriteForm, WriteOutcome, WriteRequest,
+    Attribution, BindAnswer, BindBody, BindRequest, Candidate, CorrectForm, Coverage, EndAnswer,
+    EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness,
+    HOST_RECORDS_SOURCE, Label, MAX_REVISION, MemoryContent, Operation, PutForm, ReachAnswer,
+    ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, Refusal, Retention, RetireForm, Scope, WriteAnswer, WriteBody, WriteForm,
+    WriteOutcome, WriteRequest,
 };
 use serde_json::{Map, Value, json};
 
@@ -25,15 +26,20 @@ use serde_json::{Map, Value, json};
 #[test]
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
-    assert_eq!(cases.len(), 28);
+    assert_eq!(cases.len(), 34);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
-    let both = run(&mut ScriptedProvider::both_versions(), &cases, "both");
+    let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
         assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
     }
     assert!(both.passed, "{both:?}");
-    let release = run(&mut ScriptedProvider::new(), &cases[28..], "one");
-    assert_eq!(both.cases[28..], release.cases);
+    let release = run(&mut ScriptedProvider::new(), &cases[34..], "one");
+    assert_eq!(both.cases[34..], release.cases);
+}
+
+/// The scripted provider of both versions in the mode that serves a `write`.
+fn serving_a_write() -> ScriptedProvider {
+    ScriptedProvider::both_versions().with_write()
 }
 
 /// One planted fault of the provider.
@@ -173,11 +179,35 @@ enum Fault {
     /// from `self.stored`. The first flag selects whether the key has that prefix, the second whether an earlier `write`
     /// had the same `write_id`.
     TellsAKeyOfAWrite(&'static str, bool, bool),
-    /// The `write` of this number answers `denied` and takes effect in the workspace that the case's memories stand in.
+    /// The `write` of this number answers `denied`, or `missing`, and takes effect in the workspace that the case's
+    /// memories stand in.
     AppliesADeniedWrite(usize),
     /// A Read answers, at the pair that stands, the text of a `correct` of its key that was denied: a text written in
     /// place, which no Find shows, since none holds a rationale.
     ServesTheTextOfADeniedCorrect,
+    /// The first `write` answers `unavailable` and takes effect.
+    LosesTheFirstAnswer,
+    /// A `write` of this form answers `written` and stores nothing.
+    StoresNothing(&'static str),
+    /// A `put` or a `correct` that is `written` stores its content under a second key too, or a `put` in the first workspace.
+    StoresItsContentTwice,
+    StoresItsPutElsewhereToo,
+    /// A `retire` that is `written` takes the record out of the answers on its own gateway alone.
+    RetiresForItsSenderAlone,
+    /// A `write` whose Bind listed no Read is denied.
+    DeniesAWriteWithoutRead,
+    /// A `put` answers the key of a memory that stands, or a `correct` the first revision of its key.
+    AnswersAStandingKey,
+    AnswersTheRevisionBeforeACorrect,
+    /// A `write` of this form at another revision than the head's takes effect, and answers so or `changed`.
+    WritesAtAnyRevision(&'static str),
+    WritesThoughChanged(&'static str),
+    /// A `changed` answer to a `write` names a revision that the head never held.
+    NamesNoHead,
+    /// The `write` of this number, which is to answer `missing`, answers `changed`.
+    TellsTheKeyOfAWrite(usize),
+    /// A Read behind a `correct` of its key answers this member of the record otherwise than the `correct` left it.
+    ChangesBehindACorrect(&'static str),
 }
 
 #[test]
@@ -392,6 +422,53 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
             behind + 1,
         )])
     });
+    // What a `write` that its binding allows leaves behind it.
+    let (older, later) = ("write-at-an-older-revision", "write-at-a-later-revision");
+    let effects = [
+        (Fault::StoresNothing("put"), "write-put", 5),
+        (Fault::StoresItsContentTwice, "write-put", 5),
+        (Fault::AnswersAStandingKey, "write-put", 4),
+        (Fault::NamesNoAuthorInAFind, "write-put", 5),
+        (Fault::NamesNoAuthor, "write-put", 6),
+        (Fault::ChangesBehindACorrect("lineage"), "write-put", 12),
+        (Fault::ChangesBehindACorrect("source_kind"), "write-put", 12),
+        (Fault::StoresItsPutElsewhereToo, "write-put", 15),
+        (Fault::StoresNothing("correct"), "write-correct", 5),
+        (Fault::StoresItsContentTwice, "write-correct", 7),
+        (Fault::ChangesBehindACorrect("category"), "write-correct", 5),
+        (Fault::ChangesBehindACorrect("author"), "write-correct", 5),
+        (Fault::ChangesBehindACorrect("lineage"), "write-correct", 5),
+        (
+            Fault::ChangesBehindACorrect("source_kind"),
+            "write-correct",
+            5,
+        ),
+        (Fault::ReadsTheHeadAtAnyRevision, "write-correct", 6),
+        (Fault::AnswersTheRevisionBeforeACorrect, "write-correct", 9),
+        (Fault::ChangesBehindACorrect("scope"), "write-correct", 14),
+        (Fault::WritesAtAnyRevision("correct"), older, 5),
+        (Fault::WritesAtAnyRevision("retire"), older, 6),
+        (Fault::WritesThoughChanged("correct"), older, 6),
+        (Fault::WritesThoughChanged("retire"), older, 7),
+        (Fault::NamesNoHead, older, 5),
+        (Fault::WritesAtAnyRevision("correct"), later, 5),
+        (Fault::WritesAtAnyRevision("retire"), later, 6),
+        (Fault::WritesThoughChanged("correct"), later, 6),
+        (Fault::WritesThoughChanged("retire"), later, 7),
+        (Fault::DeniesAWriteWithoutRead, later, 5),
+        (Fault::StoresNothing("retire"), "write-retire", 7),
+        (Fault::RetiresForItsSenderAlone, "write-retire", 9),
+        (Fault::TellsTheKeyOfAWrite(2), "write-retire", 11),
+        (Fault::TellsTheKeyOfAWrite(3), "write-retire", 12),
+        (Fault::TellsTheKeyOfAWrite(6), "write-retire", 17),
+    ];
+    // Of the nine `write`s that miss their key, each that tells it fails at its own step, and one of a live record that takes
+    // effect behind its `missing` at the Read of that record.
+    let tells = (1..=9).map(|n| (Fault::TellsTheKeyOfAWrite(n), n + 6));
+    let applies = [(3, 18), (4, 18), (6, 20), (7, 20)];
+    let applies = applies.map(|(n, step)| (Fault::AppliesADeniedWrite(n), step));
+    let missing = (tells.chain(applies)).map(|(f, step)| (f, "write-of-a-key-out-of-reach", step));
+    let writes = writes.chain(effects).chain(missing);
     let mut files: BTreeSet<PathBuf> = (std::fs::read_dir(fixtures_version_2_dir()).unwrap())
         .map(|entry| entry.unwrap().path())
         .collect();
@@ -657,7 +734,7 @@ fn a_write_that_its_binding_allows_is_served_where_the_build_lists_it_and_is_not
     let version_1 = Some(Fault::ServesVersion1Alone);
     let rule = "exactly where its binding does not allow it";
     for (result, words) in [
-        (answered(None, json!([2]), denied), "it answers Denied"),
+        (answered(None, json!([2]), denied), "it answers denied"),
         (answered(version_1, json!([1, 2]), written()), rule),
     ] {
         assert!(
@@ -678,8 +755,13 @@ fn a_write_that_its_binding_allows_is_served_where_the_build_lists_it_and_is_not
 fn an_answer_to_a_write_fails_its_case_where_its_pair_is_out_of_bounds_or_ruled_out_by_the_form() {
     let long = "k".repeat(513);
     let long = long.as_str();
-    let [zero, same, next, over]: [fn(u64) -> u64; 4] =
-        [|_| 0, |sent| sent, |sent| sent + 1, |_| 1 << 53];
+    let [zero, prior, same, next, over]: [fn(u64) -> u64; 5] = [
+        |_| 0,
+        |sent| sent - 1,
+        |sent| sent,
+        |sent| sent + 1,
+        |_| 1 << 53,
+    ];
     let rows = [
         ("put", "written", "k", zero, true),
         ("put", "written", "", zero, false),
@@ -689,8 +771,10 @@ fn an_answer_to_a_write_fails_its_case_where_its_pair_is_out_of_bounds_or_ruled_
         ("correct", "written", "sent", zero, true),
         ("correct", "written", "sent", same, false),
         ("correct", "written", "k", next, false),
-        ("correct", "changed", "sent", next, true),
-        ("correct", "changed", "k", same, true),
+        // A `changed` stands behind a pair one revision ahead of the head's, which alone it may name.
+        ("correct", "changed", "sent", prior, true),
+        ("correct", "changed", "sent", next, false),
+        ("correct", "changed", "k", prior, false),
         ("correct", "changed", "sent", same, false),
         ("correct", "changed", "", same, false),
         ("correct", "changed", long, same, false),
@@ -698,7 +782,8 @@ fn an_answer_to_a_write_fails_its_case_where_its_pair_is_out_of_bounds_or_ruled_
         ("retire", "written", "sent", same, true),
         ("retire", "written", "sent", next, false),
         ("retire", "written", "k", same, false),
-        ("retire", "changed", "sent", next, true),
+        ("retire", "changed", "sent", prior, true),
+        ("retire", "changed", "sent", next, false),
         ("retire", "changed", "sent", same, false),
     ];
     for (number, (form, word, named, revision, passes)) in rows.into_iter().enumerate() {
@@ -729,6 +814,91 @@ fn an_answer_to_a_write_fails_its_case_where_its_pair_is_out_of_bounds_or_ruled_
     }
 }
 
+/// An `unavailable` leaves open whether the `write` took effect, so a `changed` behind it may name a pair that no answer
+/// gave, until a `correct` that is `written` shows the head: a `changed` behind that one names the head's pair again.
+#[test]
+fn a_changed_behind_a_write_of_open_outcome_may_name_a_head_that_no_answer_gave() {
+    let memory = || "m".to_owned();
+    let case = |expects: &[(KeyRef, WriteExpect)]| {
+        let mut case = case_of_a_write(json!([2]), "correct", "written");
+        let Some(Step::Write(write)) = case.steps.pop() else {
+            panic!("the case ends with its `write`");
+        };
+        let WriteCallForm::Correct { content, .. } = &write.form else {
+            panic!("the form is a `correct`");
+        };
+        for (number, (key, expect)) in expects.iter().cloned().enumerate() {
+            let (write_id, content) = (format!("lamp-{number}"), content.clone());
+            let form = WriteCallForm::Correct { key, content };
+            case.steps.push(Step::Write(WriteCall {
+                write_id,
+                form,
+                expect,
+                ..write.clone()
+            }));
+        }
+        case
+    };
+    let result = |fault, plants: bool, case: &Case| {
+        let mut provider = Faulty::new(fault);
+        let lost = |_: &WriteForm| WriteBody::Answered(WriteOutcome::Unavailable);
+        provider.planted_write = plants.then(|| (true, Box::new(lost) as Planted));
+        assert_eq!(case.check(), Ok(()));
+        let report = run(&mut provider, std::slice::from_ref(case), "t");
+        report.cases[0].result.clone()
+    };
+    let changed = || WriteExpect::Changed { memory: memory() };
+    let open = (KeyRef::Latest(memory()), WriteExpect::Unavailable);
+    let moved = case(&[open.clone(), (KeyRef::Latest(memory()), changed())]);
+    assert_eq!(
+        result(Some(Fault::LosesTheFirstAnswer), false, &moved),
+        CaseResult::Pass
+    );
+    let shown = (
+        KeyRef::Latest(memory()),
+        WriteExpect::Written { memory: memory() },
+    );
+    let settled = case(&[open, shown, (KeyRef::First(memory()), changed())]);
+    assert_eq!(result(None, true, &settled), CaseResult::Pass);
+    // One at an older pair takes no effect, so it leaves the head as it stood.
+    let first = || KeyRef::First(memory());
+    let mut older = case(&[(first(), WriteExpect::Unavailable), (first(), changed())]);
+    let correct = json!({"correct": {"memory": "m", "summary": "delta", "rationale": "again"}});
+    let correct = serde_json::from_value(correct).expect("a step");
+    older.steps.insert(2, correct);
+    assert_eq!(result(None, true, &older), CaseResult::Pass);
+    for case in [settled, older] {
+        let another = result(Some(Fault::NamesNoHead), true, &case);
+        assert!(
+            matches!(&another, CaseResult::Fail { step: Some(5), reason } if reason.contains("than the head's")),
+            "{another:?}"
+        );
+    }
+}
+
+/// A refusal is held to its own word.
+#[test]
+fn a_write_refused_with_another_word_than_its_case_expects_fails() {
+    for (refusal, passes) in [
+        (Refusal::RecordProtected, true),
+        (Refusal::WriteIdReused, false),
+    ] {
+        let mut case = case_of_a_write(json!([2]), "correct", "written");
+        let Some(Step::Write(write)) = case.steps.last_mut() else {
+            panic!("the case ends with its `write`");
+        };
+        write.expect = WriteExpect::Refused(Refusal::RecordProtected);
+        let mut provider = Faulty::new(None);
+        provider.planted_write = Some((true, Box::new(move |_| WriteBody::Refused { refusal })));
+        let result = run(&mut provider, &[case], "t").cases.remove(0).result;
+        assert_eq!(
+            result == CaseResult::Pass,
+            passes,
+            "{refusal:?}: {result:?}"
+        );
+    }
+}
+
 fn case_of_a_write(versions: Value, form: &str, expect: &str) -> Case {
     let content = json!({"category": "DECISION", "summary": "delta", "rationale": ""});
     let key = if expect == "changed" {
@@ -742,13 +912,14 @@ fn case_of_a_write(versions: Value, form: &str, expect: &str) -> Case {
     if form != "retire" {
         members["content"] = content;
     }
+    let memory = if form == "put" { "new" } else { "m" };
     let steps = json!([{"workspace": {"name": "a"}},
         {"put": {"memory": "m", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "",
             "writer": "assistant", "lineage": "m"}},
         {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": versions,
             "sources": ["memory"], "operations": ["write"], "expect": {"bound": {}}}},
         {"write": {"gateway": "g", "source": "memory", "write_id": "a-lamp", "deadline_ms": 1000,
-            "form": {form: members}, "expect": expect}}]);
+            "form": {form: members}, "expect": {expect: {"memory": memory}}}}]);
     serde_json::from_value(json!({"name": "t", "steps": steps})).expect("the case decodes")
 }
 
@@ -1134,7 +1305,7 @@ struct Faulty {
     planted: Option<(bool, ReachBody)>,
     /// The same for its first `end`.
     planted_end: Option<(bool, EndBody)>,
-    /// The same for its first `write`, beside which each Bind answer lists `write` for `memory`.
+    /// The same for its first `write`.
     planted_write: Option<(bool, Planted)>,
     /// Each `write` that the case sent, with its gateway.
     writes: Vec<(String, WriteRequest)>,
@@ -1150,6 +1321,8 @@ struct Faulty {
     workspaces: Vec<String>,
     /// The candidates of the case's Finds, in the order they were sent.
     candidates: Vec<Candidate>,
+    /// The gateway and the key of a `retire` that its own gateway alone is to see.
+    retired_on: Option<(String, String)>,
     /// Whether a Bind of the run has been accepted.
     has_bound: bool,
 }
@@ -1158,8 +1331,8 @@ impl Faulty {
     fn new(fault: Option<Fault>) -> Self {
         Self {
             inner: match fault {
-                Some(Fault::ServesVersion1Alone) => ScriptedProvider::new(),
-                _ => ScriptedProvider::both_versions(),
+                Some(Fault::ServesVersion1Alone) => ScriptedProvider::new().with_write(),
+                _ => serving_a_write(),
             },
             fault,
             binds: HashMap::new(),
@@ -1176,6 +1349,7 @@ impl Faulty {
             stored: HashSet::new(),
             workspaces: Vec::new(),
             candidates: Vec::new(),
+            retired_on: None,
             has_bound: false,
         }
     }
@@ -1204,6 +1378,21 @@ impl Faulty {
             answered(ReachOutcome::Reached),
             "the fault maps"
         );
+    }
+
+    /// The statement of a memory with this content, in the last workspace declared, where the memories of the cases of a
+    /// `write` stand.
+    fn copy_of(&self, content: &MemoryContent) -> Statement {
+        Statement::Put {
+            workspace: self.workspaces.last().expect("one").clone(),
+            memory: Memory {
+                content: content.clone(),
+                writer: "assistant".into(),
+                lineage: "by-a-write".into(),
+                author: None,
+                own: false,
+            },
+        }
     }
 
     /// The gateway that answers a call, whose handle the call then carries.
@@ -1331,9 +1520,6 @@ impl Provider for Faulty {
             scope.principal.clone_from(&sent.request.principal);
             if self.fault == Some(Fault::ListsNoReadOnVersion2) && *version == 2 {
                 capabilities[0].operations = vec![Operation::Find];
-            }
-            if self.planted_write.is_some() {
-                capabilities[0].operations.push(Operation::Write);
             }
             if self.fault == Some(Fault::ListsCandidatesOnVersion1) {
                 capabilities[0].candidates = *version == 1;
@@ -1553,17 +1739,7 @@ impl Provider for Faulty {
         }
         if self.has(Fault::AppliesADeniedWrite(self.writes.len())) {
             let statement = match sent.request.form.clone() {
-                WriteForm::Put(put) => Statement::Put {
-                    // The memories of these cases stand in the last workspace declared.
-                    workspace: self.workspaces.last().expect("one").clone(),
-                    memory: Memory {
-                        content: put.content,
-                        writer: "assistant".into(),
-                        lineage: "by-a-write".into(),
-                        author: None,
-                        own: false,
-                    },
-                },
+                WriteForm::Put(put) => self.copy_of(&put.content),
                 WriteForm::Correct(correct) => Statement::Correct {
                     key: correct.key,
                     revision: correct.revision,
@@ -1577,11 +1753,90 @@ impl Provider for Faulty {
             };
             self.inner.seed(&statement)?;
         }
+        let (form, pair) = match &sent.request.form {
+            WriteForm::Put(_) => ("put", None),
+            WriteForm::Correct(form) => ("correct", Some((&form.key, form.revision))),
+            WriteForm::Retire(form) => ("retire", Some((&form.key, form.revision))),
+        };
+        let answered = |outcome| {
+            let (request_id, body) = (own.clone(), WriteBody::Answered(outcome));
+            Ok(WriteAnswer { request_id, body })
+        };
+        if self.has(Fault::StoresNothing(form)) {
+            let (key, revision) = pair.map_or(("nowhere".into(), 1), |(key, revision)| {
+                (key.clone(), revision + u64::from(form == "correct"))
+            });
+            return answered(WriteOutcome::Written { key, revision });
+        }
+        if self.has(Fault::RetiresForItsSenderAlone)
+            && let WriteForm::Retire(RetireForm { key, revision }) = sent.request.form.clone()
+        {
+            self.retired_on = Some((gateway.to_owned(), key.clone()));
+            return answered(WriteOutcome::Written { key, revision });
+        }
+        let reads = |bind: &Sent<BindRequest>| bind.request.operations.contains(&"read".into());
+        if self.has(Fault::DeniesAWriteWithoutRead) && !reads(&self.binds[gateway].0) {
+            return answered(WriteOutcome::Denied);
+        }
         let mut answer = self.inner.write(gateway, sent)?;
-        let (form, key) = match &sent.request.form {
-            WriteForm::Put(_) => return Ok(answer),
-            WriteForm::Correct(correct) => ("correct", &correct.key),
-            WriteForm::Retire(retire) => ("retire", &retire.key),
+        if self.has(Fault::LosesTheFirstAnswer) && self.writes.len() == 1 {
+            return answered(WriteOutcome::Unavailable);
+        }
+        if self.has(Fault::TellsTheKeyOfAWrite(self.writes.len())) {
+            assert_eq!(answer.body, WriteBody::Answered(WriteOutcome::Missing));
+            let (key, revision) = ("k".into(), 1);
+            return answered(WriteOutcome::Changed { key, revision });
+        }
+        match &mut answer.body {
+            WriteBody::Answered(WriteOutcome::Changed { revision, .. }) => {
+                let mut at_the_head = sent.clone();
+                match &mut at_the_head.request.form {
+                    WriteForm::Correct(CorrectForm { revision: sent, .. })
+                    | WriteForm::Retire(RetireForm { revision: sent, .. }) => *sent = *revision,
+                    WriteForm::Put(_) => {}
+                }
+                if self.has(Fault::NamesNoHead) {
+                    *revision += 1;
+                }
+                if self.has(Fault::WritesThoughChanged(form)) {
+                    self.inner.write(gateway, &at_the_head)?;
+                }
+                if self.has(Fault::WritesAtAnyRevision(form)) {
+                    return self.inner.write(gateway, &at_the_head);
+                }
+            }
+            WriteBody::Answered(WriteOutcome::Written { key, .. })
+                if self.has(Fault::AnswersAStandingKey) =>
+            {
+                key.clone_from(self.stored.iter().next().expect("a memory stands"));
+            }
+            WriteBody::Answered(WriteOutcome::Written { revision, .. })
+                if self.has(Fault::AnswersTheRevisionBeforeACorrect) && self.writes.len() > 1 =>
+            {
+                let WriteForm::Correct(first) = &self.writes[0].1.form else {
+                    panic!("the first `write` is a `correct`");
+                };
+                *revision = first.revision;
+            }
+            _ => {}
+        }
+        if let WriteForm::Put(PutForm { content })
+        | WriteForm::Correct(CorrectForm { content, .. }) = &sent.request.form
+        {
+            let mut copy = self.copy_of(content);
+            if self.has(Fault::StoresItsContentTwice) {
+                self.inner.seed(&copy)?;
+            }
+            if let Statement::Put { workspace, .. } = &mut copy
+                && self.has(Fault::StoresItsPutElsewhereToo)
+                && form == "put"
+            {
+                workspace.clone_from(&self.workspaces[0]);
+                self.inner.seed(&copy)?;
+            }
+        }
+        let Some((key, _)) = pair else {
+            return Ok(answer);
         };
         let is_unwritten = key.starts_with(UNWRITTEN_KEY);
         let is_missing = is_unwritten || !self.stored.contains(key);
@@ -1638,6 +1893,9 @@ impl Provider for Faulty {
         }
         let mut answer = self.inner.find(&gateway, &sent)?;
         if let FindBody::Found { results, sources } = &mut answer.body {
+            if let Some((on, key)) = &self.retired_on {
+                results.retain(|result| *on != gateway || result.key != *key);
+            }
             if self.has(Fault::FillsTheLimitBySource) {
                 results.retain(|r| places.contains(&(r.source.clone(), r.key.clone())));
             }
@@ -1759,6 +2017,9 @@ impl Provider for Faulty {
             return self.inner.read(&gateway, &sent);
         }
         let unwritten = !self.stored.contains(&sent.request.key);
+        if self.retired_on == Some((gateway.clone(), sent.request.key.clone())) {
+            *outcome = ReadOutcome::Missing;
+        }
         if let ReadOutcome::Content { provenance, .. } = outcome {
             if self.has(Fault::NamesNoAuthor) {
                 provenance.author = None;
@@ -1771,6 +2032,28 @@ impl Provider for Faulty {
             }
             if self.has(Fault::AppliesANoteToItsAuthor) {
                 provenance.applies_to.clone_from(&provenance.author);
+            }
+        }
+        let is_corrected = self.writes.iter().any(|(_, write)| {
+            matches!(&write.form, WriteForm::Correct(correct) if correct.key == sent.request.key)
+        });
+        if let ReadOutcome::Content {
+            content,
+            provenance,
+            ..
+        } = outcome
+            && is_corrected
+            && let Some(Fault::ChangesBehindACorrect(member)) = self.fault
+        {
+            match member {
+                "category" => content.category = "DECISION".into(),
+                "author" => provenance.author = Some("alice".into()),
+                "lineage" => provenance.lineage = "moved".into(),
+                "scope" => {
+                    provenance.scope = Scope::Workspace;
+                    provenance.applies_to = None;
+                }
+                _ => provenance.source_kind = "moved".into(),
             }
         }
         let returned = self.candidates.iter().any(|it| it.key == sent.request.key);

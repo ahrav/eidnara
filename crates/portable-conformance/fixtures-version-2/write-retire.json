@@ -1,0 +1,23 @@
+{
+  "name": "a retire at the head takes the record out of every answer, and its key then answers missing to a Read and to a write, for a record of a statement and for one of a put",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "the memory that stays", "writer": "assistant", "lineage": "kept"}},
+    {"put": {"memory": "gone", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "a memory that a write retires", "writer": "assistant", "lineage": "gone"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "alice", "host_session": "t", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"read": {"gateway": "g", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "name": "unwritten", "expect": {"outcome": "missing"}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"latest": "gone"}}}, "expect": {"written": {"memory": "gone"}}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["kept"], "excludes": ["gone"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "gone"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}},
+    {"find": {"gateway": "h", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["kept"], "excludes": ["gone"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "gone"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-second-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"latest": "gone"}, "content": {"category": "DECISION", "summary": "delta", "rationale": "a text that no answer holds"}}}, "expect": {"missing": {}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-third-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"latest": "gone"}}}, "expect": {"missing": {}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-fourth-lamp", "deadline_ms": 5000, "form": {"put": {"content": {"category": "DECISION", "summary": "delta", "rationale": "a memory that one write starts and another retires"}}}, "expect": {"written": {"memory": "brief"}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-fifth-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"latest": "brief"}}}, "expect": {"written": {"memory": "brief"}}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["kept"], "excludes": ["gone", "brief"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"first": "brief"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-sixth-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"latest": "brief"}, "content": {"category": "DECISION", "summary": "delta", "rationale": "a text that no answer holds"}}}, "expect": {"missing": {}}}}
+  ]
+}

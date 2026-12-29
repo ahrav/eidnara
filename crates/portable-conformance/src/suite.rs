@@ -14,8 +14,9 @@ use portable_contract::{
     Capability, Coverage, EndBody, EndOutcome, EndRequest, FindBody, FindRequest, FindResult,
     Freshness, HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed, MemoryContent, NAME_BYTES, Operation,
-    ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadBody, ReadOutcome, ReadRequest,
-    Refusal, Retention, Scope, WriteBody, WriteForm, WriteOutcome, choose_version, decode_request,
+    PutForm, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadBody, ReadOutcome,
+    ReadRequest, Refusal, Retention, Scope, WriteBody, WriteForm, WriteOutcome, choose_version,
+    decode_request,
 };
 use serde::Serialize;
 use serde_json::Map;
@@ -23,7 +24,8 @@ use serde_json::Map;
 use crate::case::{
     BindCall, BindExpect, Case, CaseError, EndCall, EndExpect, FindCall, FindExpect, Grant, KeyRef,
     MEMORY_SOURCE, Needed, ReachCall, ReachExpect, ReadCall, ReadWord, Step, WorkspaceStatement,
-    WriteCall, WriteExpect, load_cases, may_name, of_contract, one_report, source_name,
+    WriteCall, WriteCallForm, WriteExpect, load_cases, may_name, of_contract, one_report,
+    source_name,
 };
 use crate::provider::{
     Caution, MAX_ROOT_BYTES, Memory, PROGRAM_FAILED, Provider, ProviderError, Sent, Statement,
@@ -246,6 +248,39 @@ struct Remembered {
     caution: Option<Caution>,
     /// Whether a hide or a retirement named the memory, which every binding then reads as an unwritten key.
     gone: bool,
+    /// Whether the source kind and the lineage are the provider's choice, since a `write` put the memory, and no Read has
+    /// answered them yet: the first that does states them for every later one.
+    is_unstated: bool,
+    /// Whether a `write` at the latest pair was answered `unavailable`, so that the head may be a pair the run never saw.
+    may_have_moved: bool,
+}
+
+impl Remembered {
+    /// Moves the memory to the pair that a correction gave it, by a statement or by a `write`, and to its text.
+    fn corrected(&mut self, stored: Stored, content: MemoryContent) -> Result<(), String> {
+        let Stored { key, revision } = stored;
+        if key != self.key {
+            return Err(
+                "a correction keeps its key, and the provider gave the memory another".into(),
+            );
+        }
+        if self.issued.contains(&revision) {
+            return Err(
+                "a correction gives the memory another revision, and the provider kept its own"
+                    .into(),
+            );
+        }
+        self.latest = revision;
+        self.issued.push(revision);
+        self.caution = None;
+        self.may_have_moved = false;
+        self.memory.content = content;
+        let held = &self.memory;
+        if !within_bounds(&held.content, &held.writer, &held.lineage) {
+            self.past_bound.insert(revision);
+        }
+        Ok(())
+    }
 }
 
 /// The words of the report for a provider's failure, with its party first.
@@ -434,24 +469,8 @@ impl Run<'_> {
                     workspace,
                     memory: memory.clone(),
                 };
-                let Stored { key, revision } = self.stored(&statement)?;
-                if state.memories.values().any(|other| other.key == key) {
-                    return Err("the provider stored the memory under another memory's key".into());
-                }
-                let past = !within_bounds(&memory.content, &memory.writer, &memory.lineage);
-                let remembered = Remembered {
-                    memory,
-                    home: put.workspace.clone(),
-                    key,
-                    first: revision,
-                    latest: revision,
-                    issued: vec![revision],
-                    past_bound: past.then_some(revision).into_iter().collect(),
-                    copied: None,
-                    caution: None,
-                    gone: false,
-                };
-                state.memories.insert(put.memory.clone(), remembered);
+                let stored = self.stored(&statement)?;
+                state.remember(&put.memory, &put.workspace, memory, stored)?;
             }
             Step::Correct(correct) => {
                 let memory = state.memories.get_mut(&correct.memory).expect("checked");
@@ -461,26 +480,12 @@ impl Run<'_> {
                     summary: correct.summary.clone(),
                     rationale: correct.rationale.clone(),
                 };
-                let Stored { key, revision } = self.stored(&statement)?;
-                if key != memory.key {
-                    return Err(
-                        "a correction keeps its key, and the provider gave the memory another"
-                            .into(),
-                    );
-                }
-                if memory.issued.contains(&revision) {
-                    return Err("a correction gives the memory another revision, and the provider kept its own".into());
-                }
-                memory.latest = revision;
-                memory.issued.push(revision);
-                memory.caution = None;
-                let content = &mut memory.memory.content;
-                content.summary.clone_from(&correct.summary);
-                content.rationale.clone_from(&correct.rationale);
-                let held = &memory.memory;
-                if !within_bounds(&held.content, &held.writer, &held.lineage) {
-                    memory.past_bound.insert(revision);
-                }
+                let content = MemoryContent {
+                    category: memory.memory.content.category.clone(),
+                    summary: correct.summary.clone(),
+                    rationale: correct.rationale.clone(),
+                };
+                memory.corrected(self.stored(&statement)?, content)?;
             }
             Step::Retire(retire) => {
                 let memory = state.memories.get_mut(&retire.memory).expect("checked");
@@ -852,20 +857,25 @@ impl Run<'_> {
         let (id, malformed) = judged(&sent.line());
         echoed(id.as_deref(), answer.request_id.as_deref())?;
         encodes(&answer.body)?;
-        let answered = match &answer.body {
-            WriteBody::Refused { refusal } => WriteExpect::Refused(*refusal),
-            WriteBody::Answered(outcome) => match outcome {
-                WriteOutcome::Written { .. } => WriteExpect::Written,
-                WriteOutcome::Changed { .. } => WriteExpect::Changed,
-                WriteOutcome::Missing => WriteExpect::Missing,
-                WriteOutcome::Denied => WriteExpect::Denied,
-                WriteOutcome::Unavailable => WriteExpect::Unavailable,
-                _ => return Err("the `write` answers a word this suite does not know".into()),
-            },
+        let is_met = match (&write.expect, &answer.body) {
+            (WriteExpect::Refused(expected), WriteBody::Refused { refusal }) => expected == refusal,
+            (expected, WriteBody::Answered(outcome)) => matches!(
+                (expected, outcome),
+                (WriteExpect::Written { .. }, WriteOutcome::Written { .. })
+                    | (WriteExpect::Changed { .. }, WriteOutcome::Changed { .. })
+                    | (WriteExpect::Missing { .. }, WriteOutcome::Missing)
+                    | (WriteExpect::Denied, WriteOutcome::Denied)
+                    | (WriteExpect::Unavailable, WriteOutcome::Unavailable)
+            ),
+            _ => false,
         };
-        if answered != write.expect {
+        if !is_met {
+            let answered = match &answer.body {
+                WriteBody::Refused { refusal } => format!("the refusal {refusal:?}"),
+                WriteBody::Answered(outcome) => write_word(outcome).to_owned(),
+            };
             return Err(format!(
-                "expected the `write` to answer {:?}, it answers {answered:?}",
+                "expected the `write` to answer {:?}, it answers {answered}",
                 write.expect
             ));
         }
@@ -877,13 +887,17 @@ impl Run<'_> {
         }
         let (gateway, handle_of) = (&write.gateway, write.handle_of.as_ref());
         if state.allows(gateway, handle_of, &write.source, Operation::Write)
-            == (answered == WriteExpect::Denied)
+            == (write.expect == WriteExpect::Denied)
         {
             return Err(
                 "a `write` answers denied exactly where its binding does not allow it".into(),
             );
         }
-        state.shows_version(CONTRACT_VERSION_2, true)
+        state.shows_version(CONTRACT_VERSION_2, true)?;
+        if let WriteBody::Answered(outcome) = &answer.body {
+            state.took_effect(write, outcome)?;
+        }
+        Ok(())
     }
 }
 
@@ -942,6 +956,90 @@ fn served_versions(
 }
 
 impl CaseState {
+    /// Keeps a memory that a statement or a `write` put, under the pair the provider gave it.
+    fn remember(
+        &mut self,
+        name: &str,
+        home: &str,
+        memory: Memory,
+        Stored { key, revision }: Stored,
+    ) -> Result<&mut Remembered, String> {
+        if self.memories.values().any(|other| other.key == key) {
+            return Err("the provider stored the memory under another memory's key".into());
+        }
+        let past = !within_bounds(&memory.content, &memory.writer, &memory.lineage);
+        let remembered = Remembered {
+            memory,
+            home: home.to_owned(),
+            key,
+            first: revision,
+            latest: revision,
+            issued: vec![revision],
+            past_bound: past.then_some(revision).into_iter().collect(),
+            copied: None,
+            caution: None,
+            gone: false,
+            is_unstated: false,
+            may_have_moved: false,
+        };
+        let entry = self.memories.entry(name.to_owned());
+        Ok(entry.insert_entry(remembered).into_mut())
+    }
+
+    /// Moves the memory that a `write` names by the effect its answer states, so that each later step is held to the
+    /// record as the `write` left it, and holds `changed` to the head's pair. The record's author is the principal of the
+    /// binding, in whose name the revision is written.
+    fn took_effect(&mut self, write: &WriteCall, outcome: &WriteOutcome) -> Result<(), String> {
+        match (&write.expect, outcome) {
+            (WriteExpect::Written { memory }, WriteOutcome::Written { key, revision }) => {
+                let (key, revision) = (key.clone(), *revision);
+                let grant = &self.grants[&write.gateway];
+                let (home, author) = (grant.workspace.clone(), Some(grant.principal.clone()));
+                let stored = Stored { key, revision };
+                match &write.form {
+                    WriteCallForm::Put(PutForm { content }) => {
+                        let content = content.clone();
+                        let (writer, lineage) = (String::new(), String::new());
+                        let own = false;
+                        let put = Memory {
+                            content,
+                            writer,
+                            lineage,
+                            author,
+                            own,
+                        };
+                        self.remember(memory, &home, put, stored)?.is_unstated = true;
+                    }
+                    WriteCallForm::Correct { content, .. } => {
+                        let corrected = self.memories.get_mut(memory).expect("checked");
+                        corrected.corrected(stored, content.clone())?;
+                        corrected.memory.author = author;
+                    }
+                    WriteCallForm::Retire { .. } => {
+                        self.memories.get_mut(memory).expect("checked").gone = true;
+                    }
+                }
+            }
+            (WriteExpect::Changed { memory }, WriteOutcome::Changed { key, revision }) => {
+                let head = &self.memories[memory];
+                let unseen = head.may_have_moved && !head.issued.contains(revision);
+                if *key != head.key || !(*revision == head.latest || unseen) {
+                    return Err("the `changed` answer names another pair than the head's".into());
+                }
+            }
+            (_, WriteOutcome::Unavailable) => {
+                if let Some(key) = write.form.key()
+                    && let (_, sent) = self.pair(key)
+                    && let Some(memory) = key.memory().and_then(|of| self.memories.get_mut(of))
+                {
+                    memory.may_have_moved |= sent == memory.latest;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
     /// Whether the call's handle is its own gateway's binding, and both what the binding allows and the Bind answer's
     /// capabilities, those of `memory` for an alias a `reach` mapped, allow the operation on the source.
     fn allows(
@@ -1461,6 +1559,16 @@ impl Run<'_> {
         {
             return Err(format!("the answer differs from the answer of {earlier:?}"));
         }
+        // The answer passed, so it is of the record: the first for a `put` of a `write` states its source kind and lineage.
+        if of_records
+            && let ReadBody::Answered(ReadOutcome::Content { provenance, .. }) = &answer.body
+            && let Some(memory) = read.key.memory()
+            && let Some(memory) = state.memories.get_mut(memory)
+        {
+            memory.is_unstated = false;
+            memory.memory.writer.clone_from(&provenance.source_kind);
+            memory.memory.lineage.clone_from(&provenance.lineage);
+        }
         if let Some(name) = &read.name {
             state.reads.insert(name.clone(), answer.body);
         }
@@ -1571,9 +1679,9 @@ fn read_met(
                 Err("the content is not the memory's text".into())
             } else if stated || cautioned {
                 Err("the provenance's label is not the one the memory is served with".into())
-            } else if provenance.source_kind != memory.writer {
+            } else if !remembered.is_unstated && provenance.source_kind != memory.writer {
                 Err("the provenance's source kind is not the memory's writer".into())
-            } else if provenance.lineage != memory.lineage {
+            } else if !remembered.is_unstated && provenance.lineage != memory.lineage {
                 Err("the provenance's lineage is not the memory's".into())
             } else {
                 // A binding of version 1 is sent neither member, and each record it reads has the scope `workspace`.
@@ -1608,6 +1716,17 @@ fn outcome_in_range(outcome: &ReadOutcome) -> bool {
         }
         ReadOutcome::Changed { key, revision } => pair_bounds(key, *revision).is_ok(),
         _ => true,
+    }
+}
+
+/// The word of a `write`'s answer, without the pair, which differs between two runs of one provider.
+fn write_word(outcome: &WriteOutcome) -> &'static str {
+    match outcome {
+        WriteOutcome::Written { .. } => "written",
+        WriteOutcome::Changed { .. } => "changed",
+        WriteOutcome::Missing => "missing",
+        WriteOutcome::Denied => "denied",
+        _ => "unavailable",
     }
 }
 

@@ -1,0 +1,22 @@
+{
+  "name": "a put starts a record of the binding's workspace, which a Find and a Read answer to each principal there and to none elsewhere, and which a later correct moves under its key",
+  "steps": [
+    {"workspace": {"name": "b"}},
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "a memory that stood ahead of the write", "writer": "assistant", "lineage": "kept"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"put": {"content": {"category": "DECISION", "summary": "delta echo", "rationale": "a memory that the write started"}}}, "expect": {"written": {"memory": "new"}}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "includes": ["kept", "new"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "new"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "new"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept"}}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "alice", "host_session": "t", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "new"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "new"}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-second-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"latest": "new"}, "content": {"category": "DECISION", "summary": "delta foxtrot", "rationale": "the text that the correct gave"}}}, "expect": {"written": {"memory": "new"}}}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"first": "new"}, "deadline_ms": 1000, "expect": {"outcome": "changed", "memory": "new"}}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "new"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "new"}}},
+    {"find": {"gateway": "h", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "includes": ["kept", "new"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"bind": {"gateway": "k", "workspace": "b", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "k", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "k", "source": "memory", "key": {"latest": "new"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}}
+  ]
+}

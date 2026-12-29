@@ -1,0 +1,26 @@
+{
+  "name": "a correct and a retire answer missing, equal but for the request id, for an unwritten key, a key of another workspace, one of another principal's own note and a retired one, and write nothing",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"workspace": {"name": "b"}},
+    {"put": {"memory": "theirs", "workspace": "b", "category": "DECISION", "summary": "delta", "rationale": "a memory of the other workspace", "writer": "assistant", "lineage": "theirs"}},
+    {"put": {"memory": "hers", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "alice's own note", "writer": "assistant", "lineage": "hers", "author": "alice", "own": true}},
+    {"put": {"memory": "gone", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "a memory the workspace no longer holds", "writer": "assistant", "lineage": "gone"}},
+    {"retire": {"memory": "gone"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"correct": {"key": "unwritten", "content": {"category": "DECISION", "summary": "delta", "rationale": "a text that no answer holds"}}}, "name": "unwritten", "expect": {"missing": {}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-second-lamp", "deadline_ms": 5000, "form": {"retire": {"key": "unwritten"}}, "expect": {"missing": {"equal_to": "unwritten"}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-third-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"latest": "theirs"}, "content": {"category": "DECISION", "summary": "delta", "rationale": "a text that no answer holds"}}}, "expect": {"missing": {"equal_to": "unwritten"}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-fourth-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"latest": "theirs"}}}, "expect": {"missing": {"equal_to": "unwritten"}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-fifth-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"ahead": "theirs"}, "content": {"category": "DECISION", "summary": "delta", "rationale": "a text that no answer holds"}}}, "expect": {"missing": {"equal_to": "unwritten"}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-sixth-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"latest": "hers"}, "content": {"category": "DECISION", "summary": "delta", "rationale": "a text that no answer holds"}}}, "expect": {"missing": {"equal_to": "unwritten"}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-seventh-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"latest": "hers"}}}, "expect": {"missing": {"equal_to": "unwritten"}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "an-eighth-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"latest": "gone"}, "content": {"category": "DECISION", "summary": "delta", "rationale": "a text that no answer holds"}}}, "expect": {"missing": {"equal_to": "unwritten"}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-ninth-lamp", "deadline_ms": 5000, "form": {"retire": {"key": {"latest": "gone"}}}, "expect": {"missing": {"equal_to": "unwritten"}}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"bind": {"gateway": "h", "workspace": "b", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "theirs"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "theirs"}}},
+    {"bind": {"gateway": "k", "workspace": "a", "principal": "alice", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"read": {"gateway": "k", "source": "memory", "key": {"latest": "hers"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "hers"}}}
+  ]
+}

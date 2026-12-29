@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 
 use portable_conformance::{
     CAUTIONED_SOURCE, CaseResult, Caution, Memory, Needed, NotServed, Opened, Provider,
-    ProviderError, Sent, Statement, StoreState, Stored, fixtures_dir, fixtures_version_2_dir,
-    load_cases, run, run_dir,
+    ProviderError, Sent, Statement, Step, StoreState, Stored, WriteExpect, fixtures_dir,
+    fixtures_version_2_dir, load_cases, run,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, DEADLINE_MS, EndAnswer, EndBody,
@@ -800,15 +800,28 @@ fn every_case_file_runs_through_the_library() {
     assert!(report.passed);
 }
 
-/// Version 2's cases pass through the library.
+/// Version 2's cases pass through the library but the six that send a `write` which their binding allows: those need
+/// `write` of `memory`, which the library does not list, and the report lists them as not served.
 #[test]
-fn every_case_of_version_2_passes_through_the_library() {
-    let dir = fixtures_version_2_dir();
-    let report = run_dir(&mut Library::new(), &dir, "gateway-library").expect("the cases load");
-    assert_eq!(report.cases.len(), 28);
-    for case in &report.cases {
-        assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
+fn every_case_of_version_2_passes_through_the_library_but_those_of_a_write_it_does_not_serve() {
+    let cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
+    let report = run(&mut Library::new(), &cases, "gateway-library");
+    assert_eq!((report.cases.len(), report.not_served.len()), (34, 6));
+    for (case, ran) in cases.iter().zip(&report.cases) {
+        let is_allowed =
+            |step: &Step| matches!(step, Step::Write(write) if write.expect != WriteExpect::Denied);
+        let capability = Needed {
+            source: "memory".to_owned(),
+            operation: Operation::Write,
+        };
+        let expected = if case.steps.iter().any(is_allowed) {
+            CaseResult::NotServed { capability }
+        } else {
+            CaseResult::Pass
+        };
+        assert_eq!(ran.result, expected, "{}", case.name);
     }
+    assert!(report.passed);
 }
 
 /// A case's restart of the store starts another daemon in place of the first. Rejects a provider that takes the step and
