@@ -996,19 +996,22 @@ fn walk_of(store: &KernelStore, reader: &ProjectScope) -> (bool, Vec<String>) {
 }
 
 /// A principal's scope counts for the form of a walk also where its only row is retired: that of its own reader beside
-/// a shared scope, and that of another reader where two principals' rows were written and none is shared.
+/// a shared scope, and that of another reader where two principals' rows were written and none is shared. Where one of the
+/// two rows stands, a listing that left out the scope of the other would find one scope and walk by it.
 #[test]
 fn a_principals_scope_turns_a_walk_to_the_commits_behind_its_only_rows_retirement() {
     let everyone = ProjectScope::new(ALPHA_DIGEST).unwrap();
     let of = |name: &str| everyone.clone().with_entity(&format!("principal:{name}"));
-    for (shared, names, reader, listed) in [
+    for (shared, names, retired, reader, listed) in [
         (
             1,
+            &["alice"][..],
             &["alice"][..],
             of("alice"),
             &["object-rows-scope-a-0"][..],
         ),
-        (0, &["alice", "bob"], of("carol"), &[]),
+        (0, &["alice", "bob"], &["alice", "bob"], of("carol"), &[]),
+        (0, &["alice", "bob"], &["bob"], of("carol"), &[]),
     ] {
         let root = tempfile::tempdir().unwrap();
         let store = store_of_scopes(root.path(), shared);
@@ -1016,15 +1019,19 @@ fn a_principals_scope_turns_a_walk_to_the_commits_behind_its_only_rows_retiremen
         insert_principals(&store, &names);
         let scopes: Vec<String> = names.iter().map(|name| format!("scope-{name}")).collect();
         commit_under(&store, "own", &scopes);
-        let retired = store.commit(intent("retire"), |envelope| {
-            for scope in &scopes {
-                envelope.retire_decision(&format!("object-own-{scope}"))?;
+        let retirement = store.commit(intent("retire"), |envelope| {
+            for name in retired {
+                envelope.retire_decision(&format!("object-own-scope-{name}"))?;
             }
             Ok(String::new())
         });
-        retired.unwrap();
+        retirement.unwrap();
         let listed = listed.iter().map(|id| (*id).to_string()).collect();
-        assert_eq!(walk_of(&store, &reader), (false, listed), "{names:?}");
+        assert_eq!(
+            walk_of(&store, &reader),
+            (false, listed),
+            "{names:?} {retired:?}"
+        );
     }
 }
 
