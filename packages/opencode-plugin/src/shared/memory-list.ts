@@ -535,7 +535,7 @@ async function renderPage(
             listedRow(row, result, isStale, keptForSearch, withoutRoom),
         ),
         "",
-        ...ownProjectLines(client.projectRoot, blockMemoryCount(stored)),
+        ...ownProjectLines(client.projectRoot, isOff ? 0 : blockMemoryCount(stored)),
         ...(paged && page < pages ? ["Next page:", `${command} ${LIST_WORD} ${page + 1}`] : []),
         // Where memory is off no session is given one, which the list's first line says.
         ...(isOff ? [] : [input.autoInject === false ? BLOCK_OFF_LEGEND : BLOCK_LEGEND]),
