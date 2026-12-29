@@ -2459,6 +2459,48 @@ describe("the scan's order among rows of one score", () => {
             }
         });
 
+    test("over several pages the limit keeps an unlabeled row and work in progress that has not ended ahead of newer ended work", async () => {
+        const kernel = new FakeKernel();
+        const work = (index: number, slot: string, record: Record<string, unknown>) =>
+            kernel.seedDecision({
+                object_id: id(index),
+                decision_kind: "CONSTRAINTS",
+                summary: `User stated: Move the valve to slot ${slot}.`,
+                rationale: JSON.stringify({
+                    source: "memory_capture",
+                    lifetime: "current_work",
+                    ...record,
+                }),
+                source_id: "memory_capture",
+            });
+        kernel.seedDecision({
+            object_id: id(1),
+            decision_kind: "PROJECT_RULES",
+            summary: "The valve belongs in slot nine.",
+            labeled: false,
+        });
+        work(2, "nine", {});
+        // One row more than the labeled rows that the scan keeps. The row that ended them is not among those read.
+        for (let index = 3; index < 68; index += 1)
+            work(index, "four", { ended_by: { memory: id(99), session: "ses_other" } });
+        kernel.readRowCap = 20;
+        const execution = await executeEidnaraSearch(
+            {
+                kernelClient: () => clientOver(new FakeKernelTransport(kernel)),
+                resolveProjectPath: () => "git:paged",
+            },
+            { query: "valve slot", limit: 3 },
+            { sessionID: "ses-paged", directory: "/tmp/paged" },
+        );
+        if (execution.status !== "complete") throw new Error(execution.text);
+        // Newest first in the rank loses the first two; in what a page keeps, it loses the second.
+        expect(execution.prePack.map(({ objectId, score }) => [objectId, score])).toEqual([
+            [id(1), 1],
+            [id(2), 1],
+            [id(67), 1],
+        ]);
+    });
+
     test("a rule stands ahead of a statement kept for search that was stored later and typed before it", () => {
         const rows = [
             captured(
