@@ -2100,7 +2100,7 @@ search tool cuts each field described here at 1,024 bytes without splitting a UT
 for every other memory, including a pasted block, it shows the stored text and, if the rationale is nonempty, a line feed and the rationale, together as one field. The stored text comes first, so a stored pasted
 block is shown whole through its closing fence, and what the field has room
 for of the rationale, a JSON object, follows on the next line, after the
-closed block. The label names where the text was taken from and is no attribution
+closed block. The search tool writes each line of a field two spaces in, but for a field's first line where that stands behind the tool's own words on its line (`Evidence: `, `Rationale: `, a warning's part, a summary's range); the indent is outside the field's 1,024 bytes and inside the answer's own bound, so a line of a stored statement's text never opens at the first column, where the answer's own lines open. The label names where the text was taken from and is no attribution
 label: the block is text the user passes on. A stretch that fits is stored
 whole. One that does not fit keeps its head: the paragraph, the opening fence
 line, and the block's lines, blank ones included, through the last one that
