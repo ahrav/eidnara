@@ -439,7 +439,7 @@ impl CanonicalMemoryRead {
 ///
 /// The read admits only memory-domain decisions before the row and byte caps apply, so a project whose other domains or observations are busy cannot crowd its memory rows out of the bounded read.
 ///
-/// Capture rows whose rationale names `session_id` are left out: the reading session holds those statements in its own conversation. They are judged before the row and byte caps apply (see [`read_other_sessions`]), so they spend neither cap, and the token budget trims what remains.
+/// Capture rows whose rationale names `session_id` are left out while `holds_own_statements` is set: the reading session holds those statements in its own conversation. A session whose earlier messages a fold has summarized holds them no longer, since a summary shortens with age and then leaves the request, so its read sets the flag to `false` and is served its own rows as every other session is. They are judged before the row and byte caps apply (see [`read_other_sessions`]), so they spend neither cap, and the token budget trims what remains.
 ///
 /// The rows come from the canonical tables at the pinned tip, and outbox consumers maintain derived state, so the read is served at any consumer lag. The report marks a served read with the lag facts of the kernel health block the coordinator last published, while that block is fresh, and logs a read served while a consumer trails past the serving thresholds. Store-access, tip-read, and visible-row-read failures withhold the composition with the corresponding `KernelOutcome`, and so does a failed read of [`show_contests`], which rewrites the delivered line of a statement that carries a contest or a replacement record: the read of the contesting observations, and the commit-time read of the statements it rewrites. A commit the log holds no time for renders `unknown date` and withholds nothing. Each change of the project's verdict logs one line naming the project's digest.
 #[cfg(test)]
@@ -455,6 +455,7 @@ pub(crate) fn read_project_memory(
         session_id,
         memory_budget_tokens,
         RowHandle::ObjectId,
+        true,
     )
 }
 
@@ -490,6 +491,7 @@ pub(crate) fn read_project_memory_with(
     session_id: &str,
     memory_budget_tokens: f64,
     row_handle: RowHandle,
+    holds_own_statements: bool,
 ) -> CanonicalMemoryRead {
     report_read(
         kernel,
@@ -501,6 +503,7 @@ pub(crate) fn read_project_memory_with(
             memory_budget_tokens,
             true,
             row_handle,
+            holds_own_statements,
         ),
     )
 }
@@ -530,6 +533,7 @@ pub(crate) fn read_project_facts(
             memory_budget_tokens,
             false,
             row_handle,
+            true,
         ),
     )
 }
@@ -628,6 +632,7 @@ fn read_at_tip(
     memory_budget_tokens: f64,
     named_files: bool,
     row_handle: RowHandle,
+    holds_own_statements: bool,
 ) -> CanonicalMemoryRead {
     let store = match kernel.kernel_store() {
         Ok(store) => store,
@@ -644,7 +649,7 @@ fn read_at_tip(
         let mut response = read_other_sessions(
             &store,
             project,
-            &[Some(session_id)],
+            &[holds_own_statements.then_some(session_id)],
             tip,
             read_caps(Capped::Facts, project),
         )?;

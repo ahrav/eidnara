@@ -1307,6 +1307,7 @@ async fn the_users_statements_are_measured_with_the_dates_that_a_listed_file_bri
             "reader",
             budget,
             handle,
+            true,
         ))
     };
     let undated = rules(canonical_memory::read_project_facts(

@@ -6656,11 +6656,15 @@ impl HandlerCore {
     /// touches the kernel store for it. It serves the canonical rows at the tip
     /// at any consumer lag; lag marks come from a fresh kernel health block,
     /// and a read without one keeps the report's prior verdict.
+    ///
+    /// `holds_own_statements` says that the session's conversation still holds every statement memory captured
+    /// from it, so the read leaves those rows out; a session with a folded span is read with `false`.
     fn project_memory_read(
         &self,
         binding: &SessionBinding,
         cfg: &DaemonConfig,
         session_id: &str,
+        holds_own_statements: bool,
     ) -> Option<canonical_memory::CanonicalMemoryRead> {
         cfg.memory_enabled.then(|| {
             canonical_memory::read_project_memory_with(
@@ -6669,6 +6673,7 @@ impl HandlerCore {
                 session_id,
                 cfg.memory_budget_tokens,
                 canonical_memory::session_row_handle(cfg.memory_numbered_block, &binding.harness),
+                holds_own_statements,
             )
         })
     }
@@ -11252,10 +11257,24 @@ impl HandlerCore {
         // every attempt the transform makes, composes from the same pinned
         // snapshot. With `memory_auto_inject` false, or on a route that names a
         // principal, a history_summarizer firing reads its own snapshot for its prompt.
+        // A session with a folded span no longer holds its early messages as they were typed: a summary stands
+        // for them, shortens with age and then leaves the request. Its block then takes the rows that memory
+        // captured from it, as the block of every other session of the project does.
+        // The pass's one load of the session's meta says it; a load that failed reads as no fold.
+        let holds_own_statements = pass_load
+            .as_ref()
+            .map_or(true, |meta| meta.coverage_ordinal.is_none());
         let project_memory = binding
             .config
             .memory_auto_inject
-            .then(|| self.project_memory_read(&binding, &binding.config, &parsed.session_id))
+            .then(|| {
+                self.project_memory_read(
+                    &binding,
+                    &binding.config,
+                    &parsed.session_id,
+                    holds_own_statements,
+                )
+            })
             .flatten();
         let env = PassEnv {
             store,
@@ -27828,6 +27847,25 @@ mod tests {
         assert!(
             read("ses").rows().is_empty(),
             "the capturing session's own statements stay in its conversation"
+        );
+        // A read that leaves a folded session's own rows out too leaves that session alone without the rule once
+        // its summary has left the request.
+        let folded = canonical_memory::read_project_memory_with(
+            &handler.kernel,
+            &kernel_routes::ProjectBinding::new(&project),
+            "ses",
+            4000.0,
+            memory_render::RowHandle::ObjectId,
+            false,
+        );
+        assert_eq!(
+            folded
+                .rows()
+                .iter()
+                .map(|row| row.content.as_str())
+                .collect::<Vec<_>>(),
+            ["User stated: Use port 4321 for staging."],
+            "a capturing session that no longer holds its statement is given it as a later session is"
         );
         assert_eq!(
             tool_body(handler.handle_memory_capture(test_route(7), &request).await)["state"],
