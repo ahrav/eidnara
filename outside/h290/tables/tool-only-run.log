@@ -1,0 +1,35 @@
+build: payload-manifest digest e98cb93c1372c926b9a9d1fa7da15bd608dcfdf366f9bc7c09caef9ea22f07da (SHA-256 without the final newline)
+harness: 2.1.358 (Claude Code)
+servers at the first event: [{"name":"eidnara","status":"connected","source":"local"}]
+call: ToolSearch {"query":"select:mcp__eidnara__memory_find,mcp__eidnara__memory_read"}
+call: mcp__eidnara__memory_find {"query":"echo","sources":["memory"],"limit":5}
+call: mcp__eidnara__memory_read {"source":"memory","key":"mem_29006d9b69e1edd339ee40d459c1fe0b","revision":1}
+h290: log files found: 1; bytes 3157
+h290: /.cache/claude-cli-nodejs/-data-tsw-tmp-h290-ThyEH4-tt-eidnara-tools-ICONse-harness-project/mcp-logs-eidnara/2026-12-29T22-23-04-464Z.jsonl
+h290: /config/projects/-data-tsw-tmp-h290-ThyEH4-tt-eidnara-tools-ICONse-harness-project/6d6221ba-f03d-40ee-b3ad-8034f5985dee.jsonl
+h290: /.npm/_logs/2026-12-29T22_22_59_130Z-debug-0.log
+h290: head of /.cache/claude-cli-nodejs/-data-tsw-tmp-h290-ThyEH4-tt-eidnara-tools-ICONse-harness-project/mcp-logs-eidnara/2026-12-29T22-23-04-464Z.jsonl: {"debug":"Starting connection with timeout of 30000ms","event":"dial_start","timestamp":"2026-12-29T22:23:04.465Z","sessionId":"6d6221ba-f03d-40ee-b3ad-8034f5985dee","cwd":"/data/tsw/tmp/h290.ThyEH4/tt/eidnara-tools-ICONse/harness/project"}
+{"error":"Server stderr: {\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":2958,\"wait_us\":0,\"mapped\":false,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}\n","event":"server_stderr","outputOffset":15,"timestamp":"2026-12-29T22:23:04.474Z","sessionId":"6d6221ba-f03d-40ee-b3ad-8034f5985dee","cwd":"/data/tsw/tmp/h290.ThyEH4/tt/eidnara-tools-ICONse/harness/project"}
+{"debug":"Successfully connected (transport: stdio) in 12ms","timestamp":"2026-12-29T22:23:04.474Z","sessionId":"6d6221ba-f03d-40ee-b3ad-8034f5985dee","cwd":"/data/tsw/tmp/h290.ThyEH4/tt/eidnara-tools-ICONse/harness/project"}
+{"debug":"Connection established with capabilities: {\"hasTools\":true,\"hasPrompts\":false,\"hasResources\":false,\"hasResourceSubscribe\":false,\"serverVersion\":{\"name\":\"eidnara\",\"version\":\"0.1.0\"},\"protocolEra\":\"legacy\",\"negotiatedProtocolVersion\":\"2025-11-25\"}","timestamp":"2026-12-29T22:23:04.474Z","sessionId":"6d6221ba-f03d-40ee-b3ad-8034f5985dee","cwd":"/data/tsw/tmp/h290.ThyEH4/tt/eidnara-tools-ICONse/harness/project"}
+{"debug":"Calling MCP tool: memory_find","timestamp":"2026-12-29T22:23:04.517Z","sessionId":"6d6221ba-f03d-40ee-b3ad-8034f5985dee","cwd":"/data/tsw/tmp/h290.ThyEH4/tt/eidnara-tools-ICONse/harness/project"}
+{"debug":"Tool 'memory_find' completed successfully in 5ms","timestamp":"2026-12-29T22:23:04.522Z","sessionId":"6d6221ba-f03d-40ee-b3ad-8034f5985dee","cwd":"/data/tsw/tmp/h290.ThyEH4/tt/eidnara-tools-ICONse/harness/project"}
+{"debug":"Calling MCP tool: memory_read","timestamp":"2026-12-29T22:23:04.531Z","sessionId":"6d6221ba-f03d-40ee-b3ad-8034f5985dee","cwd":"/data/tsw/tmp/h290.ThyEH4/tt/eidnara-tools-ICONse/harness/project"}
+{"debug":"Tool 'memory_read' completed successfully in 2ms","timestamp":"2026-12-29T22:23:04.533Z","sessionId":"6d6221ba-f03d-40ee-b3ad-8034f5985dee","cwd":"/data/tsw/tmp/h290.ThyEH4/tt/eidnara-tools-ICONse/harness/project"}
+{"debug":"Sending SIGINT to MCP server process","timestamp":"2026-12-29T22:23:04.544Z","sessionId":"6d6221ba-f03d-40ee-b3ad-8034f5985dee","cwd":"/data/tsw/tmp/h290.ThyEH4/tt/eidnara-tools-ICONse/harness/project"}
+{"debug":"STDIO connection closed after 0s (cleanly)","timestamp":"2026-12-29T22:23:04.544Z","sessionId":"6d6221ba-f03d-40ee-b3ad-8034f5985dee","cwd":"/data/tsw/tmp/h290.ThyEH4/tt/eidnara-tools-ICONse/harness/project"}
+{"debug":"Cleared connection cache for reconnection","timestamp":"2026-12-29T22:23:04.545Z","sessionId":"6d6221ba-f03d-40ee-b3ad-8034f5985dee","cwd":"/data/tsw/tmp/h290.ThyEH4/tt/eidnara-tools-ICONse/harness/project"}
+{"debug":"MCP server process closed","timestamp":"2026-12-29T22:23:04.545Z","sessionId":"6d6221ba-f03d-40ee-b3ad-8034f5985dee","cwd":"/data/tsw/tmp/h290.ThyEH4/tt/eidnara-tools-ICONse/harness/project"}
+
+292 | 
+293 | /** The revision a client opened with, from the tool mode's log in the files where the harness keeps standard error. */
+294 | export function offeredRevision(log: string): string {
+295 |     const offered = /\\"event\\":\\"initialize\\",\\"offered\\":\\"([\d-]+)\\"/.exec(log)?.[1];
+296 |     if (offered === undefined)
+297 |         throw new Error("the tool server logged no revision of the client's");
+                        ^
+error: the tool server logged no revision of the client's
+      at offeredRevision (/data/tsw/checkout/packages/e2e-tests/outside-h290/tool-only-look.ts:297:19)
+      at harnessAnswers (/data/tsw/checkout/packages/e2e-tests/outside-h290/tool-only-look.ts:462:63)
+
+exit=1

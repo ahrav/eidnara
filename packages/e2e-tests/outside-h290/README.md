@@ -32,3 +32,17 @@ that works through the model's judgement (the guidance text, the search hint's a
 cannot earn; the gateways report no cache figure, so a default whose trade is the provider's cache (the threshold, the
 cache's lifetime) shows its bytes alone; the daemon is the test fixture, whose search is the fixture's scan and not the
 ranked route of an installed payload.
+
+Later additions of the same day:
+
+- `day.ts --day budget [--statements 150]` is a second day, for the memory block's budget: 150 one-line decisions stated
+  in two sessions and eleven of them asked in a third. `--judge` has the model answer the product's sorting call (every
+  statement standing), which the tree's scripted model takes for a conversation; `--searching` has the reader search
+  once in a turn whose request does not show the task's value. `--pause <ms>` holds the long session of the first day
+  once, behind its tenth reading.
+- `table.ts <runs root> <opencode|pi> [aged|fresh]` prints one line a variant against the range of the runs of `base`.
+- `tool-only-look.ts` is `scripts/run-tool-only-harness.ts` with five lines that print what the harness left where the
+  script looks for the tool server's log.
+- The gateway's count of what a request repeats from the one before it stands behind `H290_CACHE`
+  (`src/ab-eval/gateway.ts`), and `outside/h290/tables/day3-cache.txt` holds it for each variant.
+- `outside/h290/requests/` holds the seat's requests to the lead as they were filed.

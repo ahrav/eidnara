@@ -1,0 +1,10 @@
+p01	pi	base
+o01	opencode	base
+o02	opencode	budget-half
+p02	pi	budget-half
+o03	opencode	budget-least
+p03	pi	budget-least
+o04	opencode	budget-double
+p04	pi	budget-double
+o05	opencode	budget-most
+p05	pi	budget-most

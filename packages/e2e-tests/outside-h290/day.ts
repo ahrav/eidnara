@@ -15,9 +15,11 @@ import {
     type ConverseBody,
     classify,
     converseRequest,
+    requestText,
     textEvents,
     toolUseEvents,
     turnExchanges,
+    turnStart,
     type Upstream,
 } from "../src/ab-eval/gateway";
 import { readHarness } from "../src/ab-eval/harness-file";
@@ -349,6 +351,21 @@ const model: Upstream = (command, sent) => {
         const asked = converseRequest(body).lastUser;
         const marks = [...asked.matchAll(/^(\d+)\. /gm)].map((line) => `${line[1]} standing`).join("\n");
         return Promise.resolve({ stream: stream(textEvents(`${marks}\n`)) });
+    }
+    // `--searching`: a reader that searches once in a turn whose request does not show the task's value, as the block's
+    // own note on what it leaves out asks of it.
+    if (process.argv.includes("--searching") && caller === "main" && offers) {
+        const messages = body.messages ?? [];
+        const asked = converseRequest(body).messages;
+        const task = TRUTH.tasks
+            .filter(({ prompt }) => asked.includes(prompt))
+            .sort((a, b) => asked.lastIndexOf(b.prompt) - asked.lastIndexOf(a.prompt))[0];
+        const searched = turnExchanges(messages, turnStart(messages)).some(({ name }) => name === SEARCH);
+        const value = task?.required ?? null;
+        const shown = value !== null && new RegExp(`(?<![A-Za-z0-9_])${value}(?![A-Za-z0-9_])`).test(requestText(body));
+        if (task && value !== null && !shown && !searched) {
+            return Promise.resolve({ stream: stream(toolUseEvents(`tooluse_h290_${messages.length}`, SEARCH, { query: task.query })) });
+        }
     }
     return caller === "main" && isLast && offers && !used
         ? Promise.resolve({ stream: stream(toolUseEvents("tooluse_invented", SEARCH, { query: BATCH })) })
