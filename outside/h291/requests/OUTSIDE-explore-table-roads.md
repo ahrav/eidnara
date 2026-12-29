@@ -28,7 +28,7 @@ Run twice (21:17 and 21:20 UTC on 29 December), `1 passed` in 4.20 s and 4.17 s;
 | d | 20 seeding puts (`gateway --seed`): title and tags as the summary, `identifier@revision` as the lineage, source kind `assistant` | each written | 20 of 20, UTF-8, in `kernel.sqlite` | 20 of 20, UTF-8, in `kernel.sqlite` and in `artifacts/objects/*/*` | not sent |
 | o | a seeding put of the source kind `host_reference` | `seeding rejected (invalid: invalid_input); nothing was written` | 0 | 0 | not sent |
 
-No marker stood anywhere as UTF-16LE or as base64, and none in a gateway's log (0 of 20 on every road and kind).
+No marker stood anywhere as UTF-16LE or as base64, and none in a gateway's log (0 of 20 on every road and kind). Nor does the SHA-256, in hexadecimal digits or as 32 bytes, of a whole string that carried a marker stand anywhere for document 7 of the roads b, r, c, w and p (Bind's workspace, principal and host session, a `reach`'s workspace, a candidate's key and fields, a refused `write`'s summary and a refused `capture`'s text): 0 places each (the test at the branch's later head, 22:43 UTC, `roads-run5.log`).
 
 Two roads that the lead's text names have no way through the contract's client or the seeding mode at the tip. A caution: the conformance crate's build provider, asked to state one on a seeded row, answers `Err(ProviderError("the build serves no caution"))` (the same test at `HEAD` of the branch, 22:09 UTC, `roads-run3.log`); a caution is stated by the memory tool or the reviewer, inside a harness. A note: the project's notes are the harness plugins' own and no request of the contract carries one; h264 walked the harnesses' roads.
 

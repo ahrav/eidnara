@@ -632,6 +632,45 @@ fn the_roads_of_the_tip_by_what_they_store() {
             println!("h291 place of {needle}: {place}");
         }
     }
+    // The roads that keep no marker, asked for the SHA-256 of the whole strings that carried one: Bind's workspace,
+    // principal and host session of document 7, a `reach`'s alias and workspace, a candidate's key and fields, and
+    // the texts of a refused `write` and `capture`.
+    let bound = &documents("b")[7];
+    let workspace = format!("ws {}", bound.title);
+    let mapped = format!("ws {}", marker("r", "title", 7));
+    let (sent, written, offered) = (&documents("c")[7], &documents("w")[7], &documents("p")[7]);
+    let summary = format!(
+        "{} revision {} {}",
+        written.id, written.revision, written.title
+    );
+    let part = format!("{} {} {}", offered.id, offered.title, offered.tags);
+    let digests = [
+        (
+            "b",
+            marker("b", "title", 7),
+            vec![workspace.as_str(), bound.id.as_str(), bound.tags.as_str()],
+        ),
+        ("r", marker("r", "title", 7), vec![mapped.as_str()]),
+        ("r", marker("r", "ident", 7), vec![]),
+        (
+            "c",
+            marker("c", "ident", 7),
+            vec![sent.id.as_str(), sent.title.as_str(), sent.tags.as_str()],
+        ),
+        (
+            "w",
+            marker("w", "ident", 7),
+            vec![written.id.as_str(), summary.as_str(), written.tags.as_str()],
+        ),
+        ("p", marker("p", "ident", 7), vec![part.as_str()]),
+    ];
+    for (road, needle, texts) in digests {
+        let places = data_files::scan(&root, &needle, &texts);
+        println!(
+            "h291 digests of road {road}: places that hold {needle} or the SHA-256 of it or of {} strings that carried it: {places:?}",
+            texts.len()
+        );
+    }
 }
 
 // The prototype's half: a gateway that keeps references (the launch switch `EIDNARA_PROTOTYPE_HOST_REFERENCES=1`), and a
