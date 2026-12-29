@@ -4,7 +4,10 @@
  * corrects and retires a rule. The sessions belong to one person, work on one project and share one
  * fixture daemon. Run it from `packages/e2e-tests` with `TMPDIR` set:
  *
- *     bun scripts/pair-memory.ts --pair pi-pi|oc-oc|pi-oc --out <dir>
+ *     bun scripts/pair-memory.ts --pair pi-pi|oc-oc|pi-oc [--play stored|taken-back] --out <dir>
+ *
+ * With `--play taken-back` rules are archived, erased and deleted beside the open session A instead, and
+ * `summary.json` tells under `takenBack` what A was given of them before and behind each act.
  *
  * It loads the plugins' bundles as they were last built: `bun run --cwd ../opencode-plugin build` and
  * `bun run ensure:pi-dist` build them.
@@ -29,10 +32,11 @@ import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { canonicalJson } from "../src/canonical-json";
 import { type Disposable, disposeAll, waitFor } from "../src/harness-primitives";
+import { markerWait } from "../src/memory-epoch-binding";
 import { createdId } from "../src/memory-tool-results";
 import type { MockProvider, MockResponse, MockUsage } from "../src/mock-provider/server";
 import { PiTestHarness } from "../src/pi-harness";
-import { awaitStore, memoryId, occurrences, textOf } from "../src/pi-runner/rust-fixture";
+import { awaitStore, memoryId, occurrences, textOf, untagged } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs, type PiIsolatedEnv } from "../src/pi-runner/spawn";
 import { parseRustPassLine, RustTestHarness, requestSessionId } from "../src/rust-harness";
 import {
@@ -42,11 +46,14 @@ import {
 } from "../src/rust-runner/hermetic-host";
 import { findToolResultText } from "../src/scripted-tool-call";
 import { isSensitiveEnvKey } from "../src/secret-env-keys";
+import { workspaceCommand } from "../src/workspace-command";
 
 type Json = Record<string, unknown>;
 type Label = "A" | "B";
 const PAIRS = ["pi-pi", "oc-oc", "pi-oc"] as const;
 type Pair = (typeof PAIRS)[number];
+const PLAYS = ["stored", "taken-back"] as const;
+type Play = (typeof PLAYS)[number];
 const REPORTS = ["requests.jsonl", "passes.log", "summary.json"] as const;
 export const INSTRUCTION_FILES = [
     "AGENTS.override.md",
@@ -65,6 +72,11 @@ const RULES = {
     "spaces-dunmore":
         "Layout rule spaces-dunmore: indent the harbour ledger templates with four spaces and never with tabs.",
     velmont: "House rule velmont: name every tide table after the pier it was measured at.",
+    // Those of the play `taken-back`. The word `brackenquay` that they share finds them all in one search.
+    harnwick: "Quay rule harnwick: the brackenquay crane is greased on the first day of a month.",
+    pellbrook: "Quay rule pellbrook: the brackenquay lamps are lit an hour before sunset.",
+    tarnfold: "Quay rule tarnfold: the brackenquay ropes are coiled against the sun.",
+    calvergate: "Quay rule calvergate: the brackenquay gate is locked by the last clerk.",
 };
 export type Word = keyof typeof RULES;
 const WORDS = Object.keys(RULES) as Word[];
@@ -95,7 +107,7 @@ export interface RequestRecord {
     sent: readonly string[];
 }
 
-/** A rule that `actor` stored or withdrew. */
+/** A rule that `actor`, or the operator's command beside it, stored or withdrew. */
 interface Act {
     act: string;
     actor: Label;
@@ -109,10 +121,43 @@ interface Act {
 export interface ActSummary extends Act {
     /** The other session's typed turns from the change to the first request that holds the stored rule. */
     storedStandsAtTurn?: number | null;
-    /** The same up to the first request without the withdrawn word. */
+    /**
+     * The same up to the first request without the withdrawn word. In the play `taken-back` A's own tool results keep
+     * the word, and `takenBack` tells what A was given.
+     */
     withdrawnGoneAtTurn?: number | null;
     /** The bytes that the other session's next request sent as new. */
     nextNewBytes: number | null;
+}
+
+/** The rules in the `<project-memory>` block of session A around one act that withdrew a rule. */
+export interface BlocksAround {
+    act: string;
+    /** The block of A's last request before the act. */
+    before: Word[];
+    /** The block of A's next request behind it. */
+    next: Word[];
+    /** The typed turns from the one request to the other: 0 where the act was done inside A's turn. */
+    turns: number;
+}
+
+/** What A's own tools answered behind `act` for the ids that it kept and for the word that the rules share. */
+export interface KeptIds {
+    act: string;
+    /** The texts that `eidnara_memory` `get` gave for the ids, and the rules whose ids it named as missing. */
+    got: string[];
+    missing: string[];
+    /** The texts that `eidnara_search` found. */
+    found: string[];
+    /** The rules whose word stands anywhere in the two answers. */
+    told: Word[];
+}
+
+export interface TakenBack {
+    blocks: BlocksAround[];
+    keptIds: KeptIds[];
+    /** The requests of A behind a withdrawal that hold the word elsewhere than in a later message that held it before. */
+    servedOn: number[];
 }
 
 export interface PairSummary {
@@ -123,6 +168,8 @@ export interface PairSummary {
     acts: ActSummary[];
     /** The requests that reached the provider without a session's plugin, which no record holds. */
     leftOut: number;
+    /** Of the play `taken-back` alone. */
+    takenBack?: TakenBack;
 }
 
 const CATEGORY = "PROJECT_RULES";
@@ -268,6 +315,19 @@ function recordChange(run: Run, actor: Session, rules: Pick<Act, "stored" | "wit
     run.acts.push({ act: run.act, actor: actor.label, ...rules, seq: run.requests.length });
 }
 
+/** The fixture admits a verified copy of the rule, which is what a session's `<project-memory>` holds. */
+async function admitCopy(
+    run: Run,
+    stack: HermeticHostStack,
+    created: string,
+    word: Word,
+): Promise<void> {
+    const copy = memoryId(`pair-memory-${word}`);
+    const seed = await stack.memorySeed(created, copy, CATEGORY, RULES[word]);
+    if (seed.visibility !== "automatic") throw new Error(`${word} is ${seed.visibility}`);
+    run.stored[word] = { created, copy };
+}
+
 function storedRule(run: Run, word: Word) {
     const rule = run.stored[word];
     if (!rule) throw new Error(`no act stored ${word}`);
@@ -275,9 +335,8 @@ function storedRule(run: Run, word: Word) {
 }
 
 /**
- * `actor` writes the rule through its memory tool, and the fixture admits a verified copy of it, which is
- * what a session's `<project-memory>` holds. With `withdrawn`, the tool revises that rule instead of
- * creating one, and the fixture quarantines the old copy.
+ * `actor` writes the rule through its memory tool, and the fixture admits a verified copy of it. With
+ * `withdrawn`, the tool revises that rule instead of creating one, and the fixture quarantines the old copy.
  */
 async function storeRule(
     run: Run,
@@ -292,14 +351,11 @@ async function storeRule(
         ? { action: "revise", objectId: old.created, ...rule }
         : { action: "create", ...rule };
     const created = createdId(await typeTurn(run, actor, "eidnara_memory", input));
-    const copy = memoryId(`pair-memory-${stored}`);
-    const seed = await stack.memorySeed(created, copy, CATEGORY, RULES[stored]);
-    if (seed.visibility !== "automatic") throw new Error(`${stored} is ${seed.visibility}`);
+    await admitCopy(run, stack, created, stored);
     const quarantine = old && (await stack.memoryAdmission(old.copy, "quarantine"));
     if (quarantine && quarantine.visibility !== "audit_only") {
         throw new Error(`${withdrawn} is ${quarantine.visibility} behind its quarantine`);
     }
-    run.stored[stored] = { created, copy };
     recordChange(run, actor, { stored, withdrawn });
 }
 
@@ -372,6 +428,9 @@ async function openOpenCode(run: Run, label: Label, h: RustTestHarness): Promise
 
 interface World {
     stack: HermeticHostStack;
+    /** The daemon's data root and the project of both sessions. */
+    dataDir: string;
+    workdir: string;
     a: Session;
     b: Session;
 }
@@ -381,11 +440,13 @@ async function openWorld(pair: Pair, run: Run, opened: Disposable[]): Promise<Wo
     if (pair === "pi-pi") {
         const env = createPiIsolatedEnv();
         // Beside Pi's directory and not in it: the paths of the daemon's sockets have a limit.
-        const stack = await startStack(join(tmpdir(), "host"));
+        const dataDir = join(tmpdir(), "host");
+        const stack = await startStack(dataDir);
         opened.unshift({ dispose: () => stack.stop() });
         await awaitStore(stack, env.workdir);
         const a = await openPi(run, "A", env, stack, opened);
-        return { stack, a, b: await openPi(run, "B", env, stack, opened) };
+        const b = await openPi(run, "B", env, stack, opened);
+        return { stack, dataDir, workdir: env.workdir, a, b };
     }
     const h = await RustTestHarness.createWithHost(
         { modelContextLimit: CONTEXT_LIMIT, eidnaraConfig: SESSION_CONFIG },
@@ -406,10 +467,11 @@ async function openWorld(pair: Pair, run: Run, opened: Disposable[]): Promise<Wo
     } else {
         a = await openOpenCode(run, "A", h);
     }
-    return { stack: h.host, a, b: await openOpenCode(run, "B", h) };
+    const { dataDir, workdir } = h.env;
+    return { stack: h.host, dataDir, workdir, a, b: await openOpenCode(run, "B", h) };
 }
 
-async function play(run: Run, { stack, a, b }: World): Promise<void> {
+async function playStored(run: Run, { stack, a, b }: World): Promise<void> {
     run.act = "OPEN";
     await typeTurns(run, a, a, a, b, b, b);
     run.act = "STORE";
@@ -441,6 +503,94 @@ async function play(run: Run, { stack, a, b }: World): Promise<void> {
     await summarized();
     run.act = "CLOSE";
     await typeTurns(run, a, b);
+}
+
+/** `act` is done while a tool call of A's turn waits for it, so the turn's second request stands behind the act. */
+async function whileToolRuns(run: Run, a: Session, act: () => Promise<void>): Promise<void> {
+    const done = join(tmpdir(), `done-${a.turns + 1}`);
+    const turn = typeTurn(run, a, "bash", a.bash(markerWait(done)));
+    turn.catch(() => undefined);
+    const asked = () => requestsOf(run, a).at(-1)?.turn === a.turns || undefined;
+    const waits = waitFor("the first request of A's turn", asked, 60_000, () => run.fault ?? "");
+    await Promise.race([waits, turn]);
+    await act();
+    writeFileSync(done, "");
+    const waited = untagged(await turn);
+    if (waited.trim() !== "done") throw new Error(`A's tool call gave up waiting: ${waited}`);
+}
+
+/** A asks its memory tool for the ids of every rule that was stored, and its search for the word that they share. */
+async function askForKept(run: Run, a: Session): Promise<KeptIds> {
+    const kept = new Map(
+        WORDS.flatMap((word) => (run.stored[word] ? [[run.stored[word].copy, word]] : [])),
+    );
+    const get = { action: "get", objectIds: [...kept.keys()] };
+    const read = await typeTurn(run, a, "eidnara_memory", get);
+    const { memories, missingObjectIds } = JSON.parse(untagged(read)) as {
+        memories: { content: string }[];
+        missingObjectIds: string[];
+    };
+    const search = await typeTurn(run, a, "eidnara_search", { query: "brackenquay" });
+    const found = [...search.matchAll(/^\[\d+\] \[memory\] .*\n(.*)$/gm)].map(
+        (row) => row[1] ?? "",
+    );
+    if (found.length === 0 && !search.includes("No results found")) {
+        throw new Error(`the search failed: ${search}`);
+    }
+    return {
+        act: run.act,
+        got: memories.map(({ content }) => content).sort(),
+        missing: missingObjectIds.map((id) => kept.get(id) ?? id).sort(),
+        found: found.sort(),
+        told: WORDS.filter((word) => `${read}${search}`.includes(word)),
+    };
+}
+
+/**
+ * A reads the rules, keeps their ids, and stays open while they are taken back: by B's memory tool and by the
+ * operator's command, which counts as an act of B's. In Pi an archive and an erase are done inside a turn of A.
+ */
+async function playTakenBack(run: Run, pair: Pair, world: World): Promise<KeptIds[]> {
+    const { stack, a, b } = world;
+    const inTurn = pair !== "oc-oc";
+    const operator = await workspaceCommand(world.dataDir, world.workdir);
+    const erase = async (word: Word) => {
+        await operator.eraseRecord(storedRule(run, word).copy);
+        recordChange(run, b, { withdrawn: word });
+    };
+    run.act = "OPEN";
+    await typeTurns(run, a, b);
+    run.act = "SEED";
+    const note = { action: "create", category: CATEGORY, content: "The pilot signs the register." };
+    const anchor = createdId(await typeTurn(run, b, "eidnara_memory", note));
+    const rules: Word[] = ["harnwick", "pellbrook", "calvergate"];
+    if (inTurn) rules.push("tarnfold");
+    for (const word of rules) await admitCopy(run, stack, anchor, word);
+    await typeTurns(run, a);
+    const keptIds = [await askForKept(run, a)];
+    if (inTurn) {
+        run.act = "ARCHIVE IN TURN";
+        await whileToolRuns(run, a, () => retireRule(run, b, "harnwick"));
+        run.act = "ERASE IN TURN";
+        await whileToolRuns(run, a, () => erase("tarnfold"));
+    } else {
+        run.act = "ARCHIVE";
+        await retireRule(run, b, "harnwick");
+        await typeTurns(run, a);
+    }
+    run.act = "ERASE";
+    await erase("pellbrook");
+    await typeTurns(run, a);
+    keptIds.push(await askForKept(run, a));
+    run.act = "DELETE";
+    await operator.deleteMemory();
+    recordChange(run, b, { withdrawn: "calvergate" });
+    await typeTurns(run, a);
+    keptIds.push(await askForKept(run, a));
+    return keptIds;
+}
+
+async function awaitPassLines(run: Run, { a, b }: World): Promise<void> {
     // A plugin logs a pass behind the provider's answer to its request.
     const logged = () =>
         [a, b].every((s) => passesOf(s).length === requestsOf(run, s).length) || undefined;
@@ -500,7 +650,29 @@ function summarizeAct(run: Run, act: Act): ActSummary {
     };
 }
 
-async function measure(pair: Pair, out: string): Promise<PairSummary> {
+export function summarizeTakenBack(run: Run): Omit<TakenBack, "keptIds"> {
+    const reader = run.requests.filter((request) => request.session === "A");
+    const block = ({ places }: RequestRecord) =>
+        WORDS.filter((word) => places[word]?.includes("project-memory"));
+    const blocks: BlocksAround[] = [];
+    const servedOn: number[] = [];
+    for (const { act, withdrawn, seq } of run.acts) {
+        const before = reader.filter((request) => request.seq <= seq).at(-1);
+        const behind = reader.filter((request) => request.seq > seq);
+        const next = behind[0];
+        if (!withdrawn || !before || !next) throw new Error(`no request of A around ${act}`);
+        const turns = next.turn - before.turn;
+        blocks.push({ act, before: block(before), next: block(next), turns });
+        const own = before.places[withdrawn]?.filter((at) => at.startsWith("message "));
+        const served = behind.filter(({ places }) =>
+            places[withdrawn]?.some((at) => !own?.includes(at)),
+        );
+        servedOn.push(...served.map((request) => request.seq));
+    }
+    return { blocks, servedOn };
+}
+
+async function measure(pair: Pair, play: Play, out: string): Promise<PairSummary> {
     const run: Run = { act: "", requests: [], acts: [], stored: {} };
     const opened: Disposable[] = [];
     // The daemon outlives this process, so a signal ends the run by way of `disposeAll` too, also where
@@ -515,8 +687,14 @@ async function measure(pair: Pair, out: string): Promise<PairSummary> {
     try {
         const world = await openWorld(pair, run, opened);
         const sessions = [world.a, world.b];
+        let keptIds: KeptIds[] | undefined;
+        const played = async () => {
+            if (play === "taken-back") keptIds = await playTakenBack(run, pair, world);
+            else await playStored(run, world);
+            await awaitPassLines(run, world);
+        };
         try {
-            await Promise.race([play(run, world), stopped]);
+            await Promise.race([played(), stopped]);
         } finally {
             const lines = run.requests.map((request) => `${JSON.stringify(request)}\n`);
             writeReport(out, "requests.jsonl", lines.join(""));
@@ -538,6 +716,7 @@ async function measure(pair: Pair, out: string): Promise<PairSummary> {
             ),
             acts: run.acts.map((act) => summarizeAct(run, act)),
             leftOut: received - run.requests.length,
+            ...(keptIds && { takenBack: { ...summarizeTakenBack(run), keptIds } }),
         };
     } finally {
         await disposeAll(opened);
@@ -576,11 +755,17 @@ export function isolate(own: string): void {
 
 async function main(): Promise<void> {
     const { values } = parseArgs({
-        options: { pair: { type: "string" }, out: { type: "string" } },
+        options: {
+            pair: { type: "string" },
+            play: { type: "string", default: "stored" },
+            out: { type: "string" },
+        },
     });
     const pair = PAIRS.find((known) => known === values.pair);
-    if (!pair || !values.out) {
-        throw new Error(`usage: bun scripts/pair-memory.ts --pair ${PAIRS.join("|")} --out <dir>`);
+    const play = PLAYS.find((known) => known === values.play);
+    if (!pair || !play || !values.out) {
+        const options = `--pair ${PAIRS.join("|")} [--play ${PLAYS.join("|")}] --out <dir>`;
+        throw new Error(`usage: bun scripts/pair-memory.ts ${options}`);
     }
     const out = resolve(values.out);
     mkdirSync(out, { recursive: true });
@@ -605,7 +790,7 @@ async function main(): Promise<void> {
     // with the log of Pi's plugin. Its real path, for a client refuses a connection file below a link.
     const own = realpathSync(mkdtempSync(join(process.env.TMPDIR, "pm-")));
     isolate(own);
-    const summary = JSON.stringify(await measure(pair, out), null, 2);
+    const summary = JSON.stringify(await measure(pair, play, out), null, 2);
     rmSync(own, { recursive: true, force: true });
     writeReport(out, "summary.json", `${summary}\n`);
     console.log(summary);

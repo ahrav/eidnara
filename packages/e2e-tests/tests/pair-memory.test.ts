@@ -102,6 +102,79 @@ describe.skipIf(!(rust.ok && pi.ok))("two open Pi sessions of one project", () =
             rmSync(dir, { recursive: true, force: true });
         }
     }, 600_000);
+
+    it("gives the open session nothing of a rule behind its archive, its erase and the delete of the project's memory", async () => {
+        const dir = realpathSync(mkdtempSync(join(tmpdir(), "pair-")));
+        const path = resolve(import.meta.dir, "../scripts/pair-memory.ts");
+        const options = ["--pair", "pi-pi", "--play", "taken-back", "--out", dir];
+        const script = Bun.spawn([process.execPath, path, ...options], {
+            env: { ...process.env, TMPDIR: dir },
+            stdout: "ignore",
+            stderr: "pipe",
+        });
+        const stderr = await new Response(script.stderr).text();
+        // A failed script leaves its directory, which can hold the record of a daemon that lives on.
+        expect({ exitCode: await script.exited, stderr, dir }).toMatchObject({ exitCode: 0 });
+        try {
+            const summary = readFileSync(join(dir, "summary.json"), "utf8");
+            const { takenBack } = JSON.parse(summary) as PairSummary;
+            // No turn lies between the two requests of the first two: the act was done while A's tool call ran.
+            expect(takenBack?.blocks).toEqual([
+                {
+                    act: "ARCHIVE IN TURN",
+                    before: ["harnwick", "pellbrook", "tarnfold", "calvergate"],
+                    next: ["pellbrook", "tarnfold", "calvergate"],
+                    turns: 0,
+                },
+                {
+                    act: "ERASE IN TURN",
+                    before: ["pellbrook", "tarnfold", "calvergate"],
+                    next: ["pellbrook", "calvergate"],
+                    turns: 0,
+                },
+                {
+                    act: "ERASE",
+                    before: ["pellbrook", "calvergate"],
+                    next: ["calvergate"],
+                    turns: 1,
+                },
+                { act: "DELETE", before: ["calvergate"], next: [], turns: 1 },
+            ]);
+            expect(takenBack?.servedOn).toEqual([]);
+
+            const crane =
+                "Quay rule harnwick: the brackenquay crane is greased on the first day of a month.";
+            const lamps =
+                "Quay rule pellbrook: the brackenquay lamps are lit an hour before sunset.";
+            const ropes = "Quay rule tarnfold: the brackenquay ropes are coiled against the sun.";
+            const gate = "Quay rule calvergate: the brackenquay gate is locked by the last clerk.";
+            expect(takenBack?.keptIds).toEqual([
+                {
+                    act: "SEED",
+                    got: [gate, crane, lamps, ropes],
+                    missing: [],
+                    found: [gate, crane, lamps, ropes],
+                    told: ["harnwick", "pellbrook", "tarnfold", "calvergate"],
+                },
+                {
+                    act: "ERASE",
+                    got: [gate],
+                    missing: ["harnwick", "pellbrook", "tarnfold"],
+                    found: [gate],
+                    told: ["calvergate"],
+                },
+                {
+                    act: "DELETE",
+                    got: [],
+                    missing: ["calvergate", "harnwick", "pellbrook", "tarnfold"],
+                    found: [],
+                    told: [],
+                },
+            ]);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    }, 600_000);
 });
 
 describe.skipIf((rust.ok && pi.ok) || process.env.EIDNARA_E2E_REQUIRE_PI !== "1")(

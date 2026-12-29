@@ -3,7 +3,16 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MockProvider } from "../src/mock-provider/server";
-import { answer, canonical, compareMessages, countPasses, placesOf, typeTurn } from "./pair-memory";
+import {
+    answer,
+    canonical,
+    compareMessages,
+    countPasses,
+    placesOf,
+    summarizeTakenBack,
+    typeTurn,
+    type Word,
+} from "./pair-memory";
 
 const USAGE = { input_tokens: 1, output_tokens: 1 };
 
@@ -49,6 +58,76 @@ describe("where a rule stands", () => {
             "first message",
             "message 3",
         ]);
+    });
+});
+
+describe("what an open session was given of a rule that was erased", () => {
+    const both = "<project-memory>harnwick calvergate</project-memory>";
+    const rest = "<project-memory>calvergate</project-memory>";
+    const all: Word[] = ["harnwick", "calvergate"];
+    // The erase comes behind the first request. Each request is the typed turn, the first message and the second.
+    it.each<[string, [number, string, string][], number, Word[], number[]]>([
+        [
+            "nothing, where the block is built anew",
+            [
+                [1, both, "harnwick"],
+                [2, rest, "harnwick"],
+                [2, rest, "harnwick"],
+            ],
+            1,
+            ["calvergate"],
+            [],
+        ],
+        [
+            "the block, where it is fixed at the session's first request",
+            [
+                [1, both, "none"],
+                [2, both, "none"],
+                [3, both, "none"],
+            ],
+            1,
+            all,
+            [2, 3],
+        ],
+        [
+            "the block, where it is fixed for the turn",
+            [
+                [1, both, "none"],
+                [1, both, "none"],
+                [2, rest, "none"],
+            ],
+            0,
+            all,
+            [2],
+        ],
+        [
+            "the rule in a message that did not hold it before",
+            [
+                [1, both, "none"],
+                [2, rest, "none"],
+                [2, rest, "harnwick"],
+            ],
+            1,
+            ["calvergate"],
+            [3],
+        ],
+    ])("%s", (_name, requests, turns, next, servedOn) => {
+        const erase = { act: "ERASE", actor: "B", withdrawn: "harnwick", seq: 1 } as const;
+        const run: Parameters<typeof answer>[0] = {
+            act: "",
+            requests: [],
+            acts: [erase],
+            stored: {},
+        };
+        const reader = { label: "A", sent: [] } as unknown as Parameters<typeof answer>[1];
+        for (const [turn, first, second] of requests) {
+            Object.assign(reader, { turns: turn, replies: [{ text: "reply", usage: USAGE }] });
+            answer(run, reader, { messages: [first, second] });
+        }
+        expect(summarizeTakenBack(run)).toEqual({
+            blocks: [{ act: "ERASE", before: all, next, turns }],
+            servedOn,
+        });
     });
 });
 

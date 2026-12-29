@@ -223,9 +223,17 @@
             ]
         },
         {
+            "path": "tests/pair-memory-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "two open OpenCode sessions of one project on one daemon, by `scripts/pair-memory.ts --play taken-back`, while rules that A was shown are archived by B's memory tool, erased by `eidnara-host workspace erase-record` and deleted by `eidnara-host workspace delete-memory`: the block of A's next request holds none of a rule that was taken back and still holds the others, A's `eidnara_memory` `get` names the kept ids as missing, and its search finds the remaining rule alone and behind the delete none; `pair-memory.test.ts` holds the same in Pi, with an archive and an erase inside a turn of A",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/pair-memory.test.ts",
             "tier": "pi-rust",
-            "rationale": "two open Pi sessions of one project on one daemon, by `scripts/pair-memory.ts`, while B stores, corrects and retires rules, A stores one and A folds: the other session's next typed turn holds a stored rule, no later request of it holds a corrected or retired one, and none holds a rule twice",
+            "rationale": "two open Pi sessions of one project on one daemon, by `scripts/pair-memory.ts`, while B stores, corrects and retires rules, A stores one and A folds: the other session's next typed turn holds a stored rule, no later request of it holds a corrected or retired one, and none holds a rule twice; by the script's play `taken-back`, A is given nothing of a rule that was archived, erased by `eidnara-host workspace erase-record` or deleted by `eidnara-host workspace delete-memory`, by its block, by a kept id or by a search, also at the second request of a turn in which the archive or the erase was done",
             "contract_refs": [
                 "U5-PORT"
             ]
