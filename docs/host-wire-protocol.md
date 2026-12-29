@@ -3133,11 +3133,14 @@ where the harness records it as a later message, but it does not itself cause an
 tool is transient on the route. When the tool list is nonempty, invalid or unreadable, an assistant fragment sent to
 `memory.capture` can enter the queue only after a committed pass classifies its message as durable. Until then the
 daemon holds it in memory alone, under a bound in count and in bytes, and it drops it when its route ends or is bound
-again or its session is deleted, at a restart, past that bound, and where a pass shows that its message holds a
-transient answer; so a session's last assistant message is queued only when a later request of the session follows it. A
-pass that answers `PASSTHROUGH` classifies no message. A transient fragment is skipped, and `accepted` does not
-acknowledge durable queueing of a held or skipped fragment. Neither plugin's search returns a hit from content withheld
-under this rule.
+again or its session is deleted, at a restart, past that bound, where a pass shows that its message holds a transient
+answer, and where, at the pass that classifies its message as durable, capture is off for the session, the message is
+passed over for its time, or `memory.capture` would answer `project_mismatch` for it. Where the queue is full, the store
+fails or the user's file does not answer in time, the fragment stays held for a later pass that classifies its message
+as durable. So a session's last assistant message is queued only when a later request of the session follows it. A pass
+that answers `PASSTHROUGH` classifies no message. A transient fragment is skipped, and `accepted` does not acknowledge
+durable queueing of a held or skipped fragment. Neither plugin's search returns a hit from content withheld under this
+rule.
 
 Of the selected reference memories, up to
 32 are ranked by BM25 (k1 1.2, b 0.75, over the project's memory summaries)
@@ -4658,10 +4661,11 @@ it was applied. A result that no committed pass has shown the daemon refuses not
 window that later messages followed (`suffix_follows`) does not by itself refuse a memory or note write, whether or not
 those messages include its answer. The daemon does not see whether one of those messages answers the result, so it takes
 a write there also where none does and the step under way is the transient answer. A client tells the agent to make the
-write in a later turn and without what the result said. While such a result waits, also in a window that later messages
-followed, and for a call that stands in a transient answer, `todo_state.set` answers `ok` and stores nothing; a later
-pass whose window goes to the end of the array reads the list from its call, unless the call stands in the transient
-answer.
+write in a later turn and without what the result said. On a route with a transient tool `todo_state.set` stores nothing
+and answers `ok` where it would have stored the list, since the list can be an argument of a transient answer that no
+pass has shown. While Eidnara holds the fold authority of a primary session, a later `HARD` or `SOFT` pass that carries
+`todo_tool_present` as `true`, and whose window goes to the end of the array, reads the list from the newest to-do call
+that stands behind the last rendered segment and in no transient answer.
 
 ## 8. Host and handler lifecycle
 

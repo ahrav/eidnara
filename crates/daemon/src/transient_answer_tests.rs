@@ -847,6 +847,45 @@ async fn a_route_with_a_transient_tool_takes_no_task_list_from_the_harness() {
     assert!(set("c9").await.is_some_and(|state| state.contains(TODO)));
 }
 
+/// A pass reads the list that the door of the harness did not take, from the newest durable to-do call of its window: one
+/// that renders anew, of a session that Eidnara folds, whose window goes to the end of the array.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_later_pass_reads_the_task_list_of_a_durable_call() {
+    // Without the first call no result of the listed tool stands in the window.
+    let mut rows = turn("opencode");
+    rows.remove(1);
+    for (is_native, is_followed) in [(false, false), (false, true), (true, false)] {
+        let (handler, store, _dir, project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+        if is_native {
+            let mut bound = binding_with_harness(project.to_str().unwrap(), "opencode", SESSION);
+            bound.config = keeping(listed(&[VAULT]));
+            bound.config.model_chain.clear();
+            handler.bind_route(test_route(7), bound);
+        }
+        let list = || store.load(SESSION).unwrap().meta.last_todo_state;
+        pass(&handler, request("opencode", &rows, 0, 1_000)).await;
+        let state =
+            json!([{ "id": "1", "content": TODO, "status": "in_progress", "priority": "high" }]);
+        let set = json!({ "method": "todo_state.set", "session_id": SESSION, "owner_message_id": "c2", "state_json": state.to_string() });
+        let answer = handler
+            .handle_todo_state_set_value(test_route(7), &set)
+            .await;
+        assert_eq!((&tool_body(answer)["ok"], list()), (&json!(true), None));
+        let mut hard = request("opencode", &rows, 0, 1_000);
+        hard["render_config"] = json!("cfg1");
+        hard["todo_tool_present"] = json!(true);
+        hard["suffix_follows"] = json!(is_followed);
+        let served = pass(&handler, hard).await;
+        assert_eq!(served["action"], "HARD", "{served}");
+        let is_read = list().is_some_and(|list| list.contains(TODO));
+        assert_eq!(
+            is_read,
+            !is_native && !is_followed,
+            "{is_native}, {is_followed}"
+        );
+    }
+}
+
 /// Pi's window door: with a transient tool on the list, an assistant's message is a source once a pass that holds it has
 /// committed, and a transient answer is none. With an empty list the door takes a message ahead of the pass.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -963,40 +1002,71 @@ async fn a_fragment_is_queued_once_a_pass_has_shown_its_message_to_be_durable() 
     assert_eq!(offer(&handler, json!([assistant("m9", "say")])).await, 1);
 }
 
-/// What is held goes by the user's word at the time of the pass that shows it, and it ends with a deletion of the session,
-/// a new bind of the route and a restart. A queue that asks once, at the offer, stores a message behind the user's no.
+/// Whether a held fragment is in the queue behind the pass that shows its message, and behind the same pass once more. It is
+/// dropped where the user's word, its time or its project keeps capture from it, and with a deletion of the session, a new
+/// bind of the route and a restart. Where the queue, the store or the user's file does not answer, it waits for the later
+/// pass. A queue that asks once, at the offer, stores a message behind the user's no.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn what_is_held_is_not_queued_behind_a_no_a_deletion_or_a_new_bind() {
+async fn what_is_held_goes_by_what_capture_says_at_the_pass_that_shows_it() {
     let shown = shown_as("opencode", &[("m0", "step, say")]);
-    for behind in [
-        "nothing",
-        "a no",
-        "a no and a yes",
-        "a deletion",
-        "a bind",
-        "a restart",
+    for (behind, first, later) in [
+        ("nothing", true, true),
+        ("a no", false, false),
+        ("a no and a yes", false, false),
+        ("a deletion", false, false),
+        ("a bind", false, false),
+        ("a restart", false, false),
+        ("another project", false, false),
+        ("a full queue", false, true),
+        ("no word", false, true),
+        ("a mark that is not kept", false, true),
     ] {
         let (mut handler, mut store, dir, project) =
             bound(Arc::default(), "opencode", &[VAULT]).await;
+        let is_silent = super::capture_consent_tests::holds_the_file(&mut handler);
+        // One that an hour ahead of the clock is said to be made is no message from before a yes.
+        let is_ahead = ["a no", "a mark that is not kept"].contains(&behind);
         let mut said = assistant("m0", "say");
-        said["created_at_ms"] = json!(now_ms());
+        said["created_at_ms"] = json!(now_ms() + if is_ahead { 3_600_000 } else { 0 });
         assert_eq!(offer(&handler, json!([said])).await, 0);
-        let consent = handler.capture_yeses.clone();
-        match behind {
-            "a no" => {
-                consent.store(0, Ordering::SeqCst);
-                pass(&handler, shown.clone()).await;
-                consent.store(usize::MAX, Ordering::SeqCst);
+        let (yeses, changed_ms) = (
+            handler.capture_yeses.clone(),
+            handler.capture_changed_ms.clone(),
+        );
+        let no = async |handler: &Handler| {
+            yeses.store(0, Ordering::SeqCst);
+            let offered =
+                json!({ "method": "memory.capture", "session_id": SESSION, "messages": [said] });
+            let refused = handler.handle_memory_capture(test_route(7), &offered).await;
+            assert_eq!(tool_body(refused)["state"], "disabled");
+        };
+        let yes = async || {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            changed_ms.store(now_ms(), Ordering::SeqCst);
+            yeses.store(usize::MAX, Ordering::SeqCst);
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        };
+        let wait = |store: &MemoryStore, project: &str, session: &str, count: usize| {
+            for number in 0..count {
+                let source = memory_store::memory_capture::CaptureSource {
+                    project,
+                    harness: "opencode",
+                    session_id: session,
+                    message_id: &format!("w{number}"),
+                    role: "user",
+                    text: "ask",
+                };
+                let beside = memory_store::memory_capture::BesideFragment { lead: "", tail: "" };
+                store
+                    .enqueue_memory_capture_fragment(source, beside, now_ms())
+                    .unwrap();
             }
+        };
+        match behind {
+            "a no" => no(&handler).await,
             "a no and a yes" => {
-                consent.store(0, Ordering::SeqCst);
-                let offered = json!({ "method": "memory.capture", "session_id": SESSION, "messages": [said] });
-                let refused = handler.handle_memory_capture(test_route(7), &offered).await;
-                assert_eq!(tool_body(refused)["state"], "disabled");
-                tokio::time::sleep(Duration::from_millis(5)).await;
-                (handler.capture_changed_ms).store(now_ms(), Ordering::SeqCst);
-                consent.store(usize::MAX, Ordering::SeqCst);
-                tokio::time::sleep(Duration::from_millis(40)).await;
+                no(&handler).await;
+                yes().await;
             }
             "a deletion" => {
                 let delete = json!({ "method": "session.delete", "session_id": SESSION });
@@ -1008,12 +1078,27 @@ async fn what_is_held_is_not_queued_behind_a_no_a_deletion_or_a_new_bind() {
                 (handler, store) = fold_authority_handler_tests::restarted(&dir).await;
                 bind(&handler, 7, &project, "opencode", &[VAULT]);
             }
+            "another project" => wait(&store, "made", SESSION, 1),
+            "a full queue" => wait(&store, &capture_key(&project), "other", 1_024),
+            "no word" => is_silent.store(true, Ordering::SeqCst),
+            "a mark that is not kept" => {
+                no(&handler).await;
+                let refuse = "CREATE TRIGGER made BEFORE INSERT ON cache_state WHEN hex(NEW.session_id) LIKE '%'||hex('capture-mark')
+                    BEGIN SELECT RAISE(ABORT, 'made'); END";
+                store.execute_tag_sql_for_test(refuse).unwrap();
+                yes().await;
+            }
             _ => {}
         }
         pass(&handler, shown.clone()).await;
-        let expected: &[&str] = if behind == "nothing" { &["m0"] } else { &[] };
-        assert_eq!(queued(&dir), expected, "{behind}");
-        drop(store);
+        let is_queued = || queued(&dir).contains(&"m0".to_owned());
+        assert_eq!(is_queued(), first, "{behind}");
+        is_silent.store(false, Ordering::SeqCst);
+        yeses.store(usize::MAX, Ordering::SeqCst);
+        let restore = "DELETE FROM memory_capture_jobs WHERE message_id LIKE 'w%'; DROP TRIGGER IF EXISTS made";
+        store.execute_tag_sql_for_test(restore).unwrap();
+        pass(&handler, shown.clone()).await;
+        assert_eq!(is_queued(), later, "{behind}, later");
     }
 }
 

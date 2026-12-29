@@ -650,7 +650,7 @@ pub(super) async fn settled(handler: &HandlerCore) {
 }
 
 /// Has the looks of `handler` at the user's file go without an answer while the switch that this gives says so.
-fn holds_the_file(handler: &mut Handler) -> Arc<std::sync::atomic::AtomicBool> {
+pub(super) fn holds_the_file(handler: &mut Handler) -> Arc<std::sync::atomic::AtomicBool> {
     let holds = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
     let (file, is_held) = (core.capture_consent.clone(), Arc::clone(&holds));
