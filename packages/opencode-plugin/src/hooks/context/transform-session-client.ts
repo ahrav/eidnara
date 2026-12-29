@@ -2059,6 +2059,8 @@ export function createTransformSessionClient(
             }
         };
         let sentMembers: readonly unknown[] = [];
+        /** What the last output stood for where it went out again, as the record of a request has it. */
+        let servedAs: SentRequest["window"];
         let failOpenSource:
             | {
                   previous: RetainedOutput;
@@ -2158,6 +2160,8 @@ export function createTransformSessionClient(
                     return false;
                 }
                 if (judged) noteServed(judged, applied.boundary);
+                const endId = source.requestTokensAt ? source.idOf(members.at(-1)) : undefined;
+                if (endId !== undefined) servedAs = { endId, bytes: textBytesOf(served) };
                 return true;
             } catch (error) {
                 sessionLog.debug(sessionId, "rust transform fail-open reuse declined:", error);
@@ -3201,14 +3205,11 @@ export function createTransformSessionClient(
             }
             servedFrom = "raw";
             materializeReason = "none";
-            // The harness sends its own array all the same, and what stands in it is not told here. Only a turn
-            // that is over sends none. Of a call that took the place of this pass `sentUnchanged` tells.
+            // Read ahead of the try below with the last output, whose publication can write into the host's own array.
             const lastId =
                 source.requestTokensAt && !source.summarizes
                     ? host.idAt(host.length - 1)
                     : undefined;
-            if (lastId !== undefined && !source.turn?.aborted && states.get(sessionId) === state)
-                noteRequest(state.requests, { newestId: lastId });
             const error =
                 caught instanceof CaptureBudgetExceeded
                     ? new PassDeclined(sessionId, "capture_bytes", caught.message)
@@ -3243,6 +3244,14 @@ export function createTransformSessionClient(
                 if (servedLastApplied) servedFrom = "last_applied";
                 if (!rerun?.absent) markFailure(sessionId, state, error, servedLastApplied);
             }
+            // The harness sends its own array all the same, and what stands in it is not told here, or the last output,
+            // with what that put in the window's place. Only a turn that is over sends none. Of a call that took the
+            // place of this pass `sentUnchanged` tells.
+            if (lastId !== undefined && !source.turn?.aborted && states.get(sessionId) === state)
+                noteRequest(state.requests, {
+                    newestId: lastId,
+                    ...(servedAs ? { window: servedAs } : {}),
+                });
             deliveries.outcome = {
                 kind: "declined",
                 servedLastApplied: servedFrom === "last_applied",

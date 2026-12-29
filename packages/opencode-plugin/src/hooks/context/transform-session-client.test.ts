@@ -2549,6 +2549,35 @@ describe("a request that would pass the model's limit", () => {
             }
         });
 
+        // Rejects a record of the harness's own array for a request that went out as the last output. By that record the
+        // next gate adds the block to a count that holds it, 28,404 and 28,405. Behind a compaction of the harness it sets
+        // the count aside, and the charge keeps the English session out.
+        it("counts the block once where the request before was the last output, sent again behind a busy daemon", async () => {
+            const busy: Reply = () => ({ status: "session_busy" });
+            for (const [make, isCompacted, tokens, total] of [
+                [japanese, false, 27_902, 27_904],
+                [japanese, false, 27_903, 27_905],
+                [english, true, 27_902, 27_904],
+                [english, true, 27_903, 27_905],
+            ] as const) {
+                const host = make(COUNTED);
+                const request = gated(host, [RULES, busy, RULES]);
+                expect((await request()).branch).toBe("fits");
+                goOn(host, 1, COUNTED);
+                expect((await request()).outcome).toEqual({
+                    kind: "declined",
+                    servedLastApplied: true,
+                });
+                goOn(host, 2, tokens);
+                const { outcome, branch, charged } = await request({
+                    isCompacted: () => isCompacted,
+                });
+                expect(charged > USABLE).toBe(isCompacted);
+                if (total <= USABLE) expect([outcome.kind, branch]).toEqual(["applied", "fits"]);
+                else expect([outcome, branch]).toEqual([over(total), "declined"]);
+            }
+        });
+
         // Rejects a count that is left alone once a session has folds. By the charge both requests are over the limit.
         it("keeps the count in a session with summaries, where the request before is on record", async () => {
             for (const [tokens, total] of [
