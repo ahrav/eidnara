@@ -309,13 +309,13 @@ export function projectCaptureOffText(
 }
 
 /**
- * What a status says of memory: how many messages wait for a model and since when, by `waiting_messages` of
- * `session.status`, how many of them this session does not get, and then `notice` or, where none is handed in, when the
- * store can drop one.
- * `undefined` where neither is. While capture is off, by `capture`, it says so, also where nothing waits: the user
- * has no other place to see it. Its words then are `projectOff`, of {@link projectCaptureOffText}, where there is one. This
- * session gives nothing to a model for it then, so a model that is missing does not matter. What the store
- * of sources and the reviews do goes by switches of their own, of which this says nothing.
+ * What a status says of memory. Where messages wait: how many and since when, by `waiting_messages` of `session.status`,
+ * how many of them this session does not get, and then `notice` or, where none is handed in, when the store can drop one.
+ * Where none waits: `notice` alone, or `undefined`. While capture is off, by `capture`, it says so and neither `notice` nor
+ * that rule stands, also where nothing waits: the user has no other place to see it. Its words then are `projectOff`, of
+ * {@link projectCaptureOffText}, where there is one. This session gives nothing to a model for it then, so a model that is
+ * missing does not matter. What the store of sources and the reviews do goes by switches of their own, of which this says
+ * nothing.
  */
 export function memoryStatusText(
     status: unknown,
@@ -401,7 +401,7 @@ export function noticeUnreadText(
         shown[UNREAD_NOTICE_SHOWN] = isShown;
     };
     const isShown = show(
-        `${why} The oldest message has waited ${days} days. Eidnara can drop one after more than seven days once you have worked here with this harness for an hour, and after 30 in any case. ${ways}`,
+        `${why} The oldest message has waited ${days} days. Eidnara can drop one after more than seven days once you have worked in its project with its harness for an hour, and after 30 in any case. ${ways}`,
     );
     settle(isShown !== false);
     if (typeof isShown !== "boolean") void isShown.then(settle, () => settle(false));
@@ -1217,7 +1217,8 @@ function flushOutcome(state: string | undefined): MemoryCaptureFlushResult | "wo
  * message for one. `unopened` of them waited for their own session, which the daemon did not see ask for them. It does
  * not see each one, so the notice says nothing of what the user opened. `elsewhere` others still waited after more than thirty
  * days, in another project or harness or in one that the user was away from, and the notice names no path, since it can
- * reach any terminal. A model gave no answer where some waited for neither, and none reads anything where `cause`
+ * reach any terminal. Where the user's file names a model and some waited for neither, its key is the first thing to check.
+ * That can be the wrong step, since no answer of the daemon says why it gave one of these up. None reads anything where `cause`
  * ({@link emptyChainCause}) says why the user's file has none. */
 function givenUpParts(
     count: number,

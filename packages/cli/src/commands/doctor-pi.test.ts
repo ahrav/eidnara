@@ -654,7 +654,7 @@ describe("Pi doctor", () => {
         }
     });
 
-    it("warns that messages wait for a summarizer and can expire, until a model is named", async () => {
+    it("warns that messages wait for a summarizer and when they can be dropped, until a model is named", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
         writeHealthyFiles(setEnv(root, cwd), cwd);

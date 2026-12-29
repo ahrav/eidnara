@@ -267,9 +267,9 @@ const printed = (screens: string[][]) => screens.map((rows) => rows.join("\n")).
 const squeezed = (text: string) => text.replace(/[^\x20-\x7e]|\s/g, "");
 const usual = await scrollStatus(WIDTH);
 const top = squeezed(usual[0]?.join("") ?? "");
-// At 80 by 24 with every warning on, the opening screen ends inside the last sentence of the last warning, which says
-// when a message can be dropped: the screen holds the setup notice up to there, and the text the dialog scrolls through
-// holds it whole.
+// At 80 by 24 with every warning on, no capture row and no message that waits, the opening screen ends inside the last
+// sentence of the last warning, which says when a message can be dropped: the screen holds the setup notice up to there,
+// and the text the dialog scrolls through holds it whole.
 const command = EXTRACTION.replace(WAITING_MESSAGES_EXPIRE, "");
 for (const part of [TRANSFORM_ERROR, NO_SUMMARY, `${ROOTS} ${RESTART}`, command]) {
     const name = part.length > 40 ? `${part.slice(0, 40)}…` : part;

@@ -3923,7 +3923,7 @@ describe("eidnara hook", () => {
             useTempDataHome("capture-given-up-off-");
             const fake = createFakeModuleClient(({ method }) =>
                 method === "memory.capture.next"
-                    ? { state: "ready", given_up: 2 }
+                    ? { state: "ready", given_up: 2, given_up_elsewhere: 1 }
                     : { state: "accepted" },
             );
             const history_summarizer = { ...FOLDING_SUMMARIZER, disable: true };
@@ -3935,6 +3935,7 @@ describe("eidnara hook", () => {
             const showToast = client.tui.showToast as unknown as ReturnType<typeof mock>;
             const said = JSON.stringify(showToast.mock.calls);
             expect(said).toContain("Eidnara gave up on 2 messages");
+            expect(said).toContain(" 1 of 2 still waited after more than thirty days. ");
             expect(said).toContain("history_summarizer.disable is true");
             expect(said).not.toContain("eidnara setup");
         });

@@ -495,8 +495,12 @@ describe("Pi status dialog", () => {
             deps(),
             daemonSource({ ...DAEMON_STATUS, waiting_messages }),
         );
-        expect(rows().join(" ")).toContain(
-            "2 messages wait to be read for memory, the oldest since",
+        const text = rows()
+            .map((row) => row.replace(/^│ | *│$/g, ""))
+            .join(" ");
+        expect(text).toContain("2 messages wait to be read for memory, the oldest since");
+        expect(text).toContain(
+            " One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
         );
     });
 

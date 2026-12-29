@@ -376,13 +376,23 @@ describe("registerRpcHandlers", () => {
     test("status-detail says how many messages wait for a model, and since when", async () => {
         const waiting_messages = { count: 2, oldest_at_ms: Date.now() - 60_000 };
         const chain = { history_summarizer: { model: "provider/summarizer" } };
-        const { handlers } = register(chain, { ...DAEMON_STATUS, waiting_messages });
-        const detail = (await handlers.get("status-detail")?.({
-            sessionId: "ses-handler-waiting-messages",
-        })) as unknown as StatusDetail;
-        expect(detail.memoryNotice).toStartWith(
-            "2 messages wait to be read for memory, the oldest",
-        );
+        const counts = " A long one counts as several.";
+        for (const [config, said] of [
+            [
+                chain,
+                "One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
+            ],
+            [{}, MEMORY_EXTRACTION_WAITS_NOTICE],
+        ] as const) {
+            const { handlers } = register(config, { ...DAEMON_STATUS, waiting_messages });
+            const detail = (await handlers.get("status-detail")?.({
+                sessionId: "ses-handler-waiting-messages",
+            })) as unknown as StatusDetail;
+            expect(detail.memoryNotice).toStartWith(
+                "2 messages wait to be read for memory, the oldest",
+            );
+            expect(detail.memoryNotice).toEndWith(`${counts} ${said}`);
+        }
     });
 
     test("status-detail says that capture is on, and not where this instance was started with it off", async () => {

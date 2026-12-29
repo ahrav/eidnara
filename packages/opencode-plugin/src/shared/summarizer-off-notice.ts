@@ -23,7 +23,7 @@ type NoticeConfig = Parameters<typeof memoryAutoCaptureEnabled>[0] &
 /**
  * What `history_summarizer.disable: true` ends for a user whose file names a model as well, or one for the review alone. Releases up to
  * `eidnara-2026.12.27.2` did not read the key, so an old one ends the summaries with the update. `undefined` where it
- * ends nothing. `whole` is for the log.
+ * ends nothing. `whole` is for the log, which has room for the whole rule on what waits.
  */
 export function summarizerOffNotice(
     config: NoticeConfig,
@@ -49,7 +49,7 @@ export function summarizerOffNotice(
     const compacts = isPi
         ? "Pi compacts by itself unless you turned that off in its own settings."
         : `Setup can have turned OpenCode's own compaction off: run ${SETUP_FOR_OPENCODE} and answer \`${KEEP_ANSWER}\`, or type /compact in a long session.`;
-    const parts: NoticePart[] = [
+    const partsOf = (isShort: boolean): NoticePart[] => [
         {
             text: `To have the summarizer back, take \`history_summarizer.disable\` out of your eidnara.jsonc and restart ${isPi ? "Pi" : "OpenCode"}.`,
             rank: 0,
@@ -61,7 +61,7 @@ export function summarizerOffNotice(
         { text: compacts, rank: 4 },
         // A user who wants no model to read his sessions has to hear that they are kept, and only the doctor says it beside this.
         ...(memoryAutoCaptureEnabled(config)
-            ? [{ text: messagesWaitWhileOff(block, true), rank: 2 }]
+            ? [{ text: messagesWaitWhileOff(block, isShort), rank: 2 }]
             : []),
         ...(reviewed && reviewer.model
             ? [
@@ -72,7 +72,7 @@ export function summarizerOffNotice(
               ]
             : []),
     ];
-    return { shown: fitNotice(parts), whole: wholeNotice(parts) };
+    return { shown: fitNotice(partsOf(true)), whole: wholeNotice(partsOf(false)) };
 }
 
 /** The files of the notices that this process has shown, or is showing. */

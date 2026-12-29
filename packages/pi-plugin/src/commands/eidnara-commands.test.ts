@@ -339,6 +339,9 @@ describe("Pi /eidnara-status", () => {
         expect(entry?.text).toContain(
             "**Memory:** 2 messages wait to be read for memory, the oldest",
         );
+        expect(entry?.text).toContain(
+            " One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
+        );
     });
 
     it("says in the text that capture is on, ahead of what waits", async () => {

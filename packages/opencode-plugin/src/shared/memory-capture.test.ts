@@ -488,7 +488,7 @@ describe("the notice of text that no model reads", () => {
     });
 
     const canDrop =
-        "Eidnara can drop one after more than seven days once you have worked here with this harness for an hour, and after 30 in any case.";
+        "Eidnara can drop one after more than seven days once you have worked in its project with its harness for an hour, and after 30 in any case.";
 
     // One of 21 days is kept while its queue had no hour of work, and one of 31 until the next prune.
     it.each([5, 21, 31])("says of a message of %i days when it can be dropped", (days) => {
@@ -500,21 +500,15 @@ describe("the notice of text that no model reads", () => {
         ]);
     });
 
-    it("comes once in a process, from the fourth day on, and names both ways out", () => {
+    it("comes once in a process, from the fourth day on", () => {
         const notices: string[] = [];
         const show = (notice: string) => notices.push(notice) > 0;
         noticeUnreadText({ oldestAtMs: Date.now() - 4 * DAY_MS + 60_000 }, show);
         expect(notices).toEqual([]);
         noticeUnreadText({ oldestAtMs: Date.now() - 5 * DAY_MS }, show);
+        expect(notices).toHaveLength(1);
         noticeUnreadText({ oldestAtMs: Date.now() - 6 * DAY_MS }, show);
         expect(notices).toHaveLength(1);
-        expect(notices[0]).toContain(
-            ` The oldest message has waited 5 days. ${canDrop} If you want`,
-        );
-        expect(notices[0]).toContain("set memory.auto_capture to false in eidnara.jsonc");
-        expect(notices[0]).toEndWith(
-            " run `eidnara setup` and answer `Choose a summarizer model`.",
-        );
     });
 
     it("names the model that gives no answer, and the way to another one", () => {
@@ -523,14 +517,9 @@ describe("the notice of text that no model reads", () => {
             { oldestAtMs: Date.now() - 5 * DAY_MS, model: "openai/gpt-6" },
             (notice) => notices.push(notice) > 0,
         );
-        expect(notices).toHaveLength(1);
-        expect(notices[0]).toStartWith(
-            `Eidnara gets no answer from openai/gpt-6 about what it should make memories of. The oldest message has waited 5 days. ${canDrop} Check your key`,
-        );
-        expect(notices[0]).not.toContain("no model is set");
-        expect(notices[0]).toEndWith(
-            "For another one, run `eidnara setup` and answer `Choose a summarizer model`.",
-        );
+        expect(notices).toEqual([
+            `Eidnara gets no answer from openai/gpt-6 about what it should make memories of. The oldest message has waited 5 days. ${canDrop} Check your key or sign-in for that model, and that its account has credit left. For another one, run \`eidnara setup\` and answer \`Choose a summarizer model\`.`,
+        ]);
     });
 
     it("names the key where the user has turned the summarizer off", () => {
@@ -586,7 +575,7 @@ describe("what is told of messages that were given up", () => {
         expect(givenUpNotice(3, 2)).toContain(`2 of 3 waited for their${why}`);
     });
 
-    it("names those that waited elsewhere with what has the rest read, and the model's key ahead of setup only where no model answered", () => {
+    it("names those that waited elsewhere with what has the rest read, and the model's key ahead of setup only where the file names one and some waited for neither", () => {
         const setup =
             " Check the key or sign-in of the summarizer model, and that its account has credit; for another model, run `eidnara setup`.";
         const isRead =
@@ -599,6 +588,7 @@ describe("what is told of messages that were given up", () => {
             `${lost}${elsewhereOf2(1)}${unsaved}${setup} Eidnara's log has the rest.`,
         );
         expect(givenUpToast(2, 1)).toBe(givenUpNotice(2, 1));
+        expect(givenUpToast(2, 0, 2)).toBe(givenUpNotice(2, 0, 2));
         for (const [unopened, others] of [
             [2, 0],
             [1, 1],
@@ -619,6 +609,7 @@ describe("what is told of messages that were given up", () => {
         ] as const) {
             const cause = emptyChainCause(history_summarizer);
             expect(givenUpNotice(2, 0, 0, cause)).toBe(`${lost}${unsaved}${step}`);
+            expect(givenUpNotice(2, 2, 0, cause)).toEndWith(`${unsaved}${step}`);
             for (const elsewhere of [1, 2])
                 expect(givenUpNotice(2, 0, elsewhere, cause)).toBe(
                     `${lost}${elsewhereOf2(elsewhere)}${unsaved}${step}`,

@@ -302,6 +302,9 @@ describe("automatic startup notices", () => {
         const unseen = await start();
         await chatMessage(unseen, SESSION_ID);
         expect(logLines(logWarnSpy, "take `history_summarizer.disable` out of")).toHaveLength(1);
+        const rule =
+            "; a message can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case.";
+        expect(logLines(logWarnSpy, rule)).toHaveLength(1);
         await disposeInstance(unseen, directory);
 
         registerNotificationSink({
@@ -315,6 +318,9 @@ describe("automatic startup notices", () => {
         await chatMessage(seen, SESSION_ID);
         expect(told()).toHaveLength(1);
         expect(told()[0]?.message).toContain("Eidnara summarizes no session and takes no memory");
+        expect(told()[0]?.message).toContain(
+            "; it can be dropped after seven days, or 30 where nobody works.",
+        );
         await disposeInstance(seen, directory);
 
         const later = await start();

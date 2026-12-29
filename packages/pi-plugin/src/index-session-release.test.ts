@@ -1290,24 +1290,39 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
-    it("tells of what was given up with the key that turns the summarizer off, and with no setup", async () => {
+    it.each([
+        [
+            true,
+            "No model reads them, because history_summarizer.disable is true in your eidnara.jsonc. Take that key out, and what you say next is read.",
+        ],
+        [
+            false,
+            "Check the key or sign-in of the summarizer model, and that its account has credit; for another model, run `eidnara setup`.",
+        ],
+    ])("tells of what was given up by the user's file, where its key that turns the summarizer off is %p", async (disable, step) => {
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (input) =>
                 input.method === "memory.capture.next"
-                    ? { state: "ready", given_up: 2 }
+                    ? { state: "ready", given_up: 2, given_up_unopened: 1 }
                     : { state: "accepted" },
         );
         try {
             const { agentEnd } = await agentEndHandler({
-                history_summarizer: { model: "provider/summarizer", disable: true },
+                history_summarizer: { model: "provider/summarizer", disable },
             });
             const ctx = captureContext({ model: { provider: "openai", id: "test" } });
             await agentEnd({}, ctx);
             await __test.settleMemoryCapture();
-            const said = JSON.stringify(ctx.ui.notify.mock.calls);
-            expect(said).toContain("Eidnara gave up on 2 messages");
-            expect(said).toContain("history_summarizer.disable is true");
-            expect(said).not.toContain("eidnara setup");
+            const lost =
+                "Eidnara gave up on 2 messages or parts of long ones: saving memories from them failed nine times, or they waited for more than seven days.";
+            const own =
+                " 1 of 2 waited for its own session, since another one that asked shows a key that Eidnara's daemon was started without.";
+            const unsaved = " Capture saved no memory from them. ";
+            const said = disable
+                ? // The whole of it has 76 words, one more than a notice that comes by itself can have.
+                  `${lost}${unsaved}${step} Eidnara's log has the rest.`
+                : `${lost}${own}${unsaved}${step}`;
+            expect(ctx.ui.notify.mock.calls as unknown[]).toEqual([[said, "warning"]]);
         } finally {
             call.mockRestore();
         }
