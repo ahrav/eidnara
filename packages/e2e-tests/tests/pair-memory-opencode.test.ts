@@ -38,7 +38,6 @@ describe.skipIf(!prereqs.ok)("two open OpenCode sessions of one project", () => 
                 },
                 { act: "DELETE", before: ["calvergate"], next: [], turns: 1 },
             ]);
-            expect(takenBack?.servedOn).toEqual([]);
 
             const crane =
                 "Quay rule harnwick: the brackenquay crane is greased on the first day of a month.";
@@ -68,6 +67,7 @@ describe.skipIf(!prereqs.ok)("two open OpenCode sessions of one project", () => 
                     told: [],
                 },
             ]);
+            expect(takenBack?.servedOn).toEqual([]);
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }
