@@ -1,0 +1,29 @@
+reader by place: the scopes that one context matches, in one pass over the eight scopes
+  ana at the project: personal (ana, in orchard); personal (ana, anywhere); project (orchard); team (red); shared (ana, ben); organization (acme)
+  ana at the task: personal (ana, in orchard); personal (ana, anywhere); task (pruning); project (orchard); team (red); shared (ana, ben); organization (acme)
+  ana at the second project: personal (ana, anywhere); team (red); shared (ana, ben); organization (acme)
+  ben at the project: project (orchard); team (blue); shared (ana, ben); organization (acme)
+  ben at the task: project (orchard); team (blue); shared (ana, ben); organization (acme)
+  ben at the second project: team (blue); shared (ana, ben); organization (acme)
+  cyd at the project: project (orchard); team (red); team (blue); organization (acme)
+  cyd at the task: task (pruning); project (orchard); team (red); team (blue); organization (acme)
+  cyd at the second project: team (red); team (blue); organization (acme)
+order: a write from the narrower to the wider scope is a widening, which needs a named act
+  project (orchard) is wider than personal (ana, in orchard): true; the reverse: false
+  personal (ana, anywhere) is wider than personal (ana, in orchard): true; the reverse: false
+  team (red) is wider than personal (ana, anywhere): true; the reverse: false
+  shared (ana, ben) is wider than personal (ana, anywhere): true; the reverse: false
+  organization (acme) is wider than personal (ana, anywhere): true; the reverse: false
+  organization (acme) is wider than team (red): true; the reverse: false
+  organization (acme) is wider than team (blue): true; the reverse: false
+  organization (acme) is wider than shared (ana, ben): true; the reverse: false
+  project (orchard) is wider than task (pruning): true; the reverse: false
+  team (red) is wider than task (pruning): true; the reverse: false
+  organization (acme) is wider than task (pruning): true; the reverse: false
+  team (red) is wider than personal (ana, in orchard): true; the reverse: false
+  team (red) and team (blue): neither holds the other: true
+  project (orchard) and team (red): neither holds the other: true
+  project (orchard) and organization (acme): neither holds the other: true
+  personal (ana, in orchard) and team (blue): neither holds the other: true
+  task (pruning) and shared (ana, ben): neither holds the other: true
+all expected values held: 9 contexts, 12 ordered pairs, 5 unordered pairs

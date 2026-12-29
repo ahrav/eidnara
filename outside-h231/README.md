@@ -11,7 +11,7 @@ x86_64 Linux, one daemon under a data root of its own, made-up text, no model.
 | --- | --- |
 | `stage-payload.ts` | stages a production payload of the launcher alone around a release `eidnara-host`, as `scripts/build-contract-release.ts` does for the pinned build; prints the digest for `start` |
 | `seed-six.sh`, `run1-seed.log` | the seven sentences of the six scopes (word `zorvex`) |
-| `matrix.ts`, `run1-matrix.log`, `run14-matrix-after.log` | reader by place by road through the gateway: 72 retrievals; tip and prototype |
+| `matrix.ts`, `run1-matrix.log`, `run14-matrix-after.log` | reader by place by road through the gateway: 72 rows; tip and prototype |
 | `run4-matrix-tabmark.log` | the same matrix for the sentences that the plugins' roads stored (word `tabmark`) |
 | `gw.ts` | one gateway driven line by line |
 | `hold.ts`, `run3-hold-*.log` | six bindings held at once, as gateways and as tool-mode servers |
@@ -23,6 +23,9 @@ x86_64 Linux, one daemon under a data root of its own, made-up text, no model.
 | `seed-big.sh`, `budget.ts`, `run10-*.log`, `run11-budget-before.log`, `run13-budget-after.log` | the same with a wide scope of 30,000 records, at deadlines from 20 ms to 5,000 ms |
 | `plugin-reads.sh`, `run15-block-before.log`, `run16-block-after.log`, `run17-*` | the block of a named session before and after the second prototype, and the 32 reads again |
 | `fanout.ts`, `run18-fanout.log` | the time of one Find by the count of its sources, 1 to 16 |
+| `run19-seed-ways.log` | "I prefer tabs" by the seeding mode's three ways, and who is answered it |
+| `run20-warm.log` | the Find over five sources with the wide one, sent again and again on one bound gateway |
+| `scopes/`, `run21-scopes.log` | the six scopes stated in the kernel's own scope algebra: the pure predicates alone, with the expected values written by hand; build it with the checkout's `Cargo.lock` copied beside its manifest |
 | `checks.txt` | the checks run on the two prototype commits, and the same suite at the base |
 
 The scripts name the seat's scratch directory by its whole path; set the path at their head to run them elsewhere.

@@ -1,0 +1,10 @@
+[package]
+name = "h231-scopes"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+kernel = { path = "../../crates/kernel" }
