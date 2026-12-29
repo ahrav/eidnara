@@ -3449,7 +3449,7 @@ serves the fact as approved and by ` state=ended` when it is labeled and its
 rationale holds `ended_by` with a string `memory` and a string `session`, in
 which case a line `Ended by <fact id>` follows its text, the
 fact id shown by the block's rule for a fact id; a fact stored labeled with
-no `ended_by` carries the class alone. Among results of one score that are not marked stale, the plugins' own scan gives a fact served unlabeled first, then a labeled fact, then ended work. A session review
+no `ended_by` carries the class alone. Among results of one score that are not marked stale, the plugins' own scan ranks a fact that serves with no label first and a fact with ` state=ended` last. A session review
 (`memory_reviewer.review` `session`, `docs/memory-reviewer-operations.md`)
 supersedes a fact it finds replaced or made moot by a later user message, under the grounding and confidence conditions that document states, with
 a fact of the same text and category, admitted labeled, whose rationale holds

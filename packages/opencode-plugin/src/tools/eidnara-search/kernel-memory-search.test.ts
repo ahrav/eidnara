@@ -2459,6 +2459,36 @@ describe("the scan's order among rows of one score", () => {
             }
         });
 
+    test("at a limit of one an older labeled row is answered ahead of ended work, and behind a newer row that is no whole ended work", () => {
+        const lifetime = "current_work";
+        const ended_by = { memory: id(9), session: "ses_other" };
+        for (const [name, record, labeled, first] of [
+            ["ended work", { lifetime, ended_by }, true, 1],
+            ["no lifetime", { ended_by }, true, 2],
+            ["no ended_by", { lifetime }, true, 2],
+            ["no session", { lifetime, ended_by: { memory: id(9) } }, true, 2],
+            ["unlabeled", { lifetime, ended_by }, false, 2],
+        ] as const) {
+            const rows = [
+                captured(1, "User stated: Move the valve to slot nine.", {}, true),
+                captured(2, "User stated: Move the valve to slot four.", record, labeled),
+            ];
+            const answered = (limit: number) =>
+                searchKernelMemoryRows({ rows, query: "valve slot", limit })?.map((hit) => [
+                    hit.objectId,
+                    hit.score,
+                ]);
+            expect({ name, hits: answered(1) }).toEqual({ name, hits: [[id(first), 1]] });
+            expect({ name, hits: answered(2) }).toEqual({
+                name,
+                hits: [
+                    [id(first), 1],
+                    [id(3 - first), 1],
+                ],
+            });
+        }
+    });
+
     test("over several pages the limit keeps an unlabeled row and work in progress that has not ended ahead of newer ended work", async () => {
         const kernel = new FakeKernel();
         const work = (index: number, slot: string, record: Record<string, unknown>) =>
