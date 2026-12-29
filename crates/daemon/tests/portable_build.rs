@@ -59,10 +59,10 @@ use portable_conformance::{
     run_dir,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, CaptureBody, CaptureOutcome, Client,
-    Coverage, DEADLINE_MS, EndBody, EndRequest, FindAnswer, FindBody, FindRequest, FindResult,
-    Freshness, MemoryContent, Operation, ReachBody, ReachOutcome, ReachRequest, ReachSource,
-    ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, SourceReport,
+    BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, Client, Coverage, DEADLINE_MS, EndBody,
+    EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, MemoryContent, Operation,
+    ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome,
+    ReadRequest, Refusal, RetireForm, SourceReport, WriteForm, WriteRequest,
 };
 use sequences::sent;
 use serde_json::Value;
@@ -1464,8 +1464,10 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// status 1 behind a second answer; `alien`, status 1 behind an answer to another request id; `linger`, status 1
 /// past 5 s with its input open; `shut`, status 1 past 6.5 s with its input closed at once), or stays, with a second
 /// answer behind it (`hold`) or answering the next line
-/// 1.5 s after it reads it (`slow`), answers one Read or `capture` `unavailable` for another request id and ends with status 1
-/// (`stray`), answers one Read or `capture` `unavailable` and ends with status 1 at once (`away`), answers one `capture`
+/// 1.5 s after it reads it (`slow`), answers one Read, `capture` or `write` `unavailable` for another request id and ends
+/// with status 1
+/// (`stray`), answers one Read, `capture` or `write` `unavailable` and ends with status 1 at once (`away`), answers one
+/// `capture` or `write`
 /// `denied` and ends with status 1 at once (`denies`), answers one `end` `ended` and ends
 /// with status 1 at once (`ends`), binds at version 2, answers a `reach` ahead of its Find `reached` and the Find
 /// `unavailable` and ends with status 1 at once (`reach1`), writes a second line with its
@@ -2474,39 +2476,61 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
             "{source:?}: {next:?}"
         );
     }
-    // A `capture` gives leave to end where it is answered `unavailable` under its own request id with the store down. One
-    // with the store up gives none, nor does one answered under another id (`stray`) or `denied` (`denies`).
-    let unavailable = CaptureOutcome::Unavailable;
-    for (gateway, is_down, outcome, leave) in [
-        ("away", true, unavailable, true),
-        ("away", false, unavailable, false),
-        ("stray", true, unavailable, false),
-        ("denies", true, CaptureOutcome::Denied, false),
-    ] {
+    // A `capture` and a `write` give leave to end where they are answered `unavailable` under their own request id with the
+    // store down. One with the store up gives none, nor does one answered under another id (`stray`) or `denied`
+    // (`denies`).
+    let leaves = [
+        ("away", true, "unavailable", true),
+        ("away", false, "unavailable", false),
+        ("stray", true, "unavailable", false),
+        ("denies", true, "denied", false),
+    ];
+    for (is_write, (gateway, is_down, outcome, leave)) in [false, true]
+        .into_iter()
+        .flat_map(|is_write| leaves.map(|row| (is_write, row)))
+    {
         let (_recorded, mut provider) = bound(gateway);
         if is_down {
             provider
                 .set_store(&StoreState::Unavailable)
                 .expect("the store goes down");
         }
-        let form = CaptureCallForm::Offer { parts: Vec::new() };
-        let capture = SentCapture {
-            request_id: "r".to_owned(),
-            handle: "h-1".to_owned(),
-            deadline_ms: 1000,
-            form,
+        let answer = if is_write {
+            let pair = RetireForm {
+                key: "a-key".to_owned(),
+                revision: 1,
+            };
+            let write = sent(WriteRequest {
+                request_id: "r".to_owned(),
+                handle: "h-1".to_owned(),
+                source: "memory".to_owned(),
+                write_id: "a-lamp".to_owned(),
+                deadline_ms: 1000,
+                form: WriteForm::Retire(pair),
+            });
+            serde_json::to_value(provider.write("g", &write).expect("the gateway answers"))
+        } else {
+            let form = CaptureCallForm::Offer { parts: Vec::new() };
+            let capture = SentCapture {
+                request_id: "r".to_owned(),
+                handle: "h-1".to_owned(),
+                deadline_ms: 1000,
+                form,
+            };
+            serde_json::to_value(
+                provider
+                    .capture("g", &capture)
+                    .expect("the gateway answers"),
+            )
         };
-        let answer = provider
-            .capture("g", &capture)
-            .expect("the gateway answers");
-        assert_eq!(answer.body, CaptureBody::Answered { outcome });
+        assert_eq!(answer.expect("an answer encodes")["outcome"], outcome);
         let next = provider.find("g", &find());
         let refused =
             (next.as_ref()).is_err_and(|error| error.0.contains("ended before it answered"));
         assert_eq!(
             (next.is_ok(), refused),
             (leave, !leave),
-            "{gateway}: {next:?}"
+            "{gateway}, a write: {is_write}: {next:?}"
         );
     }
     // A line written behind a loss answer with no request pending fails the next call at once, ahead of the probe.
@@ -3370,8 +3394,8 @@ fn every_reach_case_passes_on_a_real_build() {
     passes_on_a_real_build(&fixtures_dir().join("../tests/cases/reach"), 3);
 }
 
-/// Version 2's cases, `fixtures-version-2` of the conformance crate. This build lists no `write` and none of `capture`,
-/// `select`, `summarize` and `edit`, so the cases that need one are not served.
+/// Version 2's cases, `fixtures-version-2` of the conformance crate. This build lists none of `capture`, `select`,
+/// `summarize` and `edit`, so the cases that need one are not served.
 #[test]
 fn every_case_of_version_2_that_a_real_build_serves_passes_on_it() {
     let build = Build::new();

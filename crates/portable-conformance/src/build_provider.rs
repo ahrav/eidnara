@@ -16,7 +16,7 @@ use portable_contract::{
     EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest,
     HOST_RECORDS_SOURCE, MAX_LINE_BYTES, Operation, ReachAnswer, ReachBody, ReachOutcome,
     ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request,
-    SourceReport, WriteAnswer, WriteRequest, decode_answer, query_terms,
+    SourceReport, WriteAnswer, WriteBody, WriteOutcome, WriteRequest, decode_answer, query_terms,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -965,7 +965,13 @@ impl Provider for BuildProvider {
     ) -> Result<WriteAnswer, ProviderError> {
         let wait = with_grace(request.request.deadline_ms);
         let answer = self.call::<WriteAnswer>(gateway, false, &request.line(), wait)?;
-        answer.ok_or_else(|| error("the gateway ended ahead of the `write`"))
+        let answer = answer.ok_or_else(|| error("the gateway ended ahead of the `write`"))?;
+        let lost = !self.ready
+            && answer.request_id.as_deref() == Some(request.request.request_id.as_str())
+            && answer.body == WriteBody::Answered(WriteOutcome::Unavailable);
+        let gateways = &mut self.store.gateways;
+        gateways.get_mut(gateway).expect("called").may_end |= lost;
+        Ok(answer)
     }
 
     fn capture(
