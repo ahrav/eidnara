@@ -29175,6 +29175,30 @@ pub(crate) mod tests {
         }
     }
 
+    /// The session-start message is stored with the text of the project document that it shows, where Eidnara folds and
+    /// where the harness has its window, until the session is deleted. It fails a store that keeps it in one state alone.
+    #[test]
+    fn the_session_start_message_is_stored_with_its_documents_in_either_state() {
+        let docs = tempfile::tempdir().unwrap();
+        let text = "The copper-lantern stands in the hall.";
+        std::fs::write(docs.path().join("ARCHITECTURE.md"), text).unwrap();
+        for folds in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let s = store(dir.path());
+            let mut ctx = pctx("git:proj", docs.path().to_str().unwrap(), 0);
+            ctx.fold_authority.eidnara_folds = folds;
+            let request = opencode_req("start", "cfg0", vec![item("ask", 1, "go on")]);
+            assert!(transform(&s, &request, &ctx).unwrap().committed);
+            let is_stored = || {
+                let units = s.load("start").unwrap().core.frozen_units;
+                units.iter().any(|unit| unit.frozen_payload.contains(text))
+            };
+            assert!(is_stored(), "folds: {folds}");
+            s.delete_session("start", "git:proj").unwrap();
+            assert!(!is_stored(), "folds: {folds}");
+        }
+    }
+
     /// A log that a user puts into his message can be longer than the store takes one text. The session goes on with it.
     #[test]
     fn a_text_past_the_bound_of_the_store_refuses_no_pass() {

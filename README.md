@@ -243,15 +243,17 @@ sessions, and a long session keeps working inside its context window.
   your own file named when the harness started; the model's reasoning is not in them. What a tool was called with is
   stored apart from them once Eidnara shortens that call in the request: whole up to 500 bytes, and cut down above.
   Deleting the session in OpenCode ends them, and on Pi that command does. With no summarizer model, or with
-  `compaction.enabled` at `false` when the harness started, no more of them are stored. What you type can still wait in
-  the queue for memory, as [Install](#install) says. The summaries of a session that Eidnara folded are stored too, as
-  the summarizer model wrote them, and can repeat what you typed; they end with the messages at the latest. A note that
-  the agent wrote with `eidnara_note` and dismissed stays in the Memory Store. The agent can still read it, with the
-  `dismissed` or `all` filter of that tool, but does not by default, and you have no command for it. The text of a
-  session's notes also stays when that session is deleted. Deleting a session leaves a note's text in the store's record
-  of changes, and no command removes it alone. All of it at once can be deleted, as [Removing what Eidnara
-  stored](#removing-what-eidnara-stored) says. A session that you delete in OpenCode while the daemon cannot answer is
-  deleted in Eidnara at the end of a later turn there. The harness's own transcripts and any
+  `compaction.enabled` at `false` when the harness started, no more of them are stored. The session-start message, with
+  the text of the project documents that it shows, is stored in either case ([Configuration](#configuration), at
+  `project_docs.files`). What you type can still wait in the queue for memory, as [Install](#install) says. The
+  summaries of a session that Eidnara folded are stored too, as the summarizer model wrote them, and can repeat what you
+  typed; they end with the messages at the latest. A note that the agent wrote with `eidnara_note` and dismissed stays
+  in the Memory Store. The agent can still read it, with the `dismissed` or `all` filter of that tool, but does not by
+  default, and you have no command for it. The text of a session's notes also stays when that session is deleted.
+  Deleting a session leaves a note's text in the store's record of changes, and no command removes it alone. All of it
+  at once can be deleted, as [Removing what Eidnara stored](#removing-what-eidnara-stored) says. A session that you
+  delete in OpenCode while the daemon cannot answer is deleted in Eidnara at the end of a later turn there. The
+  harness's own transcripts and any
   backup of yours are outside the store. Close every harness and stop the daemon before you copy
   `$XDG_DATA_HOME/eidnara`, and before you put a copy back. A copy made while the daemon runs can be damaged although
   the tool that made it reports no error, since its files are then of different moments; the daemon refuses such a copy
