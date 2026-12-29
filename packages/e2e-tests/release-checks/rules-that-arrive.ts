@@ -11,15 +11,18 @@
  * Each message with a rule goes through each situation on a data root of its own. Pi, its plugin and the daemon are real.
  * The provider is made: it names each labelled rule of a message that it is asked about, and no request leaves the machine.
  * What is read is the last `<project-memory>` block of the first request of a session that is opened behind all this.
+ * Each message goes through each situation, whether its user was ever in it or not. So the count says what a situation
+ * costs, and not how many of the messages fall in it.
  *
  * A rule stands in the block if its words stand there one behind the other. Each run of white space counts as one space,
  * since the block indents the later lines of a memory, and `&amp;`, `&lt;` and `&gt;` count as the signs they stand for.
  * The block shows a memory whole or leaves it out, for its budget: it cuts one at 64 KiB, and capture stores none above
- * 2 KiB. So a rule of which a part stands there did not arrive.
+ * 2 KiB. So a rule of which a part stands there did not arrive. The sentences that end each block count as well.
  *
  * It prints counts, and for a case that could not be read the message's id and the step that failed: no text, no rule and
- * no path. Such a case is counted by itself. It ends with 0 where each case was read. A run that is killed leaves the
- * messages in the directories `pi-e2e-*` and `opencode-e2e-*` of the temporary directory.
+ * no path. Such a case is counted by itself. It ends with 0 where each case was read. A run that is killed, and a case
+ * for which it prints `LEFT BEHIND`, leave messages in the directories `pi-e2e-*` and `opencode-e2e-*` of the temporary
+ * directory.
  */
 import {
     existsSync,
@@ -129,16 +132,31 @@ class Case {
         return this.peer.requests.filter(({ caller }) => caller === "memory_capture").length;
     }
 
+    /** What the daemon has queued of a session. It makes the store's file ahead of the tables. */
+    private queue(id: string): { queued: number; waiting: number } {
+        try {
+            return this.store.queue(id);
+        } catch (error) {
+            if (String(error).includes("no such table")) return { queued: 0, waiting: 0 };
+            throw error;
+        }
+    }
+
+    private isRead(): boolean {
+        return [...this.sessions].every((id) => this.queue(id).waiting === 0);
+    }
+
     /**
      * Opens a session, greets until the daemon has queued a message of this sitting, types `text` or greets again, and
-     * quits once the queue of each session is read. Answers with the session's file. The extractor has to be asked in each
-     * sitting, but for one under a lost home in which the plugin says that memory is off.
+     * quits once the queue of each session is read. A message that Pi queues at its end is not read, and fails the case.
+     * Answers with the session's file. The extractor has to be asked in each sitting, but for one under a lost home in
+     * which the plugin says that memory is off.
      */
     async sitting(at: string, text?: string, session?: string, isFork?: boolean): Promise<string> {
         this.at = `${at}: the opening`;
         const asked = this.asked();
         const terminal = await this.open(session, isFork);
-        const queued = () => this.store.queue(terminal.sessionId).queued;
+        const queued = () => this.queue(terminal.sessionId).queued;
         const before = queued();
         const isOff = () =>
             this.lostHome !== undefined &&
@@ -163,8 +181,7 @@ class Case {
         await waitFor(
             this.at,
             () => {
-                const isRead = [...this.sessions].every((id) => this.store.queue(id).waiting === 0);
-                quiet = isRead ? quiet + 1 : 0;
+                quiet = this.isRead() ? quiet + 1 : 0;
                 return quiet > 12 || undefined;
             },
             READ_MS,
@@ -174,21 +191,29 @@ class Case {
         if (this.asked() === asked && !isOff()) throw new Error(this.at);
         this.at = `${at}: the end`;
         await terminal.quit();
+        this.at = `${at}: a message that was queued at the end`;
+        if (!this.isRead()) throw new Error(this.at);
         return terminal.session;
     }
 
     /** Types `text` into a session of which the daemon takes nothing, and answers with the session's file. */
-    async refused(text: string, session: string, notice = "", isFork?: boolean): Promise<string> {
+    async refused(
+        text: string,
+        session: string,
+        notice?: string,
+        isFork?: boolean,
+    ): Promise<string> {
         this.at = "the message that is not taken: the opening";
         const terminal = await this.open(session, isFork);
-        const { queued } = this.store.queue(terminal.sessionId);
+        const { queued } = this.queue(terminal.sessionId);
         this.at = "the message that is not taken: the message";
         await terminal.prompt(text);
         await terminal.quit();
         this.at = "the message that is not taken: it was taken";
-        if (this.store.queue(terminal.sessionId).queued > queued) throw new Error(this.at);
+        if (this.queue(terminal.sessionId).queued > queued) throw new Error(this.at);
         this.at = "the message that is not taken: the notice of it";
-        if (!terminal.told.some((told) => told.includes(notice))) throw new Error(this.at);
+        if (notice !== undefined && !terminal.told.some((told) => told.includes(notice)))
+            throw new Error(this.at);
         return terminal.session;
     }
 
@@ -199,7 +224,7 @@ class Case {
         const payload = this.install.package("host-linux-x64-gnu");
         renameSync(payload, `${payload}.away`);
         try {
-            return await this.refused(text, session, "", isFork);
+            return await this.refused(text, session, undefined, isFork);
         } finally {
             renameSync(`${payload}.away`, payload);
         }
@@ -344,7 +369,8 @@ function isolateLogin(): () => void {
 async function main(): Promise<number> {
     const release = process.env.EIDNARA_E2E_UPDATE_TO ?? "";
     const file = process.env.EIDNARA_E2E_MESSAGES ?? "";
-    const chosen = process.argv.slice(2);
+    const chosen = [...new Set(process.argv.slice(2))];
+    const atOnce = Number(process.env.AT_ONCE ?? 3);
     const situations = chosen.length > 0 ? chosen : Object.keys(SITUATIONS);
     const node = pinnedNodeOnPath();
     const wrong = [
@@ -352,7 +378,10 @@ async function main(): Promise<number> {
             ? ["EIDNARA_E2E_UPDATE_TO names no install"]
             : []),
         ...(!existsSync(file) ? ["EIDNARA_E2E_MESSAGES names no file"] : []),
-        ...situations.filter((name) => !(name in SITUATIONS)).map((name) => `no ${name}`),
+        ...situations
+            .filter((name) => !Object.hasOwn(SITUATIONS, name))
+            .map((name) => `no ${name}`),
+        ...(Number.isInteger(atOnce) && atOnce > 0 ? [] : ["AT_ONCE is no number of cases"]),
         ...(node.ok ? [] : [node.reason]),
         ...(detectPiPrereqs().ok ? [] : ["the Pi of this tree, its plugin or node is missing"]),
     ];
@@ -364,10 +393,11 @@ async function main(): Promise<number> {
     try {
         messages = readMessages(file);
     } catch (error) {
-        console.error(`NOT READ: ${(error as Error).message}`);
+        // The error of a file that cannot be opened holds its path.
+        const { code, message } = error as NodeJS.ErrnoException;
+        console.error(`NOT READ: ${code ?? message}`);
         return 1;
     }
-    const atOnce = Number(process.env.AT_ONCE ?? 3);
     const counts = await count(messages, { release, situations, atOnce });
     const withRule = messages.filter(({ rules }) => rules.length > 0).length;
     console.table(

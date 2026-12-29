@@ -373,10 +373,6 @@ export class Store {
         try {
             db.run("PRAGMA busy_timeout = 5000");
             return db.query<Row, string[]>(sql).all(...values);
-        } catch (error) {
-            // The daemon has made the file and not its tables yet.
-            if (String(error).includes("no such table")) return [];
-            throw error;
         } finally {
             db.close();
         }
