@@ -14,11 +14,14 @@ import {
     CONTEST_ID_CHARS,
     contestExcerpt,
     contestMemoryId,
+    type KernelMemorySearchResult,
     memoryResultFromRow,
+    prepareSnapshotWords,
     readObjectRowsChunked,
     resolveContests,
     scanSnapshotForLexicalSearch,
     searchKernelMemoryRows,
+    statedMatchesFirst,
 } from "./kernel-memory-search";
 import { packSearchResults } from "./render";
 
@@ -2281,5 +2284,116 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
             );
         expect(at(NOW)).toEqual([labeled]);
         expect(at(NOW + 5_000)).toEqual([unlabeled]);
+    });
+});
+
+describe("the user's served statement among results that match alike", () => {
+    const id = (index: number) => `mem_${String(index).padStart(32, "0")}`;
+    const captured = (
+        index: number,
+        summary: string,
+        record: Record<string, unknown>,
+        labeled: boolean,
+    ) =>
+        readRow({
+            objectId: id(index),
+            decisionKind: "CONSTRAINTS",
+            summary,
+            rationale: JSON.stringify({
+                source: "memory_capture",
+                session: "ses_other",
+                message: "msg_other",
+                ...record,
+            }),
+            seq: index,
+            labeled,
+            sourceId: "memory_capture",
+        });
+
+    test("the scan puts it ahead of a newer labeled row, and ended work behind both, where all hold the query's words", () => {
+        const rows = [
+            captured(
+                1,
+                "User stated: Move the valve to slot nine.",
+                { lifetime: "current_work", quote: "Move the valve to slot nine." },
+                false,
+            ),
+            captured(
+                2,
+                "User stated: Move the valve to slot four.",
+                {
+                    lifetime: "current_work",
+                    quote: "Move the valve to slot four.",
+                    ended_by: { memory: id(1), session: "ses_other" },
+                },
+                true,
+            ),
+            captured(
+                3,
+                "Assistant reported: The valve sits in slot two.",
+                { quote: "The valve sits in slot two." },
+                true,
+            ),
+        ];
+        const order = (searchKernelMemoryRows({ rows, query: "valve slot", limit: 10 }) ?? []).map(
+            (hit) => [Number(hit.objectId.slice(4)), hit.score],
+        );
+        // Newest first alone would give 3, 2, 1.
+        expect(order).toEqual([
+            [1, 1],
+            [3, 1],
+            [2, 1],
+        ]);
+    });
+
+    test("a row that holds more of the query's words still stands ahead of a served statement that holds fewer", () => {
+        const rows = [
+            captured(
+                1,
+                "User stated: The pump runs in slot nine.",
+                { lifetime: "lasting", quote: "The pump runs in slot nine." },
+                false,
+            ),
+            captured(
+                2,
+                "Assistant reported: The valve sits in slot two.",
+                { quote: "The valve sits in slot two." },
+                true,
+            ),
+        ];
+        expect(
+            (searchKernelMemoryRows({ rows, query: "valve slot", limit: 10 }) ?? []).map((hit) =>
+                Number(hit.objectId.slice(4)),
+            ),
+        ).toEqual([2, 1]);
+    });
+
+    test("a fused order keeps its places but for the served statements that hold every word of the query", () => {
+        const result = (
+            index: number,
+            content: string,
+            labeled: boolean,
+        ): KernelMemorySearchResult => ({
+            source: "memory",
+            content,
+            score: 1 / index,
+            objectId: id(index),
+            category: "PROJECT_RULES",
+            matchType: "fused",
+            ...(labeled ? { policyLabel: "labeled" } : {}),
+        });
+        const results = [
+            result(1, "Note on the valve: it sits in slot two.", true),
+            result(2, "User stated: The pump runs at night.", false),
+            result(3, "User stated: The valve must use slot nine.", false),
+            result(4, "Note on the pump.", true),
+        ];
+        const order = (query: string) =>
+            statedMatchesFirst(results, prepareSnapshotWords(query)).map((hit) =>
+                Number(hit.objectId.slice(4)),
+            );
+        expect(order("valve slot")).toEqual([3, 1, 2, 4]);
+        // A query with no word of two letters moves none.
+        expect(order("a")).toEqual([1, 2, 3, 4]);
     });
 });

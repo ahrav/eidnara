@@ -552,7 +552,35 @@ export function searchKernelMemoryRows(
 }
 
 /**
- * Ranks the rows that contain a query term, or whose capture record names the whole query as its session or message: those marked stale last, then best score first, then newest, then object id. A query with no term ranks none.
+ * Where a row stands among rows of one score: a row the daemon serves unlabeled first (the user's own statement that
+ * later sessions are given), then a labeled row (an agent's note, an assistant's report, a remark kept for search), then
+ * work in progress that has ended. A row keeps its standing across batches.
+ */
+function standingOf(row: ReadRow): number {
+    if (!row.labeled) return 0;
+    return row.decision && workInProgressOf(row, row.decision)?.state === "ended" ? 2 : 1;
+}
+
+/**
+ * Puts the results that the daemon serves unlabeled and whose text holds every term of the query ahead of the others.
+ * Each group keeps the order the route gave it, so a result that matched by meaning alone stays where the route put it
+ * among the rest. A query with no term moves none.
+ */
+export function statedMatchesFirst(
+    results: readonly KernelMemorySearchResult[],
+    { terms }: SnapshotWords,
+): KernelMemorySearchResult[] {
+    const stated = (result: KernelMemorySearchResult): boolean => {
+        if (terms.length === 0 || result.source !== "memory" || result.policyLabel !== undefined)
+            return false;
+        const text = result.content.replace(CAPTURE_LABEL, "").toLowerCase();
+        return terms.every((term) => text.includes(term));
+    };
+    return [...results.filter(stated), ...results.filter((result) => !stated(result))];
+}
+
+/**
+ * Ranks the rows that contain a query term, or whose capture record names the whole query as its session or message: those marked stale last, then best score first, then by standing (`standingOf`), then newest, then object id. A query with no term ranks none.
  * No other label moves a row. For a fixed query and fixed marks, each row keeps the same sort key across batches.
  */
 function rankLexicalRows(
@@ -578,6 +606,7 @@ function rankLexicalRows(
                 Number(stale.has(left.row.object.object_id)) -
                     Number(stale.has(right.row.object.object_id)) ||
                 right.score - left.score ||
+                standingOf(left.row) - standingOf(right.row) ||
                 right.row.object.created_commit_seq - left.row.object.created_commit_seq ||
                 left.row.object.object_id.localeCompare(right.row.object.object_id),
         )

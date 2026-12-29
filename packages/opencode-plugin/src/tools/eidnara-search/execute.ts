@@ -35,6 +35,7 @@ import {
     type SnapshotWords,
     scanSnapshotForLexicalSearch,
     searchKernelMemoryRows,
+    statedMatchesFirst,
 } from "./kernel-memory-search";
 import { normalizeEidnaraSearchArgs, prepareQueryFromNormalizedArgs } from "./query-input";
 import { type ExplicitDeliveryReason, type PackedSearchResults, packSearchResults } from "./render";
@@ -339,7 +340,9 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
     if (routed?.kind === "refused") return { status: "invalid", text: routed.text };
     if (routed?.kind === "ranked") {
         return completeFrom(
-            routed.results,
+            typeof snapshotQuery === "string"
+                ? routed.results
+                : statedMatchesFirst(routed.results, snapshotQuery),
             routed.notes.length > 0 ? routed.notes.join("\n") : undefined,
         );
     }
