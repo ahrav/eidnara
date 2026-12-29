@@ -949,10 +949,11 @@ async fn a_page_is_asked_with_the_terms_of_the_composed_query() {
         ("la TA\u{302}CHE", "la t\u{e2}che"),
         // No term but a stop word is left, so the composed query is asked as it stands.
         ("the a\u{302}", "the \u{e2}"),
-        // Form C keeps a ligature, which Form KC takes apart.
-        ("\u{fb01}le", "\u{fb01}le"),
+        // Form KC would shorten this word and Form C keeps it.
+        ("\u{ff76}\u{ff9e}\u{ff7d}", "\u{ff76}\u{ff9e}\u{ff7d}"),
+        // An ideographic space parts two words, and each is judged by itself.
         (
-            "ta\u{302}che \u{938}\u{95c}\u{915}",
+            "ta\u{302}che\u{3000}\u{938}\u{95c}\u{915}",
             "t\u{e2}che \u{938}\u{95c}\u{915}",
         ),
         (&edge, &edge_asked),

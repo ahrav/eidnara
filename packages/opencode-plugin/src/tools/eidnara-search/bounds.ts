@@ -69,10 +69,10 @@ export function describeQueryBoundsViolation(detail: QueryBoundsDetail): string 
 
 const OUTSIDE_ASCII = /\P{ASCII}/u;
 
-/** `text` with each word, a run of characters without white space, in Unicode's Normalization Form C where that form holds fewer characters than the word as it is typed: a word typed with a combining mark then equals the word typed with one character for the letter and its mark. A word that the form lengthens, or whose marks it only puts in another order, stays as it is typed, since a row that holds the same characters would be missed. ASCII text is in the form already. */
+/** `text` with each word, a run of characters without white space, in Unicode's Normalization Form C where that form holds fewer characters than the word as it is typed: a word typed with a letter and a combining mark then equals the word typed with the one character for the two. A word that the form does not shorten, as one with a letter that it takes apart or with marks that it only puts in another order, stays as it is typed, since a row that holds the same characters would be missed. ASCII text is in the form already. JavaScript's `\s` lacks U+0085, which the gateway's rule for the same step takes as white space. */
 export function composed(text: string): string {
     if (!OUTSIDE_ASCII.test(text)) return text;
-    return text.replace(/\S+/g, (word) => {
+    return text.replace(/[^\s\u0085]+/g, (word) => {
         const form = word.normalize("NFC");
         return [...form].length < [...word].length ? form : word;
     });

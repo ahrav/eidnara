@@ -2056,6 +2056,7 @@ describe("searchKernelMemoryRows for a word that Unicode writes in two forms", (
             apart,
             "\u0932\u092e",
             "\u05dc\u05d5\u05dd",
+            "Keep each table under one owner.",
         );
         expect(found(rows, road)).toEqual([1]);
         expect(found(rows, time)).toEqual([2]);
@@ -2063,9 +2064,12 @@ describe("searchKernelMemoryRows for a word that Unicode writes in two forms", (
         expect(found(rows, "\u0958\u0932\u092e")).toEqual([4]);
         expect(found(rows, apart)).toEqual([5]);
         expect(found(rows, `${DECOMPOSED} ${road}`)).toEqual([0, 1]);
+        expect(found(rows, `${DECOMPOSED}\u0085${road}`)).toEqual([0, 1]);
     });
 
-    test("a ligature, which Form C keeps, is searched as it is typed", () => {
-        expect(found(rowsOf("\ufb01le one", "file two"), "\ufb01le")).toEqual([0]);
+    test("the form is Form C, and its characters are code points", () => {
+        // Form KC would shorten the first word. Form C gives the second one character for one, of fewer UTF-16 units.
+        for (const word of ["\uff76\uff9e\uff7d", "\u{2f800}\u5b57"])
+            expect(found(rowsOf(`${word} one`), word)).toEqual([0]);
     });
 });

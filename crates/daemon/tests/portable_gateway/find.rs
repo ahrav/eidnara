@@ -1029,9 +1029,9 @@ async fn a_row_and_a_candidate_that_hold_a_word_with_a_combining_mark_are_not_fo
 
 /// A word that Form C lengthens, or whose marks it only puts in another order, is searched as it is typed: each finds the
 /// row that holds the same characters, and not one that holds a piece of it or the same word in another form. A word
-/// beside it is composed for itself, so a query of both finds both rows. A gateway that takes the whole query in Form C
-/// misses these rows, as a letter that the form takes apart is cut at its mark or stands in no row. The last query
-/// takes 5,460 bytes in Form C, which the daemon refuses, and is answered.
+/// beside it is composed for itself, so a query of both finds both rows and none that holds `ta` alone. A gateway that
+/// takes the whole query in Form C misses the row of a letter that the form takes apart, or answers another one beside
+/// it. The last query would take 5,460 bytes in Form C, which the daemon refuses, and is answered.
 #[tokio::test]
 async fn a_word_that_form_c_does_not_shorten_finds_the_row_that_holds_the_same_characters() {
     let daemon = Daemon::start().await;
@@ -1051,6 +1051,7 @@ async fn a_word_that_form_c_does_not_shorten_finds_the_row_that_holds_the_same_c
         apart,
         "\u{932}\u{92e}",
         "\u{5dc}\u{5d5}\u{5dd}",
+        "Keep each table under one owner.",
     ];
     let written = rows(&daemon, &texts).await;
     let mut gateway = frozen(&daemon);

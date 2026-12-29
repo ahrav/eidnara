@@ -23009,9 +23009,9 @@ mod tests {
 
     /// The words of a rule can be ASCII while its lead is not, and a request is known by the row it names. Each is said
     /// again in the other Unicode form and writes no row, whichever form is stored, also where a lead holds a value that
-    /// the record masks; another lead and another request each write one, and so does a lead that differs in a ligature,
-    /// which Form C keeps. The recorded lead keeps its bytes. A comparison of the bytes of the lead, of the recorded
-    /// quotation or of the row's text writes a second row.
+    /// the record masks; another lead and another request each write one, and so does a lead that differs in a ligature
+    /// beside such a word, which Form C keeps and Form KC does not. The recorded lead keeps its bytes. A comparison of
+    /// the bytes of the lead, of the recorded quotation or of the row's text writes a second row.
     #[test]
     fn a_lead_and_a_request_said_again_in_the_other_unicode_form_write_no_row() {
         let forms = ["t\u{e2}che", "ta\u{302}che"];
@@ -23029,7 +23029,7 @@ mod tests {
             let row = records.stored(under(lead.clone()).expect("the item is stored"));
             assert_eq!(capture_rationale(&row).lead, Some(lead));
             assert_eq!(under(format!("Pour chaque {twin}:")), None, "{twin:?}");
-            for another in ["tache", "\u{fb01}le", "file"] {
+            for another in ["tache", "\u{fb01}lta\u{302}", "filta\u{302}"] {
                 assert!(under(format!("Pour chaque {another}:")).is_some());
             }
             let valued = |word: &str| format!("La {word} a pour api_key: {}", made_value());

@@ -57,11 +57,11 @@ const STOP_WORDS: [&str; 32] = [
 ];
 
 /// `query` with each word, a run of characters without white space, in Unicode's Normalization Form C where that form
-/// holds fewer characters than the word as it is sent: a word typed with a combining mark then has the terms of the word
-/// typed with one character for the letter and its mark. A word that the form lengthens, or whose marks it only puts in
-/// another order, stays as it is sent, since a row that holds the same characters would be missed. A query of ASCII is
-/// in the form already, and one that would pass [`MAX_QUERY_BYTES`], which the daemon's read refuses, stays as it is
-/// sent whole.
+/// holds fewer characters than the word as it is sent: a word typed with a letter and a combining mark then has the
+/// terms of the word typed with the one character for the two. A word that the form does not shorten, as one with a
+/// letter that it takes apart or with marks that it only puts in another order, stays as it is sent, since a row that
+/// holds the same characters would be missed. A query of ASCII is in the form already, and one that would pass
+/// [`MAX_QUERY_BYTES`], which the daemon's read refuses, stays as it is sent whole.
 fn composed(query: &str) -> String {
     if query.is_ascii() {
         return query.to_owned();

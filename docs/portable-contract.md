@@ -1445,13 +1445,16 @@ says so.
   request's `sources` and `candidates` plays no part.
 - A query whose words are composed. The build brings each word of a query, a run of characters without white space,
   into Unicode's Normalization Form C where that form holds fewer characters than the word as it is sent, and then
-  takes from the query the terms that the section above names, in place of taking them from the query as it is sent, so
-  a word typed with a combining mark gives the terms that the same word gives where it is typed with the one character
-  for the letter and its mark. A query that takes more than 4,096 bytes behind that step gives its terms as it is sent.
-  The terms are those for the records of `memory` and for candidates alike. No text of a record and no field of a
-  candidate is brought into that form: one that holds a word with a combining mark, where Form C has one character for
-  the two, can be missed by that word, however the query is typed, and a word that the form does not shorten can miss
-  one that holds the same word in another form. The pinned build takes the terms of the query as it is sent.
+  takes from the query the terms that the section above names, in place of taking them from the query as it is sent. A
+  word that the form shortens, as one typed with a combining mark for which the form has one character with its letter,
+  then gives the terms that its Form C gives, and every other word gives its terms as it is sent. A query that takes
+  more than 4,096 bytes behind that step gives its terms as it is sent. The terms are those for the records of `memory`
+  and for candidates alike. No text of a record and no field of a candidate is brought into that form, so three kinds
+  of them can be missed: one that holds a word in characters that Form C joins to one, such as a letter and a combining
+  mark or the parts of a Korean syllable, by that word, however the query is typed; one that holds a character that
+  Form C replaces, by a word that holds the same character and that the form shortens at another place; and one that
+  holds a word in another form, by that word where the form does not shorten it. The pinned build takes the terms of
+  the query as it is sent.
 - No index of candidates: `stale` is never reached for `host_records`, and nothing is reconciled after a restart.
 - A Find of `host_records` alone sends the daemon nothing.
 - A Find that searches both `memory` and `host_records` and whose deadline ends the work after `memory` has read at least
