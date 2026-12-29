@@ -2091,6 +2091,10 @@ async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_bet
     assert_eq!(refused["error"], "source_retirement_failed", "{refused}");
     assert!(live_for_session(&store, "ses_other").is_empty());
     assert!(!object_of(dir.path(), &of_other[0]).exists());
+    // The refusal is the replay: the tip stands, so the same page meets its receipt again.
+    let one = NonZeroUsize::new(1).unwrap();
+    let replayed = retire_pages(&store, other, one, usize::MAX);
+    assert_eq!(replayed, Err(kernel::KernelError::Conflict));
 }
 
 /// What a hand-over to the collector meets fails nothing of the delete. With one unlink refused, the delete answers `ok`, each capture of the session is refused by its evidence id, and one object alone of those that nothing else holds still stands. With the writer busy for a hand-over's whole wait, here in the first one's unlink, the delete answers `ok` behind that one wait and leaves the others to the collector. With two unlinks that take more than half a wait each, every object goes, since each hand-over has a wait of its own. It rejects a delete that answers the collector's error, hand-overs that end at the first one, hand-overs that each wait anew, and hand-overs that share one wait.
@@ -2169,7 +2173,7 @@ async fn a_hand_in_of_another_session_is_answered_while_a_session_delete_hands_o
     let hand_in = json!({ "method": "memory.capture", "session_id": "ses_other",
         "messages": [{ "id": "msg_o1", "role": "user", "text": "a made-up line of another session" }] });
     let answer = handler.handle_memory_capture(test_route(8), &hand_in);
-    let answer = tokio::time::timeout(Duration::from_secs(10), answer).await;
+    let answer = tokio::time::timeout(Duration::from_secs(4), answer).await;
     let state = answer.map(|answer| tool_body(answer)["state"].clone());
     assert_eq!(state, Ok(json!("accepted")), "no wait for the hand-over");
     assert!(!deleting.is_finished(), "the unlink is still held");
@@ -2180,10 +2184,10 @@ async fn a_hand_in_of_another_session_is_answered_while_a_session_delete_hands_o
     assert_eq!(captured.iter().filter(|row| left(row)).count(), 0);
 }
 
-/// A page of `session.delete` ends at most 128 descriptors. Its commit writes an outbox row for each descriptor and one for its capture, and a consumer takes a commit whole, so the largest page writes the 256 rows that it wrote while the captures outlived it. A session of 130 captures of distinct made-up text ends in two commits, of 128 descriptors and of 2. It rejects a page of 256 descriptors.
+/// A page of `session.delete` ends at most 128 descriptors. Its commit writes an outbox row for each descriptor and one for its capture, and a consumer takes a commit whole, so the largest page writes the 256 rows that it wrote while the captures outlived it. A session of 130 captures of distinct made-up text ends in two commits, of 128 descriptors with 256 outbox rows and of 2 with 4. It rejects a page of 256 descriptors.
 #[tokio::test]
 async fn a_session_delete_ends_at_most_128_descriptors_in_one_commit() {
-    let (handler, _dir, _project) = capture_handler(capture_config(true), true).await;
+    let (handler, dir, _project) = capture_handler(capture_config(true), true).await;
     for start in (0..130u64).step_by(26) {
         let window: Vec<Value> = (start..start + 26)
             .map(|index| {
@@ -2207,7 +2211,17 @@ async fn a_session_delete_ends_at_most_128_descriptors_in_one_commit() {
         let commit = states[0].as_ref().unwrap().object.invalidated_commit_seq;
         *ended.entry(commit.expect("ended")).or_insert(0) += 1;
     }
-    assert_eq!(ended.into_values().collect::<Vec<usize>>(), [128, 2]);
+    let written = |commit: &i64| -> i64 {
+        let rows = "SELECT COUNT(*) FROM outbox WHERE commit_seq=?1";
+        kernel_db(dir.path())
+            .query_row(rows, [commit], |row| row.get(0))
+            .unwrap()
+    };
+    let pages: Vec<(usize, i64)> = ended
+        .iter()
+        .map(|(commit, descriptors)| (*descriptors, written(commit)))
+        .collect();
+    assert_eq!(pages, [(128, 256), (2, 4)]);
 }
 
 /// `session.delete` through a link, once the project's directory is removed, runs its Kernel step for the root that the session's lineage names: the sources captured there retire and the use-outcome record there is marked deleted. A session that went on under the link's spelling has sources under that as well, and they retire too.
@@ -2579,7 +2593,7 @@ async fn a_route_claiming_another_harness_captures_nothing() {
     assert_eq!(store.tip().unwrap(), tip);
 }
 
-/// Retirement past one inventory snapshot: with one row per page, 24 captured descriptors take more pages than one snapshot lists. A bound of five pages retires exactly five rows and reports the inventory unfinished; a bound of eighteen more resumes from a fresh pass, crosses the snapshot boundary and ends one page short, unfinished again. The last page's retirement and a repeat that finds nothing left are refused while the commit record takes no write, and the hand-over behind them takes the object of that page all the same: a page names its artifacts ahead of its commit, whose error can stand for a durable one. Once the record takes a write, a retry confirms the completion and commits nothing. The completion is asserted for that retry, a pass over an inventory with nothing left, and for one call that takes every page of a second session, its listing thread waiting in the second snapshot for pages to be taken.
+/// Retirement past one inventory snapshot: with one row per page, 24 captured descriptors take more pages than one snapshot lists. A bound of five pages retires exactly five rows and reports the inventory unfinished; a bound of eighteen more resumes from a fresh pass, crosses the snapshot boundary and ends one page short, unfinished again. The last page's retirement and a repeat that finds nothing left are refused while the commit record takes no write. Once it takes one, the hand-over of what those calls named takes the object of that page: a page names its artifacts ahead of its commit, whose error can stand for a durable one. A retry then confirms the completion and commits nothing. The completion is asserted for that retry, a pass over an inventory with nothing left, and for one call that takes every page of a second session, its listing thread waiting in the second snapshot for pages to be taken.
 #[tokio::test]
 async fn session_retirement_crosses_inventory_snapshots_and_stops_at_its_page_bound() {
     let (handler, dir, project) = capture_handler(capture_config(true), true).await;

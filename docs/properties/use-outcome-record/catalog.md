@@ -581,17 +581,18 @@ Status: active
 Exercised: partial - six source-capture tests cover the order, a Kernel that
 is starting, a stop between the stores and between two pages, a failed and a
 slow hand-over, a hand-in of another session during a hand-over, and the size
-of a page, four of them with the evidence of the session's captures; the
+of a page, three of them with the evidence of the session's captures; the
 use-outcome step runs in the same Kernel step. Unexercised: a stop between a
 page's commit and the hand-over, a hand-over behind a lock of another process,
-and a panic under the gate, behind which no hand-over is made
+and a panic, in which no hand-over is made
 Guarantee: `session.delete` holds the capture commit gate, retires the session's
 Kernel sources in pages, each source with its evidence where no other live row
 cites it, then the uncited evidence of sources that ended earlier, then deletes
 the Memory Store rows; a failed inventory read, page commit or use-outcome mark
 returns before the Memory Store is touched. Each artifact's hand-over to the
-collector comes behind the release of the gate and ahead of the answer, on each
-way out of the deletion but a panic; it is best effort and changes no answer.
+collector comes behind the release of the gate and ahead of the answer, on the
+way that completes and on each early return, and not in a panic; it is best
+effort and changes no answer.
 Check: `always` - after `ok` the Kernel step and the memory delete both ran in
 that order, and evidence that a live or a retired descriptor of the session
 names was retired unless, as its page's commit or the last inventory read it, a
@@ -605,16 +606,18 @@ since a retry lists no retired evidence. A capture of another session that
 waits for the gate while the deletion hands over.
 Required faults and enabling state: A session with captured sources, a tool call
 of it that ran again, and one capture that a live memory cites; the
-`stop_after_retirement` hook.
+`stop_after_retirement` hook. For the hand-over: a registered consumer that has
+passed the descriptors, an unlink that is refused, slowed or held
+(`ArtifactStorageStep::Unlink`), and a bound route of another session.
 Confidence: high -
 [evidence](evidence/uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate.md).
 handler `handle_session_delete_value` (`crates/daemon/src/lib.rs#handle_session_delete_value`); gate
 `capture_commit_gate`, taken there; Kernel step `retire_captured_sources`
 (`crates/daemon/src/lib.rs#retire_captured_sources`), one page of it
-`crates/daemon/src/source_capture.rs#retire_page`; the hand-over
+`crates/daemon/src/source_capture.rs#retire_page`; the memory
+delete follows it in the same handler. The hand-over is
 `crates/daemon/src/source_capture.rs#hand_over`, which the drop of
-`crates/daemon/src/lib.rs#ArtifactHandOver` makes; the memory
-delete follows it in the same handler.
+`crates/daemon/src/lib.rs#ArtifactHandOver` makes where the gated block ends.
 Existing check:
 `session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`
 (`crates/daemon/src/source_capture_tests.rs#session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`);

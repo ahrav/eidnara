@@ -16,6 +16,7 @@ the link between a marker and its test is the Observed column.
 | A CAS conflict inside a fold | available; the one-shot per-session attempt hook |
 | A fault between the memory-store commit of a fold and the Kernel write | available; the per-handler `use_outcome_fault` injection, taken at the hand-off (`crates/daemon/src/lib.rs#record_use_outcome`) |
 | A stop between the stores on `session.delete` | available; `stop_after_retirement` |
+| An unlink of the collector that is refused, slowed or held | available; `KernelStore::on_storage_step_for_test` with `ArtifactStorageStep::Unlink` |
 | A Kernel Starting or Unavailable at a read or write | available; the Kernel coordinator test states |
 | A config reload between bind and a later pass or wrapup | available |
 
@@ -35,7 +36,7 @@ the link between a marker and its test is the Observed column.
 | `uo-disposition-events-append-rows-and-newest-by-commit-seq-wins` | A `mark_stale` and a `mark_disputed` committed together. |
 | `uo-capture-expiry-retires-at-most-a-page-per-call-under-reserved-receipts` | More than 64 expired captures; a hold acquired between selection and commit. |
 | `uo-expiry-keeps-pinned-and-cited-evidence` | An expired capture cited by a live observation; one pinned by a live hold. |
-| `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | A session with captured sources, a tool call of it that ran again, and one capture that a live memory cites; the `stop_after_retirement` hook. |
+| `uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate` | A session with captured sources, a tool call of it that ran again, and one capture that a live memory cites; the `stop_after_retirement` hook. For the hand-over: a registered consumer that has passed the descriptors, an unlink that is refused, slowed or held, and a bound route of another session. |
 | `uo-route-teardown-purges-process-state-but-deletes-no-durable-row` | A route closed without `session.delete` after a HARD fold. |
 | `uo-per-session-pass-timestamps-die-with-the-session` | A session with committed passes, then `session.delete`. |
 | `uo-kernel-opens-only-at-the-compiled-baseline-identity` | A family at another baseline, with a valid marker naming that baseline. |

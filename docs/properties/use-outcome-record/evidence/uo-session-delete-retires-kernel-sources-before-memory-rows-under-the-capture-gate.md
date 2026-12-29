@@ -37,9 +37,11 @@ revision.
   `crates/daemon/src/lib.rs#ArtifactHandOver` makes the hand-overs once the
   deletion has let go of the gate, on each way out of it but a panic: under the
   gate a capture of any other session would wait for two write transactions and
-  an unlink for each artifact. None goes while the listing thread
-  runs: it holds one of the two pooled readers while it waits for a page to be
-  taken, and a hand-over waits for a reader.
+  an unlink for each artifact, where it now waits for the hand-over under way.
+  The retirement that named the artifacts has ended its listing thread. That of
+  another deletion can run beside a hand-over and holds one of the two pooled
+  readers while it waits for a page to be taken; a hand-over that finds no
+  reader within its wait ends the hand-overs of its call.
 - Existing check:
   `crates/daemon/src/source_capture_tests.rs#session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`;
   `crates/daemon/src/source_capture_tests.rs#session_delete_with_the_kernel_starting_deletes_nothing`;
@@ -115,21 +117,18 @@ descriptors, without which no artifact leaves.
   reading.
 - Conclusion: resolved with answer.
 
-### Q: Where does the hand-over stand, and which defects of it do the checks reject?
+### Q: Where does the hand-over stand?
 
-- Sources examined: `crates/daemon/src/lib.rs#ArtifactHandOver`,
-  `crates/daemon/src/source_capture.rs#hand_over`, and the tests that the trail
-  names, each run against planted defects one at a time at the branch of #2026.
-- Findings: the deletion handed over under the gate, so a hand-in of another
-  session waited for every artifact of the deleted one. The hand-over now
-  stands behind the gate's release, and
+- Sources examined: `crates/daemon/src/lib.rs#ArtifactHandOver`, its place in
+  `crates/daemon/src/lib.rs#delete_bound_session`, and
+  `crates/daemon/src/source_capture.rs#hand_over`.
+- Findings: the set of artifacts is the first local of the deletion's blocking
+  work, ahead of the gate's lock. It is dropped where the gated block ends, and
+  by an early return behind the gate's release. So a hand-in of another session
+  waits at the gate for the pages and not for the hand-overs.
   `crates/daemon/src/source_capture_tests.rs#a_hand_in_of_another_session_is_answered_while_a_session_delete_hands_over`
-  holds it there. Hand-overs that share one wait, a page of 256 descriptors,
-  and a page that names its artifacts behind its commit's answer are rejected
-  by a third case of the hand-over test, by
-  `crates/daemon/src/source_capture_tests.rs#a_session_delete_ends_at_most_128_descriptors_in_one_commit`,
-  and by the snapshot test's hand-over behind a commit that is durable and
-  answers an error.
-- Missing evidence: no test reads the line that counts the failed hand-overs,
-  so that it holds numbers alone is by reading.
+  holds one unlink and reads that hand-in's answer.
+- Missing evidence: a panic, in which the drop hands nothing over, has no
+  test. No test reads the line that counts the failed hand-overs, so that it
+  holds numbers alone is by reading.
 - Conclusion: resolved with answer.

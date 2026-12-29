@@ -8235,7 +8235,7 @@ impl HandlerCore {
         }
     }
 
-    /// Step 1 of `session.delete`, under the capture commit gate the caller holds: retires the bound session's captured sources and the evidence that they alone name, whose artifacts join `artifacts`, then marks its live use-outcome records deleted. A deployment without a kernel holds neither. A Kernel that is starting or unavailable, or a transient inventory or commit failure, is the retryable `kernel_unavailable`, counted `delete_kernel_unavailable`; a conflict, a corrupt row, invalid input, or a page that replays is `source_retirement_failed`, which a retry meets again.
+    /// Step 1 of `session.delete`, under the capture commit gate the caller holds: retires the bound session's captured sources and the evidence that they alone name, then marks its live use-outcome records deleted. The artifacts of each evidence that a page names join `artifacts`. A deployment without a kernel holds neither. A Kernel that is starting or unavailable, or a transient inventory or commit failure, is the retryable `kernel_unavailable`, counted `delete_kernel_unavailable`; a conflict, a corrupt row, invalid input, or a page that replays is `source_retirement_failed`, which a retry meets again.
     fn delete_kernel_step(
         &self,
         binding: &SessionBinding,
@@ -8374,7 +8374,7 @@ impl HandlerCore {
         // blocking work: a request future dropped mid-delete must not leave
         // caches serving the deleted conversation.
         let deleted = kernel_routes::blocking(move || {
-            // Declared ahead of the gate, so it drops behind the gate's release on each way out.
+            // Declared ahead of the gate, so an early return drops it behind the gate's release, a failed step among them.
             let mut ended = ArtifactHandOver(&core, HashSet::new());
             // Session notes live under the notes authority project, where `eidnara_note` wrote them.
             let note_project_path = Self::authority_project_path(&store, &project_root, "notes")?;
@@ -8442,6 +8442,8 @@ impl HandlerCore {
                 core.source_capture.count_deletion();
                 deleted
             };
+            // Here, so that a panic in the work below loses no hand-over: a retry names no artifact of evidence that has ended.
+            drop(ended);
             core.cancel_history_summarizer_work(&session_id);
             core.summarizer_failures.forget_gave_way(&session_id);
             core.wrapup_sessions
@@ -18491,12 +18493,14 @@ fn invalid_params_error(message: impl Into<String>) -> PreparedOutcome {
     }
 }
 
-/// The artifacts of the captures that a `session.delete` ended. Its drop hands each to the collector ([`source_capture::hand_over`]): behind the release of the capture commit gate, so that no capture of another session waits for a hand-over, and on each way out of the deletion, a failed step among them, but a panic.
+/// The artifacts that the pages of a `session.delete` named. Its drop hands each to the collector ([`source_capture::hand_over`]), but not in a panic.
 struct ArtifactHandOver<'c>(&'c HandlerCore, HashSet<String>);
 
 impl Drop for ArtifactHandOver<'_> {
     fn drop(&mut self) {
-        if let (false, Ok(kernel)) = (std::thread::panicking(), self.0.kernel.kernel_store()) {
+        if !std::thread::panicking()
+            && let Ok(kernel) = self.0.kernel.kernel_store()
+        {
             source_capture::hand_over(&kernel, &self.1);
         }
     }
