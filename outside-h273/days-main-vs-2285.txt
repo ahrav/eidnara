@@ -1,0 +1,31 @@
+# The day at which the file leaves, by scenario: the default branch at 2ec575ea8 (left) against the head of eid/eid-1/2285-deleted-files-leave at e7ca97ae6 with the daemon's own maintenance pass (right), both with the module holders.rs of d56c92221 (one line of it changed for the ticket's older base: scene::count is not there), the same host, two equal runs.
+# With the test's two Kernel steps in the place of the daemon's own pass the ticket's head gives the default branch's days in all 82 rows. Rows that are equal are left out.
+| O03 | gone at the maintenance 30 d behind the last end | gone at the maintenance 0 d behind the last end |
+| S04 | gone at the maintenance 14 d behind the last end | gone with the end itself |
+| S06 | gone at the maintenance 30 d behind the last end | gone at the maintenance 0 d behind the last end |
+| W05 | gone at the maintenance 14 d behind the last end | gone with the end itself |
+| W07 | gone at the maintenance 34 d behind the last end | gone at the maintenance 20 d behind the last end |
+| W09 | gone at the maintenance 30 d behind the last end | gone at the maintenance 0 d behind the last end |
+| X04 | gone at the maintenance 14 d behind the last end | gone with the end itself |
+
+# Rows of 30 days or more, or for good, at the ticket's head:
+| C01 | gone at the maintenance 44 d behind the last end |
+| C03 | gone at the maintenance 44 d behind the last end |
+| C06 | gone at the maintenance 44 d behind the last end |
+| C08 | gone at the maintenance 44 d behind the last end |
+| C09 | gone at the maintenance 44 d behind the last end |
+| C10 | gone at the maintenance 44 d behind the last end |
+| K01 | gone at the maintenance 44 d behind the last end |
+| K05 | gone at the maintenance 44 d behind the last end |
+| K07 | gone at the maintenance 44 d behind the last end |
+| K08 | gone at the maintenance 44 d behind the last end |
+| K10 | gone at the maintenance 44 d behind the last end |
+| K11 | gone at the maintenance 44 d behind the last end |
+| M04 | stands 100 d behind the last end; LEFT: file stands, no holder; live rows that nothing owns or cites keep it, deadline no deadline |
+| N03 | stands 100 d behind the last end; LEFT: file stands, no holder; live rows that nothing owns or cites keep it, deadline no deadline |
+| N05 | stands 100 d behind the last end; LEFT: file stands, no holder; live rows that nothing owns or cites keep it, deadline no deadline |
+| N10 | stands 100 d behind the last end; LEFT: file stands, no holder; live rows that nothing owns or cites keep it, deadline no deadline |
+| N14 | stands 100 d behind the last end; LEFT: file stands, no holder; live rows that nothing owns or cites keep it, deadline no deadline |
+| O06 | stands 100 d behind the last end; LEFT: file stands, no holder; live rows that nothing owns or cites keep it, deadline no deadline |
+| O07 | stands 100 d behind the last end; LEFT: file stands, no holder; live rows that nothing owns or cites keep it, deadline no deadline |
+| X05 | stands 100 d behind the last end; LEFT: file stands, no holder; live rows that nothing owns or cites keep it, deadline no deadline |

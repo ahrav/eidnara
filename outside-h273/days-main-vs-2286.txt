@@ -1,0 +1,29 @@
+# The day at which the file leaves, by scenario: the default branch at 2ec575ea8 (left) against the head of eid/eid-1/2286-erase-ends-cited-capture at f34adf3f4 (right), both with the module holders.rs of d56c92221, the same host, two equal runs each.
+# Rows that are equal are left out.
+| C01 | gone at the maintenance 44 d behind the last end | gone with the end itself |
+| C03 | gone at the maintenance 44 d behind the last end | gone with the end itself |
+| C04 | gone at the maintenance 14 d behind the last end | gone with the end itself |
+| C06 | gone at the maintenance 44 d behind the last end | gone with the end itself |
+| C08 | gone at the maintenance 44 d behind the last end | gone with the end itself |
+| C09 | gone at the maintenance 44 d behind the last end | gone with the end itself |
+| C10 | gone at the maintenance 44 d behind the last end | gone with the end itself |
+| K01 | gone at the maintenance 44 d behind the last end | gone with the end itself |
+| K03 | gone at the maintenance 14 d behind the last end | gone with the end itself |
+| K07 | gone at the maintenance 44 d behind the last end | gone with the end itself |
+| K10 | gone at the maintenance 44 d behind the last end | gone with the end itself |
+| K11 | gone at the maintenance 44 d behind the last end | gone with the end itself |
+
+# Rows of 44 days or more, or for good, at the ticket's head:
+| K05 | gone at the maintenance 44 d behind the last end |
+| K08 | gone at the maintenance 44 d behind the last end |
+| M04 | stands 100 d behind the last end; LEFT: file stands, no holder; live rows that nothing owns or cites keep it, deadline no deadline |
+| N03 | stands 100 d behind the last end; LEFT: file stands, no holder; live rows that nothing owns or cites keep it, deadline no deadline |
+| N05 | stands 100 d behind the last end; LEFT: file stands, no holder; live rows that nothing owns or cites keep it, deadline no deadline |
+| N10 | stands 100 d behind the last end; LEFT: file stands, no holder; live rows that nothing owns or cites keep it, deadline no deadline |
+| N14 | stands 100 d behind the last end; LEFT: file stands, no holder; live rows that nothing owns or cites keep it, deadline no deadline |
+| O03 | gone at the maintenance 30 d behind the last end |
+| O06 | stands 100 d behind the last end; LEFT: file stands, no holder; live rows that nothing owns or cites keep it, deadline no deadline |
+| O07 | stands 100 d behind the last end; LEFT: file stands, no holder; live rows that nothing owns or cites keep it, deadline no deadline |
+| S06 | gone at the maintenance 30 d behind the last end |
+| W09 | gone at the maintenance 30 d behind the last end |
+| X05 | stands 100 d behind the last end; LEFT: file stands, no holder; live rows that nothing owns or cites keep it, deadline no deadline |
