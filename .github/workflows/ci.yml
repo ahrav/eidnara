@@ -208,12 +208,13 @@ jobs:
         # of a version, and the filters above still choose the other jobs.
         id: stable
         continue-on-error: true
+        timeout-minutes: 3
         run: |
           set -euo pipefail
           rustup toolchain install stable --profile minimal
           version=$(rustc +stable --version | cut -d' ' -f2)
-          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "stable: $version"
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
   gates:
@@ -845,16 +846,14 @@ jobs:
         id: toolchains
         env:
           stable: ${{ needs.changes.outputs.stable }}
-        # When stable resolves to the pinned compiler the lane would repeat
-        # the 1.98 jobs byte for byte, so it stops here.
+        # When stable is the pinned compiler the lane would repeat the 1.98 jobs
+        # byte for byte, so it stops here. The pin names a channel, so the number
+        # alone decides, and a release of 1.98 between two starts changes nothing.
         run: |
           set -euo pipefail
-          rustup toolchain install 1.98 --profile minimal
-          pinned=$(rustc +1.98 --version | cut -d' ' -f2)
-          : "${stable:?the job changes read no version of the stable compiler}"
-          echo "pinned: $pinned"
+          : "${stable:?the job changes read no version; start all jobs again, not the failed ones alone}"
           echo "stable: $stable"
-          if [ "$pinned" = "$stable" ]; then
+          if [[ $stable == 1.98.* ]]; then
             echo "stable is the pinned compiler; nothing new to check"
             echo "same=true" >> "$GITHUB_OUTPUT"
           else
@@ -938,12 +937,9 @@ jobs:
         # As in `stable`: one compiler gives nothing new to check.
         run: |
           set -euo pipefail
-          rustup toolchain install 1.98 --profile minimal
-          pinned=$(rustc +1.98 --version | cut -d' ' -f2)
-          : "${stable:?the job changes read no version of the stable compiler}"
-          echo "pinned: $pinned"
+          : "${stable:?the job changes read no version; start all jobs again, not the failed ones alone}"
           echo "stable: $stable"
-          if [ "$pinned" = "$stable" ]; then
+          if [[ $stable == 1.98.* ]]; then
             echo "same=true" >> "$GITHUB_OUTPUT"
           else
             rustup toolchain install "$stable" --profile minimal
