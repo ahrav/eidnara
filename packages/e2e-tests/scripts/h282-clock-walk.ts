@@ -644,6 +644,14 @@ export const CASES: Record<string, Case> = {
     "q-sleep8d": (world) => queueWalk(world, { move: 8 * DAY }),
     "q-fwd40d": (world) => queueWalk(world, { move: 40 * DAY, returns: true }),
     "q-fwd8d": (world) => queueWalk(world, { move: 8 * DAY, returns: true }),
+    "offer-control": (world) => offerWalk(world, {}),
+    /** Three days pass between the typing and the session's next start: a sleep. */
+    "offer-sleep3d": (world) => offerWalk(world, { between: 3 * DAY }),
+    /** The clock stands three days ahead at the session's next start and is put right at the one behind it. */
+    "offer-fwd3d-back": (world) => offerWalk(world, { between: 3 * DAY, returns: true }),
+    /** The message is typed under a clock that stands three days behind, or one day, and that is put right then. */
+    "offer-typed-3d-behind": (world) => offerWalk(world, { before: -3 * DAY }),
+    "offer-typed-1d-behind": (world) => offerWalk(world, { before: -DAY }),
     "fork-control": (world) => forkWalk(world, 0),
     /** The fork is made while the clock stands a day ahead, so that the clock put right stands behind its header. */
     "fork-behind-header": (world) => forkWalk(world, DAY),
@@ -845,6 +853,48 @@ async function forkWalk(world: World, ahead: number): Promise<void> {
     note({ act: "pi-stderr", text: world.pi?.getStderr().slice(-2500) });
     await block(world, "F4", "pi");
     await observe(world, "F5 end");
+}
+
+/**
+ * The 48 hours in which an adapter offers a typed message: d1 is typed while the daemon gives no answer, so that the
+ * session's next start is what offers it, and the clock moves between the two.
+ */
+async function offerWalk(
+    world: World,
+    plan: { before?: number; between?: number; returns?: boolean },
+): Promise<void> {
+    note({ act: "plan", plan });
+    await openPi(world);
+    const file = world.piSession?.file;
+    await sayPi(world, TEXTS.a1);
+    say(`settled: ${await settle(world)}`);
+    stepAll(plan.before ?? 0);
+    await world.host.pauseHost();
+    await sayPi(world, TEXTS.d1).catch((error) =>
+        note({ act: "turn-failed", error: String(error).slice(0, 600) }),
+    );
+    await world.pi?.shutdown();
+    await world.host.resumeHost();
+    stepAll(-(plan.before ?? 0));
+    await Bun.sleep(2_000);
+    await observe(
+        world,
+        "O1 a1 read; d1 typed while the daemon was stopped, and the session closed",
+    );
+    stepAll(plan.between ?? 0);
+    await openPi(world, { file });
+    await sayPi(world, "Go on with the task.");
+    say(`settled: ${await settle(world, 60_000)}`);
+    await observe(world, "O2 the session opened again behind the move, and a turn");
+    if (plan.returns) {
+        stepAll(-(plan.between ?? 0));
+        await openPi(world, { file });
+        await sayPi(world, "Go on with the next step.");
+        say(`settled: ${await settle(world, 60_000)}`);
+        await observe(world, "O3 the clock put right, the session opened once more, and a turn");
+    }
+    await block(world, "O4", "pi");
+    await observe(world, "O5 end");
 }
 
 if (import.meta.main) {
