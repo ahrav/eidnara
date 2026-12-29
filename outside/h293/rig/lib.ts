@@ -5,7 +5,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 
 export const S = "/data/tsw/tmp/h293.fyB2Cg";
 export const MODEL = "us.anthropic.claude-haiku-4-5-20251001-v1:0";
-export const V = process.env.H293_VARIANT === "2" ? "2" : process.env.H293_VARIANT === "3" ? "3" : "";
+export const V = process.env.H293_VARIANT === "2" ? "2" : process.env.H293_VARIANT === "3" ? "3" : process.env.H293_VARIANT === "4" ? "4" : process.env.H293_VARIANT === "5" ? "5" : "";
 export const HOST_BIN = `${S}/i${V}/node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host`;
 export const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 export const now = (): string => new Date().toISOString().slice(11, 19);

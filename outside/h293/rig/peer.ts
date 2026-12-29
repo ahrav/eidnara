@@ -213,7 +213,7 @@ function dayReply(body: Body, tools: string[]): Reply | undefined {
     if (step) {
         const n = step[1] as string;
         if (results.length === 0) {
-            const spent = outputs.filter((o) => o.index < at && o.tag && !named.has(o.tag) && o.text.length > 400).map((o) => o.tag as string);
+            const spent = outputs.filter((o) => o.index < at && o.tag && !named.has(o.tag) && o.text.length > 400 && (!existsSync(join(DIR, "halfdrop")) || / a$/.test(o.command))).map((o) => o.tag as string);
             const calls = [{ name: "bash", input: bashInput(`./gen.sh ${n} a`) }, { name: "bash", input: bashInput(`./gen.sh ${n} b`) }];
             if (tools.includes("eidnara_reduce") && spent.length > 0 && !existsSync(join(DIR, "nodrops"))) calls.push({ name: "eidnara_reduce", input: { drop: spent.join(",") } });
             return { kind: "blocks", text: existsSync(join(DIR, "saytext")) ? `Running step ${n}.` : undefined, reasoning: existsSync(join(DIR, "reasons")) ? `The person asks for step ${n}. I run both parts and drop what I have used.` : undefined, tools: calls };

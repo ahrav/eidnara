@@ -1,0 +1,13 @@
+Seat h293: the builds with the third commit, and how they were installed.
+
+Build C: the branch at a4084fb32 (commits e620f5029, 85370488d, a4084fb32), built by rig/build.sh at 23:33 UTC on 29 December 2026.
+Build D: the same head with 'git revert --no-commit 85370488d' in the tree (records/build-D.patch), built by rig/build.sh at 23:39 UTC and put back with 'git reset --hard a4084fb32'.
+Each was installed by a copy of build B's install directory and home, in which the package @eidnara/host-linux-x64-gnu was replaced by the build's own eidnara-host-linux-x64-gnu-0.1.0.tgz and the three paths of the harnesses' configuration were pointed at the copy.
+
+sha256 of payload/bin/eidnara-host:
+i de64d0469073d047579c3a51f769c02757717125e42efb5adfea8ec78bfdbb42
+i2 427476154fa8e99b6f43f4e8ef937abe90ad5f5d1e7739e42bbf279ae9e51ca6
+i3 134cc220fc6acc0ff01669f125be15f1030d3771fe9fca16dd18933b1d905ca0
+i4 d6f9d0a44f275f9f77e8b7fc51b705ac0e3f6561be7b77a233c4c123ca827bf7
+i5 14585a458bedd01e8720e8fa17a07a1e632dac19f2d0f4b774c1492e24d2574b
+(i: build T, i2: build A, i3: build B, i4: build C, i5: build D)

@@ -74,7 +74,7 @@ awk -v n="$1" -v p="$2" 'BEGIN{ for(i=0;i<350;i++){ printf "row %05d of step %s 
 run("bash", ["-c", "git init -q -b trunk . && echo '# shop' > README.md && git add -A && git -c user.name=h293 -c user.email=h293@example.invalid commit -qm first"], env, repo);
 mkdirSync(`${S}/out`, { recursive: true });
 
-const out: Record<string, unknown> = { cell, harness, arm, build: V === "2" ? "A (commit 1)" : V === "3" ? "B (commits 1 and 2)" : "tip", lane: laneName, userFile: config, opencodeFile: harness === "opencode" ? JSON.parse(readFileSync(ocFile, "utf8")) : undefined, began: new Date().toISOString(), turns: [] as unknown[], steps: [] as unknown[] };
+const out: Record<string, unknown> = { cell, harness, arm, build: V === "2" ? "A (commit 1)" : V === "3" ? "B (commits 1 and 2)" : V === "4" ? "C (commits 1, 2 and 3)" : V === "5" ? "D (commits 1 and 3)" : "tip", lane: laneName, userFile: config, opencodeFile: harness === "opencode" ? JSON.parse(readFileSync(ocFile, "utf8")) : undefined, began: new Date().toISOString(), turns: [] as unknown[], steps: [] as unknown[] };
 const turns = out.turns as Array<Record<string, unknown>>;
 const steps = out.steps as Array<Record<string, unknown>>;
 const save = (): void => writeFileSync(`${S}/out/${cell}.json`, JSON.stringify(out, null, 1));
