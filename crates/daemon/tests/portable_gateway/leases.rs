@@ -1,0 +1,766 @@
+//! Capture through the contract on the daemon: the library's gateway on the fixture daemon, whose queue and store the tests
+//! read from its files. A scripted stand-in plays the host's model in each test, so none shows that a host's meter, deadline
+//! or cancellation ran.
+
+use std::path::Path;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use daemon::kernel_route_fixtures::route_identity;
+use host_runtime::{RouteTarget, TargetKind};
+use portable_conformance::{Quotation, Speaker, extraction};
+use portable_contract::{BindRequest, LeasedWork};
+use portable_gateway::{
+    Gateway, GatewayConfig, Received, SeedMemory, SeedStanding, SeedStatement, seed_as,
+};
+use serde_json::{Value, json};
+
+use super::captures::{capture_of, offer_of, result_of, work};
+use super::find::find_request;
+use super::label::read_request;
+use super::memory_off::{end, user_tier};
+use super::reach::{reach_of, without_id};
+use super::support::direct_host::request_json;
+use super::support::in_process_host::Host as InProcess;
+use super::support::kernel_daemon::{KernelDaemon, SESSION};
+use super::support::stepped_clock::{CLOCK, ClockSteps};
+use super::{ALPHA_ROOT, BETA_ROOT, Daemon, bind_request, handle_of, seeded};
+
+const KITE: &str = "delta is the word for a paper kite";
+const LAMP: &str = "gamma is the word for a paper lamp";
+const CAPTURE_OFF: &str = r#"{"memory": {"auto_capture": false}}"#;
+const CAPTURE_ON: &str = r#"{"memory": {"auto_capture": true}}"#;
+
+/// A row of the capture queue: its role, its text and its last error.
+type Queued = (String, String, Option<String>);
+
+/// The memory store of the data root `root`, which holds the capture queue.
+fn queue_of(root: &Path) -> rusqlite::Connection {
+    let store = rusqlite::Connection::open(root.join("eidnara/context/store.db"));
+    let store = store.expect("the memory store opens");
+    store.busy_timeout(Duration::from_secs(10)).unwrap();
+    store
+}
+
+/// Each row of the capture queue, whole, in the order in which they came.
+fn rows(root: &Path) -> Vec<String> {
+    let store = queue_of(root);
+    let read = store.prepare("SELECT * FROM memory_capture_jobs ORDER BY rowid");
+    let mut read = read.unwrap();
+    let columns = read.column_count();
+    let row = |row: &rusqlite::Row<'_>| {
+        let cells = (0..columns).map(|at| row.get::<_, rusqlite::types::Value>(at));
+        let cells: rusqlite::Result<Vec<_>> = cells.collect();
+        Ok(format!("{:?}", cells?))
+    };
+    let rows = read.query_map([], row).unwrap();
+    rows.map(Result::unwrap).collect()
+}
+
+/// The row of a part that the user typed and that waits.
+fn waits(text: &str) -> Queued {
+    ("user".to_owned(), text.to_owned(), None)
+}
+
+/// The row of one that is given up for `error`, whose text is gone.
+fn gone(error: &str) -> Queued {
+    ("user".to_owned(), String::new(), Some(error.to_owned()))
+}
+
+fn queued(root: &Path) -> Vec<Queued> {
+    let store = queue_of(root);
+    let sql = "SELECT role, text, last_error FROM memory_capture_jobs ORDER BY rowid";
+    let mut read = store.prepare(sql).unwrap();
+    let rows = read.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)));
+    rows.unwrap().map(Result::unwrap).collect()
+}
+
+/// A Bind of version 2 for the workspace, the principal and the host session that `names` holds, which lists `memory`,
+/// Find, Read, `capture` and `infer`.
+fn bind_of([workspace, principal, session]: [&str; 3]) -> BindRequest {
+    let operations = ["find", "read", "capture", "infer"].map(str::to_owned);
+    BindRequest {
+        host_session: session.to_owned(),
+        operations: operations.to_vec(),
+        ..bind_request("b-1", &[2], workspace, principal)
+    }
+}
+
+/// A binding on the library's gateway and the host that holds it.
+struct Host {
+    gateway: Gateway,
+    handle: String,
+}
+
+impl Host {
+    async fn bind(daemon: &Daemon, names: [&str; 3]) -> Self {
+        Self::on(daemon.gateway(), &bind_of(names)).await
+    }
+
+    async fn on(mut gateway: Gateway, bind: &BindRequest) -> Self {
+        let handle = handle_of(&gateway.bind(bind).await);
+        Self { gateway, handle }
+    }
+
+    /// The answer to the `capture` of `form`, without its request id. It is dated a second ahead, so that an `offer` sent right
+    /// behind a change of the user's file is dated behind that change, in whatever millisecond each falls.
+    async fn answer(&self, form: Value) -> Value {
+        let request = capture_of(&self.handle, form);
+        let mut received = Received::now();
+        received.unix_ms += 1_000;
+        let answer = json!(self.gateway.capture(&request, received).await);
+        without_id(answer, "c-1")
+    }
+
+    /// The outcome of `form`, which holds nothing beside its word.
+    async fn word(&self, form: Value) -> String {
+        let answer = self.answer(form).await;
+        let word = answer["outcome"].as_str().expect("an outcome").to_owned();
+        assert_eq!(answer, json!({ "outcome": word }));
+        word
+    }
+
+    async fn offer(&self, parts: &[(&str, &str, &str)]) -> String {
+        self.word(offer_of(parts)).await
+    }
+
+    async fn work(&self) -> LeasedWork {
+        let answer = self.answer(work()).await;
+        assert_eq!(answer["outcome"], "work", "{answer}");
+        serde_json::from_value(answer).expect("leased work")
+    }
+
+    /// Hands back what a model that quotes `quotes`, each as the user's words, answers to `work`.
+    async fn hands_back(&self, work: &LeasedWork, quotes: &[&str]) -> String {
+        let output = extraction_of(work, quotes);
+        self.word(result_of(&work.work_id, &output)).await
+    }
+
+    /// The key and the summary of each result of a Find of `query`, as a Read of its pair answers it.
+    async fn found(&self, query: &str) -> Vec<(String, String)> {
+        let request = find_request(&self.handle, query, 32);
+        let found = json!(self.gateway.find(&request, Received::now()).await);
+        assert_eq!(found["sources"][0]["outcome"], "complete", "{found}");
+        let mut read = Vec::new();
+        for result in found["results"].as_array().unwrap() {
+            let key = result["key"].as_str().unwrap();
+            let request = read_request(&self.handle, key, 1);
+            let answer = json!(self.gateway.read(&request, Instant::now()).await);
+            let summary = answer["content"]["summary"].as_str();
+            let summary = summary.unwrap_or_else(|| panic!("no content: {answer}"));
+            read.push((key.to_owned(), summary.to_owned()));
+        }
+        read
+    }
+
+    async fn summaries(&self, query: &str) -> Vec<String> {
+        let found = self.found(query).await.into_iter();
+        found.map(|(_, summary)| summary).collect()
+    }
+}
+
+fn extraction_of(work: &LeasedWork, quotes: &[&str]) -> String {
+    let quotes = quotes.iter().map(|quote| Quotation {
+        id: String::new(),
+        quote: (*quote).to_owned(),
+        speaker: Speaker::User,
+    });
+    extraction(work, &quotes.collect::<Vec<_>>()).expect("an extraction")
+}
+
+/// The text of each source that `work` is made from.
+fn sources(work: &LeasedWork) -> Vec<String> {
+    let prompt: Value = serde_json::from_str(&work.prompt).expect("a JSON prompt");
+    let sources = prompt["messages"].as_array().expect("the sources").iter();
+    let text = |source: &Value| source["text"].as_str().expect("a text").to_owned();
+    sources.map(text).collect()
+}
+
+fn stated(text: &str) -> String {
+    format!("User stated: {text}")
+}
+
+/// The count test: behind a hand-in, the work it needs, the result and a Find of the statement, the daemon has started no
+/// model run, the review has settled none and no judging is live; so it stands behind a `capture` that is `denied` for want
+/// of `infer`. The user's file names a model and the smallest block, and sixteen lasting memories do not fit it, so a queue
+/// that a plugin's route finds drained starts the judging: that is the control at the end, whose run is the first that the
+/// backend counts and the one that the log names as ended. The review's count has no such control: the file leaves the
+/// review off, as it is by default.
+#[tokio::test]
+async fn a_capture_through_the_contract_starts_no_model_run_of_the_daemons() {
+    let users_file = r#"{"history_summarizer": {"model": "test/model"}, "memory": {"injection_budget_tokens": 500}}"#;
+    let daemon = Daemon::start_beside(Some(users_file)).await;
+    let root = Path::new(ALPHA_ROOT);
+    daemon.plugin_put(root, "anchor-object").await;
+    for n in 0..16 {
+        let text = format!(
+            "Tag release {n} from the main branch only, and name in its notes each service that has to be started again."
+        );
+        let command = json!({"name": "memory-seed", "anchor": "anchor-object", "object_id": format!("mem_{n:032x}"),
+            "category": "PROJECT_RULES", "text": text});
+        let line = json!({"id": 100 + n, "command": command}).to_string() + "\n";
+        let seeded = daemon.fixture.control_raw(line.as_bytes());
+        assert_eq!(seeded["ok"], true, "{seeded}");
+    }
+    // The model runs that the backend started, those that the review settled, and whether a judging is live.
+    let runs = || {
+        let control = |name| daemon.fixture.control(1, name)["result"].clone();
+        let (counters, live) = (control("counters"), control("block-order-judging-live"));
+        let settled = control("review-drain");
+        json!([counters["started"], settled["settled"], live["live"]])
+    };
+    let none = json!([0, 0, false]);
+    assert_eq!(runs(), none);
+
+    let names = ["ws-alpha", "p-1", "s-1"];
+    let mut lacking = bind_of(names);
+    lacking.operations.retain(|word| word != "infer");
+    let lacking = Host::on(daemon.gateway(), &lacking).await;
+    assert_eq!(lacking.offer(&[("a-kite", "user", KITE)]).await, "denied");
+    assert_eq!(lacking.word(work()).await, "denied");
+    assert_eq!(runs(), none, "behind a `denied`");
+
+    let host = Host::bind(&daemon, names).await;
+    assert_eq!(host.offer(&[("a-kite", "user", KITE)]).await, "accepted");
+    let leased = host.work().await;
+    assert_eq!(host.hands_back(&leased, &[KITE]).await, "taken");
+    assert_eq!(host.word(work()).await, "idle");
+    assert_eq!(host.summaries("delta").await, [stated(KITE)]);
+    assert_eq!(runs(), none, "behind the capture");
+
+    let route = daemon.route(root, "opencode", "a-plugin").await;
+    let next =
+        json!({"method": "memory.capture.next", "session_id": "a-plugin", "model": "test/model"});
+    let drained = request_json(&daemon.client, route, next).await;
+    assert_eq!(drained["state"], "ready", "{drained}");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while runs() != json!([1, 0, false]) {
+        assert!(Instant::now() < deadline, "no judging ran: {}", runs());
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    drop((host, lacking));
+    let written = daemon.fixture.shutdown().stderr;
+    let ended = written.matches("block order judging ended").count();
+    assert_eq!(ended, 1, "{written}");
+    assert!(!written.contains(KITE), "{written}");
+}
+
+/// Around each `denied` the rows of the capture queue and the store's tip stand as they stood: where Bind listed no
+/// `capture`, on version 1, before Bind, on a binding of an alias, where Bind listed no `infer` and where the user's file
+/// turns capture off. A source of the same three names waits as the `offer` and the `work` are sent and is leased as the
+/// `result` is, so a `denied` that queued, leased or settled one would show. The `work`, the `result` and the `offer` that a
+/// binding is served there are the control.
+#[tokio::test]
+async fn no_denied_capture_moves_the_queue_or_the_store() {
+    let daemon = Daemon::start().await;
+    let root = daemon.fixture.root().to_owned();
+    let names = ["ws-alpha", "p-1", "s-1"];
+    let host = Host::bind(&daemon, names).await;
+    assert_eq!(host.offer(&[("a-kite", "user", KITE)]).await, "accepted");
+
+    let without = |word: &str| {
+        let mut bind = bind_of(names);
+        bind.operations.retain(|listed| listed != word);
+        bind
+    };
+    let mut of_1 = bind_of(names);
+    of_1.versions = vec![1];
+    let mut of_an_alias = bind_of(names);
+    of_an_alias.sources = vec!["notes".to_owned()];
+    // The first one is never bound.
+    let mut hosts = vec![Host {
+        gateway: daemon.gateway(),
+        handle: host.handle.clone(),
+    }];
+    for bind in [without("capture"), of_1, of_an_alias, without("infer")] {
+        hosts.push(Host::on(daemon.gateway(), &bind).await);
+    }
+    let denied = async |hosts: &[Host], forms: &[Value]| {
+        let before = (rows(&root), daemon.tip().await);
+        for (case, host) in hosts.iter().enumerate() {
+            for form in forms {
+                assert_eq!(host.word(form.clone()).await, "denied", "{case}, {form}");
+            }
+        }
+        assert_eq!((rows(&root), daemon.tip().await), before);
+    };
+    let further = offer_of(&[("a-lamp", "user", LAMP)]);
+    let forms = [further.clone(), work()];
+    denied(&hosts, &forms).await;
+    let users_file = user_tier(&daemon, Path::new(""));
+    std::fs::create_dir_all(users_file.parent().unwrap()).unwrap();
+    std::fs::write(&users_file, CAPTURE_OFF).unwrap();
+    denied(std::slice::from_ref(&host), &forms).await;
+    std::fs::write(&users_file, CAPTURE_ON).unwrap();
+
+    let waiting = rows(&root);
+    let leased = host.work().await;
+    assert_ne!(rows(&root), waiting);
+    let output = extraction_of(&leased, &[KITE]);
+    denied(&hosts, &[result_of(&leased.work_id, &output)]).await;
+    let tip = daemon.tip().await;
+    assert_eq!(host.hands_back(&leased, &[KITE]).await, "taken");
+    assert_ne!(daemon.tip().await, tip);
+    assert_eq!(host.word(further).await, "accepted");
+    assert_eq!(rows(&root).len(), 2);
+}
+
+/// What the kernel's store holds of the object `id` beside its text: its source kind, its lineage and each class of its
+/// latest admission.
+fn admission(root: &Path, id: &str) -> Vec<String> {
+    let store = rusqlite::Connection::open(root.join("eidnara/context/kernel/kernel.sqlite"));
+    let sql = "SELECT o.source_kind, o.source_id, a.source_class, a.taint_class, a.maturity, a.effective_maturity, \
+        a.disposition, a.visibility, a.outcome, a.sensitivity_class FROM object_registry o \
+        JOIN admission_decisions a ON a.subject_object_id = o.object_id WHERE o.object_id = ?1 \
+        ORDER BY a.commit_seq DESC, a.admission_decision_id DESC LIMIT 1";
+    let read = |row: &rusqlite::Row<'_>| (0..10).map(|at| row.get(at)).collect();
+    store.unwrap().query_row(sql, [id], read).unwrap()
+}
+
+/// The same exchange through the contract and through `memory.capture` on a plugin's route of the harness `pi`, each at a
+/// workspace of its own and each answered as the same script gives it, leaves equal records: the text, the label and the
+/// provenance that a Read answers, the source kind, the lineage and the classes of the admission, for the user's words and
+/// for the assistant's, which the model says that the user spoke.
+#[tokio::test]
+async fn an_exchange_through_the_contract_leaves_the_records_of_one_on_a_plugins_route() {
+    let users_file = r#"{"history_summarizer": {"model": "test/model"}}"#;
+    let daemon = Daemon::start_beside(Some(users_file)).await;
+    let root = daemon.fixture.root().to_owned();
+    let reported = "The gateway listens on port 4321.";
+    let parts = [
+        ("a-kite", "user", KITE),
+        ("a-report", "assistant", reported),
+    ];
+    let host = Host::bind(&daemon, ["ws-alpha", "p-1", "s-1"]).await;
+    assert_eq!(host.offer(&parts).await, "accepted");
+    let leased = host.work().await;
+    let taken = host.hands_back(&leased, &[KITE, reported]).await;
+    assert_eq!(taken, "taken");
+
+    let mut identity = route_identity(Path::new(BETA_ROOT), "pi", "a-plugin");
+    identity.principal = Some("p-1".to_owned());
+    let target = RouteTarget {
+        module_id: "context".to_owned(),
+        kind: TargetKind::ToolProvider,
+    };
+    let route = daemon.client.open_route(target, identity).await.unwrap();
+    let call = |method: &str, mut body: Value| {
+        body["method"] = json!(method);
+        body["session_id"] = json!("a-plugin");
+        request_json(&daemon.client, route, body)
+    };
+    let messages = parts.map(|(id, role, text)| json!({"id": id, "role": role, "text": text}));
+    let taken = call("memory.capture", json!({ "messages": messages })).await;
+    assert_eq!(taken["state"], "accepted", "{taken}");
+    let answer = call("memory.capture.next", json!({"model": "test/model"})).await;
+    assert_eq!(answer["state"], "work", "{answer}");
+    assert_eq!(answer["system"], leased.system);
+    let of_the_plugin = LeasedWork {
+        prompt: answer["prompt"].as_str().unwrap().to_owned(),
+        ..leased
+    };
+    let output = extraction_of(&of_the_plugin, &[KITE, reported]);
+    let submission = json!({"lease": answer["lease"], "model": answer["model"], "output": output});
+    let submitted = call("memory.capture.submit", submission).await;
+    assert_eq!(submitted["state"], "processed", "{submitted}");
+
+    let other = Host::bind(&daemon, ["ws-beta", "p-1", "s-1"]).await;
+    let records = async |host: &Host| {
+        let mut records = Vec::new();
+        for query in ["delta", "4321"] {
+            let found = host.found(query).await;
+            let [(key, _)] = &found[..] else {
+                panic!("not one record of {query}: {found:?}");
+            };
+            let request = read_request(&host.handle, key, 1);
+            let read = host.gateway.read(&request, Instant::now()).await;
+            records.push((json!(read), admission(&root, key)));
+        }
+        records
+    };
+    let through_the_contract = records(&host).await;
+    assert_eq!(records(&other).await, through_the_contract);
+    let summary = |at: usize| &through_the_contract[at].0["content"]["summary"];
+    assert_eq!(*summary(0), stated(KITE));
+    assert_eq!(*summary(1), format!("Assistant reported: {reported}"));
+    // The two records differ from each other, so an equal pair is no constant of the store.
+    assert_ne!(through_the_contract[0].1, through_the_contract[1].1);
+}
+
+/// A part of `tool` and one of white space alone are queued nowhere, though the `offer` that holds them is `accepted`, and
+/// one that holds no other part queues nothing. The tool's words are in no row, no prompt and no memory, also where the
+/// model quotes them.
+#[tokio::test]
+async fn a_part_of_tool_and_a_blank_one_are_accepted_and_queued_nowhere() {
+    let daemon = Daemon::start().await;
+    let root = daemon.fixture.root().to_owned();
+    let host = Host::bind(&daemon, ["ws-alpha", "p-1", "s-1"]).await;
+    let counted = "delta: 3 kites counted";
+    let (tool, blank) = (("a-count", "tool", counted), ("a-blank", "user", " \n"));
+    for parts in [&[tool][..], &[blank], &[tool, blank]] {
+        assert_eq!(host.offer(parts).await, "accepted");
+        assert_eq!(rows(&root), [""; 0]);
+    }
+    assert_eq!(host.word(work()).await, "idle");
+    let mixed = [tool, ("a-kite", "user", KITE), blank];
+    assert_eq!(host.offer(&mixed).await, "accepted");
+    assert_eq!(queued(&root), [waits(KITE)]);
+    let leased = host.work().await;
+    assert_eq!(sources(&leased), [KITE]);
+    assert!(!json!(leased).to_string().contains(counted));
+    // The output gives the tool's words as the user's, under the one source there is, which does not hold them.
+    let prompt: Value = serde_json::from_str(&leased.prompt).unwrap();
+    let memory = json!({"category": "CONFIG_VALUES", "content": counted, "quote": counted, "speaker": "user"});
+    let decision = json!({"message_id": prompt["messages"][0]["id"], "memories": [memory]});
+    let output = json!({"version": 1, "decisions": [decision]}).to_string();
+    let result = result_of(&leased.work_id, &output);
+    assert_eq!(host.word(result).await, "taken");
+    let held = rows(&root).concat();
+    assert!(!held.contains(counted), "{held}");
+    assert_eq!(host.found("delta kites counted").await, []);
+}
+
+/// Copies the queue's first row `count` times, each under names of its own and in the queue that `project` names, or in the
+/// row's own. The copies stand for sources that other sessions left waiting.
+fn fill(root: &Path, count: u32, project: Option<&str>) {
+    let sql = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1) \
+        INSERT INTO memory_capture_jobs(job_id, project, harness, session_id, message_id, role, text, created_at_ms) \
+        SELECT printf('%064x', i), COALESCE(?2, project), harness, 'a-filler', printf('filler-%d', i), role, \
+        'a marked filler', created_at_ms FROM n, (SELECT * FROM memory_capture_jobs ORDER BY rowid LIMIT 1)";
+    let filled = queue_of(root).execute(sql, rusqlite::params![count, project]);
+    assert_eq!(filled.unwrap(), count as usize);
+}
+
+/// Takes one of the copies that [`fill`] made out of the queue.
+fn make_room(root: &Path) {
+    let sql = "DELETE FROM memory_capture_jobs WHERE message_id = 'filler-1'";
+    assert_eq!(queue_of(root).execute(sql, []).unwrap(), 1);
+}
+
+/// With one place left of the 1,024 that a queue has, an `offer` of two parts is `unavailable` and hands in the first; sent
+/// again once there is room it is `accepted`, and each of its parts is one source.
+#[tokio::test]
+async fn an_offer_that_met_a_full_queue_is_sent_again_and_queues_each_part_once() {
+    let daemon = Daemon::start().await;
+    let root = daemon.fixture.root().to_owned();
+    let other = Host::bind(&daemon, ["ws-alpha", "p-1", "s-2"]).await;
+    assert_eq!(
+        other.offer(&[("a-first", "user", "beta")]).await,
+        "accepted"
+    );
+    fill(&root, 1_022, None);
+    let host = Host::bind(&daemon, ["ws-alpha", "p-1", "s-1"]).await;
+    let parts = [("a-kite", "user", KITE), ("a-lamp", "user", LAMP)];
+    let texts = |rows: &[Queued]| {
+        let own = (rows.iter().map(|(_, text, _)| text))
+            .filter(|text| [KITE, LAMP].contains(&text.as_str()));
+        own.cloned().collect::<Vec<_>>()
+    };
+    assert_eq!(host.offer(&parts).await, "unavailable");
+    let full = queued(&root);
+    assert_eq!((full.len(), texts(&full)), (1_024, vec![KITE.to_owned()]));
+    make_room(&root);
+    assert_eq!(host.offer(&parts).await, "accepted");
+    assert_eq!(texts(&queued(&root)), [KITE, LAMP]);
+    assert_eq!(sources(&host.work().await), [KITE, LAMP]);
+}
+
+/// With 8,192 sources waiting under other projects, an `offer` answers `unavailable` and nothing beside the word, and so
+/// tells nothing of them; `idle` is all that a `work` says. Once there is room the same `offer` is `accepted`.
+#[tokio::test]
+async fn a_queue_that_other_projects_filled_answers_unavailable_and_tells_nothing_of_them() {
+    let daemon = Daemon::start().await;
+    let root = daemon.fixture.root().to_owned();
+    let other = Host::bind(&daemon, ["ws-beta", "p-1", "s-1"]).await;
+    assert_eq!(
+        other.offer(&[("a-first", "user", "beta")]).await,
+        "accepted"
+    );
+    fill(&root, 8_191, Some("another-project"));
+    let host = Host::bind(&daemon, ["ws-alpha", "p-1", "s-1"]).await;
+    let kite = [("a-kite", "user", KITE)];
+    let before = rows(&root);
+    assert_eq!(host.offer(&kite).await, "unavailable");
+    assert_eq!(host.word(work()).await, "idle");
+    assert!(rows(&root) == before);
+    make_room(&root);
+    assert_eq!(host.offer(&kite).await, "accepted");
+    let leased = host.work().await;
+    assert_eq!(sources(&leased), [KITE]);
+    assert!(!json!(leased).to_string().contains("a marked filler"));
+}
+
+/// A statement stands behind its gateway's end, for a new binding, and behind the daemon's end, which a `work` meets as
+/// `unavailable` and marks the gateway lost for. The part handed in again
+/// there, under the same workspace, principal and host session, is `accepted` and makes no second row and no work, so a Find
+/// answers the one statement. A part of another text under the same id is another part.
+#[tokio::test]
+async fn a_part_handed_in_again_behind_a_restart_makes_no_second_row_and_no_second_statement() {
+    let mut daemon = Daemon::start().await;
+    let root = daemon.fixture.root().to_owned();
+    let names = ["ws-alpha", "p-1", "s-1"];
+    let kite = [("a-kite", "user", KITE)];
+    let host = Host::bind(&daemon, names).await;
+    assert_eq!(host.offer(&kite).await, "accepted");
+    let leased = host.work().await;
+    assert_eq!(host.hands_back(&leased, &[KITE]).await, "taken");
+    end(&daemon, host.gateway).await;
+    let host = Host::bind(&daemon, names).await;
+    let statement = host.found("delta").await;
+    let [(_, summary)] = &statement[..] else {
+        panic!("not one statement: {statement:?}");
+    };
+    assert_eq!(*summary, stated(KITE));
+    let before = rows(&root);
+    daemon.fixture.kill();
+    assert_eq!(host.word(work()).await, "unavailable");
+    assert!(host.gateway.lost());
+    host.gateway.close().await;
+
+    let daemon = Daemon::start_over(daemon._state).await;
+    let host = Host::bind(&daemon, names).await;
+    assert_eq!(host.offer(&kite).await, "accepted");
+    assert_eq!(rows(&root), before);
+    assert_eq!(host.word(work()).await, "idle");
+    assert_eq!(host.found("delta").await, statement);
+    // The lease ended with its result, so the same one again is of no lease that stands.
+    assert_eq!(host.hands_back(&leased, &[KITE]).await, "expired");
+    assert_eq!(host.offer(&[("a-kite", "user", LAMP)]).await, "accepted");
+    assert_eq!(sources(&host.work().await), [LAMP]);
+}
+
+/// The user turns capture off while a lease stands. A `work` then answers `idle`, since the daemon finds the queue leased
+/// ahead of its look at the user's file; the `result` is `denied`, ends the lease and stores nothing; and the same `result`
+/// again is `expired`. With no lease a `work` is `denied`. Once capture is on again the next `offer` is `accepted`, and what
+/// waited is leased. A binding that was made under the no stays without it.
+#[tokio::test]
+async fn a_result_behind_the_users_no_stores_nothing_and_ends_its_lease() {
+    let daemon = Daemon::start().await;
+    let root = daemon.fixture.root().to_owned();
+    let host = Host::bind(&daemon, ["ws-alpha", "p-1", "s-1"]).await;
+    assert_eq!(host.offer(&[("a-kite", "user", KITE)]).await, "accepted");
+    let leased = host.work().await;
+    let tip = daemon.tip().await;
+    let users_file = user_tier(&daemon, Path::new(""));
+    std::fs::create_dir_all(users_file.parent().unwrap()).unwrap();
+    std::fs::write(&users_file, CAPTURE_OFF).unwrap();
+    assert_eq!(host.word(work()).await, "idle");
+    assert_eq!(host.hands_back(&leased, &[KITE]).await, "denied");
+    assert_eq!(host.hands_back(&leased, &[KITE]).await, "expired");
+    assert_eq!(host.word(work()).await, "denied");
+    assert_eq!(daemon.tip().await, tip);
+    assert_eq!(host.found("delta").await, []);
+    let bound_under_the_no = Host::bind(&daemon, ["ws-alpha", "p-1", "s-2"]).await;
+    std::fs::write(&users_file, CAPTURE_ON).unwrap();
+    let lamp = [("a-lamp", "user", LAMP)];
+    assert_eq!(bound_under_the_no.offer(&lamp).await, "denied");
+    assert_eq!(host.offer(&lamp).await, "accepted");
+    // The first lease set the time ahead of which its source is leased to nobody.
+    let due = "UPDATE memory_capture_jobs SET retry_at_ms = 0";
+    queue_of(&root).execute(due, []).unwrap();
+    assert_eq!(sources(&host.work().await), [KITE, LAMP]);
+}
+
+/// A binding of the same workspace, principal and host session as the one that took a lease hands its result back under the
+/// lease's `work_id`, and it is `taken`: while the first binding stands, and behind its end. One of another host session or
+/// of another principal is answered `expired`, and the lease stands on.
+#[tokio::test]
+async fn another_binding_of_the_same_names_hands_back_the_result_of_a_standing_lease() {
+    let daemon = Daemon::start().await;
+    let names = ["ws-alpha", "p-1", "s-1"];
+    let strangers = [
+        Host::bind(&daemon, ["ws-alpha", "p-1", "s-2"]).await,
+        Host::bind(&daemon, ["ws-alpha", "p-2", "s-1"]).await,
+    ];
+    // Each binding stands to the end of the test but the one whose end is counted.
+    let mut kept = Vec::new();
+    for (ends, text, query) in [(false, KITE, "delta"), (true, LAMP, "gamma")] {
+        let first = Host::bind(&daemon, names).await;
+        assert_eq!(first.offer(&[("a-part", "user", text)]).await, "accepted");
+        let leased = first.work().await;
+        assert_eq!(leased.lease_ms, 180_000);
+        for stranger in &strangers {
+            assert_eq!(stranger.hands_back(&leased, &[text]).await, "expired");
+        }
+        let first = if ends {
+            end(&daemon, first.gateway).await;
+            None
+        } else {
+            Some(first)
+        };
+        let second = Host::bind(&daemon, names).await;
+        assert_eq!(second.hands_back(&leased, &[text]).await, "taken", "{ends}");
+        assert_eq!(second.summaries(query).await, [stated(text)]);
+        if let Some(first) = first {
+            assert_eq!(first.hands_back(&leased, &[text]).await, "expired");
+            kept.push(first);
+        }
+        kept.push(second);
+    }
+}
+
+/// The work of a binding shows the stored memories of its own workspace and holds no mark of what the binding may not read or
+/// did not hand in: a retired memory, a rejected one, a note of another principal's own, the waiting parts of another host
+/// session and of another principal, and a memory of a workspace that a `reach` mapped, which a Find of the alias answers.
+#[tokio::test]
+async fn no_prompt_holds_what_the_binding_may_not_read_or_did_not_hand_in() {
+    let daemon = Daemon::start().await;
+    let marked = |what: &str| format!("delta marked as {what}");
+    let texts = ["visible", "retired", "rejected", "own", "mapped"].map(marked);
+    let [visible, retired, rejected, own, mapped] = &texts;
+    let rule = |name, text, writer| SeedStatement::Put {
+        name,
+        memory: SeedMemory::tool("PROJECT_RULES", text),
+        writer,
+    };
+    let of = |name, text| rule(name, text, "agent:test");
+    seeded(&daemon, "ws-alpha", &of("visible", visible)).await;
+    let gone = seeded(&daemon, "ws-alpha", &of("retired", retired)).await;
+    let retire = SeedStatement::Retire {
+        memory: &gone,
+        writer: "agent:test",
+    };
+    seeded(&daemon, "ws-alpha", &retire).await;
+    let hidden = seeded(&daemon, "ws-alpha", &of("rejected", rejected)).await;
+    let root = Path::new(ALPHA_ROOT);
+    (daemon.dispose(root, &hidden.object_id, "explicit_reject", "rejected")).await;
+    let ended = daemon.ended_connections().await;
+    let theirs = bind_request("s", &[2], "ws-alpha", "p-2");
+    let note = rule("own", own, "p-2");
+    let note = seed_as(&daemon.config(), &theirs, &note, SeedStanding::Own).await;
+    note.expect("a note of the other principal's own");
+    daemon.await_ended_connections(ended + 1).await;
+    seeded(&daemon, "ws-beta", &of("mapped", mapped)).await;
+    for (names, text) in [
+        (
+            ["ws-alpha", "p-1", "s-2"],
+            "delta marked as another session's",
+        ),
+        (
+            ["ws-alpha", "p-2", "s-1"],
+            "delta marked as another principal's",
+        ),
+    ] {
+        let other = Host::bind(&daemon, names).await;
+        assert_eq!(other.offer(&[("a-part", "user", text)]).await, "accepted");
+    }
+
+    let mut bind = bind_of(["ws-alpha", "p-1", "s-1"]);
+    bind.sources.push("notes".to_owned());
+    bind.operations.push("reach".to_owned());
+    let mut host = Host::on(daemon.gateway(), &bind).await;
+    let reach = reach_of(&host.handle, &[("notes", "ws-beta")]);
+    let reached = json!(host.gateway.reach(&reach).await);
+    assert_eq!(reached["outcome"], "reached", "{reached}");
+    let mut request = find_request(&host.handle, "mapped", 4);
+    request.sources = vec!["notes".to_owned()];
+    let of_the_alias = json!(host.gateway.find(&request, Received::now()).await);
+    assert_eq!(of_the_alias["results"].as_array().map(Vec::len), Some(1));
+    assert_eq!(host.offer(&[("a-kite", "user", KITE)]).await, "accepted");
+    let leased = json!(host.work().await).to_string();
+    assert!(leased.contains(KITE), "{leased}");
+    assert!(leased.contains(visible.as_str()), "{leased}");
+    assert_eq!(leased.matches("delta marked as").count(), 1, "{leased}");
+}
+
+/// While a lease stands, a second host session of the same workspace and principal whose part waits is `idle`, and another
+/// principal of the workspace is leased its own part: the daemon holds one lease for a workspace and a principal.
+#[tokio::test]
+async fn a_lease_keeps_the_work_of_its_own_principal_alone_waiting() {
+    let daemon = Daemon::start().await;
+    let mut hosts = Vec::new();
+    for (names, text) in [
+        (["ws-alpha", "p-1", "s-1"], KITE),
+        (["ws-alpha", "p-1", "s-2"], LAMP),
+        (["ws-alpha", "p-2", "s-1"], "beta"),
+    ] {
+        let host = Host::bind(&daemon, names).await;
+        assert_eq!(host.offer(&[("a-part", "user", text)]).await, "accepted");
+        hosts.push(host);
+    }
+    let [first, second, other] = &hosts[..] else {
+        panic!("three hosts");
+    };
+    let leased = first.work().await;
+    assert_eq!(second.word(work()).await, "idle");
+    assert_eq!(sources(&other.work().await), ["beta"]);
+    assert_eq!(first.hands_back(&leased, &[]).await, "taken");
+    assert_eq!(sources(&second.work().await), [LAMP]);
+}
+
+const HOUR_MS: i64 = 3_600_000;
+const DAY_MS: i64 = 24 * HOUR_MS;
+
+/// A daemon in this process, whose queue reads a wall clock that the test steps, with the gateways' configuration on it.
+async fn in_process() -> (Arc<KernelDaemon>, InProcess, GatewayConfig) {
+    let daemon = Arc::new(KernelDaemon::start().await);
+    let host = InProcess::start(Arc::clone(&daemon), None).await;
+    let config = GatewayConfig::new(&host.connection_file)
+        .with_home(None)
+        .with_reserved_probe("/no-reserved-path");
+    (daemon, host, config)
+}
+
+/// Nine outputs that the daemon cannot use each end their lease with `taken`, and behind the ninth the part is given up: its
+/// text is gone from the queue, no `work` gives it out again, and handed in once more it is `accepted` and stays given up.
+/// The clock steps 18 hours behind each: past every wait of the queue, and in all short of the seven days at which a part
+/// can expire. The gateway asks as a caller whose user sees no notice, so the count of what was given up still waits for the
+/// next caller that has one, a plugin's.
+#[tokio::test]
+async fn a_part_is_given_up_at_the_ninth_output_that_cannot_be_used() {
+    let _clock = CLOCK.lock().await;
+    let mut clock = ClockSteps::default();
+    let (daemon, in_process, config) = in_process().await;
+    let bind = bind_of(["ws-alpha", "p-1", "s-1"]);
+    let host = Host::on(Gateway::new(config), &bind).await;
+    let kite = [("a-kite", "user", KITE)];
+    assert_eq!(host.offer(&kite).await, "accepted");
+    for output in 1..=9 {
+        let (_, text, _) = &queued(daemon.data_home())[0];
+        assert_eq!(text, KITE, "ahead of output {output}");
+        let leased = host.work().await;
+        let unusable = result_of(&leased.work_id, "no extraction");
+        assert_eq!(host.word(unusable).await, "taken", "{output}");
+        clock.step(18 * HOUR_MS);
+    }
+    let given_up = [gone("extraction_failed")];
+    assert_eq!(queued(daemon.data_home()), given_up);
+    assert_eq!(host.word(work()).await, "idle");
+    assert_eq!(host.offer(&kite).await, "accepted");
+    assert_eq!(host.word(work()).await, "idle");
+    assert_eq!(queued(daemon.data_home()), given_up);
+    let next =
+        json!({"method": "memory.capture.next", "session_id": SESSION, "model": "test/model"});
+    let next = daemon.call(next).await;
+    assert_eq!(next["given_up"], 1, "{next}");
+    host.gateway.close().await;
+    in_process.stop().await;
+}
+
+/// A part that waited for more than seven days expires unread at an `offer` of its queue, where a binding of that queue has
+/// asked for work for an hour: its text is gone, its own session's `work` is `idle`, and no answer of a `capture` tells of
+/// it. The `offer` an hour ahead, at the same age of the part, is the control: nobody had asked for an hour, and it waits.
+#[tokio::test]
+async fn a_part_that_waits_for_more_than_seven_days_can_expire_unread() {
+    let _clock = CLOCK.lock().await;
+    let mut clock = ClockSteps::default();
+    let (daemon, in_process, config) = in_process().await;
+    let bind = |session| bind_of(["ws-alpha", "p-1", session]);
+    let host = Host::on(Gateway::new(config.clone()), &bind("s-1")).await;
+    let later = Host::on(Gateway::new(config), &bind("s-2")).await;
+    assert_eq!(host.offer(&[("a-kite", "user", KITE)]).await, "accepted");
+    clock.step(7 * DAY_MS + HOUR_MS);
+    assert_eq!(later.word(work()).await, "idle");
+    assert_eq!(later.offer(&[("a-lamp", "user", LAMP)]).await, "accepted");
+    assert_eq!(queued(daemon.data_home()), [waits(KITE), waits(LAMP)]);
+    clock.step(HOUR_MS);
+    assert_eq!(later.offer(&[("a-bell", "user", "beta")]).await, "accepted");
+    let expired = [gone("source_expired"), waits(LAMP), waits("beta")];
+    assert_eq!(queued(daemon.data_home()), expired);
+    assert_eq!(host.word(work()).await, "idle");
+    assert_eq!(sources(&later.work().await), [LAMP, "beta"]);
+    for gateway in [host.gateway, later.gateway] {
+        gateway.close().await;
+    }
+    in_process.stop().await;
+}
