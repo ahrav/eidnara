@@ -381,7 +381,7 @@ export interface UnreadText {
 }
 
 /**
- * Tells the user, once in a process, that what no model has read since `oldestAtMs` will be dropped. `show` answers
+ * Tells the user, once in a process, that what no model has read since `oldestAtMs` can be dropped. `show` answers
  * whether the user could see it.
  */
 export function noticeUnreadText(
@@ -1452,6 +1452,8 @@ export interface MemoryCaptureScope {
     isUnattended?: () => boolean;
     /** The session has only been opened, and nothing of it was handed in ahead of this drain. */
     isOpening?: boolean;
+    /** Whether the drain has lost its ground while it waited behind another, as where the session was deleted. */
+    isOver?: () => boolean;
 }
 
 /** The daemon's answer to one call of a drain. */
@@ -1481,9 +1483,10 @@ export interface MemoryCaptureDrainHooks {
 }
 
 export interface MemoryCaptureDrain {
-    /** Starts a drain for `scope.projectRoot`, or marks one rerun if a drain is already running. */
+    /** Starts a drain for `scope.projectRoot`. Behind one that runs it marks one rerun, or one for each session that has
+     * only been opened. */
     schedule(scope: MemoryCaptureScope): void;
-    /** Settles once the running drain and its queued rerun finish; `undefined` when idle. */
+    /** Settles once the running drain and its queued reruns finish; `undefined` when idle. */
     pending(projectRoot: string): Promise<void> | undefined;
     /** Settles once every project is idle, including drains scheduled while waiting. */
     settle(): Promise<void>;
@@ -1492,7 +1495,8 @@ export interface MemoryCaptureDrain {
     close(): Promise<void>;
 }
 
-/** One drain per project root runs at a time; a rerun uses the latest scope. A drain never rejects. */
+/** One drain per project root runs at a time; a rerun uses the latest scope of a turn, and the openings come behind it. A
+ * drain never rejects. */
 export function createMemoryCaptureDrain(
     client: Pick<RustModeModuleClient, "call">,
     execute: NativeCaptureExecutor,
@@ -1501,6 +1505,8 @@ export function createMemoryCaptureDrain(
     interface Running {
         done: Promise<void>;
         rerun?: MemoryCaptureScope;
+        /** By session: some text goes to its own session alone, and a turn's failure is told, unlike an opening's. */
+        openings: Map<string, MemoryCaptureScope>;
     }
     const running = new Map<string, Running>();
     const closing = new AbortController();
@@ -1513,6 +1519,13 @@ export function createMemoryCaptureDrain(
     }
     function notify(report: () => void): void {
         if (!closing.signal.aborted) guarded(report);
+    }
+    /** The next pass, which serves the opening of its own session as well. */
+    function take(entry: Running): MemoryCaptureScope | undefined {
+        const next = entry.rerun ?? entry.openings.values().next().value;
+        entry.rerun = undefined;
+        if (next) entry.openings.delete(next.sessionId);
+        return next?.isOver?.() ? take(entry) : next;
     }
     async function drain(entry: Running, first: MemoryCaptureScope): Promise<void> {
         let scope = first;
@@ -1537,8 +1550,7 @@ export function createMemoryCaptureDrain(
                     notify(() => hooks.onFailed(scope, error, isLossTold));
                 }
                 if (result !== undefined) notify(() => hooks.onSettled(scope, result));
-                const next = entry.rerun;
-                entry.rerun = undefined;
+                const next = take(entry);
                 if (!next) return;
                 scope = next;
             }
@@ -1551,11 +1563,11 @@ export function createMemoryCaptureDrain(
             if (closing.signal.aborted) return;
             const current = running.get(scope.projectRoot);
             if (current) {
-                // An opening takes no turn's place: that one reads the same queue, and its session is told how it ends.
-                if (!scope.isOpening || !current.rerun) current.rerun = scope;
+                if (scope.isOpening) current.openings.set(scope.sessionId, scope);
+                else current.rerun = scope;
                 return;
             }
-            const entry: Running = { done: Promise.resolve() };
+            const entry: Running = { done: Promise.resolve(), openings: new Map() };
             running.set(scope.projectRoot, entry);
             entry.done = drain(entry, scope);
         },

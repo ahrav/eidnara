@@ -1984,10 +1984,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             },
             {
                 onSettled: (scope, result: MemoryCaptureFlushResult) => {
-                    if (result !== "pending") {
-                        obstacle = undefined;
-                        isUnreadTold = false;
-                    }
+                    if (result !== "pending") obstacle = undefined;
+                    // With capture off nobody has looked whether work is left.
+                    if (result === "ready") isUnreadTold = false;
                     setCaptureStatus(
                         latest.ctx,
                         result === "pending"

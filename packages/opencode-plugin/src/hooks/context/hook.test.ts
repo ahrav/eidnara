@@ -12,6 +12,7 @@ import {
 } from "../../features/context/fail-closed-block";
 import {
     __resetProjectIdentityForTests,
+    __setProjectIdentityTestHooks,
     resolveProjectIdentityForSession,
 } from "../../features/context/project-identity";
 import { buildEidnaraHookConfig } from "../../plugin/hooks/create-session-hooks";
@@ -3360,6 +3361,35 @@ describe("eidnara hook", () => {
             });
         });
 
+        it("tells of failed extractions by a later one where the last terminal left while the notice waited", async () => {
+            useTempDataHome("capture-failed-terminal-left-");
+            const fake = createFakeModuleClient(({ method }) => {
+                if (method === "memory.capture.next") return extractionWork;
+                return { state: method === "memory.capture.submit" ? "pending" : "accepted" };
+            });
+            const { hook, client } = createCaptureHook(
+                fake,
+                [assistantMessage("native-answer", [{ type: "text", text: "A decision." }])],
+                { processArgv: ["bun", "/$bunfs/root/opencode", "serve"] },
+            );
+            const fail = async () => {
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+            };
+            const { leave, said } = screenHeld(client);
+            await inHost(undefined, true, async () => {
+                for (let turn = 0; turn < 3; turn++) await fail();
+            });
+            await inHost(undefined, false, async () => {
+                await leave();
+            });
+            expect(said()).toEqual([]);
+            await inHost(undefined, true, fail);
+            expect(said()).toEqual([EXTRACTION_FAILED]);
+        });
+
         it("tells of failed extractions once a terminal is connected to a server that had none", async () => {
             useTempDataHome("capture-failed-unattended-");
             const fake = createFakeModuleClient(({ method }) => {
@@ -3752,9 +3782,12 @@ describe("eidnara hook", () => {
             expect(client.tui.showToast).toHaveBeenCalledTimes(1);
         });
 
-        it("keeps the warning latched across a pending drain between two failing ones", async () => {
+        it.each([
+            "pending",
+            "disabled",
+        ])("keeps the warning latched across a %s drain between two failing ones", async (between) => {
             useTempDataHome("capture-pending-latch-");
-            const nextStates = ["store_failed", "pending", "store_failed"];
+            const nextStates = ["store_failed", between, "store_failed"];
             const fake = createFakeModuleClient(({ method }) => ({
                 state: method === "memory.capture.next" ? nextStates.shift() : "accepted",
             }));
@@ -4153,10 +4186,12 @@ describe("eidnara hook", () => {
 
             it("tells of no failed extraction until a drain has ended with no work left, and then at the third", async () => {
                 useTempDataHome("capture-behind-the-age-");
-                let turn: "young" | "old" | "ready" = "young";
+                let turn: "young" | "old" | "ready" | "disabled" = "young";
                 const fake = createFakeModuleClient(({ method }) => {
                     if (method === "memory.capture.next")
-                        return turn === "ready" ? { state: "ready" } : extractionWork;
+                        return turn === "ready" || turn === "disabled"
+                            ? { state: turn }
+                            : extractionWork;
                     if (method === "memory.capture") return { state: "accepted" };
                     return { state: "pending", ...(turn === "old" ? fiveDays() : {}) };
                 });
@@ -4170,6 +4205,11 @@ describe("eidnara hook", () => {
                     "young",
                     "old",
                     "old",
+                    // Capture that is off says nothing of the work that is left.
+                    "disabled",
+                    "young",
+                    "young",
+                    "young",
                     "ready",
                     "young",
                     "young",
@@ -4181,7 +4221,35 @@ describe("eidnara hook", () => {
                     await hook.memoryCaptureDrain.settle();
                     told.push(showToast.mock.calls.map(([toast]) => toast.body.message));
                 }
-                expect(told).toEqual([[], [], ...Array(5).fill([AGE]), [AGE, EXTRACTION_FAILED]]);
+                expect(told).toEqual([[], [], ...Array(9).fill([AGE]), [AGE, EXTRACTION_FAILED]]);
+            });
+
+            it("tells of that text by a later drain where the last terminal left while the notice waited", async () => {
+                useTempDataHome("capture-age-terminal-left-");
+                const fake = createFakeModuleClient(({ method }) => {
+                    if (method === "memory.capture.next") return extractionWork;
+                    if (method === "memory.capture") return { state: "accepted" };
+                    return { state: "pending", ...fiveDays() };
+                });
+                const { hook, client } = createCaptureHook(
+                    fake,
+                    [assistantMessage("native-answer", [{ type: "text", text: "A decision." }])],
+                    { processArgv: ["bun", "/$bunfs/root/opencode", "serve"] },
+                );
+                const drain = async () => {
+                    await hook.event({
+                        event: { type: "session.idle", properties: { sessionID: SESSION } },
+                    });
+                    await hook.memoryCaptureDrain.settle();
+                };
+                const { leave, said } = screenHeld(client);
+                await inHost(undefined, true, drain);
+                await inHost(undefined, false, async () => {
+                    await leave();
+                });
+                expect(said()).toEqual([]);
+                await inHost(undefined, true, drain);
+                expect(said()).toEqual([AGE]);
             });
 
             it("tells of the third failed extraction of another project", async () => {
@@ -4678,6 +4746,19 @@ describe("eidnara hook", () => {
                 expect(again.fake.calls).toEqual([]);
             });
 
+            it("sends no noted deletion for a subagent", async () => {
+                const { hook, fake, created } = openingHook({ session: { parentID: "parent" } });
+                fake.deleteSession.mockImplementation(async () => {
+                    throw new Error("storage_unavailable");
+                });
+                await hook.event({
+                    event: { type: "session.deleted", properties: { info: { id: "ses-gone" } } },
+                });
+                await created();
+                await Bun.sleep(0);
+                expect(fake.deleteSession).toHaveBeenCalledTimes(1);
+            });
+
             it("sends the noted deletions first, which no prompt of a run awaits and a close or a deletion ends", async () => {
                 for (const end of ["answered", "closed", "deleted"]) {
                     const opening = openingHook({ processArgv: RUN });
@@ -4730,6 +4811,113 @@ describe("eidnara hook", () => {
                 ]);
             });
 
+            it("asks for each session that was opened behind a drain, once at a time, but for none that is deleted by then", async () => {
+                const { hook, created, claims, answer } = openingHook();
+                await created();
+                for (const id of ["capture-1", "capture-2", "capture-3"]) await created(id);
+                // A turn of another session comes ahead of them, and one of an opened session asks for that one too.
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: "capture-3" } },
+                });
+                await hook.event({
+                    event: { type: "session.deleted", properties: { info: { id: "capture-1" } } },
+                });
+                expect(await claims()).toHaveLength(1);
+                answer();
+                await hook.memoryCaptureDrain.settle();
+                expect((await claims()).map(({ sessionId }) => sessionId)).toEqual([
+                    SESSION,
+                    "capture-3",
+                    "capture-2",
+                ]);
+            });
+
+            it("goes by the folder that OpenCode named with the session where the read of it fails", async () => {
+                const { hook, client, created, claims, answer } = openingHook();
+                client.session.get = mock(async () => {
+                    throw new Error("no answer");
+                }) as never;
+                await created();
+                expect(await claims()).toMatchObject([{ projectRoot: "/project" }]);
+                answer();
+                await hook.memoryCaptureDrain.settle();
+            });
+
+            it("reads nothing of the home directory unless the user allows it as a project", async () => {
+                const home = mkdtempSync(join(tmpdir(), "eidnara-opening-home-"));
+                __setProjectIdentityTestHooks({ homeDirectory: () => home });
+                try {
+                    for (const allow_home_project of [undefined, false, true]) {
+                        const { hook, client, claims, answer } = openingHook({
+                            config: { allow_home_project },
+                        });
+                        client.session.get = mock(async () => ({
+                            data: hostSession(SESSION, home),
+                        })) as never;
+                        hook.drainForOpening(SESSION);
+                        const asked = (await claims()).map(({ projectRoot }) => projectRoot);
+                        expect([allow_home_project, asked]).toEqual([
+                            allow_home_project,
+                            allow_home_project ? [home] : [],
+                        ]);
+                        answer();
+                        await hook.memoryCaptureDrain.settle();
+                    }
+                } finally {
+                    __setProjectIdentityTestHooks({});
+                    rmSync(home, { recursive: true, force: true });
+                }
+            });
+
+            it("leaves what waits to the end of a turn while a deletion of the project is not confirmed, and asks at the next hello", async () => {
+                const { hook, fake, created, claims, answer } = openingHook();
+                const refuse = async () => {
+                    throw new Error("storage_unavailable");
+                };
+                const deleted = async (id: string, directory: string) => {
+                    const info = hostSession(id, directory);
+                    await hook.event({ event: { type: "session.created", properties: { info } } });
+                    await hook.event({ event: { type: "session.deleted", properties: { info } } });
+                };
+                fake.deleteSession.mockImplementation(refuse);
+                await deleted("ses-elsewhere", "/elsewhere");
+                // One of another project stands in no way.
+                await created("capture-first");
+                expect(await claims()).toHaveLength(1);
+                answer();
+                await hook.memoryCaptureDrain.settle();
+                await deleted("ses-gone", "/project");
+                const before = (await claims()).length;
+                await created();
+                await Bun.sleep(0);
+                expect(await claims()).toHaveLength(before);
+                fake.deleteSession.mockImplementation(async () => {});
+                hook.drainForOpening(SESSION);
+                await Bun.sleep(0);
+                expect((await claims()).at(-1)).toMatchObject({ sessionId: SESSION });
+                expect(await claims()).toHaveLength(before + 1);
+            });
+
+            it("drops an opening behind a drain where a deletion of the project is noted while it waits, and asks at the next hello", async () => {
+                const { hook, fake, created, claims, answer } = openingHook();
+                fake.deleteSession.mockImplementation(async () => {
+                    throw new Error("storage_unavailable");
+                });
+                await created();
+                await created("capture-1");
+                expect(await claims()).toHaveLength(1);
+                const info = hostSession("ses-gone", "/project");
+                await hook.event({ event: { type: "session.created", properties: { info } } });
+                await hook.event({ event: { type: "session.deleted", properties: { info } } });
+                answer();
+                await hook.memoryCaptureDrain.settle();
+                expect((await claims()).map(({ sessionId }) => sessionId)).toEqual([SESSION]);
+                fake.deleteSession.mockImplementation(async () => {});
+                hook.drainForOpening("capture-1");
+                await Bun.sleep(0);
+                expect((await claims()).at(-1)).toMatchObject({ sessionId: "capture-1" });
+            });
+
             it("takes no turn's place in the queue, so that turn's failure is told", async () => {
                 const first = Promise.withResolvers<unknown>();
                 const answers = [first.promise, Promise.resolve({ state: "store_failed" })];
@@ -4747,6 +4935,7 @@ describe("eidnara hook", () => {
                 expect((await claims()).map(({ sessionId }) => sessionId)).toEqual([
                     SESSION,
                     SESSION,
+                    "capture-other",
                 ]);
                 expect(client.tui.showToast).toHaveBeenCalledTimes(1);
             });
@@ -4788,17 +4977,26 @@ describe("eidnara hook", () => {
                 const { hook, fake, client } = openingHook();
                 const read = Promise.withResolvers<unknown>();
                 client.session.get = mock(() => read.promise) as never;
+                fake.deleteSession.mockImplementation(async () => {
+                    throw new Error("storage_unavailable");
+                });
+                const noted = { info: { id: "ses-gone" } };
+                await hook.event({ event: { type: "session.deleted", properties: noted } });
+                fake.deleteSession.mockClear();
                 hook.drainForOpening(SESSION);
                 await Bun.sleep(0);
                 expect(client.session.get).toHaveBeenCalledTimes(1);
-                if (end === "close") await hook.closeMemoryCapture();
-                else
+                const closed = end === "close" ? hook.closeMemoryCapture() : undefined;
+                if (!closed)
                     await hook.event({
                         event: { type: end, properties: { info: { id: SESSION } } },
                     });
                 read.resolve({ data: hostSession(SESSION) });
                 await Bun.sleep(0);
                 expect(fake.calls).toEqual([]);
+                const sent = fake.deleteSession.mock.calls.map(([sessionId]) => sessionId);
+                expect(sent).not.toContain("ses-gone");
+                await closed;
             });
 
             it("reads in a run what an earlier one left, also where the run goes on with a session", async () => {
@@ -4822,10 +5020,14 @@ describe("eidnara hook", () => {
             });
 
             it.each([
-                ["a daemon that is not up yet", () => Promise.reject(new Error("wedged"))],
+                [
+                    "a daemon that is not up yet",
+                    () => Promise.reject(new WaiterDetachedError("deadline")),
+                ],
                 ["a store that failed", async () => ({ state: "store_failed" })],
-            ])("raises no alarm for %s, and leaves the next turn's alarm its place", async (_name, claim) => {
-                const { hook, client, created } = openingHook({ claim });
+            ])("raises no alarm for %s, and leaves the next turn's alarm its place", async (name, claim) => {
+                const { hook, fake, client, created } = openingHook({ claim });
+                fake.client.hasSessionRoute = () => false;
                 await created();
                 await Bun.sleep(0);
                 await hook.memoryCaptureDrain.settle();
@@ -4834,7 +5036,12 @@ describe("eidnara hook", () => {
                     event: { type: "session.idle", properties: { sessionID: SESSION } },
                 });
                 await hook.memoryCaptureDrain.settle();
-                expect(client.tui.showToast).toHaveBeenCalledTimes(1);
+                const { calls } = (client.tui.showToast as ReturnType<typeof mock>).mock;
+                expect(calls.map(([toast]) => toast.body.message)).toEqual([
+                    name === "a store that failed"
+                        ? "Capture incomplete. Some facts are not confirmed saved. See Eidnara logs."
+                        : "Not handed in for memory: Eidnara's daemon is still starting.",
+                ]);
             });
         });
 

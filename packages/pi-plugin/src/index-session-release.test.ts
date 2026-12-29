@@ -1767,11 +1767,16 @@ describe("Pi daemon transport across runtime teardown", () => {
                 const { told } = await failedDrains([
                     { errorMessage, submitted },
                     { errorMessage, submitted },
+                    // Capture that is off says nothing of the work that is left.
+                    { claimed: { state: "disabled" } },
+                    { errorMessage },
                     { claimed: { state: "ready" } },
                     { errorMessage },
                 ]);
                 expect(told).toEqual([
                     [[expect.stringContaining("has waited 5 days"), "warning"]],
+                    [],
+                    [],
                     [],
                     [],
                     [said(NO_ANSWER)],

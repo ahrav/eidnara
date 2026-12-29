@@ -17,7 +17,10 @@ import {
     clearHookInitFailure,
     recordHookInitFailure,
 } from "../../features/context/fail-closed-block";
-import { resolveProjectIdentityForSession } from "../../features/context/project-identity";
+import {
+    goesByHome,
+    resolveProjectIdentityForSession,
+} from "../../features/context/project-identity";
 import {
     type RustToolBackends,
     RustToolSessionDeletedError,
@@ -81,7 +84,7 @@ import {
     isTuiConnected,
     notifySession,
 } from "../../shared/rpc-notifications";
-import { resendDeletions } from "../../shared/session-deletions";
+import { isDeletionOpen, resendDeletions } from "../../shared/session-deletions";
 import { summaryOutage } from "../../shared/summarizer-failure";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
@@ -532,12 +535,13 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * another loss. */
     const failedExtractions = new Map<string, { count: number; isUnreadTold?: boolean }>();
     const FAILED_EXTRACTIONS_TOLD = 3;
-    /** The failures of a project, and whether they are still the ones that count: a drain that ends with no work left
-     * takes them away, since the model has answered, and the next one begins anew. */
+    /** The failures of a project, and whether a notice of them still holds as its turn comes: a drain that ends with no work
+     * left takes them away, since the model has answered, and the last terminal can leave. */
     const failuresOf = (projectRoot: string) => {
         const failed = failedExtractions.get(projectRoot) ?? { count: 0 };
         failedExtractions.set(projectRoot, failed);
-        return { failed, holds: () => failedExtractions.get(projectRoot) === failed };
+        const holds = () => failedExtractions.get(projectRoot) === failed && !isUnattended();
+        return { failed, holds };
     };
     /** The rejected memories whose rules a session's user stated again, the newest first. The daemon
      * names each once, and the list of memories shows them until the session ends or this process. */
@@ -558,7 +562,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     let isUnreadLogged = false;
     const memoryCaptureDrain = createMemoryCaptureDrain(captureClient, executeCapture, {
         onSettled: (scope, result) => {
-            if (result === "pending") return;
+            // With capture off nobody has looked whether work is left.
+            if (result !== "ready") return;
             // What is told by now comes again with the next outage. An empty queue makes nothing good that never came there.
             if (captureWarned.get(scope.projectRoot)?.isTold)
                 captureWarned.delete(scope.projectRoot);
@@ -643,10 +648,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             failed.count += 1;
             if (failed.count < FAILED_EXTRACTIONS_TOLD || failed.isUnreadTold) return;
             if (captureWarned.has(scope.projectRoot)) return;
-            noticeFailedExtraction(
-                error,
-                (notice) => !isUnattended() && showCaptureWarning(() => notice, holds, 20_000),
-            );
+            const show = (text: string) => holds() && showCaptureWarning(() => text, holds, 20_000);
+            noticeFailedExtraction(error, show);
         },
         onGivenUp: (scope, count, unopened, elsewhere, isAskedUnattended) => {
             const cause = emptyChainCause(deps.config.history_summarizer);
@@ -1201,12 +1204,20 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const guard = guardCheckpoint(sessionId);
         try {
             // Ahead of the resend, during which the instance can close: OpenCode is asked nothing behind that.
-            const projectRoot = await sessionDirectoryFor(sessionId);
+            const named = namedDirectoryBySession.get(sessionId);
+            const projectRoot = await sessionDirectoryFor(sessionId, named);
+            // That read can say that this session is a subagent's.
+            if (isCaptureClosing || guard.stop()) return;
+            // A terminal can show a session of the home directory in an instance of another one.
+            if (goesByHome(projectRoot) && !deps.config.allow_home_project) return;
             // As at the end of a turn, since the drain could read a deleted session's messages.
             await resendDeletions(moduleClient);
-            // That read can say that this session is a subagent's.
-            if (guard.stop()) return;
-            memoryCaptureDrain.schedule({ sessionId, projectRoot, isUnattended, isOpening: true });
+            // Where one is not confirmed, an opening leaves the queue to that, and the next hello of its session asks again.
+            const isLeft = () =>
+                isDeletionOpen(projectRoot) && (openedSessions.delete(sessionId) || true);
+            const isOver = () => excludedFromCapture(sessionId) || isLeft();
+            const scope = { sessionId, projectRoot, isUnattended, isOpening: true, isOver };
+            if (!guard.stop() && !isOver()) memoryCaptureDrain.schedule(scope);
         } finally {
             guard.release();
         }
@@ -1215,7 +1226,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * comes once for each session. With no summarizer model no text is read, so it asks nothing and starts no daemon. */
     const drainForOpening = (sessionId: string): void => {
         if (isCaptureClosing || captureDisabled() || openedSessions.has(sessionId)) return;
-        if (memoryExtractionNotice(deps.config, deps.admission) !== undefined) return;
+        if (emptyChainCause(deps.config.history_summarizer) !== undefined) return;
         openedSessions.set(sessionId, true);
         void scheduleOpeningDrain(sessionId).catch((error) =>
             log(`memory capture drain not scheduled: ${failureMessage(error)}`),
