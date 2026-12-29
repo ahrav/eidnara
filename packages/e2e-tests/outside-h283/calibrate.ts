@@ -156,13 +156,25 @@ const TRUTH: ScriptedTruth = {
     captures: Object.values(SAID).map((quote) => ({ category: "PROJECT_RULES", quote })),
 };
 
+// The harness of the run: OpenCode as the scripted test lives it, or Pi (`--harness pi`), each under the invented name.
+const IN_PI = option("harness") === "pi";
 const SEARCH = "eidnara_search";
-const KEYED_SEARCH = "keyed_search";
-const OPENCODE_TOOLS = "bash edit glob grep question read skill task todowrite webfetch write".split(" ");
-const EIDNARA_TOOLS = [...OPENCODE_TOOLS, "eidnara_memory", "eidnara_note", "eidnara_reduce", "eidnara_search"];
+const KEYED_SEARCH = IN_PI ? "mcp__keyed__search" : "keyed_search";
+const KEYED_TOOLS = IN_PI ? ["mcp__keyed__lookup", "mcp__keyed__search"] : ["keyed_lookup", "keyed_search"];
+// The tools of Pi are those that its first request offered in a run that stated none.
+const PI_TOOLS = (process.env.H283_PI_TOOLS ?? "bash edit read write").split(" ");
+const OPENCODE_TOOLS = IN_PI
+    ? PI_TOOLS
+    : "bash edit glob grep question read skill task todowrite webfetch write".split(" ");
+// In Pi the plugin offers `todowrite` beside its four tools.
+const EIDNARA_TOOLS = [
+    ...OPENCODE_TOOLS,
+    ...["eidnara_memory", "eidnara_note", "eidnara_reduce", "eidnara_search"],
+    ...(IN_PI ? ["todowrite"] : []),
+];
 const HARNESS = {
-    ...readHarness(join(import.meta.dir, "../harnesses/opencode.json")),
-    note: "An invented name for OpenCode.",
+    ...readHarness(join(import.meta.dir, IN_PI ? "../harnesses/pi.json" : "../harnesses/opencode.json")),
+    note: "An invented name for the harness.",
     name: "invented-harness",
     version: "0.0.0",
 };
@@ -172,7 +184,7 @@ const INPUTS: GivenInputs = {
         tools: {
             [HARNESS.name]: {
                 none: OPENCODE_TOOLS,
-                keyed: [...OPENCODE_TOOLS, "keyed_lookup", "keyed_search"],
+                keyed: [...OPENCODE_TOOLS, ...KEYED_TOOLS],
                 eidnara: EIDNARA_TOOLS,
                 eidnara_off: EIDNARA_TOOLS,
             },
@@ -253,9 +265,13 @@ const MODEL_PLANTS: Record<string, (base: Upstream) => Upstream> = {
     "dup-across-tasks": (base) => (command, sent) => {
         const body = { ...command.input } as ConverseBody;
         const task = classify(body) === "main" ? taskOf(body) : undefined;
-        if (task && offers(body, "glob") && usedIn(body, "glob") === 0) {
-            const read = toolUseEvents(`tooluse_glob${body.messages?.length}`, "glob", { pattern: "README.md" });
-            return planted(command, read);
+        // OpenCode has a tool that lists files; in Pi the same question goes through the shell.
+        const [tool, input] = offers(body, "glob")
+            ? ["glob", { pattern: "README.md" }]
+            : ["bash", { command: "ls README.md" }];
+        if (task && offers(body, tool) && usedIn(body, tool) === 0) {
+            const listing = toolUseEvents(`tooluse_list${body.messages?.length}`, tool, input);
+            return planted(command, listing);
         }
         return base(command, sent);
     },
