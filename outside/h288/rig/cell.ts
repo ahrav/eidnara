@@ -201,10 +201,11 @@ try {
         typedCorrection = `${order[1]}: /eidnara-memory-mark list ; /eidnara-memory-mark mark_stale ${id} (confirmed) ; ${CORRECTION}`;
     }
     const before = extractor(label).length;
+    if (corr === "cut") writeFileSync(`${peerDir(lane)}/delay`, "60000");
     const a2 = await h2.prompt(CORRECTION).catch((e) => `FAILED: ${e}`);
-    const read2 = await waitFor(() => extractor(label).length > before, 90_000);
-    await sleep(2_500);
-    const list2 = await h2.command("/eidnara-memory-mark list").catch((e) => `FAILED: ${e}`);
+    const read2 = await waitFor(() => extractor(label).length > before, corr === "cut" ? 4_000 : 90_000);
+    await sleep(corr === "cut" ? 300 : 2_500);
+    const list2 = corr === "cut" ? "(the person does not list: the power is cut behind the agent's answer)" : await h2.command("/eidnara-memory-mark list").catch((e) => `FAILED: ${e}`);
     step("S4 correct", `${typedCorrection} ; /eidnara-memory-mark list`, corr === "stale" ? "README: \"mark the rule that holds it stale and state the new rule without the value\"; a stale rule leaves the block and stays listed" : "README: \"Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that rule and is kept word for word\"", { harness: order[1], answer: short(a2, 300), extractorAsked: read2, extractor: extractor(label).map((x) => short(x, 500)), staleSaid: short(staleSaid, 900), list: short(list2, 900), listHas: has(list2), ids: listIds(list2), told: [...h2.told] });
 
     if (corr === "late") {
@@ -213,6 +214,7 @@ try {
     }
     // ---- restart 2 ----
     await restart(2, h2);
+    if (corr === "cut") rmSync(`${peerDir(lane)}/delay`, { force: true });
 
     // ---- S5: the host's task resumes ----
     let resume = await hostTask(false);
@@ -240,6 +242,17 @@ try {
     const list3 = await h3.command("/eidnara-memory-mark list").catch((e) => `FAILED: ${e}`);
     step("S6 first harness again", `${order[0]}: ${QUESTION} ; /eidnara-memory-mark list`, "README: the next session's block holds the correction and not the replaced rule; eidnara_search finds the correction", { harness: order[0], openMs: h3.openMs, answer: short(q3, 700), answerHas: has(q3), requests: sent(label), list: short(list3, 900), listHas: has(list3), told: [...h3.told], waitingDecisionRead: lateRead, extractor: extractor(label).map((x) => short(x, 500)) });
     await h3.quit();
+    if (corr === "cut") {
+        const h4 = await open(order[1], `${cell}-s4`);
+        const q4 = await h4.prompt(QUESTION).catch((e) => `FAILED: ${e}`);
+        const cutRead = await waitFor(() => peerRecords(lane, `${cell}-s4`).some((r) => r.caller === "memory_capture" && JSON.stringify(r.body ?? "").includes("main branch only")), 45_000, 500);
+        await sleep(3_000);
+        const list4 = await h4.command("/eidnara-memory-mark list").catch((e) => `FAILED: ${e}`);
+        step("S8 second harness again", `${order[1]}: ${QUESTION} ; /eidnara-memory-mark list`, "README: what you typed and the daemon had not taken is read only if you open that session again within 48 hours (Pi); queued text is tried when a session opens", { harness: order[1], answer: short(q4, 500), answerHas: has(q4), requests: sent(`${cell}-s4`), list: short(list4, 900), listHas: has(list4), correctionReadNow: cutRead, extractor: extractor(`${cell}-s4`).map((x) => short(x, 400)), told: [...h4.told] });
+        await h4.quit();
+        const last = await hostTask(false);
+        step("S9 host task resumes once more", "host_task task.state <folder> deploy <eidnara-host> gateway", "contract: a Read of the saved pair answers changed once the correction is stored", { line: resultLine(last.out), has: has(resultLine(last.out).split("; the task had read:")[0] ?? ""), status: last.status, out: short(last.out, 900) });
+    }
     if (corr === "late") {
         const once = await hostTask(false);
         step("S7 host task resumes behind the first harness's session", "host_task task.state <folder> deploy <eidnara-host> gateway", "contract: a Read of the saved pair answers content where nothing changed, or changed and the newer statement", { line: resultLine(once.out), has: has(resultLine(once.out).split("; the task had read:")[0] ?? ""), status: once.status, err: short(once.err, 600), out: short(once.out, 1200) });

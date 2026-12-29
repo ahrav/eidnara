@@ -1,0 +1,17 @@
+// Seat h288's fourth change to its own cell.ts: the variant `cut`, a power cut at the worst moment. The correction is
+// typed into the second harness and answered; every process of the person is ended while the capture request for it
+// is still unanswered (the scripted model holds that answer back). Kind K is taken with it. Behind the usual steps the
+// second harness is opened once more and the host's task is run once more.
+import { readFileSync, writeFileSync } from "node:fs";
+const f = "/data/tsw/tmp/h288.RugW/rig/cell.ts";
+let t = readFileSync(f, "utf8");
+const swap = (from: string, to: string): void => {
+    if (!t.includes(from)) throw new Error(`not found: ${from.slice(0, 80)}`);
+    t = t.replace(from, to);
+};
+swap(`    const before = extractor(label).length;\n    const a2 = await h2.prompt(CORRECTION).catch((e) => \`FAILED: \${e}\`);\n    const read2 = await waitFor(() => extractor(label).length > before, 90_000);\n    await sleep(2_500);\n    const list2 = await h2.command("/eidnara-memory-mark list").catch((e) => \`FAILED: \${e}\`);`,
+     `    const before = extractor(label).length;\n    if (corr === "cut") writeFileSync(\`\${peerDir(lane)}/delay\`, "60000");\n    const a2 = await h2.prompt(CORRECTION).catch((e) => \`FAILED: \${e}\`);\n    const read2 = await waitFor(() => extractor(label).length > before, corr === "cut" ? 4_000 : 90_000);\n    await sleep(corr === "cut" ? 300 : 2_500);\n    const list2 = corr === "cut" ? "(the person does not list: the power is cut behind the agent's answer)" : await h2.command("/eidnara-memory-mark list").catch((e) => \`FAILED: \${e}\`);`);
+swap(`    // ---- restart 2 ----\n    await restart(2, h2);`, `    // ---- restart 2 ----\n    await restart(2, h2);\n    if (corr === "cut") rmSync(\`\${peerDir(lane)}/delay\`, { force: true });`);
+swap(`    if (corr === "late") {\n        const once = await hostTask(false);`, `    if (corr === "cut") {\n        const h4 = await open(order[1], \`\${cell}-s4\`);\n        const q4 = await h4.prompt(QUESTION).catch((e) => \`FAILED: \${e}\`);\n        const cutRead = await waitFor(() => peerRecords(lane, \`\${cell}-s4\`).some((r) => r.caller === "memory_capture" && JSON.stringify(r.body ?? "").includes("main branch only")), 45_000, 500);\n        await sleep(3_000);\n        const list4 = await h4.command("/eidnara-memory-mark list").catch((e) => \`FAILED: \${e}\`);\n        step("S8 second harness again", \`\${order[1]}: \${QUESTION} ; /eidnara-memory-mark list\`, "README: what you typed and the daemon had not taken is read only if you open that session again within 48 hours (Pi); queued text is tried when a session opens", { harness: order[1], answer: short(q4, 500), answerHas: has(q4), requests: sent(\`\${cell}-s4\`), list: short(list4, 900), listHas: has(list4), correctionReadNow: cutRead, extractor: extractor(\`\${cell}-s4\`).map((x) => short(x, 400)), told: [...h4.told] });\n        await h4.quit();\n        const last = await hostTask(false);\n        step("S9 host task resumes once more", "host_task task.state <folder> deploy <eidnara-host> gateway", "contract: a Read of the saved pair answers changed once the correction is stored", { line: resultLine(last.out), has: has(resultLine(last.out).split("; the task had read:")[0] ?? ""), status: last.status, out: short(last.out, 900) });\n    }\n    if (corr === "late") {\n        const once = await hostTask(false);`);
+writeFileSync(f, t);
+console.log("patched");

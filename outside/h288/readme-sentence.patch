@@ -1,0 +1,13 @@
+--- a/README.md
++++ b/README.md
+@@ -1001,6 +1001,10 @@
+ XDG_DATA_HOME="$contract/data" "$contract/build/reference_client" ws-1 harbor "$contract/build/payload/bin/eidnara-host" gateway
+ ```
+ 
++The reference client binds the workspace alone and maps no project, so it finds nothing that Pi or OpenCode keep for a
++checkout or a folder: a client of your own reaches that memory with Bind's `directory` and `existing_project`, as
++[Bind's request](docs/portable-contract.md#binds-request) gives them, through the installed product's own `eidnara-host gateway`.
++
+ Where your user configuration turns memory off, by the member `enabled` of its object `memory` set to `false`, written
+ `{ "memory": { "enabled": false } }`, the statement still writes the memory, but the client's Find answers no result:
+ the client says `reference_client: the Find named no result` and exits 1. For
