@@ -4,6 +4,7 @@ import {
     flushMemoryCapture,
     type MemoryCaptureScope,
     NativeCaptureError,
+    noteLossTold,
     rejectedRepeatNotice,
 } from "./memory-capture";
 
@@ -843,6 +844,32 @@ describe("memory capture drain", () => {
         ]);
         // The screen is gone, or goes ahead of the answer, so the daemon keeps the number for the next one.
         expect(submitted).toEqual([["submit", true, "cancelled"]]);
+    });
+
+    // Rejects a count in the place of the time, and a pass that is silent on what waits though it told of no loss.
+    it("passes over a loss that this process has shown, and no later one, and none that goes to a log", async () => {
+        const waits = { state: "pending", oldest_unread_at_ms: 1_798_000_000_000 };
+        const loss = (given_up: number, given_up_last_at_ms: number) => ({
+            ...waits,
+            given_up,
+            given_up_last_at_ms,
+        });
+        const replies = [loss(2, 5), loss(2, 5), loss(2, 7), loss(2, 7)];
+        const told: string[] = [];
+        const drain = createMemoryCaptureDrain({ call: async () => replies.shift() }, noExecutor, {
+            onSettled: () => undefined,
+            onFailed: () => told.push("failed"),
+            onUnread: () => told.push("waits"),
+            onGivenUp: (_scope, lost, isUnattended) => {
+                told.push(`${lost.lastAtMs}${isUnattended ? ", unattended" : ""}`);
+                if (!isUnattended) noteLossTold(lost);
+            },
+        });
+        for (const isUnattended of [false, false, false, true]) {
+            drain.schedule({ ...scope, isUnattended: () => isUnattended });
+            await drain.settle();
+        }
+        expect(told).toEqual(["5", "waits", "7", "7, unattended"]);
     });
 
     it("tells what was given up alone, and what waits by a later pass", async () => {

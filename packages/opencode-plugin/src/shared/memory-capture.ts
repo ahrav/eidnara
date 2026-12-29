@@ -1292,7 +1292,7 @@ export const givenUpNotice = (...given: Parameters<typeof givenUpParts>): string
 export const givenUpToast = (...given: Parameters<typeof givenUpParts>): string =>
     fitNotice(givenUpParts(...given));
 
-/** `/reload` of Pi and each directory of OpenCode evaluate this module anew in one process. */
+/** By a symbol, for the reason of {@link UNREAD_NOTICE_SHOWN}. */
 const LAST_LOSS_TOLD = Symbol.for("eidnara.last-loss-told");
 
 /** Notes that a terminal of this process was shown `loss`, so that the daemon's second word on it is not shown there. */

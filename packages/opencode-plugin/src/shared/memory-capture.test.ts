@@ -13,6 +13,7 @@ import {
     captureFragments,
     captureStatusText,
     createMemoryCaptureCheckpoint,
+    givenUpIn,
     givenUpNotice,
     MEMORY_EXTRACTION_WAITS_NOTICE,
     MEMORY_EXTRACTION_WAITS_STATUS,
@@ -615,6 +616,35 @@ describe("what is told of messages that were given up", () => {
 });
 
 describe("what a status says of memory", () => {
+    it("names what capture gave up on and its days, behind what else it says", () => {
+        const at = (day: number) => new Date(2026, 11, day, 12).getTime();
+        const status = (first: number, last: number, more = {}) => ({
+            given_up: 3,
+            given_up_first_at_ms: at(first),
+            given_up_last_at_ms: at(last),
+            ...more,
+        });
+        const why =
+            "saving memories from them failed nine times, or they waited for more than seven days.";
+        const lost = (days: string, apart = "") =>
+            `Eidnara gave up on 3 messages or parts of long ones ${days}: ${why}${apart} Capture saved no memory from them.`;
+        const [first, last] = [24, 28].map((day) =>
+            new Date(at(day)).toLocaleDateString(undefined, { dateStyle: "medium" }),
+        );
+        const between = `between ${first} and ${last}`;
+        expect(memoryStatusText(status(24, 28), undefined)).toBe(lost(between));
+        expect(memoryStatusText(status(28, 28), "A notice.")).toBe(
+            `A notice. ${lost(`on ${last}`)}`,
+        );
+        const off = { capture: "off", given_up_elsewhere: 1 };
+        expect(memoryStatusText(status(24, 28, off), undefined, "Off.")).toBe(
+            `Off. ${lost(between, " 1 of 3 still waited after more than thirty days.")}`,
+        );
+        expect(givenUpNotice(givenUpIn(status(24, 28)) ?? { count: 0 })).toStartWith(
+            `Eidnara gave up on 3 messages or parts of long ones ${between}: `,
+        );
+    });
+
     it("counts what waits and since when, ahead of a notice, and says nothing of an empty queue", () => {
         const oldest = Date.UTC(2026, 11, 23, 12, 5);
         const status = (count: unknown, oldest_at_ms: unknown = oldest) => ({

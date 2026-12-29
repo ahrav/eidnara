@@ -430,6 +430,30 @@ describe("Pi /eidnara-status", () => {
         );
     });
 
+    it("names what capture gave up on, in its dialog also behind a refresh, over RPC and in the text", async () => {
+        const module = fakeModuleClient(() => ({ result: { ...DAEMON_STATUS, given_up: 2 } }));
+        const loss = "Eidnara gave up on 2 messages";
+        const shown: boolean[] = [];
+        const { ui } = dialogUi(async (dialog) => {
+            const says = () => dialog.render(200).join("\n").includes(loss);
+            shown.push(says());
+            await dialog.refresh();
+            shown.push(says());
+        });
+        const inText = (text = "") => shown.push(text.includes(`**Memory:** ${loss}`));
+        const { pi, run } = harness();
+        registerCtxStatusCommand(pi, statusDeps(module.client));
+        await run("eidnara-status", "", { hasUI: true, ui });
+        await run("eidnara-status", "", {
+            hasUI: true,
+            mode: "rpc",
+            ui: { ...ui, notify: inText },
+        });
+        const [entry] = await run("eidnara-status", "", { hasUI: false, mode: "print" });
+        inText(entry?.text);
+        expect(shown).toEqual([true, true, true, true]);
+    });
+
     it("asks for the project's settings again at each refresh of the dialog", async () => {
         const off = "Memory is off, by a file.";
         let memoryOff: string | undefined = off;

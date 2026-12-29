@@ -1295,6 +1295,27 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
+    it("tells of a loss by the daemon's first word on it alone, also in the next runtime of the process", async () => {
+        const given_up_last_at_ms = 1_798_000_000_123;
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (input) =>
+                input.method === "memory.capture.next"
+                    ? { state: "ready", given_up: 2, given_up_last_at_ms }
+                    : { state: "accepted" },
+        );
+        try {
+            const ctx = captureContext({ model: { provider: "openai", id: "test" } });
+            for (const _runtime of [1, 2]) {
+                const { agentEnd } = await agentEndHandler();
+                await agentEnd({}, ctx);
+                await __test.settleMemoryCapture();
+                expect(ctx.ui.notify).toHaveBeenCalledTimes(1);
+            }
+        } finally {
+            call.mockRestore();
+        }
+    });
+
     it("tells of what was given up with the key that turns the summarizer off, and with no setup", async () => {
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (input) =>

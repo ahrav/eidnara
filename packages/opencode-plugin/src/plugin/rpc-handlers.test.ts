@@ -389,6 +389,15 @@ describe("registerRpcHandlers", () => {
         );
     });
 
+    test("status-detail names what capture gave up on", async () => {
+        const chain = { history_summarizer: { model: "provider/summarizer" } };
+        const { handlers } = register(chain, { ...DAEMON_STATUS, given_up: 1 });
+        const detail = (await handlers.get("status-detail")?.({
+            sessionId: "ses-handler-loss",
+        })) as unknown as StatusDetail;
+        expect(detail.memoryNotice).toStartWith("Eidnara gave up on 1 message or part of a long");
+    });
+
     test("status-detail says that capture is on, and not where this instance was started with it off", async () => {
         for (const auto_capture of [true, false]) {
             const config = {

@@ -3922,6 +3922,32 @@ describe("eidnara hook", () => {
             ]);
         });
 
+        it.each([
+            ["took its toast", { data: true }, [1, 1]],
+            ["refused its toast", { error: new Error("no terminal") }, [1, 2]],
+        ])("where OpenCode %s, hears the daemon's second word on a loss so", async (_, answer, shown) => {
+            useTempDataHome("capture-given-up-twice-");
+            const given_up_last_at_ms = shown[1] ?? 0;
+            const fake = createFakeModuleClient(({ method }) =>
+                method === "memory.capture.next"
+                    ? { state: "ready", given_up: 2, given_up_last_at_ms }
+                    : { state: "accepted" },
+            );
+            const { hook, client } = createCaptureHook(fake, []);
+            const showToast = mock(async () => answer);
+            client.tui.showToast = showToast as never;
+            const seen: number[] = [];
+            for (const _turn of shown) {
+                await hook.event({
+                    event: { type: "session.idle", properties: { sessionID: SESSION } },
+                });
+                await hook.memoryCaptureDrain.settle();
+                await Bun.sleep(0);
+                seen.push(showToast.mock.calls.length);
+            }
+            expect(seen).toEqual(shown);
+        });
+
         it("tells of what was given up with the key that turns the summarizer off, and with no setup", async () => {
             useTempDataHome("capture-given-up-off-");
             const fake = createFakeModuleClient(({ method }) =>
@@ -10564,6 +10590,22 @@ describe("eidnara hook", () => {
             if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = configHome;
         }
+    });
+
+    // In a web page, the desktop and an editor no toast says it.
+    it("/eidnara-status names what capture gave up on", async () => {
+        useTempDataHome("hook-status-loss-");
+        const fake = createFakeModuleClient(() => ({ result: { given_up: 2 } }));
+        const hook = requireHook(
+            createEidnaraHook(createDeps({ rustModeModuleClient: fake.client })),
+        );
+        const answer = await answerOf(
+            hook["command.execute.before"](
+                { command: "eidnara-status", sessionID: "ses-status-loss", arguments: "" },
+                { parts: [{ type: "text", text: "" }] },
+            ),
+        );
+        expect(answer).toMatch(/\*\*Memory:\*\* .*Eidnara gave up on 2 messages/);
     });
 
     it("/eidnara-status names the window that OpenCode gives the model in this directory", async () => {
