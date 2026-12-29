@@ -1336,7 +1336,7 @@ mod tests {
         ask(("/asked:alice", "pi"), eight_days - HOUR_MS);
         ask(("/other", "opencode"), eight_days - HOUR_MS);
         assert_eq!(pass(eight_days - HOUR_MS).1.len(), 6);
-        ask(("/asked:alice", "opencode"), eight_days - HOUR_MS / 2);
+        ask(("/asked:alice", "opencode"), eight_days - HOUR_MS + 1);
         let unasked = ["bob", "harness", "nobody", "project"]
             .map(str::to_owned)
             .to_vec();
