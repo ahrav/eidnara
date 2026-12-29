@@ -414,6 +414,29 @@ function refusedRewriteText(
     return `Error: ${rests} on the user's own statement or on an approval, and this tool does not change or archive ${them}; nothing was written. Tell the user the two ways, in a session opened at the root of this project: ${ways} If memory was switched off for this session since this call read the memory, that is the cause instead.`;
 }
 
+/** Refuses a rewrite of what capture recorded and keeps for search: a successor keeps its predecessor's lineage, so the model's words would stand as capture's record. It judges what the call states and not what a revise inherits, so a new category alone passes; `null` and a blank `evidence` count as omitted, as `revisionArgs` and `rationaleOf` take them. A call that names a row of capture's served with no label, of whatever sensitivity, passes here: the checks behind this one and the daemon answer it. */
+function refuseCapturedRewrite(
+    action: "revise" | "merge",
+    args: EidnaraMemoryArgs,
+    targetRows: readonly ReadRow[],
+): void {
+    const captured = targetRows.filter(isCaptureRow);
+    if (captured.length === 0 || captured.some((row) => !row.labeled)) return;
+    const statesText = args.content != null || args.reason != null || args.evidence?.trim();
+    if (action === "revise" && !statesText) return;
+    const ids = captured.map((row) => markableId(row.object.object_id)).join(" and ");
+    const [refused, admitted] =
+        action === "revise"
+            ? [
+                  "rewrite its text or its record",
+                  `${ids}, and, in a session that names no person, a revise that states its category alone`,
+              ]
+            : ["merge or rewrite what capture recorded", "each"];
+    throw new MemoryInputError(
+        `memory capture recorded ${ids} from what was said in a session, and this tool does not ${refused}; nothing was written. To correct it, create a memory of your own, unless one with those words stands already. The daemon admits an archive of ${admitted}, unless the memory rests on the user's statement, or the session names a person and the memory is kept for the whole project.`,
+    );
+}
+
 /** `objectId` names the written object (the survivor for revise/merge) apart from the retired predecessors that `objects` also lists; `archive` writes none. `targetRows` are the targets as the read ahead of the commit served them, in the caller's order; a refusal alone reads them. */
 function renderCommit(
     action: EidnaraMemoryAction,
@@ -921,6 +944,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             }
         }
         const predecessors = requireVisible(read.rows, [target], derivedId("mem", identity, 0));
+        refuseCapturedRewrite(action, args, predecessors);
         const merged = revisionArgs(args, predecessors);
         assertEidnaraMemoryWriteShape({ ...merged, action: "revise" });
         const category = merged.category?.trim();
@@ -1007,6 +1031,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         }
     }
     const predecessors = requireVisible(read.rows, targets, derivedId("mem", identity, 0));
+    refuseCapturedRewrite(action, args, predecessors);
     const predecessorCategory = requireMergeableCategory(predecessors);
     // A survivor keeps at most its first target's evidence, so the others' would leave without a word of the caller's.
     const withEvidence = predecessors.filter((row) => row.decision?.payload.rationale).length;

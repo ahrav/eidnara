@@ -263,7 +263,7 @@ Example: eidnara_note(action="write", content="Revisit the retry logic after the
 }
 ```
 
-### eidnara_memory — description ~377 tokens, params ~439 tokens (total ~816)
+### eidnara_memory — description ~445 tokens, params ~439 tokens (total ~884)
 
 **Description:**
 
@@ -280,6 +280,7 @@ Actions:
 - merge: objectIds into one survivor + content/category or antiMemory.
 
 A memory that rests on the user's own statement or approval takes no revise, archive or merge from this tool: the daemon refuses it and writes nothing.
+A memory that memory capture recorded and that is kept for search takes no new text, reason or evidence and no merge: to correct it, create a memory of your own, unless one with those words stands already. The refusal says when it can be archived, and that of a revise also when it can be filed under another category.
 
 Positive categories (exact names): PROJECT_RULES (project conventions), ARCHITECTURE (design decisions), CONSTRAINTS (requirements and limits), CONFIG_VALUES (settings and operational values), NAMING (names and terminology).
 FINDING: a result of an investigation, kept with what showed it; give `evidence`.

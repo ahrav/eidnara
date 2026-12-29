@@ -2417,23 +2417,32 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
     });
 
     test("a row under the id that the call writes under is no target and is not named", async () => {
-        for (const args of [
-            { action: "revise", objectId: "mem_labeled", ...written },
-            { action: "merge", objectIds: ["mem_labeled", "mem_labeled_too"], ...written },
-        ]) {
+        const revise = { action: "revise", objectId: "mem_own", ...written };
+        const merge = { action: "merge", objectIds: ["mem_own", "mem_own_too"], ...written };
+        for (const [args, labeled] of [
+            [revise, false],
+            [revise, true],
+            [merge, false],
+            [merge, true],
+        ] as const) {
             const { kernel, tool, refused } = refusing();
-            kernel.seedDecision({
-                object_id: "mem_labeled_too",
-                decision_kind: "PROJECT_RULES",
-                summary: "Another.",
-                ...CAPTURED_RULE,
-                labeled: true,
-            });
+            // The tool's own rows: it sends no such rewrite of a labeled row of capture's to the daemon.
+            for (const object_id of ["mem_own", "mem_own_too"])
+                kernel.seedDecision({
+                    object_id,
+                    decision_kind: "PROJECT_RULES",
+                    summary: `Note ${object_id}.`,
+                    source_id: "eidnara_memory",
+                    labeled: true,
+                });
             // The id derives from the call's own id, so a write under the same one stands where the refused call reads.
             const { objectId } = parseJson<CommitJson>(
                 await tool.execute(createArgs("Another."), "call-refused"),
             );
-            Object.assign(kernel.objects.get(objectId as string) ?? {}, CAPTURED_RULE);
+            Object.assign(kernel.objects.get(objectId as string) ?? {}, {
+                ...CAPTURED_RULE,
+                labeled,
+            });
             expect(await refused(args)).toStartWith("Error: Admission policy rejected the request");
         }
     });

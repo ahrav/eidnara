@@ -316,24 +316,35 @@ describe("executeEidnaraMemory", () => {
             }
         });
 
-        // Rejects a check of the text that a revise inherits.
-        test("a revise of the category alone keeps the text that capture wrote", async () => {
+        // Rejects a check of the text that a revise inherits, a refusal of every revise of a captured memory, and one that takes `null` or a blank `evidence` as stated.
+        test.each([
+            {},
+            { content: null, reason: null, evidence: null },
+            { evidence: " \n" },
+        ])("a revise of the category alone keeps the text that capture wrote: %j", async (omitted) => {
             const { kernel, client } = harness();
-            const summary = `Assistant reported: ${FACT}`;
+            const payload = {
+                summary: `Assistant reported: ${FACT}`,
+                rationale: `{"quote":"${FACT}"}`,
+            };
             kernel.seedDecision({
                 object_id: "mem_captured",
                 decision_kind: "NAMING",
-                summary,
+                ...payload,
                 source_id: "memory_capture",
             });
-            const args = { objectId: "mem_captured", category: "CONSTRAINTS" };
+            const args = rawArgs({
+                objectId: "mem_captured",
+                category: "CONSTRAINTS",
+                ...omitted,
+            });
             const reply = JSON.parse(await run(client, "revise", args, "call-kept")) as CommitReply;
             expect(reply.outcome).toBe("applied");
             expect(kernel.liveRows()).toMatchObject([
                 {
                     object_id: reply.objectId,
                     source_id: "memory_capture",
-                    decision: { decision_kind: "CONSTRAINTS", payload: { summary } },
+                    decision: { decision_kind: "CONSTRAINTS", payload },
                 },
             ]);
         });
@@ -911,6 +922,93 @@ describe("executeEidnaraMemory", () => {
         expect(reply.missingObjectIds.length).toBeGreaterThan(0);
         expect(reply.missingObjectIds.length + (reply.elidedRequestedIdCount ?? 0)).toBe(20);
         expect(reply.elidedRequestedIdCount).toBeGreaterThan(0);
+    });
+});
+
+describe("a memory that capture recorded and keeps for search", () => {
+    const TEXT = "Ferry data is imported by a script on Mondays.";
+    const REVISE =
+        "memory capture recorded mem_a from what was said in a session, and this tool does not rewrite its text or its record; nothing was written. To correct it, create a memory of your own, unless one with those words stands already. The daemon admits an archive of mem_a, and, in a session that names no person, a revise that states its category alone, unless the memory rests on the user's statement, or the session names a person and the memory is kept for the whole project.";
+    const MERGE = (ids: string) =>
+        `memory capture recorded ${ids} from what was said in a session, and this tool does not merge or rewrite what capture recorded; nothing was written. To correct it, create a memory of your own, unless one with those words stands already. The daemon admits an archive of each, unless the memory rests on the user's statement, or the session names a person and the memory is kept for the whole project.`;
+
+    /** Two memories of capture's, one of them sensitive and under an id that the list prints encoded, and one of the tool's. */
+    function project() {
+        const h = harness();
+        for (const [object_id, source_id, sensitivity] of [
+            ["mem_a", "memory_capture", "normal"],
+            ["my report", "memory_capture", "sensitive"],
+            ["mem_tool", "eidnara_memory", "normal"],
+        ] as const) {
+            h.kernel.seedDecision({
+                object_id,
+                decision_kind: "NAMING",
+                summary: `Assistant reported: ${object_id}.`,
+                rationale: "{}",
+                source_id,
+                sensitivity,
+            });
+        }
+        return h;
+    }
+
+    const ANTI = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };
+    // Rejects no check; a check of `content` alone, of a reason that is not empty, of a revise alone, or of what a merge states; one that a category, a stricter sensitivity, or a row of the tool's own beside the captured one passes; and a refusal that names the tool's row, an id as it is stored, or the ids in another order than the caller's.
+    test.each([
+        ["revise", { objectId: "mem_a", content: TEXT }, REVISE],
+        ["revise", { objectId: "mem_a", content: TEXT, category: "CONSTRAINTS" }, REVISE],
+        ["revise", { objectId: "mem_a", reason: "A later look." }, REVISE],
+        ["revise", { objectId: "mem_a", reason: "" }, REVISE],
+        ["revise", { objectId: "mem_a", evidence: "src/ferry.rs:41" }, REVISE],
+        [
+            "merge",
+            { objectIds: ["mem_a", "my report"], content: TEXT },
+            MERGE("mem_a and --id=my%20report"),
+        ],
+        ["merge", { objectIds: ["mem_tool", "mem_a"], content: TEXT }, MERGE("mem_a")],
+        ["merge", { objectIds: ["mem_tool", "my report"], ...ANTI }, MERGE("--id=my%20report")],
+        // These two keep the answers they had: a payload states none of the three texts, and an id that is not served comes first.
+        [
+            "revise",
+            { objectId: "mem_a", ...ANTI },
+            "revise cannot convert a positive memory into a REJECTED_APPROACH memory; archive it and create the anti-memory instead",
+        ],
+        [
+            "merge",
+            { objectIds: ["mem_a", "mem_gone"], content: TEXT },
+            "memory not found or not visible from this project: mem_gone",
+        ],
+    ] as const)("a %s that states %j is refused and nothing is written", async (action, args, refusal) => {
+        const { kernel, transport, client } = project();
+        const store = () => structuredClone([kernel.tip, kernel.receipts, kernel.liveRows()]);
+        const before = store();
+        const call = run(client, action, rawArgs({ ...args }), "call-rewrite");
+        const refused = await call.catch((error: unknown) => error);
+        expect(refused).toBeInstanceOf(MemoryInputError);
+        expect((refused as MemoryInputError).message).toBe(refusal);
+        expect(transport.methods()).not.toContain("kernel.commit");
+        expect(store()).toEqual(before);
+    });
+
+    // Rejects a check ahead of the replay probes, since what the call wrote is a captured row itself, and one that refuses a sensitive row served with no label.
+    test.each([
+        ["revise", { objectId: "mem_a", content: TEXT }],
+        ["merge", { objectIds: ["mem_a", "my report"], content: TEXT }],
+    ] as const)("a %s that was committed answers as already applied", async (action, args) => {
+        const { kernel, client } = project();
+        // The tool sends a rewrite of an approved rule to the daemon, and the fake one takes it, so the commit stands as an earlier build's would.
+        Object.assign(kernel.objects.get("mem_a") ?? {}, {
+            labeled: false,
+            sensitivity: "sensitive",
+        });
+        const call = () => run(client, action, rawArgs({ ...args }), "call-committed");
+        const first = JSON.parse(await call()) as CommitReply;
+        expect(first.outcome).toBe("applied");
+        expect(kernel.objects.get(first.objectId)).toMatchObject({
+            source_id: "memory_capture",
+            labeled: true,
+        });
+        expect(JSON.parse(await call())).toEqual({ ...first, outcome: "already applied" });
     });
 });
 
