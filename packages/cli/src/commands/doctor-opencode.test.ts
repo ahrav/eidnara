@@ -865,6 +865,57 @@ describe("doctor OpenCode conflict repair", () => {
         }
     });
 
+    // Rejects a doctor that warns in every folder, and one that says nothing of a folder without a project.
+    it("warns that a session has no project where the project root is the home directory, until the user's file allows one", async () => {
+        const { configDir, opencodeConfigPath } = installIsolatedHome();
+        writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
+        writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
+        const home = String(process.env.HOME);
+        const [below, project] = [join(home, "notes"), join(home, "work")];
+        for (const made of [join(home, ".git"), below, join(project, ".git")])
+            mkdirSync(made, { recursive: true });
+        const infos: string[] = [];
+        const warns: string[] = [];
+        const spies = [
+            spyOn(log, "success").mockImplementation(() => {}),
+            spyOn(log, "error").mockImplementation(() => {}),
+            spyOn(log, "info").mockImplementation((line) => void infos.push(line)),
+            spyOn(log, "warn").mockImplementation((line) => void warns.push(line)),
+            spyOn(log, "message").mockImplementation((line) => void infos.push(line)),
+        ];
+        const run = async (cwd: string, settings: object) => {
+            infos.length = 0;
+            warns.length = 0;
+            writeJsonc(join(home, ".config", "eidnara", "eidnara.jsonc"), settings);
+            await runDoctor({ cwd });
+            return {
+                noProject: [...infos, ...warns].filter((line) =>
+                    line.includes("allow_home_project"),
+                ),
+                project: infos.filter((line) => line.startsWith("Project: ")).length,
+                warned: Number(infos.join("\n").match(/Summary: PASS \d+ \/ WARN (\d+)/)?.[1]),
+            };
+        };
+        __setProjectIdentityTestHooks({ homeDirectory: () => home });
+        try {
+            const allowed = await run(below, { allow_home_project: true });
+            expect(allowed).toMatchObject({ noProject: [], project: 1 });
+            for (const cwd of [below, home])
+                for (const settings of [{}, { allow_home_project: false }])
+                    expect(await run(cwd, settings)).toEqual({
+                        noProject: [
+                            'WARN Eidnara has no project for a session in this directory: its project root is your home directory, which is a project only where your own file sets "allow_home_project": true.',
+                        ],
+                        project: 0,
+                        warned: allowed.warned + 1,
+                    });
+            expect(await run(project, {})).toEqual(allowed);
+        } finally {
+            __resetProjectIdentityForTests();
+            for (const spy of spies) spy.mockRestore();
+        }
+    });
+
     it("does not say that Eidnara folds beside a project tier that it cannot look at", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
@@ -1920,9 +1971,10 @@ describe("doctor OpenCode without any home directory", () => {
         });
         const { errors, successes, restore } = captureDoctorLog();
         const infos: string[] = [];
-        const infoSpy = spyOn(log, "info").mockImplementation((message: string) => {
-            infos.push(message);
-        });
+        const spies = [
+            spyOn(log, "info").mockImplementation((line) => void infos.push(line)),
+            spyOn(log, "warn").mockImplementation((line) => void infos.push(line)),
+        ];
         // The lookup of a session's project binds `homedir` by its name, past the spy.
         __setProjectIdentityTestHooks({ homeDirectory: () => os.homedir() });
 
@@ -1945,8 +1997,9 @@ describe("doctor OpenCode without any home directory", () => {
             ).toBe(true);
             expect(infos.some((message) => message.startsWith("Fold authority: "))).toBe(true);
             expect(infos.filter((message) => message.startsWith("Project: "))).toEqual([]);
+            expect(infos.join("\n")).not.toContain("allow_home_project");
         } finally {
-            infoSpy.mockRestore();
+            for (const spy of spies) spy.mockRestore();
             restore();
             __resetProjectIdentityForTests();
             homedirSpy.mockRestore();

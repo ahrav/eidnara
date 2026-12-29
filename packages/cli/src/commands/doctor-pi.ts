@@ -22,7 +22,10 @@ import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/
 import { daemonJobs } from "@eidnara/opencode/shared/credential-notice";
 import { anyRelease } from "@eidnara/opencode/shared/harness-closure-fit";
 import { fetchedPiPath } from "@eidnara/opencode/shared/host-lifecycle/paths";
-import { doctorProjectLines } from "@eidnara/opencode/shared/memory-project";
+import {
+    doctorNoProjectWarning,
+    doctorProjectLines,
+} from "@eidnara/opencode/shared/memory-project";
 import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
 import { lastFailedRun, summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
@@ -512,6 +515,8 @@ async function runHealthChecks(options: {
     // `options.cwd` is the root of the checkout, which every memory surface of Pi goes by.
     const allowsHome = loadedConfig?.config.allow_home_project;
     for (const line of doctorProjectLines(options.cwd, allowsHome)) add(results, "info", line);
+    const noProject = doctorNoProjectWarning(options.cwd, allowsHome);
+    if (noProject !== undefined) add(results, "warn", noProject);
 
     const researcher = loadedConfig?.config.context_researcher;
     const levelless =

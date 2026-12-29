@@ -613,6 +613,45 @@ describe("Pi doctor", () => {
         }
     });
 
+    // Rejects a doctor that warns in every folder, and one that says nothing of a folder without a project.
+    it("warns that a session has no project where the project root is the home directory, until the user's file allows one", async () => {
+        const root = realpathSync(makeTempRoot());
+        const [below, project] = [join(root, "notes"), join(root, "work")];
+        for (const made of [join(root, ".git"), below, join(project, ".git")])
+            mkdirSync(made, { recursive: true });
+        writeHealthyFiles(setEnv(root, root), root);
+        // Each directory here goes by the user's file alone, so the counts differ by the warning alone.
+        rmSync(join(root, ".eidnara"), { recursive: true });
+        const file = join(root, ".config", "eidnara", "eidnara.jsonc");
+        const run = async (cwd: string, settings: object) => {
+            writeFileSync(file, JSON.stringify(settings));
+            const { output } = await runCapturing(baseOptions(root, cwd, new MockPrompts()));
+            const lines = output.split("\n");
+            return {
+                noProject: lines.filter((line) => line.includes("allow_home_project")),
+                project: lines.filter((line) => line.includes("INFO Project: ")).length,
+                warned: Number(output.match(/Summary: PASS \d+ \/ WARN (\d+)/)?.[1]),
+            };
+        };
+        __setProjectIdentityTestHooks({ homeDirectory: () => root });
+        try {
+            const allowed = await run(below, { allow_home_project: true });
+            expect(allowed).toMatchObject({ noProject: [], project: 1 });
+            for (const cwd of [below, root])
+                for (const settings of [{}, { allow_home_project: false }])
+                    expect(await run(cwd, settings)).toEqual({
+                        noProject: [
+                            'warn:WARN Eidnara has no project for a session in this directory: its project root is your home directory, which is a project only where your own file sets "allow_home_project": true.',
+                        ],
+                        project: 0,
+                        warned: allowed.warned + 1,
+                    });
+            expect(await run(project, {})).toEqual(allowed);
+        } finally {
+            __resetProjectIdentityForTests();
+        }
+    });
+
     it("warns in each pass of a settings file below the root that Pi does not read", async () => {
         const root = makeTempRoot();
         const repository = realpathSync(makeTempRoot("eidnara-pi-doctor-cwd-"));
@@ -2058,6 +2097,7 @@ describe("Pi doctor", () => {
             );
             // No session of such a user starts, so none has a project.
             expect(prompts.messages.join("\n")).not.toContain("Project: ");
+            expect(prompts.messages.join("\n")).not.toContain("allow_home_project");
             // Nothing is written relative to the working directory.
             expect(existsSync(join(cwd, ".pi"))).toBe(false);
             expect(existsSync(join(process.cwd(), ".pi", "agent", "settings.json"))).toBe(false);

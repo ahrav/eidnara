@@ -94,18 +94,31 @@ export function shownRootEnd(root: string, columns: number, widthOf: (text: stri
     return shown;
 }
 
-/** Whether a session in `directory` has a project. One of the home directory waits for `allowsHome`, and a user whose home cannot be looked up has no session. */
-function hasProject(directory: string, allowsHome?: boolean): boolean {
+/**
+ * Whether the sessions of `directory` go by the home directory, which is no project until `allowsHome`. `undefined` for a
+ * user whose home cannot be looked up, who has no session.
+ */
+function isHomeWithoutProject(directory: string, allowsHome?: boolean): boolean | undefined {
     try {
-        return !goesByHome(directory) || allowsHome === true;
+        return goesByHome(directory) && allowsHome !== true;
     } catch {
-        return false;
+        return undefined;
     }
+}
+
+/** What a doctor warns of in a directory whose sessions have no project, since it goes by the home directory. */
+export function doctorNoProjectWarning(
+    directory: string,
+    allowsHome?: boolean,
+): string | undefined {
+    return isHomeWithoutProject(directory, allowsHome)
+        ? 'Eidnara has no project for a session in this directory: its project root is your home directory, which is a project only where your own file sets "allow_home_project": true.'
+        : undefined;
 }
 
 /** Nothing for a directory whose sessions have no project. */
 export function doctorProjectLines(directory: string, allowsHome?: boolean): string[] {
-    if (!hasProject(directory, allowsHome)) return [];
+    if (isHomeWithoutProject(directory, allowsHome) !== false) return [];
     const { session, checkout } = memoryRoots(directory);
     return [
         `Project: ${shownFilePath(session)}. Memory is kept under this path; another worktree or clone has its own.`,
