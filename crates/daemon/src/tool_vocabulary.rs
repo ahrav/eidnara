@@ -161,6 +161,12 @@ pub(crate) fn is_injected_todo_tool(name: &str) -> bool {
     NameRule::IgnoreAsciiCase.matches(name, TODO_TOOL)
 }
 
+/// Whether the result of the tool `name` says again what its call was given, by the form that the harness gives it: the to-do
+/// list, and the question that OpenCode's tool asked.
+pub(crate) fn repeats_its_call(name: &str) -> bool {
+    is_injected_todo_tool(name) || name == QUESTION_TOOL
+}
+
 /// Whether an `eidnara_note` call's `action` is one whose call carries no value once read.
 pub fn is_zero_value_note_call(input: &Value) -> bool {
     first_string(input, &[NOTE_ACTION_KEY])
