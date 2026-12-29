@@ -26,6 +26,7 @@
  */
 import {
     existsSync,
+    mkdirSync,
     mkdtempSync,
     readFileSync,
     renameSync,
@@ -96,8 +97,9 @@ export const stands = (block: string, rule: string): boolean =>
 class Case {
     at = "the start";
     private isConfigured = false;
-    /** The variable by which each opening finds the configuration, where it leads nowhere. */
-    private lostHome?: { XDG_CONFIG_HOME: string };
+    /** The variable by which each opening finds the configuration, where its path goes through `missing`. */
+    private home?: { XDG_CONFIG_HOME: string };
+    private isLost = false;
     private readonly store: Store;
     private readonly sessions = new Set<string>();
     private readonly terminals: Terminal[] = [];
@@ -110,17 +112,27 @@ class Case {
         this.store = new Store(user.dataDir);
     }
 
+    private get missing(): string {
+        return join(dirname(dirname(dirname(this.user.settingsFile))), "missing");
+    }
+
     /** The path of the configuration's directory goes up with `..` from a directory that is not there. */
     loseHome(): void {
-        const home = dirname(dirname(this.user.settingsFile));
-        this.lostHome = { XDG_CONFIG_HOME: `${dirname(home)}/missing/../${basename(home)}` };
+        const home = basename(dirname(dirname(this.user.settingsFile)));
+        this.home = { XDG_CONFIG_HOME: `${this.missing}/../${home}` };
+        this.isLost = true;
+    }
+
+    findHome(): void {
+        mkdirSync(this.missing);
+        this.isLost = false;
     }
 
     private async open(session?: string, isFork = false): Promise<Terminal> {
         const terminal = await this.user.open(session, {
             isFork,
             keepsConfigs: this.isConfigured,
-            extraEnv: this.lostHome,
+            extraEnv: this.home,
         });
         this.isConfigured = true;
         this.terminals.push(terminal);
@@ -149,8 +161,8 @@ class Case {
     /**
      * Opens a session, greets until the daemon has queued a message of this sitting, types `text` or greets again, and
      * quits once the queue of each session is read. A message that Pi queues at its end is not read, and fails the case.
-     * Answers with the session's file. The extractor has to be asked in each sitting, but for one under a lost home in
-     * which the plugin says that memory is off.
+     * Answers with the session's file. The extractor has to be asked in each sitting. Under a lost home the daemon knows
+     * no model to ask, so the session quits with its queue unread.
      */
     async sitting(at: string, text?: string, session?: string, isFork?: boolean): Promise<string> {
         this.at = `${at}: the opening`;
@@ -159,7 +171,7 @@ class Case {
         const queued = () => this.queue(terminal.sessionId).queued;
         const before = queued();
         const isOff = () =>
-            this.lostHome !== undefined &&
+            this.isLost &&
             (terminal.logged(MEMORY_IS_OFF) ||
                 terminal.told.some((told) => told.includes(MEMORY_IS_OFF)));
         this.at = `${at}: a daemon that takes messages`;
@@ -176,6 +188,10 @@ class Case {
         this.at = `${at}: the message`;
         // What was queued ahead of the daemon's first pass is read behind the next turn.
         await terminal.prompt(text ?? GREETING);
+        if (this.isLost) {
+            await terminal.quit();
+            return terminal.session;
+        }
         this.at = `${at}: the reading of the queue`;
         let quiet = 0;
         await waitFor(
@@ -188,7 +204,7 @@ class Case {
             () => "",
         );
         this.at = `${at}: a question to the extractor`;
-        if (this.asked() === asked && !isOff()) throw new Error(this.at);
+        if (this.asked() === asked) throw new Error(this.at);
         this.at = `${at}: the end`;
         await terminal.quit();
         this.at = `${at}: a message that was queued at the end`;
@@ -252,9 +268,12 @@ class Case {
 
 export const SITUATIONS: Readonly<Record<string, (own: Case, text: string) => Promise<unknown>>> = {
     plain: (own, text) => own.sitting("the session", text),
-    "lost-configuration-home": (own, text) => {
+    /** The configuration's directory cannot be reached while the message is typed, and can be behind it. */
+    "lost-configuration-home": async (own, text) => {
         own.loseHome();
-        return own.sitting("the session", text);
+        const session = await own.sitting("the session", text);
+        own.findHome();
+        await own.sitting("the session behind the repair", undefined, session);
     },
     fork: async (own, text) => {
         const parent = await own.sitting("the parent", text);
