@@ -323,17 +323,25 @@ fn the_shared_cases_of_version_1_pass_on_the_pinned_build_but_the_two_it_does_no
 
     use portable_conformance::BuildProvider;
 
+    /// The test's data root, removed at the test's end, also where it fails, behind the provider's own drop.
+    struct DataRoot(PathBuf);
+
+    impl Drop for DataRoot {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
     let root = std::fs::canonicalize(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
         .expect("the repository's root");
-    let data = std::env::temp_dir().join(format!("shared-cases-data-{}", std::process::id()));
+    let data =
+        DataRoot(std::env::temp_dir().join(format!("shared-cases-data-{}", std::process::id())));
     (std::fs::DirBuilder::new().mode(0o700))
-        .create(&data)
+        .create(&data.0)
         .expect("a data root");
-    let mut provider = BuildProvider::from_release(&root, &data).expect("the pinned build");
+    let mut provider = BuildProvider::from_release(&root, &data.0).expect("the pinned build");
     let unserved = not_served(&mut provider, &shared_cases_dir(), 6);
     provider.stop().expect("the daemon stops");
-    drop(provider);
-    std::fs::remove_dir_all(&data).expect("the data root is removed");
     let hidden = "shared case 3, a fresh run behind a restriction of the record's class";
     assert_eq!(
         unserved,
