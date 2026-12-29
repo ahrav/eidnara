@@ -13,8 +13,8 @@
 //! `gateway_serve` cannot start its runtime, its log's writer thread or the thread that reads its input, read input, or
 //! write output, or if the launch of its tool mode does not bind.
 //! `workspace erase-record` prints one JSON line where the erase is applied and exits 0 only where it says `done`;
-//! `workspace delete-memory` does so where the delete has begun. `workspace show` prints one and exits 0 where the daemon
-//! answered it, zeros among them.
+//! `workspace delete-memory` does so where the delete has begun. `workspace show` prints one with the numbers that the
+//! daemon counted, zeros among them, and exits 0 only where that line was printed.
 
 #![deny(unsafe_code, clippy::print_stderr)]
 
@@ -542,7 +542,7 @@ fn parse_search(args: &[&str]) -> Result<SearchOperation, String> {
 }
 
 /// The arguments of `workspace erase-record`, those of `workspace delete-memory` among them. In a value's place each is a
-/// value left out, for each act: neither of the two has a way back, and a count of a mistyped id reads zero.
+/// value left out, for each act: the two have no way back, and a count would be of a workspace that nobody meant.
 const ERASE_NAMES: [&str; 5] = [
     "--workspace",
     "--directory",
@@ -1046,8 +1046,9 @@ fn admitted_paths() -> Result<(PathBuf, PathBuf), String> {
     }
 }
 
-/// Prints `line` whole on standard output.
-fn print_line(line: &impl std::fmt::Display) -> std::io::Result<()> {
+/// Prints `line` whole on standard output, as one line of JSON with the members in the order that its type gives them.
+fn print_line(line: &impl serde::Serialize) -> std::io::Result<()> {
+    let line = serde_json::to_string(line)?;
     let mut stdout = std::io::stdout().lock();
     writeln!(stdout, "{line}").and_then(|()| stdout.flush())
 }
@@ -1123,8 +1124,7 @@ fn show_workspace(show: &portable_gateway::WorkspaceShow) -> i32 {
         runtime.inner.shutdown_background();
         let refused = |word: &str| format!("show refused with {word}");
         let shown = shown.map_err(|word| refused(&word))?;
-        let line = serde_json::to_string(&shown).expect("numbers and strings serialize");
-        print_line(&line).map_err(|_| refused("line_not_printed"))
+        print_line(&shown).map_err(|_| refused("line_not_printed"))
     })();
     let (status, line) = match read {
         Ok(()) => (0, "read".to_owned()),
