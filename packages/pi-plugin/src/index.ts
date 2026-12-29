@@ -111,6 +111,7 @@ import {
     piMessageText,
     piTypedRecord,
     piTypedRecordData,
+    piTypedWords,
     projectCaptureOffText,
     refusesForeignSession,
     rejectedRepeatNotice,
@@ -918,7 +919,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * cancels, or whose run ends after it, keeps its events.
      */
     interface TypingEvent {
+        /** The line as Pi gave it, which the pairing compares. */
         text: string;
+        /** What of it is offered where `typed`: {@link piTypedWords}. */
+        words: string | null;
         /**
          * The prompt given to `/eidnara-aug`, which sent `text`, and when it was typed: offered in the
          * event's place where `typed`, and of that time in the place of the event's.
@@ -1671,6 +1675,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                 event.source === "interactive" || event.source === "rpc" || own !== undefined;
             typing.waiting.push({
                 text: event.text,
+                // A Pi that gives no list keeps every line as typed.
+                words: piTypedWords(event.text, pi.getCommands?.() ?? []),
                 given: own?.given,
                 typed: ctx.hasUI === true && source,
                 at: Date.now(),
@@ -1722,7 +1728,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * between a typed line's input and its entry times the entry below its own event. An entry
      * left over takes its candidate by age only where it has exactly one, that event is not
      * marked, and no loss mark stands. An entry that takes an
-     * event is offered the prompt the event carries, else the event's text, where the event counts
+     * event is offered the prompt the event carries, else the words of the event's text, where the event counts
      * as typing, and nothing otherwise.
      * An entry left over with no candidate, where no loss mark stands, is left unpaired: a later
      * read offers what the latest record on the branch that names it holds, where that is not its
@@ -1799,7 +1805,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         const take = (entry: SessionMessageEntry, input: TypingEvent) => {
             typing.waiting.splice(typing.waiting.indexOf(input), 1);
             const { typed, given } = input;
-            const text = typed ? (given?.prompt ?? input.text) : null;
+            const text = typed ? (given ? given.prompt : input.words) : null;
             const at = given?.at ?? input.at;
             const stamp = (entry.message as { timestamp?: unknown }).timestamp;
             // The stored message says enough: its text, and a stamp that is not late.

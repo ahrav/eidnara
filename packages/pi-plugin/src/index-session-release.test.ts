@@ -2187,6 +2187,132 @@ describe("Pi daemon transport across runtime teardown", () => {
         return { offered, call };
     }
 
+    /** What Pi 1.10.0 lists, with a command of an extension, which no `input` event ever names. */
+    const LISTED = [
+        { name: "plan", source: "extension" },
+        { name: "release", source: "prompt" },
+        { name: "git/release", source: "prompt" },
+        { name: "cut release", source: "prompt" },
+        { name: "skill:review", source: "skill" },
+        { name: "ship now", source: "prompt" },
+        { name: "ship", source: "prompt" },
+        { name: "tag", source: "prompt" },
+        { name: "tag all", source: "prompt" },
+    ];
+    const SENTENCE = "Always tag from main.";
+    it.each([
+        ["a prompt template", `/release ${SENTENCE}`, SENTENCE],
+        [
+            "white space of any kind",
+            `/release\n\n ${SENTENCE}\n/keep this. `,
+            `${SENTENCE}\n/keep this. `,
+        ],
+        ["a name with a slash", `/git/release ${SENTENCE}`, SENTENCE],
+        ["a name with a space", `/cut release ${SENTENCE}`, SENTENCE],
+        ["a skill, with the blanks at its ends off", `/skill:review  ${SENTENCE} \n`, SENTENCE],
+        ["a bare template", "/release", null],
+        ["a bare skill and a blank", "/skill:review ", null],
+        ["a command that is neither", `/plan ${SENTENCE}`, `/plan ${SENTENCE}`],
+        ["a longer name than a listed one", `/releases ${SENTENCE}`, `/releases ${SENTENCE}`],
+        ["a skill's name without its kind", `/review ${SENTENCE}`, `/review ${SENTENCE}`],
+        ["two names that fit, the longer listed first", `/ship now ${SENTENCE}`, `now ${SENTENCE}`],
+        ["two names that fit, the shorter listed first", `/tag all ${SENTENCE}`, `all ${SENTENCE}`],
+        ["no slash at the start", `See /release ${SENTENCE}`, `See /release ${SENTENCE}`],
+    ])("offers the words behind a name that Pi lists, and the line where it gives no list: %s", async (_, line, words) => {
+        for (const [getCommands, offer] of [
+            [() => LISTED, words],
+            [undefined, line],
+        ] as const) {
+            const { offered, call } = captureCalls();
+            try {
+                const branch: unknown[] = [];
+                const { registrations } = await typingExtension(branch);
+                Object.assign(registrations.pi, { getCommands });
+                const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+                const event = { type: "input", text: line, source: "interactive" };
+                await handlerOf(registrations, "input")(event, ctx);
+                branch.push(userEntry("expanded", "What the name stands for."));
+                await handlerOf(registrations, "agent_end")({}, ctx);
+                await __test.settleMemoryCapture();
+                const expected =
+                    offer === null ? [] : [{ id: "expanded", role: "user", text: offer }];
+                expect(offered).toEqual(expected);
+                // A later process reads the same from the record.
+                const later = [...piCaptureMessages(branch)];
+                expect(later.map(({ id, role, text }) => ({ id, role, text }))).toEqual(expected);
+            } finally {
+                call.mockRestore();
+            }
+        }
+    });
+
+    it("pairs an entry by the line as Pi gave it, and says on its row which words of a body the user typed", async () => {
+        const { offered, call } = captureCalls();
+        const rows: Array<Record<string, unknown>> = [];
+        const capture = call.getMockImplementation() as typeof HostModuleTransport.prototype.call;
+        call.mockImplementation(async (input) => {
+            if (input.method === "transform.boundary") return { anchors: [] };
+            if (input.method !== "transform") return capture(input);
+            rows.push(...JSON.parse(JSON.stringify(input.body)).native_messages);
+            throw new Error("no reply");
+        });
+        try {
+            const branch: unknown[] = [];
+            const { registrations } = await typingExtension(branch);
+            Object.assign(registrations.pi, { getCommands: () => LISTED });
+            const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
+            const type = (text: string) =>
+                handlerOf(registrations, "input")(
+                    { type: "input", text, source: "interactive" },
+                    ctx,
+                );
+            // The body of this template opens with its arguments.
+            await type(`/release ${SENTENCE}`);
+            branch.push(userEntry("opens", `${SENTENCE}\n\nThen list what is open.`));
+            await handlerOf(registrations, "context")(
+                {
+                    type: "context",
+                    messages: branch.flatMap((entry) => {
+                        const { message } = entry as { message?: unknown };
+                        return message ? [structuredClone(message)] : [];
+                    }),
+                },
+                ctx,
+            );
+            // Pi stores the line itself where it cannot read the skill's file, and two inputs wait here.
+            const line = `/skill:review ${SENTENCE}`;
+            await type(line);
+            await type("Another prompt.");
+            branch.push(userEntry("unread", line));
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(rows).toMatchObject([{ id: "opens", userTyped: false, typedLine: SENTENCE }]);
+            expect(offered).toEqual([
+                { id: "opens", role: "user", text: SENTENCE },
+                { id: "unread", role: "user", text: SENTENCE },
+            ]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("offers the prompt given to /eidnara-aug whole, also where it opens with a listed name", async () => {
+        const { offered, call } = captureCalls();
+        const result = { ok: true, assistantText: "Memory context.", durationMs: 1 } as const;
+        const { registrations, branch, ctx, runner, aug } = await augExtension(result, true);
+        try {
+            Object.assign(registrations.pi, { getCommands: () => LISTED });
+            // Pi expands nothing that an extension sends.
+            branch.push(userEntry("sent", await aug(`/release ${SENTENCE}`)));
+            await handlerOf(registrations, "agent_end")({}, ctx);
+            await __test.settleMemoryCapture();
+            expect(offered).toEqual([{ id: "sent", role: "user", text: `/release ${SENTENCE}` }]);
+        } finally {
+            call.mockRestore();
+            runner.mockRestore();
+        }
+    });
+
     const PAIRING_EVENTS = [
         { text: "/review crates/upload", source: "interactive" },
         { text: "Summarize the open issues.", source: "extension" },

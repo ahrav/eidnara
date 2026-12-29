@@ -671,8 +671,8 @@ interface CommandHandlerDeps extends ReplyDeps {
     isNamedDaemon?: () => boolean;
     /** Whether the daemon can make no summary for this instance's sessions. */
     foldsNothing?: (sessionId: string) => boolean;
-    /** Takes the typed line of a command that runs in a subagent, whose message cannot carry it. */
-    offerCommandLine?: (sessionId: string, line: string) => void;
+    /** Takes the words typed behind the name of a command that runs in a subagent, whose message cannot carry them. */
+    offerCommandLine?: (sessionId: string, words: string) => void;
     moduleClient: RustModeModuleClient;
     /** Resolves the kernel client `/eidnara-memory-mark` previews and commits through; the command answers `disabled` when absent. */
     kernelClient?: KernelClientResolver;
@@ -737,14 +737,14 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
 
             if (!isStatus && !isFlush && !isRecomp && !isWrapup && !isAug && !isMemoryMark) {
                 // The parts hold the command's body, which the user did not type; capture reads
-                // the mark as the message's text, or as nothing where the line cannot carry it.
-                const line = markOpenCodeCommandParts(
+                // the mark for the message's text, or as nothing where the line cannot carry it.
+                const words = markOpenCodeCommandParts(
                     input.command,
                     input.arguments,
                     output.parts ?? [],
                     deps.servesEditor?.(),
                 );
-                if (line !== undefined) deps.offerCommandLine?.(input.sessionID, line);
+                if (words !== undefined) deps.offerCommandLine?.(input.sessionID, words);
                 return;
             }
 

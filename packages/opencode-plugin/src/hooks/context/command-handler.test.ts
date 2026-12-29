@@ -2378,7 +2378,7 @@ describe("createEidnaraCommandHandler", () => {
             const commands = new Set(["eidnara-aug"]);
             const AT = expect.any(Number);
             expect([...openCodeCaptureMessages(stored, { commands })]).toEqual([
-                { id: "m0", role: "user", text: "/eidnara-aug Fix this", created_at_ms: AT },
+                { id: "m0", role: "user", text: "Fix this", created_at_ms: AT },
                 { id: "m1", role: "user", text: "Fix that", created_at_ms: AT },
             ]);
         });

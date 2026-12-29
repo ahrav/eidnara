@@ -209,6 +209,30 @@ export function piUserOffer(
     return { text, at: earliest([paired?.at, ...recorded.map((typed) => typed.at)]) };
 }
 
+/**
+ * What counts as typed in an input line of Pi's: the words behind the name where the line names a prompt template or a
+ * skill of `commands`, Pi's own list, `null` where no word stands there, and else the line. The words of a skill go
+ * without the blanks at their ends, as Pi hands them on.
+ */
+export function piTypedWords(
+    line: string,
+    commands: Iterable<{ name: string; source: string }>,
+): string | null {
+    let words: string | undefined;
+    for (const { name, source } of commands) {
+        if ((source !== "prompt" && source !== "skill") || !line.startsWith(`/${name}`)) continue;
+        const behind = line.slice(name.length + 1);
+        if (/^\S/.test(behind)) continue;
+        words = longer(words, source === "skill" ? behind.trim() : behind.trimStart());
+    }
+    return words === undefined ? line : typedText(words);
+}
+
+/** Of the words behind two known names that both fit a line, those behind the shorter name: no word that was typed is lost. */
+function longer(words: string | undefined, other: string): string {
+    return words !== undefined && words.length >= other.length ? words : other;
+}
+
 /** Absent flags enable capture; only an explicit `false` disables it. */
 export function memoryAutoCaptureEnabled(config: {
     memory?: { enabled?: boolean; auto_promote?: boolean; auto_capture?: boolean };
@@ -655,11 +679,11 @@ type OpenCodeCaptureOptions = CaptureSourceOptions & {
 
 /**
  * What a message itself offers. A user message offers what each of its text parts' marks says, as
- * `typedMark` reads them: the line the user typed in place of a command's body, once for the
- * message, or nothing; a message with no mark that counts offers its stored text, less what
+ * `typedMark` reads them: the words the user typed behind a command's name in place of its body,
+ * once for the message, or nothing; a message with no mark that counts offers its stored text, less what
  * `userWords` leaves out. Behind it comes the comment of each of its line-comment parts, which a
- * message whose marks offer nothing keeps back too. `unknown` hears the id of each message that
- * offers nothing only for a line of a command not in `commands`, which a later listing may name.
+ * message that nobody typed, or of a command not in `commands`, keeps back too. `unknown` hears the id
+ * of each message that offers nothing only for a line of such a command, which a later listing may name.
  */
 function* openCodeOwnMessages(
     id: string,
@@ -694,13 +718,13 @@ function* openCodeOwnMessages(
         options.unknown?.(id);
         return;
     }
-    // The command's line stands for the whole message, so its body is not read.
-    const line = marks.find((mark): mark is string => typeof mark === "string");
+    // The words behind the command's name stand for the whole message, so its body is not read.
+    const typed = marks.find((mark): mark is string => typeof mark === "string");
     const words = () =>
         role === "user"
             ? parts.flatMap((part) => userWords(part, options.editor === true))
             : parts.map((part) => part.text);
-    const text = line ?? words().join("\n");
+    const text = typed ?? words().join("\n");
     if (text.trim()) yield { id, role, text, ...said };
     if (role !== "user") return;
     for (const value of stored) {
@@ -878,7 +902,8 @@ const COMMAND_LINE = /^\/\S/;
 /**
  * What a part's mark says. The server takes a posted part's metadata as it stands, so a mark
  * counts only where it is `false`, which says nobody typed the message, or a command line:
- * - the line of a known command, `/<name>` and, after a space, its arguments, is the typed text;
+ * - of the line of a known command, `/<name>` and, after a space, its arguments, the arguments are
+ *   the typed text, empty where there are none;
  * - `false` is `false`, and a line of that shape that names no known command (one this instance
  *   may not know) is `null`; each offers nothing for the message;
  * - any other value is `undefined`, which leaves the part's stored text offered.
@@ -890,9 +915,11 @@ function typedMark(
     if (value === false) return false;
     if (typeof value !== "string") return undefined;
     // OpenCode names a command in a subdirectory with a slash, so the line is matched by its name.
+    let words: string | undefined;
     for (const name of commands ?? [])
-        if (value === `/${name}` || value.startsWith(`/${name} `)) return value;
-    return COMMAND_LINE.test(value) ? null : undefined;
+        if (value === `/${name}` || value.startsWith(`/${name} `))
+            words = longer(words, value.slice(name.length + 2));
+    return words ?? (COMMAND_LINE.test(value) ? null : undefined);
 }
 
 /**
@@ -908,7 +935,7 @@ function typedMark(
  *
  * A command that runs in a subagent has one `subtask` part, which takes no metadata. Where no text
  * part took the mark beside it, the arguments are not blank and the line has the readers' shape,
- * the line is returned: no later read of the message offers it.
+ * the arguments are returned: no later read of the message offers them.
  */
 export function markOpenCodeCommandParts(
     command: string,
@@ -921,7 +948,7 @@ export function markOpenCodeCommandParts(
     const line = `/${command}${typed}`;
     const marked = markOpenCodeParts(COMMAND_LINE.test(line) ? line : false, parts);
     const subtask = parts.some((part) => record(part)?.type === "subtask");
-    return COMMAND_LINE.test(line) && subtask && typed && !marked ? line : undefined;
+    return COMMAND_LINE.test(line) && subtask && typed && !marked ? words : undefined;
 }
 
 /**

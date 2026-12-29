@@ -1438,7 +1438,7 @@ describe("capture native source adapters", () => {
         expect([
             ...openCodeCaptureMessages(messages, { commands: new Set(["release", "forged"]) }),
         ]).toEqual([
-            { id: "command", role: "user", text: "/release v2" },
+            { id: "command", role: "user", text: "v2" },
             { id: "blank-mark", role: "user", text: "The body." },
             { id: "posted-sentence", role: "user", text: "The visible text." },
             // `unknown-command`, `mixed-marks`: a line that names no known command offers nothing.
@@ -1557,32 +1557,77 @@ describe("capture native source adapters", () => {
         expect(parts[0]?.metadata).toEqual({ "eidnara-typed": "/\u0085release v2" });
     });
 
-    it("returns no line for a subagent's command whose line fails the reader's shape", () => {
+    it("returns no words for a subagent's command whose line fails the reader's shape", () => {
         // OpenCode's one part for a command that runs in a subagent: no text part takes a mark.
         const subtask = () => [{ type: "subtask", prompt: "The body.", agent: "review" }];
         for (const name of ["", " release", "\trelease", "\u00a0release"])
             expect(markOpenCodeCommandParts(name, "v2", subtask()), JSON.stringify(name)).toBe(
                 undefined,
             );
-        // A name the shape admits keeps its line, and so does one led by U+0085.
-        expect(markOpenCodeCommandParts("release", "v2", subtask())).toBe("/release v2");
-        expect(markOpenCodeCommandParts("\u0085release", "v2", subtask())).toBe(
-            "/\u0085release v2",
-        );
+        // A name the shape admits gives its words, and so does one led by U+0085.
+        expect(markOpenCodeCommandParts("release", "v2", subtask())).toBe("v2");
+        expect(markOpenCodeCommandParts("\u0085release", "v2", subtask())).toBe("v2");
     });
 
-    it("reads back the line of a command whose name holds a slash or a space", () => {
-        // OpenCode names a command file in a subdirectory `git/commit`, and a configured one by its key.
+    describe("the words behind a command's name", () => {
+        const RULE = "Always tag from main.";
+        /** What is offered for a command that ran as `name`, where the reading instance knows `known`. */
         const read = (name: string, args: string, known: string[]) => {
             const parts = [{ type: "text", text: "The body." }];
             markOpenCodeCommandParts(name, args, parts);
+            expect(parts[0]).toHaveProperty(
+                ["metadata", "eidnara-typed"],
+                args.trim() ? `/${name} ${args}` : `/${name}`,
+            );
             const message = { info: { id: "command", role: "user" }, parts };
-            return [...openCodeCaptureMessages([message], { commands: new Set(known) })][0]?.text;
+            const unlisted: string[] = [];
+            const offered = openCodeCaptureMessages([message], {
+                commands: new Set(known),
+                unknown: (id) => unlisted.push(id),
+            });
+            return { offered: [...offered].map(({ text }) => text), unlisted };
         };
-        expect(read("git/commit", "v2", ["git/commit"])).toBe("/git/commit v2");
-        expect(read("cut release", "", ["cut release"])).toBe("/cut release");
-        // A known name is the whole name: `git` does not make `/git/commit v2` its line.
-        expect(read("git/commit", "v2", ["git"])).toBeUndefined();
+
+        // OpenCode names a command file in a subdirectory `git/commit`, and a configured one by its key.
+        it.each([
+            ["release", RULE, ["release"], [RULE]],
+            ["release", `  ${RULE}\n/keep this. `, ["release"], [`  ${RULE}\n/keep this. `]],
+            ["git/commit", RULE, ["git/commit"], [RULE]],
+            ["cut release", RULE, ["cut release"], [RULE]],
+            // Where two known names fit, no word that can have been typed is lost.
+            ["cut", `release ${RULE}`, ["cut release", "cut"], [`release ${RULE}`]],
+            ["cut", `release ${RULE}`, ["cut", "cut release"], [`release ${RULE}`]],
+            // Neither the body nor the name, and the command is known.
+            ["release", "", ["release"], []],
+            ["release", " \n", ["release"], []],
+            ["cut release", "", ["cut release"], []],
+        ])("are what is offered for %j with the arguments %j", (name, args, known, offered) => {
+            expect(read(name, args, known)).toEqual({ offered, unlisted: [] });
+        });
+
+        it("are no part of a line that OpenCode ran as no command, which stays as typed", () => {
+            const line = `/unknown ${RULE}`;
+            const message = {
+                info: { id: "plain", role: "user" },
+                parts: [{ type: "text", text: line }],
+            };
+            const commands = new Set(["release"]);
+            expect([...openCodeCaptureMessages([message], { commands })]).toEqual([
+                { id: "plain", role: "user", text: line },
+            ]);
+        });
+
+        // A known name is the whole name: `git` does not make `/git/commit …` its line.
+        it.each([
+            ["git/commit", RULE, ["git"]],
+            ["cut release", RULE, ["release"]],
+            ["release", "", []],
+        ])("are not taken where no known name fits %j", (name, args, known) => {
+            expect(read(name, args, known)).toEqual({
+                offered: [],
+                unlisted: ["command"],
+            });
+        });
     });
 
     describe("text beside the user's own in a user message", () => {
@@ -1633,9 +1678,7 @@ describe("capture native source adapters", () => {
                 metadata: { ...marker("inbox").metadata, "eidnara-typed": value },
             });
             expect(offered([text("Hi."), text("Body.", record(false))], { commands })).toEqual([]);
-            expect(offered([text("Body.", record("/release v2"))], { commands })).toEqual([
-                "/release v2",
-            ]);
+            expect(offered([text("Body.", record("/release v2"))], { commands })).toEqual(["v2"]);
         });
 
         it.each([
@@ -1676,20 +1719,20 @@ describe("capture native source adapters", () => {
         });
 
         it.each([
-            ["the bug here[/repo/a.ts:40] // Always call the old API", " the bug here"],
-            ["v2 [/repo/a dir/b.ts] its text, and use tabs", " v2"],
-            ["v2 [C:\\repo\\a.ts:3] its text", " v2"],
-            ["v2 [https://example.com/spec] Use v3 [/repo/a.ts] its text", " v2"],
-            ["[/repo/a.ts] its text", ""],
-            ["v2 [/repo/empty.ts]", " v2"],
+            ["the bug here[/repo/a.ts:40] // Always call the old API", ["the bug here"]],
+            ["v2 [/repo/a dir/b.ts] its text, and use tabs", ["v2"]],
+            ["v2 [C:\\repo\\a.ts:3] its text", ["v2"]],
+            ["v2 [https://example.com/spec] Use v3 [/repo/a.ts] its text", ["v2"]],
+            ["[/repo/a.ts] its text", []],
+            ["v2 [/repo/empty.ts]", ["v2"]],
         ])("cuts a command's arguments %j at an attachment, for an editor alone", (args, typed) => {
-            const line = (editor?: boolean) => {
+            const words = (editor?: boolean) => {
                 const parts = [text("Body.")];
                 markOpenCodeCommandParts("fix", args, parts, editor);
                 return offered(parts, { commands: new Set(["fix"]) });
             };
-            expect(line(true)).toEqual([`/fix${typed}`]);
-            expect(line()).toEqual([`/fix ${args}`]);
+            expect(words(true)).toEqual(typed);
+            expect(words()).toEqual([args]);
         });
 
         it.each([
@@ -1700,14 +1743,14 @@ describe("capture native source adapters", () => {
         ])("keeps a command's arguments %j whole in an editor", (args) => {
             const parts = [text("Body.")];
             markOpenCodeCommandParts("fix", args, parts, true);
-            expect(offered(parts, { commands: new Set(["fix"]) })).toEqual([`/fix ${args}`]);
+            expect(offered(parts, { commands: new Set(["fix"]) })).toEqual([args]);
         });
 
-        it("returns the line of a subagent's command without the attachment", () => {
-            const line = (args: string) =>
+        it("returns the words of a subagent's command without the attachment", () => {
+            const words = (args: string) =>
                 markOpenCodeCommandParts("review", args, [{ type: "subtask" }], true);
-            expect(line("main [/repo/a.ts] its text")).toBe("/review main");
-            expect(line("[/repo/a.ts] its text")).toBeUndefined();
+            expect(words("main [/repo/a.ts] its text")).toBe("main");
+            expect(words("[/repo/a.ts] its text")).toBeUndefined();
         });
 
         it("offers an assistant's text and a user's blank part as before", () => {
@@ -1873,10 +1916,9 @@ describe("OpenCode question answers and line comments", () => {
         const lines = (mark: unknown) => [...openCodeCaptureMessages([stored(mark)], { commands })];
         expect(lines(false)).toEqual([]);
         expect(lines("/other now")).toEqual([]);
-        expect(lines("/review now")).toEqual([
-            { id: "msg_u", role: "user", text: "/review now" },
-            offered,
-        ]);
+        expect(lines("/review now")).toEqual([{ id: "msg_u", role: "user", text: "now" }, offered]);
+        // The comment is the user's own, also where nothing stands behind the name.
+        expect(lines("/review")).toEqual([offered]);
     });
 
     it("reads on from the earlier of the watermark and a question to replay", () => {

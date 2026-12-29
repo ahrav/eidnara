@@ -100,11 +100,18 @@ export function requestsFor(peer: BedrockPeer, prompt: string): CapturedBedrockR
     );
 }
 
-/** What memory holds of the project, by its text, with whether it is `visible` or only `labeled` for the search. A read that was refused or cut throws. */
-export async function storedStatements(
+export interface StoredRow {
+    readonly id: unknown;
+    readonly summary: string;
+    /** `visible`, or `labeled` where only the search may find it. */
+    readonly visibility: unknown;
+}
+
+/** The rows that memory holds of the project. A read that was refused or cut throws. */
+export async function storedRows(
     host: HermeticHostStack,
     identity: BindIdentity,
-): Promise<Map<string, unknown>> {
+): Promise<StoredRow[]> {
     const read = await host.contextRequest(identity, {
         method: "kernel.read",
         session_id: identity.session,
@@ -117,18 +124,25 @@ export async function storedStatements(
     }
     if (read.truncated === true) throw new Error("memory was not read whole: the page was cut");
     const rows = read.rows as {
-        object?: { domain_id?: unknown };
+        object?: { domain_id?: unknown; object_id?: unknown };
         visibility?: unknown;
         decision?: { payload?: { summary?: unknown } } | null;
     }[];
-    return new Map(
-        rows.flatMap(({ object, visibility, decision }) => {
-            const summary = decision?.payload?.summary;
-            return object?.domain_id === "memory" && typeof summary === "string"
-                ? [[summary, visibility] as const]
-                : [];
-        }),
-    );
+    return rows.flatMap(({ object, visibility, decision }) => {
+        const summary = decision?.payload?.summary;
+        return object?.domain_id === "memory" && typeof summary === "string"
+            ? [{ id: object.object_id, summary, visibility }]
+            : [];
+    });
+}
+
+/** The visibility of what memory holds of the project, by its text. */
+export async function storedStatements(
+    host: HermeticHostStack,
+    identity: BindIdentity,
+): Promise<Map<string, unknown>> {
+    const rows = await storedRows(host, identity);
+    return new Map(rows.map(({ summary, visibility }) => [summary, visibility]));
 }
 
 /** Types each rule in a session of its own turn, and waits until each has been read for memory. */

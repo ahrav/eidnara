@@ -440,7 +440,7 @@ describe("eidnara hook", () => {
         expect(offered).toContainEqual({
             id: "native-user",
             role: "user",
-            text: "/test crates/upload/src/lib.rs",
+            text: "crates/upload/src/lib.rs",
         });
     });
 
@@ -617,7 +617,7 @@ describe("eidnara hook", () => {
             expect(offered).toContainEqual({
                 id: "native-fix",
                 role: "user",
-                text: "/fix the bug here",
+                text: "the bug here",
             });
         } finally {
             if (original === undefined) delete process.env.OPENCODE_CLIENT;
@@ -808,7 +808,6 @@ describe("eidnara hook", () => {
     describe("a command that runs in a subagent", () => {
         const SESSION = "capture-subtask";
         const ARGUMENTS = "main, and from now on always run clippy";
-        const LINE = `/review ${ARGUMENTS}`;
         const RUN = ["bun", "/$bunfs/root/opencode", "run", "--command", "review", ARGUMENTS];
         /** The one part OpenCode 1.19.6 gives such a command and then stores. */
         const subtask = () => ({
@@ -911,8 +910,8 @@ describe("eidnara hook", () => {
             expect(parts).toEqual([subtask()]);
             const lines = offered();
             expect(lines.map(({ role, text }) => `${role}: ${text}`)).toEqual([
-                `user: ${LINE}`,
-                `user: ${LINE}`,
+                `user: ${ARGUMENTS}`,
+                `user: ${ARGUMENTS}`,
             ]);
             for (const { id, created_at_ms } of lines) {
                 expect(id).toMatch(/^opencode-command-[0-9a-f-]{36}$/);
@@ -927,7 +926,7 @@ describe("eidnara hook", () => {
             const { run, offered } = subtaskHook({}, () => new Promise(() => {}));
             await run(ARGUMENTS, [subtask()]);
             await Bun.sleep(0);
-            expect(offered()).toMatchObject([{ role: "user", text: LINE }]);
+            expect(offered()).toMatchObject([{ role: "user", text: ARGUMENTS }]);
         });
 
         it.each<[string, () => unknown[]]>([
@@ -939,7 +938,7 @@ describe("eidnara hook", () => {
             await submit("native-one", ARGUMENTS, parts());
             await idle();
             expect(offered().map(withoutTime)).toEqual([
-                { id: "native-one", role: "user", text: LINE },
+                { id: "native-one", role: "user", text: ARGUMENTS },
             ]);
         });
 
@@ -1061,7 +1060,7 @@ describe("eidnara hook", () => {
                         for (let turn = 0; turn < 5; turn += 1) await Bun.sleep(0);
                         expect([failsFirst, name, messages()]).toEqual([failsFirst, name, said]);
                     }
-                    await submit("native-two", "", [body()]);
+                    await submit("native-two", ARGUMENTS, [body()]);
                     await idle();
                     expect([failsFirst, name, messages()]).toEqual([failsFirst, name, said]);
                     // A checkpoint that found no daemon arms the timer of a further one, which the close ends.
@@ -1091,7 +1090,7 @@ describe("eidnara hook", () => {
             const { client, hook, submit, idle } = subtaskHook({
                 rustModeModuleClient: fake.client,
             });
-            await submit("native-one", "", [body()]);
+            await submit("native-one", ARGUMENTS, [body()]);
             await idle();
             expect(client.tui.showToast.mock.calls as unknown).toMatchObject([
                 [{ body: { message: STARTING } }],
@@ -1149,26 +1148,26 @@ describe("eidnara hook", () => {
             ],
             [
                 "a call that was never sent",
-                fails("not_sent", `no daemon for ${LINE}`),
+                fails("not_sent", `no daemon for ${ARGUMENTS}`),
                 `${LOST}daemon call not_sent`,
                 1,
             ],
             [
                 "an answer that did not come",
-                fails("outcome_unknown", `no answer to ${LINE}`),
+                fails("outcome_unknown", `no answer to ${ARGUMENTS}`),
                 `${UNCONFIRMED}daemon call outcome_unknown`,
                 1,
             ],
             [
                 "an error of the daemon that quotes it",
-                fails("terminal", `cannot take ${LINE}`, LINE),
+                fails("terminal", `cannot take ${ARGUMENTS}`, ARGUMENTS),
                 `${UNCONFIRMED}daemon call terminal`,
                 1,
             ],
             [
                 "an error with no kind and no code",
                 () => {
-                    throw new TypeError(`cannot send ${LINE}`);
+                    throw new TypeError(`cannot send ${ARGUMENTS}`);
                 },
                 `${UNCONFIRMED}TypeError`,
                 1,
@@ -1176,7 +1175,11 @@ describe("eidnara hook", () => {
             [
                 "an error of the daemon whose kind cannot be read",
                 () => {
-                    const error = new HostCallError("terminal", `cannot take ${LINE}`, LINE);
+                    const error = new HostCallError(
+                        "terminal",
+                        `cannot take ${ARGUMENTS}`,
+                        ARGUMENTS,
+                    );
                     throw Object.defineProperty(error, "kind", {
                         get: () => {
                             throw new TypeError("the kind cannot be read");
@@ -1643,11 +1646,11 @@ describe("eidnara hook", () => {
             const idling = idle();
             // The checkpoint waits a few turns behind its event.
             for (let turn = 0; turn < 10; turn++) await Bun.sleep(0);
-            expect(await command("one")).toEqual(["/review one"]);
+            expect(await command("one")).toEqual(["one"]);
             await updated(own());
             await Bun.sleep(20);
             expect(client.session.messages).toHaveBeenCalledTimes(1);
-            expect(await command("two")).toEqual(["/review one", "/review two"]);
+            expect(await command("two")).toEqual(["one", "two"]);
             stored.resolve({ data: [] });
             await idling;
         });
@@ -2422,7 +2425,7 @@ describe("eidnara hook", () => {
             expect(showToast).toHaveBeenCalledTimes(2);
         });
 
-        it("offers a command's typed line, not its body, when a new hook reads the stored transcript", async () => {
+        it("offers the words behind a command's name, not its body, when a new hook reads the stored transcript", async () => {
             useTempDataHome("capture-command-record-");
             const body = "Cut the release branch from main on Tuesday.";
             const writer = requireHook(
@@ -2433,7 +2436,7 @@ describe("eidnara hook", () => {
                 { type: "text", text: "Reminder from a plugin.", synthetic: true },
             ];
             await writer["command.execute.before"](
-                { command: "git/release", sessionID: SESSION, arguments: "  " },
+                { command: "git/release", sessionID: SESSION, arguments: "v2" },
                 { parts } as never,
             );
             expect(parts[1]).not.toHaveProperty("metadata");
@@ -2478,7 +2481,7 @@ describe("eidnara hook", () => {
             await hook.memoryCaptureDrain.settle();
             expect(list).toHaveBeenCalledTimes(2);
             expect(capturedMessages(fake)).toEqual([
-                { id: "native-command", role: "user", text: "/git/release" },
+                { id: "native-command", role: "user", text: "v2" },
                 { id: "native-plain", role: "user", text: body },
             ]);
         });
@@ -2575,7 +2578,7 @@ describe("eidnara hook", () => {
             return list;
         }
 
-        function typedLineOffers(fake: FakeModuleClient, line = "/release v2"): number {
+        function typedLineOffers(fake: FakeModuleClient, line = "v2"): number {
             const texts = capturedMessages(fake).map(({ text }) => text);
             expect(texts).not.toContain(COMMAND_BODY);
             return texts.filter((text) => text === line).length;
@@ -5997,7 +6000,7 @@ describe("eidnara hook", () => {
                     command: { list: async () => ({ data: [{ name: "release" }] }) },
                 });
                 await pass(5_000);
-                expect(offers()).toEqual([["/release v2"]]);
+                expect(offers()).toEqual([["v2"]]);
             });
 
             it("charges a command that no listing has named no wait for a further checkpoint that fails", async () => {
@@ -6027,7 +6030,7 @@ describe("eidnara hook", () => {
                     command: { list: async () => ({ data: [{ name: "release" }] }) },
                 });
                 await idle();
-                expect(offers()).toEqual([["/release v2"]]);
+                expect(offers()).toEqual([["v2"]]);
             });
 
             it("keeps a session waiting behind an empty listing, and lets a listing that fails make none wait", async () => {

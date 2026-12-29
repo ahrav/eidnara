@@ -861,12 +861,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** What each command's line that nothing was sent of yet says at a close. */
     const waitingLines = new Set<() => void>();
     /**
-     * Offers the typed line of a command that runs in a subagent, as the user submits it. OpenCode
+     * Offers the words typed behind the name of a command that runs in a subagent, as the user submits it. OpenCode
      * gives the hook no message id, so the line gets one of its own, new for each submission.
      * It is offered once, with no copy for a second try. The log says when that offer ends without
      * the daemon's yes: as lost where the daemon cannot hold it, as unconfirmed where it may.
      */
-    const offerCommandLine = (sessionId: string, line: string): void => {
+    const offerCommandLine = (sessionId: string, words: string): void => {
         if (captureDisabled() || untypedRun || excludedFromCapture(sessionId)) return;
         const offer: CaptureOffer = { handed: false, maybeStored: false };
         let told = false;
@@ -898,7 +898,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const onItsWay = { isNamed: false };
         linesOnTheirWay.add(onItsWay);
         const id = `opencode-command-${randomUUID()}`;
-        const said = { id, role: "user", text: line, created_at_ms: Date.now() } as const;
+        const said = { id, role: "user", text: words, created_at_ms: Date.now() } as const;
         void offerUserMessages(sessionId, [said], { offer })
             .then(
                 (outcome) => {
