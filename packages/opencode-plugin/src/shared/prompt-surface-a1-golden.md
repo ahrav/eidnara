@@ -263,7 +263,7 @@ Example: eidnara_note(action="write", content="Revisit the retry logic after the
 }
 ```
 
-### eidnara_memory — description ~357 tokens, params ~398 tokens (total ~755)
+### eidnara_memory — description ~377 tokens, params ~439 tokens (total ~816)
 
 **Description:**
 
@@ -282,6 +282,7 @@ Actions:
 A memory that rests on the user's own statement or approval takes no revise, archive or merge from this tool: the daemon refuses it and writes nothing.
 
 Positive categories (exact names): PROJECT_RULES (project conventions), ARCHITECTURE (design decisions), CONSTRAINTS (requirements and limits), CONFIG_VALUES (settings and operational values), NAMING (names and terminology).
+FINDING: a result of an investigation, kept with what showed it; give `evidence`.
 REJECTED_APPROACH requires antiMemory, not content. Do not invent category names.
 
 A memory written here is stored for eidnara_search, as labeled model inference. It has no line of its own in <project-memory>: the user's own statement of a rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on. Tell the user so when they ask you to remember a rule. Agent calls to approve/enforce are rejected.
@@ -304,6 +305,7 @@ A memory written here is stored for eidnara_search, as labeled model inference. 
       "CONSTRAINTS",
       "CONFIG_VALUES",
       "NAMING",
+      "FINDING",
       "REJECTED_APPROACH"
     ]
   },
@@ -425,6 +427,10 @@ A memory written here is stored for eidnara_search, as labeled model inference. 
     "description": "Lifecycle-change reason",
     "type": "string"
   },
+  "evidence": {
+    "description": "What showed this finding: a command and its output, a file and its line, or a test. Required for category FINDING.",
+    "type": "string"
+  },
   "action": {
     "description": "create, get, revise, archive, or merge",
     "type": "string",
@@ -439,7 +445,7 @@ A memory written here is stored for eidnara_search, as labeled model inference. 
 }
 ```
 
-### eidnara_search — description ~355 tokens, params ~230 tokens (total ~585)
+### eidnara_search — description ~250 tokens, params ~147 tokens (total ~397)
 
 **Description:**
 
@@ -448,7 +454,7 @@ Your long-term recall for this project — search the project's durable memories
 
 Reach for it when something feels familiar but isn't in view: "did we solve this before?", "what did we reject?", "what's our convention or rule for X?". Rejected-approach memories are searchable warnings. A query that is entirely memory object ids (`mem_<32hex>`) resolves those memories directly; a numeric id is ordinary search text.
 
-A result tagged `trust=[labeled]` is kept for search and has no line of its own in `<project-memory>`: it was never approved for that block, or was later replaced, ended, disputed or marked stale. The tag does not say who wrote the result: a labeled result can hold the user's own words.
+A result tagged `trust=[labeled]` is kept for search and has no line of its own in `<project-memory>`: it was never approved for that block, or was later replaced, ended, disputed or marked stale. The tag does not say who wrote the result: a labeled result can hold the user's own words. A result tagged `trust=[stale]` is a rule that was marked stale: it no longer holds, so do not follow it.
 
 Sources: memory — project memories served by the memory daemon; session — summaries of this session's earlier messages, also those that have left your context. A lagging or absent daemon is reported in the result.
 ```

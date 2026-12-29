@@ -32,12 +32,12 @@ Daemon side:
 
 Host wire and application:
 
-- `ROUTE_LANES` (`packages/opencode-plugin/src/shared/kernel-client/wire.ts:513`)
-  names `exact`, `lexical`, `dense`. `RouteEntry` (`:530`) carries
-  `occurrence_id`, `position`, the contributing `lanes` (`:535`), and a
+- `ROUTE_LANES` (`packages/opencode-plugin/src/shared/kernel-client/wire.ts:546`)
+  names `exact`, `lexical`, `dense`. `RouteEntry` (`:563`) carries
+  `occurrence_id`, `position`, the contributing `lanes` (`:568`), and a
   `canonical` reference whose `causality` names the claim's causal class. The
-  fused payload carries one `LaneStatus` per lane (`:544`, `:550`).
-- `wire.test.ts:502` parses a lexical status of `incomplete` with reason
+  fused payload carries one `LaneStatus` per lane (`:577`, `:583`).
+- `wire.test.ts:576` parses a lexical status of `incomplete` with reason
   `common_terms` and `also: ["rank_budget"]`; it exercises status parsing,
   not an entry with a lexical lane.
 - `searchThroughRoute`
@@ -48,7 +48,7 @@ Host wire and application:
   `readObjectRowsChunked` on the `explicit_search` surface (`:151`). Payload
   text therefore loads after the route answers, through the daemon's read
   surface, never from the lexical lane. `routeFieldsOf`
-  (`tools/eidnara-search/render.ts:36`) renders the collected lanes as
+  (`packages/opencode-plugin/src/tools/eidnara-search/render.ts#routeFieldsOf`) renders the collected lanes as
   `lanes=...`, followed by `provenance=...`.
 - Pi's tool (`packages/pi-plugin/src/tools/eidnara-search.ts:3`) imports
   `executeEidnaraSearch` from the OpenCode package, which calls
@@ -139,7 +139,7 @@ is unset.
 - Sources examined: `payload-fused-search.test.ts:18`, `:32`, `:38`, `:44`,
   `:50`, `:51`, `:169-180`; `payload-gateway-memory.test.ts:54-57`;
   `route-search.test.ts:71`, `:94`, `:101`, `:103`, `:105`;
-  `eidnara-search.test.ts:123`, `:143`; `wire.test.ts:502`;
+  `eidnara-search.test.ts:123`, `:143`; `wire.test.ts:576`;
   `query_route_handler.rs:317`.
 - Findings: the payload suite asserts `lanes=dense` for the queries whose
   words are disjoint from their memories (`payload-fused-search.test.ts:32`),

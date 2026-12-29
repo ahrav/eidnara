@@ -24,11 +24,13 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
-use super::claims::{NOW, cite, evidence_of, live, materialize_within};
+use super::claims::{
+    NOW, cite, evidence_of, kept_rows, live, materialize_within, put_back, traces,
+};
 use super::command::{Scripted, printed};
 use super::files::{commit, send, start};
 use super::projection;
-use super::route::{approve, state, write};
+use super::route::{approve, preview_under, reused, state, write};
 use super::scene::*;
 use super::support::data_files::{holding, rows_holding};
 use super::support::direct_host::FixtureProcess;
@@ -57,11 +59,6 @@ fn materialize(store: &KernelStore) {
 /// How many source descriptors and evidence objects are live.
 fn published(root: &Path) -> [i64; 2] {
     ["observation", "evidence"].map(|kind| live(root, kind))
-}
-
-/// One number of the Kernel store.
-fn count(root: &Path, sql: &str) -> i64 {
-    kernel(root).query_row(sql, [], |row| row.get(0)).unwrap()
 }
 
 /// The decisions that hold another text than the marker or are live.
@@ -259,6 +256,109 @@ async fn a_delete_takes_every_record_of_the_project_and_none_of_another() {
     assert_eq!(batch_keys(&daemon), (2, 2));
 }
 
+/// Behind a delete's `done` no retired row holds the SHA-256 or the length of a deleted text, nor does the store's file or
+/// its log, for more evidence than one commit of the step takes, and for a record whose own erase was `pending` ahead
+/// of the delete; evidence of another project with the words of one of them keeps its row. A repeat writes nothing. It
+/// rejects a step on the road of one record's erase alone, one that ends with its first commit, one that keys two commits
+/// alike, and one that reaches the rows of this delete's batches alone.
+#[tokio::test]
+async fn behind_a_deletes_done_no_retired_row_holds_the_address_of_a_deleted_text() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    fill(&daemon, 0..70).await;
+    let texts = (1..70).flat_map(|row| {
+        let tag = format!("fill{row}x");
+        [prose(&tag, 12), prose(&format!("{tag}why"), 12)]
+    });
+    let texts: Vec<String> = texts.collect();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let route = daemon.bind_root(9, elsewhere.path()).await;
+    let theirs = vec![insert("theirs", "fill0x")];
+    let theirs = commit_request(elsewhere.path(), "theirs", "theirs", theirs);
+    let answer = daemon.call_on(route, theirs).await;
+    assert_eq!(state_kind(&answer), "available", "{answer}");
+    materialize(&store);
+    assert!(traces(root, &texts).1 > 0);
+    let first = write(&daemon, "erase", vec![erase("row-1")]).await;
+    assert_eq!(first["erase"], pending("claim_artifacts"));
+
+    write(&daemon, "delete", vec![delete()]).await;
+    materialize(&store);
+    let answer = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!(answer["erase"], done());
+    assert_eq!(traces(root, &texts), (0, 0));
+    evidence_of(root, &prose("fill0x", 12));
+    assert_eq!(published(root), [2, 2], "the other project's");
+    let tip = daemon.tip();
+    let again = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!((&again["erase"], daemon.tip()), (&done(), tip));
+}
+
+/// The second commit of a delete's overwrite is refused, its operation key spent by a direct writer: the answer names the
+/// claims, the first commit's rows are overwritten and the others hold the address. At a later tip the repeat takes them.
+/// It rejects a `done` behind a commit that failed, and an overwrite in one commit.
+#[tokio::test]
+async fn a_later_commit_of_the_overwrite_that_failed_is_pending() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    fill(&daemon, 0..70).await;
+    materialize(&store);
+    write(&daemon, "delete", vec![delete()]).await;
+    materialize(&store);
+    let ended = count(root, "SELECT MAX(invalidated_commit_seq) FROM decisions");
+    let mut spent = intent(&format!("addresses:{ended}@{}", daemon.tip() + 2));
+    spent.producer = DAEMON.to_owned();
+    store.commit(spent, |_| Ok(String::new())).unwrap();
+    let refused = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!(refused["erase"], pending("claim_artifacts"));
+    assert_eq!(overwritten(root), [128, 12]);
+    let later = store.commit(intent("later"), |_| Ok(String::new()));
+    later.unwrap();
+    let answer = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!(answer["erase"], done());
+    assert_eq!(overwritten(root), [140, 0]);
+}
+
+/// How many rows of evidence are overwritten, and how many hold an address and a length.
+fn overwritten(root: &Path) -> [i64; 2] {
+    let forgotten = format!("GLOB '*{}'", "0".repeat(32));
+    let sql = "SELECT COUNT(*) FROM evidence_meta WHERE byte_length";
+    [
+        count(root, &format!("{sql}=0 AND artifact_digest {forgotten}")),
+        count(
+            root,
+            &format!("{sql}>0 AND artifact_digest NOT {forgotten}"),
+        ),
+    ]
+}
+
+/// A delete that a build ahead of the overwrite answered with `done` is cleared by the same delete under its own key, as
+/// the README says.
+#[tokio::test]
+async fn a_delete_that_an_earlier_build_answered_is_cleared_by_its_repeat() {
+    let daemon = KernelDaemon::start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    materialize(&store);
+    write(&daemon, "delete", vec![delete()]).await;
+    let earlier = kept_rows(root);
+    materialize(&store);
+    let answer = write(&daemon, "delete", vec![delete()]).await;
+    assert_eq!(answer["erase"], done());
+    put_back(earlier);
+    let texts = [prose("note", 12), prose("notewhy", 12)];
+    let (retired, found) = traces(root, &texts);
+    assert!(retired == 2 && found > 0, "{retired} rows, {found} times");
+
+    let again = write(&daemon, "delete", vec![delete()]).await;
+    let answered = (&again["erase"], &again["receipt"]["replayed"]);
+    assert_eq!(answered, (&done(), &json!(true)));
+    assert_eq!(traces(root, &texts), (0, 0));
+}
+
 /// The clock of a batch's audit.
 fn audited_at() -> u128 {
     let now = std::time::UNIX_EPOCH.elapsed();
@@ -348,6 +448,11 @@ async fn a_deadline_with_rows_left_and_a_held_off_log_are_pending() {
     assert_eq!((left(root), live(root, "evidence")), (0, 0));
     materialize(&store);
     assert_eq!(within(30_000).await, pending("write_ahead_log"));
+    // The Memory Store's log is a cause as the Kernel's is: no address is overwritten beside it.
+    assert_eq!(
+        traces(root, &[prose("note", 12), prose("notewhy", 12)]).0,
+        2
+    );
     assert_ne!(holding(root, &[said]), [Vec::<String>::new()]);
     drop(reader);
     assert_eq!(within(30_000).await, done());
@@ -388,6 +493,9 @@ async fn a_deadline_between_two_batches_leaves_rows_and_evidence() {
         "{taken:?} batches, {rest} rows"
     );
     assert_eq!((payload(root, "note"), published(root)), (marker(), [2, 2]));
+    // The call left rows, and the write of a row that it took is refused already.
+    let again = daemon.commit("note", vec![insert("note", "note")]).await;
+    assert_eq!(again, reused());
     request["deadline_ms"] = json!(30_000);
     assert_eq!(
         erased(&daemon.call(request).await),
@@ -967,12 +1075,26 @@ async fn a_delete_takes_a_statement_and_the_memories_it_approved() {
     assert_gone(root, &texts);
 }
 
-/// LC3 on the route: a deleted record takes no successor, and a write repeated under its operation key is answered
-/// from its receipt and stores nothing. The next write is one as any.
+/// LC3 on the route: a deleted record takes no successor, and the write that made it, repeated under its operation key,
+/// is refused as a reused key and stores nothing. So is the write of a record that an earlier erase took and the delete
+/// passed over, and the retirement of a third is answered from its receipt. The next write is one as any. A record that
+/// was folded into a live one ahead of the delete: the fold, repeated, is refused as well. So are a preview of a
+/// disposition under the key of the write of `note`, and that write under another digest.
 #[tokio::test]
 async fn a_deleted_record_takes_no_successor_and_a_repeated_write_stores_nothing() {
     let daemon = KernelDaemon::start().await;
-    let written = write(&daemon, "write", vec![insert("note", "note")]).await;
+    for id in ["note", "erased", "retired"] {
+        write(&daemon, id, vec![insert(id, id)]).await;
+    }
+    write(&daemon, "erase", vec![erase("erased")]).await;
+    let retire = json!({"op": "retire_decision", "object_id": "retired"});
+    write(&daemon, "retire", vec![retire.clone()]).await;
+    let survivor = spec("survivor", 2, &prose("survivor", 12), "");
+    let survivor = json!({"op": "insert_decision", "spec": survivor});
+    write(&daemon, "pair", vec![insert("folded", "folded"), survivor]).await;
+    let fold = vec![supersede("folded", "survivor", 2, "unused")];
+    let folded = write(&daemon, "fold", fold.clone()).await;
+    assert_eq!(folded["merged"], json!(["survivor"]), "{folded}");
     assert_eq!(
         write(&daemon, "delete", vec![delete()]).await["erase"],
         done()
@@ -981,12 +1103,35 @@ async fn a_deleted_record_takes_no_successor_and_a_repeated_write_stores_nothing
     let successor = supersede("note", "note-2", 2, "a successor");
     let refused = daemon.commit("succeed", vec![successor]).await;
     assert_eq!(state_reason(&refused), Some("not_found"));
-    let again = write(&daemon, "write", vec![insert("note", "note")]).await;
-    let receipt = json!({"commit_seq": written["receipt"]["commit_seq"], "replayed": true});
-    assert_eq!((&again["receipt"], daemon.tip()), (&receipt, tip));
+    let reused = reused();
+    for id in ["note", "erased", "retired"] {
+        let again = daemon.commit(id, vec![insert(id, id)]).await;
+        assert_eq!(again, reused, "{id}");
+    }
+    assert_eq!(daemon.commit("fold", fold).await, reused);
+    let previewed = daemon.call(preview_under(&daemon, "note", "note")).await;
+    let guess = vec![insert("note", "guess")];
+    let guessed = daemon.commit_with_digest_seed("note", "a guess", guess);
+    assert_eq!([previewed, guessed.await], [reused.clone(), reused]);
+    let again = daemon.commit("retire", vec![retire]).await;
+    assert_eq!(again["receipt"]["replayed"], true, "{again}");
+    assert_eq!(daemon.tip(), tip);
     assert_eq!(payload(daemon.data_home(), "note"), marker());
     write(&daemon, "anew", vec![insert("anew", "note")]).await;
     assert_eq!(left(daemon.data_home()), 1);
+}
+
+/// The key of a write whose record an erase took is refused to that write, and to no delete of the project: sent under
+/// the write's producer and key, the delete is applied as a first request.
+#[tokio::test]
+async fn a_delete_under_the_key_of_an_erased_write_is_applied() {
+    let daemon = KernelDaemon::start().await;
+    write(&daemon, "write", vec![insert("note", "note")]).await;
+    write(&daemon, "erase", vec![erase("note")]).await;
+    let again = daemon.commit("write", vec![insert("note", "note")]).await;
+    assert_eq!(again, reused());
+    let deleted = write(&daemon, "write", vec![delete()]).await;
+    assert_eq!(deleted["receipt"]["replayed"], false, "{deleted}");
 }
 
 async fn put(daemon: &FixtureProcess, to: &Path, key: &str, operations: Vec<Value>) {
@@ -1338,6 +1483,10 @@ fn a_wrong_argument_of_the_delete_is_a_usage_error() {
             given(&["--key", "zebrine"]),
             "unknown workspace argument: --key",
         ),
+        (
+            given(&["--principal", "zebrine"]),
+            "unknown workspace argument: --principal",
+        ),
         (given(&["zebrine"]), "unknown workspace argument"),
         (given(&operator), "duplicate --operator"),
         (
@@ -1346,6 +1495,10 @@ fn a_wrong_argument_of_the_delete_is_a_usage_error() {
         ),
         (
             vec!["--workspace", "zebrine", "--operator", "--key"],
+            "--operator requires a value",
+        ),
+        (
+            vec!["--workspace", "zebrine", "--operator", "--principal"],
             "--operator requires a value",
         ),
         (

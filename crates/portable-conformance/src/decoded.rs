@@ -1,9 +1,10 @@
 //! The answer line of a program or of a gateway, held to what its decoding keeps.
 
 use portable_contract::{
-    Answer, BindAnswer, BindBody, CONTRACT_VERSION_2, Coverage, EndAnswer, EndBody, EndOutcome,
-    FindAnswer, FindBody, Gap, ReachAnswer, ReachBody, ReachOutcome, ReadAnswer, ReadBody,
-    ReadOutcome, Refusal, Scope, WriteAnswer, WriteBody, decode_answer,
+    Answer, BindAnswer, BindBody, CONTRACT_VERSION_2, CaptureAnswer, CaptureBody, Coverage,
+    EndAnswer, EndBody, EndOutcome, FindAnswer, FindBody, Gap, ReachAnswer, ReachBody,
+    ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal, Scope, UnsupportedReason,
+    WriteAnswer, WriteBody, decode_answer,
 };
 use serde::Serialize;
 use serde::de::{Deserializer, MapAccess, Visitor};
@@ -50,8 +51,15 @@ pub(crate) trait StandIn {
 
 impl StandIn for BindAnswer {
     fn stand_in(&mut self) {
-        if let BindBody::Refused { refusal, .. } = &mut self.body {
-            *refusal = Refusal::MalformedRequest;
+        match &mut self.body {
+            BindBody::Refused { refusal, .. } => *refusal = Refusal::MalformedRequest,
+            BindBody::Bound { unsupported, .. } => {
+                for entry in unsupported {
+                    if entry.reason == UnsupportedReason::Unrecognized {
+                        entry.reason = UnsupportedReason::NeedsInference;
+                    }
+                }
+            }
         }
     }
 }
@@ -116,6 +124,14 @@ impl StandIn for WriteAnswer {
     }
 }
 
+impl StandIn for CaptureAnswer {
+    fn stand_in(&mut self) {
+        if let CaptureBody::Refused { refusal } = &mut self.body {
+            *refusal = Refusal::MalformedRequest;
+        }
+    }
+}
+
 /// The members of a JSON object in the order of its text, each value as it stands there, so that a value which a JSON
 /// reader refuses, such as `1e400`, has its place too. `None` for a value that is no object.
 fn members(line: &RawValue) -> Option<Vec<(String, &RawValue)>> {
@@ -160,13 +176,13 @@ fn dropped(line: &RawValue, kept: &Value, classed: bool) -> Option<String> {
             let Ok(entries) = serde_json::from_str::<Vec<&RawValue>>(line.get()) else {
                 return another();
             };
-            // A decoding leaves entries out of `capabilities` and of a capability's `operations` alone, and moves none,
-            // so a list of the same length kept each.
+            // A decoding leaves entries out of `capabilities`, of a capability's `operations` and of `unsupported` alone,
+            // and moves none, so a list of the same length kept each.
             let whole = entries.len() == kept.len();
             let mut kept = kept.iter().peekable();
             entries.into_iter().enumerate().find_map(|(at, entry)| {
                 let own = kept.next_if(|kept| {
-                    whole || kept.is_object() && is_capability(entry, classed) || same(entry, kept)
+                    whole || kept.is_object() && keeps(entry, kept, classed) || same(entry, kept)
                 });
                 let place = own.map_or_else(another, |kept| dropped(entry, kept, classed))?;
                 Some(format!("[{at}]{place}"))
@@ -213,6 +229,22 @@ fn is_capability(entry: &RawValue, classed: bool) -> bool {
         && (!classed || opens("retention", &['"']) != Some(false))
 }
 
+/// Whether the contract's decoding keeps `entry`, as `kept` where that is an entry of `unsupported`: its reason may be a
+/// word that [`StandIn`] has put another in the place of, so it is held to be a string alone.
+fn keeps(entry: &RawValue, kept: &Value, classed: bool) -> bool {
+    let Some(operation) = kept.get("operation") else {
+        return is_capability(entry, classed);
+    };
+    let members = members(entry).unwrap_or_default();
+    let holds = |name: &str, is: &dyn Fn(&RawValue) -> bool| {
+        members
+            .iter()
+            .any(|(member, value)| member == name && is(value))
+    };
+    holds("operation", &|value| same(value, operation))
+        && holds("reason", &|value| value.get().starts_with('"'))
+}
+
 #[cfg(test)]
 mod tests {
     use portable_contract::MAX_LINE_BYTES;
@@ -240,6 +272,12 @@ mod tests {
         // Under version 2 the first is no capability; under version 1 its class is an unknown member.
         let classes = r#"{"source":"notes","operations":["find"],"retention":7},{"source":"memory","operations":[]},7"#;
         assert_eq!(said::<BindAnswer>(&bound(one, "}")), "kept");
+        let lacks = r#"{"operation":"capture","reason":"needs_inference"}"#;
+        let lacking = |entries: &str| {
+            let line = bound(one, &format!(r#"}},"unsupported":[{entries}]"#));
+            line.replace(r#""version":1"#, r#""version":2"#)
+        };
+        assert_eq!(said::<BindAnswer>(&lacking(lacks)), "kept");
         let long = "n".repeat(1 << 20);
         let cut = format!(r#"["{}"... of 1048576 bytes]"#, "n".repeat(64));
         // The bound itself: a plain name of 64 bytes stands whole, and one of 65 is cut behind its 64th.
@@ -307,6 +345,30 @@ mod tests {
                 r#"{"request_id":"b","refusal":"already_bound","handle":"h"}"#.to_owned(),
                 "handle",
             ),
+            (
+                lacking(&format!(
+                    r#"{lacks},{{"operation":"edit","reason":"later"}}"#
+                )),
+                "unsupported[1].reason",
+            ),
+            (
+                lacking(r#"{"operation":"edit","reason":"later"},7"#),
+                "unsupported[0].reason",
+            ),
+            (
+                lacking(&format!(
+                    r#"{lacks},{{"operation":"infer","reason":"needs_inference"}}"#
+                )),
+                "unsupported[1]",
+            ),
+            (
+                lacking(&format!(r#"{{"operation":"capture","reason":7}},{lacks}"#)),
+                "unsupported[0]",
+            ),
+            (
+                lacking(lacks).replace(r#""version":2"#, r#""version":1"#),
+                "unsupported",
+            ),
         ] {
             assert_eq!(said::<BindAnswer>(&line), at(place), "{line}");
         }
@@ -363,6 +425,12 @@ mod tests {
         let busy = r#"{"request_id":"r","refusal":"daemon_busy"}"#;
         assert_eq!(said::<WriteAnswer>(busy), at("refusal"));
         assert_eq!(said::<WriteAnswer>(reached), at("outcome"));
+        assert_eq!(said::<CaptureAnswer>(refused), at("refusal"));
+        assert_eq!(said::<CaptureAnswer>(busy), at("refusal"));
+        assert_eq!(said::<CaptureAnswer>(reached), at("outcome"));
+        // A `denied` holds its request id and its word: a member that told more would fail the step.
+        let told = r#"{"request_id":"r","outcome":"denied","held":2}"#;
+        assert_eq!(said::<CaptureAnswer>(told), at("held"));
 
         // An object that `Value` reads as the string within it is no string of the contract.
         let marker = r#"{"$serde_json::private::RawValue":"\"unavailable\""}"#;

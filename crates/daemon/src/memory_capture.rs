@@ -12,10 +12,12 @@ mod head;
 mod native;
 mod queue_health;
 mod reading;
+#[cfg(test)]
+pub(crate) mod stepped_clock;
 pub(crate) mod switch;
 #[cfg(test)]
 pub(crate) use cite::CITATION_EVENT_KIND;
-pub(crate) use deleted::{CommitGate, DeletedSessions};
+pub(crate) use deleted::{CommitGate, DeletedSessions, MAX_DELETED_SESSIONS};
 pub(crate) use failures::entry_row as is_entry_row;
 pub(crate) use failures::is_record_id as is_memory_id;
 pub(crate) use failures::{DeleteFence, FailureMemo, is_failure_lineage};
@@ -27,6 +29,8 @@ pub(crate) use native::CaptureWaits;
 #[cfg(test)]
 pub(crate) use native::LEASE_DURATION;
 pub(crate) use native::NativeCaptureState;
+#[cfg(test)]
+pub(crate) use native::step_for_test;
 pub(crate) use queue_health::{CaptureQueueHealth, CaptureQueueSampler};
 pub use reading::{STATEMENT_CHANGE_SYSTEM_PROMPT, STATEMENT_READING_SYSTEM_PROMPT};
 use switch::CaptureWord;
@@ -46,7 +50,7 @@ use host_runtime::RouteHandle;
 use host_runtime::wire::ByteCharge;
 use memory_store::MemoryStore;
 use memory_store::memory_capture::{
-    BesideFragment, CaptureEnqueue, CaptureJob, CaptureSource, GIVEN_UP_ERRORS,
+    BesideFragment, CaptureEnqueue, CaptureJob, CaptureSource, GIVEN_UP_ERRORS, ToldGivenUp,
 };
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
@@ -2279,6 +2283,23 @@ fn capture_project(binding: &SessionBinding) -> String {
     binding.reader().reader_key()
 }
 
+/// How long a user's drop waits for the truncation behind it, for the connection and for a reader of another process
+/// together. The plugins give the whole call 15 seconds.
+const DROP_TRUNCATION_WAIT: Duration = Duration::from_secs(5);
+/// How long the daemon's pass waits so. Every other call of the store waits behind it, so it is half a second.
+pub(crate) const PASS_TRUNCATION_WAIT: Duration = Duration::from_millis(500);
+
+/// Takes the texts that a write cleared in the queue out of the store's database file and its log. A failure, as behind a
+/// reader that holds the truncation off, is a line of the log: the rows are cleared in any case, and the next pass tries
+/// again.
+pub(crate) fn truncate_cleared_captures(store: &MemoryStore, within: Duration) {
+    if let Err(error) = store.truncate_cleared_captures(within) {
+        reportln!(
+            "daemon: the store's log could not be written back: {error}; the next pass tries again"
+        );
+    }
+}
+
 /// Fragments a transform admitted but has not yet handed to the store.
 ///
 /// The memo learns a fragment only after the store accepted it, so a checkpoint
@@ -2783,6 +2804,10 @@ impl HandlerCore {
                 let dropped =
                     store.drop_unprepared_captures(&project, &harness, all, through, now_ms());
                 dropped.map(|dropped| {
+                    // The rows are cleared whatever comes of this, so the answer is the same.
+                    if dropped.count > 0 {
+                        truncate_cleared_captures(&store, DROP_TRUNCATION_WAIT);
+                    }
                     json!({"state":"dropped","count":dropped.count,"since":dropped.since,
                         "elsewhere":dropped.elsewhere})
                 })
@@ -2820,8 +2845,8 @@ impl HandlerCore {
     }
 
     /// `capture` of `session.status`. It is `"off"` where capture takes nothing of this session at the wish of the user: by
-    /// the last look at the user's own file, which each call of capture takes and each status that a user asks for, or by
-    /// what the bind turned off. A project's file that says no behind the bind stops none of these calls. It is `"on"` where
+    /// the last look at the user's own file, which each call of capture takes, the open of the store and each status that a user
+    /// asks for, or by what the bind turned off. A project's file that says no behind the bind stops none of these calls. It is `"on"` where
     /// `looked`, the look of this status, has found a yes, and `"unanswered"` where the file gave none in time. A status that
     /// took no look says neither, and neither does one of a deleted session. A session with other keys than the daemon's, or whose
     /// address for a model's provider is not the kept one or not stated, has capture off by no wish of anybody, and the others read what waits, so nothing is said of it. Which one that is hangs
@@ -2854,7 +2879,7 @@ impl HandlerCore {
         store: &MemoryStore,
         binding: &SessionBinding,
     ) -> Option<Value> {
-        let keeps_to = (binding.config.capture_keeps_to_session).then_some(&*binding.session);
+        let keeps_to = binding.capture_keeps_to();
         let queue = store.unprepared_for(&capture_project(binding), &binding.harness, keeps_to);
         let (count, oldest, others) = queue.ok()?;
         let mut waiting = json!({"count": count, "oldest_at_ms": oldest?});
@@ -2908,14 +2933,35 @@ impl HandlerCore {
     }
 }
 
+/// The members beside `given_up`, the count of `given_up`: how many of them waited for their own session or elsewhere, each
+/// where it is not zero, and when the first and the last of all were given up. None beside a count of zero.
+pub(crate) fn beside_given_up(
+    given_up: ToldGivenUp,
+) -> impl Iterator<Item = (&'static str, Value)> {
+    [
+        ("given_up_unopened", given_up.unopened as i64),
+        ("given_up_elsewhere", given_up.elsewhere as i64),
+        ("given_up_first_at_ms", given_up.first_at_ms),
+        ("given_up_last_at_ms", given_up.last_at_ms),
+    ]
+    .into_iter()
+    .filter(|(_, value)| *value != 0)
+    .map(|(name, value)| (name, value.into()))
+}
+
 struct CaptureWork {
     store: Arc<MemoryStore>,
     kernel: Arc<KernelOpenCoordinator>,
     binding: SessionBinding,
     /// [`SessionBinding::reader`]: what the work reads, writes and has judged.
     reader: ProjectBinding,
+    /// The summarizer chain of the bound configuration. It is empty for an observational route, whose work names no model
+    /// and whose drained queue starts no judging.
     models: Vec<String>,
-    /// The statement-reading switch and model of the bound configuration.
+    /// Whether the client runs an extraction on a model of its own: that of an observational route, while the user's file
+    /// leaves it one.
+    runs_its_own: bool,
+    /// The statement-reading switch and model of the bound configuration, without the model for an observational route.
     reading: crate::config::StatementReadingConfig,
     /// The leases and the readings held for sources awaiting extraction.
     native: Arc<Mutex<native::NativeCaptureState>>,
@@ -2937,6 +2983,16 @@ struct CaptureWork {
 
 /// How long capture waits for the user's configuration file.
 const USER_FILE_ANSWERS: Duration = Duration::from_secs(2);
+
+/// The time that a look at the user's file goes by, and whoever waits for one: the machine's clock, and in a test one that
+/// the test steps where its thread holds one (`stepped_clock`).
+fn look_time() -> Instant {
+    #[cfg(test)]
+    if let Some(stepped) = stepped_clock::now() {
+        return stepped;
+    }
+    Instant::now()
+}
 
 /// How often a hand-in of messages puts its question where it has no answer: long enough to outlast a write that waits for
 /// SQLite's lock.
@@ -3016,13 +3072,15 @@ impl<Answer: Clone + Default + Send + 'static> UserConsent<Answer> {
             answer: Answer::default(),
         };
         let looks = Arc::new((Mutex::new(looks), Condvar::new()));
+        #[cfg(test)]
+        stepped_clock::wakes(&looks);
         Self(Arc::new(move || {
-            let until = Instant::now() + USER_FILE_ANSWERS;
+            let until = look_time() + USER_FILE_ANSWERS;
             let mut state = looks.0.lock().unwrap_or_else(PoisonError::into_inner);
             let mine = state.begun + 1;
             loop {
                 // An answer that comes later is none, and nobody starts a look that he would not wait for.
-                let left = until.saturating_duration_since(Instant::now());
+                let left = until.saturating_duration_since(look_time());
                 if left.is_zero() {
                     return Answer::default();
                 }
@@ -3079,6 +3137,7 @@ impl UserConsent {
 #[serde(deny_unknown_fields)]
 struct PreparedCapture {
     version: u32,
+    /// The model that the work named, and the empty string where it named none.
     model: String,
     #[serde(default)]
     existing: Vec<ExistingCaptureMemory>,
@@ -3252,6 +3311,7 @@ impl CaptureWork {
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
         let mut reasons = Vec::new();
+        let erases = (self.native.lock().expect("native capture leases mutex")).erases;
         let time = PublicationTime {
             deadline,
             statement_scan: self.statement_scan,
@@ -3267,6 +3327,8 @@ impl CaptureWork {
             time,
             &mut reasons,
         );
+        #[cfg(test)]
+        step_for_test(&self.native, "hold");
         if matches!(committed, Err(kernel::KernelError::Conflict))
             && let Some(tip) = taken_in_before(&kernel, &self.reader, job, prepared, time)
         {
@@ -3290,7 +3352,7 @@ impl CaptureWork {
             self.native
                 .lock()
                 .expect("native capture leases mutex")
-                .hold_repeats(job, repeated);
+                .hold_repeats(job, repeated, erases);
         }
         if self
             .store
@@ -3516,7 +3578,7 @@ pub(crate) fn is_capture_memory(object: &kernel::ObjectRow) -> bool {
 }
 
 /// The source id of the memories the agent writes with the host memory tool.
-const AGENT_MEMORY_SOURCE_ID: &str = "eidnara_memory";
+pub(crate) const AGENT_MEMORY_SOURCE_ID: &str = "eidnara_memory";
 
 /// Whether a user correction may replace `object`: a capture decision,
 /// whichever role it quotes, or a memory decision the agent wrote with the
@@ -7578,7 +7640,7 @@ fn capture_intent(
 /// Kernel writer until `time.deadline`, and each starts from an empty `reasons`.
 ///
 /// Beside the receipt it returns the rejected memories that a statement of the
-/// user in this commit repeats, each once; a replayed receipt names none.
+/// user in this commit repeats, once for each statement; a replayed receipt names none.
 #[allow(clippy::too_many_arguments)]
 fn publish_captured_memories(
     kernel: &kernel::KernelStore,
@@ -7590,7 +7652,7 @@ fn publish_captured_memories(
     pasted_text: bool,
     time: PublicationTime,
     reasons: &mut Vec<crate::source_capture::Count>,
-) -> Result<(kernel::CommitReceipt, Vec<String>), kernel::KernelError> {
+) -> Result<(kernel::CommitReceipt, Vec<RepeatedRule>), kernel::KernelError> {
     let intent = || capture_intent(project, job, frozen);
     // Ahead of the scan of the records, which a replay does not need. A plan that scans none is
     // left to the commit, which replays its receipt, so that it waits for no reader.
@@ -7714,7 +7776,29 @@ struct CommitNotes {
     /// Lines for the daemon's log.
     lines: Vec<String>,
     /// The rejected memories a statement of the user repeats.
-    repeated: Vec<String>,
+    repeated: Vec<RepeatedRule>,
+}
+
+/// A rejected memory that a statement of the user repeats.
+struct RepeatedRule {
+    memory: String,
+    /// The row that holds the statement.
+    row: String,
+    /// The first characters of the statement's quotation, as the Kernel stored it after redaction. The rejected memory
+    /// gives none of its own text.
+    start: Option<String>,
+}
+
+/// The most characters of a kept-out sentence that a session is answered.
+const MAX_REPEAT_START: usize = 80;
+
+/// How the quotation of `record`, the rationale of a capture row, starts in the store: its first line that is not
+/// blank, since a notice quotes one line. The Kernel redacts the whole record where [`capture_record`] left a value in it,
+/// and a record that does not parse behind that gives no start.
+fn stored_start(record: &str) -> Option<String> {
+    let stored: Value = serde_json::from_str(&redact_durable_text(record).text).ok()?;
+    let line = stored.get("quote")?.as_str()?.trim_start().lines().next()?;
+    Some(line.chars().take(MAX_REPEAT_START).collect())
 }
 
 /// How a commit admits the plan's user-attributed memories.
@@ -8060,6 +8144,9 @@ fn write_captured_memories(
         }
         anchor_reason.record(&mut rationale, reasons);
         let evidence = citation.cite(&job.text, &memory.quote, &mut rationale, reasons);
+        let rationale = capture_record(Value::Object(rationale));
+        let is_told = attributed && rejected.is_some();
+        let start = is_told.then(|| stored_start(&rationale)).flatten();
         let spec = kernel::DecisionSpec {
             decision_id: decision_id.clone(),
             object_id: id.into(),
@@ -8071,7 +8158,7 @@ fn write_captured_memories(
             decision_kind: memory.category.clone(),
             payload: kernel::DecisionPayload {
                 summary: memory.content.clone(),
-                rationale: capture_record(Value::Object(rationale)),
+                rationale,
             },
             source_kind: CAPTURE_SOURCE_KIND.into(),
             source_id: CAPTURE_SOURCE_ID.into(),
@@ -8161,9 +8248,9 @@ fn write_captured_memories(
             notes.borrow_mut().lines.push(format!(
                 "stored {id} rejected: it repeats {row}, a memory that was taken out"
             ));
-            let mut notes = notes.borrow_mut();
-            if attributed && !notes.repeated.contains(row) {
-                notes.repeated.push(row.clone());
+            if attributed {
+                let (memory, row) = (row.clone(), id.to_owned());
+                (notes.borrow_mut().repeated).push(RepeatedRule { memory, row, start });
             }
         }
         if unread {
@@ -17677,6 +17764,7 @@ mod tests {
                 &mut Vec::new(),
             )
             .unwrap();
+            let repeated: Vec<String> = repeated.into_iter().map(|rule| rule.memory).collect();
             (published_id(&source, 0), receipt.replayed, repeated)
         };
         let (first, replayed, repeated) = state("job-first");
@@ -17718,7 +17806,7 @@ mod tests {
             (published_id(&source, 0), repeated)
         };
         let (first, repeated) = says("job-first", "The caf\u{e9} opens at nine.");
-        assert!(repeated.is_empty(), "{repeated:?}");
+        assert!(repeated.is_empty(), "{first}");
         assert_eq!(delivered_rows(&kernel, &project).len(), 1);
         let reject = kernel::EventKind::ExplicitReject;
         dispose(&kernel, &project, &first, "reject-first", reject);
@@ -17732,8 +17820,73 @@ mod tests {
                 [Some(kernel::Disposition::Rejected); 2],
                 "{key}"
             );
-            assert_eq!(repeated, std::slice::from_ref(&first), "{key}");
+            let named: Vec<&String> = repeated.iter().map(|rule| &rule.memory).collect();
+            assert_eq!(named, [&first], "{key}");
             assert!(delivered_rows(&kernel, &project).is_empty(), "{key}");
+        }
+    }
+
+    /// The start of a repeat is of its record as the Kernel holds it. One record stores the placeholder in the
+    /// quotation's place. The message id of the other makes the Kernel redact the whole record.
+    #[test]
+    fn a_commit_gives_the_start_of_a_repeat_as_its_record_is_stored() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        for (key, message, sentence, start) in [
+            (
+                "withheld",
+                "m1",
+                "Never commit API_KEY=",
+                Some("<REDACTED:secret>"),
+            ),
+            (
+                "led-by-a-line-end",
+                "m1",
+                "\nLogs rotate every week.",
+                Some("Logs rotate every week."),
+            ),
+            ("odd-id", "Set API_KEY=", "Logs rotate every night.", None),
+        ] {
+            let state = |time: &str, message: &str| {
+                let (mut source, plan) =
+                    stated_job(&format!("{key}-{time}"), &[sentence.to_owned()]);
+                source.message_id = message.into();
+                let frozen = serde_json::to_string(&plan).unwrap();
+                let (_, repeated) = publish_captured_memories(
+                    &kernel,
+                    &project,
+                    &source,
+                    plan,
+                    &frozen,
+                    SettlementOutcome::Settled,
+                    false,
+                    PublicationTime {
+                        deadline: Instant::now() + COMMIT_WAIT,
+                        statement_scan: STATEMENT_SCAN,
+                    },
+                    &mut Vec::new(),
+                )
+                .unwrap();
+                let id = published_id(&source, 0);
+                let rows = kernel
+                    .decisions_for_objects_as_of(std::slice::from_ref(&id), kernel.tip().unwrap())
+                    .unwrap();
+                assert!(repeated.iter().all(|rule| rule.row == id));
+                (id, repeated, rows[0].payload.rationale.clone())
+            };
+            let (first, ..) = state("first", "m1");
+            let kind = kernel::EventKind::ExplicitReject;
+            dispose(&kernel, &project, &first, key, kind);
+            let (_, repeated, record) = state("again", message);
+            assert_eq!(repeated.len(), 1, "{key}");
+            assert_eq!(repeated[0].memory, first);
+            let stored = serde_json::from_str::<Value>(&record).ok();
+            let stored = stored.as_ref().and_then(|record| record["quote"].as_str());
+            let stored = stored.map(str::trim_start);
+            let given = repeated[0].start.as_deref();
+            assert_eq!(given, stored, "{record}");
+            assert_eq!(stored, start, "{record}");
         }
     }
 
@@ -17743,8 +17896,14 @@ mod tests {
     fn the_held_repeats_keep_the_newest() {
         let mut state = native::NativeCaptureState::default();
         let ids: Vec<String> = (0..65).map(|index| format!("mem_{index:032x}")).collect();
-        state.hold_repeats(&job("job-a"), ids.clone());
-        state.hold_repeats(&job("job-a"), vec![ids[64].clone()]);
+        for named in [&ids[..], &ids[64..]] {
+            let repeated = named.iter().map(|id| RepeatedRule {
+                memory: id.clone(),
+                row: String::new(),
+                start: None,
+            });
+            state.hold_repeats(&job("job-a"), repeated.collect(), 0);
+        }
         assert_eq!(state.held_repeats_for_test(), ids[1..]);
     }
 

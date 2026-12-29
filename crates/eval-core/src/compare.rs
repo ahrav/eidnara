@@ -1,4 +1,4 @@
-//! The files a comparison run leaves and the eight scores read from them. A manifest
+//! The files a comparison run leaves and the nine scores read from them. A manifest
 //! states what the run was asked to do; a record holds one harness with one memory means on one
 //! workflow at one project age, as a head line and then a line a task. The labels say what was
 //! right in each task and the thresholds what a score is held to; the run reads neither. The
@@ -26,8 +26,8 @@ use crate::stale::{Grade, carries, grade};
 use crate::statistics::{CensorReason, Ratio};
 
 /// A working value: no run has yet shown how long a row grows.
-/// [`parse_comparison_record`] applies this limit to each line; every other reader applies it to
-/// the whole text.
+/// [`parse_comparison_record`] applies this limit to each line; every other reader of JSON
+/// applies it to the whole text.
 pub const MAX_COMPARISON_LINE_BYTES: usize = 4 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,9 +48,19 @@ pub struct ComparisonManifest {
     pub schema: ComparisonManifestSchema,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<ComparisonKind>,
+    /// A UTC instant as text, whose form no reader checks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<String>,
     pub build: BinaryDigest,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binaries: Option<Vec<ComparedBinary>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host_revision: Option<String>,
+    /// The version of the portable contract under which the run's bindings were bound.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contract_version: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checkout: Option<ComparedCheckout>,
     pub fixed: FixedInputs,
     pub harnesses: Vec<ComparedHarness>,
     pub workflows: Vec<ComparedWorkflow>,
@@ -62,6 +72,21 @@ pub struct ComparisonManifest {
 pub enum ComparisonKind {
     Development,
     HeldOut,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ComparedBinary {
+    pub name: String,
+    pub digest: BinaryDigest,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ComparedCheckout {
+    #[serde(deserialize_with = "lower_hex_commit")]
+    pub commit: String,
+    pub clean: bool,
 }
 
 /// What a run holds equal across the records of one cell.
@@ -160,8 +185,76 @@ pub struct ComparisonHead {
     pub workflow: String,
     pub age: ProjectAge,
     pub fixed: FixedInputs,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<LivedRun>,
     /// The count of rows that follow, so that a file cut short is refused.
     pub tasks: usize,
+}
+
+/// What the arm of a record lived. [`cell_agreement`] compares none of it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct LivedRun {
+    #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
+    pub sandbox: Option<LivedSandbox>,
+    #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
+    pub search_route: Option<LivedSearchRoute>,
+    /// What the daemon's status reported of the route. Beside a stated `search_route`, a member left
+    /// out says that the daemon reported no admission.
+    #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
+    pub search_admission: Option<Value>,
+    #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
+    pub fused_searches: Option<Vec<bool>>,
+    #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
+    pub stored_memories: Option<StoredMemories>,
+    #[serde(deserialize_with = "stated", skip_serializing_if = "Option::is_none")]
+    pub work_turns: Option<WorkTurns>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LivedSandbox {
+    On,
+    Off,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LivedSearchRoute {
+    Production,
+    FixtureScan,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StoredMemories {
+    Count(u64),
+    /// The run could not count them, for the reason given.
+    Unseen(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkTurns {
+    pub basis: WorkTurnsBasis,
+    pub turns: Vec<WorkTurn>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkTurnsBasis {
+    Measured,
+    Estimated,
+}
+
+/// One scripted turn of history.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkTurn {
+    pub turn: u64,
+    pub requests: u64,
+    pub request_bytes: u64,
+    pub input_tokens: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -296,7 +389,8 @@ impl Stage for ComparisonStage {
 }
 
 /// `row` counts a record's lines from its head, which is row 0, so row n is the n-th task; a file
-/// of one form alone is row 0. `member` is `None` where no single member is at fault.
+/// of one form alone is row 0, and a fault registry's lines count from 1. `member` is `None`
+/// where no single member is at fault.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ComparisonRefused {
     pub row: usize,
@@ -330,10 +424,31 @@ pub enum CellDisagreement {
 debug_display!(ComparisonRefused, CellDisagreement);
 
 fn lower_hex_digest<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    lower_hex(deserializer, 64)
+}
+
+fn lower_hex_commit<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    lower_hex(deserializer, 40)
+}
+
+fn lower_hex<'de, D: Deserializer<'de>>(
+    deserializer: D,
+    digits: usize,
+) -> Result<String, D::Error> {
     let text = String::deserialize(deserializer)?;
-    is_lower_hex(&text, 64)
+    is_lower_hex(&text, digits)
         .then_some(text)
-        .ok_or_else(|| D::Error::custom("not a lower-hex SHA-256 digest"))
+        .ok_or_else(|| D::Error::custom("not lower hex of the form's length"))
+}
+
+/// Refuses a null in an optional member at that member. [`parse_row`]'s write-back would name the
+/// outermost member around it.
+fn stated<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    let value = Option::deserialize(deserializer)?;
+    let null = || D::Error::custom("a null where the form leaves the member out");
+    value.map(Some).ok_or_else(null)
 }
 
 /// [`parse_comparison_manifest`] enforces the byte limit, performs the write-back check, and refuses
@@ -394,7 +509,11 @@ pub fn parse_comparison_record(text: &str) -> Result<ComparisonRecord, Compariso
     Ok(ComparisonRecord { head, rows })
 }
 
-fn refused(row: usize, member: Option<&str>, fault: ComparisonFault) -> ComparisonRefused {
+pub(crate) fn refused(
+    row: usize,
+    member: Option<&str>,
+    fault: ComparisonFault,
+) -> ComparisonRefused {
     ComparisonRefused {
         row,
         member: member.map(str::to_string),
@@ -402,7 +521,7 @@ fn refused(row: usize, member: Option<&str>, fault: ComparisonFault) -> Comparis
     }
 }
 
-fn parse_row<T: DeserializeOwned + Serialize>(
+pub(crate) fn parse_row<T: DeserializeOwned + Serialize>(
     row: usize,
     text: &str,
 ) -> Result<T, ComparisonRefused> {
@@ -478,10 +597,17 @@ fn prompts(record: &ComparisonRecord) -> BTreeSet<(&str, &str)> {
 /// the digest is compared alone, so a record that also states the value agrees with one that
 /// does not.
 pub fn cell_agreement(records: &[ComparisonRecord]) -> Result<(), CellDisagreement> {
-    let Some((first, others)) = records.split_first() else {
+    records_agree(records.iter())
+}
+
+/// [`cell_agreement`] of records that do not stand in one slice.
+pub(crate) fn records_agree<'a>(
+    mut records: impl Iterator<Item = &'a ComparisonRecord>,
+) -> Result<(), CellDisagreement> {
+    let Some(first) = records.next() else {
         return Ok(());
     };
-    for other in others {
+    for other in records {
         let (a, b) = (&first.head.fixed, &other.head.fixed);
         let members = [
             ("harness", first.head.harness == other.head.harness),
@@ -533,7 +659,10 @@ pub fn latency_cost(rows: &[ComparisonRow]) -> LatencySummary {
     LatencySummary::of(&attempts)
 }
 
-fn calls_of(rows: &[ComparisonRow], owner: CallOwner) -> impl Iterator<Item = &ComparedModelCall> {
+pub(crate) fn calls_of(
+    rows: &[ComparisonRow],
+    owner: CallOwner,
+) -> impl Iterator<Item = &ComparedModelCall> {
     rows.iter()
         .flat_map(|row| &row.model_calls)
         .filter(move |call| call.owner == owner)
@@ -549,13 +678,23 @@ pub fn calls_cost(rows: &[ComparisonRow]) -> CallsCost {
 /// A sum past `u64` stays at `u64::MAX`, and a null figure adds nothing to one; either makes the
 /// cost a lower bound.
 pub fn tokens_cost(rows: &[ComparisonRow]) -> TokensCost {
+    tokens_of(rows, CallOwner::Harness)
+}
+
+/// What the product's own calls read and wrote, summed as [`tokens_cost`] sums the harness's. It
+/// reads no row's upkeep: [`score_comparison`] leaves the figure out for an upkeep of `none`.
+pub fn upkeep_tokens_cost(rows: &[ComparisonRow]) -> TokensCost {
+    tokens_of(rows, CallOwner::Product)
+}
+
+fn tokens_of(rows: &[ComparisonRow], owner: CallOwner) -> TokensCost {
     let (mut tokens_in, mut tokens_out, mut lower_bound) = (0_u64, 0, false);
     let mut add = |sum: &mut u64, figure: Option<u64>| {
         let total = figure.and_then(|figure| sum.checked_add(figure));
         lower_bound |= total.is_none();
         *sum = sum.saturating_add(figure.unwrap_or_default());
     };
-    for call in calls_of(rows, CallOwner::Harness) {
+    for call in calls_of(rows, owner) {
         for figure in [call.tokens_in, call.cache_read, call.cache_write] {
             add(&mut tokens_in, figure);
         }
@@ -572,7 +711,8 @@ pub fn tokens_cost(rows: &[ComparisonRow]) -> TokensCost {
 /// readings, each of which stands for the rows before it too, and the sum of the product's
 /// calls. `None` where there is no row to read.
 /// The rows are ones that [`parse_comparison_record`] has read: it holds each `product_calls` to
-/// the calls listed, and a call of the product in a row of another kind is in no score.
+/// the calls listed. A call of the product in a `log` row is not counted here, and its tokens are
+/// in [`upkeep_tokens_cost`]; one in a `none` row is in no score.
 /// The `product_calls` sum saturates at `u64::MAX` on overflow, yielding a lower bound.
 pub fn upkeep_cost(rows: &[ComparisonRow]) -> Option<Upkeep> {
     let mut last = rows.last()?.upkeep.clone();
@@ -661,6 +801,7 @@ pub enum ComparisonScore {
     Calls,
     Tokens,
     IndexUpkeep,
+    UpkeepTokens,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -673,7 +814,7 @@ pub enum BoundDirection {
 /// Reads an object whose names the form leaves open and refuses one that stands twice, of which
 /// `serde` keeps the last without a word. The message is `serde`'s own for a field, which
 /// [`parse_row`] takes the name from.
-fn names_once<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+pub(crate) fn names_once<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     deserializer: D,
 ) -> Result<BTreeMap<String, T>, D::Error> {
     struct Names<T>(PhantomData<T>);
@@ -733,13 +874,13 @@ fn ungradable(value: &str) -> bool {
     value.is_empty() || value.trim() != value
 }
 
-fn refuse_if(member: &str, fault: bool) -> Result<(), ComparisonRefused> {
+pub(crate) fn refuse_if(member: &str, fault: bool) -> Result<(), ComparisonRefused> {
     let refusal = || refused(0, Some(member), ComparisonFault::Value);
     (!fault).then_some(()).ok_or_else(refusal)
 }
 
 /// Tasks counted out of tasks looked at, both as counted: 2 of 4 is not 1 of 2.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tally {
     pub numerator: usize,
     pub denominator: usize,
@@ -753,7 +894,7 @@ impl Tally {
 }
 
 /// Misses by stage, and those for which no stage can be named.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StageCounts {
     pub capture: usize,
     pub retrieval: usize,
@@ -780,7 +921,7 @@ impl StageCounts {
 }
 
 /// The four scores of quality over a record's tasks, and the trace of its misses.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct QualityScores {
     /// The tasks answered with the current value, over all tasks.
     pub correctness: Tally,
@@ -899,7 +1040,7 @@ impl QualityScores {
 pub const COMPARISON_SCORES_SCHEMA: &str = "eval-compare-scores/v1";
 
 /// `ComparisonScores` reports score figures and verdicts and preserves the keys of `thresholds`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ComparisonScores {
     pub schema: String,
     /// The one workflow that the labels are of. A run's other workflows are not scored here.
@@ -910,8 +1051,8 @@ pub struct ComparisonScores {
     pub verdicts: Option<ComparisonVerdicts>,
 }
 
-/// The eight scores of one record.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// The nine scores of one record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MeansScores {
     #[serde(flatten)]
     pub scored: ScoredMeans,
@@ -920,11 +1061,15 @@ pub struct MeansScores {
     pub latency: LatencySummary,
     pub calls: CallsCost,
     pub tokens: TokensCost,
+    /// The tokens of the product's own calls in the record's rows, so a call behind a turn of
+    /// history is in no figure. `None` for an upkeep of `none`, where a zero would state a
+    /// measurement that nobody made.
+    pub upkeep_tokens: Option<TokensCost>,
     pub index_upkeep: Upkeep,
 }
 
 /// One means of one harness at one age.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScoredMeans {
     pub harness: String,
     pub age: ProjectAge,
@@ -932,13 +1077,15 @@ pub struct ScoredMeans {
 }
 
 /// A verdict under each key of a thresholds file, in the file's two sections.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ComparisonVerdicts {
+    #[serde(deserialize_with = "names_once")]
     pub quality: BTreeMap<String, ThresholdVerdict>,
+    #[serde(deserialize_with = "names_once")]
     pub cost: BTreeMap<String, ThresholdVerdict>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ThresholdVerdict {
     /// Every covered cell has a figure that proves the bound held.
@@ -975,8 +1122,8 @@ impl MeansScores {
     /// lower-bound figure supplies only the lower endpoint. A tally over no task and an upkeep of
     /// `none` have no figure.
     fn figure(&self, score: ComparisonScore) -> Option<(Option<Exact>, Option<Exact>)> {
-        let (quality, calls, tokens) = (&self.quality, &self.calls, &self.tokens);
-        let (mut unseen, mut lower) = (0, score == ComparisonScore::Tokens && tokens.lower_bound);
+        let (quality, calls) = (&self.quality, &self.calls);
+        let (mut unseen, mut lower) = (0, false);
         let share = |tally: Tally| (tally.numerator as i128, tally.denominator as i128);
         let (numerator, denominator) = match score {
             ComparisonScore::Correctness => share(quality.correctness),
@@ -992,7 +1139,14 @@ impl MeansScores {
                 (median.value.into(), 1)
             }
             ComparisonScore::Calls => (calls.model_calls as i128 + calls.tool_calls as i128, 1),
-            ComparisonScore::Tokens => (tokens.tokens_in as i128 + tokens.tokens_out as i128, 1),
+            ComparisonScore::Tokens | ComparisonScore::UpkeepTokens => {
+                let tokens = match score {
+                    ComparisonScore::Tokens => &self.tokens,
+                    _ => self.upkeep_tokens.as_ref()?,
+                };
+                lower = tokens.lower_bound;
+                (tokens.tokens_in as i128 + tokens.tokens_out as i128, 1)
+            }
             ComparisonScore::IndexUpkeep => match &self.index_upkeep {
                 Upkeep::None => return None,
                 Upkeep::Log { bytes } => ((*bytes).into(), 1),
@@ -1060,13 +1214,15 @@ pub fn score_comparison(
         let held: Vec<ComparisonRecord> = held.collect();
         cell_agreement(&held).map_err(ScoreRefused::Cell)?;
         for ComparisonRecord { head, rows } in held.iter().filter(|at| at.head.workflow == *id) {
+            let index_upkeep = upkeep_cost(rows).ok_or_else(other_tasks)?;
             scores.push(MeansScores {
                 scored: of(head),
                 quality: quality_scores(rows, head.age, labels, abstain).ok_or_else(other_tasks)?,
                 latency: latency_cost(rows),
                 calls: calls_cost(rows),
                 tokens: tokens_cost(rows),
-                index_upkeep: upkeep_cost(rows).ok_or_else(other_tasks)?,
+                upkeep_tokens: (index_upkeep != Upkeep::None).then(|| upkeep_tokens_cost(rows)),
+                index_upkeep,
             });
         }
     }

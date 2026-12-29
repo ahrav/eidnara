@@ -393,7 +393,10 @@ mod tests {
     /// neither.
     #[test]
     fn a_block_nobody_typed_is_marked_and_keeps_its_bytes_and_hash() {
-        let opencode = |rows: &[Arc<Value>]| super::opencode::derive_opencode_window(rows).unwrap();
+        let opencode = |rows: &[Arc<Value>]| {
+            super::opencode::derive_opencode_window(rows, crate::transient::TransientTools::none())
+                .unwrap()
+        };
         let pi = |rows: &[Arc<Value>]| super::pi::derive_pi_window(rows).unwrap();
         let parts = |parts: Value| json!({ "info": { "id": "m", "role": "user" }, "parts": parts });
         let said = json!({ "type": "text", "text": "said" });

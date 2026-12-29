@@ -2,10 +2,9 @@
 //!
 //! A provider stands for one store and the gateways a case starts over it. The suite opens a fresh store for
 //! each case, seeds it with the case's statements, puts it into the states the case asks for, and sends Bind,
-//! version 2's `reach`, `end` and `write`, Find and Read through named gateways. A gateway starts at the first call that names
-//! it, holds at
-//! most one binding, and ends at `close`, and may end at a restart of the store; closing a gateway and binding it again
-//! is how a case restarts one.
+//! version 2's `reach`, `end`, `write` and `capture`, Find and Read through named gateways. A gateway starts at the first
+//! call that names it, holds at most one binding, and ends at `close`, and may end at a restart of the store; closing a
+//! gateway and binding it again is how a case restarts one.
 //!
 //! `seed` is a test path of the provider and no `write` of the contract, and no call carries a
 //! daemon key or any other authority beyond what the request itself holds.
@@ -14,28 +13,28 @@ use std::fmt;
 use std::time::Duration;
 
 use portable_contract::{
-    BindAnswer, BindRequest, EndAnswer, EndRequest, FindAnswer, FindRequest, Label,
+    BindAnswer, BindRequest, CaptureAnswer, EndAnswer, EndRequest, FindAnswer, FindRequest, Label,
     MAX_DIRECTORY_BYTES, MemoryContent, ReachAnswer, ReachRequest, ReadAnswer, ReadRequest,
     Request, WriteAnswer, WriteRequest,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
-use crate::case::MAX_DIRECTORY_NAME_BYTES;
+use crate::case::{CaptureCallForm, MAX_DIRECTORY_NAME_BYTES};
 
 /// The [`Opened::root`] limit reserves space in a Bind's directory for `/` and a directory name.
 pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_BYTES;
 
 /// A provider of the contract, as the suite drives it.
 ///
-/// Bind, `reach`, `end`, `write`, Find and Read take and return the contract's types. A provider that speaks to a process writes
-/// [`Sent::line`], decodes the answer line with the contract's open decoding, and fails the call where the decoded
-/// answer does not encode back to the line's JSON value, so that a member or word the suite cannot see in a
+/// Bind, `reach`, `end`, `write`, Find and Read take and return the contract's types, and `capture` takes a
+/// [`SentCapture`]. A provider that speaks to a process writes the request's line, decodes the answer line with the
+/// contract's open decoding, and fails the call where the decoded answer does not encode back to the line's JSON value, so that a member or word the suite cannot see in a
 /// decoded answer still fails the case.
 ///
-/// A provider over a process bounds every wait: a Find, a Read or a `write` by its `deadline_ms` plus `CLIENT_GRACE_MS`, and each
-/// other call that returns a `Result` by a bound of its own; at the bound it ends the gateway and returns
-/// `ProviderError`. Behind an answer its gateway may end behind, the next call on that gateway first waits a bound of
+/// A provider over a process bounds every wait: a Find, a Read, a `write` or a `capture` by its `deadline_ms` plus
+/// `CLIENT_GRACE_MS`, and each other call that returns a `Result` by a bound of its own; at the bound it ends the
+/// gateway and returns `ProviderError`. Behind an answer its gateway may end behind, the next call on that gateway first waits a bound of
 /// the provider's own for the gateway's exit, so that call's whole bound is that wait and its own bound behind it.
 /// A call that returns `ProviderError` fails its case at that step (each call in turn, in
 /// `each_sample_case_fails_on_a_provider_that_breaks_what_it_checks`). A provider in process refuses with
@@ -66,8 +65,9 @@ pub trait Provider {
     /// rows of a binding's memory, or under version 2 of each source's, one Find counts ([`Case::scan_bound`](crate::Case::scan_bound)), or `None` for the
     /// provider's own setting.
     /// The contract leaves scan order to the provider. The release's bounded-scan cases require the latest write first,
-    /// a correction counting as a write (`a_bounded_scan_reads_the_rows_latest_write_first`), and version 2's bounded
-    /// case that each source of a Find is held to the bound alone. It leaves the order of
+    /// as version 2's bounded cases do, and a correction to count as a write
+    /// (`a_bounded_scan_reads_the_rows_latest_write_first`); `coverage-of-each-source` requires that each source of a Find
+    /// is held to the bound alone. It leaves the order of
     /// matching records to the provider too, and the release's `host-records-*.json` cases require that of two such
     /// records the one that holds more distinct terms of the query stands first.
     fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError>;
@@ -114,7 +114,9 @@ pub trait Provider {
     }
 
     /// Sends a `write`, version 2's request, on the gateway. The default and the refusal of version 1 alone are those of
-    /// `reach`.
+    /// `reach`. The run holds what is `written` as it holds a statement that `seed` stored, by the pair the answer names, and
+    /// takes the binding's principal as the author of the revision. The source kind and the lineage of a record that a `put`
+    /// starts are the provider's choice: the first Read that answers its content states them for every later one.
     fn write(
         &mut self,
         _gateway: &str,
@@ -122,6 +124,17 @@ pub trait Provider {
     ) -> Result<WriteAnswer, ProviderError> {
         let provider = std::any::type_name::<Self>();
         Err(ProviderError(format!("{provider} carries no `write`")))
+    }
+
+    /// Sends a `capture`, version 2's request, on the gateway. The default and the refusal of version 1 alone are those of
+    /// `reach`.
+    fn capture(
+        &mut self,
+        _gateway: &str,
+        _request: &SentCapture,
+    ) -> Result<CaptureAnswer, ProviderError> {
+        let provider = std::any::type_name::<Self>();
+        Err(ProviderError(format!("{provider} carries no `capture`")))
     }
 
     /// Sends a Find on the gateway.
@@ -249,12 +262,12 @@ pub struct Stored {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum StoreState {
-    /// The store cannot be reached: every Find, Read and allowed `write` that would reach it answers `unavailable`, a Bind or a `reach`
-    /// that passes the checks ahead of the store is refused with `daemon_unreachable`, and a statement that writes a
+    /// The store cannot be reached: every Find, Read and allowed `write` or `capture` that would reach it answers
+    /// `unavailable`, a Bind or a `reach` that passes the checks ahead of the store is refused with `daemon_unreachable`, and a statement that writes a
     /// memory is an error of the provider, which holds no store to write to.
     Unavailable,
-    /// The store stops and comes back in this one step, with every record, pair, caution, hide and retirement as it
-    /// stood and each source that was behind still behind. No binding outlives it: the loader refuses the step where a
+    /// The store stops and comes back in this one step, with every record, pair, caution, hide, retirement and part
+    /// handed in as it stood and each source that was behind still behind. No binding outlives it: the loader refuses the step where a
     /// gateway is bound, or was and is not closed, also behind an `end` of its binding, and behind
     /// [`Unavailable`](Self::Unavailable). A gateway that a call started and that holds
     /// no binding may stand across it or end with it, and a later call on its name and its `close` pass either way. The
@@ -279,6 +292,27 @@ pub struct Sent<T> {
     /// Members the line's request object holds besides the request's own fields. [`Sent::line`] panics on one
     /// that shares a name with a field of the request, so the typed request and the line agree on every field.
     pub extra: Map<String, Value>,
+}
+
+/// A `capture` as the suite sends it. Its form is the case's own and no request of the contract, so that a part can lack
+/// an author, state two in a list or hold a word the contract does not define: a provider decodes [`SentCapture::line`].
+/// A part goes through a map, so no case sends one that holds `by` twice; the contract crate's own tests refuse that line.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SentCapture {
+    pub request_id: String,
+    pub handle: String,
+    pub deadline_ms: u32,
+    #[serde(flatten)]
+    pub form: CaptureCallForm,
+}
+
+impl SentCapture {
+    /// The request line, with its newline, as a gateway reads it.
+    pub fn line(&self) -> Vec<u8> {
+        let mut line = json!({"capture": self}).to_string().into_bytes();
+        line.push(b'\n');
+        line
+    }
 }
 
 pub(crate) const BIND_FIELDS: [&str; 9] = [

@@ -25,13 +25,19 @@ export function renderAntiMemoryWarningLine(args: {
     saferAlternative: string | null | undefined;
     boundField: (text: string) => string;
     citation?: string;
+    /** Marked stale: the line then tells of a rejection that has ended, and asks for no check. */
+    isStale?: boolean;
 }): string {
     // `boundField` can erase a non-empty alternative, so the renderer tests its output before adding the clause.
     const boundedAlternative = args.saferAlternative ? args.boundField(args.saferAlternative) : "";
     const alternative =
         boundedAlternative.length > 0 ? ` Safer alternative: ${boundedAlternative}.` : "";
     const citation = args.citation ? ` (see ${args.citation})` : "";
-    return `⚠ Previously rejected: ${args.boundField(args.rejectedStrategy)}. Reason: ${args.boundField(args.rejectionReason)}.${alternative} Verify before proceeding: confirm the rejection no longer applies to ${args.boundField(args.trigger)}.${citation}`;
+    const trigger = args.boundField(args.trigger);
+    const advice = args.isStale
+        ? `The rejection no longer applies${trigger ? ` to ${trigger}` : ""}.`
+        : `Verify before proceeding: confirm the rejection no longer applies to ${trigger}.`;
+    return `⚠ Previously rejected: ${args.boundField(args.rejectedStrategy)}. Reason: ${args.boundField(args.rejectionReason)}.${alternative} ${advice}${citation}`;
 }
 
 export type QueryBoundsViolation = "bytes" | "tokens" | "atoms";

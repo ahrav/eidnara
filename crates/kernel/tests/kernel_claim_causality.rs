@@ -160,6 +160,22 @@ fn direct_observation_rests_on_live_exact_evidence() {
         .unwrap();
     assert!(!fixture.class("decision-object-1", recorded_at).is_unknown());
 
+    // The overwrite of the evidence's address ends that reading: the record of then names a digest that no row holds.
+    let wait = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    assert_eq!(fixture.store.reclaim_artifact(&digest, 1, wait), Ok(true));
+    fixture
+        .store
+        .commit(intent("forget-address"), |envelope| {
+            let evidence = "evidence-object-acquisition";
+            fixture.store.forget_artifact_address(envelope, evidence)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    assert_eq!(
+        fixture.class("decision-object-1", recorded_at),
+        CausalClass::Unknown(UnknownReason::EvidenceUnavailable)
+    );
+
     // A retired decision is no longer a subject.
     fixture
         .store
