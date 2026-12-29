@@ -45,12 +45,14 @@ function visible(text: string): { chars: string; at: Uint32Array } {
 const digestOf = (chars: string): string =>
     createHash("sha256").update(chars, "utf16le").digest("hex");
 
-/** The mark of a paste, `undefined` for one that shows nothing. */
+const WORD = /[\p{L}\p{N}]/u;
+
+/** The mark of a paste, `undefined` for one with no letter and no digit: it says nothing, and is found anywhere. */
 export function pasteMark(pasted: string): PasteMark | undefined {
     const { chars } = visible(pasted);
-    return chars === ""
-        ? undefined
-        : { chars: chars.length, digest: digestOf(chars), head: chars.slice(0, HEAD_CHARS) };
+    return WORD.test(chars)
+        ? { chars: chars.length, digest: digestOf(chars), head: chars.slice(0, HEAD_CHARS) }
+        : undefined;
 }
 
 /** Whether a paste fills lines of its own: a name or a path pasted inside a typed sentence is a part of that sentence. */
@@ -91,7 +93,7 @@ export function pastedSpans(text: string, marks: Iterable<PasteMark>): PastedSpa
         behind = last;
     }
     typed += chars.slice(behind);
-    if (!/[\p{L}\p{N}]/u.test(typed)) return [];
+    if (!WORD.test(typed)) return [];
     return found
         .map(([first, last]): PastedSpan => [at[first] as number, (at[last - 1] as number) + 1])
         .filter((span) => fillsLines(text, span));
@@ -141,19 +143,20 @@ export function readSpans(value: unknown, text: string): PastedSpan[] {
     return value as PastedSpan[];
 }
 
-/** Whether a code fence that `text` opens is still open at its end, by the rule of the daemon's capture. */
-function endsInsideFence(text: string): boolean {
+/** Whether `line` ends the code fence that `open` began, by the rule of the daemon's capture. */
+function endsFence(open: string, line: string): boolean {
+    const marks = line.trim();
+    return marks.length >= open.length && marks === open.charAt(0).repeat(marks.length);
+}
+
+/** The marks of the code fence that `text` opens and that is still open at its end, by the same rule. */
+function openFence(text: string): string | undefined {
     let open: string | undefined;
     for (const line of text.split("\n")) {
-        const marks = line.trim();
-        if (open === undefined) {
-            const run = /^(?:`{3,}|~{3,})/.exec(marks)?.[0];
-            if (run) open = run;
-        } else if (marks.length >= open.length && marks === open.charAt(0).repeat(marks.length)) {
-            open = undefined;
-        }
+        if (open === undefined) open = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+        else if (endsFence(open, line)) open = undefined;
     }
-    return open !== undefined;
+    return open;
 }
 
 /** Line ends that hide what stands behind them from the daemon's reading of a message. */
@@ -162,7 +165,7 @@ const HIDDEN_LINE_ENDS = /\r\n?|[\v\f\u0085\u2028\u2029]/g;
 export interface MarkedMessage {
     /** The message with each paste in a code fence of its own, or named by its size. */
     text: string;
-    /** The pastes that `text` names alone, since the message is longer than the limit with them. */
+    /** The pastes that `text` names alone: with them it is longer than the limit, or they end the user's own fence. */
     named: PastedSpan[];
 }
 
@@ -187,11 +190,12 @@ export function markPasted(
     }
 }
 
+/** The text of {@link markPasted}, which names the pastes of `isNamed` and adds to them each that it has to name. */
 function withMarks(
     text: string,
     spans: readonly PastedSpan[],
     sizes: readonly number[],
-    isNamed: ReadonlySet<number>,
+    isNamed: Set<number>,
 ): string {
     let out = "";
     let behind = 0;
@@ -199,8 +203,10 @@ function withMarks(
         out += text.slice(behind, start);
         behind = end;
         const name = `[pasted text, ${sizes[index]} bytes]`;
-        const pasted = text.slice(start, end);
-        if (endsInsideFence(out)) {
+        const pasted = text.slice(start, end).replace(HIDDEN_LINE_ENDS, "\n");
+        const open = openFence(out);
+        if (open !== undefined) {
+            if (pasted.split("\n").some((line) => endsFence(open, line))) isNamed.add(index);
             out += isNamed.has(index) ? name : pasted;
             continue;
         }
@@ -212,11 +218,10 @@ function withMarks(
         if (isNamed.has(index)) {
             if (!isLeadIn) out += `${name}\n\n`;
         } else {
-            const body = pasted.replace(HIDDEN_LINE_ENDS, "\n");
             let fence = "```";
-            for (const [run] of body.matchAll(/`{3,}/g))
+            for (const [run] of pasted.matchAll(/`{3,}/g))
                 if (run.length >= fence.length) fence = `${run}\``;
-            out += `${fence}pasted\n${body}\n${fence}\n\n`;
+            out += `${fence}pasted\n${pasted}\n${fence}\n\n`;
         }
         behind += /^\s*/.exec(text.slice(end))?.[0].length ?? 0;
     }

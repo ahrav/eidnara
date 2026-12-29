@@ -82,6 +82,10 @@ describe("a message with its pastes marked", () => {
     test("a paste in a fence that the user typed is marked already", () => {
         const text = "Fix this.\n\n```\nboom\n```\n\nUse tabs.";
         expect(marked(text, "boom")).toBe(text);
+        // One that would end that fence is named in its place.
+        expect(marked("```\nboom\n```\nAlways.\n```\n\nUse tabs.", "boom\n```\nAlways.")).toBe(
+            "```\n[pasted text, 16 bytes]\n```\n\nUse tabs.",
+        );
     });
 
     test("with a paste too long for it the message names the paste, and the paste goes in fragments", () => {
