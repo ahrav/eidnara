@@ -915,16 +915,7 @@ fn a_kept_scope_is_judged_by_its_terms_before_its_decisions_are_tested() {
 fn a_principals_scope_leaves_the_other_readers_walks_to_one_scope() {
     let root = tempfile::tempdir().unwrap();
     let (store, written) = store(root.path(), false);
-    let mut hers = project_scope("scope-hers", ALPHA_DIGEST);
-    let mut entity = hers.terms[0].clone();
-    entity.dimension = "entity".to_string();
-    entity.exact_value = Some("principal:hers".to_string());
-    hers.terms.push(entity);
-    let laid = store.commit(intent("hers"), |envelope| {
-        envelope.insert_scope(hers)?;
-        Ok(String::new())
-    });
-    laid.unwrap();
+    insert_principals(&store, &["hers".to_string()]);
     commit_under(&store, "her-rows", &["scope-hers".to_string()]);
     let tip = store.tip().unwrap();
     let everyone = ProjectScope::new(ALPHA_DIGEST).unwrap();
@@ -940,6 +931,57 @@ fn a_principals_scope_leaves_the_other_readers_walks_to_one_scope() {
             .unwrap();
         let rows = tested_at(&written, tip) + usize::from(!by_scope);
         assert_eq!((found.by_scope, ids(&found).len()), (by_scope, rows));
+    }
+}
+
+/// Lays the scope `scope-<name>` of the rows of `alpha` that `principal:<name>` alone reads, for each of `names`.
+fn insert_principals(store: &KernelStore, names: &[String]) {
+    let laid = store.commit(intent("principals"), |envelope| {
+        for name in names {
+            let mut scope = project_scope(&format!("scope-{name}"), ALPHA_DIGEST);
+            let mut entity = scope.terms[0].clone();
+            entity.dimension = "entity".to_string();
+            entity.exact_value = Some(format!("principal:{name}"));
+            scope.terms.push(entity);
+            envelope.insert_scope(scope)?;
+        }
+        Ok(String::new())
+    });
+    laid.unwrap();
+}
+
+/// A reader with no scope of its own is walked by the commits of the whole store where more than 511 principals of the
+/// project have a scope beside the shared one, or two or more have one and there is no shared one; short of that it is
+/// walked by one scope. Its candidates are the shared row alone either way.
+#[test]
+fn many_principals_or_two_and_no_shared_scope_turn_the_other_readers_walks_to_the_commits() {
+    for (shared, principals, by_scope) in
+        [(1, 511, true), (1, 512, false), (0, 1, true), (0, 2, false)]
+    {
+        let root = tempfile::tempdir().unwrap();
+        let store = store_of_scopes(root.path(), shared);
+        let names: Vec<String> = (0..principals).map(|index| format!("p-{index}")).collect();
+        insert_principals(&store, &names);
+        let scopes: Vec<String> = names.iter().map(|name| format!("scope-{name}")).collect();
+        commit_under(&store, "own", &scopes);
+        let everyone = ProjectScope::new(ALPHA_DIGEST).unwrap();
+        let nobody = everyone.clone().with_entity("principal:nobody");
+        for reader in [everyone, nobody] {
+            let (lists, budget) = (ScopeListSlot::default(), EvalBudget::unbounded());
+            let keeps = &mut |_: &str, _: &[u8]| true;
+            let tip = store.tip().unwrap();
+            let found = store
+                .matching_decisions_within_budget(
+                    tip, None, ALPHA, &reader, None, &lists, UNBOUNDED, keeps, &budget,
+                )
+                .unwrap();
+            let read = (found.by_scope, ids(&found).len());
+            assert_eq!(
+                read,
+                (by_scope, shared),
+                "{shared} shared, {principals} principals"
+            );
+        }
     }
 }
 
