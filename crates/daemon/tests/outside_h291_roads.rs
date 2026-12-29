@@ -827,6 +827,13 @@ fn served(desk: &mut Desk, session: &mut Session, reader: &str, query: &str) -> 
     results.iter().map(line).collect()
 }
 
+/// The report of the references' source in a Find for `query`: its outcome and its freshness.
+fn reported(session: &mut Session, query: &str) -> String {
+    let answer = session.find(query, &["host_references"], 32, None);
+    let report = &answer["sources"][0];
+    format!("{} {}", report["outcome"], report["freshness"])
+}
+
 /// The host tells the store what its document is now, for the reader whose binding `session` is: a `refer` of the
 /// current pair and metadata where the reader may read it, else a `retire` of the pair that the store holds.
 fn told(desk: &Desk, session: &mut Session, reader: &str, key: &str, stored: u64) -> String {
@@ -1048,6 +1055,10 @@ fn a_reference_source_and_a_host_that_rechecks() {
         served(&mut desk, &mut ada, reader, &title(4))
     );
     println!(
+        "h291 report of the references, the store not told, case B: {}",
+        reported(&mut ada, &title(4))
+    );
+    println!(
         "h291 case B the host tells the store: {}",
         told(&desk, &mut ada, reader, &key, 7)
     );
@@ -1070,6 +1081,10 @@ fn a_reference_source_and_a_host_that_rechecks() {
     println!(
         "h291 case C renamed, not told, asked by the new title's word: {:?}",
         served(&mut desk, &mut ada, reader, "h291renamp05")
+    );
+    println!(
+        "h291 report of the references, the store not told, case C: {}",
+        reported(&mut ada, &title(5))
     );
     println!(
         "h291 case C the host tells the store: {}",
@@ -1117,6 +1132,10 @@ fn a_reference_source_and_a_host_that_rechecks() {
         named(&mut ada)
     );
     println!(
+        "h291 report of the references, the store not told, case D: {}",
+        reported(&mut ada, &title(6))
+    );
+    println!(
         "h291 case D the host tells the store: {}",
         told(&desk, &mut ada, reader, &key, 9)
     );
@@ -1132,6 +1151,10 @@ fn a_reference_source_and_a_host_that_rechecks() {
     println!(
         "h291 case E deleted, the store not told: {:?}",
         served(&mut desk, &mut ada, reader, &title(7))
+    );
+    println!(
+        "h291 report of the references, the store not told, case E: {}",
+        reported(&mut ada, &title(7))
     );
     println!(
         "h291 case E the host tells the store: {}",
@@ -1183,6 +1206,10 @@ fn a_reference_source_and_a_host_that_rechecks() {
         "h291 case G 40 references of one word, 32 ended, limit 32, the store not told: {} results, {} bodies given, 8 readable",
         lines.len(),
         bodies(&lines)
+    );
+    println!(
+        "h291 report of the references, the store not told, case G: {}",
+        reported(&mut ada, "ledgerbulk")
     );
     println!(
         "h291 case G the host's loop with repair (Finds, references retired, bodies given): {:?}",
