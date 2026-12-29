@@ -30,13 +30,13 @@ const userFile = `${configHome}/eidnara/eidnara.jsonc`;
 const ocFile = `${configHome}/opencode/opencode.jsonc`;
 const base = { $schema: "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json", memory: { pasted_text: { enabled: false } }, context_researcher: { disable: true } };
 const editsAlone = { ...base, history_summarizer: { model: MODEL }, compaction: { enabled: false, edits: true } };
-writeFileSync(userFile, `${JSON.stringify(editsAlone, null, 2)}\n`);
+writeFileSync(userFile, `${JSON.stringify(probe === "dead" ? { ...base, history_summarizer: { model: MODEL } } : editsAlone, null, 2)}\n`);
 const setOc = (compaction: Record<string, unknown>): void => {
     const oc = JSON.parse(readFileSync(ocFile, "utf8")) as Record<string, unknown>;
     oc.compaction = compaction;
     writeFileSync(ocFile, `${JSON.stringify(oc, null, 2)}\n`);
 };
-if (harness === "opencode") setOc({ auto: true });
+if (harness === "opencode") setOc(probe === "dead" ? { auto: false, prune: false } : { auto: true });
 if (harness === "opencode" && probe === "unapplied") {
     mkdirSync(root, { recursive: true });
     writeFileSync(`${root}/ahead.js`, `export const Ahead = async () => ({ "experimental.chat.messages.transform": async (_input, output) => { globalThis.__h293Store = structuredClone(output.messages); } });\n`);
@@ -225,6 +225,35 @@ if (probe === "restart") {
     await sleep(14_000);
     await typed("STEP 15");
     await typed("LOOK 2 a 7");
+} else if (probe === "dead") {
+    for (const n of [11, 12, 13, 14, 15, 16]) await typed(`STEP ${n}`);
+    await typed("go on");
+    for (const line of ["/eidnara-wrapup", "/eidnara-flush"]) {
+        const from = records().length;
+        let said: string;
+        try {
+            said = await s.command(line);
+        } catch (error) {
+            said = `NO ANSWER: ${String(error).slice(0, 300)}`;
+        }
+        await sleep(6000);
+        note(`the person types ${line}`, { said: short(said, 1500), requests: rows(from), told: s.told.slice(-3) });
+        await typed("go on");
+    }
+    {
+        const from = records().length;
+        let said: string;
+        try {
+            if (s.pi) said = JSON.stringify(await s.pi.rpc("compact")).slice(0, 900);
+            else said = JSON.stringify(await (s.oc as OcSession).api("POST", `/session/${(s.oc as OcSession).id}/summarize`, { providerID: "amazon-bedrock", modelID: MODEL_ID })).slice(0, 900);
+        } catch (error) {
+            said = `NO ANSWER: ${String(error).slice(0, 400)}`;
+        }
+        await sleep(4000);
+        note("the person asks the harness for its own compaction", { said, requests: rows(from), told: s.told.slice(-3) });
+        await typed("go on");
+        await typed("STEP 17");
+    }
 } else if (probe === "unapplied") {
     for (const n of [11, 12, 13, 14, 15, 16]) await typed(`STEP ${n}`);
 }

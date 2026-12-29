@@ -41,7 +41,8 @@ Build T is the tip, A the first commit, B the first two.
   [turns]`; `H293_VARIANT=2|3` runs build A or B; `H293_TTL` and `H293_PAUSE` make the day with pauses;
   `H293_PT` sets `protected_tags`.
 - `rig/probe.ts`, `rig/plane.sh`: one way in which a drop can go wrong, on build B: `restart`, `kill`, `compact`,
-  `undo`, `refold`, `unapplied`.
+  `undo`, `refold`, `unapplied`; `rig/plane-tip.sh` with the probe `dead` runs the tip with the fold on until the
+  provider refuses, and then what a person can do.
 - `rig/table.ts`, `rig/sum.ts`, `rig/psum.ts`, `rig/pairs.ts`: the tables, one cell's day, one probe, and the
   reading of every kept request for a call without its result.
 - `rig/apply-ts.ts`: the prototype's TypeScript edits as they were applied; `rig/build.sh`,
