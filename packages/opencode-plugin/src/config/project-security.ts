@@ -560,6 +560,11 @@ export function stripUnsafeProjectConfigFields(projectRaw: Record<string, unknow
             "Ignoring contradiction_candidates from project config (security: scoring conversation sources against memory decisions requires user-level consent).",
         );
     }
+    if (stripLeafBlock(projectRaw, "retention", "transient_tools")) {
+        warnings.push(
+            "Ignoring retention from project config (security: which tools' results Eidnara keeps is a user-level choice).",
+        );
+    }
     if (stripLeafBlock(projectRaw, "verifier", "enabled")) {
         warnings.push(
             "Ignoring verifier from project config (security: an unattended pass that writes attestations and stale marks requires user-level consent).",
@@ -721,7 +726,7 @@ export interface MemoryOptOutTier {
     raw: Record<string, unknown>;
     /** The tier's file, for the warnings that name it. A parse on the way to a load leaves it out, and the load warns. */
     path?: string;
-    /** Whether the file is there and gave no object. */
+    /** Whether the tier's memory switches count as off: its file gives no object as it is written, or was not read. */
     unread?: boolean;
     /** The file that gave no object, where `path` is that of the `eidnara.json` beside it, whose values `raw` holds. */
     unreadPath?: string;
@@ -784,11 +789,19 @@ export function memoryOffSources(
  */
 export function memoryOptOutTier(
     tier: MemoryOptOutTier["tier"],
-    loaded: { path: string; unreadPath?: string; config: Record<string, unknown> },
+    loaded: {
+        path: string;
+        unread?: boolean;
+        unreadPath?: string;
+        config: Record<string, unknown>;
+    },
     outcome: LoadOutcome,
 ): MemoryOptOutTier {
     const { path, unreadPath, config } = loaded;
-    const unread = outcome === "project-file-parse-error" || outcome === "project-file-io-error";
+    const unread =
+        loaded.unread ||
+        outcome === "project-file-parse-error" ||
+        outcome === "project-file-io-error";
     const memory = isPlainObject(config.memory) ? { ...config.memory } : config.memory;
     return { tier, raw: { enabled: config.enabled, memory }, path, unread, unreadPath };
 }

@@ -1078,7 +1078,7 @@ fn same_envelope_subject_decision_after_admission_uses_the_recorded_prior() {
     let ids = ["object".to_owned()];
     assert_eq!(
         store
-            .contest_marked_ids_as_of(store.tip().unwrap(), &ids)
+            .contest_marked_ids_as_of(store.tip().unwrap(), &ids, None)
             .unwrap()
             .as_slice(),
         &ids

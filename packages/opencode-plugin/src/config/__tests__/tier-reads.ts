@@ -163,7 +163,10 @@ export function tokenReads(loader: Loader, value: string, target?: string): stri
         const text = `{"temporal_awareness":false,"protected_tags":${value}}`;
         const { config, admission, warnings } = load(loader, root, "user", text);
         const at = `[user config] ${join(root, TIER_FILES.user)}: `;
-        const said = warnings.filter((line) => line.startsWith(at));
+        const [unread, ...said] = warnings.filter((line) => line.startsWith(at));
+        if (!unread?.includes("the file does not read as a JSON object, so retention.")) {
+            throw new Error(`the loader takes a file that the daemon refuses: ${unread}`);
+        }
         return [
             admission.status,
             config.temporal_awareness ? "is not read" : "is read",
@@ -184,15 +187,20 @@ export function misreadNesting(loader: Loader, read: boolean) {
                     const { config, admission, warnings } = load(loader, root, tier, text);
                     const line = `[${tier} config] ${join(root, TIER_FILES[tier])}: failed to load config: nested deeper than 127 levels${loader.ending}`;
                     const isRefusedByLine = warnings.includes(line);
+                    const isTransient = warnings.some((warning) =>
+                        warning.includes("every tool's result is transient"),
+                    );
                     const reads = {
                         isRead: !config.temporal_awareness,
                         admission: admission.status,
                         isRefusedByLine,
+                        isTransient,
                     };
                     const shouldRead = {
                         isRead: read,
                         admission: read ? "admitted" : "unresolved",
                         isRefusedByLine: !read,
+                        isTransient: !read && tier === "user",
                     };
                     if (Bun.deepEquals(reads, shouldRead)) return [];
                     return [{ name, tier, warnings, reads, shouldRead }];

@@ -46,6 +46,8 @@ describe("parseKernelResponse", () => {
         ["state not an object", { state: "available" }],
         ["unknown kind", { state: { kind: "degraded" } }],
         ["unknown unavailable reason", { state: { kind: "unavailable", reason: "rebooting" } }],
+        // A state of the client's own, which no daemon may send.
+        ["client-only unavailable reason", { state: { kind: "unavailable", reason: "lane_full" } }],
         ["unknown conflict reason", { state: { kind: "conflict", reason: "locked" } }],
         ["unknown invalid reason", { state: { kind: "invalid", reason: "nope" } }],
         ["reason of wrong type", { state: { kind: "unavailable", reason: 7 } }],
@@ -114,6 +116,11 @@ describe("parseReadResponse", () => {
         expect(parsed.payload?.rows[0]?.token).toEqual({ object_id: "o1", known_as_of: 7 });
         expect(parsed.payload?.truncated).toBe(false);
         expect(parseReadResponse({ ...good, truncated: true }).payload?.truncated).toBe(true);
+        expect(parsed.payload).not.toHaveProperty("block_left_out");
+        for (const block_left_out of [[], ["a"]])
+            expect(parseReadResponse({ ...good, block_left_out }).payload).toMatchObject({
+                block_left_out,
+            });
     });
 
     test("a page that names one object twice is refused whole", () => {
@@ -207,6 +214,8 @@ describe("parseReadResponse", () => {
         ["negative tip", { ...good, tip: -1 }],
         ["rows not an array", { ...good, rows: {} }],
         ["truncated as string", { ...good, truncated: "yes" }],
+        ["block_left_out as a number", { ...good, block_left_out: 1 }],
+        ["block_left_out of numbers", { ...good, block_left_out: [1] }],
         ["row token disagrees with known_as_of", { ...good, rows: [readRow("o1", 6)] }],
         [
             "row with unknown sensitivity",
@@ -275,7 +284,7 @@ describe("parseReadResponse", () => {
 });
 
 describe("parseStaleMarks", () => {
-    test("names the ids whose own head is outdated, and refuses an answer that does not stand beside the ids", () => {
+    test("names the ids whose own head is outdated and those whose own head is disputed, and refuses an answer that does not stand beside the ids", () => {
         const resolved = (head_id: string, caution?: string) => ({
             state: "resolved",
             head_id,
@@ -287,15 +296,26 @@ describe("parseStaleMarks", () => {
             resolved("inferred", "inferred"),
             // The caution is the one of the memory that replaced this one.
             resolved("successor", "outdated"),
+            resolved("successor", "disputed"),
             resolved("plain"),
             // An id that is absent has no caution, whatever stands beside it.
             { state: "absent", head_id: "gone", caution: "outdated" },
+            { state: "absent", head_id: "away", caution: "disputed" },
         ];
-        const ids = ["disputed", "stale", "inferred", "replaced", "plain", "gone"];
+        const ids = [
+            "disputed",
+            "stale",
+            "inferred",
+            "replaced",
+            "redone",
+            "plain",
+            "gone",
+            "away",
+        ];
         const state = { kind: "available" };
         expect(parseStaleMarks({ state, chains }, ids)).toEqual({
             state: { kind: "available" },
-            payload: { stale: ["stale"] },
+            payload: { stale: ["stale"], disputed: ["disputed"] },
         });
         for (const wrong of [
             undefined,

@@ -1458,6 +1458,13 @@ fn purge_expiry_missing_bytes_and_release_invalidate_the_hold_without_moving_the
         status(&fixture, &after_purge, after_purge.captured_at),
         Err(SourceHoldError::Invalid(SourceHoldInvalidity::MissingBytes))
     );
+    // An entry that is no regular file holds no bytes either.
+    fs::create_dir(&gone_path).unwrap();
+    assert_eq!(
+        status(&fixture, &after_purge, after_purge.captured_at),
+        Err(SourceHoldError::Invalid(SourceHoldInvalidity::MissingBytes))
+    );
+    fs::remove_dir(&gone_path).unwrap();
 
     // Release is idempotent for an existing hold and an error for a missing one.
     let released = fixture.store.capture_source_hold(&binding, wide()).unwrap();

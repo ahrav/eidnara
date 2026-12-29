@@ -279,6 +279,43 @@ describe("review list", () => {
         expect(cwd.recorded.stdout.join("\n")).toContain("End of walk.");
     });
 
+    test("an empty page says where a rule that a session review replaced is shown", async () => {
+        const page = [
+            "Project: /work/project/real",
+            "No completed outcomes on this page. A rule that a session review replaced is not listed here: `/eidnara-memory-mark list` shows it with what replaced it.",
+            "End of walk. Outcomes completing behind the cursor appear on a fresh walk.",
+        ].join("\n");
+        const { deps, recorded } = harness();
+        expect(await runReviewCommand(["list"], deps)).toBe(0);
+        expect(recorded.stdout).toEqual([page]);
+        expect(recorded.requests).toHaveLength(1);
+        // An empty page behind a cursor reads the same.
+        const later = harness();
+        expect(await runReviewCommand(["list", "--after", HEX], later.deps)).toBe(0);
+        expect(later.recorded.stdout).toEqual([page]);
+        // Under --json the page holds the members that it held before, and no sentence.
+        const json = harness();
+        expect(await runReviewCommand(["list", "--json"], json.deps)).toBe(0);
+        expect(json.recorded.stdout).toEqual([
+            '{"kind":"page","project_root":"/work/project/real","items":[],"next":null}',
+        ]);
+    });
+
+    test("the last page says nothing of that where it holds an outcome", async () => {
+        const item = { causal_identity: HEX, generation: 1, outcome: "complete", selected: true };
+        const { deps, recorded } = harness({
+            respond: () => ({ kind: "page", items: [item], next: null }),
+        });
+        expect(await runReviewCommand(["list"], deps)).toBe(0);
+        expect(recorded.stdout).toEqual([
+            [
+                "Project: /work/project/real",
+                `${HEX} gen 1 complete selected`,
+                "End of walk. Outcomes completing behind the cursor appear on a fresh walk.",
+            ].join("\n"),
+        ]);
+    });
+
     test("the next-page command carries the bound root and a non-default limit so it reruns from any directory", async () => {
         const five = fullPage(5);
         const quoted = harness({ respond: () => five.page });
@@ -1337,6 +1374,10 @@ describe("the session review in the status", () => {
         try {
             process.env.XDG_CONFIG_HOME = home;
             expect(defaultUserConfigFile()).toBe(file);
+            // The plugins and the daemon read no file under a home that goes up from a directory that is not there.
+            process.env.XDG_CONFIG_HOME = `${home}/missing/..`;
+            expect(defaultUserConfigFile()).toBeUndefined();
+            process.env.XDG_CONFIG_HOME = home;
             const older = join(home, "eidnara", "eidnara.json");
             renameSync(file, older);
             expect(defaultUserConfigFile()).toBe(older);

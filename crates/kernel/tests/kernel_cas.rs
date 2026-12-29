@@ -8,8 +8,8 @@ use std::os::unix::fs::PermissionsExt;
 use kernel::{
     ArtifactDestination, ArtifactEgressFacts, ArtifactEligibility, ArtifactErrorKind,
     ArtifactHandle, ArtifactIngestFault, ArtifactIngestRequest, CommitIntent, DomainSpec,
-    EligibilityDeniedReason, KernelStore, MAX_PAYLOAD_BYTES, ProviderEgress, RepositoryProvenance,
-    Sensitivity,
+    EligibilityDeniedReason, KernelError, KernelStore, MAX_PAYLOAD_BYTES, ProviderEgress,
+    RepositoryProvenance, Sensitivity, is_forgotten_address,
 };
 use rusqlite::{Connection, params};
 use sha2::{Digest, Sha256};
@@ -2073,13 +2073,22 @@ fn a_classification_tightening_reaches_the_outbox_for_every_row_it_changes() {
     let audit = serde_json::from_slice::<serde_json::Value>(&classify[0].payload).unwrap();
     assert_eq!(audit["audit"]["sensitivity"], "secret");
     assert_eq!(audit["audit"]["artifact_digest"], first.digest.as_str());
+    let result = |key: &str| -> String {
+        let sql = "SELECT CAST(result_payload AS TEXT) FROM operation_receipts
+                   WHERE operation_key LIKE ?1 ORDER BY commit_seq DESC LIMIT 1";
+        let connection = Connection::open(root.path().join("kernel.sqlite")).unwrap();
+        connection.query_row(sql, [key], |row| row.get(0)).unwrap()
+    };
+    let classified = format!("classify:{}:secret:remote_allowed", first.digest);
+    assert_eq!(result("%#classify:secret:remote_allowed"), classified);
     store
         .mark_outbox_published_through(classify[0].outbox_position, 2)
         .unwrap();
 
     // A second reference to the same bytes asserting `LocalOnly` tightens the
     // first reference's egress as well; both the new insert and the sibling's
-    // reclassification are published in that commit.
+    // reclassification are published in that commit. Its event tells the digest,
+    // and its receipt the evidence alone.
     let mut second = request("second", payload);
     second.provider_egress = ProviderEgress::LocalOnly;
     store.ingest_artifact(second).unwrap();
@@ -2101,6 +2110,9 @@ fn a_classification_tightening_reaches_the_outbox_for_every_row_it_changes() {
             ("evidence-object-second".to_string(), "insert".to_string()),
         ]
     );
+    let audit = serde_json::from_slice::<serde_json::Value>(&pending[0].payload).unwrap();
+    assert_eq!(audit["audit"]["artifact_digest"], first.digest.as_str());
+    assert_eq!(result("second"), "evidence-second");
     let egress: Vec<String> = Connection::open(root.path().join("kernel.sqlite"))
         .unwrap()
         .prepare("SELECT provider_egress_class FROM evidence_meta ORDER BY evidence_id")
@@ -2333,6 +2345,442 @@ fn a_replaced_shard_directory_does_not_receive_an_ingest() {
     drop(store);
     let reopened = KernelStore::open(root.path()).unwrap();
     assert_eq!(reopened.read_artifact(&second).unwrap(), second_payload);
+}
+
+mod source_fixture;
+
+use kernel::source_identity::Occurrence;
+use kernel::{
+    ArtifactDeletionIdentity, ArtifactDeletionKind, ArtifactDeletionRequest, BackupRequest,
+    SourceDescriptorPolicy, SourceDescriptorRequest,
+};
+
+/// A row of the build before whose address was overwritten answers no handle for the payload that build committed. The
+/// request is refused ahead of its publication. It rejects a
+/// replay that rests on the receipt alone.
+#[test]
+fn a_forgotten_address_is_no_payload_of_the_build_before() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let raw = format!("upload with {}, please", short_token()).into_bytes();
+    let sent = |payload: Vec<u8>| ArtifactIngestRequest {
+        intent: intent("forgotten", &raw),
+        ..request("forgotten", payload)
+    };
+    let first = store.ingest_artifact(sent(vec![b'x'; raw.len()])).unwrap();
+    let digest = committed_by_the_build_before(root.path(), &first, &raw);
+    fs::remove_file(artifact_path(root.path(), &digest)).unwrap();
+    let forgot = store.commit(intent("forget", b"forget"), |envelope| {
+        envelope.retire_evidence("evidence-object-forgotten")?;
+        store.forget_artifact_address(envelope, "evidence-object-forgotten")?;
+        Ok(String::new())
+    });
+    forgot.unwrap();
+
+    let error = store.ingest_artifact(sent(raw.clone())).unwrap_err();
+    assert_eq!(error.kind(), ArtifactErrorKind::InvalidInput);
+    assert_eq!(store.earlier_payload_scans_for_test(), 1);
+    assert!(published_objects(root.path()).is_empty());
+    assert_eq!(staged_entries(root.path()), 0);
+    assert_eq!(reservation_count(root.path()), 0);
+}
+
+/// What the row of the evidence `evidence_id` tells of its artifact: digest, reference and length.
+fn address_of(root: &std::path::Path, evidence_id: &str) -> (String, String, i64) {
+    let sql = "SELECT artifact_digest,artifact_reference,byte_length FROM evidence_meta
+               WHERE evidence_id=?1";
+    let connection = Connection::open(root.join("kernel.sqlite")).unwrap();
+    let read = |row: &rusqlite::Row<'_>| Ok((row.get(0)?, row.get(1)?, row.get(2)?));
+    connection.query_row(sql, [evidence_id], read).unwrap()
+}
+
+/// Overwrites the address of the evidence object `object_id` in a commit of its own.
+fn forget(store: &KernelStore, key: &str, object_id: &str) -> Result<bool, KernelError> {
+    let mut forgot = false;
+    let commit = store.commit(source_fixture::intent(key), |envelope| {
+        forgot = store.forget_artifact_address(envelope, object_id)?;
+        Ok(String::new())
+    });
+    commit.map(|_| forgot)
+}
+
+fn retire(store: &KernelStore, object_id: &str) {
+    let retired = store.commit(
+        source_fixture::intent(&format!("end-{object_id}")),
+        |envelope| {
+            envelope.retire_evidence(object_id)?;
+            Ok(String::new())
+        },
+    );
+    retired.unwrap();
+}
+
+/// Has the fixture's one consumer pass every commit.
+fn pass(store: &KernelStore) {
+    let tip = store.tip().unwrap();
+    store
+        .acknowledge_outbox(source_fixture::CONSUMER, tip, 1)
+        .unwrap();
+}
+
+/// The address goes from evidence that is retired, once, and from each descriptor that cites it, whose ids stay as they
+/// are, also where one is the digest. It rejects an overwrite that a caller can aim at live evidence, one of every row
+/// that names the digest or of every retired one, one of a descriptor's half alone, one that reaches its ids, a second
+/// write of an overwritten row, one that stands as a change of the evidence, and one that waits for a descriptor of other
+/// evidence of the bytes.
+#[test]
+fn an_artifact_address_is_forgotten_in_retired_evidence_alone() {
+    let mut fixture = source_fixture::Fixture::open();
+    let store = std::sync::Arc::clone(&fixture.store);
+    let root = fixture.root.path().to_owned();
+    let (text, object_id) = ("The gateway listens on 48213.", "evidence-object-note");
+    let digest = format!("{:x}", Sha256::digest(text));
+    let named = store.ingest_exact_artifact(ArtifactIngestRequest {
+        evidence_id: digest.clone(),
+        ..request("note", text.as_bytes().to_vec())
+    });
+    let evidence = (named.unwrap().evidence_id, digest.clone());
+    assert_eq!(evidence.0, digest);
+    let (twin, ended) = (fixture.retain("twin", text), fixture.retain("ended", text));
+    let mut descriptors =
+        vec![fixture.publish_over("canonical_claims", "note", 1, text, evidence.clone())];
+    let of_the_digest = store.commit(source_fixture::intent("of-the-digest"), |envelope| {
+        let published = envelope.publish_source_descriptor(&SourceDescriptorRequest {
+            occurrence: Occurrence {
+                class: "promoted_memory",
+                identity: &[("decision_object_id", &digest)],
+                revision: "1",
+                representation: "summary",
+                span: None,
+            },
+            source_policy: SourceDescriptorPolicy::Native,
+            domain_id: "domain",
+            scope_id: None,
+            evidence_id: &evidence.0,
+            artifact_digest: &digest,
+            buffer: text,
+            sensitivity: Sensitivity::Normal,
+            observed_at: 1,
+            expected_head: None,
+            outcome: None,
+        });
+        Ok(published.unwrap().object_id)
+    });
+    descriptors.push(of_the_digest.unwrap().result);
+    let handle = |(evidence_id, digest): &(String, String)| ArtifactHandle {
+        digest: digest.clone(),
+        evidence_id: evidence_id.clone(),
+    };
+
+    // The consumer has passed each descriptor, and no pin stands: the row is refused for being live, and for that alone.
+    pass(&store);
+    let stood = address_of(&root, &evidence.0);
+    assert_eq!(
+        forget(&store, "live", object_id),
+        Err(KernelError::Conflict)
+    );
+    assert_eq!(
+        forget(&store, "unknown", "note"),
+        Err(KernelError::NotFound)
+    );
+    assert_eq!(address_of(&root, &evidence.0), stood);
+    let read = store.read_artifact(&handle(&evidence)).unwrap();
+    assert_eq!(read, text.as_bytes());
+
+    let retired = store.commit(source_fixture::intent("retire"), |envelope| {
+        for descriptor in &descriptors {
+            envelope.retire_observation(descriptor)?;
+        }
+        envelope.retire_evidence(object_id)?;
+        envelope.retire_evidence("evidence-object-ended")?;
+        Ok(String::new())
+    });
+    retired.unwrap();
+    pass(&store);
+    // A descriptor that cites the twin's evidence, and that no consumer has passed, is none of this row's.
+    fixture.publish_over("canonical_claims", "twin", 1, text, twin.clone());
+    assert_eq!(forget(&store, "retired", object_id), Ok(true));
+    let id = format!("{:x}", Sha256::digest(object_id));
+    let address = format!("{}{}", &id[..32], "0".repeat(32));
+    let reference = format!("objects/{}/{}", &address[..2], &address[2..]);
+    assert_eq!(
+        address_of(&root, &evidence.0),
+        (address.clone(), reference, 0)
+    );
+    let connection = Connection::open(root.join("kernel.sqlite")).unwrap();
+    let payload = "SELECT json_extract(CAST(observation_payload AS TEXT),'$.detail')
+                   FROM observations WHERE object_id=?1";
+    for descriptor in &descriptors {
+        let detail: String = connection
+            .query_row(payload, [descriptor], |row| row.get(0))
+            .unwrap();
+        let detail: serde_json::Value = serde_json::from_str(&detail).unwrap();
+        assert_eq!(detail["artifact_digest"], address);
+        assert_eq!(detail["payload_id"], address);
+        assert_eq!(detail["evidence_id"], digest);
+        let wait = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let (_, cited) = store
+            .preview(wait, |preview| {
+                preview.source_descriptor_evidence(descriptor)
+            })
+            .unwrap();
+        assert_eq!(cited, Some((digest.clone(), object_id.to_owned())));
+    }
+    let events = "SELECT COUNT(*) FROM change_event
+                  WHERE commit_seq=(SELECT MAX(commit_seq) FROM commit_log)";
+    let events: i64 = connection.query_row(events, [], |row| row.get(0)).unwrap();
+    assert_eq!(events, 0);
+    // A mark of the test's own, which a second write of the row would take away.
+    let mark = "UPDATE evidence_meta SET byte_length=7 WHERE object_id=?1";
+    assert_eq!(connection.execute(mark, [object_id]), Ok(1));
+    assert_eq!(forget(&store, "again", object_id), Ok(false));
+    assert_eq!(address_of(&root, &evidence.0).2, 7);
+
+    let others = [&twin, &ended].map(|(evidence, _)| address_of(&root, evidence));
+    assert_eq!(others, [stood.clone(), stood]);
+    let read = store.read_artifact(&handle(&twin)).unwrap();
+    assert_eq!(read, text.as_bytes());
+    // The bytes that one would guess the value is a digest of: the object's id.
+    let (_, guess) = fixture.retain("guess", object_id);
+    assert!(artifact_path(&root, &guess).exists());
+    assert!(!artifact_path(&root, &address).exists());
+
+    // A purge of the evidence names no artifact, and leaves no tombstone of the value.
+    let purge = store.delete_artifact(ArtifactDeletionRequest {
+        intent: source_fixture::intent("purge"),
+        identity: ArtifactDeletionIdentity::EvidenceId(digest.clone()),
+        kind: ArtifactDeletionKind::Purge,
+        operator_id: Some("operator-1".to_string()),
+        target_locator: Some("incident://1".to_string()),
+        reason: Some("secret".to_string()),
+        deleted_at: 1,
+    });
+    let refused = purge.unwrap_err().kind();
+    assert_eq!(refused, ArtifactErrorKind::ReferenceUnavailable);
+    assert_eq!(
+        store.read_artifact(&handle(&twin)).unwrap(),
+        text.as_bytes()
+    );
+
+    assert!(is_forgotten_address(&address));
+    let zeros = "0".repeat(32);
+    for other in [
+        digest,
+        zeros.clone(),
+        format!("{address}0"),
+        format!("{}{zeros}", "g".repeat(32)),
+        format!("{}{zeros}", "A".repeat(32)),
+    ] {
+        assert!(!is_forgotten_address(&other), "{other}");
+    }
+}
+
+/// While the artifact is found by the row, the row keeps its address: under the pin of a backup, until each registered
+/// consumer has passed the row's descriptor where other live evidence keeps the object, and where an object or another
+/// entry stands at the path, or the path cannot be read, and no live evidence names it. With the reason gone the overwrite
+/// is made. It rejects an overwrite that takes an object's directory that it cannot read for a removed object, and a
+/// reclaim of the one artifact that reports an entry that is no file as removed.
+#[test]
+fn an_address_is_kept_while_the_artifact_is_found_by_it() {
+    let text = "The gateway listens on 48213.";
+    for kept_by in [
+        "a pin",
+        "a consumer",
+        "no consumer",
+        "an object",
+        "a directory",
+        "a link",
+        "a closed shard",
+    ] {
+        let mut fixture = source_fixture::Fixture::open();
+        let store = std::sync::Arc::clone(&fixture.store);
+        let root = fixture.root.path().to_owned();
+        let evidence = fixture.retain("note", text);
+        let descriptor =
+            fixture.publish_over("canonical_claims", "note", 1, text, evidence.clone());
+        let destination = tempfile::tempdir().unwrap();
+        fs::set_permissions(destination.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        let pin = (kept_by == "a pin").then(|| {
+            let backup = store.backup(BackupRequest {
+                destination_directory: destination.path().to_owned(),
+                deadline: std::time::Instant::now() + std::time::Duration::from_secs(30),
+                capture_pin_expires_at: None,
+            });
+            backup.unwrap().capture_pin_id.unwrap()
+        });
+        if ["a pin", "a consumer", "no consumer"].contains(&kept_by) {
+            fixture.retain("twin", text);
+        }
+        fixture.retire(&descriptor);
+        retire(&store, "evidence-object-note");
+        match kept_by {
+            "a consumer" => {}
+            "no consumer" => {
+                pass(&store);
+                let gone = store.commit(intent("deregister", b"d"), |envelope| {
+                    envelope.deregister_outbox_consumer(source_fixture::CONSUMER, 1)?;
+                    Ok(String::new())
+                });
+                gone.unwrap();
+            }
+            _ => pass(&store),
+        }
+        let path = artifact_path(&root, &evidence.1);
+        if ["a directory", "a link", "a closed shard"].contains(&kept_by) {
+            fs::remove_file(&path).unwrap();
+        }
+        let shard = |mode| {
+            fs::set_permissions(path.parent().unwrap(), fs::Permissions::from_mode(mode)).unwrap();
+        };
+        match kept_by {
+            "a directory" => fs::create_dir(&path).unwrap(),
+            "a link" => std::os::unix::fs::symlink("nowhere", &path).unwrap(),
+            "a closed shard" => {
+                let root = rustix::process::geteuid().is_root();
+                assert!(!root, "the mode stops no look of root's");
+                shard(0o000);
+            }
+            _ => {}
+        }
+        if kept_by == "a directory" || kept_by == "a link" {
+            let wait = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            let removed = store.reclaim_artifact(&evidence.1, 1, wait);
+            assert_eq!(removed, Ok(false), "{kept_by}");
+        }
+
+        let stood = address_of(&root, &evidence.0);
+        let kept = forget(&store, "kept", "evidence-object-note");
+        if kept_by == "a closed shard" {
+            // Ahead of the assertion, so that a failure leaves a directory that can be removed.
+            shard(0o700);
+        }
+        assert_eq!(kept, Err(KernelError::Conflict), "{kept_by}");
+        assert_eq!(address_of(&root, &evidence.0), stood, "{kept_by}");
+        match kept_by {
+            "a pin" => store.release_capture_pin(&pin.unwrap(), 1).unwrap(),
+            "a consumer" => pass(&store),
+            "no consumer" => {
+                let registered = store.commit(intent("register", b"r"), |envelope| {
+                    envelope.register_outbox_consumer(source_fixture::CONSUMER, 1)?;
+                    Ok(String::new())
+                });
+                registered.unwrap();
+                pass(&store);
+            }
+            "a directory" => fs::remove_dir(&path).unwrap(),
+            "a closed shard" => {}
+            _ => fs::remove_file(&path).unwrap(),
+        }
+        let gone = forget(&store, "gone", "evidence-object-note");
+        assert_eq!(gone, Ok(true), "{kept_by}");
+    }
+}
+
+/// A descriptor of a part of the bytes tells the part's digest and place, which no overwrite reaches: the row and the
+/// descriptor keep what they hold. A row whose reference is of another object is damage, and is kept to be found.
+#[test]
+fn an_address_that_an_overwrite_would_leave_in_part_is_kept() {
+    let text = "The gateway listens on 48213.";
+    let outcome = r#"json_set(d,'$.outcome',json('{"version":1,"status":"completed","tool_name":"t","byte_length":29}'))"#;
+    for (span, damage, refused) in [
+        (Some((0, 11)), "", KernelError::Conflict),
+        (None, outcome, KernelError::Conflict),
+        (None, "reference", KernelError::CorruptCanonicalRow),
+        (
+            None,
+            "json_set(d,'$.payload_id',printf('%064d',7))",
+            KernelError::CorruptCanonicalRow,
+        ),
+        (
+            None,
+            "json_set(d,'$.artifact_digest',printf('%064d',7))",
+            KernelError::CorruptCanonicalRow,
+        ),
+    ] {
+        let mut fixture = source_fixture::Fixture::open();
+        let store = std::sync::Arc::clone(&fixture.store);
+        let root = fixture.root.path().to_owned();
+        let evidence = fixture.retain("note", text);
+        let descriptor =
+            fixture.publish_span("canonical_claims", "note", 1, text, span, evidence.clone());
+        fixture.retire(&descriptor);
+        retire(&store, "evidence-object-note");
+        pass(&store);
+        fs::remove_file(artifact_path(&root, &evidence.1)).unwrap();
+        let connection = Connection::open(root.join("kernel.sqlite")).unwrap();
+        let changed = match damage {
+            "" => 1,
+            "reference" => {
+                let other = "UPDATE evidence_meta SET artifact_reference='objects/00/00'";
+                connection.execute(other, []).unwrap()
+            }
+            detail => {
+                let of = format!(
+                    "UPDATE observations SET observation_payload=CAST(json_set(CAST(observation_payload AS TEXT),'$.detail',
+                         (SELECT {detail}||'' FROM (SELECT json_extract(CAST(observation_payload AS TEXT),'$.detail') AS d)))
+                     AS BLOB) WHERE object_id=?1"
+                );
+                connection.execute(&of, [&descriptor]).unwrap()
+            }
+        };
+        assert_eq!(changed, 1);
+        let payload = || -> Vec<u8> {
+            let sql = "SELECT observation_payload FROM observations WHERE object_id=?1";
+            connection
+                .query_row(sql, [&descriptor], |row| row.get(0))
+                .unwrap()
+        };
+        let stood = (address_of(&root, &evidence.0), payload());
+        let kept = forget(&store, "kept", "evidence-object-note");
+        assert_eq!(kept, Err(refused), "{damage}");
+        assert_eq!((address_of(&root, &evidence.0), payload()), stood);
+    }
+}
+
+/// An ingest under a receipt whose evidence had its address overwritten is refused ahead of its publication, alone and in
+/// a batch, so that no file is left where a retired row of other evidence names the bytes. That row stands as it was.
+#[test]
+fn an_ingest_under_a_forgotten_receipt_publishes_nothing_beside_a_retired_twin() {
+    let root = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(root.path()).unwrap();
+    seed_domain(&store);
+    let sent = || request("note", b"The gateway listens on 48213.".to_vec());
+    let first = store.ingest_exact_artifact(sent()).unwrap();
+    let twin = store
+        .ingest_exact_artifact(request("twin", sent().payload))
+        .unwrap();
+    retire(&store, "evidence-object-note");
+    retire(&store, "evidence-object-twin");
+    let path = artifact_path(root.path(), &first.digest);
+    fs::remove_file(&path).unwrap();
+    assert_eq!(forget(&store, "forget", "evidence-object-note"), Ok(true));
+    let stood = address_of(root.path(), &twin.evidence_id);
+
+    let alone = store.ingest_exact_artifact(sent()).unwrap_err();
+    assert_eq!(alone.kind(), ArtifactErrorKind::InvalidInput);
+    assert!(!path.exists());
+    let mut refused = None;
+    let batch = store.ingest_exact_artifacts_held_with(
+        source_fixture::intent("batch"),
+        vec![(sent(), None)],
+        None,
+        &mut refused,
+        |_, _| Ok(String::new()),
+    );
+    assert_eq!(batch.unwrap_err(), KernelError::Conflict);
+    assert_eq!(refused, Some(ArtifactErrorKind::InvalidInput));
+    assert!(!path.exists());
+    assert_eq!(staged_entries(root.path()), 0);
+    assert_eq!(reservation_count(root.path()), 0);
+    assert_eq!(address_of(root.path(), &twin.evidence_id), stood);
+    // Another request under the key is told so, as ever.
+    let other = ArtifactIngestRequest {
+        intent: intent("note", b"other bytes"),
+        ..sent()
+    };
+    let reused = store.ingest_exact_artifact(other).unwrap_err();
+    assert_eq!(reused.kind(), ArtifactErrorKind::OperationKeyReused);
 }
 
 #[test]

@@ -145,9 +145,11 @@ export function formatMemoryStatus(
     const count = formatMemoryCount(snapshot);
     const isUnsettled = memoryMarkedStale === null || memoryMarkedStale?.atLeast === true;
     const memoryBySearchAlone = isUnsettled ? 0 : (snapshot.memoryBySearchAlone ?? 0);
+    // The room of a block, which no status asks for, can leave more of the rest to the search.
+    const canBeMore = memoryBySearchAlone < memoryCount - (memoryMarkedStale?.count ?? 0);
     const part =
         memoryBySearchAlone < memoryCount
-            ? `${count}, ${memoryBySearchAlone}${memoryTruncated ? "+" : ""}`
+            ? `${count}, ${memoryBySearchAlone}${memoryTruncated || canBeMore ? "+" : ""}`
             : count;
     const served = memoryBySearchAlone > 0 ? `${part} by search alone` : count;
     const counted = `${served}${markedStale(snapshot)}`;
@@ -224,6 +226,8 @@ export interface StatusDetail extends SidebarSnapshot {
     /** The compaction-timing lines `/eidnara-status` prints, heading first; absent when the daemon reported no summarizer timeline. */
     compactionTiming?: string[];
     foldAuthorityLines?: string[];
+    /** What the model calls of Eidnara's daemon took, as `/eidnara-status` prints it, heading first; absent where the daemon counts none. */
+    modelUsage?: string[];
     awsCredentials: string;
     /** The daemon's search admission line; absent when the status carries no search admission block. */
     searchAdmission?: string;

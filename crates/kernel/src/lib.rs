@@ -22,6 +22,7 @@ mod current_input;
 mod durable_fs;
 mod eligibility;
 mod envelope;
+mod evidence_holder;
 mod evidence_liveness;
 mod facts;
 mod local_file;
@@ -79,6 +80,7 @@ pub use cas::{
     ArtifactEligibility, ArtifactError, ArtifactErrorKind, ArtifactGcResult, ArtifactHandle,
     ArtifactIngestRequest, BarrierConsumerStatus, DeletionBarrierStatus, EligibilityDeniedReason,
     MAX_PAYLOAD_BYTES, MAX_TEXT_FIELD_BYTES, ProviderEgress, exact_text_refusal,
+    is_forgotten_address,
 };
 #[cfg(feature = "test-support")]
 pub use cas::{
@@ -138,7 +140,9 @@ pub use memory_reviewer_hold::{
 };
 #[cfg(feature = "test-support")]
 pub use open::{ClassificationChange, OpenPhase};
-pub use open::{KernelError, KernelStore, kernel_baseline_digest, store_refused_by_its_record};
+pub use open::{
+    KernelError, KernelStore, kernel_baseline_digest, reads_within, store_refused_by_its_record,
+};
 pub use outbox::{ConsumerAbandonment, ConsumerTipSnapshot, OutboxEntry, OutboxPruneResult};
 pub use redaction::is_clean_identity;
 pub use retention::{
@@ -158,8 +162,8 @@ pub use review_staging::{
     REVIEW_WITNESS_KIND, ReviewBinding, ReviewDependencies, ReviewLifecycle, ReviewOwner,
     ReviewPayload, ReviewProposal, ReviewQuestionTemplate, ReviewReadError, ReviewReadRefusal,
     ReviewStageError, ReviewStageRefusal, ReviewStagedReference, ReviewStagedRow,
-    ReviewStagingSpec, ReviewSubject, SourceDependency, SourceSpan, SubjectOrigin, Uncertainty,
-    provisional_result_identity,
+    ReviewStagingSpec, ReviewSubject, SourceDependency, SourceSpan, SubjectOrigin,
+    TRANSIENT_DIGEST, Uncertainty, provisional_result_identity,
 };
 pub use scope::{
     CanonicalScope, Dimension, GraphOracle, MatchOutcome, ScopeFormError, ScopeMatchContext,

@@ -1718,15 +1718,17 @@ fn read_envelope() -> Result<StartupEnvelope, &'static str> {
     Ok(envelope)
 }
 
-/// The launcher writes the whole envelope and closes its end before the command's lifecycle work starts, so a read that is still open after this long has no writer that intends to finish.
+/// The launcher writes the whole envelope and closes its end before the command's lifecycle work starts, so a read that has not ended after this long has a writer that holds its end open, or a process that stood still.
 const LAUNCHER_ENVELOPE_READ: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// Separates an envelope the launcher wrote incorrectly from one the command could not read, because the lifecycle result reports the first as `harness_unavailable` and the second as `internal_error`.
+/// Separates an envelope the launcher wrote incorrectly from one the command could not read and from one that did not come in time, because the result of a `start` has a reason for each.
 #[derive(Debug, PartialEq, Eq)]
 pub enum LauncherEnvelopeError {
-    /// The bytes never arrived, exceeded the size bound, were not JSON, or carry an unknown schema.
+    /// The read had not ended when `LAUNCHER_ENVELOPE_READ` was over.
+    TimedOut,
+    /// The read failed, or its bytes exceeded the size bound, were not JSON, or carry an unknown schema.
     Unreadable(&'static str),
-    /// The envelope decoded as schema 1 but a harness descriptor or credential failed validation; `subreason` is the contract's closed `harness_unavailable` id for it.
+    /// The envelope decoded with the schema `LAUNCHER_ENVELOPE_SCHEMA` but failed `LauncherEnvelope::validate`; `subreason` is the contract's closed `harness_unavailable` id for it.
     Invalid {
         message: &'static str,
         subreason: &'static str,
@@ -1736,6 +1738,7 @@ pub enum LauncherEnvelopeError {
 impl LauncherEnvelopeError {
     pub fn message(&self) -> &'static str {
         match self {
+            Self::TimedOut => "launcher envelope read timed out",
             Self::Unreadable(message) | Self::Invalid { message, .. } => message,
         }
     }
@@ -1761,13 +1764,14 @@ fn envelope_subreason(message: &'static str) -> &'static str {
 /// Reads one size-capped launcher envelope from standard input.
 ///
 /// A terminal, empty input yields [`LauncherEnvelope::empty`]. `Unreadable` covers
-/// I/O failure, input above `MAX_ENVELOPE_BYTES`, malformed JSON, an unknown schema,
-/// or a pipe that reaches neither end of file nor the size bound within
-/// `LAUNCHER_ENVELOPE_READ`; `Invalid` covers a schema-1 envelope whose harness
-/// descriptors or credentials fail validation. The read runs on a helper thread so a
+/// I/O failure, input above `MAX_ENVELOPE_BYTES`, malformed JSON, or an unknown schema;
+/// `TimedOut` covers a read that has not ended within `LAUNCHER_ENVELOPE_READ`;
+/// `Invalid` covers an envelope of the schema `LAUNCHER_ENVELOPE_SCHEMA` that fails
+/// `LauncherEnvelope::validate`. The read runs on a helper thread so a
 /// writer that never closes its end cannot hold the command before it emits a result.
 pub fn read_launcher_envelope() -> Result<LauncherEnvelope, LauncherEnvelopeError> {
-    use LauncherEnvelopeError::Unreadable;
+    use LauncherEnvelopeError::{TimedOut, Unreadable};
+    use std::sync::mpsc::RecvTimeoutError;
     if std::io::IsTerminal::is_terminal(&std::io::stdin()) {
         return Ok(LauncherEnvelope::empty());
     }
@@ -1791,8 +1795,10 @@ pub fn read_launcher_envelope() -> Result<LauncherEnvelope, LauncherEnvelopeErro
         .map_err(|_| Unreadable("launcher envelope reader thread failed"))?;
     let bytes = match receiver.recv_timeout(LAUNCHER_ENVELOPE_READ) {
         Ok(Ok(bytes)) => bytes,
-        Ok(Err(_)) => return Err(Unreadable("launcher envelope read failed")),
-        Err(_) => return Err(Unreadable("launcher envelope read timed out")),
+        Ok(Err(_)) | Err(RecvTimeoutError::Disconnected) => {
+            return Err(Unreadable("launcher envelope read failed"));
+        }
+        Err(RecvTimeoutError::Timeout) => return Err(TimedOut),
     };
     if bytes.is_empty() {
         return Ok(LauncherEnvelope::empty());
@@ -1997,19 +2003,10 @@ pub fn run() -> Result<(), &'static str> {
         ..HarnessSelection::default()
     };
     let selection_credentials = envelope.credentials.clone();
-    let memory_reviewer_host = Arc::new(daemon::memory_reviewer::worker::MemoryReviewerHost {
-        supervisor: model_execution.supervisor(),
-        credentials: envelope
-            .credentials
-            .iter()
-            .map(|(name, value)| (name.clone(), zeroize::Zeroizing::new(value.clone())))
-            .collect(),
-        credential_identities: OnceLock::new(),
-        worker_instance: format!(
-            "memory_reviewer-worker:{}",
-            &envelope.payload_manifest_digest[..envelope.payload_manifest_digest.len().min(16)]
-        ),
-    });
+    let memory_reviewer_host = Arc::new(memory_reviewer_host(
+        &envelope,
+        model_execution.supervisor(),
+    ));
     let commit_selection = selection_commit_hook(
         selection,
         selection_credentials,
@@ -2094,6 +2091,26 @@ pub fn run() -> Result<(), &'static str> {
 
 /// How long the end of the serving mode waits for the runtime's threads, such as one that removes the lifecycle record behind a failed shutdown. Blocking work that outlasts this is cut at the process's exit. A graceful shutdown has joined the tasks it tracks by then; a write whose request was cancelled can be outside them.
 const RUNTIME_END: Duration = Duration::from_secs(1);
+
+fn memory_reviewer_host(
+    envelope: &StartupEnvelope,
+    supervisor: Arc<host_runtime::model_execution::supervisor::Supervisor>,
+) -> daemon::memory_reviewer::worker::MemoryReviewerHost {
+    daemon::memory_reviewer::worker::MemoryReviewerHost {
+        supervisor,
+        credentials: envelope
+            .credentials
+            .iter()
+            .map(|(name, value)| (name.clone(), zeroize::Zeroizing::new(value.clone())))
+            .collect(),
+        credential_identities: OnceLock::new(),
+        worker_instance: format!(
+            "memory_reviewer-worker:{}",
+            &envelope.payload_manifest_digest[..envelope.payload_manifest_digest.len().min(16)]
+        ),
+        names_bedrock_endpoint: envelope.bedrock.endpoint.is_some(),
+    }
+}
 
 /// Runs `work` on `runtime` and ends the runtime within [`RUNTIME_END`]. Dropping the runtime would wait for every thread of its blocking pool, also for one that loads a route's open from files that do not answer.
 fn run_to_end<T>(runtime: tokio::runtime::Runtime, work: impl Future<Output = T>) -> T {
@@ -2648,17 +2665,42 @@ mod tests {
     fn reviewer_host(
         credentials: &BTreeMap<String, String>,
     ) -> Arc<daemon::memory_reviewer::worker::MemoryReviewerHost> {
-        Arc::new(daemon::memory_reviewer::worker::MemoryReviewerHost {
-            supervisor: Arc::new(host_runtime::model_execution::supervisor::Supervisor::new(
-                Arc::new(joined_backend(Path::new("/nonexistent"), |_| Err("test"))),
-            )),
-            credentials: credentials
-                .iter()
-                .map(|(name, value)| (name.clone(), zeroize::Zeroizing::new(value.clone())))
-                .collect(),
-            credential_identities: OnceLock::new(),
-            worker_instance: "memory_reviewer-worker:test".to_owned(),
-        })
+        reviewer_host_beside(credentials, serde_json::json!({}))
+    }
+
+    /// The reviewer's host of a start whose envelope holds `bedrock`.
+    fn reviewer_host_beside(
+        credentials: &BTreeMap<String, String>,
+        bedrock: serde_json::Value,
+    ) -> Arc<daemon::memory_reviewer::worker::MemoryReviewerHost> {
+        let envelope = serde_json::from_value(serde_json::json!({
+            "schema": 1,
+            "data_dir": "/nonexistent",
+            "payload_manifest_digest": "test",
+            "credentials": credentials,
+            "bedrock": bedrock,
+        }))
+        .expect("a startup envelope");
+        let backend = joined_backend(Path::new("/nonexistent"), |_| Err("test"));
+        let supervisor =
+            host_runtime::model_execution::supervisor::Supervisor::new(Arc::new(backend));
+        Arc::new(memory_reviewer_host(&envelope, Arc::new(supervisor)))
+    }
+
+    /// The reviewer's own connection dials Bedrock's public address, so its host says whether the start names another for the user's calls. HTTP/1.1 is no address.
+    #[test]
+    fn the_memory_reviewer_host_says_whether_the_start_names_a_bedrock_endpoint() {
+        for (bedrock, names) in [
+            (serde_json::json!({}), false),
+            (serde_json::json!({"force_http1": true}), false),
+            (
+                serde_json::json!({"endpoint": "https://gateway.test/b"}),
+                true,
+            ),
+        ] {
+            let host = reviewer_host_beside(&BTreeMap::new(), bedrock.clone());
+            assert_eq!(host.names_bedrock_endpoint, names, "{bedrock}");
+        }
     }
 
     /// The committed selection retains direct API-key identities for rollback compatibility with older binaries that compare the full map on restart; the Bedrock identity goes to the MemoryReviewer host and an owner-only sibling file.

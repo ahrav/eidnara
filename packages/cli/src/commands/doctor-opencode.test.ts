@@ -11,6 +11,7 @@ import {
     realpathSync,
     rmSync,
     statSync,
+    symlinkSync,
     writeFileSync,
 } from "node:fs";
 import os, { tmpdir } from "node:os";
@@ -675,6 +676,9 @@ describe("doctor OpenCode conflict repair", () => {
                 expect(authority[0]).toContain(
                     `${eidnaraConfig}: not valid UTF-8, so Eidnara's daemon does not read it`,
                 );
+                expect(warns.filter((m) => m.includes("transient"))).toEqual([
+                    `[user config] ${eidnaraConfig}: the file does not read as a JSON object, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again`,
+                ]);
                 expect(successes.filter((m) => m.includes("parses as valid JSONC"))).toEqual([]);
                 const nobody = warns.filter((m) =>
                     m.startsWith(
@@ -688,7 +692,135 @@ describe("doctor OpenCode conflict repair", () => {
                 });
                 expect(readFileSync(opencodeConfigPath, "utf-8")).toBe(before);
             }
+            // A reference in the list is replaced by no one, so one that is not closed leaves the file whole.
+            writeFileSync(
+                eidnaraConfig,
+                '{ "retention": { "transient_tools": ["{env:MADE_UP"] }, "history_summarizer": { "model": "a/b" } }',
+            );
+            for (const lines of [errors, successes, warns]) lines.length = 0;
+            await runDoctor({ force: true });
+            expect(successes.filter((m) => m.includes("parses as valid JSONC"))).toHaveLength(1);
+            expect(warns.filter((m) => m.includes("tool's result is transient"))).toHaveLength(1);
         } finally {
+            warnSpy.mockRestore();
+            restore();
+        }
+    });
+
+    // Rejects a doctor that is silent where no tier file stands, and one that lists the file at the decoded or the folded place
+    // as the user's.
+    it("says why no user's file is read under a home that was not decoded or not resolved, and lists none", async () => {
+        const { configDir } = installIsolatedHome();
+        const root = join(configDir, "..", "..");
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        const { successes, restore } = captureDoctorLog();
+        const warns: string[] = [];
+        const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
+            warns.push(unjudged(message));
+        });
+        try {
+            for (const [home, stands, why] of [
+                [
+                    "home-\uFFFD",
+                    "home-\uFFFD",
+                    "the name of the directory that `XDG_CONFIG_HOME` gives is not UTF-8. Memory is off until it is.",
+                ],
+                [
+                    "missing/../cfg",
+                    "cfg",
+                    "the path that `XDG_CONFIG_HOME` gives goes up with `..` from a directory that is not there. Memory is off until that directory exists or the `..` is gone.",
+                ],
+            ]) {
+                process.env.XDG_CONFIG_HOME = `${root}/${home}`;
+                for (const text of [undefined, { memory: { enabled: true } }]) {
+                    for (const lines of [successes, warns]) lines.length = 0;
+                    if (text !== undefined) {
+                        mkdirSync(join(root, stands, "eidnara"), { recursive: true });
+                        writeJsonc(join(root, stands, "eidnara", "eidnara.jsonc"), text);
+                    }
+                    expect(await runDoctor({ cwd })).toBe(1);
+                    const said = warns.filter((line) =>
+                        line.includes(`Eidnara did not read your configuration: ${why}`),
+                    );
+                    expect(said).toHaveLength(1);
+                    expect(warns.join("\n")).not.toContain("No eidnara.jsonc found");
+                    expect(successes.join("\n")).not.toContain("Eidnara user");
+                }
+                // A key that no schema names ends the load, and its warnings with it.
+                const project = join(cwd, ".eidnara");
+                mkdirSync(project, { recursive: true });
+                writeJsonc(join(project, "eidnara.jsonc"), { no_such_key: 1 });
+                warns.length = 0;
+                expect(await runDoctor({ cwd })).toBe(1);
+                expect(warns).toContain(`Eidnara did not read your configuration: ${why}`);
+                rmSync(project, { recursive: true });
+            }
+        } finally {
+            warnSpy.mockRestore();
+            restore();
+        }
+    });
+
+    // One run for each look of the doctor at the variable, with the link made or taken away at that look. The folded place
+    // is the user's at no moment: with the link the file behind it is read, and without it none. Rejects a doctor that
+    // looks for the fault on one side alone of the path that it makes, and then lists the file at the folded place. The
+    // run without the change is the control: it lists the file behind the link, or says the sentence.
+    it.each([
+        "comes",
+        "goes away",
+    ])("lists no file at the folded place where a link %s at any look of a run at the home", async (what) => {
+        const { configDir } = installIsolatedHome();
+        const root = join(configDir, "..", "..");
+        const cwd = makeTempDir("eidnara-doctor-project-");
+        mkdirSync(join(root, "real", "deep"), { recursive: true });
+        for (const home of ["cfg", join("real", "cfg")]) {
+            mkdirSync(join(root, home, "eidnara"), { recursive: true });
+            writeJsonc(join(root, home, "eidnara", "eidnara.jsonc"), { memory: { enabled: true } });
+        }
+        const makeLink = () => symlinkSync(join("real", "deep"), join(root, "link"));
+        const { successes, restore } = captureDoctorLog();
+        const warns: string[] = [];
+        const warnSpy = spyOn(log, "warn").mockImplementation((message: string) => {
+            warns.push(unjudged(message));
+        });
+        // Each run says some dozen lines of its own.
+        const infoSpy = spyOn(log, "info").mockImplementation(() => {});
+        const given = process.env;
+        try {
+            let looks = 0;
+            for (let changesAt = 0; changesAt <= looks; changesAt++) {
+                rmSync(join(root, "link"), { force: true });
+                if (what === "goes away") makeLink();
+                process.env.XDG_CONFIG_HOME = `${root}/link/../cfg`;
+                for (const lines of [successes, warns]) lines.length = 0;
+                let reads = 0;
+                process.env = new Proxy(given, {
+                    get(env, name) {
+                        if (name === "XDG_CONFIG_HOME" && ++reads === changesAt) {
+                            if (what === "comes") makeLink();
+                            else rmSync(join(root, "link"));
+                        }
+                        return env[name as string];
+                    },
+                });
+                await runDoctor({ cwd });
+                process.env = given;
+                looks = Math.max(looks, reads);
+                const listed = successes.filter((line) => line.startsWith("Eidnara user config: "));
+                const folded = join(root, "cfg", "eidnara");
+                const wrong = listed.filter((line) => line.includes(folded));
+                expect({ changesAt, wrong }).toEqual({ changesAt, wrong: [] });
+                if (changesAt > 0) continue;
+                const behind = join(root, "real", "cfg", "eidnara", "eidnara.jsonc");
+                expect(listed).toEqual(what === "comes" ? [] : [`Eidnara user config: ${behind}`]);
+                const said = warns.filter((line) => line.includes("Eidnara did not read"));
+                expect(said).toHaveLength(what === "comes" ? 1 : 0);
+            }
+            // The variable was read through the stand-in, so the runs behind the first had their change.
+            expect(looks).toBeGreaterThan(0);
+        } finally {
+            process.env = given;
+            infoSpy.mockRestore();
             warnSpy.mockRestore();
             restore();
         }
@@ -903,7 +1035,7 @@ describe("doctor OpenCode read-only checks", () => {
         }
     });
 
-    it("warns that messages wait for a summarizer and can expire, until a model is named", async () => {
+    it("warns that messages wait for a summarizer and when they can be dropped, until a model is named", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
         writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);
@@ -1031,7 +1163,10 @@ describe("doctor OpenCode read-only checks", () => {
             process.env.EIDNARA_LOG_PATH = "false";
             const variable = '{ "memory": { "enabled": {env:EIDNARA_LOG_PATH} } }';
             expect(await lines(variable, "{}")).toEqual([]);
-            expect(successes).toContain("Eidnara user eidnara.jsonc parses as valid JSONC");
+            expect(successes).toContain(
+                "Eidnara user eidnara.jsonc parses as valid JSONC only behind the replacement of its tokens",
+            );
+            expect(successes).toContain("Eidnara project eidnara.jsonc parses as valid JSONC");
         } finally {
             infoSpy.mockRestore();
             restore();

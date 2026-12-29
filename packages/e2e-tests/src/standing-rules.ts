@@ -52,10 +52,10 @@ export interface Talk {
 }
 
 /** The last `<project-memory>` block of a request. The guidance in the system prompt names the tag as well. */
-export function memoryBlock(request: CapturedBedrockRequest): string {
+export function memoryBlock(request: Pick<CapturedBedrockRequest, "request">): string {
     const text = `${request.request?.system ?? ""}\n${request.request?.messages ?? ""}`;
     const end = text.lastIndexOf("</project-memory>");
-    const start = text.lastIndexOf("<project-memory>", end);
+    const start = text.lastIndexOf("<project-memory>\n", end);
     return end < 0 || start < 0 ? "" : text.slice(start, end);
 }
 
@@ -67,7 +67,8 @@ export function standingRules(request: CapturedBedrockRequest): string[] {
     const section = /<PROJECT_RULES(?: [^>]*)?>\n([\s\S]*?)\n<\/PROJECT_RULES>/.exec(
         memoryBlock(request),
     )?.[1];
-    return (section ?? "").split("\n").map((row) => row.replace(/^\S+: /, ""));
+    // A row goes on in the lines below it that are indented.
+    return (section ?? "").split(/\n(?! )/).map((row) => row.replace(/^\S+: /, ""));
 }
 
 const FIRST_FILLER = "filler turn 1:";
@@ -99,7 +100,7 @@ export function requestsFor(peer: BedrockPeer, prompt: string): CapturedBedrockR
     );
 }
 
-/** What memory holds of the project, by its text, with whether it is `visible` or only `labeled` for the search. */
+/** What memory holds of the project, by its text, with whether it is `visible` or only `labeled` for the search. A read that was refused or cut throws. */
 export async function storedStatements(
     host: HermeticHostStack,
     identity: BindIdentity,
@@ -111,7 +112,11 @@ export async function storedStatements(
         surface: "explicit_search",
         gated: false,
     });
-    const rows = (read.rows ?? []) as {
+    if (!Array.isArray(read.rows)) {
+        throw new Error(`memory was not read: ${JSON.stringify(read.state ?? read)}`);
+    }
+    if (read.truncated === true) throw new Error("memory was not read whole: the page was cut");
+    const rows = read.rows as {
         object?: { domain_id?: unknown };
         visibility?: unknown;
         decision?: { payload?: { summary?: unknown } } | null;
