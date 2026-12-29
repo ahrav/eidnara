@@ -98,6 +98,14 @@ function summarize(dir: string): void {
             console.log(`| ${state} | gateway, version ${String(gateway.versions)}, bound as ${String(gateway.name)} | ${KINDS.map((kind) => seen.get(kind)?.size ?? 0).join(" | ")} |`);
         }
     }
+    // Of the notes that the second person's searches found behind the tool's writes, those whose header names the writer.
+    const headers = entries
+        .filter((entry) => entry.kind === "tool" && entry.person === "B" && entry.label === "after-tool-search")
+        .flatMap((entry) => (entry.text ?? "").split("\n").filter((line) => /^\[\d+\] \[memory\] /.test(line)))
+        .filter((line) => byId.get(/id=(mem_[0-9a-f]{32})/.exec(line)?.[1] ?? "")?.source_id === "eidnara_memory");
+    console.log(
+        `\nnotes in the second person's search results behind the tool's writes: ${headers.length}; with the writer's name in the header: ${headers.filter((line) => / author=\S+ /.test(line)).length}`,
+    );
     const notes = entries.filter((entry) => entry.kind === "note") as unknown as { token: string; form: string; answer: string }[];
     const kept = notes.filter((note) => note.answer.includes('"keptFor"'));
     console.log(`\nnotes written: ${notes.length}; answered as kept for one person: ${["verbatim", "close", "loose", "control"].map((form) => `${form} ${kept.filter((note) => note.form === form).length} of ${notes.filter((note) => note.form === form).length}`).join(", ")}`);
