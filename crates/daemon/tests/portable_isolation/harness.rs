@@ -836,6 +836,9 @@ pub struct Table {
     reported: Vec<(&'static str, Report)>,
     lines: Vec<String>,
     finished: bool,
+    /// The names the case has, where its test gave them at its start: a case that stops at a failure then says which
+    /// of them did not report.
+    pinned: &'static [&'static str],
 }
 
 impl Table {
@@ -846,7 +849,64 @@ impl Table {
             reported: Vec::new(),
             lines: Vec::new(),
             finished: false,
+            pinned: &[],
         }
+    }
+
+    /// [`Self::new`] of a case that names its probes at its start, so that its run line holds them also where the case
+    /// stops at a failure.
+    pub fn of(case: &'static str, title: &'static str, pinned: &'static [&'static str]) -> Self {
+        let mut table = Self::new(case, title);
+        table.pinned = pinned;
+        table
+    }
+
+    /// The case's table as far as its probes reported, under a title that ends in `note`.
+    fn rendered(&self, note: &str) -> String {
+        format!(
+            "\n### Case {}: {} ({}){note}\n\n\
+             | row | probe | answered today | isolation requires, or the contract says | verdict | class | unit |\n\
+             | --- | --- | --- | --- | --- | --- | --- |\n{}\n",
+            self.case,
+            self.title,
+            daemon_kind(),
+            self.lines.join("\n")
+        )
+    }
+
+    /// The case's line of the run, which a reader counts beside the counts line: the daemon, how many names the case
+    /// pinned, how many probes reported themselves in each way, whether the case stopped at a failure and behind which
+    /// probe, and the pinned names that did not report. The counts line holds the registry's rows and nothing of a
+    /// run; this line is the run's.
+    fn run_line(&self, pinned: &[&str], stopped: bool) -> String {
+        let count = |kind: Report| {
+            let of_kind = self.reported.iter().filter(|(_, report)| *report == kind);
+            of_kind.count()
+        };
+        let reported = |name: &&str| self.reported.iter().any(|(probe, _)| probe == name);
+        let not_reached: Vec<&str> = pinned
+            .iter()
+            .copied()
+            .filter(|name| !reported(name))
+            .collect();
+        let last = self.reported.last().map_or("-", |(name, _)| name);
+        format!(
+            "isolation-run case={} daemon={} pinned={} same={} registered={} not_run={} failed={} stopped_behind={} \
+             not_reached={}",
+            self.case,
+            if real_build() { "build" } else { "fixture" },
+            pinned.len(),
+            count(Report::Same),
+            count(Report::Registered),
+            count(Report::NotRun),
+            u8::from(stopped),
+            if stopped { last } else { "-" },
+            if not_reached.is_empty() {
+                "-".to_owned()
+            } else {
+                not_reached.join(",")
+            },
+        )
     }
 
     fn report(&mut self, name: &'static str, report: Report, cells: String) {
@@ -920,28 +980,60 @@ impl Table {
     /// Prints the table, and fails where the case's probes, its `pinned` names and its rows disagree, or where a probe
     /// did not run that this daemon does not leave out.
     pub fn finish(self, pinned: &[&str]) {
-        println!(
-            "\n### Case {}: {} ({})\n\n\
-             | row | probe | answered today | isolation requires, or the contract says | verdict | class | unit |\n\
-             | --- | --- | --- | --- | --- | --- | --- |\n{}\n",
-            self.case,
-            self.title,
-            daemon_kind(),
-            self.lines.join("\n")
-        );
+        println!("{}\n{}\n", self.rendered(""), self.run_line(pinned, false));
         assert_eq!(self.faults(pinned), Vec::<String>::new());
     }
 }
 
 impl Drop for Table {
-    /// A table that is dropped without its last step fails its test, unless that test is failing already.
+    /// A table that is dropped without its last step fails its test, unless that test is failing already. Then it prints
+    /// the rows that reported ahead of the failure and the case's run line, so that the failed run says which probes it
+    /// held and which it did not reach.
     fn drop(&mut self) {
+        if !self.finished && std::thread::panicking() {
+            let text = format!(
+                "{}\n{}\n",
+                self.rendered(", stopped at a failure"),
+                self.run_line(self.pinned, true)
+            );
+            // A print that fails here would be a second panic, which ends the process.
+            let _ = catch_unwind(AssertUnwindSafe(|| println!("{text}")));
+            return;
+        }
         assert!(
-            self.finished || std::thread::panicking(),
+            self.finished,
             "case {} ended without the check of its names against its rows",
             self.case
         );
     }
+}
+
+/// A case's run line says how each probe reported, and for a case that stopped at a failure behind which probe it
+/// stopped and which pinned names did not report. A line that counted the pinned names as reported, or that left the
+/// unreached names out, would read as a whole run.
+#[test]
+fn a_run_line_names_what_reported_and_what_did_not() {
+    let pinned = ["0.1", "0.2", "0.3"];
+    let mut table = Table::new("0", "a case that holds no row");
+    let daemon = if real_build() { "build" } else { "fixture" };
+    table.same("0.2", "", "", "");
+    assert_eq!(
+        table.run_line(&pinned, true),
+        format!(
+            "isolation-run case=0 daemon={daemon} pinned=3 same=1 registered=0 not_run=0 failed=1 stopped_behind=0.2 \
+             not_reached=0.1,0.3"
+        )
+    );
+    table.not_run("0.1", "a reason");
+    table.registered_in(Vec::new(), "0.3", ["none", "", ""]);
+    assert_eq!(
+        table.run_line(&pinned, false),
+        format!(
+            "isolation-run case=0 daemon={daemon} pinned=3 same=1 registered=1 not_run=1 failed=0 stopped_behind=- \
+             not_reached=-"
+        )
+    );
+    table.finished = true;
 }
 
 /// The message of a step that failed.

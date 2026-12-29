@@ -38,9 +38,10 @@ const NAMES: [&str; 21] = [
 #[tokio::test]
 async fn case6_identical_names() {
     let (one, other) = (Site::start().await, Site::start().await);
-    let mut table = Table::new(
+    let mut table = Table::of(
         "6",
         "two organizations with identical names, paths and session identifiers",
+        &NAMES,
     );
     // Both organizations' hosts send this Bind, byte for byte.
     let admin = Who::new("main", "admin");

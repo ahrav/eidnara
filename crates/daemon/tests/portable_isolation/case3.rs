@@ -27,7 +27,7 @@ const NAMES: [&str; 9] = [
 #[tokio::test]
 async fn case3_two_organizations() {
     let (one, other) = (Site::start().await, Site::start().await);
-    let mut table = Table::new("3", "two organizations");
+    let mut table = Table::of("3", "two organizations", &NAMES);
     let (acme, globex) = (Who::new("acme", "ann"), Who::new("globex", "gil"));
     let copper = (one.write(&acme, "price", "acme prices the copper contract at ninety")).await;
     let zinc = (one.write(&globex, "price", "globex prices the zinc contract at forty")).await;

@@ -23,7 +23,7 @@ const NAMES: [&str; 9] = [
 #[tokio::test]
 async fn case4_a_shared_project() {
     let (one, other) = (Site::start().await, Site::start().await);
-    let mut table = Table::new("4", "a shared project");
+    let mut table = Table::of("4", "a shared project", &NAMES);
     let project = one.project("harbor-app");
     let rule: BTreeSet<String> = ["mem-release-rule".to_owned()].into();
     (one.plugin_put(

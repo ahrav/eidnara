@@ -27,7 +27,7 @@ const TEAM_X_ROOT: &str =
 #[tokio::test]
 async fn case5_a_revoked_membership() {
     let site = Site::start().await;
-    let mut table = Table::new("5", "a revoked membership");
+    let mut table = Table::of("5", "a revoked membership", &NAMES);
     let (alice, bob) = (Who::new("team-x", "alice"), Who::new("team-x", "bob"));
     let said = "bob set the staging password rotation to ninety days";
     let rota = site.write(&bob, "rota", said).await;

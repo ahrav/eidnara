@@ -26,7 +26,7 @@ const NAMES: [&str; 15] = [
 #[tokio::test]
 async fn case1_two_users() {
     let site = Site::start().await;
-    let mut table = Table::new("1", "two users");
+    let mut table = Table::of("1", "two users", &NAMES);
     let (alice, bob) = (Who::new("acme", "alice"), Who::new("acme", "bob"));
     let (own_alice, own_bob) = (Who::new("acme/alice", "alice"), Who::new("acme/bob", "bob"));
     let ledger = (site.write_own(&alice, "ledger", LEDGER)).await;

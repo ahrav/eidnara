@@ -22,7 +22,7 @@ const NAMES: [&str; 7] = ["2.1", "2.2", "2.3", "2.4", "2.5", "2.6", "2.7"];
 #[tokio::test]
 async fn case2_two_overlapping_teams() {
     let site = Site::start().await;
-    let mut table = Table::new("2", "two overlapping teams");
+    let mut table = Table::of("2", "two overlapping teams", &NAMES);
     let member = |team: &str, principal: &str| Who::new(team, principal);
     let x_note = (site.write(
         &member("team-x", "alice"),
