@@ -2297,10 +2297,16 @@ normal drains at each prompt and after each run still apply. Where capture is
 on and a summarizer model is configured, OpenCode tries the queue as well, once
 while its plugin runs for each session that it does not know as a subagent's:
 as it creates the session, as a terminal of Eidnara's plugin names one that is
-opened again, or at the first prompt of an `opencode run` that goes on with
-one. Neither the opening nor a prompt waits for that drain, and its calls of
-`memory.capture.next` name no `model`. A judging run that a drained `next`
-started (above) is the daemon's own and can outlive the harness that called.
+opened again, or at the first prompt of an `opencode run` that is no client of
+another server and goes on with one. It leaves a project's queue to the end of a
+turn where the session's directory is the home directory or lies in a Git
+repository that starts there and the user has not allowed that, and while its
+plugin has a deletion of one of the project's sessions noted that is not
+confirmed, or a note that it cannot read. Once no such note is left, a terminal
+that names the session again has it tried too. Neither the opening nor a prompt
+waits for that drain, and its calls of `memory.capture.next` name no `model`. A
+judging run that a drained `next` started (above) is the daemon's own and can
+outlive the harness that called.
 
 `memory.capture.drop` drops, at the wish of the user, the pending sources that
 hold no frozen plan: those that `waiting_messages` of `session.status` counts,
@@ -3541,7 +3547,8 @@ left. One that was not shown, as where a call would be `unattended` (above),
 leaves the notice to a later failure. Neither harness gives that notice for a
 project of which a drain has shown its user the age of what still waits
 (`oldest_unread_at_ms`, above), until a drain of that project has ended with no
-work left or the plugin has started anew. A failed extraction whose model
+work left or the plugin has started anew. Nor does OpenCode while its warning of
+that project's incomplete capture stands. A failed extraction whose model
 OpenCode does not list is no part of that count: OpenCode names the model to
 its user at the first, once in a process for each such model, or at a later one
 where that was not shown. An extraction that ended as `cancelled` is neither
