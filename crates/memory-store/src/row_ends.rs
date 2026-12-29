@@ -505,9 +505,10 @@ impl DurableWriteFamily {
                 CLAIMS,
                 STATE,
             ],
-            // The first two kinds hold the text, which each of their ends but the session's own empties: the row is then of
-            // the third. A failure or a refusal does so at the cap of attempts alone, and a conflict below the cap turns the
-            // second kind into the first. Of the product's calls a later enqueue and the daemon's pass read the clocks.
+            // The first two kinds hold the text, which each of their ends empties but the memory store's own delete of the
+            // session: the row is then of the third. With a Kernel `session.delete` empties it so ahead of that delete. A failure or
+            // a refusal does so at the cap of attempts alone, and a conflict below the cap turns the second kind into the first.
+            // Of the product's calls a later enqueue and the daemon's pass read the clocks.
             Self::MemoryCapture => &[
                 Kind(
                     "memory_capture_jobs",

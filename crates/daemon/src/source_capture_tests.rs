@@ -1867,8 +1867,14 @@ fn retire_pages(
     pages: usize,
 ) -> Result<bool, kernel::KernelError> {
     let mut artifacts = HashSet::new();
-    let retired =
-        source_capture::retire_session_pages(store, session, page_rows, pages, &mut artifacts);
+    let retired = source_capture::retire_session_pages(
+        store,
+        session,
+        page_rows,
+        pages,
+        &mut artifacts,
+        &mut || Ok(()),
+    );
     source_capture::hand_over(store, &artifacts);
     retired
 }
@@ -2091,14 +2097,155 @@ async fn session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_bet
     let tip = store.tip().unwrap() + 2;
     let page = source_capture::session_page_intent(other, &[evidence, format!("@{tip}")]);
     store.commit(page, |_| Ok(String::new())).unwrap();
+    // A message of that session waits to be read. The delete ends it ahead of its first page: where that write fails, nothing is retired, and where a later page is refused, the message has ended.
+    let queue = handler.store().unwrap();
+    let message = memory_store::memory_capture::CaptureSource {
+        project: &digest,
+        harness: "opencode",
+        session_id: "ses_other",
+        message_id: "msg_waits",
+        role: "user",
+        text: "Keep each commit small.",
+    };
+    queue.enqueue_memory_capture(message, now_ms()).unwrap();
+    let waiting = || queue.memory_capture_status(&digest).unwrap().pending;
+    let fault = "CREATE TRIGGER kept BEFORE UPDATE ON memory_capture_jobs BEGIN SELECT RAISE(ABORT,'kept'); END";
+    queue.execute_tag_sql_for_test(fault).unwrap();
+    let failed = delete_on(&handler.core, test_route(8), "ses_other").await;
+    assert_eq!(failed["error"], "store_write_failed", "{failed}");
+    let stands = (waiting(), live_for_session(&store, "ses_other").len());
+    assert_eq!(stands, (1, others));
+    let unavailable = crate::use_outcome_writer::LifecycleWrite::DeleteKernelUnavailable;
+    assert_eq!(handler.use_outcome_lifecycle.get(unavailable), 0);
+    queue.execute_tag_sql_for_test("DROP TRIGGER kept").unwrap();
     let refused = delete_on(&handler.core, test_route(8), "ses_other").await;
     assert_eq!(refused["error"], "source_retirement_failed", "{refused}");
+    assert_eq!(waiting(), 0);
     assert!(live_for_session(&store, "ses_other").is_empty());
     assert!(!object_of(dir.path(), &of_other[0]).exists());
     // The refusal is the replay: the tip stands, so the same page meets its receipt again.
     let one = NonZeroUsize::new(1).unwrap();
     let replayed = retire_pages(&store, other, one, usize::MAX);
     assert_eq!(replayed, Err(kernel::KernelError::Conflict));
+    // It is a page of captures alone, whose descriptors have ended. What runs ahead of a page runs ahead of this one too.
+    let mut fails = || Err(kernel::KernelError::Held);
+    let none = &mut HashSet::new();
+    let ahead =
+        source_capture::retire_session_pages(&store, other, one, usize::MAX, none, &mut fails);
+    assert_eq!(ahead, Err(kernel::KernelError::Held));
+}
+
+/// A delete that ends between the two stores leaves none of its session's waiting messages to anybody. One laid state holds
+/// a typed message of the session, one with a prepared answer, and a typed one of another session of the same project and
+/// harness. While the Kernel is starting the delete is refused, and all three wait as they were. With it open the delete
+/// stops behind its Kernel step: the other session is handed its own message alone. The delete sent again answers `ok`,
+/// and each message counts as ended once. Between the two deletes the session's message offered again is answered with its
+/// job and stays unread, and the ended ones count as neither failed nor given up. The session has no captured source and
+/// no use record. It rejects a delete with
+/// no such write, a write ahead of the Kernel's answer, one that a page of the sources alone makes, one for the whole
+/// project, one that passes over a prepared answer, and one that the repeat trips over or counts again.
+#[tokio::test]
+async fn a_delete_that_ends_between_the_stores_hands_out_no_waiting_message_of_its_session() {
+    let producer = Arc::new(ProducerState::default());
+    let (handler, store, dir, project) = handler_with_store(producer, default_test_config());
+    handler.kernel.set_expected(true);
+    for (route, session, id, text) in [
+        (7, SESSION, "typed", "Staging listens on port 4321."),
+        (7, SESSION, "prepared", "Releases are cut on Mondays."),
+        (8, "ses_other", "other", "Keep each commit small."),
+    ] {
+        let binding = SessionBinding {
+            session: session.to_owned(),
+            ..capture_binding(&project, "pi")
+        };
+        handler.bind_route(test_route(route), binding);
+        let request = json!({"method": "memory.capture", "session_id": session,
+            "messages": [{"id": id, "role": "user", "text": text}]});
+        let taken = handler
+            .handle_memory_capture(test_route(route), &request)
+            .await;
+        assert_eq!(tool_body(taken)["state"], "accepted");
+    }
+    let key = capture_key(&project);
+    let queued = store.pending_memory_captures(&key, "pi", now_ms()).unwrap();
+    let answered = queued.iter().find(|job| job.message_id == "prepared");
+    let plan = r#"{"version":3,"model":"custom-native/model","existing":[],"memories":[]}"#;
+    store
+        .prepare_memory_capture(answered.unwrap().row(), plan)
+        .unwrap();
+    // Each message as `id|text|prepared answer|state`, where the state of an ended one is the word it keeps. The status counts one under this word as neither failed nor pending.
+    let messages = || {
+        let rows = "SELECT group_concat(message_id||'|'||text||'|'||ifnull(prepared_json,'')||'|'||
+            iif(commit_seq IS NOT NULL,'stored',iif(abandoned_at_ms IS NULL,'waits',last_error)),char(10) ORDER BY rowid)
+            FROM memory_capture_jobs";
+        let read = |row: &rusqlite::Row| row.get::<_, String>(0);
+        store
+            .with_conn_for_test(|conn| conn.query_row(rows, [], read))
+            .unwrap()
+    };
+    let ended = || {
+        let overview = store.memory_capture_overview(now_ms(), &HashSet::new());
+        overview.unwrap().ended_since_open
+    };
+
+    let refused = delete_session(&handler, SESSION).await;
+    assert_eq!(refused["error"], "kernel_unavailable", "{refused}");
+    let whole = format!(
+        "typed|Staging listens on port 4321.||waits\nprepared|Releases are cut on Mondays.|{plan}|waits\nother|Keep each commit small.||waits"
+    );
+    assert_eq!(messages(), whole);
+
+    let root = dir.path().join("kernel");
+    handler
+        .kernel
+        .open(root, StoreOpenPolicy::default(), handler.cancel.clone())
+        .await;
+    handler
+        .source_capture
+        .stop_after_retirement
+        .store(true, std::sync::atomic::Ordering::Release);
+    let stopped = delete_session(&handler, SESSION).await;
+    assert_eq!(stopped["error"], "injected_stop", "{stopped}");
+    let again = json!({"method": "memory.capture", "session_id": SESSION,
+        "messages": [{"id": "typed", "role": "user", "text": "Staging listens on port 4321."}]});
+    let replayed = tool_body(handler.handle_memory_capture(test_route(7), &again).await);
+    let job = &queued
+        .iter()
+        .find(|job| job.message_id == "typed")
+        .unwrap()
+        .job_id;
+    assert_eq!(replayed, json!({"state": "accepted", "jobs": [job]}));
+    let next = json!({"method": "memory.capture.next", "session_id": "ses_other",
+        "model": "custom-native/model"});
+    let work = tool_body(
+        handler
+            .handle_native_capture_next(test_route(8), &next)
+            .await,
+    );
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let handed: Vec<&Value> = prompt["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|message| &message["text"])
+        .collect();
+    assert_eq!(handed, ["Keep each commit small."], "{}", messages());
+    let others = "other|Keep each commit small.||waits";
+    assert_eq!(
+        messages(),
+        format!("typed|||dropped_by_user\nprepared|||dropped_by_user\n{others}")
+    );
+    assert_eq!(ended(), 2);
+    assert_eq!(work["given_up"], Value::Null, "{work}");
+    let status = json!({"method": "memory.capture.status", "session_id": "ses_other"});
+    let status = tool_body(handler.handle_memory_capture_status(test_route(8), &status));
+    let counts = ["pending", "prepared", "completed", "failed"].map(|count| &status[count]);
+    assert_eq!(counts, [1, 0, 0, 0], "{status}");
+
+    let deleted = delete_session(&handler, SESSION).await;
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    assert_eq!(messages(), others);
+    assert_eq!(ended(), 2);
 }
 
 /// What a hand-over to the collector meets fails nothing of the delete. With one unlink refused, the delete answers `ok`, each capture of the session is refused by its evidence id, and one object alone of those that nothing else holds still stands. With the writer busy for a hand-over's whole wait, here in the first one's unlink, the delete answers `ok` behind that one wait and leaves the others to the collector. With two unlinks that take more than half a wait each, every object goes, since each hand-over has a wait of its own. It rejects a delete that answers the collector's error, hand-overs that end at the first one, hand-overs that each wait anew, and hand-overs that share one wait.
@@ -2683,12 +2830,26 @@ async fn session_retirement_crosses_inventory_snapshots_and_stops_at_its_page_bo
     consumers_have_passed(&store);
     store.fail_commit_record_writes_for_test(true);
     let mut artifacts = HashSet::new();
+    let mut ran_ahead = 0;
     for left in ["one page", "none"] {
-        let refused =
-            source_capture::retire_session_pages(&store, session, one, usize::MAX, &mut artifacts);
+        let refused = source_capture::retire_session_pages(
+            &store,
+            session,
+            one,
+            usize::MAX,
+            &mut artifacts,
+            &mut || {
+                ran_ahead += 1;
+                Ok(())
+            },
+        );
         assert_eq!(refused, Err(kernel::KernelError::Io), "{left} left");
         assert!(live_for_session(&store, SESSION).is_empty());
     }
+    assert_eq!(
+        ran_ahead, 1,
+        "a listing that fails ahead of a page runs nothing"
+    );
     store.fail_commit_record_writes_for_test(false);
     assert!(object_of(dir.path(), &last).exists());
     source_capture::hand_over(&store, &artifacts);
