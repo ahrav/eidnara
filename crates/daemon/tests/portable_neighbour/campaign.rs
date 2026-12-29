@@ -214,7 +214,7 @@ async fn three(steps: &[Step], seed: u64, kind: Kind, settings: &Settings) -> Va
             &mut compared,
         );
         differences.extend(found);
-        if *who == 0 && settings.control > 0 && seed % settings.control == 0 {
+        if *who == 0 && settings.control > 0 && seed.is_multiple_of(settings.control) {
             let second = play(&alone(steps, 0), kind, &dirs, bound).await;
             let unequal = compare(
                 0,
@@ -615,7 +615,7 @@ fn beside(seed: u64, kind: Kind, settings: &Settings) -> Value {
     };
     let single = once();
     let mut control = Value::Null;
-    if settings.control > 0 && seed % settings.control == 0 {
+    if settings.control > 0 && seed.is_multiple_of(settings.control) {
         let unequal = compare(
             0,
             &single.answers[0],
