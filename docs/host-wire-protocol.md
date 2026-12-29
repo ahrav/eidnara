@@ -2134,7 +2134,7 @@ search tool prints no `Contested by` line for it once it has read the
 contesting row and found a pasted block; while it cannot read that row, the
 rule for a contesting fact that cannot be read applies (below): the line
 names the id without text and a note says so. The statement's rationale,
-which a search result shows as stored within its field, holds the id, and
+which a search result shows within its field, holds the id, and
 the block stays a search result of its own. The exception is to what is
 shown. Review, the `contested` mark of a reference memory, and the settling
 of a repeated statement read a stored contest by its presence and not by
