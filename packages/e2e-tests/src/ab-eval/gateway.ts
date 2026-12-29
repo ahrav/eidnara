@@ -614,8 +614,16 @@ export class BedrockGateway {
         // Outside seat h290: how much of the agent's request repeats the one before it from its first character on, in
         // the order in which a provider's cache reads a request (tools, system, messages). No run of the tree's own sets
         // the variable.
-        if (process.env.H290_CACHE !== undefined && this.options.role === "main" && caller === "main") {
-            const text = JSON.stringify([body.toolConfig ?? null, body.system ?? null, body.messages ?? null]);
+        if (
+            process.env.H290_CACHE !== undefined &&
+            this.options.role === "main" &&
+            caller === "main"
+        ) {
+            const text = JSON.stringify([
+                body.toolConfig ?? null,
+                body.system ?? null,
+                body.messages ?? null,
+            ]);
             const before = this.h290Before;
             const most = Math.min(text.length, before.length);
             let same = 0;

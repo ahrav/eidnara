@@ -179,7 +179,10 @@ function eidnaraUserConfig({ connectionFile, modelRef, spec }: Arm): Record<stri
                 history_summarizer: { model: modelRef },
                 execute_threshold_percentage: 65,
                 context_researcher: {},
-                memory: { auto_capture: true, ...(spec.memory === "eidnara_off" && { enabled: false }) },
+                memory: {
+                    auto_capture: true,
+                    ...(spec.memory === "eidnara_off" && { enabled: false }),
+                },
             },
             "H290_USER_CONFIG",
         );
@@ -607,7 +610,9 @@ export class PiArm extends Arm {
             XDG_CACHE_HOME: join(this.ctx.root, "home/cache"),
             EIDNARA_LOG_PATH: join(this.ctx.root, "eidnara.log"),
             // Outside seat h290: the level of the plugin's log, where a variant names one.
-            ...(process.env.H290_LOG_LEVEL !== undefined && { EIDNARA_LOG_LEVEL: process.env.H290_LOG_LEVEL }),
+            ...(process.env.H290_LOG_LEVEL !== undefined && {
+                EIDNARA_LOG_LEVEL: process.env.H290_LOG_LEVEL,
+            }),
             PI_OFFLINE: "1",
             PI_SKIP_VERSION_CHECK: "1",
             ...switches,
@@ -810,7 +815,9 @@ export class OpencodeArm extends Arm {
                 HOME: join(this.ctx.root, "home"),
                 XDG_STATE_HOME: join(this.ctx.root, "home/state"),
                 EIDNARA_LOG_PATH: join(this.ctx.root, "eidnara.log"),
-                ...(process.env.H290_LOG_LEVEL !== undefined && { EIDNARA_LOG_LEVEL: process.env.H290_LOG_LEVEL }),
+                ...(process.env.H290_LOG_LEVEL !== undefined && {
+                    EIDNARA_LOG_LEVEL: process.env.H290_LOG_LEVEL,
+                }),
                 PATH: `${sbin}:${process.env.PATH ?? ""}`,
             },
         });

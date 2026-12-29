@@ -34,7 +34,8 @@ export function callerOf(request: ConverseRequest): Caller {
         return "memory_classifier";
     }
     if (request.system.includes("You are ContextResearcher")) return "context_researcher";
-    if (request.system.includes("You sort statements that a user made to a coding agent")) return "block_order";
+    if (request.system.includes("You sort statements that a user made to a coding agent"))
+        return "block_order";
     if (request.messages.includes("<new_messages>")) return "history_summarizer";
     return "conversation";
 }
