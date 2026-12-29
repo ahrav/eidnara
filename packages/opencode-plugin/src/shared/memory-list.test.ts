@@ -362,6 +362,10 @@ describe("renderMemoryList", () => {
         };
         h.capture(1, "User stated: Use port 5000.", false);
         h.capture(2, "User stated: Use port 4321.", true, late(id(1)));
+        // The rule stands on the page that was read, so behind the page's own two calls it is not asked for again.
+        h.transport.calls.length = 0;
+        expect(`${await h.list()}\n`).toContain(`\n${row(2, 1)}\n`);
+        expect(h.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
         // Kept for search for another reason, and one whose rule no read serves.
         h.capture(3, "User stated: Use port 4321.", true, { lifetime: "request" });
         h.capture(4, "User stated: Use port 4321.", true, late(id(99)));
@@ -461,6 +465,19 @@ describe("renderMemoryList", () => {
                     ? { state: { kind: "unavailable", reason: "store_unavailable" } }
                     : call(request);
             for (const text of await lists()) expect(text).not.toContain(said);
+            h.transport.call = call;
+            // The question for the rule's own marks goes out behind the page's, and for a labeled rule alone. Without
+            // its answer nothing says that the rule is not marked stale, so it is not said to stand.
+            h.transport.call = async (request) => {
+                const { ids } = request.body as { ids?: string[] };
+                return request.method === "kernel.chain" && ids?.join() === id(1)
+                    ? { state: { kind: "unavailable", reason: "store_unavailable" } }
+                    : call(request);
+            };
+            for (const text of await lists()) {
+                if (isLabeled) expect(text, what).not.toContain(said);
+                else expect(text, what).toContain(line);
+            }
             h.transport.call = call;
             // A statement that the user marked stale says that alone.
             late.disposition = "stale";
