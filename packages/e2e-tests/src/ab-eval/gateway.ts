@@ -409,6 +409,8 @@ export class BedrockGateway {
     private readonly openCalls = new Set<AbortController>();
     /** Forwarded calls by the turn they began under, since a call can finish during a later turn. */
     private readonly forwardedByTurn = new Map<string, number>();
+    /** Outside seat h290: the agent's request before this one, as a cache would hold it. */
+    private h290Before = "";
     /**
      * The tool calls that answers asked the harness for, also where no later request holds them. An answer that failed
      * leaves none, since the harness asks for it again; one that the harness gave up leaves those it had asked for.
@@ -607,6 +609,21 @@ export class BedrockGateway {
         }
         const caller = classify(body);
         const scope = this.scope;
+        // Outside seat h290: how much of the agent's request repeats the one before it from its first character on, in
+        // the order in which a provider's cache reads a request (tools, system, messages). No run of the tree's own sets
+        // the variable.
+        if (process.env.H290_CACHE !== undefined && this.options.role === "main" && caller === "main") {
+            const text = JSON.stringify([body.toolConfig ?? null, body.system ?? null, body.messages ?? null]);
+            const before = this.h290Before;
+            const most = Math.min(text.length, before.length);
+            let same = 0;
+            while (same < most && text.charCodeAt(same) === before.charCodeAt(same)) same++;
+            this.h290Before = text;
+            appendFileSync(
+                process.env.H290_CACHE,
+                `${JSON.stringify({ arm: this.options.arm, turn: scope?.key ?? null, chars: text.length, same, ts: Date.now() })}\n`,
+            );
+        }
         const toolsOffered = (body.toolConfig?.tools ?? []).flatMap((tool) =>
             tool.toolSpec ? [tool.toolSpec.name] : [],
         );

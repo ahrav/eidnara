@@ -23,7 +23,7 @@ export interface Variant {
 
 export const VARIANTS: Record<string, Variant> = {
     base: { note: "the defaults: a file with the daemon's place and the summarizer's model alone" },
-    spelled: { spelled: true, note: "control: the driver's own file, which spells seven defaults out" },
+    spelled: { spelled: true, note: "control: the driver's own file, which spells eight defaults out" },
     "harness-alone": { means: "none", note: "control: the harness without Eidnara (means none)" },
     "memory-off": { means: "eidnara_off", noCaptureWait: true, note: "memory.enabled false (means eidnara_off)" },
     "capture-off": { over: { memory: { auto_capture: false } }, noCaptureWait: true, note: "memory.auto_capture false" },
@@ -73,3 +73,5 @@ export const LOG_LEVELS: Record<string, string> = { "log-warn": "warn", "log-off
 VARIANTS["log-warn"] = { note: "EIDNARA_LOG_LEVEL unset (debug) -> warn, in the harness's environment" };
 VARIANTS["log-off"] = { note: "EIDNARA_LOG_LEVEL unset (debug) -> off, in the harness's environment" };
 VARIANTS["ttl-long"] = { over: { cache_ttl: "1h" }, note: "cache_ttl 5m -> 1h, for the run with a wait" };
+VARIANTS["budget-double"] = { over: { memory: { injection_budget_tokens: 8000 } }, note: "memory.injection_budget_tokens 4000 -> 8000, for the day that fills the block" };
+VARIANTS["budget-most"] = { over: { memory: { injection_budget_tokens: 20000 } }, note: "memory.injection_budget_tokens 4000 -> 20000, the most, for the day that fills the block" };

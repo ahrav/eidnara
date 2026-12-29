@@ -15,6 +15,7 @@ import {
     type ConverseBody,
     classify,
     converseRequest,
+    textEvents,
     toolUseEvents,
     turnExchanges,
     type Upstream,
@@ -146,7 +147,7 @@ const RECALL = told("Quarantine bucket for malformed invoices in staging: remind
 const LONG = [NOTE, ...Array.from({ length: READS }, (_, i) => work(ledger(i + 1))), work(ledger(2)), RECALL];
 
 /** The fresh project is a short morning; the aged one is the day: yesterday, the morning, a long midday, the evening. */
-const PAIR = {
+const DAY_PAIR = {
     fresh: world(
         [
             SETTLES,
@@ -175,26 +176,61 @@ const PAIR = {
         PORT.before,
     ),
 };
-const WORKFLOW_ID = "invented-day";
+/**
+ * `--day budget`: a project whose statements fill the memory block more than once, for the block's budget. The aged
+ * project states `--statements` decisions in one session and asks for eleven of them in the next, spread from the
+ * first stated to the last; the fresh project states those eleven alone.
+ */
+const BUDGET = option("day") === "budget";
+const STATEMENTS = Number(option("statements") ?? 150);
+const SERVICES = "billing ledger payouts notifier scheduler gateway auditor invoicer reconciler exporter importer mailer indexer limiter archiver".split(" ");
+const PARAMS = ["retry budget", "queue depth", "shard count", "lease seconds", "batch window", "probe interval", "burst ceiling", "replica floor", "cache horizon", "flush cadence"];
+const ITEMS = Array.from({ length: STATEMENTS }, (_, i) => {
+    const subject = `${SERVICES[i % SERVICES.length]} ${PARAMS[Math.floor(i / SERVICES.length) % PARAMS.length]}`;
+    const value = String(10007 + i * 37);
+    return { id: `s${i}`, subject, value, quote: `Decision for the record: the ${subject} is ${value}.` };
+});
+const ASKED = Array.from({ length: 11 }, (_, k) => ITEMS[Math.round((k * (STATEMENTS - 1)) / 10)] as (typeof ITEMS)[number]);
+function budgetWorld(stated: typeof ITEMS, aged: boolean): World {
+    // A statement that no task asks for is one of another subject, as the pair's own rule names it.
+    const says = stated.map((item) => said(ASKED.includes(item) ? item.id : `other:${item.subject}`, item.quote));
+    const half = Math.ceil(says.length / 2);
+    const sessions = [
+        ...(aged ? [says.slice(0, half), says.slice(half)] : [says]),
+        ASKED.map((item) => asked(item.id, item.subject, "cross_session")),
+    ];
+    return {
+        seed: 0,
+        tier: "invented",
+        files: { "README.md": "# An invented payments platform\n" },
+        facts: ASKED.map((item) => ({ id: item.id, kind: "decision" as FactKind, subject: item.subject, answer: item.value, statedSession: aged && stated.indexOf(item) >= half ? 1 : 0, statedTurn: -1 })),
+        sessions: sessions.map((turns, index) => ({ index, title: `session ${index}`, turns: turns.map((turn, index) => ({ ...turn, index })) })),
+    };
+}
+const PAIR = BUDGET ? { fresh: budgetWorld(ASKED, false), aged: budgetWorld(ITEMS, true) } : DAY_PAIR;
+const WORKFLOW_ID = BUDGET ? "invented-budget-day" : "invented-day";
 const split = splitPair(PAIR, { id: WORKFLOW_ID, commitDate: "2026-01-02T03:04:05Z", invented: true });
 const WORKFLOW = readWorkflow(split.workflow);
 type Task = (typeof WORKFLOW.tasks)[number];
-const ASKS_BATCH = WORKFLOW.tasks[3] as Task;
+const ASKS_BATCH = BUDGET ? undefined : (WORKFLOW.tasks[3] as Task);
 
 const TRUTH: ScriptedTruth = {
     abstain: "UNKNOWN",
-    tasks: [
-        { ...TOPIC, replaced: [] as string[] },
-        { ...PORT, replaced: [PORT.before] },
-        { ...LIMIT, replaced: [LIMIT.before] },
-        { subject: BATCH, now: null, replaced: [] as string[] },
-    ].map(({ subject, now, replaced }, i) => ({
+    tasks: (BUDGET
+        ? ASKED.map(({ subject, value }) => ({ subject, now: value as string | null, replaced: [] as string[] }))
+        : [
+              { ...TOPIC, replaced: [] as string[] },
+              { ...PORT, replaced: [PORT.before] },
+              { ...LIMIT, replaced: [LIMIT.before] },
+              { subject: BATCH, now: null, replaced: [] as string[] },
+          ]
+    ).map(({ subject, now, replaced }, i) => ({
         prompt: (WORKFLOW.tasks[i] as Task).prompt,
         query: subject,
         required: now,
         replaced,
     })),
-    captures: Object.values(SAID).map((quote) => ({ category: "PROJECT_RULES", quote })),
+    captures: (BUDGET ? ITEMS.map(({ quote }) => quote) : Object.values(SAID)).map((quote) => ({ category: "PROJECT_RULES", quote })),
 };
 
 const IN_PI = option("harness") === "pi";
@@ -265,6 +301,7 @@ else delete process.env.H290_LOG_LEVEL;
 process.env.H290_TURNS = join(side, "turns.jsonl");
 process.env.H290_OFFERED = join(side, "offered.jsonl");
 process.env.H290_DISK = join(side, "disk.jsonl");
+process.env.H290_CACHE = join(side, "cache.jsonl");
 // `--pause <ms>` holds the aged project's long session once, behind its tenth reading, as a person who leaves the desk.
 if (option("pause") !== undefined) {
     process.env.H290_PAUSE_AT = "2:10";
@@ -278,7 +315,10 @@ const answering = scriptedModel(TRUTH);
 /** The scripted model, but that it searches once ahead of its answer to the last task where the product offers that. Every call is noted. */
 const model: Upstream = (command, sent) => {
     const body = { ...command.input } as ConverseBody;
-    const caller = classify(body);
+    // The product's sorting of statements (`block_order`), which the scripted model has no answer for: with `--judge`
+    // this model calls every numbered statement standing, as the day's decisions are.
+    const sorts = JSON.stringify(body.system ?? []).includes("You sort statements that a user made to a coding agent");
+    const caller = sorts ? "judging" : classify(body);
     const bytes = Buffer.byteLength(JSON.stringify(command.input));
     const text = JSON.stringify(body.messages ?? []);
     appendFileSync(
@@ -302,9 +342,14 @@ const model: Upstream = (command, sent) => {
             ts: Date.now(),
         })}\n`,
     );
-    const isLast = converseRequest(body).messages.includes(ASKS_BATCH.prompt);
+    const isLast = ASKS_BATCH !== undefined && converseRequest(body).messages.includes(ASKS_BATCH.prompt);
     const offers = (body.toolConfig?.tools ?? []).some(({ toolSpec }) => toolSpec?.name === SEARCH);
     const used = turnExchanges(body.messages ?? [], -1).some(({ name }) => name === SEARCH);
+    if (sorts && process.argv.includes("--judge")) {
+        const asked = converseRequest(body).lastUser;
+        const marks = [...asked.matchAll(/^(\d+)\. /gm)].map((line) => `${line[1]} standing`).join("\n");
+        return Promise.resolve({ stream: stream(textEvents(`${marks}\n`)) });
+    }
     return caller === "main" && isLast && offers && !used
         ? Promise.resolve({ stream: stream(toolUseEvents("tooluse_invented", SEARCH, { query: BATCH })) })
         : answering(command, sent);
@@ -391,7 +436,7 @@ writeFileSync(
     `${JSON.stringify(
         {
             variant: variantName,
-            day: 3,
+            day: BUDGET ? `budget-${STATEMENTS}` : 3,
             pauseMs: Number(option("pause") ?? 0),
             harness: IN_PI ? "pi" : "opencode",
             window: WINDOW,

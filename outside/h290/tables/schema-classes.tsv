@@ -1,0 +1,111 @@
+keys 110; on 14 (without effect 3); off 13 (without effect 2); number 16 (without effect 7); other value 6 (without effect 1); unset 61 (without effect 17); without effect in all 30
+disabled_hooks	array	(none)	unset	without effect	
+command	object	(none)	unset	read	
+enabled	boolean	true	on	read	
+allow_home_project	boolean	false	off	read	user file alone
+language	string	(none)	unset	read	user file alone
+principal	string	(none)	unset	read	user file alone
+history_summarizer.model	string	(none)	unset	read	
+history_summarizer.temperature	number	(none)	unset	without effect	
+history_summarizer.top_p	number	(none)	unset	without effect	
+history_summarizer.prompt	string	(none)	unset	without effect	
+history_summarizer.tools	object	(none)	unset	without effect	
+history_summarizer.disable	boolean	(none)	unset	read	user file alone
+history_summarizer.description	string	(none)	unset	without effect	
+history_summarizer.mode	enum(subagent|primary|all)	(none)	unset	without effect	
+history_summarizer.color	string	(none)	unset	without effect	
+history_summarizer.maxSteps	integer	(none)	unset	without effect	
+history_summarizer.permission.edit	enum(ask|allow|deny) or object	(none)	unset	without effect	
+history_summarizer.permission.bash	enum(ask|allow|deny) or object	(none)	unset	without effect	
+history_summarizer.permission.webfetch	enum(ask|allow|deny)	(none)	unset	without effect	
+history_summarizer.permission.doom_loop	enum(ask|allow|deny)	(none)	unset	without effect	
+history_summarizer.permission.external_directory	enum(ask|allow|deny) or object	(none)	unset	without effect	
+history_summarizer.maxTokens	number	(none)	unset	without effect	
+history_summarizer.variant	string	(none)	unset	without effect	
+history_summarizer.fallback_models	string or array	(none)	unset	read	
+history_summarizer.module_model	string	(none)	unset	read	user file alone
+history_summarizer.module_fallback_models	string or array	(none)	unset	read	user file alone
+history_summarizer.context_limit_tokens	integer	(none)	unset	read	user file alone
+history_summarizer.thinking_level	enum(off|minimal|low|medium|high|xhigh|max)	(none)	unset	without effect	
+history_summarizer.disallowed_tools	array	[]	value	without effect	
+cache_ttl	string or object	"5m"	value	read	user file alone
+prompt_surface.default	enum(full|light)	"full"	value	read	
+prompt_surface.models	object	(none)	unset	read	
+prompt_surface.guidance_override_path	string	(none)	unset	read	user file alone
+prompt_surface.tool_descriptions	object	(none)	unset	read	user file alone
+output_reserve	number or object	(none)	unset	read	user file alone
+models.window_overlay_path	string	(none)	unset	read	
+toast_duration_ms	const(0) or number	5000	number	read	
+execute_threshold_percentage	number or object	65	number	read	
+execute_threshold_tokens.default	number	(none)	unset	read	
+protected_tags	integer	(none)	unset	read	
+clear_reasoning_age	integer	50	number	read	
+history_budget_percentage	number	0.15	number	read	
+history_summarizer_timeout_ms	number	300000	number	without effect	
+commit_cluster_trigger.enabled	boolean	true	on	without effect	
+commit_cluster_trigger.min_clusters	number	3	number	without effect	
+system_prompt_injection.enabled	boolean	true	on	read	
+system_prompt_injection.skip_signatures	array	["<!-- eidnara: skip -->"]	value	read	
+sqlite.cache_size_mb	number	64	number	without effect	
+sqlite.mmap_size_mb	number	0	number	without effect	
+storage.enforce_private_permissions	boolean	true	on	without effect	
+host.connection_file	string	(none)	unset	read	
+shadow_embedding.enabled	boolean	false	off	without effect	
+source_capture.enabled	boolean	false	off	read	user file alone
+retention.transient_tools	array	(none)	unset	read	user file alone
+contradiction_candidates.enabled	boolean	false	off	read	user file alone
+verifier.enabled	boolean	false	off	read	user file alone
+memory_reviewer.enabled	boolean	false	off	read	user file alone
+memory_reviewer.model	string	(none)	unset	read	user file alone
+memory_reviewer.stage1_model	string	(none)	unset	read	user file alone
+memory_reviewer.apply	enum(propose|contest|apply)	"contest"	value	read	user file alone
+memory_reviewer.classifier	string	(none)	unset	read	user file alone
+memory_reviewer.review	enum(session|memory)	"session"	value	read	user file alone
+project_docs.files	array	(none)	unset	read	user file alone
+temporal_awareness	boolean	true	on	read	
+keep_subagents	boolean	false	off	read	
+fail_closed_blocking	boolean	true	on	without effect	
+compaction.enabled	boolean	true	on	read	
+todowrite.enabled	boolean	true	on	read	
+todowrite.overlay	boolean	true	on	read	
+pi.subagent_extensions	array	(none)	unset	read	user file alone
+smart_drops	boolean	false	off	read	
+terse_text_compression.enabled	boolean	false	off	read	
+terse_text_compression.min_chars	integer	500	number	read	
+memory.enabled	boolean	true	on	read	
+memory.injection_budget_tokens	number	4000	number	read	user file alone
+memory.auto_inject.enabled	boolean	true	on	read	user file alone
+memory.auto_promote	boolean	true	on	read	
+memory.auto_capture	boolean	true	on	read	
+memory.pasted_text.enabled	boolean	false	off	read	user file alone
+memory.statement_reading.enabled	boolean	false	off	read	user file alone
+memory.statement_reading.model	string	(none)	unset	read	user file alone
+memory.statement_reading.changes	boolean	false	off	read	user file alone
+memory.retrieval_count_promotion_threshold	number	3	number	without effect	
+memory.auto_search.enabled	boolean	true	on	read	
+memory.auto_search.score_threshold	number	0.6	number	read	
+memory.auto_search.min_prompt_chars	integer	20	number	read	
+memory.git_commit_indexing.enabled	boolean	false	off	without effect	
+memory.git_commit_indexing.since_days	number	365	number	without effect	
+memory.git_commit_indexing.max_commits	number	2000	number	without effect	
+context_researcher.model	string	(none)	unset	read	
+context_researcher.temperature	number	(none)	unset	read	
+context_researcher.top_p	number	(none)	unset	read	
+context_researcher.prompt	string	(none)	unset	read	
+context_researcher.tools	object	(none)	unset	read	
+context_researcher.disable	boolean	(none)	unset	read	
+context_researcher.description	string	(none)	unset	read	
+context_researcher.mode	enum(subagent|primary|all)	(none)	unset	read	
+context_researcher.color	string	(none)	unset	read	
+context_researcher.maxSteps	integer	(none)	unset	read	
+context_researcher.permission.edit	enum(ask|allow|deny) or object	(none)	unset	read	
+context_researcher.permission.bash	enum(ask|allow|deny) or object	(none)	unset	read	
+context_researcher.permission.webfetch	enum(ask|allow|deny)	(none)	unset	read	
+context_researcher.permission.doom_loop	enum(ask|allow|deny)	(none)	unset	read	
+context_researcher.permission.external_directory	enum(ask|allow|deny) or object	(none)	unset	read	
+context_researcher.maxTokens	number	(none)	unset	read	
+context_researcher.variant	string	(none)	unset	read	
+context_researcher.fallback_models	string or array	(none)	unset	read	
+context_researcher.timeout_ms	const(0) or number	30000	number	read	
+context_researcher.system_prompt	string	(none)	unset	read	
+context_researcher.thinking_level	enum(off|minimal|low|medium|high|xhigh|max)	(none)	unset	read	

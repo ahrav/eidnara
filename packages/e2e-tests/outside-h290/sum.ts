@@ -34,6 +34,7 @@ for (const line of lines(join(root, "map.tsv"))) {
     const calls = rows(join(side, "calls.jsonl"));
     const disk = rows(join(side, "disk.jsonl"));
     const offered = rows(join(side, "offered.jsonl"));
+    const cache = rows(join(side, "cache.jsonl"));
     for (const score of scores) {
         const age = score.age as string;
         const report = (meta.reports as Record<string, any>[]).find((r) => r.age === age) ?? {};
@@ -97,8 +98,10 @@ for (const line of lines(join(root, "map.tsv"))) {
             summarizer_calls: kinds("history_summarizer").length,
             summarizer_bytes: sum(kinds("history_summarizer"), "bytes"),
             classifier_calls: kinds("memory_classifier").length,
+            judging_calls: kinds("judging").length,
+            judging_bytes: sum(kinds("judging"), "bytes"),
             title_calls: kinds("title").length,
-            other_calls: armCalls.length - main.length - kinds("memory_capture").length - kinds("history_summarizer").length - kinds("memory_classifier").length - kinds("title").length,
+            other_calls: armCalls.length - main.length - kinds("memory_capture").length - kinds("history_summarizer").length - kinds("memory_classifier").length - kinds("judging").length - kinds("title").length,
             store_file: upkeep?.store.file ?? "",
             store_wal: upkeep?.store.wal ?? "",
             daemon_cpu_ms: upkeep?.processor_ms ?? "",
@@ -106,7 +109,10 @@ for (const line of lines(join(root, "map.tsv"))) {
             disk_harness: lastDisk.disk?.harness ?? "",
             queue: lastDisk.queue ? `${lastDisk.queue.completed ?? "?"}/${lastDisk.queue.failed ?? "?"}/${lastDisk.queue.pending ?? "?"}` : "",
             stored: records[0]?.run?.stored_memories?.count ?? "",
-            plugin_log: existsSync(join(side, `0-${age}-${score.means}.plugin.log`)) ? statSync(join(side, `0-${age}-${score.means}.plugin.log`)).size : "",
+            cache_requests: cache.filter((c) => String(c.arm).includes(`-${age}-`)).length,
+            cache_chars: sum(cache.filter((c) => String(c.arm).includes(`-${age}-`)), "chars"),
+            cache_same: sum(cache.filter((c) => String(c.arm).includes(`-${age}-`)), "same"),
+            plugin_log: existsSync(join(side, `0-${age}-${score.means}.plugin.log`)) ? statSync(join(side, `0-${age}-${score.means}.plugin.log`)).size : 0,
             offered: (offered.find((o) => String(o.arm).includes(`-${age}-`))?.offered ?? "").split(",").filter(Boolean).length,
             seconds: meta.seconds,
         });
