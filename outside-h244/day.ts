@@ -135,7 +135,10 @@ function dayPlan(): Step[] {
     ];
     for (const text of other) steps.push(turn("B1", text, 500));
     steps.push({ op: "waitCapture", session: "A2" }, { op: "waitCapture", session: "B1" });
-    steps.push({ op: "waitSortingIdle" }, { op: "sleep", ms: 15_000 }, { op: "read", label: "end" });
+    steps.push({ op: "waitSortingIdle" }, { op: "sleep", ms: 15_000 });
+    // `--review`: the fixture runs the reviewer's passes until one settles nothing, as a harness does between sessions.
+    if (process.argv.includes("--review")) steps.push({ op: "reviewDrain", ms: 300_000 }, { op: "sleep", ms: 5_000 });
+    steps.push({ op: "read", label: "end" });
     return steps;
 }
 const plan: Step[] = process.argv.includes("--plan")

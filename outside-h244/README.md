@@ -33,6 +33,8 @@ One directory a run, `pi-*` and `oc-*`: `meter.jsonl` (the supplier's ledger), `
 
 - `*-day-aug`, `*-day-aug2`: the day on the tip, twice (the spread of one build against itself).
 - `*-day-proto3`, `*-day-proto4`: the day on this branch's prototype, twice.
+- `*-day-review`: the day with `memory_reviewer.enabled` on and the reviewer's passes run at its end (`--review`),
+  on the prototype's build.
 - `*-probe`, `*-refuse-1`, `*-fault-500`, `*-refuse-storm`, `*-reset-1`, `*-nousage`, `*-garbled-answer`: one fold,
   and the supplier refuses once, faults three times, refuses for 100 s, fails behind half an answer, states no usage,
   or answers what the parser cannot use.
