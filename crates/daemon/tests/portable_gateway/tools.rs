@@ -961,9 +961,10 @@ async fn no_line_ends_the_launchs_binding_or_adds_a_workspace_to_it() {
     assert_eq!(server.finish().0, 0);
 }
 
-/// A statement that `alice` keeps for herself is read only through a launch that names her and offers version 2. The
-/// launch under version 1 and the one of another name each answer no result and `complete`, on the same store. A mode
-/// that binds version 1 whatever its launch offers fails at her own launch, and one whose route names no principal too.
+/// A statement that `alice` keeps for herself is read only through a launch that names her and offers version 2, and
+/// its result says whose it is. The launch under version 1 and the one of another name each answer no result and
+/// `complete`, on the same store. A mode that binds version 1 whatever its launch offers fails at her own launch, and
+/// one whose route names no principal too.
 #[tokio::test]
 async fn a_statement_of_one_principal_answers_the_launch_that_names_it_under_version_2() {
     let daemon = Daemon::start().await;
@@ -986,6 +987,8 @@ async fn a_statement_of_one_principal_answers_the_launch_that_names_it_under_ver
         let results = found["results"].as_array().expect("results");
         let found_keys: Vec<&Value> = results.iter().map(|it| &it["key"]).collect();
         assert_eq!(json!(found_keys), keys, "{bind}: {found}");
+        let hers = json!({"scope": "principal", "author": "alice", "applies_to": "alice"});
+        assert!(results.iter().all(|it| it["provenance"] == hers), "{found}");
         assert_eq!(found["sources"][0]["outcome"], "complete", "{bind}");
         assert_eq!(server.finish().0, 0);
     }
