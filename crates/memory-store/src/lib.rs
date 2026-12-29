@@ -1925,6 +1925,9 @@ pub struct LineageAnchor {
 /// terminal recording, and the prior-lineage publish fence.
 pub struct LineageDescentRequest<'a> {
     pub target_key: &'a str,
+    /// The root that a copy is made for. Its lineage row commits with the copy, so a pass that fails behind the copy
+    /// leaves none that another root is served.
+    pub project_root: Option<&'a str>,
     pub expected_target_row_version: Option<u64>,
     pub edge_id: u64,
     pub prior_key: &'a str,
@@ -2546,12 +2549,14 @@ pub struct ModuleMeta {
     pub tail_identity_re_adopt_count: u64,
     /// Record the newest non-synthetic flat block id seen in a successful live pass.
     /// When a note is created, this value is used as a best-effort pointer to the end
-    /// of the conversation that the note refers to.
+    /// of the conversation that the note refers to. With `first_message_digest` it decides whether a transform on
+    /// another root joins a session that holds no block identity and no history segment: both ids that the row names
+    /// have to be shown there, and a row that names neither proves nothing. A host chooses these ids; they prove no content.
     #[serde(default)]
     pub newest_live_block_id: Option<String>,
     /// A digest of the id of the array's first message, as the last pass saw it that had the array from its beginning. A
     /// compaction of the host takes that message away, and an undo leaves it. The id is only compared, as those of a
-    /// [`TodoPlace`].
+    /// [`TodoPlace`], also for the join that `newest_live_block_id` tells of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_message_digest: Option<String>,
     /// Last non-zero provider usage reported by the caller. Used when a retry or restart
@@ -9940,6 +9945,27 @@ impl MemoryStore {
             .with_conn(|conn| lookup_block_identities(conn, session_id, mids))?)
     }
 
+    /// The session's `meta` where the store holds no block identity and no history segment of it; `None` where it holds
+    /// either, or no row. It looks at no other table, and the `meta` itself can hold text of the session. One statement
+    /// reads the three, so no commit stands between them.
+    pub fn load_meta_if_no_content(
+        &self,
+        session_id: &str,
+    ) -> Result<Option<ModuleMeta>, MemoryStoreError> {
+        let meta = self.inner.with_conn(|conn| {
+            conn.prepare_cached(
+                "SELECT meta FROM cache_state WHERE session_id = ?1
+                    AND NOT EXISTS (SELECT 1 FROM block_identities WHERE session_id = ?1)
+                    AND NOT EXISTS (SELECT 1 FROM history_segments WHERE session_id = ?1)",
+            )?
+            .query_row(params![session_id], |row| row.get::<_, String>(0))
+            .optional()
+        })?;
+        meta.map(|meta| serde_json::from_str(&meta))
+            .transpose()
+            .map_err(|error| MemoryStoreError::Serde(error.to_string()))
+    }
+
     #[cfg(any(test, feature = "test-support"))]
     pub fn all_block_identities_for_test(
         &self,
@@ -12714,7 +12740,8 @@ impl MemoryStore {
                     );
                 }
                 // Durable root lineage is committed with the cache CAS, so a restart cannot
-                // authenticate a root that never produced the accepted session state.
+                // authenticate a root that produced neither the accepted session state nor,
+                // in `descend_lineage`, the copy of a descent.
                 tx.prepare_cached(
                     "INSERT INTO transform_session_roots(
                          session_id, project_root, observed_at
@@ -14043,6 +14070,12 @@ impl MemoryStore {
             write.existing_identity("anchor_message_id", &anchor.message_id)?;
             write.existing_identity("anchor_content_hash", &anchor.content_hash)?;
         }
+        let project_root = request.project_root.filter(|root| !root.is_empty());
+        let project_root =
+            project_root.map(|root| canonical_root(root).to_string_lossy().into_owned());
+        if let Some(root) = &project_root {
+            write.identity("project_root", root)?;
+        }
         let note_caller_project = Arc::clone(&self.note_caller_project);
         let outcome = write.execute(&self.inner, |coordinated| {
             let tx = coordinated.tx;
@@ -14736,6 +14769,14 @@ impl MemoryStore {
                     request.now_ms
                 ],
             )?;
+            if let Some(root) = &project_root {
+                tx.execute(
+                    "INSERT INTO transform_session_roots(session_id, project_root, observed_at)
+                     VALUES (?1, ?2, ?3)
+                     ON CONFLICT(session_id, project_root) DO UPDATE SET observed_at = excluded.observed_at",
+                    params![request.target_key, root, request.now_ms],
+                )?;
+            }
 
             Ok(LineageDescentTxnOutcome::Committed(LineageDescentOutcome {
                 loaded: LoadedState {
@@ -29046,6 +29087,7 @@ mod tests {
                 };
                 let outcome = store
                     .descend_lineage(LineageDescentRequest {
+                        project_root: None,
                         target_key: "ses",
                         expected_target_row_version: store.load("ses").unwrap().row_version,
                         edge_id: 42,
@@ -37075,6 +37117,7 @@ mod lineage_descent_tests {
         };
         let outcome = store
             .descend_lineage(LineageDescentRequest {
+                project_root: None,
                 target_key: "B",
                 expected_target_row_version: None,
                 edge_id: 42,
@@ -37123,6 +37166,7 @@ mod lineage_descent_tests {
         let anchor = anchor();
         store
             .descend_lineage(LineageDescentRequest {
+                project_root: None,
                 target_key: "B",
                 expected_target_row_version: None,
                 edge_id: 42,
@@ -37173,6 +37217,39 @@ mod lineage_descent_tests {
                 )
             })
             .unwrap()
+    }
+
+    /// The read goes by the session's own rows: another session's identity or segment in the store does not hide the row, and one of its own does.
+    #[test]
+    fn the_meta_of_a_session_without_content_goes_by_its_own_rows() {
+        for identity in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            let meta = ModuleMeta {
+                newest_live_block_id: Some("m1#0".to_string()),
+                ..ModuleMeta::default()
+            };
+            let others = ModuleMeta {
+                newest_live_block_id: Some("o1#0".to_string()),
+                ..ModuleMeta::default()
+            };
+            for (session, meta) in [("other", &others), ("target", &meta)] {
+                store
+                    .commit(session, None, &CoreState::empty(), meta)
+                    .unwrap();
+            }
+            for (holder, read) in [("other", Some(&meta)), ("target", None)] {
+                if identity {
+                    store
+                        .upsert_block_identities_for_test(holder, upserts(&[("m1", "fp")]).upserts);
+                } else {
+                    let segment = history_segment(1, 0, 1, "m1#0");
+                    store.append_history_segments(holder, &[segment]).unwrap();
+                }
+                let found = store.load_meta_if_no_content("target").unwrap();
+                assert_eq!(found.as_ref(), read, "{holder}, {identity}");
+            }
+        }
     }
 
     fn upserts(entries: &[(&str, &str)]) -> BlockIdentityDelta {
@@ -37437,6 +37514,7 @@ mod lineage_descent_tests {
             let started = Instant::now();
             store
                 .descend_lineage(LineageDescentRequest {
+                    project_root: None,
                     target_key: "B",
                     expected_target_row_version: None,
                     edge_id: 42,
@@ -37645,6 +37723,7 @@ mod lineage_descent_tests {
         let anchor = anchor();
         store
             .descend_lineage(LineageDescentRequest {
+                project_root: None,
                 target_key: "B",
                 expected_target_row_version: None,
                 edge_id: 42,
@@ -37773,6 +37852,88 @@ mod lineage_descent_tests {
         }
     }
 
+    /// The root that a copy is made for commits with the copy or not at all, under its canonical path, also where the target has a row of it. A path that resolves to a secret-shaped one is refused ahead of the copy.
+    #[cfg(unix)]
+    #[test]
+    fn a_descent_stores_its_canonical_root_in_the_commit_of_its_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        seed_lineage(&store, "A", 10);
+        let root = canonical_root(dir.path()).join("project");
+        let secret = dir.path().join("password=root-secret");
+        let [link, clean] = ["link", "clean-link"].map(|name| dir.path().join(name));
+        for (target, link) in [(&root, &link), (&secret, &clean)] {
+            std::fs::create_dir(target).unwrap();
+            std::os::unix::fs::symlink(target, link).unwrap();
+        }
+        let hops = direct_hop("A", "B", 2);
+        let anchor = anchor();
+        let descend = |root: &Path, expected_target_row_version| {
+            store.descend_lineage(LineageDescentRequest {
+                project_root: root.to_str(),
+                target_key: "B",
+                expected_target_row_version,
+                edge_id: 42,
+                prior_key: "A",
+                prior_epoch: 1,
+                new_epoch: 2,
+                constituents: &hops,
+                compaction_observed: true,
+                anchor: Some(&anchor),
+                now_ms: 10,
+                knows_shape: &|_| true,
+            })
+        };
+        let raw = rusqlite::Connection::open(dir.path().join("memory.sqlite")).unwrap();
+        let execute = |sql: &str| raw.execute(sql, []).unwrap();
+        let prior = store.load("A").unwrap().row_version;
+        let roots = || -> Vec<(String, i64)> {
+            let read = |conn: &storage::GuardedConn<'_>| {
+                conn.prepare(
+                    "SELECT project_root, observed_at FROM transform_session_roots
+                     WHERE session_id = 'B'",
+                )?
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect()
+            };
+            store.with_conn_for_test(read).unwrap()
+        };
+        let nothing_stands = || {
+            assert_eq!(store.load("B").unwrap().row_version, None);
+            assert!(!store.has_history_segments("B").unwrap());
+            assert_eq!(store.load("A").unwrap().row_version, prior);
+            assert_eq!(roots(), []);
+        };
+
+        let refused = descend(&clean, None);
+        assert!(matches!(refused, Err(MemoryStoreError::Redaction(_))));
+        nothing_stands();
+        // A descent that finds another version of the target than it expects copies nothing.
+        let lost = descend(&link, Some(1));
+        assert!(matches!(lost, Err(MemoryStoreError::CasConflict { .. })));
+        nothing_stands();
+        execute(
+            "CREATE TRIGGER fails BEFORE INSERT ON transform_session_roots
+             BEGIN SELECT RAISE(ABORT, 'no root'); END",
+        );
+        assert!(descend(&link, None).is_err());
+        nothing_stands();
+        execute("DROP TRIGGER fails");
+
+        // The target's own row of the root, from a pass ahead of the descent.
+        let version = store
+            .commit("B", None, &CoreState::empty(), &ModuleMeta::default())
+            .unwrap();
+        execute(&format!(
+            "INSERT INTO transform_session_roots(session_id, project_root, observed_at)
+             VALUES ('B', '{}', 1)",
+            root.display()
+        ));
+        descend(&link, Some(version)).unwrap();
+        assert!(store.has_history_segments("B").unwrap());
+        assert_eq!(roots(), [(root.to_str().unwrap().to_string(), 10)]);
+    }
+
     /// A descendant adopts the source's identity rows, and a full-session recomp clears them.
     /// Lineage descent and recomp retire the receipts of the documents whose rows they
     /// delete; the descent's lineage links cover the copied rows.
@@ -37805,6 +37966,7 @@ mod lineage_descent_tests {
         let anchor = anchor();
         store
             .descend_lineage(LineageDescentRequest {
+                project_root: None,
                 target_key: "B",
                 expected_target_row_version: Some(target_version),
                 edge_id: 42,
@@ -38146,6 +38308,7 @@ mod lineage_descent_tests {
         let anchor = anchor();
         let outcome = store
             .descend_lineage(LineageDescentRequest {
+                project_root: None,
                 target_key: "B",
                 expected_target_row_version: Some(target_version),
                 edge_id: 42,
@@ -38266,6 +38429,7 @@ mod lineage_descent_tests {
         };
         let error = store
             .descend_lineage(LineageDescentRequest {
+                project_root: None,
                 target_key: "B",
                 expected_target_row_version: Some(u64::MAX),
                 edge_id: 42,
@@ -38305,6 +38469,7 @@ mod lineage_descent_tests {
         };
         let error = store
             .descend_lineage(LineageDescentRequest {
+                project_root: None,
                 target_key: "B",
                 expected_target_row_version: None,
                 edge_id: 43,
@@ -38405,6 +38570,7 @@ mod lineage_descent_tests {
         let anchor = anchor();
         let outcome = store
             .descend_lineage(LineageDescentRequest {
+                project_root: None,
                 target_key: "B",
                 expected_target_row_version: None,
                 edge_id: 41,
@@ -38520,6 +38686,7 @@ mod lineage_descent_tests {
 
         let replay = store
             .descend_lineage(LineageDescentRequest {
+                project_root: None,
                 target_key: "B",
                 expected_target_row_version: target.row_version,
                 edge_id: 41,
@@ -38557,6 +38724,7 @@ mod lineage_descent_tests {
         let anchor = anchor();
         store
             .descend_lineage(LineageDescentRequest {
+                project_root: None,
                 target_key: "B",
                 expected_target_row_version: None,
                 edge_id: 1,
@@ -38590,6 +38758,7 @@ mod lineage_descent_tests {
         ];
         let c = store
             .descend_lineage(LineageDescentRequest {
+                project_root: None,
                 target_key: "C",
                 expected_target_row_version: None,
                 edge_id: 2,
@@ -38641,6 +38810,7 @@ mod lineage_descent_tests {
         ];
         let e = store
             .descend_lineage(LineageDescentRequest {
+                project_root: None,
                 target_key: "E",
                 expected_target_row_version: None,
                 edge_id: 3,
@@ -38673,6 +38843,7 @@ mod lineage_descent_tests {
         let unknown_hops = direct_hop("missing", "unknown", 2);
         let unknown = store
             .descend_lineage(LineageDescentRequest {
+                project_root: None,
                 target_key: "unknown",
                 expected_target_row_version: None,
                 edge_id: 10,
@@ -38711,6 +38882,7 @@ mod lineage_descent_tests {
         let build_skew_hops = direct_hop("legacy-source", "build-skew", 2);
         let build_skew = store
             .descend_lineage(LineageDescentRequest {
+                project_root: None,
                 target_key: "build-skew",
                 expected_target_row_version: None,
                 edge_id: 9,
@@ -38743,6 +38915,7 @@ mod lineage_descent_tests {
         let missing_shape_hops = direct_hop("A", "rewind", 2);
         let rewind = store
             .descend_lineage(LineageDescentRequest {
+                project_root: None,
                 target_key: "rewind",
                 expected_target_row_version: None,
                 edge_id: 11,
@@ -38765,6 +38938,7 @@ mod lineage_descent_tests {
         let flag_hops = direct_hop("A", "restart-window", 2);
         let flag_missing = store
             .descend_lineage(LineageDescentRequest {
+                project_root: None,
                 target_key: "restart-window",
                 expected_target_row_version: None,
                 edge_id: 12,
@@ -38793,6 +38967,7 @@ mod lineage_descent_tests {
         let boot_hops = direct_hop("A", "boot", 2);
         let boot = store
             .descend_lineage(LineageDescentRequest {
+                project_root: None,
                 target_key: "boot",
                 expected_target_row_version: store.load("boot").unwrap().row_version,
                 edge_id: 13,
@@ -38826,6 +39001,7 @@ mod lineage_descent_tests {
         ];
         let cycle_outcome = store
             .descend_lineage(LineageDescentRequest {
+                project_root: None,
                 target_key: "cycle-target",
                 expected_target_row_version: None,
                 edge_id: 14,
@@ -38860,6 +39036,7 @@ mod lineage_descent_tests {
 
         let error = store
             .descend_lineage(LineageDescentRequest {
+                project_root: None,
                 target_key: "B",
                 expected_target_row_version: None,
                 edge_id: 19,
@@ -38890,6 +39067,7 @@ mod lineage_descent_tests {
 
         let retry = store
             .descend_lineage(LineageDescentRequest {
+                project_root: None,
                 target_key: "B",
                 expected_target_row_version: target_before.row_version,
                 edge_id: 19,
@@ -38930,6 +39108,7 @@ mod lineage_descent_tests {
         let anchor = anchor();
         let error = store
             .descend_lineage(LineageDescentRequest {
+                project_root: None,
                 target_key: "B",
                 expected_target_row_version: None,
                 edge_id: 20,

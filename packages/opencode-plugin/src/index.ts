@@ -413,7 +413,8 @@ const server: Plugin = async (ctx) => {
             log(`[eidnara] RPC server failed to start: ${err}`);
         });
         rpcServer.onSocketClosed = liveSessionState.isRefusalShown;
-        rpcServer.setHelloHandoff((send) => {
+        rpcServer.setHelloHandoff((send, sessionId) => {
+            if (sessionId !== undefined) eidnara.drainForOpening(sessionId);
             const show = (toast: TuiToast) =>
                 send(liveNotification("toast", { ...toast })) && holdScreen(toast.duration);
             // It comes at once here too, and what a route was answered with leaves it its time.
