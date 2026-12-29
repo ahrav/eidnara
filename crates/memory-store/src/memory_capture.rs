@@ -535,8 +535,6 @@ impl CaptureSinceOpen {
     }
 }
 
-const WAITING_BY_PROJECT_SQL: &str = "SELECT project,harness,COUNT(*) FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL GROUP BY project,harness";
-
 /// Every pending source: its row, whether it holds a plan, its dispatches, the end of its
 /// pause, and its first enqueue. The dispatches and the pause stand behind the text and the
 /// plan in the record, so they are read only where no plan decides the state. SQLite answers a
@@ -1888,7 +1886,7 @@ impl MemoryStore {
                     .query_map([], |row| row.get(0))?
                     .collect::<Result<_, _>>()?;
                 let waiting = conn
-                    .prepare_cached(WAITING_BY_PROJECT_SQL)?
+                    .prepare_cached("SELECT project,harness,COUNT(*) FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE commit_seq IS NULL AND abandoned_at_ms IS NULL GROUP BY project,harness")?
                     .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
                     .collect::<Result<_, _>>()?;
                 Ok(ProjectTraces { roots, waiting })

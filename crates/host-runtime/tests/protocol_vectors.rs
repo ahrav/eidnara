@@ -939,6 +939,10 @@ async fn v57_projects_stop_at_the_channel_0_bound_and_count_the_rest() {
         (vec![whole], 0, 1),
         (vec![whole + 1], 0, 0),
         (vec![whole + 1, 10], 3, 0),
+        // The comma between two objects counts, and so does a second digit of the count.
+        (vec![32_601, 32_601], 0, 2),
+        (vec![32_601, 32_602], 0, 1),
+        (vec![whole, 10], 9, 0),
         (vec![4_096; 256], 0, 15),
         (vec![4_096; 256], 44, 15),
     ] {
@@ -951,7 +955,7 @@ async fn v57_projects_stop_at_the_channel_0_bound_and_count_the_rest() {
         let mut client = host.client().await;
         let body = projects_answer(&mut client).await;
         assert!(body.len() <= 65_536, "{}", body.len());
-        if paths == [whole] {
+        if paths == [whole] || paths == [32_601, 32_601] {
             assert_eq!(body.len(), 65_536);
         }
         let answer: serde_json::Value = serde_json::from_slice(&body).expect("JSON");

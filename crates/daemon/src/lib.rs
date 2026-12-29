@@ -15387,10 +15387,6 @@ impl CompositeComponent for Handler {
         self.unbind_route(route);
     }
 
-    async fn projects(&self, deadline: Instant) -> Option<ProjectList> {
-        self.stored_projects(deadline).await
-    }
-
     async fn health(&self) -> HealthReport {
         if process_memory::health_probe_starts_a_check() {
             self.release_c_heap_when_due();
@@ -15593,6 +15589,10 @@ impl CompositeComponent for Handler {
 }
 
 impl PrimaryComponent for Handler {
+    async fn projects(&self, deadline: Instant) -> Option<ProjectList> {
+        self.stored_projects(deadline).await
+    }
+
     async fn initialize(&self, init: HostInit) -> Result<(), InitError> {
         if let Some(message) = *self
             .connection_key_hook_failure

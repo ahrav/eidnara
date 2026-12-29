@@ -85,14 +85,6 @@ pub trait CompositeComponent: Send + Sync + 'static {
 
     fn health(&self) -> impl Future<Output = HealthReport> + Send;
 
-    /// [`crate::handler::HostHandler::projects`] by the primary component, which alone is asked.
-    fn projects(
-        &self,
-        _deadline: std::time::Instant,
-    ) -> impl Future<Output = Option<ProjectList>> + Send {
-        async { None }
-    }
-
     /// The composite drains all remaining children before returning a failure.
     /// The composite returns one deterministic redacted shutdown failure after draining all children. The caller ends `initialize` first: it returned, its future was dropped, or its aborted task was awaited.
     fn shutdown(&self) -> impl Future<Output = Result<(), ShutdownError>> + Send;
@@ -104,6 +96,14 @@ pub trait PrimaryComponent: CompositeComponent {
     /// `activate` defaults to `Ok(())` for components without deferred activation.
     fn activate(&self) -> impl Future<Output = Result<(), InitError>> + Send {
         async { Ok(()) }
+    }
+
+    /// [`crate::handler::HostHandler::projects`] by this component, which the composite alone asks.
+    fn projects(
+        &self,
+        _deadline: std::time::Instant,
+    ) -> impl Future<Output = Option<ProjectList>> + Send {
+        async { None }
     }
 }
 

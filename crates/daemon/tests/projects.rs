@@ -10,8 +10,8 @@ mod support;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use daemon::kernel_route_fixtures::{MEMORY_DOMAIN, route_identity, sha256_hex};
-use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle};
+use daemon::kernel_route_fixtures::{MEMORY_DOMAIN, read_request, route_identity, sha256_hex};
+use host_runtime::{BindOutcome, CompositeComponent as _, PrimaryComponent as _, RouteHandle};
 use rusqlite::Connection;
 use serde_json::{Value, json};
 use support::kernel_daemon::{
@@ -64,6 +64,15 @@ fn insert(id: &str) -> Value {
 /// The operations that store the memories `of-0`, `of-1` and so on.
 fn memories(of: &str, count: usize) -> Vec<Value> {
     (0..count).map(|at| insert(&format!("{of}-{at}"))).collect()
+}
+
+/// The same, each kept for the principal of the route that commits them.
+fn own(of: &str, count: usize) -> Vec<Value> {
+    let mut own = memories(of, count);
+    for row in &mut own {
+        row["spec"]["principal_only"] = json!(true);
+    }
+    own
 }
 
 /// Commits `operations` as `session`, under a key of its own for each `key`.
@@ -124,11 +133,13 @@ fn home(daemon: &KernelDaemon) -> PathBuf {
 }
 
 /// Thirteen roots with one session each, none of them open at the read: two whose directories are gone, a project that
-/// was moved, a folder below a root, and two roots of one repository, as from a host and a container.
+/// was moved and left a link at its old path, a folder below a root, and two roots of one repository, as from a host and
+/// a container. A plain file stands where one of the directories stood.
 ///
 /// Rejects a list of the roots with an open session, a count on one principal's route, one without the rejected rows
-/// or with the retired ones, a queue of a principal that is shown as a project of its own, and an answer that holds a
-/// text, a session's id or a principal's name.
+/// or with the retired ones, a queue of a principal that is shown as a project of its own, an answer that holds a
+/// text, a session's id or a principal's name, and one that resolves the stored path again, by which the moved project
+/// would lose its path or be said to stand where a session reaches another one.
 #[tokio::test]
 async fn each_project_of_the_data_root_is_one_object_whoever_has_a_session_open() {
     let daemon = KernelDaemon::start().await;
@@ -168,18 +179,20 @@ async fn each_project_of_the_data_root_is_one_object_whoever_has_a_session_open(
         let (stands, waiting) = (if is_gone { "absent" } else { "present" }, json!({}));
         expected.push(at_path(&root, stands, count, waiting));
     }
-    // Of the two memories of `busy` one is rejected. A retired one goes, and alice keeps two of her own.
+    std::os::unix::fs::symlink(base.join("moved-to"), base.join("moved-from")).unwrap();
+    std::fs::write(base.join("gone"), "made up").unwrap();
+    // Of the two memories of `busy` one is rejected and one quarantined. A retired one goes, alice keeps two of her own
+    // and boris one.
     let busy = base.join("busy");
     open(&daemon, &busy, "made-up-session-1", "pi", None).await;
-    let reject = json!({"op": "disposition", "object_id": "busy-0", "event": "explicit_reject"});
-    commit(
-        &daemon,
-        &busy,
-        "made-up-session-1",
-        "reject",
-        vec![reject, insert("retired")],
-    )
-    .await;
+    let mark =
+        |id: &str, event: &str| json!({"op": "disposition", "object_id": id, "event": event});
+    let marks = vec![
+        mark("busy-0", "explicit_reject"),
+        mark("busy-1", "quarantine"),
+        insert("retired"),
+    ];
+    commit(&daemon, &busy, "made-up-session-1", "reject", marks).await;
     commit(
         &daemon,
         &busy,
@@ -193,16 +206,25 @@ async fn each_project_of_the_data_root_is_one_object_whoever_has_a_session_open(
     wait(&daemon, "of-opencode", 1).await;
     open(&daemon, &busy, "of-alice", "pi", Some("alice")).await;
     wait(&daemon, "of-alice", 3).await;
-    let mut own = memories("hers", 2);
-    for row in &mut own {
-        row["spec"]["principal_only"] = json!(true);
-    }
-    commit(&daemon, &busy, "of-alice", "hers", own).await;
-    expected[1] = at_path(&busy, "present", 4, json!({"opencode": 1, "pi": 5}));
+    commit(&daemon, &busy, "of-alice", "hers", own("hers", 2)).await;
+    open(&daemon, &busy, "of-boris", "cli", Some("boris")).await;
+    wait(&daemon, "of-boris", 1).await;
+    commit(&daemon, &busy, "of-boris", "his", own("his", 1)).await;
+    let waiting = json!({"cli": 1, "opencode": 1, "pi": 5});
+    expected[1] = at_path(&busy, "present", 5, waiting);
     // A session elsewhere is the only one that is open.
     open(&daemon, &base.join("plain"), SESSION, "pi", None).await;
 
     assert_eq!(listed(&daemon).await, Some((in_digest_order(expected), 0)));
+
+    // An empty directory at the path that is gone reaches its memories again.
+    let gone = base.join("gone");
+    std::fs::remove_file(&gone).unwrap();
+    std::fs::create_dir(&gone).unwrap();
+    open(&daemon, &gone, SESSION, "pi", None).await;
+    let read = read_request(&gone, SESSION, "explicit_search", None);
+    let read = daemon.call_on(ROUTE, read).await;
+    assert_eq!(read["rows"].as_array().map(Vec::len), Some(6), "{read}");
     daemon.shutdown().await;
 }
 
@@ -224,21 +246,45 @@ async fn a_store_from_another_machine_lists_its_projects_with_every_directory_go
     daemon.shutdown().await;
 }
 
-/// A root whose session row the store pruned at its next open, and one that only a tool's route wrote to, which never
-/// had a row.
+/// A root whose session row the store pruned at its next open, one that only a tool's route wrote to, which never had a
+/// row, and one that holds one principal's memory alone. A root whose one memory was retired and which holds a row of
+/// another domain is no project of the list.
 ///
-/// Rejects a join from the session roots, which loses both.
+/// Rejects a join from the session roots, which loses the first three, and a list of the scopes, which shows the last.
 #[tokio::test]
 async fn a_project_without_a_path_is_named_by_its_digest() {
     let daemon = KernelDaemon::start().await;
     let base = home(&daemon);
-    let [pruned, tool, recent] = ["pruned", "tool", "recent"].map(|name| base.join(name));
-    for root in [&pruned, &tool, &recent] {
+    let names = ["pruned", "tool", "kept", "ended", "recent"];
+    let [pruned, tool, kept, ended, recent] = names.map(|name| base.join(name));
+    for root in [&pruned, &tool, &kept, &ended, &recent] {
         std::fs::create_dir(root).unwrap();
     }
     open(&daemon, &pruned, "old", "pi", None).await;
     pass(&daemon, "old").await;
     commit(&daemon, &pruned, "old", "old", memories("old", 2)).await;
+    wait(&daemon, "old", 1).await;
+    open(&daemon, &kept, "of-carol", "cli", Some("carol")).await;
+    commit(&daemon, &kept, "of-carol", "kept", own("kept", 1)).await;
+    open(&daemon, &ended, "ended", "cli", None).await;
+    let mut other = insert("other");
+    other["spec"]["domain_id"] = json!("a-callers-own");
+    commit(
+        &daemon,
+        &ended,
+        "ended",
+        "ended",
+        vec![insert("ended"), other],
+    )
+    .await;
+    commit(
+        &daemon,
+        &ended,
+        "ended",
+        "end",
+        vec![retire_decision("ended")],
+    )
+    .await;
     open(&daemon, &tool, "of-the-tool", "cli", None).await;
     commit(&daemon, &tool, "of-the-tool", "tool", memories("tool", 3)).await;
     open(&daemon, &recent, "recent", "pi", None).await;
@@ -257,10 +303,11 @@ async fn a_project_without_a_path_is_named_by_its_digest() {
     assert_eq!(aged.unwrap(), 1);
     drop(store);
     let daemon = KernelDaemon::start_in(daemon.shutdown_keeping_data().await, None).await;
-    let without_path = |root: &Path, memories: usize| json!({"digest": digest(root), "memories": memories, "waiting": {}});
+    let without_path = |root: &Path, memories: usize, waiting: Value| json!({"digest": digest(root), "memories": memories, "waiting": waiting});
     let expected = vec![
-        without_path(&pruned, 2),
-        without_path(&tool, 3),
+        without_path(&pruned, 2, json!({"pi": 1})),
+        without_path(&tool, 3, json!({})),
+        without_path(&kept, 1, json!({})),
         at_path(&recent, "present", 0, json!({})),
     ];
     assert_eq!(listed(&daemon).await, Some((in_digest_order(expected), 0)));
@@ -298,7 +345,7 @@ async fn projects_past_256_are_counted_and_not_shown() {
 }
 
 /// Both stores are read and neither is written: a connection of the test's own sees no commit of another one behind the
-/// read, and sees the one that follows. Rejects a look that takes a lease, sends or settles what waits.
+/// read, and sees the one that follows. Rejects a look that settles or drops what waits.
 #[tokio::test]
 async fn the_read_writes_to_no_store() {
     let daemon = KernelDaemon::start().await;
@@ -336,9 +383,10 @@ async fn the_read_writes_to_no_store() {
     daemon.shutdown().await;
 }
 
-/// No list, and so no count that a person could take for the whole: behind the deadline, where a scope of the Kernel's
-/// store is damaged, and with the stores closed.
-#[tokio::test]
+/// No list, and so no count that a person could take for the whole: where either store's read is held past the deadline,
+/// where a scope of the Kernel's store is damaged, and with the stores closed. That one closed store is enough stands in
+/// `a_kernel_file_this_build_cannot_read_leaves_the_kernel_unavailable` of `kernel_routes.rs`.
+#[tokio::test(flavor = "multi_thread")]
 async fn there_is_no_list_where_a_store_cannot_be_read_in_time() {
     let daemon = KernelDaemon::start().await;
     let root = home(&daemon).join("one");
@@ -346,6 +394,24 @@ async fn there_is_no_list_where_a_store_cannot_be_read_in_time() {
     commit(&daemon, &root, SESSION, "one", memories("one", 1)).await;
     assert!(listed(&daemon).await.is_some());
     assert!(daemon.handler().projects(Instant::now()).await.is_none());
+    // The Memory Store answers at once here, and the read of the Kernel's store ends by the same deadline.
+    let kernel = daemon.store();
+    let (held, release) = (std::sync::Barrier::new(2), std::sync::Barrier::new(2));
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            kernel.with_readers_held_for_test(|| {
+                held.wait();
+                release.wait();
+            });
+        });
+        held.wait();
+        let short = Instant::now() + Duration::from_millis(100);
+        // A read without that end waits for the readers, and the test for it no longer than this.
+        let read = tokio::time::timeout(Duration::from_secs(20), daemon.handler().projects(short));
+        let list = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(read));
+        release.wait();
+        assert!(matches!(list, Ok(None)));
+    });
 
     let raw = Connection::open(daemon.store().db_path_for_test()).unwrap();
     let damage = "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
@@ -362,7 +428,8 @@ async fn there_is_no_list_where_a_store_cannot_be_read_in_time() {
     assert_eq!(listed(&daemon).await, None);
 }
 
-/// What waits under a root whose directory is gone is given to no session that is opened elsewhere on the machine.
+/// What waits under a root whose directory is gone is given to no session that is opened elsewhere on the machine. The
+/// list between the two claims takes nothing of it either.
 #[tokio::test]
 async fn a_session_elsewhere_is_given_nothing_that_waits_under_a_directory_that_is_gone() {
     const CHILD: &str = "EIDNARA_TEST_PROJECTS_CHILD";

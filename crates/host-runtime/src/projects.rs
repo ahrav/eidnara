@@ -43,12 +43,13 @@ pub(crate) fn response_json(list: Option<ProjectList>) -> Vec<u8> {
     };
     // With no project held `more` is at its longest. A comma stands ahead of each object but the first.
     let mut room = MAX_CONTROL_BODY_LEN as usize + 1 - answer(&[]).len();
-    let fits = |project: &&StoredProject| {
+    let mut held = 0;
+    for project in &projects {
         let object = serde_json::to_vec(project).expect("a project serializes");
-        let left = room.checked_sub(object.len() + 1);
-        room = left.unwrap_or(0);
-        left.is_some()
-    };
-    let held = projects.iter().take_while(fits).count();
+        let Some(left) = room.checked_sub(object.len() + 1) else {
+            break;
+        };
+        (room, held) = (left, held + 1);
+    }
     answer(&projects[..held])
 }

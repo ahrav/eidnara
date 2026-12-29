@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -7,27 +7,26 @@ import {
     FakeDaemon,
     writeConnectionFile,
 } from "@eidnara/opencode/shared/host-client/__tests__/fake-daemon";
+import { FrameType } from "@eidnara/opencode/shared/host-client/protocol";
+import { WIRE_DIGEST } from "@eidnara/opencode/shared/host-lifecycle/compatibility";
 import { OTHER_INSTALL_REMEDY } from "@eidnara/opencode/shared/host-lifecycle/start-notice";
-import { type ProjectsCommandDependencies, runProjectsCommand } from "./projects";
-
-let tmpDir: string | null = null;
-
-afterEach(async () => {
-    if (tmpDir) await rm(tmpDir, { recursive: true, force: true });
-    tmpDir = null;
-});
+import {
+    type ProjectsCommandDependencies,
+    type ProjectsConnection,
+    runProjectsCommand,
+} from "./projects";
 
 type Answer = (daemon: FakeDaemon) => Promise<void>;
 
 /**
  * Runs the command over the real client and a scripted daemon, whose build is the client's own. `answer` stands in for the
- * daemon behind that. What the client has sent by the end is in `sent`, but for the status.
+ * daemon behind that, and the command sends nothing further.
  */
 async function run(args: string[], answer: Answer, ofOwnBuild = true) {
-    tmpDir = await realpath(await mkdtemp(path.join(os.tmpdir(), "eidnara-projects-cli-")));
+    const home = await realpath(await mkdtemp(path.join(os.tmpdir(), "eidnara-projects-cli-")));
     const daemon = new FakeDaemon();
     daemon.ofOwnBuild = ofOwnBuild;
-    const connectionFile = await writeConnectionFile(path.join(tmpDir, "connection.json"));
+    const connectionFile = await writeConnectionFile(path.join(home, "connection.json"));
     const out: string[] = [];
     const err: string[] = [];
     const deps: ProjectsCommandDependencies = {
@@ -38,13 +37,21 @@ async function run(args: string[], answer: Answer, ofOwnBuild = true) {
                 shutdownDeadlineMs: 500,
                 requestTimeoutMs: 2_000,
             }),
-        env: { HOME: tmpDir },
+        env: { HOME: home },
         stdout: (line) => out.push(line),
         stderr: (line) => err.push(line),
     };
-    const status = runProjectsCommand(args, deps);
-    await answer(daemon);
-    return { status: await status, out, err };
+    try {
+        const status = runProjectsCommand(args, deps);
+        await answer(daemon);
+        const ended = { status: await status, out, err };
+        // The Goodbye of the connection's end is all that is left.
+        expect(daemon.drain()?.header.ty).toBe(FrameType.Goodbye);
+        expect(daemon.drain()).toBeNull();
+        return ended;
+    } finally {
+        await rm(home, { recursive: true, force: true });
+    }
 }
 
 /** Answers the one request that the command sends behind the status, and holds it to be the route-free read. */
@@ -199,6 +206,35 @@ describe("eidnara projects", () => {
             out: [],
             err: ["Projects failed: terminal (unsupported_operation)."],
         });
+    });
+
+    // Rejects a list that a daemon of another build gives, which took the place of the one that was asked for its build.
+    test("asks the daemon that it dialed for both answers, and closes the connection", async () => {
+        const daemonId = Uint8Array.of(7);
+        const calls: unknown[] = [];
+        const connection: ProjectsConnection = {
+            authenticated: { daemonVer: "test", daemonId, proof: "current" },
+            hostStatus: async (options) => {
+                calls.push(options);
+                return { health: "ok", metrics: { components: {} }, wireDigest: WIRE_DIGEST };
+            },
+            hostProjects: async (options) => {
+                calls.push(options);
+                return { state: "unavailable" };
+            },
+            closeAsync: async () => {
+                calls.push("closed");
+            },
+        };
+        const deps = {
+            connect: async () => connection,
+            env: { HOME: "/home/made-up" },
+            stdout: () => {},
+            stderr: () => {},
+        };
+        expect(await runProjectsCommand([], deps)).toBe(1);
+        const fence = { expectedDaemonId: daemonId };
+        expect(calls).toEqual([fence, fence, "closed"]);
     });
 
     test("takes --json alone, and dials nothing where no data root or no connection file is there", async () => {

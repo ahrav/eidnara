@@ -4,7 +4,7 @@
 //! `docs/host-wire-protocol.md` states the answer in Section 7.20.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -19,8 +19,8 @@ use crate::kernel_routes::{blocking, root_digest};
 
 const MAX_LISTED: usize = 256;
 
-/// One read at a time. The look at the directories ends with the file systems that they lie on, which can be never, so a
-/// client that asks again does not hold one more thread each time.
+/// One read at a time. A look at a directory ends with the file system that it lies on, which can be never, so a client
+/// that asks again does not hold one more thread each time.
 static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 impl HandlerCore {
@@ -36,13 +36,18 @@ impl HandlerCore {
         let look = tokio::task::spawn_blocking(move || {
             let _turn = turn;
             for project in &mut list.projects {
-                let stands = |path: &String| Path::new(path).is_dir();
-                let found = project.path.as_ref().map(stands);
-                project.directory = found.map(|found| if found { "present" } else { "absent" });
+                if Instant::now() >= deadline {
+                    return None;
+                }
+                let Some(path) = &project.path else { continue };
+                // A session at a path that leads through a link by now is of the project that the link names.
+                let stands = |found: PathBuf| found == Path::new(path) && found.is_dir();
+                let stands = std::fs::canonicalize(path).is_ok_and(stands);
+                project.directory = Some(if stands { "present" } else { "absent" });
             }
-            list
+            Some(list)
         });
-        look.await.ok()
+        look.await.ok().flatten()
     }
 }
 

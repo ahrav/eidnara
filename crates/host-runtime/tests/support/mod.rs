@@ -1080,16 +1080,6 @@ impl CompositeComponent for StubComponent {
 
     async fn route_gone(&self, _route: RouteHandle) {}
 
-    async fn projects(&self, _deadline: std::time::Instant) -> Option<host_runtime::ProjectList> {
-        self.project_reads.fetch_add(1, Ordering::SeqCst);
-        match &self.projects {
-            StubProjects::Unavailable => None,
-            StubProjects::List(list) => Some(list.clone()),
-            StubProjects::Hang => std::future::pending().await,
-            StubProjects::Panic => panic!("the stub's list panics"),
-        }
-    }
-
     async fn health(&self) -> HealthReport {
         HealthReport::ok()
     }
@@ -1100,6 +1090,20 @@ impl CompositeComponent for StubComponent {
 }
 
 impl PrimaryComponent for StubComponent {
+    async fn projects(&self, deadline: std::time::Instant) -> Option<host_runtime::ProjectList> {
+        self.project_reads.fetch_add(1, Ordering::SeqCst);
+        assert!(
+            deadline <= std::time::Instant::now() + Duration::from_secs(1),
+            "the handler is told the host's own bound"
+        );
+        match &self.projects {
+            StubProjects::Unavailable => None,
+            StubProjects::List(list) => Some(list.clone()),
+            StubProjects::Hang => std::future::pending().await,
+            StubProjects::Panic => panic!("the stub's list panics"),
+        }
+    }
+
     async fn initialize(&self, _init: host_runtime::HostInit) -> Result<(), InitError> {
         Ok(())
     }

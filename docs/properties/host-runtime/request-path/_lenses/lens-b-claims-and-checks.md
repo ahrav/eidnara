@@ -242,7 +242,8 @@ Six, each stated somewhere and checked by no build step.
    the TypeScript client against its own constants.
 
 4. **The five operation names are byte literals on both sides.**
-   `crates/host-runtime/src/control.rs:23-27` (`route.open`, `catalog.list`, `host.shutdown`,
+   `crates/host-runtime/src/control.rs#OP_ROUTE_OPEN` to
+   `crates/host-runtime/src/control.rs#OP_HOST_PROJECTS` (`route.open`, `catalog.list`, `host.shutdown`,
    `host.status`, `host.projects`) against the document's Sections 7.2, 7.3, 7.6, 7.20, and the
    `host.shutdown` request and response examples at `:541` and `:545`. A rename
    on either side changes the wire and fails no build.
