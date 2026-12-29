@@ -29,12 +29,15 @@ import {
     toolResult,
     USAGE,
 } from "./lib";
+import { moveToSecondRoot, reachRoad } from "./move";
 import { makeGateway, phases } from "./phases";
 
 const MODEL_REF = "anthropic/claude-haiku-4-5";
 const outDir = process.argv[2] ?? ".";
 const only = (process.argv[3] ?? "").split(",").filter(Boolean);
-const runs = (phase: string): boolean => only.length === 0 || only.includes(phase);
+/** A phase runs where the run names it; with no phase named, every road of both harnesses runs and the Pi-only extras do not. */
+const runs = (phase: string): boolean =>
+    only.includes(phase) || (only.length === 0 && !["review", "move", "reach", "fold"].includes(phase));
 mkdirSync(outDir, { recursive: true });
 const RECORDS = join(outDir, "records.jsonl");
 const record = (entry: Record<string, unknown>): void =>
@@ -75,7 +78,14 @@ const stack = await HermeticHostStack.start({
     dataDir,
     fixtureBin: fixture,
     startTimeoutMs: 120_000,
-    daemonConfig: { history_summarizer: { module_model: MODEL_REF }, memory: { auto_capture: true } },
+    daemonConfig: {
+        history_summarizer: { module_model: MODEL_REF },
+        memory: { auto_capture: true },
+        // The review of sessions is off unless the run asks for it; the fixture's own model answers it.
+        ...(process.env.H271_REVIEW === "1"
+            ? { memory_reviewer: { enabled: true, model: "fixture/deterministic" } }
+            : {}),
+    },
 });
 const commit = spawnSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim();
 record({ kind: "start", commit, fixture, dataDir, workdir });
@@ -96,6 +106,10 @@ async function open(p: Person): Promise<string> {
             history_summarizer: { model: MODEL_REF },
             memory: MEMORY_CONFIG,
             ...(p.principal === undefined ? {} : { principal: p.principal }),
+            // The person's own file turns the review of sessions on, which turns source capture on with it.
+            ...(process.env.H271_REVIEW === "1"
+                ? { memory_reviewer: { enabled: true, model: "fixture/deterministic" } }
+                : {}),
         },
     });
     await rpc.start();
@@ -241,6 +255,9 @@ try {
         record,
         rows: () => storeRows(dataDir),
         runs,
+        review: () => stack.reviewDrain(300_000),
+        move: () => moveToSecondRoot({ hostBin: HOST_BIN, fixture, dataDir, home: root, workdir, record }),
+        reach: () => reachRoad({ hostBin: HOST_BIN, dataDir, home: root, workdir, record }),
     });
 } catch (error) {
     record({ kind: "FAILED", error: error instanceof Error ? (error.stack ?? error.message) : String(error), hostLog: stack.hostLog().slice(-3000), stderr: people.map((p) => p.rpc?.getStderr().slice(-1500)) });

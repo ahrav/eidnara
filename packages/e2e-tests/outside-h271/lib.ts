@@ -245,6 +245,39 @@ export const MEMORY_CONFIG = {
     git_commit_indexing: { enabled: false },
 };
 
+/**
+ * Every text cell of the daemon's context store that holds one of the seat's sentences, by table and column: where a
+ * fold's summary of a session stands, and what else keeps the session's words.
+ */
+export function storedSummaries(dataDir: string): { table: string; column: string; rows: number; hits: string[]; sample: string }[] {
+    const db = new Database(join(dataDir, "eidnara", "context", "store.db"), { readonly: true });
+    try {
+        const out: { table: string; column: string; rows: number; hits: string[]; sample: string }[] = [];
+        const tables = db.query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'table'").all();
+        for (const { name } of tables) {
+            const columns = db.query<{ name: string }, []>(`PRAGMA table_info("${name}")`).all();
+            for (const column of columns) {
+                let cells: { cell: unknown }[] = [];
+                try {
+                    cells = db
+                        .query<{ cell: unknown }, []>(
+                            `SELECT CAST("${column.name}" AS TEXT) AS cell FROM "${name}" WHERE CAST("${column.name}" AS TEXT) LIKE '%token z%'`,
+                        )
+                        .all();
+                } catch {
+                    cells = [];
+                }
+                if (cells.length === 0) continue;
+                const text = cells.map(({ cell }) => String(cell)).join("\n");
+                out.push({ table: name, column: column.name, rows: cells.length, hits: hitsIn(text), sample: String(cells[0]?.cell).slice(0, 300) });
+            }
+        }
+        return out;
+    } finally {
+        db.close();
+    }
+}
+
 export interface StoreRow {
     object_id: string;
     domain_id: string;

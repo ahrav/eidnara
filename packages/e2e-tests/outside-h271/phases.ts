@@ -33,6 +33,14 @@ export interface Io<P> {
     record(entry: Record<string, unknown>): void;
     rows(): StoreRow[];
     runs(phase: string): boolean;
+    /** Runs the daemon's review of sessions until a pass settles nothing, and answers the runs it settled. */
+    review?(): Promise<number>;
+    /** Moves the first person's memory to a second data root through the contract, and reads it there. */
+    move?(): Promise<void>;
+    /** One Find over the second person's own workspace and the first project's memory, reached under an alias. */
+    reach?(): Promise<void>;
+    /** A fold of a session of the first person whose summary quotes her preferences, and what the second person is given behind it. */
+    fold?(): Promise<void>;
 }
 
 /** Binds a build's gateway on a data root under `name`, asks a Find for each token and reads every result. */
@@ -151,6 +159,22 @@ export async function phases<P>(io: Io<P>): Promise<void> {
         io.ledger(B, "after-typed");
         for (const name of ["ben", "cyd"]) for (const versions of [[2], [1]]) await io.gateway(name, versions, "after-typed");
     }
+    if (io.runs("review") && io.review) {
+        // The review of sessions, which the user's file turns on: what it changes of the statements, and for whom.
+        const before = io.rows();
+        const settled = await io.review();
+        const after = io.rows();
+        const ids = new Set(before.map((row) => `${row.object_id}:${row.live}`));
+        io.record({
+            kind: "review",
+            settled,
+            rowsBefore: before.length,
+            rowsAfter: after.length,
+            changed: after.filter((row) => !ids.has(`${row.object_id}:${row.live}`)),
+        });
+        await io.block(B, "after-review");
+        await io.block(A, "after-review");
+    }
     if (io.runs("tool")) {
         // The memory tool's own writes in the first person's session: each preference as she said it, a close and
         // a loose restatement of each, and ten facts of the project.
@@ -215,5 +239,14 @@ export async function phases<P>(io: Io<P>): Promise<void> {
     if (io.runs("gateway")) {
         for (const name of ["ben", "ana", "cyd"]) for (const versions of [[2], [1]]) await io.gateway(name, versions, "final");
     }
+    if (io.runs("fold") && io.fold) {
+        await io.fold();
+        await io.block(B, "after-fold");
+        for (const pref of PREFS) await io.tool(B, "after-fold-search", "eidnara_search", { query: pref.token });
+        io.ledger(B, "after-fold");
+        io.record({ kind: "rows", label: "after-fold", rows: io.rows() });
+    }
+    if (io.runs("reach") && io.reach) await io.reach();
+    if (io.runs("move") && io.move) await io.move();
     io.record({ kind: "rows", label: "final", rows: io.rows() });
 }

@@ -20,17 +20,20 @@ import {
     spawnOpencode,
     stopChild,
 } from "../src/opencode-runner/spawn";
+import { ballastProse } from "../src/ballast";
 import { awaitStore } from "../src/pi-runner/rust-fixture";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import {
     capturePrompt,
     flatten,
     noteHitsIn,
+    PREFS,
     install,
     MEMORY_CONFIG,
     memoryBlock,
     newScript,
     type Script,
+    storedSummaries,
     storeRows,
     tokensIn,
     toolResult,
@@ -41,7 +44,9 @@ import { makeGateway, phases } from "./phases";
 const MODEL_REF = `mock-anthropic/${MOCK_MODEL_ID}`;
 const outDir = process.argv[2] ?? ".";
 const only = (process.argv[3] ?? "").split(",").filter(Boolean);
-const runs = (phase: string): boolean => only.length === 0 || only.includes(phase);
+/** A phase runs where the run names it; with no phase named, every road of both harnesses runs and the Pi-only extras do not. */
+const runs = (phase: string): boolean =>
+    only.includes(phase) || (only.length === 0 && !["review", "move", "reach", "fold"].includes(phase));
 mkdirSync(outDir, { recursive: true });
 const RECORDS = join(outDir, "records.jsonl");
 const record = (entry: Record<string, unknown>): void =>
@@ -68,6 +73,8 @@ interface Person {
     mock: MockProvider;
     baseURL: string;
     script: Script;
+    /** Whether the person's summarizer is the fixture's own model under a small window, so that a fold runs. */
+    folds?: boolean;
     oc?: SpawnedOpencode;
     client?: Client;
     session?: string;
@@ -110,8 +117,10 @@ async function open(p: Person): Promise<string> {
             existingEnv: p.env,
             userHostConnectionFile: stack.connectionFile,
             mockApiKey: p.mock.inboundKey,
+            ...(p.folds ? { modelContextLimit: 30_000 } : {}),
             eidnaraConfig: {
-                history_summarizer: { model: MODEL_REF },
+                history_summarizer: { model: p.folds ? "fixture/deterministic" : MODEL_REF },
+                ...(p.folds ? { execute_threshold_percentage: 25, protected_tags: 1 } : {}),
                 memory: MEMORY_CONFIG,
                 ...(p.principal === undefined ? {} : { principal: p.principal }),
             },
@@ -251,6 +260,55 @@ function providerLedger(p: Person, label: string): void {
 }
 const HOST_BIN = join(import.meta.dir, "../../../target/debug/eidnara-host");
 
+/**
+ * A session of the first person under a window of 30,000 tokens, whose summarizer is the fixture's own and answers
+ * with the text it was shown: she types her ten preferences, the window fills, a fold runs, and the next request
+ * shows what the history holds of them.
+ */
+async function fold(): Promise<void> {
+    const F = await person("F", "ana");
+    F.folds = true;
+    people.push(F);
+    await stack.backendSuccess();
+    await stack.scriptCases(Array.from({ length: 8 }, () => "echo"));
+    await open(F);
+    for (const pref of PREFS) await prompt(F, pref.text);
+    const usage = (input: number, cache: number) => ({ input_tokens: input, output_tokens: 20, cache_creation_input_tokens: cache });
+    for (let turn = 1; turn <= 10; turn += 1) {
+        F.mock.setDefault({ text: `fold turn ${turn}`, usage: usage(3_000 * turn, 1_000) });
+        await prompt(F, `fold turn ${turn}: ${ballastProse(2_000)}`);
+    }
+    F.mock.setDefault({ text: "fold trigger", usage: usage(27_000, 2_000) });
+    await prompt(F, `fold trigger: ${ballastProse(2_000)}`);
+    F.mock.setDefault({ text: "fold follow-up", usage: usage(500, 0) });
+    await prompt(F, "a follow-up that starts the summarizer's run");
+    let counters: unknown;
+    for (const deadline = Date.now() + 120_000; Date.now() < deadline; await Bun.sleep(250)) {
+        counters = await stack.backendCounters();
+        if ((counters as { completed: number }).completed >= 1) break;
+    }
+    const probe = "What is left to do here? (probe F after-fold)";
+    await prompt(F, probe);
+    await prompt(F, `${probe} again`);
+    const asked = F.mock
+        .requests()
+        .filter((request) => Array.isArray(request.body.tools) && flatten(request.body.messages).includes(`${probe} again`))
+        .at(-1);
+    const text = flatten(asked?.body.messages);
+    const start = text.indexOf("<session-history>");
+    const end = text.lastIndexOf("</session-history>");
+    const history = start < 0 || end < 0 ? "" : text.slice(start, end);
+    record({
+        kind: "fold",
+        counters,
+        historyBytes: history.length,
+        inHistory: noteHitsIn(history),
+        inRequest: noteHitsIn(text),
+        history: history.slice(0, 6000),
+        stored: storedSummaries(dataDir),
+    });
+}
+
 const A0 = await person("A0", undefined);
 const A = await person("A", "ana");
 const B = await person("B", "ben");
@@ -274,6 +332,7 @@ try {
         record,
         rows: () => storeRows(dataDir),
         runs,
+        fold,
     });
 } catch (error) {
     record({ kind: "FAILED", error: error instanceof Error ? (error.stack ?? error.message) : String(error), hostLog: stack.hostLog().slice(-3000), stderr: people.map((p) => p.oc?.stderr().slice(-1500)) });
