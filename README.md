@@ -227,7 +227,8 @@ sessions, and a long session keeps working inside its context window.
   and with the sign-in that it has itself; a reading that is under way as you sign in anew ends with the old one. Every other model call of Eidnara's, as for a summary, is the daemon's: it
   goes to the provider's own address, or for Bedrock to the one that your AWS variables name, with the credentials that
   the daemon was started with, and not for a session whose harness calls that provider elsewhere. One memory can be
-  erased by its object id, as [Erasing one memory](#erasing-one-memory) says, and every memory of one project by one
+  erased by its object id, and one kept for a principal by that and the principal's name, as
+  [Erasing one memory](#erasing-one-memory) says, and every memory of one project by one
   command, as [Deleting one project's memory](#deleting-one-projects-memory) says. A mark can take a memory out of the
   block and of search and leaves its text in the store. Deleting an OpenCode
   session where Eidnara's plugin is on removes its session rows from Eidnara's Memory Store but leaves saved project
@@ -1360,8 +1361,9 @@ installed, Pi moves its file to the trash: remove that one file there too if you
 
 ### Erasing one memory
 
-`eidnara-host workspace erase-record --workspace <id> --key <key> --operator <id>` erases one memory while the
-daemon runs: in one commit it replaces the memory's text in every revision in the store and retires the memory.
+`eidnara-host workspace erase-record --workspace <id> --key <key> --operator <id>`, with `--principal <name>` for a
+memory kept for one principal, erases one memory while the daemon runs: in one commit it replaces the memory's text in
+every revision in the store and retires the memory.
 There is no way back. `eidnara-host` is `payload/bin/eidnara-host` in the installed package
 `@eidnara/host-linux-x64-gnu`; run it with the `HOME` and `XDG_DATA_HOME` that the daemon was started with. The
 contract release's pinned build does not have the command. `--key` is the memory's object id, or the object id of
@@ -1373,7 +1375,12 @@ project, as in a Bind with `existing_project` set to `true`, so a project that h
 its old path. The project is the Git worktree root that holds the directory, or the directory itself outside a
 repository. So the command does not reach what OpenCode captured in a session started below a checkout's root, or
 the memory of a home directory. `--operator` names who ordered the erase, in 1 to 512 bytes; it is stored with the
-erase, nothing checks it and no erase removes it, so put no text of the memory there.
+erase, nothing checks it and no erase removes it, so put no text of the memory there. A memory kept for one principal
+needs `--principal` with the name that its host gives in Bind, or that you set as `principal` in the user
+configuration. Without `--principal`, or with another name, the command answers for such a memory as for an id never
+written, and its text stays. A principal, a key, a workspace or an operator whose name is spelled like one of the
+command's own options, or like `--help` or `-h`, cannot be given: the command takes it for a value left out, ends with
+status 2 and erases nothing.
 
 For a rule that you stated in a project of yours, with its id from the list and a harness open, from the directory in
 which you installed Eidnara:
@@ -1403,7 +1410,8 @@ the store holds the same words. With `"state":"pending"` it exits 1:
 
 Any other cause means that the text is replaced, and the same command is run again.
 
-The same command, with the same `--key` and `--operator`, does not erase a second time and answers anew. `joined`
+The same command, with the same `--key`, `--operator` and `--principal`, does not erase a second time and
+answers anew. `joined`
 lists the object ids of the memories that this one was merged into and that were merged into it. Each is another
 memory, and this erase left its text as it was.
 
@@ -1428,9 +1436,6 @@ a writer that lost the answer to its first send learns that the key is used and 
 send it no more once you have erased them. The memory tool's own second send of a write whose answer was lost says that
 the request may have been applied.
 
-A memory of one principal is erased under that principal's route: a route that names nobody answers it as an id
-never written, and its text stays.
-
 ### Deleting one project's memory
 
 `eidnara-host workspace delete-memory --workspace <id> --operator <id>` erases every memory of one workspace while the
@@ -1447,7 +1452,8 @@ says. A second worktree and a folder that was moved are projects of their own, a
 prints `done` as well. The delete also removes the messages that it finds waiting to be read for new memories. Close the
 project's harness sessions first: a session that runs goes on saving. `--operator` is stored with each memory that the
 delete takes, so put no text of a memory there. A workspace for which nothing was ever stored prints `done` as a rule,
-so check the id: a mistyped one prints `done` too.
+so check the id: a mistyped one prints `done` too. A workspace or an operator whose name is spelled like an option of
+the two commands cannot be given here either.
 
 Where the delete has begun, the command prints one JSON line on standard output and one line on standard error that
 says what a delete leaves; that line is no error. Where it prints nothing on standard output, standard error says why,
@@ -1457,7 +1463,9 @@ command again; every other cause is one of an erase, and that section says what 
 `--operator` goes on to take what is left. It also deletes what was stored since the last run, so do not leave it in a
 script that runs again by itself.
 
-A delete does not reach what an erase does not reach. Of a message that waited it can leave a copy of the text in the
+A delete does not reach what an erase does not reach, but for four things that it takes: every statement of the
+workspace, whoever it is kept for; the list of files that your messages named; the text of each message that waited; and
+the Memory Store's log, where it truncated it. Of a message that waited it can leave a copy of the text in the
 Memory Store's file, in a gap where the store moved the message's row. It leaves the project's sessions, their
 histories and summaries, the project's notes, source messages stored where source capture or memory review was turned
 on, and the record of which memories each session was shown; deleting all, as [Removing what Eidnara
