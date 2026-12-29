@@ -28,10 +28,10 @@ import {
     constrainProjectTextCompression,
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
+    type LoadedOffSources,
     loadBeside,
-    type MemoryOffSource,
+    loadedOffSources,
     type MemoryOptOutTier,
-    memoryOffSources,
     memoryOptOutTier,
     optOutsBeside,
     PROJECT_TIER_IGNORED,
@@ -66,9 +66,8 @@ import { type SubstituteFailure, substituteConfigVariables } from "./variable";
 export type { ConfigAdmission } from "./fold-authority";
 export type { LoadOutcome } from "./load-outcome";
 
-export interface EidnaraPluginConfig extends EidnaraConfig {
+export interface EidnaraPluginConfig extends EidnaraConfig, LoadedOffSources {
     disabled_hooks?: string[];
-    memoryOffSources?: readonly MemoryOffSource[];
     command?: Record<
         string,
         {
@@ -696,7 +695,7 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
             }),
         );
     }
-    config.memoryOffSources = memoryOffSources(optOutTiers);
+    Object.assign(config, loadedOffSources(optOutTiers));
 
     const admission = admissionOf(userLoaded, projectLoaded);
     // First, since the start toast and the doctors show a few warnings alone.

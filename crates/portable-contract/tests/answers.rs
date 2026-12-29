@@ -2,10 +2,10 @@
 //! and capabilities are ignored, and each unknown word decodes to its documented fallback.
 
 use portable_contract::{
-    Answer, BindAnswer, BindBody, BindingScope, Capability, Coverage, EndAnswer, EndBody,
-    EndOutcome, FindAnswer, FindBody, FindResult, Freshness, Gap, Label, MemoryContent, Operation,
-    Provenance, ReachAnswer, ReachBody, ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal,
-    Request, Retention, Scope, SourceReport, choose_version, decode_answer,
+    Answer, Attribution, BindAnswer, BindBody, BindingScope, Capability, Coverage, EndAnswer,
+    EndBody, EndOutcome, FindAnswer, FindBody, FindResult, Freshness, Gap, Label, MemoryContent,
+    Operation, Provenance, ReachAnswer, ReachBody, ReachOutcome, ReadAnswer, ReadBody, ReadOutcome,
+    Refusal, Request, Retention, Scope, SourceReport, choose_version, decode_answer,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -163,12 +163,14 @@ fn find_answers_decode_and_encode_back() {
                     key: "k-1".to_owned(),
                     revision: 3,
                     label: None,
+                    provenance: None,
                 },
                 FindResult {
                     source: "memory".to_owned(),
                     key: "k-2".to_owned(),
                     revision: 0,
                     label: Some(Label::Inferred),
+                    provenance: None,
                 },
             ],
             sources: vec![
@@ -226,9 +228,11 @@ fn find_answers_decode_and_encode_back() {
         }
     );
     for label in ["outdated", "disputed"] {
-        let _: FindAnswer = round_trip(&format!(
+        let line = format!(
             r#"{{"request_id":"r-6","results":[{{"source":"memory","key":"k","revision":1,"label":"{label}"}}],"sources":[{{"source":"memory","outcome":"complete","freshness":"current"}}]}}"#
-        ));
+        );
+        let answer: FindAnswer = round_trip(&line);
+        assert_eq!(serde_json::to_string(&answer).unwrap(), line);
     }
 }
 
@@ -236,6 +240,7 @@ fn find_answers_decode_and_encode_back() {
 fn read_answers_decode_and_encode_back() {
     let content = r#"{"request_id":"r-1","outcome":"content","revision":7,"content":{"category":"ARCHITECTURE","summary":"Use one writer.","rationale":"Leases fence it."},"provenance":{"source_kind":"agent","lineage":"writer-lease","label":"outdated","scope":"workspace"}}"#;
     let answer: ReadAnswer = round_trip(content);
+    assert_eq!(serde_json::to_string(&answer).unwrap(), content);
     assert_eq!(
         answer,
         ReadAnswer {
@@ -252,6 +257,8 @@ fn read_answers_decode_and_encode_back() {
                     lineage: "writer-lease".to_owned(),
                     label: Some(Label::Outdated),
                     scope: Scope::Workspace,
+                    author: None,
+                    applies_to: None,
                 },
             }),
         }
@@ -320,6 +327,7 @@ fn unknown_fields_and_capabilities_are_ignored() {
                     key: "k".to_owned(),
                     revision: 1,
                     label: None,
+                    provenance: None,
                 }],
                 sources: vec![SourceReport {
                     source: "memory".to_owned(),
@@ -1065,6 +1073,112 @@ fn an_unknown_label_of_a_provenance_reads_as_disputed() {
     assert_eq!(provenance.label, Some(Label::Disputed));
 }
 
+/// Under version 2 a result carries `provenance` with the record's scope and each name it stores, and a Read's
+/// provenance holds the same three. A client reads a result with none, as a version 1 binding is sent one, and a scope
+/// word of a later build as an unknown one.
+#[test]
+fn the_scope_the_author_and_the_applicability_decode_and_encode_back() {
+    let attribution = |scope, author: Option<&str>, applies_to: Option<&str>| Attribution {
+        scope,
+        author: author.map(str::to_owned),
+        applies_to: applies_to.map(str::to_owned),
+    };
+    for (members, expected) in [
+        (
+            r#""scope":"workspace""#,
+            attribution(Scope::Workspace, None, None),
+        ),
+        (
+            r#""scope":"workspace","author":"alice""#,
+            attribution(Scope::Workspace, Some("alice"), None),
+        ),
+        (
+            r#""scope":"principal","author":"alice","applies_to":"bob""#,
+            attribution(Scope::Principal, Some("alice"), Some("bob")),
+        ),
+    ] {
+        let found: FindAnswer = round_trip(&found_with(&format!(r#","provenance":{{{members}}}"#)));
+        assert_eq!(first_provenance(found), Some(expected.clone()));
+        let read: ReadAnswer = round_trip(&content_with(members));
+        let ReadOutcome::Content { provenance, .. } = read_outcome(read) else {
+            panic!("a content answer decodes as content")
+        };
+        assert_eq!(provenance.attribution(), expected);
+    }
+    assert_eq!(first_provenance(round_trip(&found_with(""))), None);
+    let later = decoded(&found_with(r#","provenance":{"scope":"team","later":1}"#));
+    let unknown = attribution(Scope::Unrecognized, None, None);
+    assert_eq!(first_provenance(later), Some(unknown));
+}
+
+fn found_with(members: &str) -> String {
+    format!(
+        r#"{{"request_id":"r-1","results":[{{"source":"memory","key":"k","revision":1{members}}}],"sources":[{{"source":"memory","outcome":"complete","freshness":"current"}}]}}"#
+    )
+}
+
+fn content_with(members: &str) -> String {
+    format!(
+        r#"{{"request_id":"r-1","outcome":"content","revision":1,"content":{{"category":"c","summary":"s","rationale":"r"}},"provenance":{{"source_kind":"k","lineage":"l",{members}}}}}"#
+    )
+}
+
+fn first_provenance(answer: FindAnswer) -> Option<Attribution> {
+    let FindBody::Found { mut results, .. } = answer.body else {
+        panic!("a found answer decodes as found")
+    };
+    results.remove(0).provenance
+}
+
+/// A provenance with no scope, and a name that is no string of 1 to 256 bytes, make the line undecodable: read as an
+/// absent one, a broken `applies_to` would say that the record applies to the whole workspace. The derive is no step of
+/// the decoder and holds no length. It reads a line that decodes as the decoder does, and takes no `null` for a name or
+/// for the provenance: one that took its default for an optional member would read it as absent.
+#[test]
+fn a_provenance_with_a_name_of_no_value_does_not_decode() {
+    let longest = "n".repeat(256);
+    for name in ["author", "applies_to"] {
+        for (value, decodes) in [
+            (format!("{longest:?}"), true),
+            (format!("\"n{longest}\""), false),
+            (r#""""#.to_owned(), false),
+            ("null".to_owned(), false),
+            ("7".to_owned(), false),
+            (r#"["alice"]"#.to_owned(), false),
+        ] {
+            let members = format!(r#""scope":"workspace","{name}":{value}"#);
+            let lines = (
+                found_with(&format!(r#","provenance":{{{members}}}"#)),
+                content_with(&members),
+            );
+            let found = decode_answer::<FindAnswer>(lines.0.as_bytes());
+            let read = decode_answer::<ReadAnswer>(lines.1.as_bytes());
+            assert_eq!(
+                (found.is_some(), read.is_some()),
+                (decodes, decodes),
+                "{members}"
+            );
+            let derived = (
+                serde_json::from_str::<FindAnswer>(&lines.0).ok(),
+                serde_json::from_str::<ReadAnswer>(&lines.1).ok(),
+            );
+            if decodes {
+                assert_eq!(derived, (found, read), "{members}");
+            } else if value == "null" {
+                assert_eq!(derived, (None, None), "{members}");
+            }
+        }
+    }
+    for provenance in ["null", "7", "[]", "{}", r#"{"author":"alice"}"#] {
+        let line = found_with(&format!(r#","provenance":{provenance}"#));
+        assert_eq!(decode_answer::<FindAnswer>(line.as_bytes()), None, "{line}");
+        if provenance == "null" {
+            let derived = serde_json::from_str::<FindAnswer>(&line).ok();
+            assert_eq!(derived, None, "{line}");
+        }
+    }
+}
+
 #[test]
 fn each_example_line_of_the_document_decodes() {
     let document = include_str!("../../../docs/portable-contract.md");
@@ -1480,6 +1594,7 @@ fn every_member_a_provider_encodes_decodes_back() {
                 key: "k".to_owned(),
                 revision: 4,
                 label: Some(Label::Outdated),
+                provenance: None,
             }],
             sources: vec![SourceReport {
                 source: "memory".to_owned(),
@@ -1506,6 +1621,8 @@ fn every_member_a_provider_encodes_decodes_back() {
                 lineage: "l".to_owned(),
                 label: Some(Label::Inferred),
                 scope: Scope::Workspace,
+                author: None,
+                applies_to: None,
             },
         }),
     };

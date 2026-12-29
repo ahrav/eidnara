@@ -116,6 +116,20 @@ describe("parseReadResponse", () => {
         expect(parseReadResponse({ ...good, truncated: true }).payload?.truncated).toBe(true);
     });
 
+    test("a page that names one object twice is refused whole", () => {
+        const twice = (id: string) =>
+            parseReadResponse({
+                ...good,
+                rows: [
+                    { ...readRow("o1", 7), labeled: true },
+                    { ...readRow(id, 7), labeled: false, visibility: "visible" },
+                ],
+            });
+        expect(twice("o2").payload?.rows.map((row) => row.labeled)).toEqual([true, false]);
+        expect(twice("o1").payload).toBeNull();
+        expect(twice("o1").state.kind).not.toBe("available");
+    });
+
     test("a decision row is typed and a non-decision object carries no decision", () => {
         const decision = {
             decision_kind: "memory",
@@ -130,6 +144,30 @@ describe("parseReadResponse", () => {
         });
         expect(parsed.payload?.rows[0]?.decision).toEqual(decision);
         expect(parsed.payload?.rows[1]).not.toHaveProperty("decision");
+    });
+
+    test("a decision's stored author and applies_to are carried, and one that is present and no string fails the reply", () => {
+        const texts = { summary: "s", rationale: "r" };
+        const read = (names: object) => {
+            const decision = { decision_kind: "memory", payload: { ...texts, ...names } };
+            return parseReadResponse({ ...good, rows: [{ ...readRow("o1", 7), decision }] });
+        };
+        for (const names of [
+            { author: "alice", applies_to: "bob" },
+            { author: "alice" },
+            { applies_to: "bob" },
+        ]) {
+            const payload = read(names).payload?.rows[0]?.decision?.payload;
+            expect(payload).toStrictEqual({ ...texts, ...names });
+        }
+        for (const names of [
+            { author: null },
+            { applies_to: null },
+            { author: 7 },
+            { applies_to: ["bob"] },
+        ]) {
+            expect(read(names).state).toEqual(UNRECOGNIZED);
+        }
     });
 
     test("a non-available state carries no payload", () => {
@@ -250,7 +288,8 @@ describe("parseStaleMarks", () => {
             // The caution is the one of the memory that replaced this one.
             resolved("successor", "outdated"),
             resolved("plain"),
-            { state: "absent" },
+            // An id that is absent has no caution, whatever stands beside it.
+            { state: "absent", head_id: "gone", caution: "outdated" },
         ];
         const ids = ["disputed", "stale", "inferred", "replaced", "plain", "gone"];
         const state = { kind: "available" };
@@ -265,6 +304,10 @@ describe("parseStaleMarks", () => {
             [...chains.slice(1), null],
             // The daemon ran out of a bound, and says nothing of this one.
             [...chains.slice(1), { state: "unresolved" }],
+            [...chains.slice(1), {}],
+            [...chains.slice(1), { state: "later", head_id: "gone" }],
+            [...chains.slice(1), { state: "resolved" }],
+            [...chains.slice(1), resolved("gone", "loud")],
         ]) {
             expect(parseStaleMarks({ state, chains: wrong }, ids)).toEqual({
                 state: UNRECOGNIZED,

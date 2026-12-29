@@ -51,6 +51,7 @@ import {
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
 import { TimeoutError } from "../../shared/with-timeout";
+import { CAPTURE_OFF_FILES, writeCaptureOffFiles } from "../../testing/capture-off-files";
 import { answerOf, expectSentinel } from "../../testing/command-answer";
 import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
 import { movedTurnClock, noNoticeWaits } from "../../testing/turn-clock";
@@ -10192,6 +10193,58 @@ describe("eidnara hook", () => {
         for (const text of [MEMORY_EXTRACTION_WAITS_NOTICE, SUMMARIZER_DISABLED_NOTICE])
             expect([text, answer.includes(text)]).toEqual([text, text === notice]);
         expect(answer.match(/disabled at plugin startup \((.+?)\) —/)?.[1]).toBe(cause);
+    });
+
+    it.each(
+        CAPTURE_OFF_FILES,
+    )("the_status_under_a_projects_no_says_what_can_still_be_read: /eidnara-status, $name", async (files) => {
+        const root = useTempDataHome("hook-status-capture-off-");
+        const configHome = process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = join(root, "config");
+        try {
+            const project = join(root, "project");
+            writeCaptureOffFiles(files, process.env.XDG_CONFIG_HOME, project);
+            const fake = createFakeModuleClient(() => ({ result: { capture: "off" } }));
+            const config = buildEidnaraHookConfig(inspectPluginConfig(project).config);
+            const other = join(root, "other");
+            mkdirSync(other);
+            // A checkout, whose root holds the file, and two directories below it.
+            const [below, beside] = ["below", "beside"].map((name) => join(project, name));
+            for (const made of [join(project, ".git"), below, beside]) mkdirSync(made);
+            const own = "Automatic capture is off: it takes nothing";
+            for (const [directory, parentID, said, launched = project] of [
+                // The answer can stand in a log, so the file has no directory in it.
+                [project, undefined, files.said("eidnara.jsonc")],
+                // An instance that was started below the root loaded the root's file, and so did the session beside it.
+                [beside, undefined, files.said("eidnara.jsonc"), below],
+                // The settings are not those of another project, nor of one that OpenCode did not name, and a subagent's
+                // words are never taken.
+                [other, undefined, own],
+                [undefined, undefined, own],
+                [project, "ses-parent", own],
+            ] as const) {
+                const client = createClientMock();
+                client.session.get = mock(async () => {
+                    if (directory === undefined) throw new Error("the session is not named");
+                    return { data: { ...hostSession("ses-capture-off", directory), parentID } };
+                }) as never;
+                const launch = { client, directory: launched, rustModeModuleClient: fake.client };
+                const hook = requireHook(createEidnaraHook(createDeps({ config, ...launch })));
+                const answer = await answerOf(
+                    hook["command.execute.before"](
+                        { command: "eidnara-status", sessionID: "ses-capture-off", arguments: "" },
+                        { parts: [{ type: "text", text: "" }] },
+                    ),
+                );
+                // The capture that is off is that of the session's own directory, or of the launch's where none is named.
+                expect(fake.calls.at(-1)?.projectRoot).toBe(directory ?? launched);
+                const memory = answer.match(/^\*\*Memory:\*\* (.*)$/m)?.[1];
+                expect(said === own ? memory?.slice(0, own.length) : memory).toBe(said);
+            }
+        } finally {
+            if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = configHome;
+        }
     });
 
     it("/eidnara-status names the window that OpenCode gives the model in this directory", async () => {

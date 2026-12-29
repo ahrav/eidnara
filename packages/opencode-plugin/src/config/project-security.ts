@@ -731,8 +731,8 @@ export interface MemoryOptOutTier {
 }
 
 /**
- * A file that turns memory off. `shownPath` is for a text alone: `shownFilePath` has escaped and clipped it. An `unread`
- * one gave no object, so it is no `false` that anybody wrote.
+ * A file that turns memory, or capture alone, off. `shownPath` is for a text alone: `shownFilePath` has escaped and
+ * clipped it. An `unread` one gave no object, so it is no `false` that anybody wrote.
  */
 export type MemoryOffSource = Readonly<{
     tier: MemoryOptOutTier["tier"];
@@ -740,13 +740,35 @@ export type MemoryOffSource = Readonly<{
     unread?: true;
 }>;
 
+/** What a plugin's load adds to its configuration: the files with a no to memory, and those with one to capture. No file sets it. */
+export interface LoadedOffSources {
+    memoryOffSources?: readonly MemoryOffSource[];
+    captureOffSources?: readonly MemoryOffSource[];
+    /** Whether the user's own file says no to capture, in any form and at any switch that the daemon takes for one. */
+    isOffByUser?: true;
+}
+
+export function loadedOffSources(tiers: readonly MemoryOptOutTier[]): LoadedOffSources {
+    const isOffByUser = tiers.some(({ tier, raw, unread }) => {
+        const keys = PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES;
+        const says = [raw.enabled, ...keys.map((key) => memorySwitchIn(raw, key))];
+        return tier === "user" && (unread || says.some((it) => it !== undefined && it !== true));
+    });
+    return {
+        memoryOffSources: memoryOffSources(tiers),
+        captureOffSources: memoryOffSources(tiers, "auto_capture"),
+        ...(isOffByUser && { isOffByUser }),
+    };
+}
+
 /**
- * The files among `tiers` that hold a `false` at `memory.enabled`, as the load read them, and those that gave no object;
- * `undefined` where it can name no file, which says nothing of whether memory is on. It reads the raw tiers, since the
+ * The files among `tiers` that hold a `false` at `memory.<key>`, as the load read them, and those that gave no object;
+ * `undefined` where it can name no file, which says nothing of whether the switch is on. It reads the raw tiers, since the
  * merged value names no file.
  */
 export function memoryOffSources(
     tiers: readonly MemoryOptOutTier[],
+    key: (typeof PROJECT_TURN_OFF_ONLY_MEMORY_SWITCHES)[number] = "enabled",
 ): MemoryOffSource[] | undefined {
     const sources = tiers.flatMap(({ tier, raw, path, unread, unreadPath }): MemoryOffSource[] => {
         // An `eidnara.json` beside an unread file counts for nothing once that one can be read.
@@ -754,7 +776,7 @@ export function memoryOffSources(
         if (named === undefined) return [];
         const shownPath = shownFilePath(named);
         if (unread) return [{ tier, shownPath, unread }];
-        return memorySwitchIn(raw, "enabled") === false ? [{ tier, shownPath }] : [];
+        return memorySwitchIn(raw, key) === false ? [{ tier, shownPath }] : [];
     });
     return sources.length > 0 ? sources : undefined;
 }

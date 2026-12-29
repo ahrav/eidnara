@@ -543,11 +543,13 @@ async fn keep(turn: &Turn, transient_tools: TransientTools) -> Kept {
         .collect();
 
     if let Some(tag) = tags.first() {
-        let dropped = handler.handle_agent_drops_value(
-            test_route(7),
-            json!({ "method": "agent_drops.append", "session_id": SESSION,
+        let dropped = handler
+            .handle_agent_drops_value(
+                test_route(7),
+                json!({ "method": "agent_drops.append", "session_id": SESSION,
                     "drop": tag.tag_number.to_string(), "command_id": "made-drop" }),
-        );
+            )
+            .await;
         assert_eq!(tool_body(dropped)["queued"], 1);
         // Another rendering takes what is queued and stands behind the protected tags.
         let mut request = turn.request(1, 1_000);

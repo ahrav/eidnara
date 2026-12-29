@@ -278,8 +278,10 @@ const StatRow = (props: {
     });
 
     return (
-        <box width="100%" flexDirection="row" justifyContent="space-between">
-            <text fg={props.theme.textMuted}>{props.label}</text>
+        <box width="100%" flexDirection="row" justifyContent="space-between" gap={1}>
+            <text fg={props.theme.textMuted} flexShrink={0}>
+                {props.label}
+            </text>
             <text fg={fg()}>
                 <b>{props.value}</b>
             </text>
@@ -522,8 +524,15 @@ const SidebarContent = (props: {
                                 <text fg={props.theme.textMuted}>HistorySummarizer</text>
                                 <text fg={summarizerColor()}>{values().summarizer}</text>
                             </box>
-                            <box width="100%" flexDirection="row" justifyContent="space-between">
-                                <text fg={props.theme.textMuted}>Memories</text>
+                            <box
+                                width="100%"
+                                flexDirection="row"
+                                justifyContent="space-between"
+                                gap={1}
+                            >
+                                <text fg={props.theme.textMuted} flexShrink={0}>
+                                    Memories
+                                </text>
                                 <text
                                     fg={
                                         s() && s()?.memoryState !== "available"
