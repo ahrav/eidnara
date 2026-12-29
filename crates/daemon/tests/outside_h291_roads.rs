@@ -998,6 +998,10 @@ fn a_reference_source_and_a_host_that_rechecks() {
     );
     let (results, reports) = found(&mut typed, &handle, &title(3), &["host_references"], None);
     println!("h291 proto the same Find through the contract's client: {results:?}, {reports:?}");
+    println!(
+        "h291 proto the contract's client holds content beside that result: {}",
+        typed.held(&results[0]).is_some()
+    );
     let _ = typed.close(WAIT);
     logs.push_str(&std::fs::read_to_string(&log).expect("a log in UTF-8"));
 
@@ -1554,5 +1558,15 @@ fn a_lease_bounds_how_long_a_find_names_what_the_host_no_longer_shows() {
         index_counts(&root)
     );
     let _ = (leased.gateway.finish(), plain.gateway.finish());
+
+    // A workspace's delete by a command whose launch has the switch takes the index too: the outside seat h224's hunk.
+    let operator = ["--workspace", WORKSPACE, "--operator", "op-1"];
+    let mut delete = gateway_process::delete_command(&root, &operator);
+    delete.env(KEEPS, "1");
+    println!(
+        "h291 delete-memory of the workspace by a command with the switch: {:?}; the index then (references, receipts, bytes): {:?}",
+        ended(delete),
+        index_counts(&root)
+    );
     build.provider.stop().expect("the daemon stops");
 }
