@@ -1,0 +1,1316 @@
+//! A statement the user typed and the user's later correction of it, extracted in the other order.
+//!
+//! The harness runs the extraction model and tells the daemon how each call ended (`memory.capture.submit`), so a
+//! statement whose call reached no provider waits for its retry while a message typed behind it is extracted, and a
+//! statement typed in one harness waits for that harness while another extracts its own queue. These tests stand in
+//! the harness's place and write the answer a model gives. A statement read behind its correction replaces nothing: it
+//! is kept for explicit search alone, and its record names the correction under `typed_before`.
+//!
+//! Each test starts the daemon in a child process of its own, because the summarizer chain that reads captured text
+//! is set in the user's tier alone, and because the tests step the wall clock past the dispatch backoff.
+//! The two tests of the outside seat `outside-attack-faults` (h96) of the portable memory interface campaign stand
+//! first.
+
+#![cfg(unix)]
+
+mod support;
+
+use daemon::kernel_route_fixtures::{
+    intent, memory_decision_spec, route_identity, verify_decision,
+};
+use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle};
+use serde_json::{Value, json};
+use support::applied::applied_messages;
+use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions};
+
+const CHILD: &str = "EIDNARA_TEST_CAPTURE_LATE_EXTRACTION_CHILD";
+const MODEL: &str = "test/model";
+/// Longer than the longest dispatch backoff, 128 s.
+const PAST_THE_BACKOFF_MS: i64 = 129_000;
+const MINUTE_MS: i64 = 60 * 1000;
+const FIRST: &str = "Use port 4321 for the staging server.";
+const CORRECTION: &str = "Use port 5000 for the staging server, not 4321.";
+/// A statement that shares no content word with the two.
+const OTHER: &str = "Always run the linter before a commit.";
+/// Words on the port that are stored under another label than the user's.
+const REPORT: &str = "The staging server listens on port 5000.";
+/// The route [`start`] binds, a Pi session's.
+const PI: RouteHandle = RouteHandle {
+    channel: 7,
+    epoch: 1,
+};
+const PI_SESSION: (RouteHandle, &str) = (PI, SESSION);
+/// A second session of the project, in OpenCode.
+const SECOND: &str = "second-session";
+
+/// Whether this process is the parent of the test `name`: it then runs the test in a child whose user tier names
+/// the summarizer chain, and fails with the child's output where the child fails.
+fn ran_in_a_child(name: &str) -> bool {
+    ran_in_a_child_with(name, json!({}))
+}
+
+/// The same with `memory` as the tier's settings of memory.
+fn ran_in_a_child_with(name: &str, memory: Value) -> bool {
+    if std::env::var_os(CHILD).is_some() {
+        return false;
+    }
+    let config = json!({"history_summarizer": {"model": MODEL}, "memory": memory});
+    support::user_tier_child::run_with_user_tier(name, CHILD, &config.to_string());
+    true
+}
+
+async fn start() -> KernelDaemon {
+    KernelDaemon::start_with(StartOptions {
+        user_tier: true,
+        harness: "pi".to_owned(),
+        ..StartOptions::default()
+    })
+    .await
+}
+
+/// Binds the OpenCode session [`SECOND`] of the daemon's project.
+async fn bind_opencode(daemon: &KernelDaemon) -> RouteHandle {
+    let route = RouteHandle {
+        channel: 9,
+        epoch: 1,
+    };
+    let identity = route_identity(daemon.project(), "opencode", SECOND);
+    assert!(matches!(
+        daemon.handler().bind(route, identity).await,
+        BindOutcome::Accept
+    ));
+    route
+}
+
+async fn next(daemon: &KernelDaemon) -> Value {
+    daemon
+        .call(json!({"method": "memory.capture.next", "session_id": SESSION, "model": MODEL}))
+        .await
+}
+
+/// Takes the next extraction work and reports that its call reached no provider, so its message waits for a retry.
+async fn fail_the_next_call(daemon: &KernelDaemon) {
+    let work = next(daemon).await;
+    assert_eq!(work["state"], "work", "{work}");
+    let settled = daemon
+        .call(
+            json!({"method": "memory.capture.submit", "session_id": SESSION, "lease": work["lease"],
+            "error": "provider_unavailable"}),
+        )
+        .await;
+    assert_eq!(settled["state"], "pending", "{settled}");
+}
+
+/// The stored rows of the domain `memory` whose text holds `statement`. The statement's record of the domain
+/// `user-statements`, which a capture writes beside its memory, is not counted.
+async fn stored_of(daemon: &KernelDaemon, statement: &str) -> usize {
+    rows_of(daemon, "explicit_search", statement).await
+}
+
+/// The rows [`stored_of`] counts that the next session is given unasked.
+async fn delivered_of(daemon: &KernelDaemon, statement: &str) -> usize {
+    rows_of(daemon, "auto_inject", statement).await
+}
+
+async fn rows_of(daemon: &KernelDaemon, surface: &str, statement: &str) -> usize {
+    memories_of(daemon, surface, statement).await.len()
+}
+
+async fn memories_of(daemon: &KernelDaemon, surface: &str, statement: &str) -> Vec<Value> {
+    let read = daemon.read(surface, None, None).await;
+    read["rows"]
+        .as_array()
+        .unwrap_or_else(|| panic!("the read answers rows: {read}"))
+        .iter()
+        .filter(|row| row["object"]["domain_id"] == "memory" && row.to_string().contains(statement))
+        .cloned()
+        .collect()
+}
+
+/// The id and the record of the one stored memory of `statement`.
+async fn record_of(daemon: &KernelDaemon, statement: &str) -> (Value, Value) {
+    let rows = memories_of(daemon, "explicit_search", statement).await;
+    let [row] = rows.as_slice() else {
+        panic!("one memory holds {statement}: {rows:?}");
+    };
+    let record = row["decision"]["payload"]["rationale"].as_str().unwrap();
+    (
+        row["object"]["object_id"].clone(),
+        serde_json::from_str(record).unwrap(),
+    )
+}
+
+/// The `<project-memory>` block that a new session of the project begins with.
+async fn next_block(daemon: &KernelDaemon) -> String {
+    let route = RouteHandle {
+        channel: 11,
+        epoch: 1,
+    };
+    let identity = route_identity(daemon.project(), "pi", "next-session");
+    assert!(matches!(
+        daemon.handler().bind(route, identity).await,
+        BindOutcome::Accept
+    ));
+    let request = json!({
+        "method": "transform", "kind": "transform", "boundary": null, "base_revision": "late-extraction",
+        "serializer_profile": "owned-llmrunner", "session_id": "next-session", "render_config": "late-extraction",
+        "messages": [{"mid": "m1", "ordinal": 1, "ck": {
+            "role": "user",
+            "content": [{"kind": {"type": "text", "text": "Which port?"}}],
+            "meta": {"harness_id": "m1"},
+        }}],
+    });
+    let served = daemon.call_on(route, request.clone()).await;
+    let text = serde_json::to_string(&applied_messages(&request, &served)).unwrap();
+    let start = text.find("<project-memory>").expect("the block");
+    let end = text.find("</project-memory>").expect("the block's end");
+    text[start..end].to_owned()
+}
+
+/// Checks that the correction stands alone: it is in the next session's block with no contest, and the first statement
+/// is out of the block, found by a search, and recorded as typed before the correction.
+async fn assert_the_correction_stands(daemon: &KernelDaemon) {
+    let block = next_block(daemon).await;
+    assert!(block.contains(CORRECTION), "{block}");
+    assert!(!block.contains(FIRST), "{block}");
+    let (correction, record) = record_of(daemon, CORRECTION).await;
+    assert_eq!(record.get("contested_by"), None, "{record}");
+    let (_, record) = record_of(daemon, FIRST).await;
+    assert_eq!(
+        (&record["typed_before"], &record["lifetime"]),
+        (&correction, &json!("request")),
+        "{record}"
+    );
+    assert_eq!(delivered_of(daemon, FIRST).await, 0);
+}
+
+/// A whole answer for every message of `work`'s prompt, each memory quoting its own message.
+fn whole_answer(work: &Value) -> Value {
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let decisions: Vec<Value> = prompt["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|message| {
+            json!({"message_id": message["id"], "memories": [{
+                "category": "PROJECT_RULES",
+                "content": message["text"],
+                "quote": message["text"],
+                "speaker": "user",
+            }]})
+        })
+        .collect();
+    json!(json!({"version": 1, "decisions": decisions}).to_string())
+}
+
+/// Queues one message.
+async fn offer_on(
+    daemon: &KernelDaemon,
+    (route, session): (RouteHandle, &str),
+    (id, role, text): (&str, &str, &str),
+) {
+    let offered = daemon
+        .call_on(
+            route,
+            json!({"method": "memory.capture", "session_id": session, "messages": [
+                {"id": id, "role": role, "text": text},
+            ]}),
+        )
+        .await;
+    assert_eq!(
+        offered["jobs"].as_array().map(Vec::len),
+        Some(1),
+        "{offered}"
+    );
+}
+
+/// Takes the next extraction work and submits the answer that quotes each message of its prompt whole, with the
+/// members `links` gives for the offered memories. Where `links` gives a list, the answer holds one memory for each of
+/// its entries. Returns the prompt.
+async fn extract_on(
+    daemon: &KernelDaemon,
+    route: (RouteHandle, &str),
+    links: impl Fn(&Value) -> Value,
+) -> Value {
+    answer_on(daemon, route, |work, prompt| {
+        let answer = whole_answer(work);
+        let mut answer: Value = serde_json::from_str(answer.as_str().unwrap()).unwrap();
+        for decision in answer["decisions"].as_array_mut().unwrap() {
+            let whole = decision["memories"][0].take();
+            let links = match links(&prompt["existing_memories"]) {
+                Value::Array(each) => each,
+                one => vec![one],
+            };
+            let linked = links.iter().map(|links| {
+                let mut memory = whole.clone();
+                for (name, value) in links.as_object().unwrap() {
+                    memory[name] = value.clone();
+                }
+                memory
+            });
+            decision["memories"] = linked.collect();
+        }
+        answer
+    })
+    .await
+}
+
+/// Takes the next work and submits what `answer` gives for it and its prompt. Returns the prompt.
+async fn answer_on(
+    daemon: &KernelDaemon,
+    (route, session): (RouteHandle, &str),
+    answer: impl Fn(&Value, &Value) -> Value,
+) -> Value {
+    let work = daemon
+        .call_on(
+            route,
+            json!({"method": "memory.capture.next", "session_id": session, "model": MODEL}),
+        )
+        .await;
+    assert_eq!(work["state"], "work", "{work}");
+    let prompt = work["prompt"].as_str().unwrap();
+    let prompt = serde_json::from_str(prompt).unwrap_or_else(|_| json!(prompt));
+    let settled = daemon
+        .call_on(
+            route,
+            json!({"method": "memory.capture.submit", "session_id": session, "lease": work["lease"],
+                "model": work["model"], "output": answer(&work, &prompt).to_string()}),
+        )
+        .await;
+    assert_eq!(settled["state"], "processed", "{settled}");
+    prompt
+}
+
+/// The call for the first statement reaches no provider, and while that statement waits for its backoff the user
+/// types a correction of it, which is extracted and stored first. The answer for the first statement then names the
+/// correction as the statement it replaces, as a model names one for a message that contradicts a stored statement.
+#[tokio::test]
+async fn a_correction_outlives_the_late_extraction_of_the_statement_it_corrects() {
+    if ran_in_a_child("a_correction_outlives_the_late_extraction_of_the_statement_it_corrects") {
+        return;
+    }
+    let offer = |id: &str, text: &str| {
+        json!({"method": "memory.capture", "session_id": SESSION, "messages": [
+            {"id": id, "role": "user", "text": text},
+        ]})
+    };
+    let daemon = start().await;
+    daemon.call(offer("typed-1", FIRST)).await;
+    fail_the_next_call(&daemon).await;
+
+    // The queue holds one ripe source, the correction. The clock set back behind it keeps the first statement in
+    // its backoff of one second however slow the host is.
+    daemon.call(offer("typed-2", CORRECTION)).await;
+    kernel::test_clock::step(-MINUTE_MS);
+    let work = next(&daemon).await;
+    assert_eq!(work["state"], "work", "{work}");
+    let prompt = work["prompt"].as_str().unwrap();
+    assert!(
+        prompt.contains(CORRECTION) && !prompt.contains(FIRST),
+        "{prompt}"
+    );
+    let settled = daemon
+        .call(
+            json!({"method": "memory.capture.submit", "session_id": SESSION,
+            "lease": work["lease"], "model": work["model"], "output": whole_answer(&work)}),
+        )
+        .await;
+    assert_eq!(settled["state"], "processed", "{settled}");
+    assert_eq!(stored_of(&daemon, CORRECTION).await, 1);
+
+    kernel::test_clock::step(MINUTE_MS + PAST_THE_BACKOFF_MS);
+    let work = next(&daemon).await;
+    assert_eq!(work["state"], "work", "{work}");
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    assert_eq!(prompt["messages"][0]["text"], FIRST, "{prompt}");
+    let offered = &prompt["existing_memories"][0];
+    assert!(
+        offered["content"].as_str().unwrap().contains(CORRECTION),
+        "{prompt}"
+    );
+    let answer = json!({"version": 1, "decisions": [{"message_id": prompt["messages"][0]["id"], "memories": [{
+        "category": "PROJECT_RULES",
+        "content": FIRST,
+        "quote": FIRST,
+        "speaker": "user",
+        "replaces": offered["id"],
+    }]}]});
+    let settled = daemon
+        .call(
+            json!({"method": "memory.capture.submit", "session_id": SESSION,
+            "lease": work["lease"], "model": work["model"], "output": answer.to_string()}),
+        )
+        .await;
+    assert_eq!(settled["state"], "processed", "{settled}");
+    let (first, correction) = (
+        stored_of(&daemon, FIRST).await,
+        stored_of(&daemon, CORRECTION).await,
+    );
+    assert_eq!(
+        correction, 1,
+        "the correction is served behind the late extraction of the statement it corrects; the first statement \
+         is served {first} times, and the correction was offered to its extraction as {offered}"
+    );
+    // The same message offered again is a replay of its settled source.
+    daemon.call(offer("typed-1", FIRST)).await;
+    assert_drained(&daemon, 2).await;
+    assert_the_correction_stands(&daemon).await;
+    daemon.shutdown().await;
+}
+
+/// The same replacement with no failed call, where a project is worked from two harnesses. The first statement is
+/// typed in Pi and waits there, since Pi alone drains the sources typed in Pi. The correction is typed in an
+/// OpenCode session of the project and extracted there. Pi's drain follows.
+#[tokio::test]
+async fn a_correction_typed_in_another_harness_outlives_the_late_extraction_of_the_statement_it_corrects()
+ {
+    if ran_in_a_child(
+        "a_correction_typed_in_another_harness_outlives_the_late_extraction_of_the_statement_it_corrects",
+    ) {
+        return;
+    }
+    let daemon = start().await;
+    daemon
+        .call(
+            json!({"method": "memory.capture", "session_id": SESSION, "messages": [
+                {"id": "typed-1", "role": "user", "text": FIRST},
+            ]}),
+        )
+        .await;
+
+    let opencode = bind_opencode(&daemon).await;
+    daemon
+        .call_on(
+            opencode,
+            json!({"method": "memory.capture", "session_id": SECOND, "messages": [
+                {"id": "typed-2", "role": "user", "text": CORRECTION},
+            ]}),
+        )
+        .await;
+    let work = daemon
+        .call_on(
+            opencode,
+            json!({"method": "memory.capture.next", "session_id": SECOND, "model": MODEL}),
+        )
+        .await;
+    assert_eq!(work["state"], "work", "{work}");
+    let settled = daemon
+        .call_on(
+            opencode,
+            json!({"method": "memory.capture.submit", "session_id": SECOND,
+                "lease": work["lease"], "model": work["model"], "output": whole_answer(&work)}),
+        )
+        .await;
+    assert_eq!(settled["state"], "processed", "{settled}");
+    assert_eq!(stored_of(&daemon, CORRECTION).await, 1);
+
+    let work = next(&daemon).await;
+    assert_eq!(work["state"], "work", "{work}");
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        prompt,
+        json!({
+            "existing_memories": [{
+                "id": "m1",
+                "category": "PROJECT_RULES",
+                "content": "User stated: Use port 5000 for the staging server, not 4321.",
+                "can_replace": true,
+                "user_statement": true,
+            }],
+            "messages": [{
+                "id": "source_1",
+                "role": "user",
+                "text": "Use port 4321 for the staging server.",
+            }],
+        }),
+        "the request offers the later rule as any other"
+    );
+    let offered = &prompt["existing_memories"][0];
+    let answer = json!({"version": 1, "decisions": [{"message_id": prompt["messages"][0]["id"], "memories": [{
+        "category": "PROJECT_RULES",
+        "content": FIRST,
+        "quote": FIRST,
+        "speaker": "user",
+        "replaces": offered["id"],
+    }]}]});
+    let settled = daemon
+        .call(
+            json!({"method": "memory.capture.submit", "session_id": SESSION,
+            "lease": work["lease"], "model": work["model"], "output": answer.to_string()}),
+        )
+        .await;
+    assert_eq!(settled["state"], "processed", "{settled}");
+    let (first, correction) = (
+        stored_of(&daemon, FIRST).await,
+        stored_of(&daemon, CORRECTION).await,
+    );
+    assert_eq!(
+        correction, 1,
+        "the correction is served behind the late extraction of the statement it corrects; the first statement \
+         is served {first} times, and the correction was offered to its extraction as {offered}"
+    );
+    assert_the_correction_stands(&daemon).await;
+    daemon.shutdown().await;
+}
+
+/// Types the first statement, whose call reaches no provider, and sets the clock back a minute. Then types `second`
+/// as `role`, which is extracted with the members `links` gives and stored, and leaves the first statement ripe for
+/// its retry. The minute keeps the first statement in its backoff however slow the host is.
+async fn store_the_second_first(
+    daemon: &KernelDaemon,
+    (role, second): (&str, &str),
+    links: impl Fn(&Value) -> Value,
+) {
+    offer_on(daemon, PI_SESSION, ("typed-1", "user", FIRST)).await;
+    fail_the_next_call(daemon).await;
+    kernel::test_clock::step(-MINUTE_MS);
+    offer_on(daemon, PI_SESSION, ("typed-2", role, second)).await;
+    extract_on(daemon, PI_SESSION, links).await;
+    assert_eq!(
+        (
+            stored_of(daemon, FIRST).await,
+            stored_of(daemon, second).await
+        ),
+        (0, 1),
+        "the second message is stored and the first waits"
+    );
+    kernel::test_clock::step(MINUTE_MS + PAST_THE_BACKOFF_MS);
+}
+
+/// Checks that the Pi queue is drained, with `completed` sources settled in the project and none failed.
+async fn assert_drained(daemon: &KernelDaemon, completed: i64) {
+    let ended = next(daemon).await;
+    assert_eq!(
+        (&ended["state"], &ended["completed"], &ended["failed"]),
+        (&json!("ready"), &json!(completed), &json!(0)),
+        "every source is settled: {ended}"
+    );
+}
+
+fn no_links(_: &Value) -> Value {
+    json!({})
+}
+
+/// Names the first offered memory as the one replaced.
+fn replaces(offered: &Value) -> Value {
+    json!({"replaces": offered[0]["id"]})
+}
+
+/// The offered memories of a prompt in their order, each by its text and its `can_replace`.
+fn offered(prompt: &Value) -> Vec<(&str, bool)> {
+    prompt["existing_memories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| {
+            (
+                row["content"].as_str().unwrap(),
+                row["can_replace"].as_bool().unwrap(),
+            )
+        })
+        .collect()
+}
+
+/// The clock is set back a minute between the two messages, so the correction carries the earlier stamp. A rule that
+/// orders the two by a stamp takes the replacement.
+///
+/// An assistant's report is stored ahead of both and offered beside the correction. A rule that reads the queue only
+/// where every offered row is a statement of the user takes the replacement.
+#[tokio::test]
+async fn a_correction_outlives_the_late_extraction_behind_a_clock_set_back() {
+    if ran_in_a_child("a_correction_outlives_the_late_extraction_behind_a_clock_set_back") {
+        return;
+    }
+    let daemon = start().await;
+    offer_on(&daemon, PI_SESSION, ("typed-0", "assistant", REPORT)).await;
+    extract_on(&daemon, PI_SESSION, no_links).await;
+    store_the_second_first(&daemon, ("user", CORRECTION), no_links).await;
+    let prompt = extract_on(&daemon, PI_SESSION, replaces).await;
+    assert_eq!(prompt["messages"][0]["text"], FIRST, "{prompt}");
+    assert_eq!(
+        offered(&prompt),
+        [
+            (&*format!("User stated: {CORRECTION}"), true),
+            (&*format!("Assistant reported: {REPORT}"), true),
+        ],
+        "{prompt}"
+    );
+    assert_eq!(
+        (
+            stored_of(&daemon, FIRST).await,
+            stored_of(&daemon, CORRECTION).await,
+            stored_of(&daemon, REPORT).await
+        ),
+        (1, 1, 1),
+        "the correction is served, and the report beside it stays"
+    );
+    assert_the_correction_stands(&daemon).await;
+    assert_drained(&daemon, 3).await;
+    daemon.shutdown().await;
+}
+
+/// The correction is stored under the user's label for explicit search alone, as a request of its own turn. A rule
+/// over the statements that are delivered unasked takes the replacement.
+///
+/// Three rows are offered beside the correction. Ahead of it stand an older statement of the user, whose message
+/// arrived ahead of the batch, and an assistant's report: neither has a place to compare. Behind it stands a second
+/// statement typed behind the first. A rule that stops at the first row it cannot place takes the replacement.
+#[tokio::test]
+async fn a_correction_kept_for_search_alone_is_a_later_statement() {
+    if ran_in_a_child("a_correction_kept_for_search_alone_is_a_later_statement") {
+        return;
+    }
+    /// Delivered unasked and sharing a word with the first statement, so it is offered first.
+    const OLDER: &str = "The staging database is Postgres.";
+    /// The words the correction shares with the first statement, in fewer words, so it is offered ahead of the
+    /// correction.
+    const SHORT_REPORT: &str = "The staging server port is 4321.";
+    /// Two of those words, so it is offered behind the correction.
+    const FOLLOWING: &str = "The staging server restarts nightly.";
+    let daemon = start().await;
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    offer_on(&daemon, PI_SESSION, ("typed-0", "user", OLDER)).await;
+    offer_on(&daemon, PI_SESSION, ("reported", "assistant", SHORT_REPORT)).await;
+    extract_on(&daemon, PI_SESSION, no_links).await;
+    offer_on(&daemon, PI_SESSION, ("typed-1", "user", FIRST)).await;
+    offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
+    offer_on(&daemon, opencode, ("typed-3", "user", FOLLOWING)).await;
+    extract_on(&daemon, opencode, |_| json!({"lifetime": "request"})).await;
+    assert_eq!(
+        (
+            stored_of(&daemon, CORRECTION).await,
+            delivered_of(&daemon, CORRECTION).await
+        ),
+        (1, 0),
+        "the correction is stored for search alone"
+    );
+    let correction = |offered: &Value| json!({"replaces": offered[2]["id"]});
+    let prompt = extract_on(&daemon, PI_SESSION, correction).await;
+    assert_eq!(
+        offered(&prompt),
+        [
+            (&*format!("User stated: {OLDER}"), true),
+            (&*format!("Assistant reported: {SHORT_REPORT}"), true),
+            (&*format!("User stated: {CORRECTION}"), true),
+            (&*format!("User stated: {FOLLOWING}"), true),
+        ],
+        "the correction is offered behind two rows with no place and ahead of a later statement: {prompt}"
+    );
+    assert_eq!(
+        (
+            stored_of(&daemon, FIRST).await,
+            stored_of(&daemon, CORRECTION).await
+        ),
+        (1, 1)
+    );
+    assert_eq!(delivered_of(&daemon, FIRST).await, 0);
+    let (correction, _) = record_of(&daemon, CORRECTION).await;
+    let (_, record) = record_of(&daemon, FIRST).await;
+    assert_eq!(
+        record["typed_before"], correction,
+        "the record names the one of the two later statements that the answer named"
+    );
+    daemon.shutdown().await;
+}
+
+/// Three messages in the order they are typed: the first in Pi, the second in OpenCode, the third in Pi. The second
+/// is stored first, and one batch then holds the first and the third, each naming it. The third typed replaces it
+/// and the first does not. A rule that compares the batch's earliest source for both keeps the third for search.
+///
+/// A batch lists its messages as they arrived, also with the clock set back ahead of the third message. A rule that
+/// orders the queue by a stamp takes the third for the first then, and keeps it for search.
+#[tokio::test]
+async fn a_third_statement_replaces_the_correction_that_the_first_leaves_in_place() {
+    if ran_in_a_child("a_third_statement_replaces_the_correction_that_the_first_leaves_in_place") {
+        return;
+    }
+    const THIRD: &str = "Use port 6000 for the staging server, not 5000.";
+    for step_ms in [0, -MINUTE_MS] {
+        let daemon = start().await;
+        let opencode = (bind_opencode(&daemon).await, SECOND);
+        offer_on(&daemon, PI_SESSION, ("typed-1", "user", FIRST)).await;
+        offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
+        extract_on(&daemon, opencode, no_links).await;
+        assert_eq!(stored_of(&daemon, CORRECTION).await, 1);
+        kernel::test_clock::step(step_ms);
+        offer_on(&daemon, PI_SESSION, ("typed-3", "user", THIRD)).await;
+        kernel::test_clock::step(-step_ms);
+
+        let prompt = extract_on(&daemon, PI_SESSION, replaces).await;
+        assert_eq!(
+            [
+                &prompt["messages"][0]["text"],
+                &prompt["messages"][1]["text"]
+            ],
+            [FIRST, THIRD],
+            "one batch holds the two: {prompt}"
+        );
+        assert_eq!(
+            prompt["existing_memories"][0]["can_replace"], true,
+            "the offer is the one of any statement: {prompt}"
+        );
+        assert_eq!(
+            (
+                stored_of(&daemon, FIRST).await,
+                stored_of(&daemon, CORRECTION).await,
+                stored_of(&daemon, THIRD).await
+            ),
+            (1, 0, 1),
+            "the third statement replaced the second, and the first is kept"
+        );
+        assert_eq!(
+            (
+                delivered_of(&daemon, FIRST).await,
+                delivered_of(&daemon, THIRD).await
+            ),
+            (0, 1),
+            "the third statement alone is served"
+        );
+        assert_drained(&daemon, 3).await;
+        daemon.shutdown().await;
+    }
+}
+
+/// A message queued again under its id with other words holds two places in the queue, one on each side of the
+/// first statement. Its last place counts. A rule that reads the first one takes the replacement. The answer names the
+/// correction for an unrelated statement of the batch as well: the two share no content word, so that link is dropped
+/// and the statement is delivered.
+#[tokio::test]
+async fn a_message_queued_twice_counts_at_its_last_place() {
+    if ran_in_a_child("a_message_queued_twice_counts_at_its_last_place") {
+        return;
+    }
+    const BEFORE_THE_EDIT: &str = "Name each branch after its ticket.";
+    let daemon = start().await;
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    offer_on(&daemon, PI_SESSION, ("typed-1", "user", OTHER)).await;
+    offer_on(&daemon, opencode, ("edited", "user", BEFORE_THE_EDIT)).await;
+    offer_on(&daemon, PI_SESSION, ("typed-2", "user", FIRST)).await;
+    offer_on(&daemon, opencode, ("edited", "user", CORRECTION)).await;
+    extract_on(&daemon, opencode, no_links).await;
+    let prompt = extract_on(&daemon, PI_SESSION, replaces).await;
+    let offered = &prompt["existing_memories"][0];
+    assert!(
+        offered["content"].as_str().unwrap().contains(CORRECTION),
+        "{prompt}"
+    );
+    assert_eq!(
+        (
+            prompt["messages"].as_array().map(Vec::len),
+            &offered["can_replace"]
+        ),
+        (Some(2), &json!(true)),
+        "the batch holds both messages that arrived ahead of it: {prompt}"
+    );
+    assert_eq!(
+        (
+            stored_of(&daemon, OTHER).await,
+            stored_of(&daemon, FIRST).await,
+            stored_of(&daemon, CORRECTION).await
+        ),
+        (1, 1, 1)
+    );
+    assert_eq!(
+        delivered_of(&daemon, OTHER).await,
+        1,
+        "the answer named the later statement for this one as well, and the two share no word"
+    );
+    assert_the_correction_stands(&daemon).await;
+    daemon.shutdown().await;
+}
+
+/// The statement stored from a message's first words is replaced by its edited words, which hold the message's last
+/// place in the queue. The batch opens with an earlier message, so the queue is read from ahead of that place. A rule
+/// that counts a message as typed behind itself keeps the first words.
+#[tokio::test]
+async fn an_edited_message_replaces_the_statement_of_its_first_words() {
+    if ran_in_a_child("an_edited_message_replaces_the_statement_of_its_first_words") {
+        return;
+    }
+    const BETWEEN: &str = "The staging server restarts nightly.";
+    let daemon = start().await;
+    offer_on(&daemon, PI_SESSION, ("edited", "user", FIRST)).await;
+    extract_on(&daemon, PI_SESSION, no_links).await;
+    offer_on(&daemon, PI_SESSION, ("typed-2", "user", BETWEEN)).await;
+    offer_on(&daemon, PI_SESSION, ("edited", "user", CORRECTION)).await;
+    let prompt = extract_on(&daemon, PI_SESSION, replaces).await;
+    assert_eq!(
+        (
+            prompt["messages"].as_array().map(Vec::len),
+            &prompt["existing_memories"][0]["can_replace"]
+        ),
+        (Some(2), &json!(true)),
+        "{prompt}"
+    );
+    assert_eq!(
+        (
+            stored_of(&daemon, BETWEEN).await,
+            stored_of(&daemon, FIRST).await,
+            stored_of(&daemon, CORRECTION).await
+        ),
+        (1, 0, 1)
+    );
+    assert_eq!(
+        delivered_of(&daemon, BETWEEN).await,
+        0,
+        "it shares a word with the edited message, which the answer named for it and which counts as typed behind it"
+    );
+    assert_eq!(delivered_of(&daemon, CORRECTION).await, 1);
+    daemon.shutdown().await;
+}
+
+/// A user's statement replaces an assistant's report of a later message, and words that the user relays in a later
+/// message. Neither is stored under the user's label. A rule over every memory capture wrote keeps the first statement
+/// for search in both cases, and a rule over every message of the user's does so beside the relayed words.
+#[tokio::test]
+async fn a_statement_replaces_a_later_assistants_report() {
+    if ran_in_a_child("a_statement_replaces_a_later_assistants_report") {
+        return;
+    }
+    let relayed = |_: &Value| json!({"speaker": "other"});
+    for (role, label, links) in [
+        (
+            "assistant",
+            "Assistant reported",
+            &no_links as &dyn Fn(&Value) -> Value,
+        ),
+        ("user", "Relayed text", &relayed),
+    ] {
+        let daemon = start().await;
+        store_the_second_first(&daemon, (role, REPORT), links).await;
+        let prompt = extract_on(&daemon, PI_SESSION, replaces).await;
+        assert_eq!(
+            offered(&prompt),
+            [(&*format!("{label}: {REPORT}"), true)],
+            "{prompt}"
+        );
+        assert_eq!(
+            (
+                stored_of(&daemon, FIRST).await,
+                stored_of(&daemon, REPORT).await
+            ),
+            (1, 0),
+            "{label}: the user's statement replaced it"
+        );
+        daemon.shutdown().await;
+    }
+}
+
+/// The links of the earlier statement that are released with its fact stored: a contest the model names itself, which
+/// leaves the statement delivered, and a replacement of another category, which keeps it for search. Neither leaves a
+/// contest on the later statement. The same contest named in typed order is the control: it is recorded.
+///
+/// An assistant's message that arrived ahead of the correction contests it no more than the user's does. A rule that
+/// counts the user's messages alone as ahead of a statement records that contest. Its control is the same message
+/// arriving behind the correction.
+#[tokio::test]
+async fn a_later_statement_takes_no_contest_from_an_earlier_message() {
+    if ran_in_a_child("a_later_statement_takes_no_contest_from_an_earlier_message") {
+        return;
+    }
+    let contests = |offered: &Value| json!({"contests": [offered[0]["id"]]});
+    for (links, named, delivered) in [
+        (
+            &contests as &dyn Fn(&Value) -> Value,
+            "a contest of its own",
+            1,
+        ),
+        (
+            &|offered| json!({"category": "CONFIG_VALUES", "replaces": offered[0]["id"]}),
+            "a replacement of another category",
+            0,
+        ),
+    ] {
+        let daemon = start().await;
+        store_the_second_first(&daemon, ("user", CORRECTION), no_links).await;
+        let prompt = extract_on(&daemon, PI_SESSION, links).await;
+        assert_eq!(
+            prompt["existing_memories"][0]["can_replace"], true,
+            "{prompt}"
+        );
+        assert_eq!(
+            (
+                stored_of(&daemon, FIRST).await,
+                stored_of(&daemon, CORRECTION).await,
+                stored_of(&daemon, "contested_by").await
+            ),
+            (1, 1, 0),
+            "{named}: both are stored and neither is contested"
+        );
+        assert_eq!(delivered_of(&daemon, FIRST).await, delivered, "{named}");
+        daemon.shutdown().await;
+    }
+
+    let daemon = start().await;
+    offer_on(&daemon, PI_SESSION, ("typed-1", "user", FIRST)).await;
+    extract_on(&daemon, PI_SESSION, no_links).await;
+    offer_on(&daemon, PI_SESSION, ("typed-2", "user", CORRECTION)).await;
+    extract_on(&daemon, PI_SESSION, contests).await;
+    assert_eq!(stored_of(&daemon, "contested_by").await, 1);
+    daemon.shutdown().await;
+
+    for (ahead, recorded) in [(true, 0), (false, 1)] {
+        let daemon = start().await;
+        let opencode = (bind_opencode(&daemon).await, SECOND);
+        let observed = ("observed", "assistant", FIRST);
+        if ahead {
+            offer_on(&daemon, PI_SESSION, observed).await;
+        }
+        offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
+        extract_on(&daemon, opencode, no_links).await;
+        if !ahead {
+            offer_on(&daemon, PI_SESSION, observed).await;
+        }
+        let prompt = extract_on(&daemon, PI_SESSION, contests).await;
+        assert_eq!(
+            (
+                &prompt["existing_memories"][0]["can_replace"],
+                stored_of(&daemon, FIRST).await,
+                stored_of(&daemon, "contested_by").await
+            ),
+            (&json!(true), 1, recorded),
+            "the assistant's message arrived ahead of the correction ({ahead}): {prompt}"
+        );
+        daemon.shutdown().await;
+    }
+}
+
+/// The control: a statement and then its correction, extracted in the order they are typed. The correction
+/// replaces the statement. Two messages stand behind the correction, one under the statement's message id in another
+/// session and one in the statement's session under another id. A rule that finds a statement's place by one of the
+/// two alone keeps the correction for search.
+#[tokio::test]
+async fn a_correction_extracted_in_typed_order_replaces_its_statement() {
+    if ran_in_a_child("a_correction_extracted_in_typed_order_replaces_its_statement") {
+        return;
+    }
+    let daemon = start().await;
+    offer_on(&daemon, PI_SESSION, ("typed-1", "user", FIRST)).await;
+    extract_on(&daemon, PI_SESSION, no_links).await;
+    offer_on(&daemon, PI_SESSION, ("typed-2", "user", CORRECTION)).await;
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    offer_on(&daemon, opencode, ("typed-1", "user", OTHER)).await;
+    offer_on(&daemon, PI_SESSION, ("typed-3", "user", OTHER)).await;
+    let prompt = extract_on(&daemon, PI_SESSION, replaces).await;
+    assert_eq!(
+        prompt["existing_memories"][0]["can_replace"], true,
+        "{prompt}"
+    );
+    assert_eq!(
+        (
+            stored_of(&daemon, FIRST).await,
+            stored_of(&daemon, CORRECTION).await
+        ),
+        (0, 1),
+        "the correction replaced its statement"
+    );
+    daemon.shutdown().await;
+}
+
+/// The correction's session is deleted, and its row leaves the queue. No order is left to compare, so the earlier
+/// statement replaces the correction, as it did ahead of the rule.
+#[tokio::test]
+async fn a_statement_whose_queue_row_is_gone_stays_replaceable() {
+    if ran_in_a_child("a_statement_whose_queue_row_is_gone_stays_replaceable") {
+        return;
+    }
+    let daemon = start().await;
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    offer_on(&daemon, PI_SESSION, ("typed-1", "user", FIRST)).await;
+    offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
+    extract_on(&daemon, opencode, no_links).await;
+    let deleted = daemon
+        .call_on(
+            opencode.0,
+            json!({"method": "session.delete", "session_id": SECOND}),
+        )
+        .await;
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    assert_eq!(stored_of(&daemon, CORRECTION).await, 1);
+    let prompt = extract_on(&daemon, PI_SESSION, replaces).await;
+    assert_eq!(
+        prompt["existing_memories"][0]["can_replace"], true,
+        "{prompt}"
+    );
+    assert_eq!(
+        (
+            stored_of(&daemon, FIRST).await,
+            stored_of(&daemon, CORRECTION).await
+        ),
+        (1, 0)
+    );
+    daemon.shutdown().await;
+}
+
+/// A rule that capture stored before its record named the session. The queue holds a row under the message id that the
+/// record names, behind the first statement. A rule that finds the message by its id alone keeps the stored one. An
+/// assistant's report of a message behind the first statement stands beside it and is retired as a further copy.
+#[tokio::test]
+async fn a_rule_whose_record_names_no_session_is_replaced() {
+    if ran_in_a_child("a_rule_whose_record_names_no_session_is_replaced") {
+        return;
+    }
+    let daemon = start().await;
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    offer_on(&daemon, PI_SESSION, ("typed-1", "user", FIRST)).await;
+    offer_on(&daemon, opencode, ("reported", "assistant", REPORT)).await;
+    extract_on(&daemon, opencode, no_links).await;
+    let stored = memories_of(&daemon, "explicit_search", REPORT).await;
+    let scope = stored[0]["scope_id"].as_str().unwrap();
+    offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
+    let summary = format!("User stated: {CORRECTION}");
+    let mut rule = memory_decision_spec("mem-rule", scope, "PROJECT_RULES", &summary);
+    rule.source_id = "memory_capture".to_owned();
+    rule.source_kind = "assistant".to_owned();
+    rule.payload.rationale = json!({"source": "memory_capture", "message": "typed-2"}).to_string();
+    daemon
+        .store()
+        .commit(intent("rule"), |envelope| {
+            envelope.insert_decision(rule.clone())?;
+            verify_decision(envelope, "mem-rule")?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let both = |offered: &Value| json!({"replaces": offered[0]["id"], "also_replaces": [offered[1]["id"]]});
+    let prompt = extract_on(&daemon, PI_SESSION, both).await;
+    assert_eq!(
+        offered(&prompt),
+        [
+            (&*summary, true),
+            (&*format!("Assistant reported: {REPORT}"), true)
+        ]
+    );
+    assert_eq!(
+        (
+            delivered_of(&daemon, FIRST).await,
+            stored_of(&daemon, CORRECTION).await,
+            stored_of(&daemon, REPORT).await
+        ),
+        (1, 0, 0)
+    );
+    daemon.shutdown().await;
+}
+
+/// A late statement that names no target is delivered beside a later rule that shares a word with it, and adds nothing
+/// where the later rule is its own sentence with the closing mark. A rule that links the two by their words keeps the
+/// first for search, and one that compares their texts stores the second.
+#[tokio::test]
+async fn a_late_statement_that_names_no_target_is_stored_as_any_other() {
+    if ran_in_a_child("a_late_statement_that_names_no_target_is_stored_as_any_other") {
+        return;
+    }
+    const UNRELATED: &str = "The staging database is Postgres.";
+    for (later, late) in [
+        (UNRELATED, FIRST),
+        (FIRST, FIRST.strip_suffix('.').unwrap()),
+    ] {
+        let daemon = start().await;
+        let opencode = (bind_opencode(&daemon).await, SECOND);
+        offer_on(&daemon, PI_SESSION, ("typed-1", "user", late)).await;
+        offer_on(&daemon, opencode, ("typed-2", "user", later)).await;
+        extract_on(&daemon, opencode, no_links).await;
+        let prompt = extract_on(&daemon, PI_SESSION, no_links).await;
+        assert_eq!(
+            offered(&prompt),
+            [(&*format!("User stated: {later}"), true)]
+        );
+        assert_eq!(
+            (
+                delivered_of(&daemon, late).await,
+                delivered_of(&daemon, later).await
+            ),
+            (1, 1),
+            "{late}"
+        );
+        assert_eq!(stored_of(&daemon, late).await, 1, "{late}");
+        assert_eq!(stored_of(&daemon, "typed_before").await, 0, "{late}");
+        daemon.shutdown().await;
+    }
+}
+
+/// A model that writes the record's member itself. The member reads as absent, so the statement is delivered and its
+/// record names no rule.
+#[tokio::test]
+async fn an_answer_does_not_name_the_rule_a_statement_was_typed_before() {
+    if ran_in_a_child("an_answer_does_not_name_the_rule_a_statement_was_typed_before") {
+        return;
+    }
+    let daemon = start().await;
+    offer_on(&daemon, PI_SESSION, ("typed-1", "user", FIRST)).await;
+    extract_on(&daemon, PI_SESSION, |_| json!({"typed_before": "mem_rule"})).await;
+    let (_, record) = record_of(&daemon, FIRST).await;
+    assert_eq!(record.get("typed_before"), None, "{record}");
+    assert_eq!(delivered_of(&daemon, FIRST).await, 1);
+    daemon.shutdown().await;
+}
+
+/// The first statement replaces an older one, and the model names the correction as one more copy of the old value. The
+/// replacement is taken in typed order, and the correction leaves its list with no contest. With the two the other way
+/// round, and the older one named as the copy of the words as well, the first statement is kept for search and the
+/// older one stays as it is. A rule that takes the further target for the released one retires it, and one that keeps
+/// the copy stores the first statement nowhere.
+#[tokio::test]
+async fn a_later_statement_leaves_the_further_targets_of_a_replacement() {
+    if ran_in_a_child("a_later_statement_leaves_the_further_targets_of_a_replacement") {
+        return;
+    }
+    const OLDER: &str = "Use port 1234 for the staging server.";
+    let id = |offered: &Value, text: &str| {
+        let rows = offered.as_array().unwrap();
+        let row = rows
+            .iter()
+            .find(|row| row["content"].as_str().unwrap().contains(text));
+        row.unwrap()["id"].clone()
+    };
+    let further = |offered: &Value| json!({"replaces": id(offered, OLDER), "also_replaces": [id(offered, CORRECTION)]});
+    let named = |offered: &Value| {
+        json!({"replaces": id(offered, CORRECTION), "also_replaces": [id(offered, OLDER)],
+            "duplicate_of": id(offered, OLDER)})
+    };
+    for (links, older, delivered) in [(&further as &dyn Fn(&Value) -> Value, 0, 1), (&named, 1, 0)]
+    {
+        let daemon = start().await;
+        let opencode = (bind_opencode(&daemon).await, SECOND);
+        offer_on(&daemon, PI_SESSION, ("typed-0", "user", OLDER)).await;
+        extract_on(&daemon, PI_SESSION, no_links).await;
+        offer_on(&daemon, PI_SESSION, ("typed-1", "user", FIRST)).await;
+        offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
+        extract_on(&daemon, opencode, no_links).await;
+        extract_on(&daemon, PI_SESSION, links).await;
+        assert_eq!(
+            (
+                delivered_of(&daemon, OLDER).await,
+                stored_of(&daemon, FIRST).await,
+                delivered_of(&daemon, FIRST).await,
+                delivered_of(&daemon, CORRECTION).await,
+                stored_of(&daemon, "contested_by").await
+            ),
+            (older, 1, delivered, 1, 0)
+        );
+        daemon.shutdown().await;
+    }
+}
+
+/// The answer gives the late words once with the replacement and a contest of an older rule, and beside that with other
+/// members, in either order: no link, another category, the correction as their copy, or one or two older rules as
+/// replaced. They are stored for search, once for each category, and change nothing. A rule that lets another entry
+/// decide the class delivers them, one that joins a category alone delivers the second, one that keeps the copy stores
+/// them nowhere, and one that clears the older rules behind the join stores them twice. Where the words are a clause, a
+/// rule that widens the entry with no link delivers their sentence, and where they are the sentence, so does one that
+/// compares the entries ahead of the widening alone.
+#[tokio::test]
+async fn the_late_words_are_kept_for_search_whatever_else_the_answer_says_of_them() {
+    if ran_in_a_child("the_late_words_are_kept_for_search_whatever_else_the_answer_says_of_them") {
+        return;
+    }
+    const OLDER: [&str; 2] = [
+        "The staging server restarts nightly.",
+        "The staging database is Postgres.",
+    ];
+    const SENTENCE: &str = "From now on, use port 4321 for the staging server.";
+    const CLAUSE: &str = "use port 4321 for the staging server";
+    /// The entries beside the late one, for the offered memories.
+    type Others = fn(&Value) -> Vec<Value>;
+    let others: [(&str, &str, Others); 7] = [
+        (FIRST, FIRST, |_| vec![json!({})]),
+        (SENTENCE, CLAUSE, |_| vec![json!({})]),
+        (SENTENCE, SENTENCE, |_| vec![json!({"quote": CLAUSE})]),
+        (FIRST, FIRST, |_| vec![json!({"category": "CONFIG_VALUES"})]),
+        (FIRST, FIRST, |offered| {
+            vec![json!({"duplicate_of": offered[0]["id"]})]
+        }),
+        (FIRST, FIRST, |offered| {
+            vec![json!({"replaces": offered[1]["id"]})]
+        }),
+        (FIRST, FIRST, |offered| {
+            vec![
+                json!({"replaces": offered[1]["id"]}),
+                json!({"replaces": offered[2]["id"]}),
+            ]
+        }),
+    ];
+    for (typed, words, others, is_last) in (others.iter())
+        .flat_map(|&(typed, words, others)| [false, true].map(|last| (typed, words, others, last)))
+    {
+        let links = |offered: &Value| {
+            let mut entries = others(offered);
+            let late = json!({"replaces": offered[0]["id"], "contests": [offered[1]["id"]]});
+            entries.insert(if is_last { entries.len() } else { 0 }, late);
+            for (at, entry) in entries.iter_mut().enumerate() {
+                entry["content"] = json!(format!("entry {at}"));
+                if entry["quote"].is_null() {
+                    entry["quote"] = json!(words);
+                }
+            }
+            json!(entries)
+        };
+        let daemon = start().await;
+        let opencode = (bind_opencode(&daemon).await, SECOND);
+        for (id, older) in ["older-1", "older-2"].into_iter().zip(OLDER) {
+            offer_on(&daemon, PI_SESSION, (id, "user", older)).await;
+        }
+        extract_on(&daemon, PI_SESSION, no_links).await;
+        offer_on(&daemon, PI_SESSION, ("typed-1", "user", typed)).await;
+        offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
+        extract_on(&daemon, opencode, no_links).await;
+        let prompt = extract_on(&daemon, PI_SESSION, links).await;
+        assert!(offered(&prompt)[0].0.contains(CORRECTION), "{prompt}");
+        let answer = links(&prompt["existing_memories"]);
+        let categories = 1 + usize::from(answer.to_string().contains("CONFIG_VALUES"));
+        assert_eq!(
+            (
+                stored_of(&daemon, words).await,
+                stored_of(&daemon, "typed_before").await,
+                delivered_of(&daemon, words).await,
+                delivered_of(&daemon, CORRECTION).await,
+                delivered_of(&daemon, OLDER[0]).await,
+                delivered_of(&daemon, OLDER[1]).await,
+                stored_of(&daemon, "contested_by").await
+            ),
+            (categories, categories, 0, 1, 1, 1, 0),
+            "{answer}"
+        );
+        daemon.shutdown().await;
+    }
+}
+
+/// A late message holds a second statement, for which the answer names no target: in a sentence of its own, and in a
+/// clause of the sentence that holds the first. It is delivered, the clause as its whole sentence, which holds the
+/// late clause too: the two stand in one sentence, and the user's rule is not lost for that. A rule over the whole
+/// message keeps it for search, and so does one that makes the late clause longer.
+#[tokio::test]
+async fn another_statement_of_the_late_message_is_delivered() {
+    if ran_in_a_child("another_statement_of_the_late_message_is_delivered") {
+        return;
+    }
+    let clauses = "Use port 4321 for the staging server and always run the linter before a commit.";
+    for (typed, late, other, delivered) in [
+        (&*format!("{FIRST} {OTHER}"), FIRST, OTHER, OTHER),
+        (
+            clauses,
+            "Use port 4321 for the staging server",
+            "always run the linter before a commit",
+            clauses,
+        ),
+    ] {
+        let daemon = start().await;
+        let opencode = (bind_opencode(&daemon).await, SECOND);
+        offer_on(&daemon, PI_SESSION, ("typed-1", "user", typed)).await;
+        offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
+        extract_on(&daemon, opencode, no_links).await;
+        let links = |offered: &Value| {
+            json!([
+                {"content": "port", "quote": late, "replaces": offered[0]["id"]},
+                {"content": "linter", "quote": other},
+            ])
+        };
+        extract_on(&daemon, PI_SESSION, links).await;
+        assert_eq!(delivered_of(&daemon, delivered).await, 1, "{typed}");
+        assert_eq!(delivered_of(&daemon, CORRECTION).await, 1, "{typed}");
+        let (_, record) = record_of(&daemon, "typed_before").await;
+        assert_eq!(record["quote"], late);
+        daemon.shutdown().await;
+    }
+}
+
+/// The two requests that read a user's message ahead of its extraction. Where the change reading names the correction as
+/// replaced and the extraction gives the same words with no link, or where the extraction names it and the statement
+/// reading gives the same words under another category, the words are stored once, for search. A second statement of the
+/// message that the statement reading names beside them is delivered.
+#[tokio::test]
+async fn the_late_words_are_kept_for_search_whatever_a_reading_says_of_them() {
+    let readings = json!({"statement_reading": {"enabled": true, "changes": true}});
+    if ran_in_a_child_with(
+        "the_late_words_are_kept_for_search_whatever_a_reading_says_of_them",
+        readings,
+    ) {
+        return;
+    }
+    let statement = |quote: &str| {
+        json!({"statements": [
+            {"quote": quote, "holds": "lasting", "speaker": "user", "category": "CONFIG_VALUES"}]})
+    };
+    let no_statement = json!({"statements": []});
+    let no_change = json!({"changes": []});
+    let change = json!({"changes": [
+        {"quote": FIRST, "changes": "s1", "how": "replaces", "speaker": "user", "sure": true}]});
+    let unlinked = |_: &Value| json!({"quote": FIRST});
+    let late = |offered: &Value| json!({"quote": FIRST, "replaces": offered[0]["id"]});
+    let both = format!("{FIRST} {OTHER}");
+    for (typed, statements, changes, links, delivered) in [
+        (
+            FIRST,
+            &no_statement,
+            &change,
+            &unlinked as &dyn Fn(&Value) -> Value,
+            0,
+        ),
+        (FIRST, &statement(FIRST), &no_change, &late, 0),
+        (&both, &statement(OTHER), &no_change, &late, 1),
+    ] {
+        let daemon = start().await;
+        let opencode = (bind_opencode(&daemon).await, SECOND);
+        offer_on(&daemon, PI_SESSION, ("typed-1", "user", typed)).await;
+        offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
+        answer_on(&daemon, opencode, |_, _| no_statement.clone()).await;
+        extract_on(&daemon, opencode, no_links).await;
+        answer_on(&daemon, PI_SESSION, |_, _| statements.clone()).await;
+        let asked = answer_on(&daemon, PI_SESSION, |_, _| changes.clone()).await;
+        assert!(asked.to_string().contains(CORRECTION), "{asked}");
+        extract_on(&daemon, PI_SESSION, links).await;
+        assert_eq!(stored_of(&daemon, FIRST).await, 1);
+        assert_eq!(delivered_of(&daemon, OTHER).await, delivered);
+        assert_the_correction_stands(&daemon).await;
+        daemon.shutdown().await;
+    }
+}
+
+/// A repeat of the correction names it under `duplicate_of` once a report contests it. Typed ahead of the correction,
+/// the repeat leaves the contest, also where two answers for it could not be read: its request then offers no memory,
+/// and the daemon links the repeat by its words. Typed behind the correction it settles the contest, the control.
+#[tokio::test]
+async fn a_repeat_typed_before_a_contested_statement_settles_no_contest() {
+    if ran_in_a_child("a_repeat_typed_before_a_contested_statement_settles_no_contest") {
+        return;
+    }
+    let repeats = |offered: &Value| {
+        let rows = offered.as_array().unwrap();
+        let contested = rows.iter().find(|row| row["contested"] == true);
+        contested.map_or(json!({}), |row| json!({"duplicate_of": row["id"]}))
+    };
+    let contests = |offered: &Value| json!({"contests": [offered[0]["id"]]});
+    for (ahead, unread, contested) in [(true, 0, 1), (true, 2, 1), (false, 0, 0), (false, 2, 0)] {
+        let daemon = start().await;
+        let opencode = (bind_opencode(&daemon).await, SECOND);
+        let repeat = ("repeat", "user", CORRECTION);
+        if ahead {
+            offer_on(&daemon, PI_SESSION, repeat).await;
+        }
+        offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
+        extract_on(&daemon, opencode, no_links).await;
+        offer_on(&daemon, opencode, ("observed", "assistant", REPORT)).await;
+        extract_on(&daemon, opencode, contests).await;
+        assert_eq!(stored_of(&daemon, "contested_by").await, 1);
+        if !ahead {
+            offer_on(&daemon, PI_SESSION, repeat).await;
+        }
+        for _ in 0..unread {
+            let work = next(&daemon).await;
+            let unread = json!({"method": "memory.capture.submit", "session_id": SESSION,
+                "lease": work["lease"], "model": work["model"], "output": "no answer"});
+            daemon.call(unread).await;
+            kernel::test_clock::step(PAST_THE_BACKOFF_MS);
+        }
+        let prompt = extract_on(&daemon, PI_SESSION, repeats).await;
+        assert_eq!(offered(&prompt).is_empty(), unread == 2, "{prompt}");
+        assert_eq!(
+            (
+                stored_of(&daemon, CORRECTION).await,
+                stored_of(&daemon, "contested_by").await
+            ),
+            (1, contested),
+            "typed ahead of the statement: {ahead}; answers that could not be read: {unread}"
+        );
+        daemon.shutdown().await;
+    }
+}

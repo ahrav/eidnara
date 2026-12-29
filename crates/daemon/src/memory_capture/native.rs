@@ -1055,6 +1055,45 @@ pub(super) fn collapse_quotations(
     memories
 }
 
+/// Keeps for search ([`super::keep_for_search`]) each proposal of the same
+/// words ([`super::quotation_key`]) as one that the user typed before a later
+/// statement, whatever category or link it names. The words that one proposal
+/// gives as the older side of a correction so stay out of the block. It runs
+/// ahead of the widening, which leaves such a proposal as quoted, and again on
+/// the widened quotations.
+fn keep_late_words(proposed: &mut [CapturedMemory]) {
+    let late: Vec<(String, String)> = proposed
+        .iter()
+        .filter_map(|memory| Some((memory.quote.clone(), memory.typed_before.clone()?)))
+        .collect();
+    for memory in proposed {
+        let words = super::quotation_key(&memory.quote);
+        let same = |(quote, _): &&(String, String)| super::quotation_key(quote) == words;
+        if memory.typed_before.is_none()
+            && let Some((_, later)) = late.iter().find(same)
+        {
+            super::keep_for_search(memory, later.clone());
+        }
+    }
+}
+
+/// Gives the class `request`, which settles no contest, to each memory of the
+/// source at `index` that repeats word for word a contested statement which the
+/// user stated behind it. It runs once each duplicate link of the source is made.
+fn class_earlier_repeats(memories: &mut [CapturedMemory], plan: &NativePlan, index: usize) {
+    for memory in memories {
+        let repeats = |row: &ExistingCaptureMemory| {
+            memory.duplicate_of.as_ref() == Some(&row.id)
+                && row.contested
+                && row.is_later_statement_for(&plan.messages[index])
+                && super::is_same_statement((&row.content, None), &memory.content, None)
+        };
+        if plan.existing.iter().chain(&plan.withheld).any(repeats) {
+            memory.lifetime = Some(Lifetime::Request);
+        }
+    }
+}
+
 /// Settles the links of one source's memories after collapse and conversion
 /// have joined or moved them, so the frozen plan names each target for one
 /// purpose. A memory contests no memory it replaces, retires, or duplicates,
@@ -1953,6 +1992,7 @@ impl CaptureWork {
         }
         let mut messages = messages_for(&unprepared);
         let mut existing = self.existing_memories(&messages, &unprepared)?;
+        self.place_statements(&mut existing, &messages, &unprepared)?;
         let withheld = if stage >= 2 {
             let mut withheld = std::mem::take(&mut existing);
             // A row that a named person's capture may not change answers for none of the person's words.
@@ -2207,13 +2247,14 @@ impl CaptureWork {
                     }
                 }
             }
-            let (mut read, mut proposed): (Vec<_>, Vec<_>) =
-                memories.into_iter().partition(|memory| {
-                    memory.stands_alone && memory.replaces.is_none() && memory.contests.is_empty()
-                });
+            let (mut read, mut proposed): (Vec<_>, Vec<_>) = memories
+                .into_iter()
+                .partition(|memory| memory.stands_alone && !super::keeps_quotation(memory));
+            keep_late_words(&mut proposed);
             if user_source && !super::cite::is_hashed_source_id(&job.message_id) {
                 widen_cut_quotations(prose, &mut proposed, &evidence, &mut repeated_parts);
                 unify_paragraphs(prose, &mut proposed);
+                keep_late_words(&mut proposed);
             }
             share_quotations(prose, &mut proposed);
             // The categories and quotations of the extractor's proposals. A
@@ -2281,8 +2322,9 @@ impl CaptureWork {
                 |id: &str| (contradicted.iter()).any(|(by, row)| *by >= index && row == id);
             let mut written_beside = Vec::new();
             let mut settle_repeat = |memory: &mut CapturedMemory, reading| {
-                // A run can itself carry the replacement of the old value.
-                if memory.replaces.is_some() {
+                // A run can itself carry the replacement of the old value, and words
+                // kept for search as typed before a later statement repeat nothing.
+                if memory.replaces.is_some() || memory.typed_before.is_some() {
                     return true;
                 }
                 let key = super::quotation_key(&memory.quote);
@@ -2647,6 +2689,7 @@ impl CaptureWork {
             // not read the source, and the blocks add to the plan's size.
             let freeze_with_blocks = |memories: Vec<CapturedMemory>| {
                 let mut memories = finish(memories);
+                class_earlier_repeats(&mut memories, plan, index);
                 let existing = referenced(&memories);
                 let extracted = memories.len();
                 let room = super::MAX_CAPTURE_MEMORIES.saturating_sub(extracted);
@@ -2771,6 +2814,8 @@ impl CaptureWork {
 /// memories of the source, and `text` the message. For each statement, the
 /// first of these that applies decides:
 ///
+/// - A memory that is kept for search as typed before a later statement
+///   ([`super::keep_for_search`]) holds the words. The statement adds nothing.
 /// - A change a reading named stores the statement's quotation and still
 ///   names a memory. The statement adds nothing. Unless another memory
 ///   delivers the words (next), the change takes the statement's lead and,
@@ -2846,6 +2891,14 @@ pub(super) fn join_read_statements(
             .is_some_and(|target| settled_rows.contains(target))
     };
     for mut statement in read {
+        // Words that are kept for search, since the user typed them before a
+        // rule that stands, are delivered under no reading either.
+        if memories.iter().any(|memory| {
+            memory.typed_before.is_some()
+                && super::holds_in_place(text, &memory.quote, &statement.quote)
+        }) {
+            continue;
+        }
         let label = super::quotation_attribution(statement.speaker);
         statement.content = format!("{label}: {}", statement.quote);
         // A change a reading named for the same quotation is the memory of
