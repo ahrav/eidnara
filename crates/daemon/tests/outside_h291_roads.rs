@@ -538,6 +538,34 @@ fn the_roads_of_the_tip_by_what_they_store() {
         ended(seeding)
     );
 
+    // The tool mode of this build, bound with both of its sources: what it says beside a tool caller's Find of
+    // `host_records` alone, which no candidates can come with there, and beside one of `memory` and `host_records`.
+    let launch = json!({"request_id": "launch", "versions": [2], "workspace": WORKSPACE, "principal": "reader-1",
+        "host_session": "tools-1", "sources": ["memory", "host_records"], "operations": ["find", "read"]});
+    let mut tools = GatewayProcess::start(&root, &["--tools", &launch.to_string()]);
+    let offer = json!({"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "h291", "version": "1"}});
+    let _ = tools
+        .exchange(&json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": offer}));
+    tools.send(
+        json!({"jsonrpc": "2.0", "method": "notifications/initialized"})
+            .to_string()
+            .as_bytes(),
+    );
+    for (id, sources) in [
+        (2, json!(["host_records"])),
+        (3, json!(["memory", "host_records"])),
+    ] {
+        let arguments = json!({"query": marker("d", "title", 7), "sources": sources, "limit": 8});
+        let call = json!({"jsonrpc": "2.0", "id": id, "method": "tools/call",
+            "params": {"name": "memory_find", "arguments": arguments}});
+        let reply = tools.exchange(&call);
+        println!(
+            "h291 the tool mode at a Find of {sources}: answer {}; sentence {}",
+            reply["result"]["content"][0]["text"], reply["result"]["content"][1]["text"]
+        );
+    }
+    let _ = tools.finish();
+
     // What a reader is given of a seeded reference: a Find for one title's marker, and the Read of its pair.
     let (results, reports) = found(
         &mut host,
