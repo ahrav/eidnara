@@ -104,7 +104,7 @@ References consulted and why:
 
 Every record is labelled individually. The shared evidence for
 `default-production` on the route is one fact: the method match at
-`crates/daemon/src/lib.rs:16476` dispatches `"kernel.commit"` to
+`crates/daemon/src/lib.rs:16522` dispatches `"kernel.commit"` to
 `handle_kernel_commit` with no `#[cfg]` attribute, in a default build with
 no configuration. The TypeScript command is registered in both harnesses:
 `packages/pi-plugin/src/index.ts:1153` and
@@ -143,7 +143,7 @@ preconditions, never the violation.
 ### disposition-admission-copies-the-subjects-prior-classes
 
 Type: safety
-Reachability: default-production - `crates/daemon/src/lib.rs:16476` dispatch; the five
+Reachability: default-production - `crates/daemon/src/lib.rs:16522` dispatch; the five
 `DispositionEvent` variants parse from any plugin `kernel.commit` body.
 Status: active
 Exercised: partial - route tests land all five events under
@@ -203,7 +203,7 @@ Open questions:
 ### disposition-never-raises-maturity-and-withdraws-effective-support
 
 Type: safety
-Reachability: default-production - `crates/daemon/src/lib.rs:16476`; every disposition event
+Reachability: default-production - `crates/daemon/src/lib.rs:16522`; every disposition event
 reaches `evaluate_admission` through `record_admission`
 (`crates/kernel/src/admission.rs#record_admission`).
 Status: active
@@ -253,7 +253,7 @@ Open questions:
 ### disposition-approval-requirement-follows-the-restrictiveness-order
 
 Type: safety
-Reachability: default-production - `crates/daemon/src/lib.rs:16476`; `approval_object_id` is
+Reachability: default-production - `crates/daemon/src/lib.rs:16522`; `approval_object_id` is
 an optional request field (`commit.rs:184-185`).
 Status: active
 Exercised: partial - route tests cover Active to each of the five
@@ -305,7 +305,7 @@ Open questions:
 ### disposition-operation-carries-no-evidence-and-refuses-unknown-fields
 
 Type: safety
-Reachability: default-production - `crates/daemon/src/lib.rs:16476`; strict parsing applies
+Reachability: default-production - `crates/daemon/src/lib.rs:16522`; strict parsing applies
 to every body after envelope keys are stripped (`crates/daemon/src/kernel_routes/mod.rs#parse_request_body`).
 Status: invalidated
 Exercised: not yet - the record was invalidated by PR A before a test
@@ -361,8 +361,8 @@ Type: safety
 Reachability: default-production - production writers that set
 `evidence_id` on an `AdmissionEvent`:
 `crates/daemon/src/harness_sources.rs:1276` (`EventKind::Other`) is the only production writer; the
-`memory_reviewer/lifecycle.rs:649` citation is inside `#[cfg(test)]`
-(module at `:500`) and is an `ObservationSpec`, so it is not a writer of
+`memory_reviewer/lifecycle.rs:768` citation is inside `#[cfg(test)]`
+(module at `:620`) and is an `ObservationSpec`, so it is not a writer of
 this path (portfolio refinement R1). Re-labelled at the PR A tip: the
 disposition route now sets `Some(evidence_id)` for a dispute
 (`commit.rs:1026`), but only after `require_visible_evidence` found the row
@@ -511,7 +511,7 @@ Open questions:
 ### disposition-subject-is-a-live-admitted-decision-in-the-bound-project
 
 Type: safety
-Reachability: default-production - `crates/daemon/src/lib.rs:16476`; `disposition_request`
+Reachability: default-production - `crates/daemon/src/lib.rs:16522`; `disposition_request`
 runs for every disposition in both preview and commit.
 Status: active
 Exercised: partial - route tests cover retired (`not_found`), unadmitted
@@ -924,7 +924,7 @@ Open questions:
 Type: safety
 Reachability: default-production - every `kernel.commit` body carries an
 intent (`IntentRequest`, `crates/daemon/src/kernel_routes/project.rs:138-146`)
-and a `source_kind` (`CommitRequest`, `commit.rs:125-144`); `crates/daemon/src/lib.rs:16476`
+and a `source_kind` (`CommitRequest`, `commit.rs:125-144`); `crates/daemon/src/lib.rs:16522`
 dispatches the route. Portfolio gap G1.
 Status: active
 Exercised: partial - PR A's `crates/daemon/tests/kernel_routes.rs#a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` sends `actor`
