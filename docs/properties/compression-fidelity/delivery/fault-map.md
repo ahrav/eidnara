@@ -25,6 +25,7 @@ local serving distinctions. Test form belongs to `/testing:test-strategy`.
 | Memory eligibility and budget negatives | Pinned canonical read and route tests support candidate, scope, quarantine, withholding, and budget controls. Add the separate explicitly rejected admission pair. | memory, omission, situations |
 | Invalid recipe, base, or boundary | Plugin tests retain the raw input or the last applied output. Capture the actual fallback and record unexercised compression rather than infer success from the answer. | credit, situations |
 | Missing or unrelated capture | Helpers can return `[]` or zero. Reject these before absence/size assertions; retain raw request captures before helper reset. | credit, situations |
+| Provider count beside the heuristic charge | The pass client's tests hand in counts on either side of the limit from the charge, no count, and a hold behind a request that only its count let in. No provider capture joins them. | resources |
 | Warm replay | Existing m0/m1 byte-replay tests exist. Join a warm provider request to the same published case and retained semantics. | tier, memory, hints, credit, situations |
 | Missing or mismatched fixture receipt | Consume `cf-fixture-script-qualification` from evaluation; even a valid initial receipt cannot qualify a later raw fallback or unrelated capture. | credit, situations |
 | Serving-work or budget regression | Audit added production calls and replay body-budget, wrapper-retry, query-gate, memory, and warm-cache boundaries. A 105% wrapper trigger is not a hard-budget allowance. | resources |
@@ -112,7 +113,7 @@ unexercised and report its last reached stage. Do not skip it as successful CI.
   cache stability. This is no global 105% allowance.
 - Preserve OpenCode's existing final-array policy: it reads a candidate by the
   provider's count of the latest answered request and the text added since, and
-  by a heuristic with 25% headroom where there is no such count, and declines a
+  by a heuristic with 25% headroom where there is no such count or a hold stands, and declines a
   known-limit candidate only when over limit and growing in bytes, by more than
   `small_growth` allows. `limit_unknown` and `shrinks`
   can accept. The verified

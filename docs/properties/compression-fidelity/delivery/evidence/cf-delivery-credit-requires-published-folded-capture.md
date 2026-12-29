@@ -97,7 +97,9 @@ separate evaluation-command owner, not a second report system in this part.
 
 ### Q: Does final-array acceptance prove the complete provider request is bounded?
 - Sources examined: application call and `validateInvocation` above.
-- Findings: it is heuristic array accounting with shrinking, small-growth, and unknown-limit exceptions;
+- Findings: it is array accounting with shrinking, small-growth, and unknown-limit exceptions,
+  by the provider's count or by the heuristic charge. The count holds the system text and the
+  tools as the latest answered request had them, and not as this one has them;
   captured system and tool fields still need separate size reporting.
 - Missing evidence: matched actual provider captures and their measured costs.
 - Conclusion: resolved with answer: preserve existing gates and report their scope.

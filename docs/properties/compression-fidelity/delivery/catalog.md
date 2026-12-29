@@ -351,11 +351,15 @@ and storage queries; each positive-budget unwrapped history body must be empty
 or satisfy `estimate_tokens(body) <= effective_history_budget`. Separately check
 the wrapped-history retry policy and OpenCode's gate, which reads a candidate by
 the provider's count of the latest answered request and the text added since, and
-by the 25%-headroom heuristic where there is no such count. There is none before
-a first answer, where the harness states none, for the harness's own summary
-call, and where the two requests cannot be compared, as behind a compaction or a
-restart with summaries. While a hold stands, a candidate is under the limit only
-where the heuristic has it there and no count has it over:
+by the 25%-headroom heuristic where there is no such count. The count is the
+newest one of the asked model. With a record of the counted request it takes off
+what that request had and the candidate lacks. Without one, all that the candidate
+adds counts, and in a session with summaries or behind a compaction there is no
+count. There is none either before a first answer, where the harness states none,
+for the harness's own summary call, where the text since cannot be read within the
+pass's allowance, and where the total is not a positive finite number. What another
+plugin put beside the window counts whole. While a hold stands, a candidate is
+under the limit only where the heuristic has it there and no count has it over:
 with a known limit, an over-limit candidate that grows declines unless it is
 `small_growth`: the bytes it adds on balance to what a decline would serve,
 charged with the same headroom, are at most a quarter of the limit, the limit is
@@ -363,9 +367,9 @@ charged with the same headroom, are at most a quarter of the limit, the limit is
 harness's array and hold at most 20,000 tokens of text, the request is not the
 harness's own summary call and carries no note to deliver, and no hold stands. A
 request admitted as `small_growth`, or as `fits` by its count where the
-heuristic alone would have declined it or taken it for a `small_growth`, whose assistant
-message did not end by itself sets the hold, whatever its error says, unless the user stopped it; a stop for
-length and an attempt that the harness repeats are no such end. The hold ends with
+heuristic alone would have declined it or taken it for a `small_growth`, whose
+assistant message did not end by itself sets the hold, whatever its error says,
+unless the user stopped it; a stop for length and an attempt that the harness repeats are no such end. The hold ends with
 a request admitted as `fits` that stands behind another fold, or another
 compaction of the harness, than that request did. `fits`, `shrinks`, and
 `limit_unknown` accept as before. Preserve query gates/limits, cache
@@ -375,15 +379,16 @@ Fault/timing angle: A fidelity fix preserves more text by raising a budget,
 queries on warm repeats, or adds semantic/source work inside production serving.
 Required faults and enabling state: Compare cold and warm passes, tight positive
 history budgets, wrapper retry boundaries, known-limit growth, shrinking and
-unknown-limit candidates, repeated or suppressed hints, and eligible/excluded
-memory. Record each surface's estimator and actual provider/raw-fallback outcome.
+unknown-limit candidates, a count and a heuristic charge on different sides of the
+limit in both directions, no count, a hold behind a request that only its count let
+in, repeated or suppressed hints, and eligible/excluded memory. Record each surface's estimator and actual provider/raw-fallback outcome.
 Confidence: high - [evidence](evidence/cf-serving-resource-boundaries.md).
 The body guard, separate wrapper retries, hint bounds, pinned read, and cache
 checks are verified in source; compliance with R9 remains a claim under test.
 Existing check: `crates/daemon/src/decay_render.rs:1020-1037,1599-1770`,
 `crates/daemon/src/transform.rs:23207-23226,21353-21458`, and
 `crates/daemon/tests/transform_canonical_memory.rs:48-217,243-486`, plus
-`packages/opencode-plugin/src/hooks/context/invocation-budget.test.ts:7-116`;
+`packages/opencode-plugin/src/hooks/context/invocation-budget.test.ts:7-156`;
 status unaudited. No joined check for all R9 serving-work restrictions was found.
 Impact: A fidelity result can conceal extra production work, weakened admission,
 lost cache reuse, or a hard-budget regression. Evaluation owns cost accounting.

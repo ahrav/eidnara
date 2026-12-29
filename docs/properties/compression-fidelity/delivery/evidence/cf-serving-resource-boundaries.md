@@ -95,8 +95,9 @@ once and does not create a second cost model or performance threshold.
 4. Exercise query suppression/reuse, existing candidate/result/fragment limits,
    pinned memory admission/exclusion, and cold/warm cache behavior with fixed
    inputs. Reuse the delivery situation markers rather than create a new harness.
-5. Retain the plugin's 25%-headroom charge and known-limit over-limit/growth
-   rejection, including `limit_unknown`, `shrinks`, and `small_growth` acceptance. Capture the
+5. Retain the plugin's gate, by the provider's count or the 25%-headroom charge, with
+   both on different sides of the limit and behind a hold, and its known-limit
+   over-limit/growth rejection, including `limit_unknown`, `shrinks`, and `small_growth` acceptance. Capture the
    measured full provider invocation and raw-fallback outcome separately;
    neither a fitting body nor an accepted array proves complete-context size.
 
@@ -109,7 +110,7 @@ All exercise remains **not yet**; existing checks remain **unaudited**.
 - Sources examined: body guard, wrapper construction, and retry loop above.
 - Findings: the body uses its effective hard budget. The wrapper has a separate
   105% trigger and bounded retries, with no guaranteed 105% postcondition. The
-  OpenCode array gate has separate heuristic and exception rules.
+  OpenCode array gate has a provider's count, a heuristic and exceptions of its own.
 - Missing evidence: matched execution and full-invocation measurements, not a
   static budget-scope decision.
 - Conclusion: resolved with answer: preserve the hard unwrapped-body budget and

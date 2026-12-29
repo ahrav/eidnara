@@ -452,19 +452,23 @@ Check: `always` - OpenCode sums every candidate entry's UTF-8 byte length,
 divides by 3.5 with upward rounding, adds permille headroom with upward
 rounding, and uses fixed revision `utf8-bytes-div-3.5-v1`; the transform reads
 `resolveTrustedContextLimit`, compares the provider's count with it where there
-is one and the charge elsewhere and during a hold on additions, admits at the
-limit, refuses one below it with
-the host array unchanged where the limit is under 48,000 tokens or the addition over
+is one and the charge elsewhere, lets nothing in as fitting during a hold on
+additions that either has over the limit, admits at the
+limit, refuses one below it with the host array unchanged where the limit is under 48,000 tokens or the addition over
 a quarter of it, publishes a shrinking candidate under a one-token
 limit, and gates nothing for an unknown limit even when its usage percentage
 inverts to the 128k default. The Pi transform runs the same check over its
 message array under the usable input of its model; the system prompt and the
 tool schemas stay outside the charge. `always` because every
 application must cross the harness-owned bound.
-Fault/timing angle: None.
+Fault/timing angle: The verdict reads the session's earlier requests: the count of
+the latest answered one, the record of what it carried, and a hold behind one that
+got no complete answer.
 Required faults and enabling state: An OpenCode trusted limit one below the
 charged total with no count; a count on the other side of the limit from the
-charge; a shrinking candidate; an unknown trusted limit. Pi additionally
+charge, made of a stated usage, a record of the request it answered or none, the
+text since and what stands beside the window; a hold behind a request that only its
+count let in; a shrinking candidate; an unknown trusted limit. Pi additionally
 needs a check that sees its assembled invocation.
 Confidence: medium - [evidence](evidence/apply-adapter-validates-entire-assembled-invocation.md).
 OpenCode source and tests establish its clause, and Pi's establish it for the
