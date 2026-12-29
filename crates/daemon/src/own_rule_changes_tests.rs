@@ -1,0 +1,655 @@
+//! What a session is told of a rule that it stated itself and that changed since: its summary took the message and states
+//! the rule still, and the block had taken the rule back as a line. The block is read here without the helper of the
+//! other tests, which has a rule's text stand once ahead of the messages.
+
+use super::*;
+use crate::kernel_routes::commit::{accept_statement, admit_capture, decision_scope};
+use crate::memory_capture::{Change, STATEMENT_DOMAIN_ID};
+use kernel::EventKind::{ExplicitReject, MarkDisputed, MarkStale};
+
+const OPEN: &str = "<CHANGED_SINCE_STATED note=\"Rules stated in this session that changed since; a summary above may still state them.\">";
+const CLOSE: &str = "</CHANGED_SINCE_STATED>";
+
+/// What the daemon put ahead of the session's own messages: the lines of the memory's block without those of the changed
+/// rules, the lines of these, and what stands ahead of the block.
+fn told(pass: &Value) -> (Vec<String>, Vec<String>, String) {
+    let [lead, _] = OwnSession::parts(pass);
+    let Some((ahead, block)) = lead.split_once("<project-memory>\n") else {
+        return (Vec::new(), Vec::new(), lead);
+    };
+    let (block, _) = block.split_once("\n</project-memory>").unwrap();
+    let mut lines: Vec<String> = block.lines().map(str::to_owned).collect();
+    let mut changes = Vec::new();
+    if let Some(open) = lines.iter().position(|line| line == OPEN) {
+        let element = lines.split_off(open);
+        // The element is the last one, and the note of the block stands behind it.
+        let [_, told @ .., close, note] = &element[..] else {
+            panic!("{element:?}");
+        };
+        assert_eq!(close, CLOSE);
+        changes = told.to_vec();
+        lines.push(note.clone());
+    }
+    assert!(!lines.concat().contains("CHANGED_SINCE_STATED"), "{lead}");
+    (lines, changes, ahead.to_owned())
+}
+
+fn changes(pass: &Value) -> Vec<String> {
+    told(pass).1
+}
+
+/// The line of the rule of turn `turn` as the block has it.
+fn line(turn: usize) -> String {
+    format!("{}: {}", OwnSession::id(turn), stored(turn))
+}
+
+fn stored(turn: usize) -> String {
+    format!("User stated: {}", OwnSession::rule(turn))
+}
+
+fn elsewhere() -> Value {
+    json!({ "session": "another", "message": "m1" })
+}
+
+impl OwnSession {
+    /// The line by which a summary states the rule of turn `turn` as one that stands.
+    fn constraint(turn: usize) -> String {
+        format!("Constraint (policy.turn-{turn}): {}", Self::rule(turn))
+    }
+
+    /// A session of four turns whose user states a rule in each of the first two, beside a rule of another session. A
+    /// summary has the first one as a constraint and takes both messages, and the block has all three rules.
+    async fn summarized() -> (Self, Value) {
+        let mut s = Self::new().await;
+        s.state(20, elsewhere());
+        for turn in 1..=4 {
+            s.say(turn, turn <= 2);
+            s.pass().await;
+        }
+        (1..=2).for_each(|turn| s.approved(turn, &Self::said_in(turn), None));
+        let summary = format!("{}\n{}", Self::summary(), Self::constraint(1));
+        s.publish(1, (1, 4), "00000004", &summary);
+        let folded = s.flushed().await;
+        let (lines, changes, _) = told(&folded);
+        assert!(
+            [1, 2, 20].iter().all(|turn| lines.contains(&line(*turn))),
+            "{lines:?}"
+        );
+        assert_eq!(changes, Vec::<String>::new());
+        (s, folded)
+    }
+
+    /// Records `event` on the rule of turn `turn`.
+    fn mark(&self, turn: usize, event: kernel::EventKind) {
+        let id = Self::id(turn);
+        self.0.change(&format!("{event:?}-{id}"), |envelope| {
+            let (stands, _) = envelope.subject_admission(&id)?.unwrap();
+            let of = (stands.source_class, stands.taint_class);
+            let admission = kernel_route_fixtures::admission(&id, event, None, of);
+            envelope.record_admission(admission).map(drop)
+        });
+    }
+
+    /// Stores the rule of turn `turn`, which capture took from `source`, in the place of the one of turn `corrected` where
+    /// that is given. It is approved on a record of the user's words, as capture approves one: those alone does capture or a
+    /// session review write again.
+    fn approved(&self, turn: usize, source: &Value, corrected: Option<usize>) {
+        let project = &self.0.bound.reader();
+        let id = Self::id(turn);
+        self.0.change(&format!("approved-{id}"), |envelope| {
+            for domain in [kernel_route_fixtures::MEMORY_DOMAIN, STATEMENT_DOMAIN_ID] {
+                kernel_route_fixtures::ensure_domain(envelope, domain)?;
+            }
+            let is_hers = project.principal().is_some();
+            let (mut ready, mut domains) = ([false; 2], HashSet::new());
+            let (scope, of) = decision_scope(
+                envelope,
+                project,
+                is_hers,
+                &mut ready,
+                &mut domains,
+                &mut None,
+            )?;
+            let mut spec = statement(&scope, &id, 1_000 + turn as i64);
+            spec.payload.summary = stored(turn);
+            spec.payload.rationale = source.to_string();
+            match corrected {
+                Some(turn) => {
+                    let corrected = Self::id(turn);
+                    envelope.supersede_attributed_decision(&corrected, spec, of)?;
+                }
+                None => drop(envelope.insert_attributed_decision(spec, of)?),
+            }
+            let record = format!("statement-{turn}");
+            envelope.insert_decision(kernel::DecisionSpec {
+                source_kind: "user".to_owned(),
+                ..kernel_route_fixtures::decision_spec_in_domain(
+                    &record,
+                    &scope,
+                    STATEMENT_DOMAIN_ID,
+                    "adr_accepted",
+                    &stored(turn),
+                )
+            })?;
+            accept_statement(envelope, &record)?;
+            admit_capture(envelope, &id, Some(&record))
+        });
+    }
+
+    fn correct(&self, turn: usize, by: usize, source: &Value) {
+        self.approved(by, source, Some(turn));
+    }
+
+    async fn erase(&self, turn: usize) {
+        let id = Self::id(turn);
+        let erase = json!({ "op": "erase_decision", "object_id": id, "operator_id": "operator" });
+        let root = &self.0.bound.project_root;
+        let key = format!("erase-{id}");
+        let request = kernel_route_fixtures::commit_request(root, "ses", &key, vec![erase], vec![]);
+        let answer = call_dispatch_request(&self.0.handler, request).await;
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    }
+
+    /// Has a writer of the product rewrite the memory `id`, and returns the id of the row that it wrote in its place.
+    fn rewrite(
+        &self,
+        id: &str,
+        with: impl Fn(
+            &mut kernel::Envelope<'_>,
+            &kernel::DecisionRow,
+        ) -> Result<Option<String>, kernel::KernelError>,
+    ) -> String {
+        let kernel = &self.0.kernel;
+        let (ids, tip) = ([id.to_owned()], kernel.tip().unwrap());
+        let row = kernel
+            .decisions_for_objects_as_of(&ids, tip)
+            .unwrap()
+            .remove(0);
+        let written = std::cell::RefCell::new(None);
+        self.0.change(&format!("rewrite-{id}"), |envelope| {
+            *written.borrow_mut() = with(envelope, &row)?;
+            Ok(())
+        });
+        written.take().expect("the row is rewritten")
+    }
+
+    /// The memory of turn `later` contests the memory `id`.
+    fn contest(&self, id: &str, later: usize) -> String {
+        let project = &self.0.bound.kernel_project;
+        self.rewrite(id, |envelope, row| {
+            let later = Self::id(later);
+            crate::memory_capture::contest_reviewed_statement(envelope, project, row, &later, 1)
+        })
+    }
+
+    /// A session review finds the rule of turn `turn` changed with `effect` by the memory of turn `later`.
+    fn review(&self, turn: usize, effect: &str, later: usize) -> String {
+        let project = &self.0.bound.kernel_project;
+        self.rewrite(&Self::id(turn), |envelope, row| {
+            let change = Change {
+                effect: effect.to_owned(),
+                memory: Self::id(later),
+                session: "another".to_owned(),
+                message: "m2".to_owned(),
+            };
+            crate::memory_capture::retire_reviewed_statement(envelope, project, row, change, 1)
+        })
+    }
+
+    /// The ids beside the stored block: those of the session's statements that have a line, and those that changed.
+    fn kept(&self) -> Vec<String> {
+        let inventory: Value = serde_json::from_str(&self.0.inventory_payload()).unwrap();
+        serde_json::from_value(inventory["own"].clone()).unwrap()
+    }
+}
+
+/// The rule of turn 1 changes outside the session, or its message is sent again by a step back. The next request holds the
+/// summary's line with the old rule still, and one line that says what became of it, and the two requests behind it are
+/// the same. What the store serves no more is told by no word of it. The other lines of the block stand.
+#[tokio::test(flavor = "current_thread")]
+async fn a_session_is_told_what_became_of_a_rule_that_it_stated() {
+    let id = OwnSession::id(1);
+    let cases = [
+        (
+            "corrected",
+            format!(
+                "{id}: replaced by mem-own-9; the new rule: \"{}\"",
+                stored(9)
+            ),
+        ),
+        ("rejected", format!("taken out: {id}")),
+        ("stale", format!("{id}: marked stale: \"{}\"", stored(1))),
+        ("disputed", format!("{id}: disputed: \"{}\"", stored(1))),
+        ("erased", format!("taken out: {id}")),
+        ("sent again", String::new()),
+    ];
+    for (became, expected) in cases {
+        let (mut s, before) = OwnSession::summarized().await;
+        match became {
+            "corrected" => s.correct(1, 9, &elsewhere()),
+            "rejected" => s.mark(1, ExplicitReject),
+            "stale" => s.mark(1, MarkStale),
+            "disputed" => s.mark(1, MarkDisputed),
+            "erased" => s.erase(1).await,
+            _ => s.0.rows.truncate(2),
+        }
+        let is_sent_again = became == "sent again";
+        let next = if is_sent_again {
+            s.turn(8, false).await
+        } else {
+            s.pass().await
+        };
+        let (lines, changes, summary) = told(&next);
+        assert_eq!(changes.join("\n"), expected, "{became}");
+        assert_eq!(
+            summary.contains(&OwnSession::constraint(1)),
+            !is_sent_again,
+            "{became}"
+        );
+        if !is_sent_again {
+            let mut stood = told(&before).0;
+            stood.retain(|stood| *stood != line(1));
+            let new = lines.iter().filter(|line| !stood.contains(line)).cloned();
+            let new: Vec<String> = new.collect();
+            assert_eq!(
+                new,
+                if became == "corrected" {
+                    vec![line(9)]
+                } else {
+                    vec![]
+                }
+            );
+            assert_eq!(lines.len(), stood.len() + new.len(), "{became}: {lines:?}");
+        }
+        for _ in 0..2 {
+            let again = s.pass().await;
+            assert_ne!(again["action"], "HARD", "{became}: {again}");
+            assert_eq!(
+                again["native_messages"], next["native_messages"],
+                "{became}"
+            );
+        }
+    }
+}
+
+/// Eight rules of the session change under a block that is at its budget. The rules of other sessions take the room that
+/// they leave, to the line, and the eight lines stand behind the notice of what found no room, outside the budget.
+#[tokio::test(flavor = "current_thread")]
+async fn the_lines_of_changed_rules_take_no_room_of_the_block() {
+    let mut s = OwnSession::new().await;
+    for turn in 1..=4 {
+        s.turn(turn, false).await;
+    }
+    for n in 201..=400 {
+        s.state(n, elsewhere());
+    }
+    let (full, none, _) = told(&s.pass().await);
+    assert_eq!(none, Vec::<String>::new());
+    let own = 501..=508;
+    own.clone().for_each(|n| s.state(n, OwnSession::said_in(1)));
+    s.summarize(1, (1, 4));
+    let (lines, ..) = told(&s.flushed().await);
+    assert!(own.clone().all(|n| lines.contains(&line(n))), "{lines:?}");
+    own.clone().for_each(|n| s.mark(n, MarkStale));
+    let next = s.pass().await;
+    let (lines, changes, _) = told(&next);
+    assert_eq!(lines, full);
+    let stale = |n| format!("{}: marked stale: \"{}\"", OwnSession::id(n), stored(n));
+    assert_eq!(changes, own.rev().map(stale).collect::<Vec<_>>());
+    let [lead, _] = OwnSession::parts(&next);
+    let notice = lead.find("</ALSO_IN_MEMORY>").expect("the notice");
+    assert_eq!(lead[notice..].lines().nth(1), Some(OPEN));
+    let tokens = |lines: &[String]| crate::token_cache::cached_estimate_tokens(&lines.join("\n"));
+    let budget = s.0.bound.config.memory_budget_tokens;
+    assert!(tokens(&lines) as f64 <= budget);
+    assert!((tokens(&lines) + tokens(&changes)) as f64 > budget);
+}
+
+/// A later statement contests a rule, and capture writes the rule again under a new id: it did not change, and it has its
+/// line. A correction that the user typed in the session is one, also where it was itself contested and written again.
+#[tokio::test(flavor = "current_thread")]
+async fn a_rule_under_a_new_id_is_told_apart_from_a_correction() {
+    let (mut s, _) = OwnSession::summarized().await;
+    let again = s.contest(&OwnSession::id(2), 20);
+    let (lines, changes, _) = told(&s.pass().await);
+    assert_eq!(changes, Vec::<String>::new());
+    let has = |lines: &[String], id: &str, turn: usize| {
+        let of_it = format!("{id}: {}", stored(turn));
+        lines.iter().any(|line| line.starts_with(&of_it))
+    };
+    assert!(has(&lines, &again, 2), "{lines:?}");
+    assert_eq!(s.kept(), [again, OwnSession::id(1)]);
+
+    // The correction stands in the session's own messages first, and the block does not serve it.
+    s.turn(5, false).await;
+    s.correct(1, 5, &OwnSession::said_in(5));
+    let replaced = format!("{}: replaced by mem-own-5", OwnSession::id(1));
+    let quoted = format!("{replaced}; the new rule: \"{}\"", stored(5));
+    assert_eq!(self::changes(&s.pass().await), [quoted]);
+    s.turn(6, false).await;
+    s.summarize(2, (5, 10));
+    let (lines, changes, _) = told(&s.flushed().await);
+    assert_eq!(changes, [replaced]);
+    assert!(lines.contains(&line(5)), "{lines:?}");
+    assert_ne!(s.pass().await["action"], "HARD");
+
+    let again = s.contest(&OwnSession::id(5), 20);
+    let (lines, changes, _) = told(&s.pass().await);
+    assert_eq!(
+        changes,
+        [format!("{}: replaced by {again}", OwnSession::id(1))]
+    );
+    assert!(has(&lines, &again, 5), "{lines:?}");
+    assert_ne!(s.pass().await["action"], "HARD");
+}
+
+/// A session review that finds a rule changed writes a copy of it, which no block holds, and the copy names the later
+/// sentence. The line names that sentence's memory as well, and quotes it while the store serves it with no caution.
+#[tokio::test(flavor = "current_thread")]
+async fn a_reviews_finding_names_the_later_sentence_and_not_the_copy() {
+    let id = OwnSession::id(1);
+    let quoted = format!(
+        "{id}: replaced by mem-own-9; the new rule: \"{}\"",
+        stored(9)
+    );
+    let gone = format!("taken out: {id}");
+    for (effect, then, expected) in [
+        ("replaced", None, &quoted),
+        (
+            "replaced",
+            Some(MarkStale),
+            &format!("{id}: replaced by mem-own-9"),
+        ),
+        (
+            "replaced",
+            Some(ExplicitReject),
+            &format!("{id}: replaced by mem-own-9"),
+        ),
+        ("moot", None, &gone),
+    ] {
+        let (s, _) = OwnSession::summarized().await;
+        s.state(9, elsewhere());
+        s.review(1, effect, 9);
+        then.into_iter().for_each(|event| s.mark(9, event));
+        assert_eq!(
+            changes(&s.pass().await),
+            [expected.as_str()],
+            "{effect} {then:?}"
+        );
+    }
+    let (s, _) = OwnSession::summarized().await;
+    s.state(9, elsewhere());
+    s.review(1, "replaced", 9);
+    assert_eq!(changes(&s.pass().await), [quoted]);
+    s.erase(9).await;
+    assert_eq!(changes(&s.pass().await), [gone]);
+}
+
+/// A new rule is quoted while the store serves it. One that was rejected is named alone, one that carries a caution too, and
+/// once it is erased the old rule is one that was taken out.
+#[tokio::test(flavor = "current_thread")]
+async fn a_new_rule_is_quoted_while_the_store_serves_it() {
+    let replaced = format!("{}: replaced by mem-own-9", OwnSession::id(1));
+    for event in [ExplicitReject, MarkStale, MarkDisputed] {
+        let (s, _) = OwnSession::summarized().await;
+        s.correct(1, 9, &elsewhere());
+        let quoted = format!("{replaced}; the new rule: \"{}\"", stored(9));
+        assert_eq!(changes(&s.pass().await), [quoted]);
+        s.mark(9, event);
+        let next = s.pass().await;
+        assert_eq!(changes(&next), [replaced.as_str()], "{event:?}");
+        assert!(!OwnSession::parts(&next)[0].contains(&OwnSession::rule(9)));
+        s.erase(9).await;
+        let next = s.pass().await;
+        assert_eq!(
+            changes(&next),
+            [format!("taken out: {}", OwnSession::id(1))]
+        );
+    }
+}
+
+/// A rule that is kept for one person. When it is marked stale, her session is told so, in the words that are stored, and
+/// the same session under another name is told nothing: for its reader there is no such record.
+#[tokio::test(flavor = "current_thread")]
+async fn a_session_under_another_name_is_told_nothing() {
+    let mut s = OwnSession::new().await;
+    let bind = |s: &mut OwnSession, name: &str| {
+        s.0.bound.principal = Some(name.to_owned());
+        s.0.handler.bind_route(test_route(7), s.0.bound.clone());
+    };
+    bind(&mut s, "alice");
+    for turn in 1..=4 {
+        s.say(turn, turn == 1);
+        s.pass().await;
+    }
+    s.approved(1, &OwnSession::said_in(1), None);
+    s.summarize(1, (1, 4));
+    let hers = format!("mem-own-1: (for this user alone) {}", stored(1));
+    let folded = s.flushed().await;
+    assert!(told(&folded).0.contains(&hers), "{folded}");
+    s.mark(1, MarkStale);
+    let stale = [format!("mem-own-1: marked stale: \"{}\"", stored(1))];
+    assert_eq!(changes(&s.pass().await), stale);
+    bind(&mut s, "bob");
+    for _ in 0..2 {
+        let other = s.pass().await;
+        let [lead, _] = OwnSession::parts(&other);
+        assert!(
+            !lead.contains("mem-own-1") && !lead.contains("CHANGED_SINCE"),
+            "{lead}"
+        );
+    }
+    assert_eq!(s.kept(), ["mem-own-1"]);
+    bind(&mut s, "alice");
+    assert_eq!(changes(&s.pass().await), stale);
+}
+
+/// Nine rules change, one ahead of each request. The block tells of the eight that changed last, the newest change first,
+/// and the first one's id leaves the ids beside it. The rules that stand keep their lines throughout.
+#[tokio::test(flavor = "current_thread")]
+async fn the_newest_eight_changes_are_told() {
+    let mut s = OwnSession::new().await;
+    for turn in 1..=4 {
+        s.turn(turn, false).await;
+    }
+    (1..=10).for_each(|n| s.state(n, OwnSession::said_in(1)));
+    s.summarize(1, (1, 4));
+    s.flushed().await;
+    // Not in the order in which the rules were stated.
+    let order = [4, 9, 2, 7, 1, 8, 3, 6, 5];
+    for changed in 1..=order.len() {
+        s.mark(order[changed - 1], ExplicitReject);
+        let next = s.pass().await;
+        let newest = order[..changed].iter().rev().take(8);
+        let ids: Vec<String> = newest.map(|n| OwnSession::id(*n)).collect();
+        let lines: Vec<String> = ids.iter().map(|id| format!("taken out: {id}")).collect();
+        assert_eq!(changes(&next), lines);
+        assert!(told(&next).0.contains(&line(10)));
+        let kept = s.kept();
+        assert_eq!(kept.len(), 10 - changed + ids.len());
+        assert_eq!(kept[10 - changed..], ids);
+    }
+    assert!(!s.kept().contains(&OwnSession::id(4)));
+}
+
+/// What a pass reads of the session's own statements, where the block that stands has `ids` beside it and the lines `changes`.
+fn look(
+    s: &OwnSession,
+    ids: &[String],
+    changes: &[String],
+) -> canonical_memory::CanonicalMemorySnapshot {
+    let canonical_memory::CanonicalMemoryRead::Available(common) = s.common() else {
+        panic!("the common read is withheld");
+    };
+    let (kernel, project) = (&s.0.handler.kernel, &s.0.bound.kernel_project);
+    let (ids, changes) = (ids.to_vec(), changes.to_vec());
+    let stood = &canonical_memory::Stood { ids, changes };
+    canonical_memory::with_own_statements(kernel, project, "ses", 4_000.0, &common, stood, None)
+        .unwrap()
+}
+
+/// The content of the lines of the changed rules in `read`. They deliver no object.
+fn lines_of(read: &canonical_memory::CanonicalMemorySnapshot) -> Vec<&str> {
+    let is_change =
+        |row: &&canonical_memory::CanonicalMemory| row.category == "CHANGED_SINCE_STATED";
+    let changed: Vec<_> = read.rows().iter().filter(is_change).collect();
+    let served = read.served_ids();
+    assert!(
+        changed
+            .iter()
+            .all(|row| !served.contains(&row.object_id.as_str()))
+    );
+    changed.iter().map(|row| row.content.as_str()).collect()
+}
+
+/// Where each rule of the session stands, the pass asks for no chain. With one that changed it does.
+#[tokio::test(flavor = "current_thread")]
+async fn a_session_with_no_changed_rule_looks_no_chain_up() {
+    let s = OwnSession::new().await;
+    let ids = [1, 2].map(OwnSession::id);
+    (1..=2).for_each(|turn| s.state(turn, OwnSession::said_in(turn)));
+    let looked = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let seen = Arc::clone(&looked);
+    canonical_memory::cut_read_for_test("changes", move || seen.store(true, Ordering::SeqCst));
+    assert_eq!(lines_of(&look(&s, &ids, &[])), Vec::<&str>::new());
+    assert!(!looked.load(Ordering::SeqCst));
+    s.mark(1, ExplicitReject);
+    assert_eq!(lines_of(&look(&s, &ids, &[])), ["taken out: mem-own-1"]);
+    assert!(looked.load(Ordering::SeqCst));
+}
+
+/// The look at the chains gets no reader of the store in its time. That proves nothing: the lines that stood go on, no new
+/// one comes, no id goes, and the rule that stands is served.
+#[tokio::test(flavor = "current_thread")]
+async fn a_look_at_the_chains_that_fails_leaves_the_lines_that_stood() {
+    let s = OwnSession::new().await;
+    (1..=4).for_each(|turn| s.state(turn, OwnSession::said_in(turn)));
+    (1..=3).for_each(|turn| s.mark(turn, MarkStale));
+    let ids = [4, 3, 2, 1].map(OwnSession::id);
+    let stood = [
+        "mem-own-2: disputed: \"as it stood\"".to_owned(),
+        "taken out: mem-own-1".to_owned(),
+    ];
+    let (held, is_held) = std::sync::mpsc::channel();
+    let kernel = Arc::clone(&s.0.kernel);
+    canonical_memory::cut_read_for_test("changes", move || {
+        held.send(hold_readers(&kernel)).unwrap();
+    });
+    let read = look(&s, &ids, &stood);
+    is_held.recv().unwrap()();
+    assert_eq!(lines_of(&read), stood);
+    assert_eq!(read.inventory().own, ids);
+    assert!(read.served_ids().contains(&"mem-own-4"));
+    let found = look(&s, &ids, &stood);
+    assert_eq!(lines_of(&found).len(), 3);
+    assert_eq!(
+        lines_of(&found)[2],
+        format!("mem-own-1: marked stale: \"{}\"", stored(1))
+    );
+}
+
+/// A look names 64 of a session's rules, the newest. An older one that had a line is no changed rule for that: it gets no
+/// line, and it is asked for again.
+#[tokio::test(flavor = "current_thread")]
+async fn a_rule_behind_the_newest_sixty_four_is_no_changed_one() {
+    let mut s = OwnSession::new().await;
+    for turn in 1..=6 {
+        s.turn(turn, turn == 1).await;
+    }
+    s.summarize(1, (1, 4));
+    assert!(told(&s.flushed().await).0.contains(&line(1)));
+    (101..=170).for_each(|n| s.state(n, OwnSession::said_in(3)));
+    s.summarize(2, (5, 8));
+    let folded = s.flushed().await;
+    let (lines, changes, _) = told(&folded);
+    assert!(
+        lines.contains(&line(170)) && !lines.contains(&line(1)),
+        "{lines:?}"
+    );
+    assert_eq!(changes, Vec::<String>::new());
+    assert!(s.kept().contains(&OwnSession::id(1)));
+    let next = s.pass().await;
+    assert_eq!(next["native_messages"], folded["native_messages"]);
+    s.mark(1, ExplicitReject);
+    let next = s.pass().await;
+    assert_eq!(self::changes(&next), ["taken out: mem-own-1"]);
+    assert_eq!(s.pass().await["native_messages"], next["native_messages"]);
+}
+
+/// The newest 64 rules pass their share of the block and leave room in it for a short one alone. An older rule that had a
+/// line and is that short has it in the fold too, since the passes behind the fold would give it one: they ask for the
+/// rules that had a line and for no newer one.
+#[tokio::test(flavor = "current_thread")]
+async fn an_old_rule_that_the_newest_leave_room_for_keeps_its_line() {
+    let mut s = OwnSession::new().await;
+    for turn in 1..=6 {
+        s.turn(turn, false).await;
+    }
+    let scope = s.0.bound.kernel_project.scope_id();
+    let write = |s: &OwnSession, id: &str, revision: i64, turn: usize, rule: &str| {
+        s.0.change(id, |envelope| {
+            kernel_route_fixtures::ensure_domain(envelope, kernel_route_fixtures::MEMORY_DOMAIN)?;
+            let mut spec = statement(&scope, id, revision);
+            spec.payload.summary = format!("User stated: {rule}");
+            spec.payload.rationale = OwnSession::said_in(turn).to_string();
+            envelope.insert_decision(spec)?;
+            verify_on(envelope, id, ("assistant", "memory_capture", revision))
+        });
+    };
+    write(&s, "mem-s", 1, 1, "Use tabs.");
+    let short = "mem-s: User stated: Use tabs.".to_owned();
+    s.summarize(1, (1, 4));
+    assert!(told(&s.flushed().await).0.contains(&short));
+    (101..=170).for_each(|n| s.state(n, OwnSession::said_in(3)));
+    // Behind this one and the newest that fit, the short one's room is left, and no other's.
+    write(&s, "mem-l", 2_000, 3, "Use more more more more tabs.");
+    s.summarize(2, (5, 8));
+    let folded = s.flushed().await;
+    let (lines, changes, _) = told(&folded);
+    assert!(
+        lines.contains(&short) && !lines.contains(&line(107)),
+        "{lines:?}"
+    );
+    assert_eq!(changes, Vec::<String>::new());
+    assert_eq!(s.pass().await["native_messages"], folded["native_messages"]);
+}
+
+/// A read of the session's rules ends at its byte cap, ahead of the oldest. Those have a row, so none of them changed.
+#[tokio::test(flavor = "current_thread")]
+async fn a_rule_behind_the_byte_cap_of_the_read_is_no_changed_one() {
+    let s = OwnSession::new().await;
+    let mut said = OwnSession::said_in(1);
+    said["pad"] = json!("x".repeat(500_000));
+    (1..=20).for_each(|turn| s.state(turn, said.clone()));
+    let ids: Vec<String> = (1..=20).rev().map(OwnSession::id).collect();
+    let read = look(&s, &ids, &[]);
+    assert!(!read.served_ids().contains(&"mem-own-1"));
+    assert_eq!(lines_of(&read), Vec::<&str>::new());
+    assert!(read.inventory().own.contains(&OwnSession::id(1)));
+}
+
+/// The session's own rules alone pass their share of the block, in a first fold and in a second one that takes the line of
+/// an older rule for newer ones. No notice tells of those without a line, and no line says that one of them changed.
+#[tokio::test(flavor = "current_thread")]
+async fn own_rules_that_find_no_room_in_their_share_raise_no_notice() {
+    let mut s = OwnSession::new().await;
+    for turn in 1..=6 {
+        s.turn(turn, turn == 1).await;
+    }
+    s.summarize(1, (1, 4));
+    let (lines, ..) = told(&s.flushed().await);
+    assert!(lines.contains(&line(1)), "{lines:?}");
+    (101..=150).for_each(|n| s.state(n, OwnSession::said_in(3)));
+    s.summarize(2, (5, 8));
+    let folded = s.flushed().await;
+    let (lines, changes, _) = told(&folded);
+    assert!(lines.contains(&line(150)), "{lines:?}");
+    assert!(
+        ![1, 101].iter().any(|n| lines.contains(&line(*n))),
+        "{lines:?}"
+    );
+    assert!(!lines.concat().contains("ALSO_IN_MEMORY"), "{lines:?}");
+    assert_eq!(changes, Vec::<String>::new());
+    assert!(!s.kept().contains(&OwnSession::id(1)));
+    assert_eq!(s.pass().await["native_messages"], folded["native_messages"]);
+}

@@ -3105,7 +3105,10 @@ fn look_for_a_fold(
         "ses",
         4_000.0,
         common,
-        &stood,
+        &canonical_memory::Stood {
+            ids: stood,
+            changes: Vec::new(),
+        },
         Some(&|_, message| sent != message),
     )?;
     let has = |turn: &usize| {
@@ -3293,3 +3296,6 @@ async fn the_ids_that_a_numbered_block_cannot_serve_are_among_those_without_room
     told.sort();
     assert_eq!(told, [ids, vec!["mem-a".to_owned()]].concat());
 }
+
+#[path = "own_rule_changes_tests.rs"]
+mod own_rule_changes;

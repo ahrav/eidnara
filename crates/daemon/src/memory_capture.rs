@@ -6151,7 +6151,7 @@ struct End {
 /// holds as recorded: the effect, the later user message that has it, and
 /// the row that holds the user's later sentence. The record holds identifiers and no text, so a reader takes the
 /// words from the rows it names.
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 pub(crate) struct Change {
     /// `replaced` or `moot`.
     pub(crate) effect: String,
@@ -6160,6 +6160,16 @@ pub(crate) struct Change {
     pub(crate) session: String,
     /// The native id of the user message that has the change.
     pub(crate) message: String,
+}
+
+/// The change that a session review recorded on `decision`, the copy it left of a statement.
+pub(crate) fn recorded_change(decision: &kernel::DecisionRow) -> Option<Change> {
+    #[derive(Deserialize)]
+    struct Recorded {
+        changed_by: Change,
+    }
+    let recorded = serde_json::from_str::<Recorded>(&decision.payload.rationale);
+    recorded.ok().map(|recorded| recorded.changed_by)
 }
 
 /// The commit that first recorded a statement: the one its contest record

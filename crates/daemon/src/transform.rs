@@ -14,7 +14,7 @@
 
 use crate::canonical_memory::{
     CanonicalMemory, CanonicalMemoryRead, CanonicalMemorySnapshot, MayJoin, MemoryInventory,
-    ServedSet,
+    ServedSet, Stood,
 };
 use crate::config::{
     CacheTtlProvenance, DEFAULT_AUTO_SEARCH_MIN_PROMPT_CHARS, DEFAULT_AUTO_SEARCH_SCORE_THRESHOLD,
@@ -650,7 +650,7 @@ pub struct ProducerContext<'a> {
 
 /// [`crate::canonical_memory::with_own_statements`] for the session of a pass, withheld where it fails.
 pub(crate) type OwnStatements<'a> =
-    dyn Fn(&CanonicalMemorySnapshot, &[String], Option<&MayJoin<'_>>) -> CanonicalMemoryRead + 'a;
+    dyn Fn(&CanonicalMemorySnapshot, &Stood, Option<&MayJoin<'_>>) -> CanonicalMemoryRead + 'a;
 
 /// The bound that an m0 with statements of its own session stays under. The rest of the store's bound is for what counts
 /// with m0 where a session is copied: the list of them, the other units, and the escapes of their JSON.
@@ -690,6 +690,7 @@ impl ProducerContext<'_> {
         self.injected_memory().map(CanonicalMemoryRead::composition)
     }
 
+    /// Whether the read has statements of the session's own, or keeps the ids of some that changed.
     fn has_own_statements(&self) -> bool {
         matches!(self.injected_memory(), Some(CanonicalMemoryRead::Available(read)) if !read.inventory().own.is_empty())
     }
@@ -702,6 +703,14 @@ impl ProducerContext<'_> {
         let ask = (self.own_statements).filter(|_| joins.is_some() || !stood.is_empty())?;
         let CanonicalMemoryRead::Available(common) = self.injected_memory()? else {
             return None;
+        };
+        let m0 = stored.frozen_units.iter().find(|unit| unit.key == "m0");
+        let changes = m0.map_or_else(Vec::new, |m0| {
+            crate::memory_render::delivered_changes(&m0.frozen_payload)
+        });
+        let stood = Stood {
+            ids: stood,
+            changes,
         };
         Some(Self {
             project_memory: Some(ask(common, &stood, joins)),
@@ -26732,24 +26741,24 @@ pub(crate) mod tests {
         let s = store(dir.path());
         let [look_fails, question_fails] = [false; 2].map(Cell::new);
         let recorded: Cell<&[&str]> = Cell::new(&["own_a"]);
-        let ask =
-            |common: &CanonicalMemorySnapshot, stood: &[String], joins: Option<&MayJoin<'_>>| {
-                let fails = joins.map_or(&look_fails, |_| &question_fails);
-                if fails.get() {
-                    let reason = crate::kernel_routes::UnavailableReason::StoreStarting;
-                    let outcome = crate::kernel_routes::KernelOutcome::unavailable(reason);
-                    return CanonicalMemoryRead::Withheld(outcome);
-                }
-                let stands = |id: &&&str| joins.is_some() || stood.iter().any(|own| own == **id);
-                let own = recorded.get().iter().filter(stands);
-                let own = own.map(|id| CanonicalMemory {
-                    object_id: (*id).to_owned(),
-                    category: "PROJECT_RULES".to_owned(),
-                    content: format!("Rule {id}."),
-                });
-                let own = CanonicalMemorySnapshot::new(common.known_as_of(), false, own.collect());
-                CanonicalMemoryRead::Available(common.with_own(own.showing_its_rows(), 4_000.0))
-            };
+        let ask = |common: &CanonicalMemorySnapshot, stood: &Stood, joins: Option<&MayJoin<'_>>| {
+            let stood = &stood.ids;
+            let fails = joins.map_or(&look_fails, |_| &question_fails);
+            if fails.get() {
+                let reason = crate::kernel_routes::UnavailableReason::StoreStarting;
+                let outcome = crate::kernel_routes::KernelOutcome::unavailable(reason);
+                return CanonicalMemoryRead::Withheld(outcome);
+            }
+            let stands = |id: &&&str| joins.is_some() || stood.iter().any(|own| own == **id);
+            let own = recorded.get().iter().filter(stands);
+            let own = own.map(|id| CanonicalMemory {
+                object_id: (*id).to_owned(),
+                category: "PROJECT_RULES".to_owned(),
+                content: format!("Rule {id}."),
+            });
+            let own = CanonicalMemorySnapshot::new(common.known_as_of(), false, own.collect());
+            CanonicalMemoryRead::Available(common.with_own(own.showing_its_rows(), 4_000.0))
+        };
         let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
         ctx.project_memory = canonical_read(1, &[("shared", "PROJECT_RULES", "Rule shared.")]);
         ctx.own_statements = Some(&ask);
