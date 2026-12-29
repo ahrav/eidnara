@@ -469,6 +469,9 @@ enum Change {
     Harness,
     /// The sessions in any order the person could have lived them in, event by event.
     Shuffle,
+    /// The provider fails one model call in five, once: the harness reports it, and the daemon offers the message
+    /// again behind its wait of a second.
+    Failed,
 }
 
 impl Change {
@@ -486,6 +489,7 @@ impl Change {
             "late" => Self::Late,
             "harness" => Self::Harness,
             "shuffle" => Self::Shuffle,
+            "failed" => Self::Failed,
             other => panic!("no change is named {other}"),
         }
     }
@@ -534,6 +538,16 @@ struct Play {
 
 impl Play {
     async fn start(change: Change, run: usize, project: &std::path::Path) -> Self {
+        Self::start_over(change, run, project, None).await
+    }
+
+    /// [`Self::start`] over the data root `data`, which an earlier daemon left.
+    async fn start_over(
+        change: Change,
+        run: usize,
+        project: &std::path::Path,
+        data: Option<tempfile::TempDir>,
+    ) -> Self {
         let project = project.to_path_buf();
         let mut play = Self {
             change,
@@ -550,7 +564,7 @@ impl Play {
             verbose: std::env::var_os("WEEK_VERBOSE").is_some(),
             settling: false,
         };
-        play.boot(None).await;
+        play.boot(data).await;
         play
     }
 
@@ -713,6 +727,21 @@ impl Play {
                     let events = if self.run == 3 { 12 } else { 2 };
                     self.late = Some((session, work, events));
                     return "held".to_owned();
+                }
+                if self.change == Change::Failed
+                    && !self.settling
+                    && self.extractions % 5 == (self.run + 1) % 5
+                {
+                    // The provider fails this call, and the harness says so. The daemon offers the message again
+                    // once its wait is over.
+                    let request = json!({"method": "memory.capture.submit", "lease": work["lease"],
+                        "error": "provider_unavailable"});
+                    let failed = self.call(session, request).await;
+                    *self.calls.entry("failed".to_owned()).or_default() += 1;
+                    if self.verbose {
+                        println!("    a failed call was answered {failed}");
+                    }
+                    continue;
                 }
             }
             self.answer(session, &work).await;
@@ -905,7 +934,12 @@ fn is_typed(event: &&Event) -> bool {
 fn schedule(week: &[Event], change: Change, run: usize) -> Vec<Step<'_>> {
     let mut steps = Vec::new();
     match change {
-        Change::Even | Change::Faster | Change::Clock | Change::Late | Change::Harness => {
+        Change::Even
+        | Change::Faster
+        | Change::Clock
+        | Change::Late
+        | Change::Harness
+        | Change::Failed => {
             steps.extend(week.iter().map(Step::Event));
         }
         Change::Twice => {
@@ -1851,5 +1885,167 @@ async fn open_work_is_listed_by_when_it_was_said() {
     ];
     let blocks = |part: &str, relation: &str| !part.starts_with("block") || relation == "equal";
     let failures = broken(&week, (Change::Held, 2), blocks, project.path()).await;
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// A data root that a killed process left, as the temporary directory of this one.
+fn adopted(left: &std::path::Path) -> tempfile::TempDir {
+    let own = tempfile::tempdir().unwrap();
+    std::fs::remove_dir(own.path()).unwrap();
+    std::fs::rename(left, own.path()).unwrap();
+    own
+}
+
+/// Plays the asked week from its step `WEEK_PART_FROM` on, at an even pace, in this process: a daemon and its
+/// harnesses that [`a_week_with_a_kill_behind_each_tenth_event`] starts and kills. It names its data root, each step
+/// before it takes it and once it is done, and writes the end state to `WEEK_STATE`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn plays_a_part_of_a_week() {
+    let Ok(from) = std::env::var("WEEK_PART_FROM") else {
+        return;
+    };
+    let from: usize = from.parse().unwrap();
+    let project = std::path::PathBuf::from(std::env::var("WEEK_PROJECT").unwrap());
+    let left = std::env::var("WEEK_DATA").ok();
+    let data = left.map(|left| adopted(std::path::Path::new(&left)));
+    let week = asked_week();
+    let mut play = Play::start_over(Change::Even, 0, &project, data).await;
+    println!("DATA {}", play.daemon().data_home().display());
+    for (at, step) in schedule(&week, Change::Even, 0)
+        .iter()
+        .enumerate()
+        .skip(from)
+    {
+        println!("AT {at}");
+        play.step(step).await;
+        println!("DONE {at}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let state = play.end_state().await;
+    let text = serde_json::to_string(&state).unwrap();
+    std::fs::write(std::env::var("WEEK_STATE").unwrap(), text).unwrap();
+    play.daemon.take().unwrap().shutdown().await;
+    println!("END");
+}
+
+/// Plays the asked week with the process of the daemon and its harnesses killed behind each tenth event: a child of
+/// this test plays the week, and is killed within 40 ms of taking each tenth step, before, while or after the daemon
+/// handles it. The next child starts a daemon over the data root that the killed one left and sends the same event
+/// again. Prints how the end state relates to the even play's. `WEEK_KILL` names the seed of the delays.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_week_with_a_kill_behind_each_tenth_event() {
+    use std::io::BufRead as _;
+    const NAME: &str = "a_week_with_a_kill_behind_each_tenth_event";
+    let Ok(seed) = std::env::var("WEEK_KILL") else {
+        return;
+    };
+    if ran_in_a_child(NAME) {
+        return;
+    }
+    let seed: u64 = seed.parse().unwrap();
+    // `WEEK_KILL_EVERY` kills behind each step of that number, in the place of each tenth.
+    let every: usize = std::env::var("WEEK_KILL_EVERY").map_or(10, |every| every.parse().unwrap());
+    let mut random = Lcg(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+    let project = project_dir();
+    let week = asked_week();
+    let reference = play(&week, Change::Even, 0, project.path()).await;
+    let state_file = project.path().join("end-state.json");
+    let (mut from, mut left, mut kills) = (0, None::<String>, Vec::new());
+    'children: loop {
+        // The next step that ends a stretch of `every`, past the one that is sent again.
+        let kill_at = (from / every + 1) * every - 1;
+        let kill_at = if kill_at == from {
+            kill_at + every
+        } else {
+            kill_at
+        };
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+        child
+            .args(["--exact", "plays_a_part_of_a_week", "--nocapture"])
+            .env("WEEK_PART_FROM", from.to_string())
+            .env("WEEK_PROJECT", project.path())
+            .env("WEEK_STATE", &state_file)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null());
+        if let Some(left) = &left {
+            child.env("WEEK_DATA", left);
+        }
+        let mut child = child.spawn().unwrap();
+        let lines = std::io::BufReader::new(child.stdout.take().unwrap()).lines();
+        for line in lines.map_while(Result::ok) {
+            if let Some(data) = line.strip_prefix("DATA ") {
+                left = Some(data.to_owned());
+            } else if line == format!("AT {kill_at}") {
+                let delay = random.next() % 40;
+                std::thread::sleep(Duration::from_millis(delay));
+                child.kill().unwrap();
+                child.wait().unwrap();
+                kills.push(format!("step {kill_at} after {delay} ms"));
+                from = kill_at;
+                continue 'children;
+            } else if line == "END" {
+                child.wait().unwrap();
+                break 'children;
+            }
+        }
+        let status = child.wait().unwrap();
+        panic!("the child that played from step {from} ended {status} with no end state");
+    }
+    let other: Value = serde_json::from_slice(&std::fs::read(&state_file).unwrap()).unwrap();
+    println!(
+        "KILLS {seed}: {} of {} steps: {}",
+        kills.len(),
+        week.len(),
+        kills.join("; ")
+    );
+    for (part, relation, detail) in relations(&reference, &other) {
+        println!("RELATION Kill {seed} {part}: {relation}");
+        for line in detail.iter().take(60) {
+            println!("    {line}");
+        }
+    }
+    println!(
+        "CALLS Kill {seed}: the reference {}, the last child {}",
+        reference["calls"], other["calls"]
+    );
+    for line in other["trail"].as_array().unwrap() {
+        println!("TRAIL Kill {seed}: {line}");
+    }
+}
+
+/// One session, no second harness and nothing late: the user states a rule, the provider fails the model's call
+/// for that message once, and the user corrects the rule before the daemon offers the message again. The queue
+/// reads the correction first, since the rule waits behind its failed call, and the next session is given the old
+/// value beside its correction.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_rule_whose_reading_failed_once_does_not_stand_again() {
+    if ran_in_a_child("a_rule_whose_reading_failed_once_does_not_stand_again") {
+        return;
+    }
+    play_briskly();
+    let project = project_dir();
+    let week = [
+        typed("stated", 1, rule_text(3)),
+        typed("corrected", 1, correction_text(3)),
+    ];
+    let blocks = |part: &str, relation: &str| !part.starts_with("block") || relation == "equal";
+    let failures = broken(&week, (Change::Failed, 0), blocks, project.path()).await;
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The same for a plan and its end in one session.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_plan_whose_reading_failed_once_is_not_open_again() {
+    if ran_in_a_child("a_plan_whose_reading_failed_once_is_not_open_again") {
+        return;
+    }
+    play_briskly();
+    let project = project_dir();
+    let week = [
+        typed("planned", 1, plan_text(1)),
+        typed("ended", 1, ending_text(1)),
+    ];
+    let blocks = |part: &str, relation: &str| !part.starts_with("block") || relation == "equal";
+    let failures = broken(&week, (Change::Failed, 0), blocks, project.path()).await;
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
