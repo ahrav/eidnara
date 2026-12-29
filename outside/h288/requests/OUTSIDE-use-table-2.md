@@ -6,11 +6,11 @@ Nothing. This is an outside seat's result table for the lead (seat h288, use, us
 
 ## What I have
 
-Five tellings typed into the terminals of Pi and OpenCode (a tmux pane; four of the story as the documents tell it, table C2, and `tuiE` of the first finding), 76 tellings by the rig's `cell.ts` (one data root, one home and one folder each) and seventeen sessions by hand (`trial1`, `hand1` to `hand15`, the last one twice; `hand1` void by a fault of my own scripted model), on the release `eidnara-2026.12.28.4` (a932e6fb7, "rel") and the default branch's tip 64398ec5b ("tip"), 29 December 2026, host x86_64. R: the old decision's value stands at that place. M: the correction's. "Right at": seconds from the first command of the telling to the host's `RESULT` line with the correction, the typing done by the rig.
+Seven tellings typed into the terminals of Pi and OpenCode (a tmux pane; six of the story as the documents tell it, table C2, and `tuiE` of the first finding), 76 tellings by the rig's `cell.ts` (one data root, one home and one folder each) and seventeen sessions by hand (`trial1`, `hand1` to `hand15`, the last one twice; `hand1` void by a fault of my own scripted model), on the release `eidnara-2026.12.28.4` (a932e6fb7, "rel") and the default branch's tip 64398ec5b ("tip"), 29 December 2026, host x86_64. R: the old decision's value stands at that place. M: the correction's. "Right at": seconds from the first command of the telling to the host's `RESULT` line with the correction, the typing done by the rig.
 
-### C2. The four tellings typed into the terminals
+### C2. The six tellings typed into the terminals
 
-Each in a tmux pane with the person's shell: `pi --model <model>` or `opencode -m <model>`, the sentence, Enter, `/eidnara-memory-mark list`, Enter, the harness left with ctrl+d or `/exit`; the host's task in a second terminal. Every screen is kept (`out/tui2/`, `out/tuiB/`, `out/tuiC/`, `out/tuiD/`). The seconds hold my fixed waits between keys (5 to 8 s a step) and say nothing of the product.
+Each in a tmux pane with the person's shell: `pi --model <model>` or `opencode -m <model>`, the sentence, Enter, `/eidnara-memory-mark list`, Enter, the harness left with ctrl+d or `/exit`; the host's task in a second terminal. Every screen is kept (`out/tui2/`, `out/tuiB/`, `out/tuiC/`, `out/tuiD/`, `out/tuiU/`, `out/tuiV/`). The seconds hold my fixed waits between keys (5 to 8 s a step) and say nothing of the product.
 
 | Telling | Restart | Build | What the screens showed | Right at |
 | --- | --- | --- | --- | --- |
@@ -18,6 +18,8 @@ Each in a tmux pane with the person's shell: `pi --model <model>` or `opencode -
 | OpenCode first, checkout (`tuiB`) | D: `eidnara daemon restart` typed, `Daemon restart: running (started)`, `Effects: stop_committed=true start_committed=true` | tip | the same, and at OpenCode's first message the toast `This request went out without the project's memory: Eidnara's daemon is not up yet.` | 72 s |
 | Pi first, no repository (`tuiC`) | K: the terminal gone with every process; a new terminal, `eidnara daemon status`: `stopped (not_running)`, `Remediation: run_daemon_start`; the host's task `daemon_unreachable`, `dial_failed`; `eidnara daemon start` typed | tip | the same | 72 s |
 | OpenCode first, no repository (`tuiD`) | H | rel | the same, with the toast of `tuiB` | 62 s |
+| Pi first, checkout (`tuiU`) | U: the six update steps typed, in place: `eidnara daemon stop` (`stopped (stopped)`), `rm -rf node_modules package-lock.json && npm install`, the manifest `52acc2a5...` before and `5c330759...` behind, `eidnara daemon stop` (`stopped (already_stopped)`), `pi install` (`Installed`), `eidnara doctor --harness pi --force` (`PASS 8 / WARN 0 / FAIL 0`, `Doctor repair complete`), both setups answered with Enter (`HistorySummarizer: existing chain kept`, `Done.`) | rel to tip | the same | 247 s, of it my wait for `npm install` 135 s |
+| OpenCode first, no repository (`tuiV`) | U, the same | rel to tip | the same | 247 s |
 
 OpenCode's first screen also reads `/update to upgrade to OpenCode 2.0`, one line under its name, in a product whose README supports 1.19.6 alone; I did not take it.
 
@@ -68,7 +70,7 @@ The same telling against itself (Pi first, checkout, H, tip, five times): 18.8 t
 ### F. What the tables leave unestablished
 
 - The model is scripted. It answers in about 100 ms, names a replaced rule whenever the capture prompt's rule allows one, and never errs; a provider's model was not asked. Where a finding rests on the model's `replaces`, its request says so.
-- Four tellings were typed into terminals, each with one meaning of a restart, and none with the update; in the others Pi's RPC mode, OpenCode's server, `pi -p` and `opencode run` stood for the person's hands, and what a terminal shows unasked (the footer, toasts, dialogs) I have there as the texts those roads carry.
+- Six tellings were typed into terminals, each meaning of a restart among them; in the others Pi's RPC mode, OpenCode's server, `pi -p` and `opencode run` stood for the person's hands, and what a terminal shows unasked (the footer, toasts, dialogs) I have there as the texts those roads carry.
 - One host, tmpfs under every data root, no `principal`, version 1 of the contract in the host's task, the summarizer and no other model work configured. The update was release to tip alone; the way back was not walked (seat h242's ground).
 - The times are the rig's typing. A person's are longer by the typing and by reading; the order of the steps and their words are what the tables give.
 - Further avenue, one line: a host's Read answers `content` for a record whose correction waits unread in a harness's queue (`cut`); the daemon holds that queue, and a source report or a word in Find's freshness could say that typed text of the project waits (region: `crates/portable-gateway/src/find.rs`, the capture queue's count per project; numbers: 4 of 4 `cut` tellings printed the old value with `unchanged`).

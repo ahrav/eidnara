@@ -1,0 +1,17 @@
+
+                                                                                         ▄
+                                                        █▀▀█ █▀▀█ █▀▀█ █▀▀▄ █▀▀▀ █▀▀█ █▀▀█ █▀▀█
+                                                        █  █ █  █ █▀▀▀ █  █ █    █  █ █  █ █▀▀▀
+                                                        ▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀
+
+                                                          /update to upgrade to OpenCode 2.0
+
+                                      ┃
+                                      ┃  Ask anything… "What is the tech stack of this project?"
+                                      ┃
+                                      ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock
+                                      ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+                                                                                      tab agents  ctrl+p commands
+
+  /data/tsw/tmp/h288.RugW/w/tui2/repo:main                                                                                                    1.19.6
+

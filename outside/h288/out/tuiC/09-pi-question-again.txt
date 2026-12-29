@@ -1,0 +1,38 @@
+
+ ▀▀█  v1.12.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist
+
+ Which branch do we deploy from?
+
+ eidnara_search query="Which branch do we deploy from?"
+ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+ Found 1 result for "Which branch do we deploy from?":
+
+ [1] [memory] score=0.67 id=mem_7e839bf002fe61413fce951a2a3097eb category=PROJECT_RULES match=lexical
+ User stated: No: we deploy from the main branch only.
+ {"anchor":"head_unavailable","citation":"source_capture_off","lifetime":"lasting","message":"msg_2c3db6e000018jKi0nP0ni0mRu","model":"amazon-bedrock
+ /us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"No: we deploy from the main branch
+ only.","session":"ses_d3c24b14bffeAAAW1qo171GT7G","source":"memory_capture","speaker":"user"}
+
+ TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+ Found 1 result for "Which branch do we deploy from?":
+
+ [1] [memory] score=0.67 id=mem_7e839bf002fe61413fce951a2a3097eb category=PROJECT_RULES match=lexical
+ User stated: No: we deploy from the main branch only.
+ {"anchor":"head_unavailable","citation":"source_capture_off","lifetime":"lasting","message":"msg_2c3db6e000018jKi0nP0ni0mRu","model":"amazon-bedrock
+ /us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"No: we deploy from the main branch only.","session":"ses_d3c24b14bffeAAAW1qo1
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h288.RugW/w/tuiC/plain
+↑20 ↓20 $0.000 0.0%/200k (auto)                                                                   us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 20 (0%) · on

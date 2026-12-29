@@ -1,0 +1,5 @@
+kill -9 218189 (env) bash --norc --noprofile 
+kill -9 218367 (exe) eidnara-host serve 
+kill -9 219091 (env) /data/tsw/tmp/h288.RugW/src/target/debug/examples/host_task /data/tsw/tmp/h288.RugW/w/tuiC/task.state /data/ts
+/data/tsw/tmp/h288.RugW/rig/killcell.sh: line 11: /proc/219092/environ: No such file or directory
+/data/tsw/tmp/h288.RugW/rig/killcell.sh: line 11: /proc/219135/environ: No such file or directory

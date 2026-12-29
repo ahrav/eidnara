@@ -1,0 +1,8 @@
+Installing /data/tsw/tmp/h288.RugW/iu-tuiV/node_modules/@eidnara/pi...
+Installed /data/tsw/tmp/h288.RugW/iu-tuiV/node_modules/@eidnara/pi
+│  Summary: PASS 8 / WARN 0 / FAIL 0
+│
+└  Doctor repair complete
+
+bash-5.2$
+

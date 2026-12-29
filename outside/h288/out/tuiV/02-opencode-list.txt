@@ -1,0 +1,41 @@
+
+  ┃                                                                                                           Deploy branch
+  ┃  We deploy from the release branch only.
+  ┃                                                                                                           Context
+                                                                                                              20 tokens
+     Noted.                                                                                                   0% used
+                                                                                                              $0.00 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 4.2s
+
+                                                                                                                ▼ Eidnara                   v0.1.0
+
+                                                                                                               0.0% / 65%                10 / 150K
+
+                                               Eidnara Memory                                                  HistorySegments             9 (90%)
+                                                                                                               Everything else*            1 (10%)
+                                               1 memory of /data/tsw/tmp/h288.RugW/w/tuiV/plain, page          * System prompt, tools, memory and
+                                               1 of 1.                                                         conversation, not measured apart.
+                                                                                                               Hygiene excludes reasoning.
+                                               - mem_acaf24ea56da10d793933987fa6c6e6c                          Hygiene            0.0% · 0 / 8 tok
+                                                 block: User stated: We deploy from the release
+                                               branch only.                                                    HistorySummarizer              idle
+                                                                                                               HistorySegments                   0
+                                               "block": the agent can be given it when your next
+                                               session here starts, while memory.auto_inject.enabled           Memory
+                                               is on.                                                          Memories                          0
+                                               Find one by words of its text or by its id:                     Count of  …p/h288.RugW/w/tuiV/plain
+                                               /eidnara-memory-mark list WORDS
+                                               Take one out of the block. You confirm it first, and            Stats
+                                               it stays listed here:                                           Total tokens                     10
+                                               /eidnara-memory-mark mark_stale ID
+
+                                                                                                              LSP
+                                                                                                              LSPs are disabled
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed                                                                 /data/tsw/tmp/h288.RugW/w/tuiV/plain
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  ↑/↓ scroll · enter or esc close                           ▀
+   /data/tsw/tmp/h288.RugW/w/tuiV/plain                                                                  s    • OpenCode 1.19.6
+

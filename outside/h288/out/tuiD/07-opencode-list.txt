@@ -1,0 +1,41 @@
+
+  ┃                                                                                                           Deploy branch
+  ┃  Which branch do we deploy from?
+  ┃                                                                                                           Context
+                                                                                                              20 tokens
+     ⚙ eidnara_search [query=Which branch do we deploy from?]                                                 0% used
+                                                                                                              $0.00 spent
+     TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the
+     legacy snapshot scan.
+                                                                                                                ▼ Eidnara                   v0.1.0
+     Found 1 result for "Which branch do we deploy from?":
+                                                                                                               0.0% / 65%                10 / 150K
+     1 memory score=0.67 id=mem_aa24885ff3420
+     User stated: No: we deploy from the main  Eidnara Memory                                                  HistorySegments             9 (90%)
+     {"anchor":"head_unavailable","citation":                                                                  Everything else*            1 (10%)
+     "fc41e48a","model":"amazon-bedrock/us.an  1 memory of /data/tsw/tmp/h288.RugW/w/tuiD/plain, page          * System prompt, tools, memory and
+     deploy from the main branch only.","sess  1 of 1.                                                         conversation, not measured apart.
+                                                                                                               Hygiene excludes reasoning.
+     ▣  Build · Claude Haiku 4.5 (US) · 1.3s   - mem_aa24885ff3420a37e20ba1d42755a1b3                          Hygiene          0.0% · 0 / 223 tok
+                                                 block: User stated: No: we deploy from the main
+                                               branch only.                                                    HistorySummarizer              idle
+                                                                                                               HistorySegments                   0
+                                               "block": the agent can be given it when your next
+                                               session here starts, while memory.auto_inject.enabled           Memory
+                                               is on.                                                          Memories                          1
+                                               Find one by words of its text or by its id:                     Count of  …p/h288.RugW/w/tuiD/plain
+                                               /eidnara-memory-mark list WORDS
+                                               Take one out of the block. You confirm it first, and            Stats
+                                               it stays listed here:                                           Total tokens                     10
+                                               /eidnara-memory-mark mark_stale ID
+
+                                                                                                              LSP
+                                                                                                              LSPs are disabled
+
+  ┃
+  ┃
+  ┃
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed                                                                 /data/tsw/tmp/h288.RugW/w/tuiD/plain
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  ↑/↓ scroll · enter or esc close                           ▀
+   /data/tsw/tmp/h288.RugW/w/tuiD/plain                                                                  s    • OpenCode 1.19.6
+

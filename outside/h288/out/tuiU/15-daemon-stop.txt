@@ -1,0 +1,45 @@
+ [1] [memory] score=0.67 id=mem_9f4c40f14c7c07a1271629827a5d67eb category=PROJECT_RULES match=lexical
+ User stated: No: we deploy from the main branch only.
+ {"anchor":"anchored","citation":"source_capture_off","lifetime":"lasting","message":"msg_2c3ee618c001O3e53JyV6OWmSM","model":"amazon-bedrock/us.anth
+ ropic.claude-haiku-4-5-20251001-v1:0","quote":"No: we deploy from the main branch
+ only.","session":"ses_d3c11bdbeffe2SR3CAeBpSUotT","source":"memory_capture","speaker":"user"}
+
+ TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+ Found 1 result for "Which branch do we deploy from?":
+
+ [1] [memory] score=0.67 id=mem_9f4c40f14c7c07a1271629827a5d67eb category=PROJECT_RULES match=lexical
+ User stated: No: we deploy from the main branch only.
+ {"anchor":"anchored","citation":"source_capture_off","lifetime":"lasting","message":"msg_2c3ee618c001O3e53JyV6OWmSM","model":"amazon-bedrock/us.anth
+ ropic.claude-haiku-4-5-20251001-v1:0","quote":"No: we deploy from the main branch only.","session":"ses_d3c11bdbeffe2SR3CAeBpSUotT",
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  1 memory of /data/tsw/tmp/h288.RugW/w/tuiU/repo, page 1 of 1.
+
+  - mem_9f4c40f14c7c07a1271629827a5d67eb
+    block: User stated: No: we deploy from the main branch only.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h288.RugW/w/tuiU/repo (main)
+↑20 ↓20 $0.000 0.0%/200k (auto)                                                                   us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 20 (0%) · on
+To resume this session:
+pi --session 01a2c3ee-b453-70f5-a2e9-cffdf0efe83b
+bash-5.2$ eidnara daemon stop
+Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+bash-5.2$

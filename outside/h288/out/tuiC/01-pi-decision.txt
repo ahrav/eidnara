@@ -1,0 +1,20 @@
+
+ ▀▀█  v1.12.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist
+
+ We deploy from the release branch only.
+
+ Noted.
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h288.RugW/w/tuiC/plain
+↑10 ↓10 $0.000 0.0%/200k (auto)                                                                   us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 20 (0%) · on

@@ -1,0 +1,42 @@
+
+  ┃                                                                                                           Deploy branch
+  ┃  Which branch do we deploy from?
+  ┃                                                                                                           Context
+                                                                                                              20 tokens
+     ⚙ eidnara_search [query=Which branch do we deploy from?]                                                 0% used
+                                                                                                              $0.00 spent
+     TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the
+     legacy snapshot scan.
+                                                                                                                ▼ Eidnara                   v0.1.0
+     Found 1 result for "Which branch do we deploy from?":
+                                                                                                               0.0% / 65%                10 / 150K
+     1 memory score=0.67 id=mem_aa81da6bddb51  Eidnara Memory
+     User stated: We deploy from the release                                                                   HistorySegments             9 (90%)
+     {"anchor":"anchored","citation":"source_  1 memory of /data/tsw/tmp/h288.RugW/w/tui2/repo, page           Everything else*            1 (10%)
+     "model":"amazon-bedrock/us.anthropic.cla  1 of 1.                                                         * System prompt, tools, memory and
+     release branch only.","session":"01a2c3d                                                                  conversation, not measured apart.
+                                               - mem_a98f468f4758acc4a6ab22fc8783cbbe                          Hygiene excludes reasoning.
+     ▣  Build · Claude Haiku 4.5 (US) · 1.5s     block: User stated: No: we deploy from the main               Hygiene          0.0% · 0 / 219 tok
+                                               branch only.
+  ┃                                                                                                            HistorySummarizer              idle
+  ┃  No: we deploy from the main branch only.  This checkout was made today. Memory is kept by path:           HistorySegments                   0
+  ┃                                            anything that was stated at this path before then is
+                                               listed by /eidnara-memory-mark list and can be given            Memory
+     Noted.                                    to the agent. /eidnara-memory-mark mark_stale ID takes          Memories                          1
+                                               one out of the block.                                           Count of  …mp/h288.RugW/w/tui2/repo
+     ▣  Build · Claude Haiku 4.5 (US) · 69ms   "block": the agent can be given it when your next
+                                               session here starts, while memory.auto_inject.enabled           Stats
+                                               is on.                                                          Total tokens                     10
+                                               Find one by words of its text or by its id:
+                                               /eidnara-memory-mark list WORDS
+                                               Take one out of the block. You confirm it first, and           LSP
+                                               it stays listed here:                                          LSPs are disabled
+                                               /eidnara-memory-mark mark_stale ID
+
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h288.RugW/w/tui2/repo:
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed                                                                 main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀  ↑/↓ scroll · enter or esc close                           ▀
+   /data/tsw/tmp/h288.RugW/w/tui2/repo                                                                   s    • OpenCode 1.19.6
+

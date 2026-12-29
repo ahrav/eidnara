@@ -1,0 +1,48 @@
+│
+◇  History summarizer
+│  Keep the existing summarizer chain (amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) (recommended)
+│
+│  Pasted blocks: memory.pasted_text.enabled is off in /data/tsw/tmp/h288.RugW/hl-tuiV/.config/eidnara/eidnara.jsonc, and setup leaves it so. `eidnara
+ doctor` says whether they can be kept.
+│
+◇  Enable context_researcher?
+│  No
+│
+●  Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)
+│
+●  /data/tsw/tmp/h288.RugW/hl-tuiV/.config/eidnara/eidnara.jsonc holds your answers already and stays as it is.
+│
+◆  OpenCode config is in place: /data/tsw/tmp/h288.RugW/hl-tuiV/.config/opencode/opencode.jsonc
+│
+●  OpenCode compaction.auto=false and compaction.prune=false (Eidnara folds; OpenCode's compaction would interfere)
+│
+◆  TUI sidebar plugin added to tui.jsonc
+│
+│  Read back: /data/tsw/tmp/h288.RugW/hl-tuiV/.config/eidnara/eidnara.jsonc → Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haik
+u-4-5-20251001-v1:0); /data/tsw/tmp/h288.RugW/hl-tuiV/.config/opencode/opencode.jsonc → compaction.auto=false, compaction.prune=false
+│
+●  Written, restart required: OpenCode reads these files at startup.
+│
+◇  Configuration ────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                                │
+│  Plugin: @eidnara/opencode                                                                                                     │
+│  Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)                  │
+│  Compaction: OpenCode compaction.auto=false and compaction.prune=false (Eidnara folds; OpenCode's compaction would interfere)  │
+│  HistorySummarizer: existing chain kept                                                                                        │
+│  ContextResearcher: disabled                                                                                                   │
+│                                                                                                                                │
+├────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+│
+└  Written; restart OpenCode to apply the changes.
+
+│
+◇  Next steps ────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                 │
+│  Restart OpenCode, including a server that `opencode attach` clients use, so the plugin loads.  │
+│  Verify with: eidnara doctor                                                                    │
+│                                                                                                 │
+├─────────────────────────────────────────────────────────────────────────────────────────────────╯
+│
+└  Done.
+
+bash-5.2$

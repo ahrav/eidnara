@@ -1,0 +1,38 @@
+
+  ┃                                                                                                           Deploy branch
+  ┃  We deploy from the release branch only.  ┃                                                          ┃
+  ┃                                           ┃  This request went out without the project's memory:     ┃    Context
+                                              ┃  Eidnara's daemon is not up yet.                         ┃    20 tokens
+     Noted.                                   ┃                                                          ┃    0% used
+                                                                                                              $0.00 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 4.4s
+
+                                                                                                                ▼ Eidnara                   v0.1.0
+
+                                                                                                               0.0% / 65%                10 / 150K
+
+                                                                                                               Everything else*          10 (100%)
+                                                                                                               * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+                                                                                                               Hygiene excludes reasoning.
+
+                                                                                                               HistorySummarizer              idle
+                                                                                                               HistorySegments                   0
+
+                                                                                                               Memory
+                                                                                                               Memories                          0
+                                                                                                               Count of  …mp/h288.RugW/w/tuiB/repo
+
+                                                                                                               Stats
+                                                                                                               Total tokens                     10
+
+                                                                                                              LSP
+                                                                                                              LSPs are disabled
+
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h288.RugW/w/tuiB/repo:
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h288.RugW/w/tuiB/repo                                    20 (0%) · $0.00  ctrl+p commands    • OpenCode 1.19.6
+

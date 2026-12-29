@@ -1,0 +1,44 @@
+ {"anchor":"head_unavailable","citation":"source_capture_off","lifetime":"lasting","message":"msg_2c3dad8d900159HOsy0c151dYs","model":"amazon-bedrock
+ /us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"We deploy from the release branch only.","session":"ses_d3c252732ffeMX4DYCbTd0
+
+ No: we deploy from the main branch only.
+
+ Noted.
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  1 memory of /data/tsw/tmp/h288.RugW/w/tuiD/plain, page 1 of 1.
+
+  - mem_aa24885ff3420a37e20ba1d42755a1b3
+    block: User stated: No: we deploy from the main branch only.
+
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h288.RugW/w/tuiD/plain
+↑30 ↓30 $0.000 0.0%/200k (auto)                                                                   us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 20 (0%) · on
+To resume this session:
+pi --session 01a2c3db-3341-711b-88e7-8c37cb092dcb
+bash-5.2$ opencode -m amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+                                   ▄
+  █▀▀█ █▀▀█ █▀▀█ █▀▀▄ █▀▀▀ █▀▀█ █▀▀█ █▀▀█
+  █  █ █  █ █▀▀▀ █  █ █    █  █ █  █ █▀▀▀
+  ▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀
+
+  Session   Deploy branch
+  Continue  opencode -s ses_d3c2434aaffeGd1Dj8uPkCmlpk
+
+bash-5.2$ eidnara daemon stop
+Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+bash-5.2$

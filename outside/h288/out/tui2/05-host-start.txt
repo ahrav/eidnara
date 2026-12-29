@@ -1,0 +1,1 @@
+HALF WAY: read the decision: User stated: We deploy from the release branch only.

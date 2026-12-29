@@ -1,0 +1,20 @@
+bash-5.2$ cd /data/tsw/tmp/h288.RugW/w/tuiB/repo
+bash-5.2$ opencode -m amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+                                   ▄
+  █▀▀█ █▀▀█ █▀▀█ █▀▀▄ █▀▀▀ █▀▀█ █▀▀█ █▀▀█
+  █  █ █  █ █▀▀▀ █  █ █    █  █ █  █ █▀▀▀
+  ▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀
+
+  Session   Deploy branch
+  Continue  opencode -s ses_d3c25272fffeyvkH5vKVd82LII
+
+bash-5.2$ eidnara daemon restart
+Daemon restart: running (started)
+Effects: stop_committed=true start_committed=true
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=27d7b7db14270939f3b2c454be02285d7293fc01c72143b2762fe76ce9a41776 context=0.1.0 lo
+cal_embeddings=0.1.0 model_execution=0.1.0
+bash-5.2$
+

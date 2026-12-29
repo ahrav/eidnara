@@ -1,0 +1,42 @@
+┌  Eidnara setup
+│
+◇  Configuring Pi (@eidnara/pi)…
+┌  Eidnara for Pi: Setup
+│
+◇  Pi 1.12.0 detected at /data/tsw/tmp/h288.RugW/h/g/bin/pi
+│
+◇  Found 209 model choices
+│
+◇  Configure Pi to load Eidnara?
+│  Yes
+│
+◇  HistorySummarizer ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                                                               │
+│  The daemon uses this chain to fold history and sort stored statements under its own credentials.                                             │
+│  When automatic capture is on, the harness uses the chain to read captured messages and replies                                               │
+│  after turns, to keep rules for later sessions. A small, inexpensive model works well here.                                                   │
+│  A new choice is written to history_summarizer.model.                                                                                         │
+│  Without a model no history is folded, and no memory is taken from what you say.                                                              │
+│                                                                                                                                               │
+│  Pi also tries text that is already queued and due when a TUI or RPC session opens, without waiting for it.                                   │
+│  For OpenAI capture, Pi uses its ChatGPT login if the model is available there with that login, otherwise its OpenAI key where the model is   │
+│  listed; a refused request does not switch accounts.                                                                                          │
+│  An Antigravity choice is saved as google/... and needs a Google credential, not an Antigravity login.                                        │
+│                                                                                                                                               │
+├───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◇  History summarizer
+│  Choose a summarizer model
+│
+◇  Select a model for history_summarizer.model (the list goes by name, not by price)
+│  amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+│
+◆  HistorySummarizer: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+│
+│  Pasted blocks: memory.pasted_text.enabled is off in /data/tsw/tmp/h288.RugW/hl-tuiE/.config/eidnara/eidnara.jsonc, and setup leaves it so. `eidnara
+ doctor` says whether they can be kept.
+│
+◆  Enable context_researcher for /eidnara-aug?
+│  ○ Yes / ● No
+└
+

@@ -1,0 +1,47 @@
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  1 memory of /data/tsw/tmp/h288.RugW/w/tuiB/repo, page 1 of 1.
+
+  - mem_993e045104d07bf1e180150f015d7477
+    block: User stated: No: we deploy from the main branch only.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h288.RugW/w/tuiB/repo (main)
+↑30 ↓30 $0.000 0.0%/200k (auto)                                                                   us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 20 (0%) · on
+To resume this session:
+pi --session 01a2c3db-46d4-75aa-be54-549ba03e617f
+bash-5.2$ eidnara daemon restart
+Daemon restart: running (started)
+Effects: stop_committed=true start_committed=true
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=27d7b7db14270939f3b2c454be02285d7293fc01c72143b2762fe76ce9a41776 context=0.1.0 lo
+cal_embeddings=0.1.0 model_execution=0.1.0
+bash-5.2$ opencode -m amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+                                   ▄
+  █▀▀█ █▀▀█ █▀▀█ █▀▀▄ █▀▀▀ █▀▀█ █▀▀█ █▀▀█
+  █  █ █  █ █▀▀▀ █  █ █    █  █ █  █ █▀▀▀
+  ▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀
+
+  Session   Deploy branch
+  Continue  opencode -s ses_d3c240d7dffeP0bYCQeglJRpr1
+
+bash-5.2$ eidnara daemon stop
+Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+bash-5.2$

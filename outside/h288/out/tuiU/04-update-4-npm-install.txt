@@ -1,0 +1,7 @@
+52acc2a5e94e9a4e6ce75c29aa1d94d4659720d2d0bc8fd1595877c51f624665  node_modules/@eidnara/host-linux-x64-gnu/payload-manifest.json
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+5c330759c53791c14eebb013d18c6a616cceb2df9eef659813c9158914d6a6fb  node_modules/@eidnara/host-linux-x64-gnu/payload-manifest.json
+bash-5.2$
+

@@ -1,0 +1,4 @@
+kill -9 219309 (env) bash --norc --noprofile 
+kill -9 219365 (env) opencode -m amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 
+kill -9 219714 (exe) eidnara-host serve 
+/data/tsw/tmp/h288.RugW/rig/killcell.sh: line 11: /proc/220136/environ: No such file or directory

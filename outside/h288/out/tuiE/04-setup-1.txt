@@ -1,0 +1,13 @@
+┌  Eidnara setup
+│
+◇  Configuring Pi (@eidnara/pi)…
+┌  Eidnara for Pi: Setup
+│
+◇  Pi 1.12.0 detected at /data/tsw/tmp/h288.RugW/h/g/bin/pi
+│
+◇  Found 209 model choices
+│
+◆  Configure Pi to load Eidnara?
+│  ● Yes / ○ No
+└
+

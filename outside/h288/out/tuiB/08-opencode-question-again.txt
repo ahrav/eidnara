@@ -1,0 +1,40 @@
+
+  ┃                                                                                                           Deploy branch
+  ┃  Which branch do we deploy from?
+  ┃                                                                                                           Context
+                                                                                                              20 tokens
+     ⚙ eidnara_search [query=Which branch do we deploy from?]                                                 0% used
+                                                                                                              $0.00 spent
+     TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the
+     legacy snapshot scan.
+                                                                                                                ▼ Eidnara                   v0.1.0
+     Found 1 result for "Which branch do we deploy from?":
+                                                                                                               0.0% / 65%                10 / 150K
+     1 memory score=0.67 id=mem_993e045104d07bf1e180150f015d7477 category=PROJECT_RULES match=lexical
+     User stated: No: we deploy from the main branch only.                                                     HistorySegments             9 (90%)
+     {"anchor":"anchored","citation":"source_capture_off","lifetime":"lasting","message":"8cb081b1",           Everything else*            1 (10%)
+     "model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"No: we deploy from the      * System prompt, tools, memory and
+     main branch only.","session":"01a2c3db-46d4-75aa-be54-549ba03e617f","source":"memory                      conversation, not measured apart.
+                                                                                                               Hygiene excludes reasoning.
+     ▣  Build · Claude Haiku 4.5 (US) · 1.3s                                                                   Hygiene          0.0% · 0 / 218 tok
+
+                                                                                                               HistorySummarizer              idle
+                                                                                                               HistorySegments                   0
+
+                                                                                                               Memory
+                                                                                                               Memories                          1
+                                                                                                               Count of  …mp/h288.RugW/w/tuiB/repo
+
+                                                                                                               Stats
+                                                                                                               Total tokens                     10
+
+                                                                                                              LSP
+                                                                                                              LSPs are disabled
+
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h288.RugW/w/tuiB/repo:
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h288.RugW/w/tuiB/repo                                    20 (0%) · $0.00  ctrl+p commands    • OpenCode 1.19.6
+

@@ -1,0 +1,33 @@
+
+ ▀▀█  v1.12.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist
+
+ We deploy from the release branch only.
+
+ Warning: This request went out without the project's memory: Eidnara's daemon is not up yet.
+
+ Noted.
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  /data/tsw/tmp/h288.RugW/w/tuiE/repo has no memory to list yet: 2 messages wait to be read for memory, the oldest since Dec 29, 2026, 10:14 PM.
+  /eidnara-status says why. A rejected memory is not listed, and files that a session named are no part of this list.
+  Memory extraction waits for a summarizer model. Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session. A message
+  that waits can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has
+  waited more than 30 days in any case; memories already saved are unaffected.
+  To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a
+  summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h288.RugW/w/tuiE/repo (main)
+↑10 ↓10 $0.000 0.0%/200k (auto)                                                                   us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 20 (0%) · off Memory capture: pending Memory waits for a model: run eidnara setup
