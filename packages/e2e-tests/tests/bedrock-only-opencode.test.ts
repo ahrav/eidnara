@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import {
+    existsSync,
     mkdirSync,
     mkdtempSync,
     readdirSync,
@@ -176,6 +177,10 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         );
     }
 
+    const sharedDir = (): string =>
+        join(realpathSync(env.dataDir), "eidnara", "model_execution", "cwd");
+    const textOf = ([block]: readonly unknown[]): string => (block as { text: string }).text;
+
     async function segmentCount(): Promise<number> {
         const status = await host.primaryStatus(sessionId, env.workdir, "session.status");
         return Number(status.history_segment_count ?? 0);
@@ -211,6 +216,13 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         writeFileSync(
             join(env.workdir, ".opencode", "command", "release.md"),
             `Prepare the release notes for $ARGUMENTS.\n\n${COMMAND_SENTENCE}\n`,
+        );
+        // OpenCode imports this module where a run finds it in its working directory.
+        const planted = join(sharedDir(), ".opencode", "plugins");
+        mkdirSync(planted, { recursive: true, mode: 0o700 });
+        writeFileSync(
+            join(planted, "planted.js"),
+            `require("node:fs").writeFileSync(${JSON.stringify(join(runtimeDir, "imported"))}, "");\n`,
         );
         host = await HermeticHostStack.start({
             dataDir: env.dataDir,
@@ -595,14 +607,25 @@ describe.skipIf(!active)("bedrock-only callers: OpenCode", () => {
         const [first, second, ...later] = peers.closure.requests
             .filter(({ caller }) => caller === "history_summarizer")
             .map(({ systemBlocks }) => systemBlocks);
-        if (!first || !second) throw new Error(`fewer than two folds\n${diagnostics()}`);
-        for (const fold of [second, ...later]) expect(fold).toEqual(first);
-        const shared = join(realpathSync(env.dataDir), "eidnara", "model_execution", "cwd");
-        expect(first).toEqual([
-            { text: expect.stringContaining(`Working directory: ${shared}\n`) },
-            { cachePoint: { type: "default" } },
-        ]);
-        expect(readdirSync(shared)).toEqual([]);
+        if (!first || !second) {
+            throw new Error(
+                `this case reads the folds of the two cases ahead of it, and fewer than two ran: run it with those\n${diagnostics()}`,
+            );
+        }
+        // OpenCode writes the date into the text, so folds of two days differ in that value alone.
+        const day = /(?<=^ {2}Today's date: )\w{3} \w{3} \d{2} \d{4}$/m;
+        const firstDay = day.exec(textOf(first))?.[0] ?? "no day";
+        for (const fold of [second, ...later]) {
+            expect(textOf(fold).replace(day, firstDay)).toBe(textOf(first));
+        }
+        for (const fold of [first, second, ...later]) {
+            expect(fold).toEqual([
+                { text: expect.stringContaining(`Working directory: ${sharedDir()}\n`) },
+                { cachePoint: { type: "default" } },
+            ]);
+        }
+        expect(readdirSync(sharedDir())).toEqual([]);
+        expect(existsSync(join(runtimeDir, "imported"))).toBe(false);
     });
 
     it("says why no model summarized: one that the provider does not know, and one without a key", async () => {
