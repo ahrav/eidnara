@@ -61,11 +61,6 @@ fn published(root: &Path) -> [i64; 2] {
     ["observation", "evidence"].map(|kind| live(root, kind))
 }
 
-/// One number of the Kernel store.
-fn count(root: &Path, sql: &str) -> i64 {
-    kernel(root).query_row(sql, [], |row| row.get(0)).unwrap()
-}
-
 /// The decisions that hold another text than the marker or are live.
 fn left(root: &Path) -> i64 {
     let sql = "SELECT COUNT(*) FROM decisions WHERE invalidated_commit_seq IS NULL
@@ -1521,6 +1516,10 @@ fn a_wrong_argument_of_the_delete_is_a_usage_error() {
             given(&["--key", "zebrine"]),
             "unknown workspace argument: --key",
         ),
+        (
+            given(&["--principal", "zebrine"]),
+            "unknown workspace argument: --principal",
+        ),
         (given(&["zebrine"]), "unknown workspace argument"),
         (given(&operator), "duplicate --operator"),
         (
@@ -1529,6 +1528,10 @@ fn a_wrong_argument_of_the_delete_is_a_usage_error() {
         ),
         (
             vec!["--workspace", "zebrine", "--operator", "--key"],
+            "--operator requires a value",
+        ),
+        (
+            vec!["--workspace", "zebrine", "--operator", "--principal"],
             "--operator requires a value",
         ),
         (

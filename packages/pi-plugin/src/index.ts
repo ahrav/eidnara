@@ -133,7 +133,7 @@ import {
     piAddresses,
     watchAddresses,
 } from "@eidnara/opencode/shared/provider-address";
-import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
+import { readRegularFileBytesSync } from "@eidnara/opencode/shared/regular-file";
 import { resolveFallbackChain } from "@eidnara/opencode/shared/resolve-fallbacks";
 import { refusedModelNotices } from "@eidnara/opencode/shared/summarizer-failure";
 import {
@@ -146,6 +146,7 @@ import { handlePiCloneSessionStart } from "./clone-inheritance";
 import type { DaemonSessionDeps } from "./commands/daemon-session-routes";
 import { type PiContextResearcherConfig, registerCtxAugCommand } from "./commands/eidnara-aug";
 import { registerCtxFlushCommand } from "./commands/eidnara-flush";
+import { registerEidnaraForgetCommand } from "./commands/eidnara-forget";
 import { registerEidnaraMemoryMarkCommand } from "./commands/eidnara-memory-mark";
 import { registerCtxRecompCommand } from "./commands/eidnara-recomp";
 import { registerCtxStatusCommand } from "./commands/eidnara-status";
@@ -156,6 +157,7 @@ import { createPiKernelClientResolver, forgetPiSessionKernelTokens } from "./ker
 import { isVirtualModel, piMemoryCaptureExecutor } from "./memory-capture-native";
 import { piHasReviewClassifier, piReviewClassifierExecutor } from "./memory-review-classifier";
 import { piNetworkEnvironment } from "./network-environment";
+import { noteOpened } from "./opened-sessions";
 import { resolvePiWindowGeometry } from "./pi-context-limit";
 import { createPiRustToolBackends } from "./rust-tool-backends";
 import { registerStatusLine, showPass } from "./status-line";
@@ -875,7 +877,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     });
 
     if (todowriteEnabled) {
-        registerTodoStateLifecycle(pi);
+        registerTodoStateLifecycle(pi, (sessionId, todos) =>
+            capturePiTodowriteArgsIfCompatible({ sessionId, todos, todowriteEnabled }),
+        );
         // Behind the handler of the tools, which has asked for the name by then.
         pi.on("session_start", (_event, ctx) => {
             if (!isTodowriteTaken(pi)) return;
@@ -1150,15 +1154,24 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     info("registered /eidnara-wrapup");
 
     const commandLifetimes = createCommandLifetimes();
+    const rootOfProject = (ctx: ExtensionContext): string | undefined => {
+        const { projectDir: root, projectIdentity: identity } = resolveCurrentProjectDeps(ctx);
+        return identity ? root : undefined;
+    };
+    registerEidnaraForgetCommand(pi, {
+        client: moduleClient,
+        drawsEntries: statusEntryRendererAvailable,
+        isNamedDaemon: daemonSessionDeps.isNamedDaemon === true,
+        lifetimes: commandLifetimes,
+        projectRoot: rootOfProject,
+    });
+    info("registered /eidnara-forget");
     registerEidnaraMemoryMarkCommand(pi, {
         drawsEntries: statusEntryRendererAvailable,
         kernelClient,
         lifetimes: commandLifetimes,
         daemon: daemonSessionDeps,
-        projectRoot: (ctx) => {
-            const { projectDir: root, projectIdentity: identity } = resolveCurrentProjectDeps(ctx);
-            return identity ? root : undefined;
-        },
+        projectRoot: rootOfProject,
         memoryNotice: (ctx) => {
             const { config, admission } = resolveCurrentProjectDeps(ctx);
             return memoryExtractionNotice(config, admission);
@@ -1469,55 +1482,117 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // Session entries are immutable and append-only, so a branch that still ends in the last
     // stored leaf only has new entries after it. A branch switch that dropped that leaf rescans.
     const checkpointedLeafBySession = new Map<string, string>();
+    // The entries that a fork inherited, noted at its first start. They stay for the runtime, which Pi
+    // ends at each change of session: the last checkpoint reads the branch behind
+    // `session_before_switch`, which has released the session by then.
+    const inheritedBySession = new Map<string, ReadonlySet<string>>();
+    /**
+     * The entry behind which capture reads the branch: the last one on it that is the stored leaf or
+     * that a fork inherited. A step in the tree can leave the stored leaf off the branch, or lead to
+     * inherited entries that the branch did not hold at the start.
+     */
+    function captureStart(sessionId: string, reader: PiBranchReader): string | undefined {
+        const branch = branchOf(sessionId);
+        branch.sync(reader);
+        const stored = checkpointedLeafBySession.get(sessionId);
+        const inherited = inheritedBySession.get(sessionId);
+        const isRead = (id: string) => id === stored || inherited?.has(id) === true;
+        let index = branch.length - 1;
+        while (index >= 0 && !isRead(branch.idAt(index) as string)) index -= 1;
+        return branch.idAt(index);
+    }
     // A fork inherits the parent's branch under a new session id. The parent offered those
     // entries, possibly under another project, and keeps any the daemon refused for its own
-    // retry, so the fork starts past the fork point. A resumed or reloaded session keeps no
-    // leaf: entries its last checkpoint could not store must stay available for retry, and
-    // the daemon replays the rest as no-ops.
+    // retry, so the fork starts past the fork point. Pi gives that start the reason `fork` only
+    // for a fork made inside a session; at every other start `noteInherited` finds what it inherited.
+    // The own entries of a resumed or reloaded session that its last checkpoint could not store must
+    // stay available for retry, and the daemon replays the rest as no-ops.
     pi.on("session_start", async (event, ctx) => {
         contextInUse = ctx;
         // A session that is open answers classifier work from its start, before its first prompt.
         answerReviewClassifierFor(ctx);
         drainMemoryAfterOpening(ctx);
-        if (event.reason !== "fork") return;
         const sessionId = ctx.sessionManager.getSessionId();
-        const leaf = ctx.sessionManager.getLeafId();
-        if (sessionId && leaf) checkpointedLeafBySession.set(sessionId, leaf);
-        if (sessionId) carryTypedRecords(event.previousSessionFile, sessionId, ctx.sessionManager);
+        if (!sessionId) return;
+        noteInherited(event.reason, sessionId, ctx);
+        if (event.reason === "fork")
+            carryTypedRecords(event.previousSessionFile, sessionId, ctx.sessionManager);
     });
+    const MAX_PARENT_BYTES = 128 * 1024 * 1024;
+    /**
+     * The entries of a fork's parent file, which Pi writes one JSON entry a line and which is read
+     * and never written, without its header; a line that does not parse is skipped. Throws where the
+     * file cannot be read, is past the bound of bytes, gives fewer bytes than its size or, at its end,
+     * where it held no session's header. The adapter parses the file itself: Pi's package is an
+     * optional peer the built adapter imports no value from.
+     */
+    function* parentEntries(parentFile: string): Generator<{ id?: unknown } | null> {
+        const { size } = statSync(parentFile);
+        if (size > MAX_PARENT_BYTES)
+            throw new Error(`parent of ${size} bytes, bound ${MAX_PARENT_BYTES}: ${parentFile}`);
+        const bytes = readRegularFileBytesSync(parentFile, MAX_PARENT_BYTES);
+        if (bytes.length < size) throw new Error(`parent shrank while it was read: ${parentFile}`);
+        let isSession = false;
+        for (const line of bytes.toString("utf8").split("\n")) {
+            let entry: { type?: unknown; id?: unknown } | null;
+            try {
+                entry = JSON.parse(line);
+            } catch {
+                continue;
+            }
+            if (entry?.type === "session") isSession = true;
+            else yield entry;
+        }
+        if (!isSession) throw new Error(`no session in the parent: ${parentFile}`);
+    }
+    /**
+     * Notes what a fork inherited, once in a runtime. At its own start, which Pi names for a fork made
+     * inside a session, that is every entry of the session; at any other, each one that the parent's
+     * file, which the session's header names, holds too: Pi keeps the id of every inherited entry but a
+     * label, which a fork made inside Pi writes again under a new id. Where that file cannot be read,
+     * each entry is noted whose time is not later than the header's: Pi stamps the header as it makes
+     * the fork, and an inherited entry keeps the time it had in the parent. So the fork offers nothing
+     * inherited and still what was typed in it, while no clock stood behind an earlier one between the
+     * parent's entries, the fork and what was typed in it; the ids are read first for that reason. A
+     * time that is no date, of an entry or of the header, counts as not later.
+     * Where no header names a parent, nothing is noted at such another start.
+     */
+    function noteInherited(reason: string, sessionId: string, ctx: ExtensionContext): void {
+        const manager = ctx.sessionManager;
+        const header = reason === "fork" ? undefined : manager.getHeader?.();
+        const parentFile = header?.parentSession;
+        if (inheritedBySession.has(sessionId) || (reason !== "fork" && !parentFile)) return;
+        let inherited = manager.getEntries();
+        try {
+            if (parentFile) {
+                const held = new Set<unknown>();
+                for (const entry of parentEntries(parentFile)) held.add(entry?.id);
+                inherited = inherited.filter(({ id }) => held.has(id));
+            }
+        } catch (error) {
+            const at = (time: unknown) => (typeof time === "string" ? Date.parse(time) : NaN);
+            const forkedAt = at(header?.timestamp);
+            inherited = inherited.filter(({ timestamp }) => !(at(timestamp) > forkedAt));
+            warnFailed(sessionId, "fork's parent not read; capture skips its entries:", error);
+        }
+        inheritedBySession.set(sessionId, new Set(inherited.map(({ id }) => id)));
+    }
     /**
      * A fork whose point stands between an expanded entry and its record keeps the entry and loses
-     * the record. The parent's session file, which Pi names in the fork's start and writes one JSON
-     * entry a line, is read and never written: each record in it that names an entry of the fork's
-     * branch is written again, in the file's order, where the branch held no record for that entry
-     * when the read began; a line that does not parse is skipped. A failure is logged and stops the
-     * carry; the fork keeps what it holds. Without the record the entry's transform row carries no
-     * `userTyped: false`, so the daemon would admit its body as the user's words. The adapter parses
-     * the file itself: Pi's package is an optional peer the built adapter imports no value from. A
-     * parent file past the bound of bytes is not read, and the fork stands as before the carry.
+     * the record. Each record in the parent's file, which Pi names in the fork's start, that names an
+     * entry of the fork's branch is written again, in the file's order, where the branch held no
+     * record for that entry when the read began. A failure is logged and stops the carry; the fork
+     * keeps what it holds. Without the record the entry's transform row carries no
+     * `userTyped: false`, so the daemon would admit its body as the user's words.
      */
-    const MAX_CARRIED_PARENT_BYTES = 128 * 1024 * 1024;
     function carryTypedRecords(parentFile: unknown, sessionId: string, reader: PiBranchReader) {
         if (typeof parentFile !== "string") return;
         try {
-            const size = statSync(parentFile).size;
-            if (size > MAX_CARRIED_PARENT_BYTES) {
-                warn(
-                    `typed records not carried: parent of ${size} bytes, bound ${MAX_CARRIED_PARENT_BYTES}`,
-                );
-                return;
-            }
             const branch = branchOf(sessionId);
             branch.sync(reader);
             const lost: (PiTyped & { entry: string })[] = [];
-            const lines = readRegularFileSync(parentFile, MAX_CARRIED_PARENT_BYTES).split("\n");
-            for (const line of lines) {
-                let record: ReturnType<typeof piTypedRecord>;
-                try {
-                    record = piTypedRecord(JSON.parse(line));
-                } catch {
-                    continue;
-                }
+            for (const entry of parentEntries(parentFile)) {
+                const record = piTypedRecord(entry);
                 if (
                     record &&
                     branch.indexOf(record.entry) !== undefined &&
@@ -1835,9 +1910,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
      * never ends still has its typed text captured, unless an earlier offer still waits for a daemon
      * that does not serve the session. The offer first holds what the daemon may not have taken of
      * the last 48 hours, so that its queue takes the messages in the branch's order: the entries
-     * behind the stored leaf, or from the branch's start where this process holds none, up to the one the pairing last read. The daemon can still extract out of that order: a source
+     * behind `captureStart`, or from the branch's start where there is none, up to the one the pairing last read. The daemon can still extract out of that order: a source
      * that waits for a retry lets later ones pass, and its clock, which dates each source, can step
-     * back between two. Where the branch no longer holds that leaf or that last entry, the offer is
+     * back between two. Where the branch no longer holds the stored leaf or that last entry, the offer is
      * the new entries alone. Those carry no age bound: the run's end skips one that a clock's step
      * put past 48 hours. Where the daemon refuses an offer for what it holds, the new entries go
      * alone, so that an entry it never takes holds back no newly typed statement; a full queue, a
@@ -1859,9 +1934,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             // The pairing has synced the branch's index.
             const switched =
                 stored !== undefined && branchOf(sessionId).indexOf(stored) === undefined;
+            const start = captureStart(sessionId, ctx.sessionManager);
             const entries = switched
                 ? []
-                : entriesAfter(sessionId, ctx.sessionManager, stored, notBefore).entries;
+                : entriesAfter(sessionId, ctx.sessionManager, start, notBefore).entries;
             const end = entries.findIndex(({ id }) => id === lastRead) + 1;
             // The offer's texts are read now, while this process holds the pairing. The mark bounds
             // the messages, and not the records that say what the user typed in them.
@@ -1988,9 +2064,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                               ),
                     );
                 },
-                onRepeats: (asked, memories, isUnattended) => {
-                    const text = rejectedRepeatNotice(memories);
-                    info(text);
+                onRepeats: (asked, memories, isUnattended, starts) => {
+                    info(rejectedRepeatNotice(memories));
                     // A session can go on in another folder under its id, and the contexts of a
                     // session left behind keep answering.
                     const ctx = contextInUse;
@@ -2000,7 +2075,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         shown?.sessionId === asked.sessionId &&
                         shown.projectRoot === asked.projectRoot
                     )
-                        ctx.ui.notify(text, "warning");
+                        ctx.ui.notify(rejectedRepeatNotice(memories, starts), "warning");
                 },
                 onFailed: ({ sessionId }, error) => {
                     warnFailed(sessionId, "memory capture remains pending:", error);
@@ -2138,7 +2213,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             const { entries, leaf } = entriesAfter(
                 scope.sessionId,
                 ctx.sessionManager,
-                checkpointedLeafBySession.get(scope.sessionId),
+                captureStart(scope.sessionId, ctx.sessionManager),
                 notBefore,
             );
             // By then the user can have gone to another branch, or the folder to another project.
@@ -2267,6 +2342,17 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // A compaction offered during the previous run has committed or failed by now.
         const ended = sessionIdFromContext(ctx) ?? "";
         offered.delete(ended);
+        try {
+            // For `/eidnara-forget`, which finds a session that the user deleted by its file.
+            const [projectRoot, sessionFile] = [
+                rootOfProject(ctx),
+                ctx.sessionManager.getSessionFile?.(),
+            ];
+            if (ended && projectRoot && sessionFile)
+                noteOpened({ sessionId: ended, projectRoot, sessionFile });
+        } catch (error) {
+            warnFailed(ended, "session file not noted:", error);
+        }
         await untilOverdue(checkpointTurn(ended, ctx), ctx.signal);
         // A run that ended in an error or an abort is Pi's to retry or recover; the eviction
         // waits for an `agent_end` that closes a completed run.

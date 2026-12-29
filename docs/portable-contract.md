@@ -1040,6 +1040,8 @@ Read gives:
 - **An erase** is an operator's act, not an operation of this contract; see [Deployment](#deployment). It replaces
   the stored summary and rationale of every revision of the record and retires the record. It removes the stored
   `author` and `applies_to` of every revision with them.
+  An erase of one record reaches a record of scope `principal` only where the operator names the principal that the
+  record is kept for.
   An erased record takes
   no later correction, merge or fold. Under the usual Find and Read rules, Find leaves it out and Read of its key
   answers `missing`, before and after a restart, unless an existing merge or fold leads to a survivor that Read
@@ -1698,7 +1700,12 @@ says so.
   rule that it passes over no memory of another: it tests no text and counts no record outside those scopes. Its time
   can grow with the whole store, so in a large store it can meet its deadline sooner, and a caller may tell from it
   roughly how many entries the store holds and that others were written, and neither whose they are nor what they
-  hold. A Find for a principal with no such record, and one under version 1, scans as the section above states.
+  hold. A Find for a principal for whom no such record was ever written, and one under version 1, scans as the section
+  above states, but for one case. Where records of their own were ever written for more than 511 principals of one
+  workspace, or for two or more and no shared record ever was, a page of such a Find too can pass over entries of the
+  whole store, with the same effect on its time. A caller may then tell from that time, beside what the sentence on time
+  above says, that records of their own were written for principals of that workspace, and neither for which principals
+  nor what the records hold.
 - No `write` yet: the capability of `memory` lists no `write`, and a `write` that passes shape and ranges answers
   `denied`.
 - No capture yet: the capability of `memory` lists none of `capture`, `select`, `summarize` and `edit`, and no bound
@@ -1799,27 +1806,34 @@ says so.
   [Erasing one memory](../README.md#erasing-one-memory) describes. It is not an operation of this contract and works
   even where memory is turned off. Both `done` and `pending` mean the erase committed: it replaces the record's stored
   summary and rationale in every revision and retires the record. It removes the stored `author` and `applies_to` of
-  every revision with them. `eidnara-host workspace erase-record` does not reach a note that a principal wrote for
-  itself: the command's route names no principal, so it answers that no memory has that key, while the text stands and
-  its principal reads it.
+  every revision with them. The command reaches the records of scope `workspace`, and where `--principal` names a
+  principal, as its host names it in Bind, the records kept for that principal too. For the key of a record kept for a
+  principal that the command does not name, it answers as for a key that no record has, and the text stands.
   `done` means that this call's checkpoint was not
   held back, the Kernel's write-ahead log is empty, and every search projection family file under the data root
   belongs to a family the daemon can tell was built from Kernel state at or after the erase commit, and no artifact
   that the daemon published from the record still stands, unless other live evidence names the same bytes. An applied
   erase that does not pass those checks answers `pending`, with `search_projection` if the projection check fails,
   `claim_artifacts` if the artifact check fails, and `write_ahead_log` otherwise. A repeat of the same request under
-  the same operation key makes no further commit of the request and checks again. On a build whose host wire
-  overwrites the address and byte length of retired evidence, the operator's `done` and `pending` follow Sections
+  the same operation key, with the same `--principal` as the first, or with none where the first had none, makes no
+  further commit of the request and checks again. On a build whose host wire overwrites the address and byte length of
+  retired evidence, the operator's `done` and `pending` follow Sections
   7.16 and 7.17 of the host wire protocol, including the address overwrite, its waits and the limits of what `done`
   says; neither word is a portable answer.
 
   Neither answer certifies that the text is absent from every file. The erase does not reach copies in store pages
   freed by earlier builds or in gaps left by moved rows, the Memory Store's capture queue and write-ahead log, stored
   histories or prompts of sessions that were shown the record, cited source messages, staged review facts, review
-  proposals that wrote no revision of the record, or host copies such as backups. The erase does not reach a copy made by the host through Find and Read or a separate record the host wrote from that copy; Find and Read do not report whether a key that disappears was erased or only retired. The store keeps object ids, source
-  kind, source id, decision kind and links, and each commit's operation key, `request_digest`, `actor` and `cause`. A
-  party that holds the store's file can confirm a guess of an erased text by that digest, where the writer made it over
-  the text; the id of a captured memory is a digest too, over the text it was taken from among other members. A party
+  proposals that wrote no revision of the record, a statement record (the store's own record of words that it approved
+  as the user's own statement) that stands under another scope than the record and on whose approval a revision of the
+  record was admitted, or host copies such as backups.
+  The erase does not reach a copy made by the host through Find and Read or a separate record the host wrote from that copy; Find and Read do not report whether a key that disappears was erased or only retired. The store keeps object ids, source
+  kind, source id, decision kind and links, the record's scope, which for a record kept for one principal holds a digest
+  of that principal's name, and each commit's operation key, `request_digest`, `actor` and `cause`. The operation key of
+  a commit that names a principal holds a digest of that name too, so a party that holds the store's file can confirm a
+  guess of a principal's name by either digest, also behind an erase. A party that holds the store's file can confirm a
+  guess of an erased text by that `request_digest`, where the writer made it over the text; the id of a captured memory
+  is a digest too, over the text it was taken from among other members. A party
   that holds the daemon's key and not the file is never answered that `request_digest`. A build whose host wire refuses
   a `kernel.commit` sent again behind the erase of the text it wrote, as Section 7.16 of `docs/host-wire-protocol.md`
   states, answers it no receipt of that commit. Each build from `eidnara-2026.12.27.2` on whose Section 7.16 does not
@@ -1847,7 +1861,9 @@ says so.
   mistyped id answers in the same way. Behind a restore of the store, a delete of a workspace that the restored store
   holds nothing of can answer `done` while a search projection built from the discarded history still holds that
   workspace's text, once the store has reached that history's commit number again. A delete leaves for every record what
-  an erase leaves. Of a captured message whose text it cleared, it can leave a copy of that text in a gap left by a
+  an erase leaves, but for the statement records, which it takes under every scope of the workspace, the text of each
+  captured message that it cleared, and the Memory Store's write-ahead log where it truncated it.
+  Of a captured message whose text it cleared, it can leave a copy of that text in a gap left by a
   moved row in the Memory Store's file. It does not take observations, captured source messages, or the records of which
   memories a session was served; and for a workspace mapped to a project it does not take what the harness's sessions
   stored outside the Kernel: their histories and summaries and the project's notes. The delete retires the source
