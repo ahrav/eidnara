@@ -5,8 +5,10 @@
 //! and installs the layer's `xSync` and `xWrite` in the copy. The layer wraps the built-in `unix` VFS alone:
 //! that VFS lives for the process, its callbacks other than `xOpen` ignore the VFS they are
 //! handed, and its methods tables are static. The layer's `xSync` fails with
-//! `SQLITE_IOERR_FSYNC` while a [`LogSyncFault`] armed for a directory that holds the log has
-//! failures left, and otherwise calls the default sync; its `xWrite` fails with `SQLITE_FULL`, and
+//! `SQLITE_IOERR_FSYNC` where the first [`LogSyncFault`] of syncs, in arming order, that is armed for a directory that
+//! holds the log and has failures left has no sync left to pass ([`fail_log_syncs_behind`]), and otherwise calls the
+//! default sync; its
+//! `xWrite` fails with `SQLITE_FULL`, and
 //! writes nothing, as a full device does, or with `SQLITE_CORRUPT` for [`corrupt_log_writes`], the
 //! class of a corrupt page, which models no device. The layer keeps every frame written
 //! before a failed sync for recovery on reopen: it models a powered device whose cache keeps
@@ -177,9 +179,15 @@ pub fn fail_log_syncs(directory: &Path, count: usize) -> LogSyncFault {
     fail_log_syncs_behind(directory, 0, count)
 }
 
-/// Fails syncs as [`fail_log_syncs`] does, behind the next `passing` syncs of those logs, which pass. A commit that
-/// restarts the log syncs its header first and its frames last: one that passes leaves the frames under a synced header.
-/// While syncs are left to pass, a later guard of syncs for the same log fails none.
+/// Fails syncs as [`fail_log_syncs`] does, behind the next `passing` syncs of those logs that reach this guard, which it
+/// hands to the default sync. A commit that restarts the log syncs its header first and its frames last: where the
+/// first passes, the frames stand under a synced header.
+///
+/// A sync reaches the first armed guard of syncs, in arming order, that holds the log and has a failure left, whether
+/// that guard fails it or passes it. So an earlier guard takes a sync ahead of this one and leaves `passing` as it is,
+/// and while this guard has syncs left to pass, a later one fails none. A guard armed with a `count` of 0 is reached by
+/// no sync and passes none. A guard holds a log by the path that `directory` resolved to when it was armed: a test
+/// leaves that directory in its place while the guard stands.
 ///
 /// # Panics
 ///

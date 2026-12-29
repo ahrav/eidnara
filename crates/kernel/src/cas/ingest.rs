@@ -298,6 +298,14 @@ impl KernelStore {
     /// request may be sent again, as behind a commit refused for exhausted
     /// storage. Integrity-related storage failures may latch later CAS
     /// ingestion closed.
+    ///
+    /// Behind a refused reference the store tries to release the reservation and to remove the bytes that this ingest
+    /// added and nothing else names. It keeps those bytes where the reference's commit answered an I/O error other
+    /// than exhausted storage: a reopen can recover a commit that was refused at its sync, with its reference,
+    /// and the error does not tell that commit from the others of its class. Exhausted storage is a write of the log
+    /// that was refused for room, which leaves no whole commit. Kept bytes count toward the cap, and the
+    /// collector takes those that no reference comes to name. The error's kind says neither that bytes were kept nor
+    /// that a reference stands.
     pub fn ingest_artifact(
         &self,
         request: ArtifactIngestRequest,
@@ -320,7 +328,7 @@ impl KernelStore {
     ///
     /// As [`Self::ingest_artifact`], and [`ArtifactErrorKind::ReferenceCommit`] with no evidence row and no receipt where
     /// the row of a new commit does not read back as `holder`'s: its operation key names another project, or none. The
-    /// bytes and the reservation go, as behind every reference that was refused for no I/O error.
+    /// store then tries to release the reservation and to remove the bytes that this ingest added and nothing else names.
     pub fn ingest_artifact_held_by(
         &self,
         request: ArtifactIngestRequest,
@@ -762,12 +770,16 @@ impl KernelStore {
                     KernelError::Io => self.refused_commit_kind(commit_refusal::noted()),
                     _ => ArtifactErrorKind::ReferenceCommit,
                 };
-                // A commit that answered `Io` can stand behind a reopen, and its reference with it: the bytes stay.
+                // A reopen can recover a commit that was refused at its sync, with its reference, so the bytes stay behind
+                // every `Io` of the commit's call but exhausted storage: a write of the log that was refused for room
+                // leaves no whole commit.
+                let can_stand =
+                    error == KernelError::Io && kind != ArtifactErrorKind::StorageExhausted;
                 self.cleanup_failed_reference(
                     &mut writer,
                     &reservation_id,
                     &prepared.digest,
-                    published_new && error != KernelError::Io,
+                    published_new && !can_stand,
                     faults,
                 );
                 Err(ArtifactError::new(kind))
@@ -781,7 +793,7 @@ impl KernelStore {
     ///
     /// # Errors
     ///
-    /// Refuses the whole batch for any request [`Self::ingest_exact_artifact`] would refuse, a request whose own key is already recorded, an `operation` error, and an exhausted `budget` while waiting for the writer. A refused batch tries to release its reservations and to remove the bytes it published that nothing references, or keeps them where its commit answered [`KernelError::Io`], since a reopen can still recover that commit; a reservation it could not release stays owed, in memory: the store removes it ahead of its next artifact write, and refuses that write, a later batch among them, where the removal is refused. Bytes left behind wait for the collector. A refused write of the store answers [`KernelError::Io`], exhausted storage included. The error does not name the refused request; ingesting each request alone reports it.
+    /// Refuses the whole batch for any request [`Self::ingest_exact_artifact`] would refuse, a request whose own key is already recorded, an `operation` error, and an exhausted `budget` while waiting for the writer. A refused batch tries to release its reservations and to remove the bytes it published that nothing references. It keeps those bytes where its commit's call answered [`KernelError::Io`] for another cause than exhausted storage: a reopen can recover a commit that was refused at its sync, with its references, and the error does not tell that commit from the others of its class, an `Io` of `operation` among them. Exhausted storage is a write of the log that was refused for room; it leaves no whole commit, and its bytes are removed, unless `operation` answered `Ok` behind a storage error, which then says nothing of the commit. With the engine's sector padding on, which the store's build leaves off, a write of padding can be refused behind a whole commit, and this code cannot tell. A reservation it could not release stays owed, in memory: the store removes it ahead of its next artifact write, and refuses that write, a later batch among them, where the removal is refused. Bytes left behind wait for the collector. A refused write of the store answers [`KernelError::Io`], exhausted storage included. The error does not name the refused request; ingesting each request alone reports it.
     ///
     /// # Panics
     ///
@@ -829,8 +841,14 @@ impl KernelStore {
     ) -> Result<crate::CommitReceipt, KernelError> {
         *refused = None;
         let refused = Cell::from_mut(refused);
+        // Whether the batch's commit call answered `Io` for another cause than exhausted storage: a reopen can recover a
+        // commit that was refused at its sync, and its references with it. The cause is the commit's first storage
+        // error, which says nothing of the COMMIT where `operation` answered `Ok` behind it.
+        let (can_stand, swallowed) = (Cell::new(false), Cell::new(false));
         let name_full_device = |error: &KernelError| {
             let kind = self.refused_commit_kind(commit_refusal::noted());
+            let no_frame = kind == ArtifactErrorKind::StorageExhausted && !swallowed.get();
+            can_stand.set(*error == KernelError::Io && !no_frame);
             if *error == KernelError::Io && kind == ArtifactErrorKind::StorageExhausted {
                 refused.set(Some(kind));
             }
@@ -1005,8 +1023,6 @@ impl KernelStore {
             &mut published_new,
         );
         let published = published.map_err(|error| io(error.kind()));
-        // Whether the batch's commit answered `Io`: a reopen can recover it, and its references with it.
-        let mut can_stand = false;
         let outcome = published.and_then(|()| {
             // Each shard that received an object and the temporary directory the objects left are synced once.
             let mut synced = std::collections::HashSet::new();
@@ -1050,6 +1066,7 @@ impl KernelStore {
                         envelope.record_receipt(prepared.request.intent.clone(), &evidence_id)?;
                     }
                     let result = operation(envelope, &handles)?;
+                    swallowed.set(commit_refusal::noted().is_some());
                     for (handle, holder) in handles.iter().zip(&holders) {
                         let kind = Some(ArtifactErrorKind::ReferenceCommit);
                         check_holder(envelope.tx, &handle.evidence_id, holder.as_ref())
@@ -1059,7 +1076,6 @@ impl KernelStore {
                 },
                 || Ok(()),
             )
-            .inspect_err(|error| can_stand = *error == KernelError::Io)
             .inspect_err(name_full_device)
         });
         match outcome {
@@ -1080,7 +1096,7 @@ impl KernelStore {
                         &mut writer,
                         reservation_id,
                         &prepared.digest,
-                        new && !can_stand,
+                        new && !can_stand.get(),
                         IngestFaults::default(),
                     );
                 }
@@ -1373,8 +1389,9 @@ impl KernelStore {
         let _ = self.remove_reservations(writer, &reservation);
     }
 
-    /// Removes the reservation of a failed ingest and, when the ingest published
-    /// new bytes nothing else references, those bytes. The unlink runs inside the
+    /// Removes the reservation of a failed ingest and, where the caller asks for it with `published_new`, the bytes
+    /// that the ingest published and nothing else references. A caller asks for no removal where the ingest's publish found
+    /// the bytes present or where its refused commit can still stand. The unlink runs inside the
     /// fenced write transaction: releasing it first would let another opener
     /// raise the fence, find the bytes present, and commit a reference to them
     /// before this one removed them. A reservation whose removal does not commit
@@ -2347,30 +2364,27 @@ mod tests {
         }
     }
 
-    /// A cleanup of new bytes that cannot start its transaction, here behind another connection's write lock and a sync
-    /// that a full device refuses, owes its reservation as one whose commit is refused does, and the next ingest removes
-    /// it. A cleanup that owes behind the start of its transaction leaves the row to its lease.
+    /// A cleanup of new bytes that cannot start its transaction, here behind another connection's write lock, owes its
+    /// reservation as one whose commit is refused does, and the next ingest removes it. A cleanup that owes behind the
+    /// start of its transaction leaves the row to its lease.
     #[test]
     fn a_cleanup_that_cannot_start_its_transaction_owes_its_reservation() {
         let (root, store) = store_of_one_reference();
         let no_wait = std::time::Duration::ZERO;
         store.lock_writer().unwrap().busy_timeout(no_wait).unwrap();
         let beside = Connection::open(root.path().join("kernel.sqlite")).unwrap();
-        let full = Some(rustix::io::Errno::NOSPC.raw_os_error());
-        store.on_storage_step_for_test(ArtifactStorageStep::PublishSync, move || full);
         let new = ArtifactIngestRequest {
             payload: b"new bytes".to_vec(),
             ..request("second")
         };
         let refused = store.ingest_artifact_with_protocol_hook_for_test(new, None, |at| {
-            if at == ArtifactIngestHook::AfterReservation {
+            if at == ArtifactIngestHook::AfterPublish {
                 beside.execute_batch("BEGIN IMMEDIATE").unwrap();
             }
         });
         let kind = refused.unwrap_err().kind();
-        assert_eq!(kind, ArtifactErrorKind::StorageExhausted);
+        assert_eq!(kind, ArtifactErrorKind::ReferenceCommit);
         assert_eq!(store.owed_reservations().len(), 1);
-        store.on_storage_step_for_test(ArtifactStorageStep::PublishSync, || None);
         beside.execute_batch("ROLLBACK").unwrap();
         store.ingest_artifact(request("third")).unwrap();
         let left = "SELECT COUNT(*) FROM artifact_ingestion_reservations";
