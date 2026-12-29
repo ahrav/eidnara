@@ -40785,8 +40785,12 @@ mod tests {
         assert_eq!(store.all_block_identities_for_test("ses")["pair"].len(), 2);
         let mut synthetic = whole();
         synthetic.ck.meta.synthetic = true;
-        let mut long_role = whole();
-        long_role.ck.role = "r".repeat(wire::MAX_MID_BYTES + 1);
+        // Beside the stored message, under an id of its own, so that the length of the role alone decides.
+        let with_role_of = |bytes: usize| {
+            let mut other = ck("other", 2, "a");
+            other.ck.role = "r".repeat(bytes);
+            vec![whole(), other]
+        };
         let with_id_of = |bytes: usize| vec![whole(), ck(&"i".repeat(bytes), 2, "a")];
         let repeated = || vec![whole(), ck("again", 2, "a"), ck("again", 3, "a")];
         for shown in [
@@ -40797,7 +40801,7 @@ mod tests {
             vec![whole(), tool_result("result-0", 2, "done")],
             repeated(),
             with_id_of(wire::MAX_MID_BYTES + 1),
-            vec![whole(), long_role],
+            with_role_of(wire::MAX_MID_BYTES + 1),
         ] {
             assert_refused_at_the_second_root(&handler, &store, request(shown)).await;
         }
@@ -40805,6 +40809,10 @@ mod tests {
             let own = answer_on(&handler, 7, request(window)).await;
             assert!(own.starts_with("invalid_params: "), "{own}");
         }
+        let shows = |window: Vec<IngressMessage>| {
+            transform::window_shows_session(&store, "ses", window.into_iter().collect()).unwrap()
+        };
+        assert!(shows(with_role_of(wire::MAX_MID_BYTES)));
         let joined = request(with_id_of(wire::MAX_MID_BYTES));
         let joined = call_transform_request_on_channel(&handler, 8, joined).await;
         assert_eq!(joined["status"], "ok", "{joined}");
