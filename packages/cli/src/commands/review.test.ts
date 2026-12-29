@@ -1253,8 +1253,8 @@ describe("the session review in the status", () => {
         const userConfigFile = personsFile({
             memory_reviewer: { enabled: true, model: "prov/reviewer" },
         });
-        const run = async (cwd: string, args = ["status"]) => {
-            const { deps, recorded } = harness({ cwd, userConfigFile });
+        const run = async (cwd: string, args = ["status"], own?: string) => {
+            const { deps, recorded } = harness({ cwd, userConfigFile: own ?? userConfigFile });
             deps.resolveProjectRoot = defaultResolveProjectRoot;
             expect(await runReviewCommand(args, deps)).toBe(0);
             return recorded.stdout.join("\n");
@@ -1274,6 +1274,9 @@ describe("the session review in the status", () => {
         expect(said.join("\n")).toBe(without);
         expect(await run(below)).toBe(await run(project));
         expect(await run(join(project, "gone"))).toBe(without);
+        expect(await run(project, ["status"], personsFile({}))).toContain(
+            "does not turn it on.\nThis project: kept out of review by its own file",
+        );
         const json = await run(project, ["status", "--json"]);
 
         for (const none of [

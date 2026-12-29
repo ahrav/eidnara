@@ -8,7 +8,7 @@ use std::os::unix::ffi::OsStrExt as _;
 
 const CHILD: &str = "EIDNARA_ONE_HOME_TEST_CHILD";
 
-/// Each key stands against its default, so a reader that reads another file, or none, gives another answer.
+/// Each key but `review` stands against its default, so a reader that reads another file, or none, gives another answer.
 const USER_FILE: &str = r#"{
     "memory": { "enabled": false, "pasted_text": { "enabled": true } },
     "verifier": { "enabled": true },
@@ -27,7 +27,7 @@ const READ: [&str; 11] = [
     "sweep.candidates=true",
     "listing.review=Some(\"one/a\")",
     "listing.memory_by_root=Sessions",
-    "listing.memory_by_root=Unanswered",
+    "listing.memory_by_root=Nothing",
 ];
 
 /// A daemon as its own start builds it, and one bound project. Prints what each reader read.

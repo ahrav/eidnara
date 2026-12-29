@@ -50,9 +50,10 @@ from open to closed. In the current tree the predicates for `memory.enabled`,
 `memory.auto_promote` and `memory.auto_capture`
 (`crates/daemon/src/config.rs#tier_class`) require the switch to go from
 true to false, and a rejected value warns with "project tier
-may only turn it off" (`crates/daemon/src/config.rs#TURN_OFF_ONLY_REFUSAL`). The predicate for
-`terse_text_compression.enabled` is of that form and has that warning, over a
-default of false. The one for `terse_text_compression.min_chars` requires a
+may only turn it off" (`crates/daemon/src/config.rs#TURN_OFF_ONLY_REFUSAL`). The predicates for
+`memory_reviewer.enabled` and `terse_text_compression.enabled` are of that form and have that warning, over a
+default of false. With the review go `source_capture.enabled` and `contradiction_candidates.enabled`
+where the review alone had turned them on. The one for `terse_text_compression.min_chars` requires a
 higher value, and a lower one warns with "project tier may only raise it"
 (`crates/daemon/src/config.rs#RAISE_ONLY_REFUSAL`). The loaders hold both keys to
 the same through `constrainProjectTextCompression`
@@ -205,6 +206,13 @@ Existing checks remain `unaudited`. The first seven are snapshot evidence at
   (`crates/daemon/src/config.rs#a_project_raises_the_length_for_text_compression_and_does_not_lower_it`)
   asserts five project lengths over a user's 900. The loader tests of both
   plugins assert the rule for their own merge.
+- In the current tree,
+  `the_users_file_alone_turns_the_review_on_with_its_model_and_evidence_consents`
+  (`crates/daemon/src/config.rs#the_users_file_alone_turns_the_review_on_with_its_model_and_evidence_consents`)
+  asserts eight pairs of the two tiers: a project's `false` over a user's `true` with
+  neither, one and both consents turned on by the user's file; equal values both ways and a value that is
+  no boolean, with no warning; and a project's `true` over a user's `false` and over no
+  user tier, which reads `false` with the exact warning. The plugins delete the block.
 - In the current tree,
   `memory_reads_off_wherever_a_parsed_tier_does_not_leave_it_on` loads sequences
   of both files through one configuration cache and asserts `memory.enabled`, the

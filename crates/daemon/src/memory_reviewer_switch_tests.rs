@@ -7841,7 +7841,7 @@ async fn two_quiet_projects() -> (Rig, PathBuf) {
     (rig, second)
 }
 
-/// The user's own file has the review on. Where both projects say no by theirs, a pass sends nothing, a further one commits nothing, and the project that goes on saying no has no row of the review, not even the time from which its sessions count. Where one says no, a pass sends the session of the other alone, whichever of the two it is. Once the no is out, what waited is sent, also what was said behind the no in a session that was open. The files stand on disk, and the projects are listed by the user's tier, as the daemon lists them.
+/// The user's own file has the review on. Where both projects say no by theirs, a pass sends nothing, a further one commits nothing, and the project that goes on saying no has no row of the review in the Kernel, not even the time from which its sessions count. Where one says no, a pass sends the session of the other alone, whichever of the two it is. Once the no is out, what waited is sent, also what was said behind the no in a session that was open. The files stand on disk, and the projects are listed by the user's tier, as the daemon lists them.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_projects_no_keeps_that_project_alone_out_of_a_pass() {
     const NO: &str = r#"{ "memory_reviewer": { "enabled": false } }"#;
@@ -7921,6 +7921,40 @@ async fn a_projects_no_counts_in_the_pass_that_is_under_way() {
     }));
     worker.pass(&CancellationToken::new()).await;
     assert_eq!(detection_attempts(&rig).len(), 1);
+}
+
+/// The review of single memories asks ahead of each of them. A no that comes while the first is with its model leaves the second in the queue.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_projects_no_counts_ahead_of_each_memory_of_a_pass() {
+    let rig = Rig::open(ReviewApply::Contest).await;
+    rig.state_rules(&[THURSDAY, LINTER]).await;
+    for (id, at_ms, text) in [
+        (
+            "later-1",
+            1_700_000_100_000,
+            "Cut the release branches from main on Thursday as before.",
+        ),
+        (
+            "later-2",
+            1_700_000_200_000,
+            "Keep running the linter before every commit.",
+        ),
+    ] {
+        rig.user_says_later(id, at_ms, text).await;
+    }
+    let worker = by_the_files(&rig, r#""review": "memory""#);
+    rig.decides(&[KEEP, KEEP]);
+    let tier = rig.project.join(".eidnara");
+    *rig.state.on_start.lock().unwrap() = Some(Box::new(move || {
+        std::fs::create_dir_all(&tier).unwrap();
+        let no = r#"{ "memory_reviewer": { "enabled": false } }"#;
+        std::fs::write(tier.join("eidnara.jsonc"), no).unwrap();
+    }));
+    assert_eq!(worker.pass(&CancellationToken::new()).await, 1);
+    assert_eq!(rig.attempts().len(), 1);
+    let project = rig.project.to_string_lossy();
+    let queued = (rig.store).ready_memory_reviewer_jobs(&project, 16, crate::now_ms());
+    assert_eq!(queued.unwrap().len(), 1);
 }
 
 /// A pass reviews one project's session after another's, and each review can wait on its requests for minutes. The worker evaluates the owner's record again before each session review, so an evaluation that went stale during one project's review is fresh for the next.

@@ -626,7 +626,10 @@ project false, and no user tier with project true and with project false.
 (`crates/daemon/src/config.rs#a_project_turns_text_compression_off_and_not_on`) and
 `a_project_raises_the_length_for_text_compression_and_does_not_lower_it`
 (`crates/daemon/src/config.rs#a_project_raises_the_length_for_text_compression_and_does_not_lower_it`)
-assert the two keys of the compression with literal expectations. No
+assert the two keys of the compression with literal expectations, and
+`the_users_file_alone_turns_the_review_on_with_its_model_and_evidence_consents`
+(`crates/daemon/src/config.rs#the_users_file_alone_turns_the_review_on_with_its_model_and_evidence_consents`)
+asserts the switch of the review with literal expectations. No
 single independent per-key oracle covers this whole contract.
 Guarantee: A project may override only `memory.auto_search.enabled`,
 `memory.auto_search.score_threshold`, `memory.auto_search.min_prompt_chars`,
@@ -634,6 +637,8 @@ Guarantee: A project may override only `memory.auto_search.enabled`,
 or `terse_text_compression.min_chars`, and turn `memory.enabled`,
 `memory.auto_promote`, `memory.auto_capture`, `memory_reviewer.enabled` or
 `terse_text_compression.enabled` off; all other consumed keys are user-tier only.
+Turning the review off also takes back the two consents that the review alone
+had turned on.
 Check: `always` - compare user-only and user-plus-project resolutions against
 the fixed permissions above, not against `tier_class()` or `privileged()`.
 For valid project values, assert the five allowed leaves take the parsed
@@ -650,7 +655,7 @@ with a project true reads the default true. For `memory_reviewer.enabled`, which
 defaults to false, assert that a project true over a user false or over no user
 value keeps false and emits one warning, that a project false over a user true
 applies with no warning and takes back `source_capture.enabled` and
-`contradiction_candidates.enabled` unless the user's file names them, and that an
+`contradiction_candidates.enabled` unless the user's file turns them on, and that an
 equal value or one that is no boolean changes nothing and emits none. Assert that
 these 24 keys keep their
 user-only effects: `history_summarizer.module_model`,

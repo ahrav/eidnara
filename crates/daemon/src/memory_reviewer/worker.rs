@@ -210,10 +210,10 @@ pub(crate) fn memory_by_root(
             let of_root = roots.entry(root.to_path_buf()).or_insert_with(|| {
                 let (load, root) = (Arc::clone(&load), root.to_path_buf());
                 let asks = move |_: &mut (), _: Option<&_>, _: Option<&_>| {
-                    let config = load(&root);
+                    let (config, found) = (load(&root), root.is_dir());
                     let reads = config.review_reads();
-                    let on = config.memory_enabled || reads == ReviewReads::Sessions;
-                    (on && root.is_dir()).then_some(reads).unwrap_or_default()
+                    let on = found && (config.memory_enabled || reads == ReviewReads::Sessions);
+                    if on { reads } else { ReviewReads::Nothing }
                 };
                 UserConsent::of_user_tier(|| (None, None), asks)
             });
