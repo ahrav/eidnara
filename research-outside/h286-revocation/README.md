@@ -1,0 +1,44 @@
+# Outside seat h286 (explore, fields): the instant of a revocation
+
+Research of an outside seat of campaign eid-1. It stands on the seat's own branch
+`eid-outside/eid-1/outside-h286-fields` and lands in no ticket's tree.
+
+**The question.** A capability system knows that the hard part of a right is taking it back: every queued use, every
+answer in flight and every held copy is a copy of the right. One workspace (`team-a`, ten marked records) is granted
+to a reader of a second (`bob` of `team-b`), and the grant is taken back at each moment at which a place holds
+something of the records. Each probe counts the marked records that an answer holds behind the revocation.
+
+**The build.** The default branch's tip `205b64e83`, debug profile, x86_64 Linux, 96 cores; a real build's daemon as
+the isolation set starts one (`PORTABLE_ISOLATION_DAEMON=build`). The prototype is the branch's two commits named
+"Prototype".
+
+**Files.**
+
+- `crates/daemon/tests/outside_h286_revocation.rs`: the rig, one test a road or a place (`h286_a` to `h286_l`), one
+  printed row a cell. `crates/daemon/tests/outside_h286_prototype.rs`: the prototype's rule as two library tests.
+- `rows-tip.tsv`, `rows-proto.tsv`: one whole run of the rig an arm, under the same rig file (the tip's source is
+  commit `64b0bc435` with the head's rig file; the prototype is the branch's head).
+- `rows-tip-b-*.tsv`, `rows-proto-b-*.tsv`: the lines-ahead probe alone, one test thread, 0 to 1,024 lines ahead.
+- `rows-tip-l-*.tsv`, `rows-proto-l-*.tsv`: the path with no `end` at all, five runs an arm.
+- `first/`: the first runs, which the finding `OUTSIDE-explore-end-waits-in-the-queue` quotes (four runs an arm, 0 to
+  512 lines ahead, the rig of `64b0bc435` and the prototype of `44626ae93`).
+- `done.txt`, `second/done.txt`: each run's exit status, its source commit and the SHA-256 of its `eidnara-host`.
+- `second/`: the two arms at the commits `64b0bc435` and `44626ae93`, ahead of the rig's last two probes.
+- `nextest-*.log`, `proto-tests-*.log`, `mutant.log`: the product's own gateway tests on the prototype (316 of the
+  two crates, 419 of the daemon crate's three portable targets, at the head `48b7b422d`; `head-checks.txt`), the two
+  library tests on both daemons, and the same
+  two tests against a loop that looks ahead and notes no `end` (both fail).
+
+**To run it again.**
+
+```
+H286_OUT=/path/rows.tsv PORTABLE_ISOLATION_DAEMON=build cargo test -p daemon --all-features --locked \
+  --test outside_h286_revocation h286_ -- --nocapture --test-threads=8
+H286_OUT=/path/rows-b.tsv PORTABLE_ISOLATION_DAEMON=build H286_AHEAD=0,1,8,32,128,512,1024 cargo test -p daemon \
+  --all-features --locked --test outside_h286_revocation h286_b -- --nocapture --test-threads=1
+cargo test -p daemon --all-features --locked --test outside_h286_prototype
+```
+
+**Limits.** A debug build, a store of eleven or twelve records, one host. A plugin's route is driven by the test's
+own client, as the isolation set drives it; no Pi or OpenCode process and no model ran. The counts are exact and
+were equal in every run of an arm; the times show a shape and are no release build's figures.

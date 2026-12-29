@@ -1,0 +1,29 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running tests/outside_h286_prototype.rs (target/debug/deps/outside_h286_prototype-d85e0aa011bd286d)
+
+running 22 tests
+test a_reach_ahead_of_an_end_keeps_its_turn ... ok
+test an_end_that_has_arrived_keeps_its_source_from_the_lines_ahead_of_it ... ok
+test cited::each_cited_sentence_stands_in_the_contract ... ok
+test cited::each_ruled_probe_has_one_pair ... ok
+test harness::a_case_that_leaves_out_its_last_step_fails ... ok
+test harness::a_flood_of_answer_lines_fails_the_next_call ... ok
+test harness::a_pinned_name_that_did_not_report_is_a_fault ... ok
+test harness::a_probe_that_did_not_run_is_a_fault_but_for_five_on_a_real_build ... ok
+test harness::a_registered_probe_under_a_row_of_another_class_fails ... ok
+test harness::a_registered_probe_with_no_row_is_a_fault ... ok
+test harness::a_row_whose_closer_has_no_number_in_digits_fails_the_reader ... ok
+test harness::a_row_with_a_verdict_of_neither_word_fails_the_reader ... ok
+test harness::a_row_with_no_probe_is_a_fault ... ok
+test harness::a_ruled_probe_reports_same_with_its_sentence ... ok
+test harness::a_same_probe_with_a_row_is_a_fault ... ok
+test cited::an_edit_at_a_cited_sentence_is_seen ... ok
+test harness::a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others ... ok
+test harness::a_wrong_answer_fails_the_helper_that_reads_it ... ok
+test harness::an_answer_line_with_no_end_fails_at_the_contracts_bound ... ok
+test harness::the_last_step_of_a_case_fails_on_a_fault ... ok
+test harness::the_registry_counts_its_rows_by_class ... ok
+test harness::a_search_that_lost_a_file_is_made_again_and_fails_at_the_third ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.71s
+

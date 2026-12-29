@@ -1,0 +1,44 @@
+   Compiling portable-gateway v0.1.0 (/data/tsw/checkout/crates/portable-gateway)
+warning: unused variable: `gateway`
+   --> crates/portable-gateway/src/serve.rs:227:5
+    |
+227 |     gateway: &mut Gateway<D>,
+    |     ^^^^^^^ help: if this is intentional, prefix it with an underscore: `_gateway`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+warning: `portable-gateway` (lib) generated 1 warning (run `cargo fix --lib -p portable-gateway` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.10s
+     Running tests/outside_h286_prototype.rs (target/debug/deps/outside_h286_prototype-d85e0aa011bd286d)
+
+running 2 tests
+test a_reach_ahead_of_an_end_keeps_its_turn ... FAILED
+test an_end_that_has_arrived_keeps_its_source_from_the_lines_ahead_of_it ... FAILED
+
+failures:
+
+---- a_reach_ahead_of_an_end_keeps_its_turn stdout ----
+
+thread 'a_reach_ahead_of_an_end_keeps_its_turn' (281067) panicked at crates/daemon/tests/outside_h286_prototype.rs:191:5:
+assertion `left == right` failed
+  left: Array [Object {"outcome": String("reached"), "request_id": String("h-1")}, Object {"request_id": String("f-between"), "results": Array [Object {"key": String("mem_5d2f0b720df4a51e72c1859f710fc9ef"), "label": String("inferred"), "provenance": Object {"author": String("ann"), "scope": String("workspace")}, "revision": Number(1), "source": String("team")}], "sources": Array [Object {"freshness": String("current"), "outcome": String("complete"), "source": String("memory")}, Object {"freshness": String("current"), "outcome": String("complete"), "source": String("team")}]}, Object {"outcome": String("ended"), "request_id": String("u-1")}, Object {"request_id": String("f-behind"), "results": Array [], "sources": Array [Object {"freshness": String("current"), "outcome": String("complete"), "source": String("memory")}, Object {"outcome": String("denied"), "source": String("team")}]}]
+ right: Array [Object {"outcome": String("reached"), "request_id": String("h-1")}, Object {"request_id": String("f-between"), "results": Array [], "sources": Array [Object {"freshness": String("current"), "outcome": String("complete"), "source": String("memory")}, Object {"outcome": String("denied"), "source": String("team")}]}, Object {"outcome": String("ended"), "request_id": String("u-1")}, Object {"request_id": String("f-behind"), "results": Array [], "sources": Array [Object {"freshness": String("current"), "outcome": String("complete"), "source": String("memory")}, Object {"outcome": String("denied"), "source": String("team")}]}]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- an_end_that_has_arrived_keeps_its_source_from_the_lines_ahead_of_it stdout ----
+
+thread 'an_end_that_has_arrived_keeps_its_source_from_the_lines_ahead_of_it' (281068) panicked at crates/daemon/tests/outside_h286_prototype.rs:145:13:
+assertion `left == right` failed: {"request_id":"f-0","results":[{"key":"mem_92692ec7f63e2cf643093440df95001b","label":"inferred","provenance":{"author":"bob","scope":"workspace"},"revision":1,"source":"memory"},{"key":"mem_5d2f0b720df4a51e72c1859f710fc9ef","label":"inferred","provenance":{"author":"ann","scope":"workspace"},"revision":1,"source":"team"}],"sources":[{"freshness":"current","outcome":"complete","source":"memory"},{"freshness":"current","outcome":"complete","source":"team"}]}
+  left: Array [Object {"freshness": String("current"), "outcome": String("complete"), "source": String("memory")}, Object {"freshness": String("current"), "outcome": String("complete"), "source": String("team")}]
+ right: Array [Object {"freshness": String("current"), "outcome": String("complete"), "source": String("memory")}, Object {"outcome": String("denied"), "source": String("team")}]
+
+
+failures:
+    a_reach_ahead_of_an_end_keeps_its_turn
+    an_end_that_has_arrived_keeps_its_source_from_the_lines_ahead_of_it
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 20 filtered out; finished in 1.18s
+
+error: test failed, to rerun pass `-p daemon --test outside_h286_prototype`
+exit 101

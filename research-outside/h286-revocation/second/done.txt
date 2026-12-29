@@ -1,0 +1,11 @@
+tip build exit 0 at 64b0bc435 host 80853269b5708ec2f3b2bb9de1dfa2eeecacd794210f8b0039c6170e70dd9194
+tip rig exit 0
+tip b 1 exit 0
+tip b 2 exit 0
+tip b 3 exit 0
+proto build exit 0 at 44626ae93 host f301a31574a3b7c1c34d4fbdd29e59739f4571aef8b389b67c0d0ac8fa235271
+proto rig exit 0
+proto b 1 exit 0
+proto b 2 exit 0
+proto b 3 exit 0
+all done on eid-outside/eid-1/outside-h286-fields
