@@ -1413,7 +1413,8 @@ session has the `block_identities` rows of its transient answers, of the
 results of their to-do calls and, since #2362, of each shell line that the user ran in Pi while the list takes `bash`,
 and of no other message (`crates/daemon/src/transform.rs#new_answer_identities`). Each
 has the word `transient` for what is withheld, by which a later pass knows the
-answer once the harness's compaction has taken its result. No pass reads the row of a shell line back. A reset of the folds
+answer once the harness's compaction has taken its result. Whether a shell line is
+withheld goes by the list alone, not by the word in its row, and no test reads its row in a native session. A reset of the folds
 keeps the rows that hold the word, in a session of either authority, and deletes the others.
 `crates/daemon/src/transient_answer_tests.rs#an_answer_stays_withheld_once_its_result_has_left_the_window`
 reads the rows. Without a listed tool the guarantee stands as written, and so

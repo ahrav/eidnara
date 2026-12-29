@@ -5581,7 +5581,8 @@ fn apply_once(
         for message in req.projection.live_messages() {
             // A shell line of the user's needs no row to be known again, as an answer does.
             if message.ordinal <= newest_end
-                && (message.ck.role == "user" || !req.transient_answers.include(&message.mid))
+                && ((message.ck.content().iter()).any(|block| block.shell_output.is_some())
+                    || !req.transient_answers.include(&message.mid))
                 && !window_identities.stored.contains_key(&message.mid)
             {
                 window_identities.remove(&message.mid);
@@ -25501,7 +25502,7 @@ pub(crate) mod tests {
     }
 
     /// The row of a shell line that was transient as it came holds the line without its output. It speaks for the whole
-    /// line once `bash` is off the list, and for no line of another output.
+    /// line once `bash` is off the list, and for no line whose output has another size.
     #[test]
     fn a_shell_line_holds_its_protected_slot_once_bash_is_off_the_list() {
         let request = |output: &str| {

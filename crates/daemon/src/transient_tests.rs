@@ -2013,7 +2013,7 @@ fn a_shell_line_goes_by_the_list_and_not_by_its_stored_word() {
         };
         (mid.to_owned(), vec![word])
     });
-    let answers = |tools| {
+    let answers = |tools: &TransientTools| {
         let last = crate::transient::LastWindow::default();
         TransientAnswers::of(&messages, &[], tools, &BTreeMap::from(words.clone()), last)
     };
