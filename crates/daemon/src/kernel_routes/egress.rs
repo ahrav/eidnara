@@ -13,7 +13,7 @@ use kernel::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::project::{ProjectBinding, ScopeFilter, stored_terms};
+use super::project::{ProjectBinding, ScopeFilter};
 use super::{InvalidReason, KernelOutcome, blocking, kernel_response, state_only};
 use crate::HandlerCore;
 use crate::dispatch::PreparedOutcome;
@@ -171,9 +171,16 @@ fn evaluate(
     let scope_id = owner.and_then(|state| state.scope_id.as_deref());
     // Scope is judged ahead of `facts`, which fold every project's evidence of
     // the digest and a purge of it: any answer drawn from them would tell this
-    // route that another project holds or held the bytes.
-    let own = (cites_directly || cites_by_event)
-        && ScopeFilter::new(project).matches(scope_id, &mut stored_terms(store))?;
+    // route that another project holds or held the bytes. It is judged ahead of
+    // the citation too, and by the scope's `exact` project value where that
+    // settles it: another project's owner whose scope does not load answers as
+    // an id never written, whatever it cites. The route's own scope that does
+    // not load is an error.
+    let wait = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let (_, in_scope) = store.preview(wait, |preview| {
+        ScopeFilter::new(project).matches_in(preview, scope_id)
+    })?;
+    let own = in_scope && (cites_directly || cites_by_event);
     if !own {
         return Ok(not_held(destination));
     }

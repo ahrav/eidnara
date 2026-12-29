@@ -11297,3 +11297,82 @@ async fn an_egress_decision_answers_by_the_routes_own_scope() {
     assert_eq!(write_counts(&daemon), before, "a decision wrote");
     daemon.handler.shutdown().await.unwrap();
 }
+
+/// Another project's owner answers an egress decision as an id never written also where that project's stored scope
+/// does not load, whatever the owner cites: by its own row, by an event alone, or not at all. The scope's `exact`
+/// project value names the other project, and nothing else of it is read. A route that loads every term of a citing
+/// owner's scope answers `unavailable` for the bytes that the other project holds, and so tells them from bytes that
+/// nobody holds. The project that the scope belongs to still fails on it, for an owner that cites the bytes and for one
+/// that does not, since the scope is asked ahead of the citation: a route that answers the pair for every scope that
+/// does not load fails here too.
+#[tokio::test]
+async fn an_egress_decision_answers_a_foreign_owner_as_unwritten_under_a_scope_that_does_not_load()
+{
+    let damages: [fn(&Daemon, &str); 2] = [
+        add_undecodable_branch_term,
+        empty_the_unused_set_of_the_project_term,
+    ];
+    for damage in damages {
+        let daemon = Daemon::start().await;
+        let store = daemon.store();
+        seed_domain(&store);
+        let b = daemon.bind_project("project-b").await;
+        let sensitive = (
+            "sensitive",
+            Sensitivity::Sensitive,
+            ProviderEgress::RemoteAllowed,
+        );
+        // Project B's owner 21 cites the bytes by its own row, and its owner 22 by an event alone.
+        let held = hold(&daemon, Some(&b), 21, "bytes 21", sensitive).await;
+        let by_event = vec![insert_decision(22)];
+        let by_event = commit_b(&daemon, b.0, &b.1, "by-event", by_event).await;
+        assert_state(&by_event, "available", None);
+        store
+            .commit(intent("event-22"), |envelope| {
+                let event = kernel::DecisionEventSpec {
+                    event_kind: "cited".to_string(),
+                    payload: kernel::DecisionEventPayload {
+                        summary: "cited".to_string(),
+                    },
+                    evidence_id: Some("evidence-21".to_string()),
+                    recorded_at: 1,
+                };
+                envelope.append_decision_event("decision-22", event)?;
+                Ok(String::new())
+            })
+            .unwrap();
+        let nobodys = "a".repeat(64);
+        let ask_b = |digest: &str, owner: &str| {
+            let question = egress_request(&b.1, "session-b", digest, "remote", "normal", owner);
+            daemon.call(b.0, question)
+        };
+        // The control: over the whole scope each owner is told the class of the bytes it cites.
+        for owner in ["decision-object-21", "decision-object-22"] {
+            let told =
+                json!({"state": {"kind": "available"}, "decision": refused("under_declared")});
+            assert_eq!(ask_b(&held, owner).await, told, "{owner}");
+        }
+        let scope_b = daemon.scope_id_on(b.0, &b.1).await;
+        damage(&daemon, &scope_b);
+
+        let recorder = Recorder(std::sync::atomic::AtomicUsize::new(0));
+        for owner in ["decision-object-21", "decision-object-22", "never-written"] {
+            for digest in [&held, &nobodys] {
+                for (destination, word) in
+                    [("local", "wrong_scope"), ("remote", "unknown_sensitive")]
+                {
+                    let answer = daemon
+                        .egress(&recorder, digest, destination, "normal", owner)
+                        .await;
+                    assert_eq!(answer, refused(word), "{owner}, {digest}, {destination}");
+                }
+            }
+        }
+        for digest in [&held, &nobodys] {
+            let own = ask_b(digest, "decision-object-21").await;
+            assert_state(&own, "unavailable", Some("store_unsupported"));
+            assert!(own.get("decision").is_none(), "{own}");
+        }
+        daemon.handler.shutdown().await.unwrap();
+    }
+}
