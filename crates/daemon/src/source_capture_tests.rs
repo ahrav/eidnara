@@ -3002,7 +3002,26 @@ async fn a_missing_document_retires_only_the_captures_own_lineage() {
     let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
     document_pass(&handler, "base-0").await;
     let store = kernel_store(&handler);
-    let binding = kernel_routes::ProjectBinding::new(&project);
+    publish_under_another_domain(&store, &project, "ARCHITECTURE.md");
+    let foreign = live_document(&store, "ARCHITECTURE.md");
+    assert_eq!(foreign.len(), 1);
+    let missing = report(&handler)["documents_missing"].as_u64().unwrap();
+    document_pass(&handler, "base-1").await;
+    assert_eq!(
+        live_document(&store, "ARCHITECTURE.md"),
+        foreign,
+        "another domain's lineage stays live"
+    );
+    assert_eq!(report(&handler)["documents_retired"], 0);
+    assert_eq!(
+        report(&handler)["documents_missing"].as_u64().unwrap(),
+        missing + 2
+    );
+}
+
+/// Publishes a `repository_documents` row of `project` at `path` that another producer's domain owns. A pass of the project has ensured the project's scope.
+fn publish_under_another_domain(store: &KernelStore, project: &Path, path: &str) {
+    let binding = kernel_routes::ProjectBinding::new(project);
     store
         .commit(
             kernel::CommitIntent {
@@ -3028,7 +3047,7 @@ async fn a_missing_document_retires_only_the_captures_own_lineage() {
         identity: vec![
             ("project_id", digest.clone()),
             ("repository_id", digest),
-            ("relative_path", "ARCHITECTURE.md".to_owned()),
+            ("relative_path", path.to_owned()),
         ],
         revision: "1".to_owned(),
         representation: crate::harness_sources::Representation::Text,
@@ -3038,7 +3057,7 @@ async fn a_missing_document_retires_only_the_captures_own_lineage() {
         outcome: None,
     };
     crate::harness_sources::SourcePublisher {
-        kernel: &store,
+        kernel: store,
         domain_id: "other-producer",
         scope_id: Some(&binding.scope_id()),
         egress: kernel::ProviderEgress::LocalOnly,
@@ -3046,20 +3065,6 @@ async fn a_missing_document_retires_only_the_captures_own_lineage() {
     }
     .publish(&unit, now_ms())
     .unwrap();
-    let foreign = live_document(&store, "ARCHITECTURE.md");
-    assert_eq!(foreign.len(), 1);
-    let missing = report(&handler)["documents_missing"].as_u64().unwrap();
-    document_pass(&handler, "base-1").await;
-    assert_eq!(
-        live_document(&store, "ARCHITECTURE.md"),
-        foreign,
-        "another domain's lineage stays live"
-    );
-    assert_eq!(report(&handler)["documents_retired"], 0);
-    assert_eq!(
-        report(&handler)["documents_missing"].as_u64().unwrap(),
-        missing + 2
-    );
 }
 
 /// A rename is a retirement at the old path and a publication at the new one, in one pass.
@@ -3890,7 +3895,7 @@ fn docs_config(paths: &[&str]) -> DaemonConfig {
     config
 }
 
-/// A configured list of three present files, one changed, publishes one revision and counts two unchanged, each row under its configured path; a path that leaves the list is neither read nor retired.
+/// A configured list of three present files, one changed, publishes one revision and counts two unchanged, each row under its configured path; a path that leaves the list is not read, and its row is retired and counted.
 #[tokio::test]
 async fn a_configured_document_list_captures_each_entry_under_its_configured_path() {
     let paths = ["docs/ARCHITECTURE.md", "notes/design/plan.md", "README.md"];
@@ -3931,16 +3936,305 @@ async fn a_configured_document_list_captures_each_entry_under_its_configured_pat
 
     rebind(&handler, &project, docs_config(&paths[..2]));
     std::fs::remove_file(project.join("README.md")).unwrap();
-    let (retired, missing, tip) = (
+    let (retired, missing) = (
         count(&handler, "documents_retired"),
         count(&handler, "documents_missing"),
-        capture_tip(&handler),
     );
     document_pass(&handler, "base-3").await;
-    assert_eq!(count(&handler, "documents_retired"), retired);
+    assert_eq!(count(&handler, "documents_retired") - retired, 1);
     assert_eq!(count(&handler, "documents_missing"), missing);
+    assert_eq!(document_identities(&store, "README.md"), []);
+}
+
+/// The path of every live captured document, sorted.
+fn captured_paths(store: &KernelStore) -> Vec<String> {
+    let rows = live(store, OccurrenceClass::RepositoryDocuments);
+    let mut paths: Vec<String> = rows
+        .iter()
+        .map(|row| identity_of(row)[2].1.to_owned())
+        .collect();
+    paths.sort_unstable();
+    paths
+}
+
+/// The live captured document at `path`.
+fn captured_document(store: &KernelStore, path: &str) -> LiveDescriptor {
+    live(store, OccurrenceClass::RepositoryDocuments)
+        .into_iter()
+        .find(|row| identity_of(row)[2] == ("relative_path", path))
+        .expect("a live captured document")
+}
+
+/// A path taken off `project_docs.files` ends at the next composition, its row and its evidence in one commit, with the file still in place; the listed document stays, and a further composition commits nothing. It rejects a pass that visits its listed paths alone, and an end that leaves the evidence.
+#[tokio::test]
+async fn a_document_taken_off_the_list_retires_with_its_evidence() {
+    let paths = ["ARCHITECTURE.md", "docs/GUIDE.md"];
+    let (handler, _dir, project) = capture_handler(docs_config(&paths), true).await;
+    std::fs::create_dir_all(project.join("docs")).unwrap();
+    std::fs::write(project.join("ARCHITECTURE.md"), "# kept\n").unwrap();
+    std::fs::write(project.join("docs/GUIDE.md"), "# taken off the list\n").unwrap();
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    let kept = captured_document(&store, "ARCHITECTURE.md");
+    let guide = captured_document(&store, "docs/GUIDE.md");
+    let both = [kept.clone(), guide];
+    assert_eq!(evidence_is_live(&store, &both), [true, true]);
+
+    rebind(&handler, &project, docs_config(&paths[..1]));
+    let (tip, retired) = (capture_tip(&handler), count(&handler, "documents_retired"));
+    document_pass(&handler, "base-2").await;
+    assert_eq!(captured_paths(&store), paths[..1]);
+    assert_eq!(evidence_is_live(&store, &both), [true, false]);
+    assert_eq!(count(&handler, "documents_retired") - retired, 1);
+    assert_eq!(capture_tip(&handler), tip + 1);
+    document_pass(&handler, "base-3").await;
+    assert_eq!(count(&handler, "documents_retired") - retired, 1);
+    assert_eq!(capture_tip(&handler), tip + 1);
+}
+
+/// `"project_docs": { "files": [] }` ends every captured document of the project at the next composition. A composition with an empty list and nothing captured commits nothing. It rejects a sweep that needs a listed path to run.
+#[tokio::test]
+async fn an_emptied_list_retires_every_captured_document() {
+    let paths = ["ARCHITECTURE.md", "STRUCTURE.md"];
+    let (handler, _dir, project) = capture_handler(docs_config(&[]), true).await;
+    std::fs::write(project.join("ARCHITECTURE.md"), "# one\n").unwrap();
+    std::fs::write(project.join("STRUCTURE.md"), "# two\n").unwrap();
+    let store = kernel_store(&handler);
+    let tip = capture_tip(&handler);
+    document_pass(&handler, "base-0").await;
     assert_eq!(capture_tip(&handler), tip);
-    assert_eq!(document_identities(&store, "README.md").len(), 1);
+
+    rebind(&handler, &project, docs_config(&paths));
+    document_pass(&handler, "base-1").await;
+    let captured = live(&store, OccurrenceClass::RepositoryDocuments);
+    assert_eq!(evidence_is_live(&store, &captured), [true, true]);
+
+    rebind(&handler, &project, docs_config(&[]));
+    document_pass(&handler, "base-2").await;
+    assert_eq!(captured_paths(&store), [""; 0]);
+    assert_eq!(evidence_is_live(&store, &captured), [false, false]);
+
+    // A composition that finds nothing left rests on the retirements before it, so it completes once their commits are recorded as acknowledged.
+    commit_unrecorded(&store);
+    let completed = count(&handler, "completed");
+    document_pass(&handler, "base-3").await;
+    assert_eq!(count(&handler, "completed"), completed);
+    store.fail_commit_record_writes_for_test(false);
+    document_pass(&handler, "base-4").await;
+    assert_eq!(count(&handler, "completed") - completed, 1);
+}
+
+/// A deleted file at a listed path ends the evidence with the row, in one commit. It rejects an end of the row alone.
+#[tokio::test]
+async fn a_missing_documents_evidence_retires_with_its_row() {
+    let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+    let doc = project.join("STRUCTURE.md");
+    std::fs::write(&doc, "# deleted later\n").unwrap();
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    let captured = [captured_document(&store, "STRUCTURE.md")];
+    assert_eq!(evidence_is_live(&store, &captured), [true]);
+    std::fs::remove_file(&doc).unwrap();
+    let tip = capture_tip(&handler);
+    document_pass(&handler, "base-2").await;
+    assert_eq!(captured_paths(&store), [""; 0]);
+    assert_eq!(evidence_is_live(&store, &captured), [false]);
+    assert_eq!(capture_tip(&handler), tip + 1);
+}
+
+/// An edited document's replaced text ends behind the publication of the newer one, and a further composition commits nothing. It rejects a publication that leaves the replaced revision's evidence.
+#[tokio::test]
+async fn an_edited_documents_replaced_evidence_retires() {
+    let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+    let doc = project.join("ARCHITECTURE.md");
+    std::fs::write(&doc, "# first text\n").unwrap();
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    let first = captured_document(&store, "ARCHITECTURE.md");
+    std::fs::write(&doc, "# second text\n").unwrap();
+    document_pass(&handler, "base-2").await;
+    let second = captured_document(&store, "ARCHITECTURE.md");
+    assert_eq!(bytes_of(&store, &second), "# second text\n");
+    assert_eq!(evidence_is_live(&store, &[first, second]), [false, true]);
+    let tip = capture_tip(&handler);
+    document_pass(&handler, "base-3").await;
+    assert_eq!(capture_tip(&handler), tip);
+}
+
+/// A newer text that capture refuses to store, here one with a secret, ends nothing: the document keeps its last copy. It rejects an end of the replaced revision ahead of the publication that replaces it.
+#[tokio::test]
+async fn a_refused_newer_text_leaves_the_last_copy() {
+    let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+    let doc = project.join("ARCHITECTURE.md");
+    std::fs::write(&doc, "# last copy\n").unwrap();
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    let last = captured_document(&store, "ARCHITECTURE.md");
+    std::fs::write(&doc, format!("# newer\n\n{CITED_SECRET}\n")).unwrap();
+    let (tip, refused) = (capture_tip(&handler), count(&handler, "documents_refused"));
+    document_pass(&handler, "base-2").await;
+    assert_eq!(count(&handler, "documents_refused") - refused, 1);
+    assert_eq!(capture_tip(&handler), tip);
+    assert_eq!(evidence_is_live(&store, &[last]), [true]);
+    assert_eq!(captured_paths(&store), ["ARCHITECTURE.md"]);
+}
+
+/// A row that ends because the project's repository identity changed takes its evidence along, while the row that the new identity publishes of the same text keeps its own.
+#[tokio::test]
+async fn a_changed_repository_identity_retires_the_earlier_rows_evidence() {
+    let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+    std::fs::write(project.join("ARCHITECTURE.md"), "# same text\n").unwrap();
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    let earlier = captured_document(&store, "ARCHITECTURE.md");
+    commit_repository(&project);
+    handler.source_capture.forget_memo_for_test();
+    document_pass(&handler, "base-2").await;
+    let current = captured_document(&store, "ARCHITECTURE.md");
+    assert_ne!(current.object_id, earlier.object_id);
+    assert_eq!(evidence_is_live(&store, &[earlier, current]), [false, true]);
+}
+
+/// Two routes of one project froze different lists, as an older session's harness and a newer one do, and the pass that composed last decides. It rejects a sweep made once for a list: the document that the older route published again would stay under a list that does not name it.
+#[tokio::test]
+async fn the_list_of_the_pass_that_composed_last_decides_between_two_routes() {
+    let both = ["ARCHITECTURE.md", "docs/GUIDE.md"];
+    let (handler, _dir, project) = capture_handler(docs_config(&both), true).await;
+    std::fs::create_dir_all(project.join("docs")).unwrap();
+    std::fs::write(project.join("ARCHITECTURE.md"), "# kept\n").unwrap();
+    std::fs::write(project.join("docs/GUIDE.md"), "# guide\n").unwrap();
+    let store = kernel_store(&handler);
+    for (round, list) in [&both[..], &both[..1], &both[..], &both[..1]]
+        .into_iter()
+        .enumerate()
+    {
+        rebind(&handler, &project, docs_config(list));
+        document_pass(&handler, &format!("base-{round}")).await;
+        assert_eq!(captured_paths(&store), list, "round {round}");
+    }
+}
+
+/// A document that a memory cites loses its row to each cause, a deleted file, a path off the list and a newer text, and its evidence is read by its id as before. It rejects an end that takes cited evidence, and one that gives up the row for the citation.
+#[tokio::test]
+async fn a_document_that_a_memory_cites_keeps_its_evidence_behind_its_rows_end() {
+    let paths = ["GONE.md", "EDITED.md", "UNLISTED.md"];
+    let (handler, _dir, project) = capture_handler(docs_config(&paths), true).await;
+    for path in paths {
+        std::fs::write(project.join(path), format!("# {path}\n")).unwrap();
+    }
+    document_pass(&handler, "base-1").await;
+    let store = kernel_store(&handler);
+    let cited = paths.map(|path| captured_document(&store, path));
+    for (path, row) in paths.iter().zip(&cited) {
+        cite(&store, &project, &format!("mem-{path}"), row);
+    }
+
+    rebind(&handler, &project, docs_config(&paths[..2]));
+    std::fs::remove_file(project.join("GONE.md")).unwrap();
+    std::fs::write(project.join("EDITED.md"), "# newer\n").unwrap();
+    document_pass(&handler, "base-2").await;
+    let newer = captured_document(&store, "EDITED.md");
+    assert_eq!(bytes_of(&store, &newer), "# newer\n");
+    assert_eq!(captured_paths(&store), ["EDITED.md"]);
+    assert_eq!(evidence_is_live(&store, &cited), [true; 3]);
+}
+
+/// What ends no document, each beside a document that does end: a pass that reuses its prompt block behind an emptied list, and, at the composition behind it, a document of another project and a row of another domain at paths that the list does not name. It rejects a sweep at a pass that composed nothing and a sweep by path alone.
+#[tokio::test]
+async fn a_reused_block_another_project_and_another_domain_end_no_document() {
+    let (handler, dir, project) = capture_handler(capture_config(true), true).await;
+    std::fs::write(project.join("ARCHITECTURE.md"), "# own\n").unwrap();
+    let window = [opencode_user("msg_u1", 1_700_000_000_000, "hello")];
+    pass(&handler, transform_with(&window, "base-1")).await;
+    settle(&handler).await;
+    let store = kernel_store(&handler);
+    let own = captured_document(&store, "ARCHITECTURE.md");
+
+    let other = dir.path().join("other");
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::write(other.join("STRUCTURE.md"), "# another project\n").unwrap();
+    document_pass_at(&handler, &other, 300, "base-o").await;
+    let of_other_project = captured_document(&store, "STRUCTURE.md");
+    publish_under_another_domain(&store, &project, "FOREIGN.md");
+    let of_other_domain = captured_document(&store, "FOREIGN.md");
+    let rows = [own, of_other_project, of_other_domain];
+    assert_eq!(evidence_is_live(&store, &rows), [true; 3]);
+
+    rebind(&handler, &project, docs_config(&[]));
+    let tip = capture_tip(&handler);
+    pass(&handler, transform_with(&window, "base-1")).await;
+    settle(&handler).await;
+    assert_eq!(capture_tip(&handler), tip);
+    assert_eq!(evidence_is_live(&store, &rows), [true; 3]);
+
+    document_pass(&handler, "base-2").await;
+    assert_eq!(captured_paths(&store), ["FOREIGN.md", "STRUCTURE.md"]);
+    assert_eq!(evidence_is_live(&store, &rows), [false, true, true]);
+}
+
+/// The stored prompt text of `session_id` in the Memory Store.
+fn stored_prompt(handler: &Handler, session_id: &str) -> String {
+    let loaded = handler.store().unwrap().load(session_id).unwrap();
+    let units = loaded.core.frozen_units.iter();
+    units.map(|unit| unit.frozen_payload.as_str()).collect()
+}
+
+/// An open session sends a deleted file's text until its next composition, and that composition ends the captured document.
+#[tokio::test]
+async fn an_open_session_sends_a_deleted_document_until_its_next_composition() {
+    let (handler, _dir, project) = capture_handler(capture_config(true), true).await;
+    let doc = project.join("ARCHITECTURE.md");
+    std::fs::write(&doc, "# deleted while open\n").unwrap();
+    let window = [opencode_user("msg_u1", 1_700_000_000_000, "hello")];
+    let first = pass(&handler, transform_with(&window, "base-1")).await;
+    settle(&handler).await;
+    assert!(first.to_string().contains("# deleted while open"));
+    std::fs::remove_file(&doc).unwrap();
+
+    let reused = pass(&handler, transform_with(&window, "base-1")).await;
+    settle(&handler).await;
+    assert!(reused.to_string().contains("# deleted while open"));
+    let store = kernel_store(&handler);
+    assert_eq!(captured_paths(&store), ["ARCHITECTURE.md"]);
+
+    let mut request = transform_with(&window, "base-1");
+    request["render_config"] = json!("recompose");
+    let composed = pass(&handler, request).await;
+    settle(&handler).await;
+    assert!(composed.to_string().contains("hello"));
+    assert!(!composed.to_string().contains("# deleted while open"));
+    assert_eq!(captured_paths(&store), [""; 0]);
+}
+
+/// The session's row in the Memory Store holds a listed document's text with source capture on and off, until the next composition replaces it or the session is deleted. With source capture off the Kernel holds no row of the document.
+#[tokio::test]
+async fn a_session_keeps_its_last_compositions_document_text_with_source_capture_off_too() {
+    for enabled in [false, true] {
+        let (handler, _dir, project) = capture_handler(capture_config(enabled), true).await;
+        let doc = project.join("ARCHITECTURE.md");
+        std::fs::write(&doc, "# first text\n").unwrap();
+        let window = [opencode_user("msg_u1", 1_700_000_000_000, "hello")];
+        pass(&handler, transform_with(&window, "base-1")).await;
+        settle(&handler).await;
+        assert!(stored_prompt(&handler, SESSION).contains("# first text"));
+        let captured = live(
+            &kernel_store(&handler),
+            OccurrenceClass::RepositoryDocuments,
+        );
+        assert_eq!(captured.len(), usize::from(enabled));
+
+        std::fs::write(&doc, "# second text\n").unwrap();
+        let mut request = transform_with(&window, "base-1");
+        request["render_config"] = json!("recompose");
+        pass(&handler, request).await;
+        settle(&handler).await;
+        let stored = stored_prompt(&handler, SESSION);
+        assert!(stored.contains("# second text") && !stored.contains("# first text"));
+
+        let deleted = delete_session(&handler, SESSION).await;
+        assert_eq!(deleted["ok"], true, "{deleted}");
+        assert!(!stored_prompt(&handler, SESSION).contains("# second text"));
+    }
 }
 
 fn nested_path_of(bytes: usize) -> String {

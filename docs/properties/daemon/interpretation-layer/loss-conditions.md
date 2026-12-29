@@ -92,7 +92,10 @@ does not use the named-file mount proof. A nested path is `Unreadable`.
 | `Oversize` | `project_docs.rs:250-252`, `:260` | skip, `documents_oversize` |
 | `NotUtf8` | `project_docs.rs:258-262` | skip, `documents_not_utf8` |
 
-A path that leaves the list is neither read nor retired.
+A path that leaves the list is not read. The next pass of the project that
+composes its block, behind an emptied list too, retires the live capture-domain
+row at that path. Each retirement takes along the evidence that no other live
+row cites.
 
 Every arm except `Text` and `Missing` skips and retires nothing. The identity
 is `[("project_id", P), ("repository_id", R), ("relative_path", name)]`
