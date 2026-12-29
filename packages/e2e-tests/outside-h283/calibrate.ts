@@ -363,7 +363,8 @@ const comparison: Comparison = {
     workflow: WORKFLOW,
     harnesses: [HARNESS],
     means,
-    inputs: INPUTS,
+    // `--deadline <ms>` states another deadline of a task than the scripted test's two minutes.
+    inputs: { ...INPUTS, time: { ...INPUTS.time, task_deadline_ms: Number(option("deadline") ?? INPUTS.time.task_deadline_ms) } },
     upstream: modelPlant ? modelPlant(baseModel) : baseModel,
     fixtureBin,
     dir,
