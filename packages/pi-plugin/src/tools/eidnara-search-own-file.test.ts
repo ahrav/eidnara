@@ -67,7 +67,8 @@ describe("eidnara_search over the session's own file", () => {
     });
 
     it("looks through the file where the daemon does not say what its summaries end on", async () => {
-        // A hit that a summary gives as well costs less than a turn that nothing finds.
+        // A hit that a summary gives as well costs less than a turn that nothing finds. A tool that left the file out
+        // where the daemon gave no answer would pass the other cases and find nothing here.
         const refusing = async (): Promise<string[]> => {
             throw new Error("the daemon is gone");
         };
