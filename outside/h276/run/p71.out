@@ -1,0 +1,41 @@
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-UI setStatus: ""
+[0.4s] PI-UI-DETAIL {}
+[0.4s] PI-OPEN session=01a2c32f-d8aa-7172-a1e0-3d1fc242c282 file=/data/tsw/tmp/h276.wfD0Fp/p/h/.pi/agent/sessions/--data-tsw-tmp-h276.wfD0Fp-p-w--/2026-12-29T19-03-42-507Z_01a2c32f-d8aa-7172-a1e0-3d1fc242c282.jsonl
+[0.4s] YOU: Good morning.
+[0.5s] PI-UI setStatus: ""
+[0.5s] PI-UI-DETAIL {}
+[0.5s] PI-MSG system: 
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.7s] PI-MSG assistant: Understood.
+[0.7s] PI-UI setStatus: ""
+[0.7s] PI-UI-DETAIL {}
+[0.8s] PI-UI setStatus: ""
+[0.8s] PI-UI-DETAIL {}
+[2.2s] YOU: Search what is stored.
+CALL eidnara_search {"query": "access token issued TOKQzqp16bQEND"}
+[2.2s] PI-UI setStatus: ""
+[2.2s] PI-UI-DETAIL {}
+[2.2s] PI-UI setStatus: ""
+[2.2s] PI-UI-DETAIL {}
+[2.3s] PI-MSG assistant: <toolCall eidnara_search>
+[2.3s] PI-TOOL eidnara_search isError=false result={"content":[{"type":"text","text":"Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"access token issued TOKQzqp16bQEND\" in the memories of /data/tsw/tmp/h276.wfD0Fp/p/w."}]}
+[2.3s] PI-MSG assistant: The tool ran. I have noted its result.
+[2.3s] PI-UI setStatus: ""
+[2.3s] PI-UI-DETAIL {}
+[2.4s] PI-UI setStatus: ""
+[2.4s] PI-UI-DETAIL {}
+[6.8s] PI-UI setWidget: ""
+[6.8s] PI-UI-DETAIL {}
+[6.8s] PI-UI setStatus: ""
+[6.8s] PI-UI-DETAIL {}
+[6.8s] PI-UI setStatus: ""
+[6.8s] PI-UI-DETAIL {}
+[6.9s] PI-EXIT code=0 signal=null
+[6.9s] DONE

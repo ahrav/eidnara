@@ -1,0 +1,4 @@
+[
+ {"say":"Search what is stored of the customer.\nCALL eidnara_search {\"query\": \"customer record CUSQzqo16eQEND Jane Example\"}"},
+ {"wait":1000}
+]

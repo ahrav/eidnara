@@ -17,9 +17,10 @@ const t0 = Date.now();
 const say = (line: string): void => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s] ${line}`);
 
 let child: ChildProcess | undefined;
+// biome-ignore lint/suspicious/noExplicitAny: the SDK's client, used loosely
 let client: any;
 let ended: AbortController | undefined;
-let sessionId: string | undefined;
+let sessionId: string | undefined = process.env.H276_SESSION;
 let port = 0;
 const query = { directory: DIR };
 

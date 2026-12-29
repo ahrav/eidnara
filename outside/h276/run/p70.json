@@ -1,0 +1,5 @@
+[
+ {"say":"Search what is stored.\nCALL eidnara_search {\"query\": \"access token issued TOKQzqp16bQEND\"}"},
+ {"say":"Search what is stored of the customer.\nCALL eidnara_search {\"query\": \"customer record CUSQzqp16eQEND Jane Example\"}"},
+ {"wait":1000}
+]

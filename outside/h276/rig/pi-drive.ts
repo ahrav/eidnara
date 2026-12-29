@@ -121,7 +121,8 @@ async function close(): Promise<void> {
     child = undefined;
 }
 
-await open(false);
+if (process.env.H276_SESSION) sessionFile = process.env.H276_SESSION;
+await open(Boolean(process.env.H276_SESSION));
 for (const step of steps) {
     if (typeof step.say === "string") {
         say(`YOU: ${step.say.slice(0, 300)}`);

@@ -1,0 +1,9 @@
+[0.6s] OC-SERVE Warning: OPENCODE_SERVER_PASSWORD is not set; server is unsecured.
+[0.7s] OC-SERVE opencode server listening on http://127.0.0.1:39465
+[5.0s] OC-OPEN session=ses_d3d087a6cffeJ6JV77PeJOTQ7B port=39465
+[5.0s] YOU: Search what is stored of the customer.
+CALL eidnara_search {"query": "customer record CUSQzqo16eQEND Jane Example"}
+[6.3s] OC-TOOL eidnara_search status=completed output="Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"customer record CUSQzqo16eQEND Jane Example\" in the memories of /data/tsw/tmp/h276.wfD0Fp/o/w.\n\nA model wrote these summaries. A later message can have changed what 
+[6.3s] OC-MSG assistant: The tool ran. I have noted its result.
+[12.3s] OC-EXIT code=null signal=SIGTERM
+[12.3s] DONE

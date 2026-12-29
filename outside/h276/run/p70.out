@@ -1,0 +1,44 @@
+[1.2s] PI-UI setStatus: ""
+[1.2s] PI-UI-DETAIL {}
+[1.2s] PI-UI setStatus: ""
+[1.2s] PI-UI-DETAIL {}
+[1.3s] PI-OPEN session=01a2c2f7-72d5-74bc-830c-dd87b3c07bcc file=/data/tsw/tmp/h276.wfD0Fp/p/h/.pi/agent/sessions/--data-tsw-tmp-h276.wfD0Fp-p-w--/2026-12-29T18-02-06-422Z_01a2c2f7-72d5-74bc-830c-dd87b3c07bcc.jsonl
+[1.3s] YOU: Search what is stored.
+CALL eidnara_search {"query": "access token issued TOKQzqp16bQEND"}
+[1.3s] PI-UI setStatus: ""
+[1.3s] PI-UI-DETAIL {}
+[1.3s] PI-MSG system: 
+[1.5s] PI-UI setStatus: ""
+[1.5s] PI-UI-DETAIL {}
+[1.5s] PI-UI setStatus: ""
+[1.5s] PI-UI-DETAIL {}
+[1.5s] PI-UI setStatus: ""
+[1.5s] PI-UI-DETAIL {}
+[1.5s] PI-MSG assistant: <toolCall eidnara_search>
+[1.6s] PI-TOOL eidnara_search isError=false result={"content":[{"type":"text","text":"Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"access token issued TOKQzqp16bQEND\" in the memories of /data/tsw/tmp/h276.wfD0Fp/p/w.\n\nA model wrote these summaries. A later messa
+[1.6s] PI-MSG assistant: The tool ran. I have noted its result.
+[1.6s] PI-UI setStatus: ""
+[1.6s] PI-UI-DETAIL {}
+[1.6s] PI-UI setStatus: ""
+[1.6s] PI-UI-DETAIL {}
+[3.1s] YOU: Search what is stored of the customer.
+CALL eidnara_search {"query": "customer record CUSQzqp16eQEND Jane Example"}
+[3.1s] PI-UI setStatus: ""
+[3.1s] PI-UI-DETAIL {}
+[3.1s] PI-UI setStatus: ""
+[3.1s] PI-UI-DETAIL {}
+[3.1s] PI-MSG assistant: <toolCall eidnara_search>
+[3.2s] PI-TOOL eidnara_search isError=false result={"content":[{"type":"text","text":"Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"customer record CUSQzqp16eQEND Jane Example\" in the memories of /data/tsw/tmp/h276.wfD0Fp/p/w.\n\nA model wrote these summaries. A la
+[3.2s] PI-MSG assistant: The tool ran. I have noted its result.
+[3.2s] PI-UI setStatus: ""
+[3.2s] PI-UI-DETAIL {}
+[3.2s] PI-UI setStatus: ""
+[3.2s] PI-UI-DETAIL {}
+[7.7s] PI-UI setWidget: ""
+[7.7s] PI-UI-DETAIL {}
+[7.7s] PI-UI setStatus: ""
+[7.7s] PI-UI-DETAIL {}
+[7.7s] PI-UI setStatus: ""
+[7.7s] PI-UI-DETAIL {}
+[7.7s] PI-EXIT code=0 signal=null
+[7.7s] DONE

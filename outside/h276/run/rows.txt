@@ -124,3 +124,17 @@
 == OpenCode zqo00c
    rows with zqo00c: 0
    files: 
+
+#### behind the agent's search (runs p70, p71, o70), read 19:05:26 UTC; Pi's count holds two rows of run p71 as well, the question in a new session and its answer "No results found for ...", which repeats the question; behind p70 alone it was 5 rows
+== Pi zqp16b
+   context/store.db history_segments.content: 1 row(s)
+   context/store.db history_segments.p1: 1 row(s)
+   context/store.db history_segments.p2: 1 row(s)
+   context/store.db tags.source_bytes: 4 row(s)
+   rows with zqp16b: 7
+== OpenCode zqo16e
+   context/store.db history_segments.content: 1 row(s)
+   context/store.db history_segments.p1: 1 row(s)
+   context/store.db history_segments.p2: 1 row(s)
+   context/store.db tags.source_bytes: 3 row(s)
+   rows with zqo16e: 6

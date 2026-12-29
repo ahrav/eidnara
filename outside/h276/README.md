@@ -55,6 +55,7 @@ they stood at the seat's end.
 | p18, o18, p24, o24, o28, p29, o29 | the real terminals: start notices, and how a call's name is shown |
 | o31, p31 | `opencode run` and `pi -p` over a list that cannot be read |
 | p66, p67, p68 | the prototype of the branch's first commit: Pi says once that its list cannot be read |
+| p70, p71, o70 | the agent's `eidnara_search` for a kept result: in the session that folded it, and in another |
 
 `pi-says-the-list-cannot-be-read.patch` is that commit's change as a file; `run/pi-plugin-tests.log` is the Pi
 plugin's whole test run with it.

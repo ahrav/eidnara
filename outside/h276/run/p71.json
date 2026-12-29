@@ -1,0 +1,5 @@
+[
+ {"say":"Good morning."},
+ {"say":"Search what is stored.\nCALL eidnara_search {\"query\": \"access token issued TOKQzqp16bQEND\"}"},
+ {"wait":1000}
+]
