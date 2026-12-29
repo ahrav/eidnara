@@ -476,6 +476,13 @@ async fn an_answer_of_the_model_is_not_kept_once_the_user_turned_capture_off() {
         (status.pending, status.prepared, status.completed),
         (1, 0, 0)
     );
+    // The harness ran the call all the same, and the user's no is no refusal of its answer.
+    let request = json!({"method": "session.status", "session_id": "ses"});
+    let shown = tool_body(handler.dispatch_value(test_route(7), request).await);
+    assert_eq!(
+        shown["model_usage"]["project"],
+        json!([{"kind": "extraction", "calls": 1, "unreported": 1, "refused": 0}])
+    );
 }
 
 /// Has `handler` ask the user's file under `home`, as the daemon does.

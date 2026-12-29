@@ -1,4 +1,5 @@
-//! Bounded, process-local accounting for daemon-owned model runs.
+//! Bounded, process-local accounting for daemon-owned model runs, and for the extraction calls that a harness runs
+//! under the daemon's lease and reports with its answer.
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
@@ -29,16 +30,19 @@ enum Kind {
     Summary,
     Sorting,
     Review,
+    Extraction,
 }
 
 impl Kind {
-    const ALL: [Self; 3] = [Self::Summary, Self::Sorting, Self::Review];
+    const ALL: [Self; 4] = [Self::Summary, Self::Sorting, Self::Review, Self::Extraction];
 }
 
-/// The daemon's project-wide calls. A summary always belongs to a session instead.
+/// The project-wide calls. A summary always belongs to a session instead. An extraction is a harness's own call:
+/// the capture queue it empties is the project's, whichever session's process holds the lease.
 pub(crate) enum ProjectKind {
     Sorting,
     Review,
+    Extraction,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -304,6 +308,7 @@ impl ModelUsage {
         let kind = match kind {
             ProjectKind::Sorting => Kind::Sorting,
             ProjectKind::Review => Kind::Review,
+            ProjectKind::Extraction => Kind::Extraction,
         };
         self.prepare(kind, || Scope::Project(project.to_owned()))
     }
@@ -329,7 +334,7 @@ impl ModelUsage {
     }
 
     /// Forgets a successfully deleted session by its id alone, as the stores delete it: under each harness and project,
-    /// and with the runs that had not settled yet. Project-wide sorting and review counts remain.
+    /// and with the runs that had not settled yet. Project-wide counts remain.
     pub(crate) fn forget_session(&self, session: &str) {
         let belongs = |scope: &Scope| matches!(scope, Scope::Session { session: kept, .. } if kept == session);
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);

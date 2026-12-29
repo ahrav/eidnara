@@ -738,14 +738,17 @@ async fn hosted_review_usage_and_the_recorded_gate_are_independent_in_status() {
                 .await,
         )
     };
+    // The rig stated its one rule under one capture lease and said nothing of what the call took: the project's
+    // row of the harness's own reading, and no review ahead of the worker.
+    let stated = json!({"kind": "extraction", "calls": 1, "unreported": 1, "refused": 0});
     review.set_switched_review(true);
     let switched = status().await;
     assert!(switched.get("recorded_review_usage_excluded").is_none());
-    assert!(switched.get("model_usage").is_none());
+    assert_eq!(switched["model_usage"]["project"], json!([stated]));
     review.set_activation(ActivationState::Open);
     let recorded = status().await;
     assert_eq!(recorded["recorded_review_usage_excluded"], true);
-    assert!(recorded.get("model_usage").is_none());
+    assert_eq!(recorded["model_usage"]["project"], json!([stated]));
 
     let worker = new_worker(
         &rig.handler,
@@ -768,7 +771,7 @@ async fn hosted_review_usage_and_the_recorded_gate_are_independent_in_status() {
         json!([{
             "kind": "review", "calls": 2, "unreported": 0, "refused": 0,
             "input": 24, "output": 14, "cache_read": 8, "cache_write": 0
-        }])
+        }, stated])
     );
     assert!(counted["model_usage"].get("session").is_none());
     assert_eq!(counted["recorded_review_usage_excluded"], true);
