@@ -35,6 +35,17 @@ const SPEAKER = new Map<unknown, string>(
     Object.entries({ user: "the user", other: "not the user" }),
 );
 
+/** The two shapes of a mask that stands for a secret: a copy of the daemon's `REDACTION_TOKEN_MARKERS`, which changes with it. */
+const MASK = /<REDACTED:|_REDACTED>/;
+/** A text without the blanks at its edges, by the daemon's `str::trim`: JavaScript's `trim` leaves U+0085. */
+const TRIMMED = /\P{White_Space}(?:.*\P{White_Space})?/su;
+
+/** Whether a memory's text no longer holds the quotation of its capture record. A session review trims the text alone, and the text and the record are masked apart, so neither difference tells of a rewrite. */
+function isRewritten(text: string, quote: unknown): boolean {
+    if (typeof quote !== "string" || MASK.test(text) || MASK.test(quote)) return false;
+    return !text.includes(TRIMMED.exec(quote)?.[0] ?? "");
+}
+
 /** A writer's text on one line, whole. */
 function whole(text: string): string {
     return shownPlainText(text, Number.POSITIVE_INFINITY);
@@ -60,11 +71,20 @@ function sourceLines(row: ReadRow): string[] {
     }
     const named = (value: unknown) =>
         typeof value === "string" && value !== "" ? whole(value) : NOT_RECORDED;
+    const text = row.decision?.payload.summary ?? "";
     // On a memory of the assistant's message the member can stand and means nothing (host wire protocol, section 7.9).
-    const isReport = row.decision?.payload.summary.startsWith("Assistant reported: ");
+    const speaker = text.startsWith("Assistant reported: ")
+        ? "the assistant (by capture's label)"
+        : (SPEAKER.get(line.speaker) ?? NOT_RECORDED);
+    // The label that told a report apart went with the old text, so the quotation of a rewritten one has no speaker either.
+    const opening = isRewritten(text, line.quote)
+        ? [
+              "This text is not the sentence that capture recorded: it was written later, and this answer cannot say by whom.",
+              "Rewritten from, as capture recorded it:",
+          ]
+        : ["Source, as the stored line names it:", `  who spoke: ${speaker}`];
     return [
-        "Source, as the stored line names it:",
-        `  who spoke: ${(!isReport && SPEAKER.get(line.speaker)) || NOT_RECORDED}`,
+        ...opening,
         `  session: ${named(line.session)}`,
         `  message: ${named(line.message)}`,
         typeof line.quote === "string"
