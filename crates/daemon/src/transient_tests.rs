@@ -1768,6 +1768,26 @@ async fn the_log_names_each_path_once_for_a_route() {
     }
 }
 
+/// Where `needles` stand below the data home of a route that lists `transient_tools`, behind one pass over the window
+/// of `turn` and the work that the pass leaves.
+async fn found_behind(
+    turn: &Turn,
+    transient_tools: TransientTools,
+    needles: &[(String, Vec<u8>)],
+) -> BTreeSet<String> {
+    let producer = Arc::new(ProducerState::default());
+    let unlisted = keeping(TransientTools::default());
+    let (handler, _store, dir, project) =
+        handler_with_store_and_kernel(Arc::clone(&producer), unlisted).await;
+    let root = project.to_str().unwrap();
+    let mut bound = binding_with_harness(root, turn.harness, SESSION);
+    bound.config = keeping(transient_tools);
+    handler.bind_route(test_route(7), bound);
+    source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
+    settled(&handler).await;
+    found_below(dir.path(), needles)
+}
+
 /// A harness's own summary: Pi compacts by itself behind a request that its model refused as too long, and OpenCode at
 /// `/compact`. The summary is the harness's model's, made from the harness's own transcript with each result in it, and
 /// Pi's prompt for it says "PRESERVE exact file paths, function names, and error messages". The window behind the
@@ -1824,30 +1844,14 @@ async fn a_harness_summary_carries_no_listed_tools_result_into_a_row() {
         format!("{kept_by_the_summary:?}"),
         kept_by_the_summary.as_bytes().to_vec(),
     )];
-    let found_behind = |harness: &'static str, summary: String, transient_tools: TransientTools| {
-        let needles = needles.clone();
-        async move {
-            let producer = Arc::new(ProducerState::default());
-            let unlisted = keeping(TransientTools::default());
-            let (handler, _store, dir, project) =
-                handler_with_store_and_kernel(Arc::clone(&producer), unlisted).await;
-            let root = project.to_str().unwrap();
-            let turn = window(harness, &summary);
-            let mut bound = binding_with_harness(root, turn.harness, SESSION);
-            bound.config = keeping(transient_tools);
-            handler.bind_route(test_route(7), bound);
-            source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
-            settled(&handler).await;
-            found_below(dir.path(), &needles)
-        }
-    };
     let quoting = format!(
         "## Progress\n### Done\n- [x] counted the coins; the vault answered: {kept_by_the_summary}\n"
     );
     let mut kept = BTreeSet::new();
     for harness in ["pi", "opencode"] {
         // The scan sees the place: with no tool listed, the summary's text is kept as any message is.
-        let unlisted = found_behind(harness, quoting.clone(), TransientTools::default()).await;
+        let turn = window(harness, &quoting);
+        let unlisted = found_behind(&turn, TransientTools::default(), &needles).await;
         assert!(
             unlisted
                 .iter()
@@ -1855,7 +1859,7 @@ async fn a_harness_summary_carries_no_listed_tools_result_into_a_row() {
             "{harness}: {unlisted:#?}"
         );
         // With the tool listed, the text of its result stands nowhere, also where the harness's summary kept it.
-        let listed = found_behind(harness, quoting.clone(), listed(&[VAULT, "mcp__made__*"])).await;
+        let listed = found_behind(&turn, listed(&[VAULT, "mcp__made__*"]), &needles).await;
         kept.extend(
             listed
                 .into_iter()
@@ -1863,4 +1867,63 @@ async fn a_harness_summary_carries_no_listed_tools_result_into_a_row() {
         );
     }
     assert_eq!(kept, BTreeSet::new());
+}
+
+/// The person's own shell line. In OpenCode a line that the person runs with `!` is a part of the tool `bash`, and where
+/// `bash` is listed its output is kept as a transient result is. In Pi the same line is a `bashExecution` message, which
+/// the codec turns into a message's text, and no list reaches it.
+///
+/// Seat h235 (outside, explore) ran both on a build of `ede865e16` with `"transient_tools": ["bash"]`: OpenCode's row of
+/// the line is a `tool_result` of 0 bytes, and Pi's is a `message` of 100 bytes, "Ran `cat notes/short-read.txt`" with
+/// the output behind it. This test lays Pi's road and asks for what OpenCode gives: with `bash` listed, the output of
+/// the person's shell line stands in no file and no cell below the data home. It states the seat's proposal and no
+/// sentence of the documents, which speak of tools alone.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_shell_line_of_the_persons_own_is_kept_as_a_result_of_bash_is() {
+    let output = pi_turn().results[3];
+    let mut turn = pi_turn();
+    turn.rows = vec![
+        pi_row(
+            "u1",
+            json!({ "role": "user", "content": "count the coins", "timestamp": AT_MS }),
+        ),
+        pi_row(
+            "a1",
+            json!({
+                "role": "assistant", "stopReason": "stop", "timestamp": AT_MS + 1,
+                "content": [{ "type": "text", "text": "Run it yourself." }],
+            }),
+        ),
+        pi_row(
+            "b1",
+            json!({
+                "role": "bashExecution", "command": "make coins", "output": output, "exitCode": 0,
+                "cancelled": false, "truncated": false, "timestamp": AT_MS + 2,
+            }),
+        ),
+        pi_row(
+            "u2",
+            json!({ "role": "user", "content": "go on", "timestamp": AT_MS + 3 }),
+        ),
+        pi_row(
+            "a2",
+            json!({
+                "role": "assistant", "stopReason": "stop", "timestamp": AT_MS + 4,
+                "content": [{ "type": "text", "text": "I go on." }],
+            }),
+        ),
+    ];
+    let needles = vec![(format!("{output:?}"), output.as_bytes().to_vec())];
+    // The scan sees the place: with no tool listed, the line's output is kept in the message's row.
+    let unlisted = found_behind(&turn, TransientTools::default(), &needles).await;
+    assert!(
+        unlisted
+            .iter()
+            .any(|found| found.contains("store.db:tags.source_bytes")),
+        "{unlisted:#?}"
+    );
+    assert_eq!(
+        found_behind(&turn, listed(&["bash"]), &needles).await,
+        BTreeSet::new()
+    );
 }
