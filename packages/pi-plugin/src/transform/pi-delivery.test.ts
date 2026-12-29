@@ -756,8 +756,8 @@ describe("Pi context handler in compaction-off mode", () => {
         }
     });
 
-    // Rejects a notice that an answer of the daemon makes due again.
-    it("tells a session that it is refused on this root once, also behind a pass that is applied", async () => {
+    // Rejects a notice that an answer of the daemon makes due again, and one that stays with a session that was let go.
+    it("tells a session that it is refused on this root once, also behind a pass that is applied, and once more behind a switch that was called off", async () => {
         writeUserConfig(CHAIN);
         let isRefused = false;
         const { call } = daemon((body) => {
@@ -772,13 +772,19 @@ describe("Pi context handler in compaction-off mode", () => {
                 ui: { notify: (message) => void notices.push(message) },
             });
             const notice = `${SESSION_UNRESOLVED_NOTICE} start anew.`;
-            for (const [refused, expected] of [
-                [false, []],
-                [true, [notice]],
-                [false, [notice]],
-                [true, [notice]],
+            for (const [before, expected] of [
+                ["applied", []],
+                ["refused", [notice]],
+                ["applied", [notice]],
+                ["refused", [notice]],
+                ["let go", [notice, notice]],
             ] as const) {
-                isRefused = refused;
+                isRefused = before !== "applied";
+                if (before === "let go")
+                    await harness.session.extensionRunner?.emit({
+                        type: "session_before_switch",
+                        reason: "new",
+                    });
                 await harness.session.prompt("go on");
                 expect(notices.filter((said) => said.includes("session_unresolved"))).toEqual([
                     ...expected,

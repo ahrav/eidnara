@@ -1230,6 +1230,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const overLimitNoticed = new Set<string>();
     const bareNoticed = new Set<string>();
     const refusedNoticed = new Set<string>();
+    const unresolvedNoticed = new Set<string>();
     /** What the status says of a session for as long as its requests are refused for what stands in it. */
     const refusedNotices = new Map<string, string>();
     /** Sessions whose requests are refused until one is served. A request that meets no daemon says nothing of it. */
@@ -1238,7 +1239,6 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const notUpNoticed = new Set<string>();
     const upAgainNoticed = new Set<string>();
     const stateNoticed = new Set<string>();
-    const unresolvedNoticed = new Set<string>();
     const keepsFailingNoticed = new Set<string>();
     // The names of missing models each session has been told of.
     const refusedModelsNoticed = new Map<string, Set<string>>();

@@ -10769,9 +10769,11 @@ describe("eidnara hook", () => {
 
     it("shows one toast in each session that the daemon refuses on this root, and none for another failure", async () => {
         useTempDataHome("hook-session-unresolved-");
-        let code = "transform_failed";
-        const fake = createFakeModuleClient(() => {
-            throw new HostCallError("terminal", "start anew.", code);
+        let code: string | undefined = "transform_failed";
+        const fake = createFakeModuleClient(({ body }) => {
+            if (code) throw new HostCallError("terminal", "start anew.", code);
+            const { native_messages } = body as { native_messages: unknown[] };
+            return recipeResponse(body, native_messages);
         });
         const client = createClientMock();
         const answers = [() => ({ error: "no TUI" })];
@@ -10783,8 +10785,9 @@ describe("eidnara hook", () => {
                 createDeps({ client, rustModeModuleClient: fake.client, liveSessionState }),
             ),
         );
-        const pass = async (sessionId: string): Promise<number> => {
+        const pass = async (sessionId: string, id = "m-1"): Promise<number> => {
             const messages = installOneRawMessage(sessionId);
+            Object.assign(messages[0]?.info ?? {}, { id });
             await hook["experimental.chat.messages.transform"]({}, { messages });
             await Bun.sleep(0);
             return client.tui.showToast.mock.calls.length;
@@ -10797,11 +10800,18 @@ describe("eidnara hook", () => {
         expect(client.tui.showToast).toHaveBeenLastCalledWith({
             body: { title: "Eidnara memory", message, variant: "warning", duration: 20_000 },
         });
-        expect(liveSessionState.standingNotices.get("ses-a")).toBe(message);
+        const stands = () => liveSessionState.standingNotices.get("ses-a");
+        expect(stands()).toBe(message);
+        // A pass that is applied in between ends the standing notice, and the next refused one brings back that alone. Its
+        // message has another id, so the answer that was applied does not go out again.
+        code = undefined;
+        expect([await pass("ses-a"), stands()]).toEqual([2, undefined]);
+        code = "session_unresolved";
+        expect([await pass("ses-a", "m-2"), stands()]).toEqual([2, message]);
         expect([await pass("ses-b"), await pass("ses-b")]).toEqual([3, 3]);
         expect([await pass("ses-child"), await pass("ses-child")]).toEqual([3, 3]);
         for (let other = 0; other < MAX_LIVE_USAGE_SESSIONS; other += 1) await pass(`ses-${other}`);
-        expect(await pass("ses-a")).toBe(3 + MAX_LIVE_USAGE_SESSIONS);
+        expect(await pass("ses-a", "m-2")).toBe(3 + MAX_LIVE_USAGE_SESSIONS);
     });
 
     it("says in a session whose requests are refused for what stands in it, and in its status until one is answered", async () => {
