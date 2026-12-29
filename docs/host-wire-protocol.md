@@ -1309,7 +1309,7 @@ A connected harness requests work with the common envelope and
 identifier. A `work` item names a model of the configured history-summarizer model chain, or, for a statement
 reading or a change reading, `memory.statement_reading.model` when it is set. While the chain is empty the host
 issues no lease, and a call that finds a source waiting answers `pending`.
-Section 8.2 gives the exceptions of an observational route, here and in the rest of this section: its work waits for no chain and names no `model`, its submit carries none, and its drained queue starts no judging.
+Section 8.2 gives the exceptions of an observational route, here and in the rest of this section: its work is made from the queued sources of its own session alone, waits for no chain and names no `model`, its submit carries none, and its drained queue starts no judging.
 Pi omits `model` when the session's model is a Pi virtual model. The host reserves
 at most one batch per queue (below), with at most 16 reservations
 overall, and then attempts already-frozen commits, which need no model.
