@@ -1,8 +1,10 @@
-//! The delete of one workspace's memory: an operator's `kernel.commit` of one `erase_project`, for the workspace or the
-//! existing project a Bind names. It is no operation of the contract. `docs/host-wire-protocol.md` states the
-//! operation and its answers in Section 7.17.
+//! What an operator does to one workspace's memory as a whole: a `kernel.commit` of one `erase_project`, or of one
+//! `archive_project`, for the workspace or the existing project a Bind names. Neither is an operation of the contract.
+//! `docs/host-wire-protocol.md` states the first and its answers in Section 7.17, and the second in the section on
+//! archiving a project's memory.
 
 use std::path::Path;
+use std::time::{Duration, UNIX_EPOCH};
 
 use portable_contract::{BindRequest, CONTRACT_VERSION, Refusal};
 use serde_json::{Value, json};
@@ -12,73 +14,150 @@ use crate::route::{self, Cause, Failure, NotOpened, Wire};
 use crate::seed::{Intent, SOURCE_KIND, WITHHELD, commit_within, committed, rejection, worded};
 use crate::{AVAILABLE, GatewayConfig, MEMORY_SOURCE, word};
 
-/// The domain tag of the digest a delete's operation key is taken from.
-const DELETE_TAG: &[u8] = b"eidnara.delete.v1";
-
-/// The producer of a delete, and the principal of the Bind that [`operator_bind`] gives an operator's act.
+/// The producer of an order, and the principal of the Bind that [`operator_bind`] gives an operator's act.
 const PRODUCER: &str = "eidnara-host";
-
-/// The audit cause of a delete, and the host session and the request id of its Bind.
-const CAUSE: &str = "workspace_delete_memory";
 
 /// The request's `deadline_ms`, behind which the daemon starts no batch and nothing of what follows the last one: no
 /// commit of the claims, no artifact and no checkpoint. The client waits 30 seconds for the answer; the rest of them is
 /// for a step that has begun by then, the last reads and the way back.
 const DEADLINE_MS: u64 = 25_000;
 
-/// One delete, as an operator orders it. It has no `Debug`, since no log line may hold its values.
-pub struct MemoryDelete {
+/// What an order does to the memory it names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MemoryAct {
+    Delete,
+    Archive,
+    Restore,
+}
+
+impl MemoryAct {
+    /// The act in the operator's lines and in the operation key.
+    fn word(self) -> &'static str {
+        match self {
+            Self::Delete => "delete",
+            Self::Archive => "archive",
+            Self::Restore => "restore",
+        }
+    }
+
+    /// The audit cause, and the host session and the request id of the Bind.
+    fn cause(self) -> &'static str {
+        match self {
+            Self::Delete => "workspace_delete_memory",
+            Self::Archive => "workspace_archive",
+            Self::Restore => "workspace_restore",
+        }
+    }
+
+    fn operation(self, operator: &str) -> Value {
+        match self {
+            Self::Delete => json!({"op": "erase_project", "operator_id": operator}),
+            Self::Archive | Self::Restore => json!({
+                "op": "archive_project",
+                "operator_id": operator,
+                "archived": self == Self::Archive,
+            }),
+        }
+    }
+
+    /// The line that an answer gives the operator, and whether the act is done; `None` where the answer does not establish
+    /// how the act went.
+    fn settled(self, answer: &Value) -> Option<(String, bool)> {
+        let nothing = |list: &Value| list.as_array().is_some_and(Vec::is_empty);
+        if committed(answer).is_none() || !nothing(&answer["tokens"]) || !nothing(&answer["merged"])
+        {
+            return None;
+        }
+        match (self, archived(&answer["archive"])) {
+            (Self::Delete, _) => {
+                let erase = &answer["erase"];
+                let done = erase["state"] == "done";
+                let pending = erase["state"] == "pending" && erase["cause"].is_string();
+                let whole = (done || pending) && nothing(&erase["joined"]);
+                whole.then(|| (erase.to_string(), done))
+            }
+            (Self::Archive, Some(Some((_, at)))) => {
+                Some((format!(r#"{{"state":"archived","at":"{at}"}}"#), true))
+            }
+            (Self::Restore, Some(None)) => Some((r#"{"state":"open"}"#.to_owned(), true)),
+            _ => None,
+        }
+    }
+}
+
+/// Who archived a workspace, and when, in UTC to the second.
+pub(crate) type Archived = (String, String);
+
+/// What the member `archive` of an answer says: `None` where it says nothing whole, and nobody where the workspace is open.
+pub(crate) fn archived(archive: &Value) -> Option<Option<Archived>> {
+    match archive["state"].as_str()? {
+        "open" => Some(None),
+        "archived" => {
+            let at = Duration::from_millis(archive["at_ms"].as_u64()?);
+            let operator = archive["operator_id"].as_str()?.to_owned();
+            Some(Some((operator, host_runtime::utc_time(UNIX_EPOCH + at))))
+        }
+        _ => None,
+    }
+}
+
+/// One act on a whole memory, as an operator orders it. It has no `Debug`, since no log line may hold its values.
+pub struct MemoryOrder {
+    pub act: MemoryAct,
     /// The workspace, as a Bind names it, in 1 to 256 bytes; also beside a directory.
     pub workspace: String,
     /// The root of an existing project, which alone then names the project. A directory below a checkout's root is
     /// refused: a harness can keep a memory of its own under it, and the root's is another. So is a path that the kernel
     /// follows to another directory than a Bind does.
     pub directory: Option<String>,
-    /// Who ordered the delete, in 1 to 512 bytes that are not all blank; the daemon stores it with each memory that the
-    /// delete takes. Where it takes messages alone, only the operation key's digest holds it.
+    /// Who ordered it, in 1 to 512 bytes that are not all blank. The daemon stores it with an archive, a restore and each
+    /// memory that a delete takes; where a delete takes messages alone, only the operation key's digest holds it.
     pub operator: String,
 }
 
-impl MemoryDelete {
-    /// Sends the delete over a route of its own and returns the member `erase` of the daemon's answer. The error is
-    /// the operator's line for every other end. What [`RecordErase::send`](crate::RecordErase::send) says of an
-    /// erase's lines, its values and the connection holds here, but that the refusal of a directory below a checkout's
+impl MemoryOrder {
+    /// Sends the order over a route of its own and returns the operator's JSON line, a delete's the member `erase` as the
+    /// daemon sent it, and whether the act is done. The error is the operator's line for every other end. What
+    /// [`RecordErase::send`](crate::RecordErase::send) says of an erase's lines, its values and the connection holds here, but that the refusal of a directory below a checkout's
     /// root, and of one whose path leads elsewhere, names both. A repeat with the same values is the same request to the
-    /// daemon, and yet it deletes again: every memory stored, and every message captured, since the last call goes too.
+    /// daemon, and yet it acts again: a delete takes every memory stored, and every message captured, since the last one,
+    /// and an archive or a restore sets its state where another order changed it since.
     ///
     /// # Panics
     ///
     /// Panics where a call that goes on to the connection runs outside a Tokio runtime with its I/O and time drivers.
-    pub async fn send(&self, config: &GatewayConfig) -> Result<Value, String> {
-        let refused = |refusal: &Refusal| refused_with(&word(refusal));
-        let bind = operator_bind(CAUSE, &self.workspace, self.directory.as_deref());
+    pub async fn send(&self, config: &GatewayConfig) -> Result<(String, bool), String> {
+        let act = self.act;
+        let refused = |refusal: &Refusal| refused_with(act, &word(refusal));
+        let bind = operator_bind(act.cause(), &self.workspace, self.directory.as_deref());
         let identity = Identity::of(&bind).map_err(|_| refused(&Refusal::MalformedRequest))?;
         if let (Some(given), Some(root)) = (&self.directory, identity.root_above(config)) {
-            return Err(refused_below(Path::new(given), &root));
+            return Err(refused_below(act, Path::new(given), &root));
         }
         let daemon = Wire::new(config.connection_file());
         let (route, root) = (route::open(&daemon, config, &identity).await)
-            .map_err(|failed| refused_with(&not_opened(&failed)))?;
+            .map_err(|failed| refused_with(act, &not_opened(&failed)))?;
         // A Bind applies `..` ahead of each link, and the directory can be another one since the check above. So behind the
         // open the path as it was given has to lead to the root that the route serves.
         if let Some(given) = &self.directory
             && std::fs::canonicalize(given).ok().as_ref() != Some(&root)
         {
             route.close().await;
-            return Err(refused_elsewhere(Path::new(given), &root));
+            return Err(refused_elsewhere(act, Path::new(given), &root));
         }
-        let operation = json!({"op": "erase_project", "operator_id": self.operator});
-        let digest = tagged_digest(DELETE_TAG, &[&self.operator]);
+        let operation = act.operation(&self.operator);
+        let tag = format!("eidnara.{}.v1", act.word());
+        let digest = tagged_digest(tag.as_bytes(), &[&self.operator]);
         let intent = Intent {
             producer: PRODUCER,
-            operation_key: &format!("delete-{digest}"),
+            operation_key: &format!("{}-{digest}", act.word()),
             actor: "operator",
-            cause: CAUSE,
+            cause: act.cause(),
         };
         let deadline = Some(DEADLINE_MS);
         let answer = commit_within(&route, &intent, SOURCE_KIND, operation, deadline).await;
         route.close().await;
-        begun(answer, &[&self.workspace, &self.operator])
+        begun(act, answer, &[&self.workspace, &self.operator])
     }
 }
 
@@ -105,20 +184,32 @@ pub(crate) fn not_opened((refusal, cause): &NotOpened) -> String {
     }
 }
 
-/// The refusal of `given`, a directory below `root`. A delete cannot be taken back, so no memory goes for a directory that
-/// can have meant another one.
-fn refused_below(given: &Path, root: &Path) -> String {
+/// The refusal of `given`, a directory below `root`, since it can have meant the memory of another directory. A delete
+/// cannot be taken back.
+fn refused_below(act: MemoryAct, given: &Path, root: &Path) -> String {
     let [given, root] = [given, root].map(one_line);
+    let would = match act {
+        MemoryAct::Delete => format!("take all memory of {root}"),
+        MemoryAct::Archive => format!("take all memory of {root} out of use"),
+        MemoryAct::Restore => format!("bring back all memory of {root}"),
+    };
+    let act = act.word();
     format!(
-        "delete refused: {given} is inside {root}, and the delete would take all memory of {root}; give that folder if you mean it; nothing was written"
+        "{act} refused: {given} is inside {root}, and the {act} would {would}; give that folder if you mean it; nothing was written"
     )
 }
 
 /// The refusal of `given`, a path that leads to another directory than `root`, for which the route was opened.
-fn refused_elsewhere(given: &Path, root: &Path) -> String {
+fn refused_elsewhere(act: MemoryAct, given: &Path, root: &Path) -> String {
     let [given, root] = [given, root].map(one_line);
+    let would = match act {
+        MemoryAct::Delete => "take",
+        MemoryAct::Archive => "take out of use",
+        MemoryAct::Restore => "bring back",
+    };
+    let act = act.word();
     format!(
-        "delete refused: {given} does not lead to {root}, whose memory the delete would take; give the folder by its own path, without a link or ..; nothing was written"
+        "{act} refused: {given} does not lead to {root}, whose memory the {act} would {would}; give the folder by its own path, without a link or ..; nothing was written"
     )
 }
 
@@ -127,14 +218,23 @@ fn one_line(path: &Path) -> String {
     path.to_string_lossy().replace(char::is_control, "?")
 }
 
-fn refused_with(word: &str) -> String {
-    format!("delete refused with {word}; nothing was written")
+fn refused_with(act: MemoryAct, word: &str) -> String {
+    format!("{} refused with {word}; nothing was written", act.word())
 }
 
-/// The member `erase` of an answer whose delete has begun, or the operator's line. As for an erase, the daemon decides
-/// `invalid` and `conflict` before it writes, every other answer without a whole delete leaves the outcome unknown, and
-/// no line holds one of `values`.
-fn begun(answer: Result<Value, Failure>, values: &[&str]) -> Result<Value, String> {
+/// What an answer says whose act was done or has begun, or the operator's line for another end. As for an erase, the
+/// daemon decides `invalid` and `conflict` before it writes, every other answer without a whole member leaves the
+/// outcome unknown, and no line of an error holds one of `values`.
+fn begun(
+    act: MemoryAct,
+    answer: Result<Value, Failure>,
+    values: &[&str],
+) -> Result<(String, bool), String> {
+    let may_have = match act {
+        MemoryAct::Delete => "begun",
+        MemoryAct::Archive | MemoryAct::Restore => "been written",
+    };
+    let word = act.word();
     let said = |text: &str| {
         worded(if values.contains(&text) {
             WITHHELD
@@ -145,36 +245,64 @@ fn begun(answer: Result<Value, Failure>, values: &[&str]) -> Result<Value, Strin
     let unknown = |kind: &str, reason: &str| {
         let reason = said(reason);
         format!(
-            "delete outcome unknown ({kind}: {reason}); the delete may have begun, so run the same command again"
+            "{word} outcome unknown ({kind}: {reason}); the {word} may have {may_have}, so run the same command again"
         )
     };
-    let mut answer = answer.map_err(|failure| match failure {
+    let answer = answer.map_err(|failure| match failure {
         Failure::NoEffect(code) if code == "host.invalid_params" => {
-            "delete rejected (host.invalid_params); nothing was written; a daemon older than this command answers so"
-                .to_owned()
+            format!(
+                "{word} rejected (host.invalid_params); nothing was written; a daemon older than this command answers so"
+            )
         }
-        Failure::NoEffect(code) => refused_with(&said(&code)),
+        Failure::NoEffect(code) => refused_with(act, &said(&code)),
         Failure::Unknown(code) => unknown(&said(&code), WITHHELD),
     })?;
     if let Some((kind, reason)) = rejection(&answer) {
         let reason = said(reason);
         return Err(format!(
-            "delete rejected ({kind}: {reason}); nothing was written"
+            "{word} rejected ({kind}: {reason}); nothing was written"
         ));
     }
+    if answer["state"]["kind"] == AVAILABLE
+        && let Some(settled) = act.settled(&answer)
+    {
+        return Ok(settled);
+    }
     let state = &answer["state"];
-    let erase = &answer["erase"];
-    let nothing = |list: &Value| list.as_array().is_some_and(Vec::is_empty);
-    let whole = committed(&answer).is_some()
-        && [&answer["tokens"], &answer["merged"], &erase["joined"]]
-            .into_iter()
-            .all(nothing)
-        && (erase["state"] == "done" || erase["state"] == "pending" && erase["cause"].is_string());
     match state["kind"].as_str() {
-        Some(AVAILABLE) if whole => Ok(answer["erase"].take()),
         Some(kind @ ("unavailable" | "invalid" | "conflict")) => {
             Err(unknown(kind, state["reason"].as_str().unwrap_or(WITHHELD)))
         }
         _ => Err(unknown("unrecognized_answer", WITHHELD)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An archive and a restore that overtook each other are each answered with the state that stands, and the command
+    /// that ordered the other one calls its outcome unknown.
+    #[test]
+    fn an_answer_establishes_the_act_whose_state_it_gives_and_no_other() {
+        let archived = json!({"state": "archived", "operator_id": "operator-1", "at_ms": 7_999});
+        let open = json!({"state": "open"});
+        let nameless = json!({"state": "archived", "at_ms": 7});
+        let settled = |act: MemoryAct, archive: &Value| {
+            act.settled(&json!({
+                "state": {"kind": "available"},
+                "receipt": {"commit_seq": 7, "replayed": true},
+                "known_as_of": 7, "tokens": [], "merged": [], "archive": archive,
+            }))
+        };
+        let (archive, restore) = (MemoryAct::Archive, MemoryAct::Restore);
+        let line = |line: &str| Some((line.to_owned(), true));
+        let told = r#"{"state":"archived","at":"1970-01-01T00:00:07Z"}"#;
+        assert_eq!(settled(archive, &archived), line(told));
+        assert_eq!(settled(restore, &open), line(r#"{"state":"open"}"#));
+        for (act, other) in [(archive, &open), (archive, &nameless), (restore, &archived)] {
+            assert_eq!(settled(act, other), None, "{act:?} {other}");
+        }
+        assert_eq!(settled(MemoryAct::Delete, &open), None);
     }
 }

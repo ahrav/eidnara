@@ -5,7 +5,7 @@
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::delete::{not_opened, operator_bind};
+use crate::delete::{Archived, archived, not_opened, operator_bind};
 use crate::identity::Identity;
 use crate::route::{self, Failure, Wire};
 use crate::seed::worded;
@@ -24,12 +24,17 @@ pub struct WorkspaceShow {
     pub directory: Option<String>,
 }
 
-/// What a workspace holds, with the members of the operator's line in their order.
+/// What a workspace holds and its state, with the members of the operator's line in their order.
 #[derive(Serialize)]
 pub struct Shown {
     memories: u64,
     kept_for_one_person: u64,
     state: &'static str,
+    /// The operator who archived the workspace, as given, and the time in UTC; neither where it is open.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    operator: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    at: Option<String>,
     /// The root that the directory resolved to, where one was given.
     #[serde(skip_serializing_if = "Option::is_none")]
     root: Option<String>,
@@ -37,7 +42,7 @@ pub struct Shown {
 
 impl WorkspaceShow {
     /// Sends the read over a route of its own. The error is the word of a refusal, of a daemon that was not reached or of an
-    /// answer without the two numbers. The daemon is sent digests of the workspace's id alone, so no word of its answer
+    /// answer without the two numbers or the state. The daemon is sent digests of the workspace's id alone, so no word of its answer
     /// repeats it, and a word holds no path. The connection is as a [`seed`](crate::seed) call's.
     ///
     /// # Panics
@@ -51,23 +56,30 @@ impl WorkspaceShow {
             .map_err(|failed| not_opened(&failed))?;
         let answer = route.request(&route.body("kernel.project.show")).await;
         route.close().await;
-        let [memories, kept_for_one_person] = counted(answer).map_err(|reason| worded(&reason))?;
+        let (memories, kept_for_one_person, archived) =
+            held(answer).map_err(|reason| worded(&reason))?;
+        let (operator, at) = archived.unzip();
         Ok(Shown {
             memories,
             kept_for_one_person,
-            state: "open",
+            state: if at.is_some() { "archived" } else { "open" },
+            operator,
+            at,
             root: (self.directory.is_some()).then(|| root.to_string_lossy().into_owned()),
         })
     }
 }
 
-/// The two numbers of an `available` answer, or why there are none.
-fn counted(answer: Result<Value, Failure>) -> Result<[u64; 2], String> {
+/// The two numbers of an `available` answer and who archived the workspace when, or why there is no answer.
+fn held(answer: Result<Value, Failure>) -> Result<(u64, u64, Option<Archived>), String> {
     let answer = answer.map_err(|(Failure::NoEffect(code) | Failure::Unknown(code))| code)?;
     let state = &answer["state"];
     let number = |member: &str| answer[member].as_u64();
-    match (number("memories"), number("kept_for_one_principal")) {
-        (Some(memories), Some(kept)) if state["kind"] == AVAILABLE => Ok([memories, kept]),
+    let numbers = (number("memories"), number("kept_for_one_principal"));
+    match (numbers, archived(&answer["archive"])) {
+        ((Some(memories), Some(kept)), Some(archived)) if state["kind"] == AVAILABLE => {
+            Ok((memories, kept, archived))
+        }
         _ => Err(state["reason"]
             .as_str()
             .unwrap_or("unrecognized_answer")

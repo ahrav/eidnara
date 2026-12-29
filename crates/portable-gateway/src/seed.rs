@@ -467,9 +467,15 @@ pub(crate) fn committed(answer: &Value) -> Option<u64> {
 /// nothing a commit's answer carries: no `receipt`, `known_as_of`, `tokens`, `merged` or `erase` with a value.
 pub(crate) fn rejection(answer: &Value) -> Option<(&str, &str)> {
     let state = &answer["state"];
-    let bare = ["receipt", "known_as_of", "tokens", "merged", "erase"]
-        .iter()
-        .all(|member| answer[*member].is_null());
+    let members = [
+        "receipt",
+        "known_as_of",
+        "tokens",
+        "merged",
+        "erase",
+        "archive",
+    ];
+    let bare = members.iter().all(|member| answer[*member].is_null());
     match (state["kind"].as_str(), state["reason"].as_str()) {
         (Some(kind @ ("conflict" | "invalid")), Some(reason))
             if !reason.is_empty() && reason != "internal" && bare =>

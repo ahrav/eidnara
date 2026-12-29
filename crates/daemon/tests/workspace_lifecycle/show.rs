@@ -259,6 +259,7 @@ async fn the_routed_read_answers_two_numbers_and_takes_no_member() {
     let ask = route_request("kernel.project.show", SESSION, project);
     let whole = json!({
         "state": {"kind": "available"}, "memories": 2, "kept_for_one_principal": 1,
+        "archive": {"state": "open"},
     });
     assert_eq!(daemon.call(ask.clone()).await, whole);
     assert_eq!(daemon.call_on(alice, ask.clone()).await, whole);
@@ -271,16 +272,16 @@ async fn the_routed_read_answers_two_numbers_and_takes_no_member() {
     );
 }
 
-/// A word that the entry does not know is a usage error with status 2, whose line names the three acts and not the word.
+/// A word that the entry does not know is a usage error with status 2, whose line names the five acts and not the word.
 ///
-/// Rejects a refusal that still names two acts, and one that repeats what was typed.
+/// Rejects a refusal that names fewer acts, and one that repeats what was typed.
 #[test]
-fn an_unknown_word_behind_workspace_names_the_three_acts() {
+fn an_unknown_word_behind_workspace_names_the_five_acts() {
     let root = tempfile::tempdir().expect("a data root");
     let (status, stdout, stderr) = ended(workspace_command(root.path(), "zebrine", &[]));
     assert_eq!((status, stdout.as_str()), (2, ""), "{stderr}");
     let first = stderr.lines().next().unwrap();
-    let acts = "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, or show --workspace <id> [--directory <dir>]";
+    let acts = "workspace takes erase-record --workspace <id> [--directory <dir>] --key <key> --operator <id> [--principal <name>], delete-memory --workspace <id> [--directory <dir>] --operator <id>, show --workspace <id> [--directory <dir>], archive --workspace <id> [--directory <dir>] --operator <id>, or restore --workspace <id> [--directory <dir>] --operator <id>";
     assert_eq!(first, format!("eidnara-host: {acts}"));
     assert!(!stderr.contains("zebrine"), "{stderr}");
 }
