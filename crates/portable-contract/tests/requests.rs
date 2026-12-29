@@ -2,9 +2,10 @@
 //! JSON value, and every other line is refused with `malformed_request`, nothing clamped.
 
 use portable_contract::{
-    BindRequest, Candidate, CorrectForm, EndRequest, FindRequest, Malformed, MemoryContent,
-    Operation, PutForm, ReachRequest, ReachSource, ReadRequest, Request, RetireForm, WriteForm,
-    WriteRequest, decode_request, decode_request_or_fault, request_fault,
+    Author, BindRequest, Candidate, CaptureForm, CaptureRequest, CorrectForm, EndRequest,
+    FindRequest, Malformed, MemoryContent, OfferForm, Operation, Part, PutForm, ReachRequest,
+    ReachSource, ReadRequest, Request, RetireForm, WriteForm, WriteRequest, decode_request,
+    decode_request_or_fault, request_fault,
 };
 use serde_json::{Value, json};
 
@@ -112,6 +113,25 @@ fn write_forms() -> [String; 3] {
         format!(r#""correct":{{"key":"k","revision":0,"content":{CONTENT}}}"#),
         r#""retire":{"key":"k","revision":0}"#.to_owned(),
     ]
+}
+
+const PART: &str = r#"{"id":"p-1","by":"user","text":"t"}"#;
+
+/// A `capture` that ends with these members, its form among them.
+fn capture(form: &str) -> String {
+    format!(r#"{{"capture":{{"request_id":"r-1","handle":"h","deadline_ms":10,{form}}}}}"#)
+}
+
+/// A `capture` that offers these parts.
+fn offer(parts: &str) -> String {
+    capture(&format!(r#""offer":{{"parts":[{parts}]}}"#))
+}
+
+/// `count` parts, each of an id of its own and of a text of `bytes` bytes.
+fn parts(count: usize, bytes: usize) -> String {
+    let text = "x".repeat(bytes);
+    let part = |n| format!(r#"{{"id":"p{n}","by":"tool","text":"{text}"}}"#);
+    (0..count).map(part).collect::<Vec<_>>().join(",")
 }
 
 #[test]
@@ -487,7 +507,7 @@ fn find_and_read_hold_no_field_for_a_project_a_user_or_a_harness() {
     }
 }
 
-/// No request states what a provider keeps: a member that names a retention class is refused in each of the six, a
+/// No request states what a provider keeps: a member that names a retention class is refused in each of the seven, a
 /// `write` of each form among them, and in an entry of a `reach` or of `candidates`, whatever word it holds. Each line
 /// without the member decodes. Rejects a request that can raise what is kept.
 #[test]
@@ -498,6 +518,7 @@ fn a_request_that_names_a_retention_class_is_refused() {
     let reach = reach(&reach_entries(1));
     let bind = BIND.replace("b-1", "r-1");
     let writes = write_forms().map(|form| write(&form));
+    let capture = offer(PART);
     let rows = [
         (&bind, r#""request_id":"r-1""#),
         (&find, r#""request_id":"r-1""#),
@@ -509,6 +530,8 @@ fn a_request_that_names_a_retention_class_is_refused() {
         (&writes[0], r#""request_id":"r-1""#),
         (&writes[1], r#""request_id":"r-1""#),
         (&writes[2], r#""request_id":"r-1""#),
+        (&capture, r#""request_id":"r-1""#),
+        (&capture, r#""by":"user""#),
     ];
     for (line, beside) in rows {
         decoded(line);
@@ -569,6 +592,7 @@ fn handles_and_source_names_are_bounded_in_each_request_that_holds_one() {
             reach(&reach_entries(1)).replace(r#""handle":"h""#, &format!(r#""handle":"{handle}""#)),
             END.replace(r#""handle":"h""#, &format!(r#""handle":"{handle}""#)),
             write(&write_forms()[2]).replace(r#""handle":"h""#, &format!(r#""handle":"{handle}""#)),
+            offer(PART).replace(r#""handle":"h""#, &format!(r#""handle":"{handle}""#)),
         ]
     };
     for line in handle("").into_iter().chain(handle(&"h".repeat(129))) {
@@ -633,6 +657,207 @@ fn handles_and_source_names_are_bounded_in_each_request_that_holds_one() {
         r#""source":"memory""#,
         &format!(r#""source":"{}""#, "s".repeat(64)),
     ));
+}
+
+/// Rejects a decoder that reads one author as another, that sorts the parts or that takes an id for a text.
+#[test]
+fn an_offer_decodes_to_its_parts_in_their_order_and_encodes_back() {
+    let line = offer(
+        r#"{"id":"b","by":"tool","text":"one"},{"id":"a","by":"user","text":"two"},{"id":"c","by":"assistant","text":"one"}"#,
+    );
+    let part = |id: &str, by, text: &str| Part {
+        id: id.to_owned(),
+        by,
+        text: text.to_owned(),
+    };
+    let parts = vec![
+        part("b", Author::Tool, "one"),
+        part("a", Author::User, "two"),
+        part("c", Author::Assistant, "one"),
+    ];
+    let request = Request::Capture(CaptureRequest {
+        request_id: "r-1".to_owned(),
+        handle: "h".to_owned(),
+        deadline_ms: 10,
+        form: CaptureForm::Offer(OfferForm { parts }),
+    });
+    assert_eq!(decoded(&line), request);
+}
+
+/// A `capture` holds one form, an object, and this crate defines `offer` alone: `work` and `result`, which the document
+/// names, are refused alone and beside an `offer`. Rejects a decoder that takes the first form and passes over a second.
+#[test]
+fn a_capture_of_two_forms_of_none_or_of_a_form_out_of_its_shape_is_refused() {
+    let one = format!(r#""offer":{{"parts":[{PART}]}}"#);
+    let and = |other: &str| format!("{one},{other}");
+    for (form, what, member) in [
+        (and(r#""work":{}"#), "unknown_member", None),
+        (
+            and(r#""result":{"work_id":"w","output":"o"}"#),
+            "unknown_member",
+            None,
+        ),
+        (and(&one), "repeated_member", Some("offer")),
+        (r#""work":{}"#.to_owned(), "unknown_member", None),
+        (
+            r#""result":{"work_id":"w","output":"o"}"#.to_owned(),
+            "unknown_member",
+            None,
+        ),
+        (
+            format!(r#""offer":[[{PART}]]"#),
+            "wrong_type",
+            Some("offer"),
+        ),
+        (r#""offer":"parts""#.to_owned(), "wrong_type", Some("offer")),
+        (r#""offer":null"#.to_owned(), "wrong_type", Some("offer")),
+        (r#""offer":{}"#.to_owned(), "missing_member", None),
+        (
+            format!(r#""offer":{{"parts":{PART}}}"#),
+            "wrong_type",
+            Some("offer"),
+        ),
+        (
+            format!(r#""offer":{{"parts":[{PART}],"source":"memory"}}"#),
+            "unknown_member",
+            None,
+        ),
+    ] {
+        let line = capture(&form);
+        refused_with_id(&line);
+        faults(&line, what, member);
+    }
+    let none = capture("").replace(r#""deadline_ms":10,"#, r#""deadline_ms":10"#);
+    refused_with_id(&none);
+    faults(&none, "missing_member", Some("offer"));
+}
+
+/// Every part states one author, a word of the contract as a string. Rejects a decoder that supplies an author where a
+/// part states none, that takes one of two or the one of a list, and one that reads a word in other letters.
+#[test]
+fn a_part_of_no_author_of_two_or_of_an_undefined_word_is_refused() {
+    let of_offer = Some("offer");
+    for (by, what, member) in [
+        ("", "missing_member", None),
+        (r#""by":["user","tool"],"#, "wrong_type", of_offer),
+        (r#""by":["user"],"#, "wrong_type", of_offer),
+        (r#""by":"user","by":"tool","#, "repeated_member", None),
+        (r#""by":"system","#, "out_of_range", of_offer),
+        (r#""by":"User","#, "out_of_range", of_offer),
+        (r#""by":"","#, "out_of_range", of_offer),
+        (r#""by":null,"#, "wrong_type", of_offer),
+        (r#""by":0,"#, "wrong_type", of_offer),
+        (r#""by":{"user":null},"#, "wrong_type", of_offer),
+    ] {
+        let part = PART.replace(r#""by":"user","#, by);
+        // The part at fault stands alone and behind a whole one.
+        for parts in [part.clone(), format!("{},{part}", parts(1, 1))] {
+            let line = offer(&parts);
+            refused_with_id(&line);
+            faults(&line, what, member);
+        }
+    }
+}
+
+/// The bounds count parts, the bytes of an id and the bytes of all texts together. Rejects a bound off by one, one that
+/// counts characters, one that holds each text alone to the bound of all, and one that takes an empty text beside another.
+#[test]
+fn each_value_of_an_offer_is_held_to_its_bound() {
+    let holds = |line: &str, is_inside: bool| {
+        if is_inside {
+            decoded(line);
+        } else {
+            refused_with_id(line);
+        }
+    };
+    let of_id = |id: &str| offer(&PART.replace("p-1", id));
+    let of_text =
+        |text: &str| offer(&PART.replace(r#""text":"t""#, &format!(r#""text":"{text}""#)));
+    for (count, is_inside) in [(0, false), (1, true), (32, true), (33, false)] {
+        holds(&offer(&parts(count, 1)), is_inside);
+    }
+    for (id, is_inside) in [
+        (String::new(), false),
+        ("i".repeat(128), true),
+        ("i".repeat(129), false),
+        ("\u{e9}".repeat(64), true),
+        ("\u{e9}".repeat(65), false),
+    ] {
+        holds(&of_id(&id), is_inside);
+    }
+    for (text, is_inside) in [
+        (String::new(), false),
+        (" ".to_owned(), true),
+        ("x".repeat(65_536), true),
+        ("x".repeat(65_537), false),
+        ("\u{e9}".repeat(32_768), true),
+        ("\u{e9}".repeat(32_769), false),
+    ] {
+        holds(&of_text(&text), is_inside);
+    }
+    // 32 texts of 2,048 bytes fill the bound, and one byte more in one of them passes it.
+    let full = parts(32, 2_048);
+    holds(&offer(&full), true);
+    holds(&offer(&full.replacen("xx", "xxx", 1)), false);
+    let two = parts(2, 1);
+    holds(&offer(&two), true);
+    holds(
+        &offer(&two.replacen(r#""text":"x""#, r#""text":"""#, 1)),
+        false,
+    );
+    // An id stands once, whatever else the two parts say.
+    let other = r#"{"id":"p-1","by":"tool","text":"u"}"#;
+    holds(&offer(&format!("{PART},{other}")), false);
+    holds(
+        &offer(&format!("{PART},{}", other.replace("p-1", "P-1"))),
+        true,
+    );
+    for (deadline, is_inside) in [("0", false), ("1", true), ("5000", true), ("5001", false)] {
+        let deadline = format!(r#""deadline_ms":{deadline}"#);
+        holds(
+            &offer(PART).replace(r#""deadline_ms":10"#, &deadline),
+            is_inside,
+        );
+    }
+}
+
+/// No member of a `capture`, of its form or of a part names an authority or turns a word on: each of these, in each of
+/// the three objects, is refused as one that no table lists.
+#[test]
+fn a_capture_holds_no_member_that_names_an_authority() {
+    let names =
+        "workspace principal host_session project harness model credential source operations";
+    for name in names.split(' ') {
+        let line = offer(PART);
+        for object in [r#"{"request_id""#, r#"{"parts""#, r#"{"id""#] {
+            let with = line.replace(object, &format!(r#"{{"{name}":"x",{}"#, &object[1..]));
+            assert_ne!(with, line);
+            refused_with_id(&with);
+            faults(&with, "unknown_member", None);
+        }
+    }
+}
+
+/// Only a `capture` hands a part in: a Find, a Read, a `write`, a `reach` and an `end` that carries a whole
+/// `offer` is refused for that member.
+#[test]
+fn an_offer_in_any_other_request_is_refused() {
+    let form = format!(r#""offer":{{"parts":[{PART}]}}"#);
+    decoded(&capture(&form));
+    let find = find_with("1", "10", "q");
+    let writes = write_forms().map(|form| write(&form));
+    let others = [
+        find,
+        READ.to_owned(),
+        reach(&reach_entries(1)),
+        END.to_owned(),
+    ];
+    for line in others.into_iter().chain(writes) {
+        decoded(&line);
+        let with = line.replace(r#""handle":"h""#, &format!(r#""handle":"h",{form}"#));
+        refused_with_id(&with);
+        faults(&with, "unknown_member", None);
+    }
 }
 
 #[test]
@@ -705,12 +930,12 @@ fn unknown_repeated_missing_and_misshapen_fields_are_refused() {
         r#""request_id":"r-1","#,
         r#""request_id":"r-1","request_id":"r-2","#,
     ));
-    // Of these the first five are words of Bind's `operations` that no request stands behind. Each is refused alone and
+    // Of these the first four are words of Bind's `operations` that no request stands behind. Each is refused alone and
     // around the members of a whole Find and of a whole Read, so that it is the name that the line is refused for.
     let whole = find_with("5", "10", "q");
     decoded(&whole);
     decoded(READ);
-    for word in ["capture", "select", "summarize", "edit", "infer", "erase"] {
+    for word in ["select", "summarize", "edit", "infer", "erase"] {
         for line in [
             format!(r#"{{"{word}":{{"request_id":"r-1"}}}}"#),
             whole.replacen("find", word, 1),
@@ -1000,7 +1225,8 @@ fn the_request_id_of_each_operation_is_bounded_and_read_back() {
     let find = find_with("1", "10", "q");
     let bind = BIND.replace("b-1", "r-1");
     let write = write(&write_forms()[2]);
-    for line in [bind, find, reach(&reach_entries(1)), END.to_owned(), write] {
+    let reach = reach(&reach_entries(1));
+    for line in [bind, find, reach, END.to_owned(), write, offer(PART)] {
         for request_id in [String::new(), "r".repeat(129)] {
             refused_without_id(&line.replace("r-1", &request_id));
         }
@@ -1151,7 +1377,9 @@ type Bounded = (usize, Box<dyn Fn(&str) -> String>, fn(usize) -> String);
 
 /// Each list that the range check bounds.
 fn bounded_lists() -> Vec<Bounded> {
-    use portable_contract::{MAX_CANDIDATE_FIELDS, MAX_CANDIDATES, MAX_LIST_ENTRIES};
+    use portable_contract::{
+        MAX_CANDIDATE_FIELDS, MAX_CANDIDATES, MAX_LIST_ENTRIES, MAX_OFFER_PARTS,
+    };
     let bind = |versions: &str, sources: &str, operations: &str| {
         format!(
             r#"{{"bind":{{"request_id":"r-1","versions":[{versions}],"workspace":"w","principal":"p","host_session":"s","sources":[{sources}],"operations":[{operations}]}}}}"#
@@ -1167,8 +1395,10 @@ fn bounded_lists() -> Vec<Bounded> {
     let candidate = |i: usize| format!(r#"{{"source":"s","key":"k{i}","revision":0,"fields":[]}}"#);
     let field = |_: usize| "\"f\"".to_owned();
     let entry = |i: usize| format!(r#"{{"source":"s{i}","workspace":"w"}}"#);
+    let part = |i: usize| format!(r#"{{"id":"p{i}","by":"tool","text":"t"}}"#);
     vec![
         (MAX_LIST_ENTRIES, Box::new(reach), entry),
+        (MAX_OFFER_PARTS, Box::new(offer), part),
         (
             MAX_LIST_ENTRIES,
             Box::new(move |e: &str| bind(e, r#""memory""#, r#""find""#)),
@@ -1277,7 +1507,7 @@ fn faults(line: &str, what: &str, member: Option<&str>) {
 type Member = (&'static str, &'static str, String, bool);
 
 /// Each request's members as its table of the contract document lists them.
-fn tables() -> [(&'static str, Vec<Member>); 6] {
+fn tables() -> [(&'static str, Vec<Member>); 7] {
     let member = |name, good, bad: &str, required| (name, good, bad.to_owned(), required);
     let long_query = format!("\"{}\"", "q".repeat(4097));
     let bind = vec![
@@ -1341,6 +1571,17 @@ fn tables() -> [(&'static str, Vec<Member>); 6] {
             false,
         ),
     ];
+    let capture = vec![
+        member("request_id", r#""r-1""#, r#""""#, true),
+        member("handle", r#""h""#, r#""""#, true),
+        member("deadline_ms", "500", "0", true),
+        member(
+            "offer",
+            r#"{"parts":[{"id":"p","by":"user","text":"t"}]}"#,
+            r#"{"parts":[]}"#,
+            true,
+        ),
+    ];
     [
         ("bind", bind),
         ("find", find),
@@ -1348,6 +1589,7 @@ fn tables() -> [(&'static str, Vec<Member>); 6] {
         ("reach", reach),
         ("end", end),
         ("write", write),
+        ("capture", capture),
     ]
 }
 
@@ -1400,7 +1642,7 @@ fn each_member_at_fault_is_named_with_the_rule_it_broke() {
             faults(&line(&twice), "repeated_member", Some(name));
             for value in ["null", r#"{"a":[1]}"#, "1.5", "1e999", &past_every_type] {
                 // A form is an object, so a member at fault is the form's own.
-                if *name == "retire" && value.starts_with('{') {
+                if ["retire", "offer"].contains(name) && value.starts_with('{') {
                     faults(&with(value), "unknown_member", None);
                 } else {
                     faults(&with(value), "wrong_type", Some(name));
@@ -1431,6 +1673,7 @@ fn a_line_of_another_outer_form_is_told_from_one_that_is_no_json() {
         r#"{"read":["r-1","h","memory","k",4,500]}"#.to_owned(),
         r#"{"erase":{"request_id":"r-1"}}"#.to_owned(),
         r#"{"write":["r-1","h","memory","w",500]}"#.to_owned(),
+        r#"{"capture":["r-1","h",500,{"parts":[{"id":"p","by":"user","text":"t"}]}]}"#.to_owned(),
         format!("{{{read},{read}}}"),
         format!(r#"{{{read},"find":{{}}}}"#),
         // The first operation is at fault, and the second is whole or names members of its own.
@@ -1552,6 +1795,28 @@ fn a_fault_inside_a_lists_entry_names_the_list_or_no_member() {
     ] {
         faults(&write(form), what, member);
     }
+    for (part, what, member) in [
+        (r#"["p-1","user","t"]"#, "wrong_type", Some("offer")),
+        (
+            r#"{"id":"p-1","by":"user","text":7}"#,
+            "wrong_type",
+            Some("offer"),
+        ),
+        (
+            r#"{"id":"","by":"user","text":"t"}"#,
+            "out_of_range",
+            Some("offer"),
+        ),
+        (r#"{"id":"p-1","by":"user"}"#, "missing_member", None),
+        (
+            r#"{"id":"p-1","by":"user","text":"t","handle":"h"}"#,
+            "unknown_member",
+            None,
+        ),
+    ] {
+        faults(&offer(part), what, member);
+    }
+    faults(&offer(&parts(33, 1)), "out_of_range", Some("offer"));
 }
 
 /// The place of a fault is counted in bytes of the line as it stands: a member behind text of several bytes a
@@ -1618,7 +1883,8 @@ fn every_member_of_the_request_types_can_be_named() {
         }),
     ];
     let writes = write_forms().map(|form| decoded(&write(&form)));
-    for request in requests.into_iter().chain(writes) {
+    let capture = decoded(&offer(PART));
+    for request in requests.into_iter().chain(writes).chain([capture]) {
         let whole = serde_json::to_value(&request).unwrap();
         let (operation, body) = whole.as_object().unwrap().iter().next().unwrap();
         for member in body.as_object().unwrap().keys() {

@@ -370,6 +370,31 @@ describe("daemon command contract", () => {
         expect(renderDaemonHuman(result("stop"))).not.toContain("Readiness");
     });
 
+    test("status tells a kernel with no required consumer as a warning and exits 0", async () => {
+        const told = harness((command) =>
+            result(command, {
+                readiness: {
+                    transport: { state: "ready", reason: "healthy" },
+                    kernel: { state: "ready", reason: "no_required_consumer" },
+                },
+                checks: [
+                    {
+                        id: "readiness.kernel",
+                        status: "warn",
+                        reason: "no_required_consumer",
+                        remediation: null,
+                    },
+                ],
+            }),
+        );
+
+        expect(await runDaemonCommand(["status"], told.dependencies)).toBe(0);
+        const lines = told.stdout.join("\n").split("\n");
+        expect(lines).toContain("Daemon status: running (healthy)");
+        expect(lines).toContain("Check readiness.kernel: warn (no_required_consumer)");
+        expect(told.stderr).toEqual([]);
+    });
+
     test("a daemon doctor that throws adds no harness storage line", async () => {
         const thrown = await daemonStorageCheck(async () => {
             throw new Error("no lifecycle result");
