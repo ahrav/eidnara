@@ -556,9 +556,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const elsewhere = FOREIGN_SESSION_ELSEWHERE_NOTICE;
         noticeSessionOnce(sessionId, foreignWarned, here, foreignWarnedElsewhere, elsewhere, true);
     };
-    // Model batches run detached from the idle checkpoint that schedules them, so the idle event
-    // returns before any extraction work. One drain per completed turn sees the user's message
-    // and the answer together.
+    // Model batches run detached from the checkpoint or the opening that schedules them, so the event
+    // returns before any extraction work. The drain of a completed turn sees the user's message and the
+    // answer together. That of an opening can meet the session's first prompt by itself, ahead of its answer.
     let isUnreadLogged = false;
     const memoryCaptureDrain = createMemoryCaptureDrain(captureClient, executeCapture, {
         onSettled: (scope, result) => {

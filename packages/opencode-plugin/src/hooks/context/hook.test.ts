@@ -4212,7 +4212,7 @@ describe("eidnara hook", () => {
             const lost =
                 "Eidnara gave up on 2 messages or parts of long ones: saving memories from them failed nine times, or they waited for more than seven days. 1 of 2 still waited after more than thirty days. ";
             const end = `Capture saved no memory from them. ${step}`;
-            // With a model named the whole of it has 87 words, twelve more than a notice that comes by itself can have.
+            // With a model named the whole of it has 86 words, eleven more than a notice that comes by itself can have.
             const rest = isCut ? " Eidnara's log has the rest." : "";
             expect(showToast.mock.calls.map(([toast]) => toast)).toMatchObject([
                 { body: { message: `${lost}${end}${rest}` } },
@@ -4989,14 +4989,20 @@ describe("eidnara hook", () => {
             it("reads nothing of the home directory unless the user allows it as a project", async () => {
                 const home = mkdtempSync(join(tmpdir(), "eidnara-opening-home-"));
                 const below = join(home, "notes");
-                mkdirSync(join(home, ".git"));
                 mkdirSync(below);
                 __setProjectIdentityTestHooks({ homeDirectory: () => home });
-                const cases = [home, below].flatMap((directory) =>
-                    [undefined, false, true].map((allowed) => [directory, allowed] as const),
+                // A folder below is the home directory's only where a repository starts there.
+                const places = [
+                    [home, false],
+                    [home, true],
+                    [below, true],
+                ] as const;
+                const cases = places.flatMap((place) =>
+                    [undefined, false, true].map((allowed) => [...place, allowed] as const),
                 );
                 try {
-                    for (const [directory, allow_home_project] of cases) {
+                    for (const [directory, isRepository, allow_home_project] of cases) {
+                        if (isRepository) mkdirSync(join(home, ".git"), { recursive: true });
                         const { hook, client, claims, answer } = openingHook({
                             config: { allow_home_project },
                         });
@@ -5005,8 +5011,9 @@ describe("eidnara hook", () => {
                         })) as never;
                         hook.drainForOpening(SESSION);
                         const asked = (await claims()).map(({ projectRoot }) => projectRoot);
-                        expect([directory, allow_home_project, asked]).toEqual([
+                        expect([directory, isRepository, allow_home_project, asked]).toEqual([
                             directory,
+                            isRepository,
                             allow_home_project,
                             allow_home_project ? [directory] : [],
                         ]);
