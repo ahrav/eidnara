@@ -626,6 +626,8 @@ struct Generator {
     release_1: bool,
     /// The seed is of the profile that sends each Find at two limits.
     prefixes: bool,
+    /// The seed is of the profile of version 2 alone, with aliases mapped and authors named in most places.
+    dense: bool,
 }
 
 impl Generator {
@@ -820,10 +822,11 @@ impl Generator {
         let author = if self.release_1 {
             None
         } else {
-            (self.rng.chance(45)).then(|| self.rng.below(self.principals))
+            (self.rng.chance(if self.dense { 70 } else { 45 }))
+                .then(|| self.rng.below(self.principals))
         };
         let author = author.map(|number| self.principal(number));
-        let own = author.is_some() && self.rng.chance(40);
+        let own = author.is_some() && self.rng.chance(if self.dense { 50 } else { 40 });
         let lineage = if self.rng.chance(60) {
             "eidnara_memory".to_owned()
         } else {
@@ -1190,6 +1193,7 @@ impl Generator {
         let roll = self.rng.below(100);
         let (versions, version) = match roll {
             _ if self.release_1 => (json!([1]), 1),
+            _ if self.dense => (json!([2]), 2),
             0..=29 => (json!([1]), 1),
             30..=79 => (json!([2]), 2),
             _ => (json!([1, 2]), 2),
@@ -1203,7 +1207,7 @@ impl Generator {
         }
         if version == 2 {
             for alias in ["team", "shop"] {
-                if self.rng.chance(45) {
+                if self.dense || self.rng.chance(45) {
                     sources.push(alias.into());
                 }
             }
@@ -1217,7 +1221,7 @@ impl Generator {
             _ => vec!["read".into()],
         };
         if version == 2 {
-            if self.rng.chance(80) {
+            if self.dense || self.rng.chance(80) {
                 operations.push("reach".into());
             }
             if self.rng.chance(50) {
@@ -1255,7 +1259,7 @@ impl Generator {
             ended: false,
         };
         // Most bindings that can map their aliases do so at once, so that Finds and Reads meet mapped aliases.
-        if mapping && self.rng.chance(60) {
+        if mapping && (self.dense || self.rng.chance(60)) {
             self.reach_on(at);
         }
         true
@@ -1425,7 +1429,9 @@ impl Generator {
         let (at, handle_of) = self.caller();
         let mut pool = self.listed(at);
         let mut sources: Vec<String> = Vec::new();
-        while !pool.is_empty() && (sources.is_empty() || self.rng.chance(45)) {
+        while !pool.is_empty()
+            && (sources.is_empty() || self.rng.chance(if self.dense { 75 } else { 45 }))
+        {
             sources.push(pool.swap_remove(self.rng.below(pool.len())));
         }
         if self.rng.chance(6) {
@@ -1502,7 +1508,7 @@ impl Generator {
             .filter(|source| *source != "memory" && *source != "host_records")
             .collect();
         // No build lists Read on `host_records`, and a case that asks it is not served.
-        let source = if aliases.is_empty() || self.rng.chance(70) {
+        let source = if aliases.is_empty() || self.rng.chance(if self.dense { 40 } else { 70 }) {
             "memory".to_owned()
         } else {
             aliases[self.rng.below(aliases.len())].clone()
@@ -1615,10 +1621,13 @@ fn generate(seed: u64) -> Value {
         .then_some((seed / 1000) % 13);
     let refusals = (2_000_000..3_000_000).contains(&seed);
     let names = (3_000_000..4_000_000).contains(&seed);
-    let crowded = (4_000_000..5_000_000).contains(&seed) || seed >= 7_000_000;
+    let crowded = (4_000_000..5_000_000).contains(&seed) || (7_000_000..8_000_000).contains(&seed);
     // From 7,000,000: the crowded profile with each Find sent at a larger limit and again at a smaller one, the second
     // held to be a prefix of the first.
-    let prefixes = seed >= 7_000_000;
+    let prefixes = (7_000_000..8_000_000).contains(&seed);
+    // From 8,000,000: version 2 alone, two or three workspaces and principals, each binding with two aliases that it
+    // maps at once, most memories written in a principal's name and half of those its own.
+    let dense = seed >= 8_000_000;
     // From 5,000,000: the plain profile cut short by the loss of the store, with every kind of call behind it.
     let lost = (5_000_000..6_000_000).contains(&seed);
     // From 6,000,000: what the pinned build of release 1 serves, version 1 and `memory` alone, in four cases of ten with
@@ -1638,7 +1647,9 @@ fn generate(seed: u64) -> Value {
         .collect();
     let outside = pool[rng.below(pool.len())];
     let principals = if crowded { 1 } else { 1 + rng.below(3) };
+    let principals = if dense { principals.max(2) } else { principals };
     let workspaces = if crowded { 1 } else { 1 + rng.below(3) };
+    let workspaces = if dense { workspaces.max(2) } else { workspaces };
     let name_shift = rng.below(7);
     let mut steps = Vec::new();
     let mut projects = Vec::new();
@@ -1687,6 +1698,7 @@ fn generate(seed: u64) -> Value {
         crowded,
         release_1,
         prefixes,
+        dense,
     };
     let puts = if crowded {
         12 + generator.rng.below(7)
@@ -1701,6 +1713,21 @@ fn generate(seed: u64) -> Value {
     while generator.steps.len() < budget && draws < 400 {
         draws += 1;
         let roll = generator.rng.below(100);
+        if dense {
+            match roll {
+                0..=13 => generator.put(),
+                14..=21 => generator.correct(),
+                22..=25 => generator.retire(),
+                26..=35 => generator.bind(),
+                36..=37 => generator.reach(),
+                38..=41 => generator.end(),
+                42..=71 => generator.find(),
+                72..=93 => generator.read(),
+                94..=96 => generator.close_one(),
+                _ => generator.restart(),
+            };
+            continue;
+        }
         if release_1 {
             match roll {
                 0..=11 => generator.put(),
@@ -2049,9 +2076,21 @@ fn run_seeds(out: &Path) {
                     .filter_map(|report| report["outcome"].as_str())
                     .collect();
                 let version = call["request"]["bind"]["versions"].to_string();
+                // Of a Find's results: those of a mapped alias, those of a principal's own record, and those of the host's.
+                let of = |held: &dyn Fn(&Value) -> bool| {
+                    (answer["results"].as_array().into_iter().flatten())
+                        .filter(|result| held(result))
+                        .count()
+                };
+                let aliased = of(&|result| {
+                    result["source"] != "memory" && result["source"] != "host_records"
+                });
+                let own = of(&|result| result["provenance"]["scope"] == "principal");
+                let hosted = of(&|result| result["source"] == "host_records");
+                let authored = usize::from(answer["provenance"]["author"].is_string());
                 writeln!(
                     calls,
-                    "{seed}\t{event}\t{}\t{}\t{results}\t{}\t{version}",
+                    "{seed}\t{event}\t{}\t{}\t{results}\t{}\t{version}\t{aliased}\t{own}\t{hosted}\t{authored}",
                     call["op"],
                     word(answer),
                     reports.join(",")

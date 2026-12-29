@@ -52,6 +52,7 @@ workspace id that is stated twice over its life.
 | from 5,000,000 | the plain profile cut short by the loss of the store, with every kind of call behind it |
 | from 6,000,000 | what the pinned build of release 1 serves: version 1 and `memory` alone, no author, at times one kind of text and the loss of the store |
 | from 7,000,000 | the crowded profile with each Find sent at a larger limit and again at a smaller one under `prefix_of` |
+| from 8,000,000 | version 2 alone: two or three workspaces and principals, each binding with two aliases mapped at once, most memories written in a principal's name |
 
 ## The files
 
