@@ -40482,6 +40482,40 @@ mod tests {
         assert!(deleted.contains("\"ok\":true"), "{deleted}");
     }
 
+    /// One message is shown by all its blocks, live, in a window that projects: neither with one of two blocks changed, nor with the first of them alone, nor with a third behind them, nor marked synthetic, nor beside a tool result behind the window's head whose call it lacks. The control: with both blocks, as the one message.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_stored_message_shown_in_part_or_as_synthetic_is_refused() {
+        let (handler, store, _dir, _roots) = session_routed_at_a_second_root().await;
+        let pair = |texts: &[&str]| {
+            let mut message = ck("pair", 1, "");
+            let blocks = texts.iter().map(|text| {
+                WireBlock::bare(BlockKind::Text {
+                    text: text.to_string(),
+                })
+            });
+            *message.ck.content_mut() = blocks.collect();
+            message
+        };
+        let whole = || pair(&["the first half", "the second half"]);
+        let own = call_transform_request(&handler, request(vec![whole()])).await;
+        assert_eq!(own["committed"], json!(true), "{own}");
+        assert_eq!(store.all_block_identities_for_test("ses")["pair"].len(), 2);
+        let mut synthetic = whole();
+        synthetic.ck.meta.synthetic = true;
+        for shown in [
+            vec![pair(&["the first half", "another half"])],
+            vec![pair(&["the first half"])],
+            vec![pair(&["the first half", "the second half", "a third part"])],
+            vec![synthetic],
+            vec![whole(), tool_result("result-0", 2, "done")],
+        ] {
+            assert_refused_at_the_second_root(&handler, &store, request(shown)).await;
+        }
+        let joined = request(vec![whole()]);
+        let joined = call_transform_request_on_channel(&handler, 8, joined).await;
+        assert_eq!(joined["status"], "ok", "{joined}");
+    }
+
     /// A session under the harness's own folds holds no block identity. A pass on a second root joins it where it shows each message that the cache row names, the first live one and the newest, and one that shows the one alone does not. A row that names none proves nothing, and neither does a session that holds a history segment. The joined pass is today's answer for two conversations whose hosts give their messages equal ids (limit (c) of this rule's ticket, #2160): the second root is then served the session's status. A change that cures it turns that case.
     #[tokio::test(flavor = "current_thread")]
     async fn a_session_without_block_identities_is_proven_by_the_ids_of_its_cache_row() {
@@ -40546,10 +40580,20 @@ mod tests {
         assert_refused_at_the_second_root(&handler, &store, whole()).await;
         store.replace_history_segments("ses", &[]).unwrap();
 
+        name(Some("m1"), None);
+        let mut blockless = ck("m1", 1, "");
+        blockless.ck.content_mut().clear();
+        let mut synthetic = ck("m1", 1, "m1");
+        synthetic.ck.meta.synthetic = true;
+        for first in [blockless, synthetic] {
+            let shown = request(vec![first, ck("x2", 2, "x2")]);
+            assert_refused_at_the_second_root(&handler, &store, shown).await;
+        }
+
         for (at, (first, newest, shown)) in [
             (Some("m1"), None, &["m1", "x2"][..]),
             (None, Some("m3#0"), &["x1", "m3"]),
-            (Some("m1"), Some("m3#0"), &["m1", "x2", "m3"]),
+            (Some("m1"), Some("m3#0"), &["x0", "m1", "x2", "m3", "x4"]),
         ]
         .into_iter()
         .enumerate()
@@ -40561,7 +40605,11 @@ mod tests {
             binding.config = harness_folds.clone();
             handler.bind_route(test_route(8), binding);
             name(first, newest);
-            let joined = call_transform_request_on_channel(&handler, 8, window(shown)).await;
+            let shown = (1..)
+                .zip(shown)
+                .map(|(ordinal, mid)| ck(mid, ordinal, "other bytes"));
+            let shown = request(shown.collect());
+            let joined = call_transform_request_on_channel(&handler, 8, shown).await;
             assert_eq!(joined["status"], "ok", "{joined}");
             let status = json!({ "method": "session.status", "session_id": "ses" });
             let status = call_dispatch_request_on_channel(&handler, 8, status).await;
@@ -40663,19 +40711,45 @@ mod tests {
             }
             let fork = fork_of(prior, constituents);
             let child = fork.to_string().replace("\"fork\"", "\"child\"");
-            let mut child: Value = serde_json::from_str(&child).unwrap();
-            for (subagent, edge) in [(true, 101), (false, 0)] {
-                child["is_subagent"] = json!(subagent);
-                child["descent_edge_id"] = json!(edge);
-                let passed = answer_on(&handler, 19, child.clone()).await;
-                assert!(passed.contains("\"action\":\"PASSTHROUGH\""), "{passed}");
+            let child: Value = serde_json::from_str(&child).unwrap();
+            let edges = |last: &str, count: u64| -> Value {
+                let hop = |at: u64| {
+                    let to = if at == count { last } else { "a hop" };
+                    json!(["ses", to, 1 + at])
+                };
+                (1..=count).map(hop).collect()
+            };
+            for malformed in [
+                json!({ "is_subagent": true }),
+                json!({ "descent_edge_id": 0 }),
+                json!({ "prior_conversation_key": "", "constituents": edges("child", 1) }),
+                json!({ "constituents": edges("child", 6) }),
+                json!({ "constituents": edges("elsewhere", 1) }),
+            ] {
+                let mut child = child.clone();
+                let members = malformed.as_object().unwrap().clone();
+                child.as_object_mut().unwrap().extend(members);
+                let passed = answer_on(&handler, 19, child).await;
+                let action = "\"action\":\"PASSTHROUGH\"";
+                assert!(passed.contains(action), "{malformed}: {passed}");
                 assert!(!store.has_history_segments("child").unwrap());
             }
             passes_settled(&handler).await;
             let rows = rows_of_each_table(&store);
-            for _ in 0..2 {
-                let refused = answer_on(&handler, 18, fork.clone()).await;
-                assert_eq!(refused, ANOTHER_ROOTS_SESSION, "{prior}");
+            let mut longest = fork.clone();
+            longest["constituents"] = json!([
+                ["unrooted", "ses", 2],
+                ["ses", "b", 3],
+                ["b", "c", 4],
+                ["c", "d", 5],
+                ["d", "fork", 6],
+            ]);
+            let mut shows_the_prior = fork.clone();
+            let messages = shows_the_prior["messages"].as_array_mut().unwrap();
+            messages.push(json!(ck("m1", 3, "a")));
+            for refused in [&fork, &fork, &longest, &shows_the_prior] {
+                let answer = answer_on(&handler, 18, refused.clone()).await;
+                assert_eq!(answer, ANOTHER_ROOTS_SESSION, "{prior}");
                 assert!(rows_of_each_table(&store) == rows, "{prior}");
             }
             let descended = answer_on(&handler, 17, fork).await;
@@ -47206,6 +47280,43 @@ mod tests {
             "nothing written for the second root"
         );
         assert_eq!(harness.classifications().len(), 1);
+    }
+
+    /// A route whose memory is off is told so at a root without the session's lineage, in the words that it has for a session with none, and no store is read for either. What the route itself lacks is answered ahead of that.
+    #[tokio::test(flavor = "current_thread")]
+    async fn memory_classifier_run_task_with_memory_off_tells_nothing_of_the_session() {
+        let (handler, store, _dir, roots) = session_routed_at_a_second_root().await;
+        for (channel, session) in [(20, "ses"), (21, "fresh")] {
+            let root = roots[1].to_str().unwrap();
+            let mut off = binding_with_harness(root, OPENCODE_HARNESS, session);
+            off.config.memory_enabled = false;
+            handler.bind_route(test_route(channel), off);
+        }
+        let run = |session: &str| json!({ "method": "memory_classifier.run_task", "session_id": session });
+        passes_settled(&handler).await;
+        store.start_statement_work_ledger();
+        let elsewhere = answer_on(&handler, 20, run("ses")).await;
+        let fresh = answer_on(&handler, 21, run("fresh")).await;
+        assert!(store.take_statement_work().is_empty());
+        assert!(
+            elsewhere.starts_with("authority_not_module: "),
+            "{elsewhere}"
+        );
+        assert_eq!(elsewhere, fresh);
+        for (route, session, code) in [
+            (30, "ses", "route_unbound: "),
+            (20, "fresh", "session_mismatch: "),
+        ] {
+            let answer = answer_on(&handler, route, run(session)).await;
+            assert!(answer.starts_with(code), "{answer}");
+        }
+        // The control: with memory on the same route is refused, and the ledger holds what the rule read.
+        store.start_statement_work_ledger();
+        assert_eq!(
+            answer_on(&handler, 8, run("ses")).await,
+            ANOTHER_ROOTS_SESSION
+        );
+        assert!(!store.take_statement_work().is_empty());
     }
 
     /// Two roots hold one authority project, and the session's lineage is on the first. The task sent from the second is refused ahead of the receipt, the model and the kernel, also behind the first root's own run of the command, whose receipt it would else be told of.

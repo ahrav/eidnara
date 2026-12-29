@@ -1579,6 +1579,21 @@ async fn a_refused_pass_queues_none_of_its_answers() {
     runner.join_all().await;
 }
 
+/// The rule stands ahead of the admission: with no permit left a pass of another conversation at the second root is refused as with one, and the own root's pass, which the rule lets by, finds the queue full.
+#[tokio::test(flavor = "current_thread")]
+async fn a_pass_at_a_second_root_is_refused_while_the_admission_is_full() {
+    let (handler, _store, _dir, _roots) = session_routed_at_a_second_root().await;
+    let runner = JoinedUnitRunner::default();
+    let permits = u32::try_from(TRANSFORM_ADMISSION_PERMITS).unwrap();
+    let admission = Arc::clone(&handler.transform_admission);
+    let _all = admission.try_acquire_many_owned(permits).unwrap();
+    for (route, code) in [(8, "session_unresolved"), (7, "queue_full")] {
+        let pass = request(vec![ck("x1", 1, "another conversation")]);
+        let pass = handler.handle_transform_with_runner(test_route(route), pass, &runner);
+        assert_eq!(error_code(watchdog(pass).await), code, "route {route}");
+    }
+}
+
 /// On a root without the session's lineage, what a request or its route lacks is answered ahead of the refusal, and the refusal ahead of a series that the session's own root collects. A series is decided on its assembled request: refused, it leaves no staged page and changes nothing that `held` reads, and one whose first page alone shows a stored message is let in.
 #[tokio::test(flavor = "current_thread")]
 async fn a_pass_at_a_second_root_is_refused_in_its_place_and_as_a_whole_series() {
