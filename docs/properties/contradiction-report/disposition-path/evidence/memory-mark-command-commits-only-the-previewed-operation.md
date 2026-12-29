@@ -17,15 +17,15 @@ today.
 - One operation: `const operation: DispositionOperation = {op:
   "disposition", object_id, event}`, plus `evidence_id` and `evidence_ref`
   when the user gave them (PR A) (`packages/opencode-plugin/src/shared/
-  memory-mark-command.ts:427-434`); both calls send `operations:
-  [operation]` with the same `intent` object (`:435-443`, `:449`, `:535`).
+  memory-mark-command.ts:428-435`); both calls send `operations:
+  [operation]` with the same `intent` object (`:436-444`, `:450`, `:536`).
 - Intent: `actor: input.actor`; `operationId: input.operationId`, which
   the callers derive with `memoryMarkOperationId(sessionId, args)` (PR A
   moved the derivation to the callers, in the current tree `command-handler.ts:559`,
   `pi-plugin/src/commands/eidnara-memory-mark.ts:222`); `cause =
   commandLine(args)`, which appends the evidence flags
   (`packages/opencode-plugin/src/shared/memory-mark-command.ts#commandLine`);
-  `sourceKind` defaults to `"user"` (`memory-mark-command.ts:436` and `:441`).
+  `sourceKind` defaults to `"user"` (`memory-mark-command.ts:437` and `:442`).
 - Way back (#2112): for `explicit_reject` and `quarantine` `judgeWayBack`
   sends one more preview, `[operation, mark_stale]`, under a key that nothing
   commits, once the mark's own preview denied nothing. Its verdicts decide the
@@ -39,23 +39,23 @@ today.
 - `verdictFor` returns null unless `results.length == 1` and the single
   verdict's `object_id` and `event` equal the operation's, and a denial leaves
   the disposition as it was (`packages/opencode-plugin/src/shared/memory-mark-command.ts#verdictFor`).
-- Preview branch: `refused/preview` on a non-available state (`memory-mark-command.ts:465`);
+- Preview branch: `refused/preview` on a non-available state (`memory-mark-command.ts:466`);
   when `receipt` is present (replay) the preview judges nothing and
-  confirmation is skipped (`:469`); a null verdict is `refused/preview`
-  with `invalid("internal")` (`:470-472`); `denied` returns before any
-  commit (`:473`); confirmation only when `visibility_changes &&
-  !args.confirmed`, asked once (`:492-501`).
-- `isCancelled` is checked before the commit (`:532`).
-- Commit branch: non-available is `refused/commit` (`:538-542`); a null
+  confirmation is skipped (`:470`); a null verdict is `refused/preview`
+  with `invalid("internal")` (`:471-473`); `denied` returns before any
+  commit (`:474`); confirmation only when `visibility_changes &&
+  !args.confirmed`, asked once (`:493-502`).
+- `isCancelled` is checked before the commit (`:533`).
+- Commit branch: non-available is `refused/commit` (`:539-543`); a null
   verdict is `unavailable("outcome_unknown")` because a receipt exists
-  (`:543-551`); `denied` from the commit is reported as `denied` (`:554`);
-  otherwise `applied` with `commitSeq` and `replayed` (`:555-561`).
+  (`:544-552`); `denied` from the commit is reported as `denied` (`:555`);
+  otherwise `applied` with `commitSeq` and `replayed` (`:556-562`).
 - Actors in the current tree: `user:opencode` (`packages/opencode-plugin/src/hooks/context/command-handler.ts#MEMORY_MARK_ACTOR`),
   `user:pi` (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts#PI_MEMORY_MARK_ACTOR`).
 - Client: `targetIds` collects tokens for `supersede_decision` and
-  `retire_decision` only (`packages/opencode-plugin/src/shared/kernel-client/client.ts:764-771`), so a disposition commit
+  `retire_decision` only (`packages/opencode-plugin/src/shared/kernel-client/client.ts:785-792`), so a disposition commit
   sends no tokens; `previewDispositions` sends `commitBody(.., true)`,
-  which adds `preview: true` (`:716-761`, `:899`, `:915`).
+  which adds `preview: true` (`:737-782`, `:920`, `:936`).
 - Tests: the suite at `memory-mark-command.test.ts:488`, with the mismatched-
   verdict matrix at `:1543` and that of the advisory preview at `:1296`; PR A adds `:330` (both bodies carry the same
   operation with its evidence and `source_kind: "user"`), `:357`, and

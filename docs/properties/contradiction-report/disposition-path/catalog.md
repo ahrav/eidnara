@@ -104,7 +104,7 @@ References consulted and why:
 
 Every record is labelled individually. The shared evidence for
 `default-production` on the route is one fact: the method match at
-`crates/daemon/src/lib.rs:16522` dispatches `"kernel.commit"` to
+`crates/daemon/src/lib.rs:16532` dispatches `"kernel.commit"` to
 `handle_kernel_commit` with no `#[cfg]` attribute, in a default build with
 no configuration. The TypeScript command is registered in both harnesses:
 `packages/pi-plugin/src/index.ts:1153` and
@@ -143,7 +143,7 @@ preconditions, never the violation.
 ### disposition-admission-copies-the-subjects-prior-classes
 
 Type: safety
-Reachability: default-production - `crates/daemon/src/lib.rs:16522` dispatch; the five
+Reachability: default-production - `crates/daemon/src/lib.rs:16532` dispatch; the five
 `DispositionEvent` variants parse from any plugin `kernel.commit` body.
 Status: active
 Exercised: partial - route tests land all five events under
@@ -203,12 +203,13 @@ Open questions:
 ### disposition-never-raises-maturity-and-withdraws-effective-support
 
 Type: safety
-Reachability: default-production - `crates/daemon/src/lib.rs:16522`; every disposition event
+Reachability: default-production - `crates/daemon/src/lib.rs:16532`; every disposition event
 reaches `evaluate_admission` through `record_admission`
 (`crates/kernel/src/admission.rs#record_admission`).
 Status: active
 Exercised: partial - evaluator unit tests cover the withdrawal
-(`admission.rs:7220`, `:6801`); kernel integration tests cover
+(`crates/kernel/src/admission.rs#non_active_dispositions_withdraw_effective_support`,
+`crates/kernel/src/admission.rs#an_event_that_names_a_disposition_keeps_its_own_outcome`); kernel integration tests cover
 `MarkStale` on a `CodeObserved` subject (`kernel_admission.rs:2735`).
 PR A route tests read `maturity` and `effective_maturity` after a dispute:
 `crates/daemon/tests/kernel_routes.rs#a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` (historical kept, effective `candidate`) and
@@ -237,9 +238,8 @@ from the route.
 Confidence: high - [evidence](evidence/disposition-never-raises-maturity-and-withdraws-effective-support.md).
 Read `evaluate_admission` lines `:348-472` and `event_can_raise_support`
 (`crates/kernel/src/admission.rs#event_can_raise_support`), which lists no disposition event.
-Existing check: `admission.rs:7220`
-(`non_active_dispositions_withdraw_effective_support`), `:6801`
-(`an_event_that_names_a_disposition_keeps_its_own_outcome`),
+Existing check: `crates/kernel/src/admission.rs#non_active_dispositions_withdraw_effective_support`,
+`crates/kernel/src/admission.rs#an_event_that_names_a_disposition_keeps_its_own_outcome`,
 `kernel_admission.rs:2735` (`dispositions_and_sensitivity_only_reduce_
 visibility`). Status unaudited.
 Impact: a disposition that raised maturity would let a plugin promote
@@ -253,7 +253,7 @@ Open questions:
 ### disposition-approval-requirement-follows-the-restrictiveness-order
 
 Type: safety
-Reachability: default-production - `crates/daemon/src/lib.rs:16522`; `approval_object_id` is
+Reachability: default-production - `crates/daemon/src/lib.rs:16532`; `approval_object_id` is
 an optional request field (`commit.rs:184-185`).
 Status: active
 Exercised: partial - route tests cover Active to each of the five
@@ -276,7 +276,7 @@ Check: `always` - for each disposition result `r` with prior `p`: if
 cited or stored approval is invalid then `r.disposition == p.disposition
 && r.outcome == "deny" && r.denied == true` and one new
 `admission_decisions` row exists; else `r.disposition ==
-requested(event)`. Table at `admission.rs:5632-5639`, rule at `:428-437`,
+requested(event)`. Table at `crates/kernel/src/admission.rs#disposition_restrictiveness`, rule at `crates/kernel/src/admission.rs:448-458`,
 `denied` derivation at `commit.rs:1061-1064`. Every evaluation, so `always`.
 Fault/timing angle: the approval's authority changing between preview and
 commit; an approval quarantined earlier in the same envelope
@@ -305,7 +305,7 @@ Open questions:
 ### disposition-operation-carries-no-evidence-and-refuses-unknown-fields
 
 Type: safety
-Reachability: default-production - `crates/daemon/src/lib.rs:16522`; strict parsing applies
+Reachability: default-production - `crates/daemon/src/lib.rs:16532`; strict parsing applies
 to every body after envelope keys are stripped (`crates/daemon/src/kernel_routes/mod.rs#parse_request_body`).
 Status: invalidated
 Exercised: not yet - the record was invalidated by PR A before a test
@@ -511,7 +511,7 @@ Open questions:
 ### disposition-subject-is-a-live-admitted-decision-in-the-bound-project
 
 Type: safety
-Reachability: default-production - `crates/daemon/src/lib.rs:16522`; `disposition_request`
+Reachability: default-production - `crates/daemon/src/lib.rs:16532`; `disposition_request`
 runs for every disposition in both preview and commit.
 Status: active
 Exercised: partial - route tests cover retired (`not_found`), unadmitted
@@ -558,7 +558,7 @@ Open questions:
 Type: safety
 Reachability: default-production - `preview: true` is a request field
 (`commit.rs:143`); the TypeScript command always previews first
-(`memory-mark-command.ts:449`).
+(`memory-mark-command.ts:450`).
 Status: active
 Exercised: partial - route tests cover write-nothing, per-surface
 visibility, in-request ordering, denials and refusals, and the changed-
@@ -598,7 +598,7 @@ event SEP objectId`, followed at the PR A tip by the evidence flags
 command callers pass it in (in the current tree `command-handler.ts:559`,
 `pi-plugin/src/commands/eidnara-memory-mark.ts:222`). A user's command given again
 under a recorded identity is judged anew under a fresh one
-(`memory-mark-command.ts:450-461`), so replay serves the client's reissue, the
+(`memory-mark-command.ts:451-462`), so replay serves the client's reissue, the
 model's tool, and a user's line whose first commit has an unknown outcome.
 Status: active
 Exercised: partial - `crates/daemon/tests/kernel_routes.rs#disposition_operations_share_the_envelope_replay_and_token_rules` covers replay, reused key,
@@ -643,7 +643,7 @@ key of an erased write, or it returns the store's failure where the erase
 cannot be read. Every request, so `always`.
 Fault/timing angle: a lost response (`outcome_unknown`) followed by the
 client's single reissue under the same identity
-(`packages/opencode-plugin/src/shared/kernel-client/client.ts:339-340`, `:516-519`); a replay whose original `result` predates the
+(`packages/opencode-plugin/src/shared/kernel-client/client.ts:353-354`, `:534-537`); a replay whose original `result` predates the
 `dispositions` key.
 Required faults and enabling state: a committed disposition; a repeat with
 equal digest; a repeat with a different digest; a reissue after a dropped
@@ -702,7 +702,7 @@ no commit uses; without a verdict on both the mark goes on as if it had none.
 Check: `always` - for one invocation, with `previewBody` the preview that
 carries the commit's operation key: `previewBody.operations ==
 commitBody.operations == [{op:"disposition", object_id, event,
-evidence_id?, evidence_ref?}]` (`memory-mark-command.ts:427-435`),
+evidence_id?, evidence_ref?}]` (`memory-mark-command.ts:428-436`),
 `previewBody.intent == commitBody.intent`, `source_kind` equal to the
 caller's (`"user"` for the command);
 `confirm` called at most once; `commit` not called when the preview
@@ -712,8 +712,8 @@ object_id != operation.object_id || event != operation.event`, or where a
 denial names another disposition than the one before it
 (`packages/opencode-plugin/src/shared/memory-mark-command.ts#verdictFor`), and a null verdict maps to
 `refused(preview, invalid("internal"))` on the preview branch
-(`memory-mark-command.ts:470-472`) and to `refused(commit, unavailable("outcome_unknown"))` on
-the commit branch (`memory-mark-command.ts:543-551`) (portfolio refinement R6). Every
+(`memory-mark-command.ts:471-473`) and to `refused(commit, unavailable("outcome_unknown"))` on
+the commit branch (`memory-mark-command.ts:544-552`) (portfolio refinement R6). Every
 invocation, so `always`. Coverage marker to add:
 `command_preview_visibility_changes` (the confirmation branch is reached
 only when `visibility_changes` is true, so the at-most-once clause is
@@ -847,7 +847,7 @@ Required faults and enabling state: a disposition commit from the command
 (`actor = user:opencode | user:pi`; `cause` is the command line
 `commandLine(args)`, `/eidnara-memory-mark <event> <object_id>` followed
 at the PR A tip by `--evidence <id>` and `--path <path>@<oid>` when
-present, `packages/opencode-plugin/src/shared/memory-mark-command.ts#commandLine`, `memory-mark-command.ts:440`); a `cause` carrying
+present, `packages/opencode-plugin/src/shared/memory-mark-command.ts#commandLine`, `memory-mark-command.ts:441`); a `cause` carrying
 a secret-like token.
 Confidence: high - [evidence](evidence/disposition-commit-log-row-carries-actor-and-cause-only.md).
 Read the schema and the INSERT.
@@ -924,7 +924,7 @@ Open questions:
 Type: safety
 Reachability: default-production - every `kernel.commit` body carries an
 intent (`IntentRequest`, `crates/daemon/src/kernel_routes/project.rs:138-146`)
-and a `source_kind` (`CommitRequest`, `commit.rs:125-144`); `crates/daemon/src/lib.rs:16522`
+and a `source_kind` (`CommitRequest`, `commit.rs:125-144`); `crates/daemon/src/lib.rs:16532`
 dispatches the route. Portfolio gap G1.
 Status: active
 Exercised: partial - PR A's `crates/daemon/tests/kernel_routes.rs#a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` sends `actor`
