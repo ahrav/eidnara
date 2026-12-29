@@ -97,8 +97,8 @@ export const stands = (block: string, rule: string): boolean =>
 class Case {
     at = "the start";
     private isConfigured = false;
-    /** The variable by which each opening finds the configuration, where its path goes through `missing`. */
-    private home?: { XDG_CONFIG_HOME: string };
+    /** The variables of each opening. */
+    private env: Record<string, string> = {};
     private isLost = false;
     private readonly store: Store;
     private readonly sessions = new Set<string>();
@@ -119,7 +119,7 @@ class Case {
     /** The path of the configuration's directory goes up with `..` from a directory that is not there. */
     loseHome(): void {
         const home = basename(dirname(dirname(this.user.settingsFile)));
-        this.home = { XDG_CONFIG_HOME: `${this.missing}/../${home}` };
+        this.env.XDG_CONFIG_HOME = `${this.missing}/../${home}`;
         this.isLost = true;
     }
 
@@ -128,11 +128,22 @@ class Case {
         this.isLost = false;
     }
 
+    /** Writes the user's own file with a token in the place of a switch, and answers with what puts it back. */
+    putToken(): () => void {
+        const whole = readFileSync(this.user.settingsFile, "utf8");
+        const token = whole.replace(/("auto_capture"\s*:\s*)true/, "$1{env:EIDNARA_COUNT_YES}");
+        this.at = "a token in the user's file";
+        if (token === whole) throw new Error(this.at);
+        this.env.EIDNARA_COUNT_YES = "true";
+        writeFileSync(this.user.settingsFile, token);
+        return () => writeFileSync(this.user.settingsFile, whole);
+    }
+
     private async open(session?: string, isFork = false): Promise<Terminal> {
         const terminal = await this.user.open(session, {
             isFork,
             keepsConfigs: this.isConfigured,
-            extraEnv: this.home,
+            extraEnv: this.env,
         });
         this.isConfigured = true;
         this.terminals.push(terminal);
@@ -212,6 +223,16 @@ class Case {
         return terminal.session;
     }
 
+    /** Types `text` into a session, whether the daemon takes it or not, and answers with the session's file. */
+    async typed(text: string, session: string): Promise<string> {
+        this.at = "the message: the opening";
+        const terminal = await this.open(session);
+        this.at = "the message";
+        await terminal.prompt(text);
+        await terminal.quit();
+        return terminal.session;
+    }
+
     /** Types `text` into a session of which the daemon takes nothing, and answers with the session's file. */
     async refused(
         text: string,
@@ -273,6 +294,21 @@ export const SITUATIONS: Readonly<Record<string, (own: Case, text: string) => Pr
         own.loseHome();
         const session = await own.sitting("the session", text);
         own.findHome();
+        await own.sitting("the session behind the repair", undefined, session);
+    },
+    /** Every directory on the way is there, and no daemon can be reached while the message is typed. */
+    "configuration-home-through-dots": async (own, text) => {
+        own.loseHome();
+        own.findHome();
+        const session = await own.sitting("the session");
+        await own.away(text, session);
+        await own.sitting("the session behind it", undefined, session);
+    },
+    "token-in-a-switch": async (own, text) => {
+        const session = await own.sitting("the session");
+        const putBack = own.putToken();
+        await own.typed(text, session);
+        putBack();
         await own.sitting("the session behind the repair", undefined, session);
     },
     fork: async (own, text) => {
