@@ -142,3 +142,15 @@ c13	opencode	hint-chars-half
 c14	opencode	compaction-off
 c15	opencode	threshold-half
 c16	opencode	history-half
+t01	opencode	threshold-50
+u01	pi	threshold-50
+t02	opencode	threshold-80
+u02	pi	threshold-80
+t03	opencode	threshold-90
+u03	pi	threshold-90
+v01	opencode	threshold-50
+w01	pi	threshold-50
+v02	opencode	threshold-80
+w02	pi	threshold-80
+v03	opencode	threshold-90
+w03	pi	threshold-90

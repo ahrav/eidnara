@@ -30,6 +30,25 @@ All three answer 4 of 4 tasks in both harnesses. What the day sent (base: 8 runs
 
 By the comparison's own count the order is 32.5, then 65, then no fold. Once a request's repeated beginning costs a tenth, as a provider's cache prices it, the order turns round: no fold, then 65, then 32.5. Every record of the comparison holds `"cache_read":0,"cache_write":0` for every call (`jq '.model_calls[] | {cache_read, cache_write}' records/*.jsonl`), because the scripted model reports `inputTokens`, `outputTokens` and `totalTokens` alone (`scripted-model.ts`, `streamed`); `docs/evaluator.md` gives the record's form both members ("`tokens_in` leaves out the cached tokens"). So the `tokens` score of a scripted comparison would reward a lower threshold, and a threshold change that is worse under a cache would pass it as a gain.
 
+**The curve, and a day that needs its fold.** The same two counts at five thresholds, on the day above and on a longer one; each cell was run at least twice, the table holds one run, and the other lies within 1 percent of it in both counts but for one cell (Pi at 50 on the day: 6 summarizer calls against 7, counted 3 percent and priced 10 percent lower). The longer day (`--reads 48`) has a long session that passes the window where nothing folds: there OpenCode with `compaction.enabled` false ends in "prompt is too long: 96963 tokens > 96000 maximum" at the 46th turn of that session, and Pi falls back on its own compaction (4 calls, and 3 of 4 tasks, since the scripted model has no answer for that call either). All other cells answer 4 of 4.
+
+| threshold | 32.5 | 50 | 65 | 80 | 90 |
+|---|---|---|---|---|---|
+| the day, OpenCode: summarizer calls | 13 | 11 | 6 | 4 | 0 |
+| bytes as the comparison counts them | 8,149,111 | 9,008,995 | 9,571,945 | 10,333,812 | 10,144,131 |
+| priced as a cache prices them | 2,302,641 | 2,217,940 | 1,823,942 | 1,645,057 | 1,178,617 |
+| the day, Pi: summarizer calls | 11 | 7 | 4 | 2 | 0 |
+| bytes as the comparison counts them | 5,537,319 | 6,319,597 | 6,810,339 | 7,146,710 | 7,005,560 |
+| priced as a cache prices them | 1,880,950 | 1,543,404 | 1,300,137 | 1,118,781 | 821,634 |
+| the longer day, OpenCode: summarizer calls | 19 | 18 | 10 | 6 | 5 |
+| bytes as the comparison counts them | 11,691,465 | 13,227,300 | 14,278,774 | 15,563,366 | 16,071,770 |
+| priced as a cache prices them | 3,352,253 | 3,443,541 | 2,749,457 | 2,561,312 | 2,466,501 |
+| the longer day, Pi: summarizer calls | 18 | 9 | 8 | 6 | 4 |
+| bytes as the comparison counts them | 8,255,429 | 9,099,202 | 10,699,425 | 11,798,838 | 12,330,171 |
+| priced as a cache prices them | 2,990,147 | 2,089,314 | 2,229,635 | 2,175,681 | 1,961,096 |
+
+In all four rows of bytes the count rises with the threshold (but for the last step of the day, where 90 folds nothing); in all four priced rows it falls from 32.5 to 90, by 26 to 56 percent, with one step out of line in each of the two longer rows. On the longer day, which cannot do without a fold, 90 is priced 10 percent under 65 in OpenCode and 12 in Pi, and counted 13 and 15 percent over it.
+
 **The prototype.** 16 lines in `packages/e2e-tests/src/ab-eval/gateway.ts` on my branch, behind the variable `H290_CACHE`: for each request of the agent the gateway lays tools, system and messages in the order a cache reads them and counts the characters that repeat the request before from the start. That is the most a cache could read, not what one reads: it knows no breakpoints and no lifetime. The summarizer's calls are priced whole here; were the 74,223 bytes of system prompt that each of them carries read from a cache as well, the three OpenCode figures would be about 1,488,600, 1,501,000 and 1,136,700, which leaves 32.5 level with 65 and no fold still 24 percent under both.
 
 **What the run does not show.** A day that needs its fold: a session that would pass the window has to fold, and there the question is only how early. Whether a summary loses what a later task needs: the scripted summarizer copies the messages' words, so no variant lost a task. A live provider's cache, its breakpoints and its five minutes.

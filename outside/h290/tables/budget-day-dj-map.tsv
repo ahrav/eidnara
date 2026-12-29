@@ -8,3 +8,13 @@ p04	pi	budget-double
 o04	opencode	budget-double
 p05	pi	budget-most
 o05	opencode	budget-most
+q01	opencode	base
+r01	pi	base
+q02	opencode	budget-half
+r02	pi	budget-half
+q03	opencode	budget-least
+r03	pi	budget-least
+q04	opencode	budget-double
+r04	pi	budget-double
+q05	opencode	budget-most
+r05	pi	budget-most

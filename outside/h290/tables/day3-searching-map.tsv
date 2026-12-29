@@ -1,0 +1,8 @@
+o01	opencode	base
+p01	pi	base
+o02	opencode	inject-off
+p02	pi	inject-off
+p03	pi	capture-off
+o03	opencode	capture-off
+p04	pi	memory-off
+o04	opencode	memory-off

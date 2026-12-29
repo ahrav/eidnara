@@ -1,121 +1,153 @@
-harness   variant          age    runs  requests  chars    same     new     summarizer_bytes  capture_bytes
-opencode  base             aged   3     83        8390089  8016114  373975  553552            607817
-opencode  base             fresh  3     11        635000   574781   60219   0                 111784
-opencode  budget-half      aged   1     83        8390089  8016114  373975  554257            607817
-opencode  budget-half      fresh  1     11        635000   574781   60219   0                 111784
-opencode  budget-least     aged   1     83        8390089  8016335  373754  546435            607817
-opencode  budget-least     fresh  1     11        635000   574781   60219   0                 111784
-opencode  capture-off      aged   1     83        8322541  7953759  368782  547502            0
-opencode  capture-off      fresh  1     11        631338   571798   59540   0                 0
-opencode  compaction-off   aged   1     83        9149981  8957199  192782  0                 607817
-opencode  compaction-off   fresh  1     11        588641   532689   55952   0                 111784
-opencode  docs-off         aged   1     83        8168310  7784032  384278  555437            607817
-opencode  docs-off         fresh  1     11        577217   522251   54966   0                 111784
-opencode  guidance-off     aged   1     83        7962655  7624185  338470  356321            607817
-opencode  guidance-off     fresh  1     11        533228   482261   50967   0                 111784
-opencode  harness-alone    aged   1     82        7358195  7188560  169635  0                 0
-opencode  harness-alone    fresh  1     10        327524   293294   34230   0                 0
-opencode  hint-chars-half  aged   1     83        8390089  8016230  373859  555228            607817
-opencode  hint-chars-half  fresh  1     11        635000   574781   60219   0                 111784
-opencode  hint-off         aged   1     83        8399461  8031533  367928  551136            607817
-opencode  hint-off         fresh  1     11        635000   574781   60219   0                 111784
-opencode  hint-score-half  aged   1     83        8390089  8016115  373974  554895            607817
-opencode  hint-score-half  fresh  1     11        635000   574781   60219   0                 111784
-opencode  history-half     aged   1     83        8390089  8016223  373866  548909            607817
-opencode  history-half     fresh  1     11        635000   574781   60219   0                 111784
-opencode  inert            aged   1     83        8390089  8016114  373975  548329            607817
-opencode  inert            fresh  1     11        635000   574781   60219   0                 111784
-opencode  inject-off       aged   1     83        8322541  7953759  368782  545635            607821
-opencode  inject-off       fresh  1     11        631338   571798   59540   0                 111788
-opencode  log-off          aged   1     83        8390089  8016114  373975  546024            607817
-opencode  log-off          fresh  1     11        635000   574781   60219   0                 111784
-opencode  log-warn         aged   1     83        8390089  8016115  373974  542056            607817
-opencode  log-warn         fresh  1     11        635000   574781   60219   0                 111784
-opencode  memory-off       aged   1     83        8331091  7961763  369328  545931            0
-opencode  memory-off       fresh  1     11        631320   571902   59418   0                 0
-opencode  no-summarizer    aged   1     83        9085241  8894356  190885  0                 0
-opencode  no-summarizer    fresh  1     11        584979   529702   55277   0                 0
-opencode  promote-off      aged   1     83        8322541  7953759  368782  547955            0
-opencode  promote-off      fresh  1     11        631338   571798   59540   0                 0
-opencode  protected-half   aged   1     83        8390089  8016223  373866  550961            607817
-opencode  protected-half   fresh  1     11        635000   574781   60219   0                 111784
-opencode  reasoning-half   aged   1     83        8390089  8016114  373975  556559            607817
-opencode  reasoning-half   fresh  1     11        635000   574781   60219   0                 111784
-opencode  researcher-half  aged   1     83        8390089  8016115  373974  552632            607817
-opencode  researcher-half  fresh  1     11        635000   574781   60219   0                 111784
-opencode  spelled          aged   1     83        8390089  8016230  373859  555406            607817
-opencode  spelled          fresh  1     11        635000   574781   60219   0                 111784
-opencode  surface-light    aged   1     83        8173382  7839156  334226  553138            607817
-opencode  surface-light    fresh  1     11        572927   518351   54576   0                 111784
-opencode  temporal-off     aged   1     83        8390089  8016114  373975  547186            607817
-opencode  temporal-off     fresh  1     11        635000   574781   60219   0                 111784
-opencode  threshold-half   aged   1     83        6338367  5918365  420002  1185802           607817
-opencode  threshold-half   fresh  1     11        635000   574781   60219   0                 111784
-opencode  toast-half       aged   1     83        8390089  8016114  373975  553133            607817
-opencode  toast-half       fresh  1     11        635000   574781   60219   0                 111784
-opencode  ttl-half         aged   1     83        8390089  8016114  373975  548196            607817
-opencode  ttl-half         fresh  1     11        635000   574781   60219   0                 111784
-opencode  window-half      aged   1     83        8390089  8016230  373859  548102            607817
-opencode  window-half      fresh  1     11        635000   574781   60219   0                 111784
-pi        base             aged   3     83        5849532  5539211  310321  360672            587889
-pi        base             fresh  3     11        269260   241556   27704   0                 107968
-pi        budget-half      aged   1     83        5838630  5529338  309292  364537            587889
-pi        budget-half      fresh  1     11        269260   241556   27704   0                 107968
-pi        budget-least     aged   1     83        5781041  5472761  308280  360577            587889
-pi        budget-least     fresh  1     11        263884   237076   26808   0                 107968
-pi        capture-off      aged   1     83        5773897  5466137  307760  359469            0
-pi        capture-off      fresh  1     11        259862   233849   26013   0                 0
-pi        compaction-off   aged   1     83        6252284  6096731  155553  0                 587889
-pi        compaction-off   fresh  1     11        251589   225544   26045   0                 107968
-pi        docs-off         aged   1     83        5507991  5193017  314974  362471            587889
-pi        docs-off         fresh  1     11        211477   189026   22451   0                 107968
-pi        guidance-off     aged   1     83        5849532  5539211  310321  360878            587889
-pi        guidance-off     fresh  1     11        269260   241556   27704   0                 107968
-pi        harness-alone    aged   1     82        4785206  4650958  134248  0                 0
-pi        harness-alone    fresh  1     10        61700    53851    7849    0                 0
-pi        hint-chars-half  aged   1     83        5849532  5539211  310321  362304            587889
-pi        hint-chars-half  fresh  1     11        269260   241556   27704   0                 107968
-pi        hint-off         aged   1     83        5818500  5512489  306011  359424            587889
-pi        hint-off         fresh  1     11        269260   241556   27704   0                 107968
-pi        hint-score-half  aged   1     83        5849532  5539211  310321  369918            587889
-pi        hint-score-half  fresh  1     11        269260   241556   27704   0                 107968
-pi        history-half     aged   1     83        5849532  5539211  310321  368336            587889
-pi        history-half     fresh  1     11        269260   241556   27704   0                 107968
-pi        inert            aged   1     83        5849532  5539211  310321  359759            587889
-pi        inert            fresh  1     11        269260   241556   27704   0                 107968
-pi        inject-off       aged   1     83        5773897  5466137  307760  355873            587893
-pi        inject-off       fresh  1     11        259862   233849   26013   0                 107972
-pi        log-off          aged   1     83        5849532  5539211  310321  363767            587889
-pi        log-off          fresh  1     11        269260   241556   27704   0                 107968
-pi        log-warn         aged   1     83        5849532  5539211  310321  363733            587889
-pi        log-warn         fresh  1     11        269260   241556   27704   0                 107968
-pi        memory-off       aged   1     83        5774089  5466465  307624  361383            0
-pi        memory-off       fresh  1     11        259766   233889   25877   0                 0
-pi        no-summarizer    aged   1     83        6196928  6043241  153687  0                 0
-pi        no-summarizer    fresh  1     11        248863   223270   25593   0                 0
-pi        overlay-off      aged   1     83        5849532  5539211  310321  365132            587889
-pi        overlay-off      fresh  1     11        269260   241556   27704   0                 107968
-pi        promote-off      aged   1     83        5773897  5466137  307760  355657            0
-pi        promote-off      fresh  1     11        259862   233849   26013   0                 0
-pi        protected-half   aged   1     83        5849532  5539211  310321  360060            587889
-pi        protected-half   fresh  1     11        269260   241556   27704   0                 107968
-pi        reasoning-half   aged   1     83        5849532  5539211  310321  365331            587889
-pi        reasoning-half   fresh  1     11        269260   241556   27704   0                 107968
-pi        researcher-half  aged   1     83        5849532  5539211  310321  364791            587889
-pi        researcher-half  fresh  1     11        269260   241556   27704   0                 107968
-pi        spelled          aged   1     83        5849532  5539211  310321  359011            587889
-pi        spelled          fresh  1     11        269260   241556   27704   0                 107968
-pi        surface-light    aged   1     83        5647051  5333102  313949  355105            587889
-pi        surface-light    fresh  1     11        231783   207486   24297   0                 107968
-pi        temporal-off     aged   1     83        5849532  5539211  310321  362647            587889
-pi        temporal-off     fresh  1     11        269260   241556   27704   0                 107968
-pi        threshold-half   aged   1     83        3913318  3508790  404528  1024411           587889
-pi        threshold-half   fresh  1     11        269260   241556   27704   0                 107968
-pi        toast-half       aged   1     83        5849532  5539211  310321  366241            587889
-pi        toast-half       fresh  1     11        269260   241556   27704   0                 107968
-pi        todowrite-off    aged   1     83        5712266  5400888  311378  359357            587889
-pi        todowrite-off    fresh  1     11        249306   223416   25890   0                 107968
-pi        ttl-half         aged   1     83        5849532  5539211  310321  359059            587889
-pi        ttl-half         fresh  1     11        269260   241556   27704   0                 107968
-pi        window-half      aged   1     83        5849532  5539211  310321  363046            587889
-pi        window-half      fresh  1     11        269260   241556   27704   0                 107968
+harness   variant          age    run  requests  chars    same     new     summarizer_calls  summarizer_bytes  capture_bytes  counted   priced
+opencode  base             aged   c01  83        8390089  8016114  373975  6                 554862            607817         9571945   1823942
+opencode  base             aged   c09  83        8390089  8016114  373975  6                 558177            607817         9575260   1827257
+opencode  base             aged   q17  83        8390089  8016114  373975  6                 547616            607817         9564699   1816696
+opencode  base             fresh  c01  11        635000   574781   60219   0                 0                 111784         748697    132752
+opencode  base             fresh  c09  11        635000   574781   60219   0                 0                 111784         748697    132752
+opencode  base             fresh  q17  11        635000   574781   60219   0                 0                 111784         748697    132752
+opencode  budget-half      aged   c08  83        8390089  8016114  373975  6                 554257            607817         9571340   1823337
+opencode  budget-half      fresh  c08  11        635000   574781   60219   0                 0                 111784         748697    132752
+opencode  budget-least     aged   c10  83        8390089  8016335  373754  6                 546435            607817         9563518   1815261
+opencode  budget-least     fresh  c10  11        635000   574781   60219   0                 0                 111784         748697    132752
+opencode  capture-off      aged   c05  83        8322541  7953759  368782  6                 547502            0              8889220   1803855
+opencode  capture-off      fresh  c05  11        631338   571798   59540   0                 0                 0              633251    131605
+opencode  compaction-off   aged   c14  83        9149981  8957199  192782  0                 0                 607817         9767455   1136697
+opencode  compaction-off   fresh  c14  11        588641   532689   55952   0                 0                 111784         701874    123209
+opencode  docs-off         aged   q22  83        8168310  7784032  384278  6                 555437            607817         9350825   1814188
+opencode  docs-off         fresh  q22  11        577217   522251   54966   0                 0                 111784         690914    120933
+opencode  guidance-off     aged   q20  83        7962655  7624185  338470  4                 356321            607817         8941304   1541827
+opencode  guidance-off     fresh  q20  11        533228   482261   50967   0                 0                 111784         646287    111935
+opencode  harness-alone    aged   c03  82        7358195  7188560  169635  0                 0                 0              7364091   930900
+opencode  harness-alone    fresh  c03  10        327524   293294   34230   0                 0                 0              328380    72117
+opencode  hint-chars-half  aged   c13  83        8390089  8016230  373859  6                 555228            607817         9572311   1824175
+opencode  hint-chars-half  fresh  c13  11        635000   574781   60219   0                 0                 111784         748697    132752
+opencode  hint-off         aged   c11  83        8399461  8031533  367928  6                 551136            607817         9577055   1814199
+opencode  hint-off         fresh  c11  11        635000   574781   60219   0                 0                 111784         748697    132752
+opencode  hint-score-half  aged   c12  83        8390089  8016115  373974  6                 554895            607817         9571978   1823974
+opencode  hint-score-half  fresh  c12  11        635000   574781   60219   0                 0                 111784         748697    132752
+opencode  history-half     aged   c16  83        8390089  8016223  373866  6                 548909            607817         9565992   1817864
+opencode  history-half     fresh  c16  11        635000   574781   60219   0                 0                 111784         748697    132752
+opencode  inert            aged   q28  83        8390089  8016114  373975  6                 548329            607817         9565412   1817409
+opencode  inert            fresh  q28  11        635000   574781   60219   0                 0                 111784         748697    132752
+opencode  inject-off       aged   c07  83        8322541  7953759  368782  6                 545635            607821         9495174   1801988
+opencode  inject-off       fresh  c07  11        631338   571798   59540   0                 0                 111788         745039    131605
+opencode  log-off          aged   q31  83        8390089  8016114  373975  6                 546024            607817         9563107   1815104
+opencode  log-off          fresh  q31  11        635000   574781   60219   0                 0                 111784         748697    132752
+opencode  log-warn         aged   q30  83        8390089  8016115  373974  6                 542056            607817         9559139   1811135
+opencode  log-warn         fresh  q30  11        635000   574781   60219   0                 0                 111784         748697    132752
+opencode  memory-off       aged   c04  83        8331091  7961763  369328  6                 545931            0              8896199   1803767
+opencode  memory-off       fresh  c04  11        631320   571902   59418   0                 0                 0              633233    131463
+opencode  no-summarizer    aged   q29  83        9085241  8894356  190885  0                 0                 0              9094898   1128042
+opencode  no-summarizer    fresh  q29  11        584979   529702   55277   0                 0                 0              586428    122066
+opencode  promote-off      aged   c06  83        8322541  7953759  368782  6                 547955            0              8889673   1804308
+opencode  promote-off      fresh  c06  11        631338   571798   59540   0                 0                 0              633251    131605
+opencode  protected-half   aged   q18  83        8390089  8016223  373866  6                 550961            607817         9568044   1819916
+opencode  protected-half   fresh  q18  11        635000   574781   60219   0                 0                 111784         748697    132752
+opencode  reasoning-half   aged   q19  83        8390089  8016114  373975  6                 556559            607817         9573642   1825639
+opencode  reasoning-half   fresh  q19  11        635000   574781   60219   0                 0                 111784         748697    132752
+opencode  researcher-half  aged   q26  83        8390089  8016115  373974  6                 552632            607817         9569715   1821711
+opencode  researcher-half  fresh  q26  11        635000   574781   60219   0                 0                 111784         748697    132752
+opencode  spelled          aged   c02  83        8390089  8016230  373859  6                 555406            607817         9572489   1824353
+opencode  spelled          fresh  c02  11        635000   574781   60219   0                 0                 111784         748697    132752
+opencode  surface-light    aged   q23  83        8173382  7839156  334226  6                 553138            607817         9350480   1754836
+opencode  surface-light    fresh  q23  11        572927   518351   54576   0                 0                 111784         686206    120055
+opencode  temporal-off     aged   q21  83        8390089  8016114  373975  6                 547186            607817         9564269   1816266
+opencode  temporal-off     fresh  q21  11        635000   574781   60219   0                 0                 111784         748697    132752
+opencode  threshold-50     aged   t01  83        7366201  6961958  404243  11                1016440           607817         9008995   2217940
+opencode  threshold-50     aged   v01  83        7366201  6961958  404243  11                1017637           607817         9010192   2219137
+opencode  threshold-50     fresh  t01  11        635000   574781   60219   0                 0                 111784         748697    132752
+opencode  threshold-50     fresh  v01  11        635000   574781   60219   0                 0                 111784         748697    132752
+opencode  threshold-80     aged   t02  83        9341593  9040509  301084  4                 364651            607817         10333812  1645057
+opencode  threshold-80     aged   v02  83        9341593  9040510  301083  4                 369678            607817         10338839  1650083
+opencode  threshold-80     fresh  t02  11        635000   574781   60219   0                 0                 111784         748697    132752
+opencode  threshold-80     fresh  v02  11        635000   574781   60219   0                 0                 111784         748697    132752
+opencode  threshold-90     aged   t03  83        9516413  9319043  197370  0                 0                 607817         10144131  1178617
+opencode  threshold-90     aged   v03  83        9516413  9318603  197810  0                 0                 607817         10144131  1179123
+opencode  threshold-90     fresh  t03  11        635000   574781   60219   0                 0                 111784         748697    132752
+opencode  threshold-90     fresh  v03  11        635000   574781   60219   0                 0                 111784         748697    132752
+opencode  threshold-half   aged   c15  83        6338367  5918365  420002  13                1185802           607817         8149111   2302641
+opencode  threshold-half   fresh  c15  11        635000   574781   60219   0                 0                 111784         748697    132752
+opencode  toast-half       aged   q27  83        8390089  8016114  373975  6                 553133            607817         9570216   1822213
+opencode  toast-half       fresh  q27  11        635000   574781   60219   0                 0                 111784         748697    132752
+opencode  ttl-half         aged   q24  83        8390089  8016114  373975  6                 548196            607817         9565279   1817276
+opencode  ttl-half         fresh  q24  11        635000   574781   60219   0                 0                 111784         748697    132752
+opencode  window-half      aged   q25  83        8390089  8016230  373859  6                 548102            607817         9565185   1817049
+opencode  window-half      fresh  q25  11        635000   574781   60219   0                 0                 111784         748697    132752
+pi        base             aged   r01  83        5849532  5539211  310321  4                 358315            587889         6810339   1300137
+pi        base             aged   r09  83        5849532  5539211  310321  4                 363359            587889         6815383   1305181
+pi        base             aged   r17  83        5849532  5539211  310321  4                 360342            587889         6812366   1302164
+pi        base             fresh  r01  11        269260   241556   27704   0                 0                 107968         378547    58786
+pi        base             fresh  r09  11        269260   241556   27704   0                 0                 107968         378547    58786
+pi        base             fresh  r17  11        269260   241556   27704   0                 0                 107968         378547    58786
+pi        budget-half      aged   r08  83        5838630  5529338  309292  4                 364537            587889         6805659   1304086
+pi        budget-half      fresh  r08  11        269260   241556   27704   0                 0                 107968         378547    58786
+pi        budget-least     aged   r10  83        5781041  5472761  308280  4                 360577            587889         6744094   1293203
+pi        budget-least     fresh  r10  11        263884   237076   26808   0                 0                 107968         373171    57218
+pi        capture-off      aged   r05  83        5773897  5466137  307760  4                 359469            0              6148065   1290783
+pi        capture-off      fresh  r05  11        259862   233849   26013   0                 0                 0              261181    55901
+pi        compaction-off   aged   r14  83        6252284  6096731  155553  0                 0                 587889         6847340   804114
+pi        compaction-off   fresh  r14  11        251589   225544   26045   0                 0                 107968         360676    55111
+pi        docs-off         aged   r22  83        5507991  5193017  314974  4                 362471            587889         6473042   1275490
+pi        docs-off         fresh  r22  11        211477   189026   22451   0                 0                 107968         320764    46966
+pi        guidance-off     aged   r20  83        5849532  5539211  310321  4                 360878            587889         6812902   1302700
+pi        guidance-off     fresh  r20  11        269260   241556   27704   0                 0                 107968         378547    58786
+pi        harness-alone    aged   r03  82        4785206  4650958  134248  0                 0                 0              4816849   632906
+pi        harness-alone    fresh  r03  10        61700    53851    7849    0                 0                 0              36809     15196
+pi        hint-chars-half  aged   r13  83        5849532  5539211  310321  4                 362304            587889         6814328   1304126
+pi        hint-chars-half  fresh  r13  11        269260   241556   27704   0                 0                 107968         378547    58786
+pi        hint-off         aged   r11  83        5818500  5512489  306011  4                 359424            587889         6780128   1293187
+pi        hint-off         fresh  r11  11        269260   241556   27704   0                 0                 107968         378547    58786
+pi        hint-score-half  aged   r12  83        5849532  5539211  310321  4                 369918            587889         6821942   1311740
+pi        hint-score-half  fresh  r12  11        269260   241556   27704   0                 0                 107968         378547    58786
+pi        history-half     aged   r16  83        5849532  5539211  310321  4                 368336            587889         6820360   1310158
+pi        history-half     fresh  r16  11        269260   241556   27704   0                 0                 107968         378547    58786
+pi        inert            aged   r28  83        5849532  5539211  310321  4                 359759            587889         6811783   1301581
+pi        inert            fresh  r28  11        269260   241556   27704   0                 0                 107968         378547    58786
+pi        inject-off       aged   r07  83        5773897  5466137  307760  4                 355873            587893         6732362   1287187
+pi        inject-off       fresh  r07  11        259862   233849   26013   0                 0                 107972         369153    55901
+pi        log-off          aged   r31  83        5849532  5539211  310321  4                 363767            587889         6815791   1305589
+pi        log-off          fresh  r31  11        269260   241556   27704   0                 0                 107968         378547    58786
+pi        log-warn         aged   r30  83        5849532  5539211  310321  4                 363733            587889         6815757   1305555
+pi        log-warn         fresh  r30  11        269260   241556   27704   0                 0                 107968         378547    58786
+pi        memory-off       aged   r04  83        5774089  5466465  307624  4                 361383            0              6150171   1292560
+pi        memory-off       fresh  r04  11        259766   233889   25877   0                 0                 0              261085    55735
+pi        no-summarizer    aged   r29  83        6196928  6043241  153687  0                 0                 0              6204095   796433
+pi        no-summarizer    fresh  r29  11        248863   223270   25593   0                 0                 0              249982    54318
+pi        overlay-off      aged   r33  83        5849532  5539211  310321  4                 365132            587889         6817156   1306954
+pi        overlay-off      fresh  r33  11        269260   241556   27704   0                 0                 107968         378547    58786
+pi        promote-off      aged   r06  83        5773897  5466137  307760  4                 355657            0              6144253   1286971
+pi        promote-off      fresh  r06  11        259862   233849   26013   0                 0                 0              261181    55901
+pi        protected-half   aged   r18  83        5849532  5539211  310321  4                 360060            587889         6812084   1301882
+pi        protected-half   fresh  r18  11        269260   241556   27704   0                 0                 107968         378547    58786
+pi        reasoning-half   aged   r19  83        5849532  5539211  310321  4                 365331            587889         6817355   1307153
+pi        reasoning-half   fresh  r19  11        269260   241556   27704   0                 0                 107968         378547    58786
+pi        researcher-half  aged   r26  83        5849532  5539211  310321  4                 364791            587889         6816815   1306613
+pi        researcher-half  fresh  r26  11        269260   241556   27704   0                 0                 107968         378547    58786
+pi        spelled          aged   r02  83        5849532  5539211  310321  4                 359011            587889         6811035   1300833
+pi        spelled          fresh  r02  11        269260   241556   27704   0                 0                 107968         378547    58786
+pi        surface-light    aged   r23  83        5647051  5333102  313949  4                 355105            587889         6603582   1280851
+pi        surface-light    fresh  r23  11        231783   207486   24297   0                 0                 107968         340916    51120
+pi        temporal-off     aged   r21  83        5849532  5539211  310321  4                 362647            587889         6814671   1304469
+pi        temporal-off     fresh  r21  11        269260   241556   27704   0                 0                 107968         378547    58786
+pi        threshold-50     aged   u01  83        5069308  4732122  337186  7                 648709            587889         6319597   1543404
+pi        threshold-50     aged   w01  83        4959308  4667337  291971  6                 555547            587889         6116179   1387244
+pi        threshold-50     fresh  u01  11        269260   241556   27704   0                 0                 107968         378547    58786
+pi        threshold-50     fresh  w01  11        269260   241556   27704   0                 0                 107968         378547    58786
+pi        threshold-80     aged   u02  83        6369448  6101782  267666  2                 174020            587889         7146710   1118781
+pi        threshold-80     aged   w02  83        6369448  6101782  267666  2                 177931            587889         7150621   1122692
+pi        threshold-80     fresh  u02  11        269260   241556   27704   0                 0                 107968         378547    58786
+pi        threshold-80     fresh  w02  11        269260   241556   27704   0                 0                 107968         378547    58786
+pi        threshold-90     aged   u03  83        6402252  6244505  157747  0                 0                 587889         7005560   821634
+pi        threshold-90     aged   w03  83        6402252  6244505  157747  0                 0                 587889         7005560   821634
+pi        threshold-90     fresh  u03  11        269260   241556   27704   0                 0                 107968         378547    58786
+pi        threshold-90     fresh  w03  11        269260   241556   27704   0                 0                 107968         378547    58786
+pi        threshold-half   aged   r15  83        3913318  3508790  404528  11                1024411           587889         5537319   1880950
+pi        threshold-half   fresh  r15  11        269260   241556   27704   0                 0                 107968         378547    58786
+pi        toast-half       aged   r27  83        5849532  5539211  310321  4                 366241            587889         6818265   1308063
+pi        toast-half       fresh  r27  11        269260   241556   27704   0                 0                 107968         378547    58786
+pi        todowrite-off    aged   r32  83        5712266  5400888  311378  4                 359357            587889         6673767   1288668
+pi        todowrite-off    fresh  r32  11        249306   223416   25890   0                 0                 107968         358549    54704
+pi        ttl-half         aged   r24  83        5849532  5539211  310321  4                 359059            587889         6811083   1300881
+pi        ttl-half         fresh  r24  11        269260   241556   27704   0                 0                 107968         378547    58786
+pi        window-half      aged   r25  83        5849532  5539211  310321  4                 363046            587889         6815070   1304868
+pi        window-half      fresh  r25  11        269260   241556   27704   0                 0                 107968         378547    58786

@@ -16,7 +16,7 @@ Seat h290 (explore, system), build of the default branch's tip `64398ec5b` on x8
     PATH=/opt/node/line-24/bin:$PATH TMPDIR=<dir> bun outside-h290/day.ts <run dir> --day budget --judge --variant budget-double
     PATH=/opt/node/line-24/bin:$PATH TMPDIR=<dir> bun outside-h290/day.ts <run dir> --day budget --judge --searching --variant base
 
-One run of each cell in OpenCode and one in Pi; the two harnesses agree in every count of statements and answers (figures as OpenCode / Pi where they differ):
+Each cell of the first reader was run once or twice in OpenCode and twice in Pi, each cell of the searching reader once; the repeats give the same answers (the default's block is one line shorter in one of them, 11,432 bytes), and the two harnesses agree in every count of statements and answers (figures as OpenCode / Pi where they differ):
 
 | budget | statements in the block (of 150) | bytes of the block | asked decisions right, by a reader that takes what the request shows | the same by a reader that searches once where the request lacks the value | estimated tokens of the 11 tasks' requests: without searches; with them | the product's sorting calls | daemon's processor time, s |
 |---|---|---|---|---|---|---|---|

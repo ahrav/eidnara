@@ -75,3 +75,6 @@ VARIANTS["log-off"] = { note: "EIDNARA_LOG_LEVEL unset (debug) -> off, in the ha
 VARIANTS["ttl-long"] = { over: { cache_ttl: "1h" }, note: "cache_ttl 5m -> 1h, for the run with a wait" };
 VARIANTS["budget-double"] = { over: { memory: { injection_budget_tokens: 8000 } }, note: "memory.injection_budget_tokens 4000 -> 8000, for the day that fills the block" };
 VARIANTS["budget-most"] = { over: { memory: { injection_budget_tokens: 20000 } }, note: "memory.injection_budget_tokens 4000 -> 20000, the most, for the day that fills the block" };
+VARIANTS["threshold-50"] = { over: { execute_threshold_percentage: 50 }, note: "execute_threshold_percentage 65 -> 50" };
+VARIANTS["threshold-80"] = { over: { execute_threshold_percentage: 80 }, note: "execute_threshold_percentage 65 -> 80" };
+VARIANTS["threshold-90"] = { over: { execute_threshold_percentage: 90 }, note: "execute_threshold_percentage 65 -> 90, the most" };
