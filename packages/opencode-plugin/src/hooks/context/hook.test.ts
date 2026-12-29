@@ -11716,6 +11716,22 @@ describe("eidnara hook", () => {
             NO_SUMMARIZER_CAUSE,
         ],
         [
+            "names a project's file that cannot be read and the user's own no in one sentence",
+            {
+                memory: { enabled: false, injection_budget_tokens: 4_000 },
+                memoryOffSources: [
+                    { tier: "user", shownPath: "/home/u/eidnara.jsonc" },
+                    {
+                        tier: "project",
+                        shownPath: "/project/.eidnara/eidnara.jsonc",
+                        unread: true,
+                    },
+                ],
+            },
+            "Memory is off (Eidnara cannot read the project's file eidnara.jsonc; `eidnara doctor` says why, and memory.enabled = false in your own file eidnara.jsonc)",
+            NO_SUMMARIZER_CAUSE,
+        ],
+        [
             "names the summarizer setup with no summarizer chain",
             {},
             MEMORY_EXTRACTION_WAITS_NOTICE,
@@ -11759,6 +11775,9 @@ describe("eidnara hook", () => {
         expect(answer).toStartWith("Eidnara Status\n\n");
         expect(answer.includes("**Memory:**")).toBe(notice !== undefined);
         if (notice !== undefined) expect(answer).toContain(`**Memory:** ${notice}`);
+        expect(answer.split("Memory is off (")).toHaveLength(
+            notice?.startsWith("Memory is off (") ? 2 : 1,
+        );
         for (const text of [MEMORY_EXTRACTION_WAITS_NOTICE, SUMMARIZER_DISABLED_NOTICE])
             expect([text, answer.includes(text)]).toEqual([text, text === notice]);
         expect(answer.match(/disabled at plugin startup \((.+?)\) —/)?.[1]).toBe(cause);

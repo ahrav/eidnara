@@ -90,7 +90,7 @@ export interface StatusDialogDeps {
         default?: number;
         [modelKey: string]: number | undefined;
     };
-    /** Says that the plugin's own load reads memory as off, so it stands whatever the daemon answers. */
+    /** Says that the plugin's own load reads memory as off. It gives way where `projectCaptureOff` is said, and stands else. */
     memoryOff?: string;
     /** `memoryOff` for the text answer, which the session's entries and the log keep, so it holds no directory. */
     storedMemoryOff?: string;

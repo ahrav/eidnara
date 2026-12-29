@@ -370,10 +370,12 @@ describe("registerRpcHandlers", () => {
             const file = writeCaptureOffFiles(files, process.env.XDG_CONFIG_HOME, root);
             const { memory, memoryOffSources, captureOffSources, isOffByUser } =
                 inspectPluginConfig(root).config;
+            const liveSessionState = createLiveSessionState();
+            liveSessionState.subagentSessions.add("ses-handler-child");
             const { handlers } = register(
                 { memory },
                 { ...DAEMON_STATUS, capture: "off" },
-                undefined,
+                liveSessionState,
                 undefined,
                 undefined,
                 undefined,
@@ -381,12 +383,18 @@ describe("registerRpcHandlers", () => {
                 undefined,
                 { memoryOffSources, captureOffSources, isOffByUser },
             );
-            const detail = (await handlers.get("status-detail")?.({
-                sessionId: "ses-handler-capture-off",
-            })) as unknown as StatusDetail;
+            const noticeOf = async (sessionId: string) =>
+                ((await handlers.get("status-detail")?.({ sessionId })) as unknown as StatusDetail)
+                    .memoryNotice;
             const user = join(root, "config", "eidnara", "eidnara.jsonc");
-            const said = saidWhileOff(files, files.said(file), { user, project: file });
-            expect(detail.memoryNotice).toBe(said);
+            const both = { user, project: file };
+            expect(await noticeOf("ses-handler-capture-off")).toBe(
+                saidWhileOff(files, files.said(file), both),
+            );
+            // A subagent's words are never taken, so nothing says that they can be read later, and its file is named.
+            const own =
+                "Automatic capture is off: it takes nothing from what you say in this session now.";
+            expect(await noticeOf("ses-handler-child")).toBe(saidWhileOff(files, own, both));
         } finally {
             if (configHome === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = configHome;
@@ -638,8 +646,8 @@ describe("registerRpcHandlers", () => {
         function two(
             named: (sessionId: string) => string | null,
             status: { summary?: string; capture?: "off" } = {},
-            /** The user's own file, where it holds `memory.enabled` `false` beside each project's. */
-            userFile?: string,
+            /** With these the user's own file holds `memory.enabled` `false` too, and the terminal's project file may be unread. */
+            memoryOff?: { user: string; unread?: true },
         ) {
             const ends = new AbortController();
             const instance = (
@@ -661,11 +669,16 @@ describe("registerRpcHandlers", () => {
                     undefined,
                     {
                         captureOffSources: [{ tier: "project", shownPath }],
-                        ...(userFile && {
+                        ...(memoryOff && {
                             isOffByUser: true,
                             memoryOffSources: [
-                                { tier: "user", shownPath: userFile },
-                                { tier: "project", shownPath },
+                                { tier: "user", shownPath: memoryOff.user },
+                                {
+                                    tier: "project",
+                                    shownPath,
+                                    ...(directory === terminalAt &&
+                                        memoryOff.unread && { unread: true }),
+                                },
                             ],
                         }),
                     },
@@ -677,7 +690,7 @@ describe("registerRpcHandlers", () => {
             const other = instance(otherAt, 40, {
                 ...chain,
                 cache_ttl: "10m",
-                ...(userFile && { memory: { enabled: false } }),
+                ...(memoryOff && { memory: { enabled: false } }),
             });
             const poll = async (sessionId: string) => {
                 const params = { sessionId, directory: terminalAt };
@@ -748,13 +761,21 @@ describe("registerRpcHandlers", () => {
         // Rejects the terminal's project file in the dialog of a session of another project, and a user's no that is lost there.
         test("is told of the user's own file that turned memory off wherever it runs, and of its own project's file alone", async () => {
             const user = "in your own file /u/eidnara.jsonc";
-            const own = `${user} and in the project's file ${join(otherAt, "eidnara.jsonc")}`;
-            for (const [at, said] of [
-                [otherAt, own],
+            const and = (at: string) =>
+                `${user} and in the project's file ${join(at, "eidnara.jsonc")}`;
+            // Below the root of the terminal's own project, where no instance runs.
+            const beside = join(terminalAt, "beside");
+            for (const made of [join(terminalAt, ".git"), beside]) mkdirSync(made);
+            for (const [at, said, unread] of [
+                [otherAt, and(otherAt)],
+                [beside, and(terminalAt)],
                 [join(work, "elsewhere"), user],
                 [null, user],
+                // Another project's file that cannot be read takes nothing from the user's own no.
+                [join(work, "elsewhere"), user, true],
             ] as const) {
-                const { poll, end } = two(() => at, { capture: "off" }, "/u/eidnara.jsonc");
+                const memoryOff = { user: "/u/eidnara.jsonc", ...(unread && { unread }) };
+                const { poll, end } = two(() => at, { capture: "off" }, memoryOff);
                 const { notice } = await poll(`ses-memory-off-${at?.length}`);
                 expect(notice).toStartWith(`Memory is off (memory.enabled = false ${said}), and`);
                 end();

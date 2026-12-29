@@ -1,5 +1,6 @@
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
+import { sessionConfigRoot } from "../config";
 import { isCompactionEnabled } from "../config/agent-disable";
 import { type ConfigAdmission, compactionOffText } from "../config/fold-authority";
 import type { LoadedOffSources } from "../config/project-security";
@@ -956,8 +957,14 @@ export function registerRpcHandlers(
         kernelClientResolver({ host: config.host }, args.lifetime),
         false,
     );
-    // The user's own file counts for such a session too.
-    const memoryOffByUser = memoryOffWrittenNotice(config, false);
+    // A session of no instance here has none of this one's settings but its no to memory: the user's own file counts for each
+    // session, and the project's for one whose directory is known to lie in the project.
+    const memoryOffWithoutOwner = (sessionId: string): string | undefined => {
+        const named = liveSessionState.namedDirectoryBySession.get(sessionId);
+        const isOfProject =
+            named !== undefined && sessionConfigRoot(named) === sessionConfigRoot(directory);
+        return memoryOffWrittenNotice(config, isOfProject);
+    };
     const home = realDirectory(directory);
     ownersByDirectory.set(home, own);
     args.lifetime?.addEventListener("abort", () => {
@@ -978,7 +985,7 @@ export function registerRpcHandlers(
     /**
      * Who runs the session, and the root under which its hooks write to the daemon, which keys its state by session
      * and root. Only a directory that OpenCode named picks an owner. Without one the poll shows what the daemon and
-     * OpenCode's database know, and none of this terminal's own settings.
+     * OpenCode's database know, and none of this terminal's own settings but the no of `memoryOffWithoutOwner`.
      */
     const locate = async (
         sessionId: string,
@@ -1063,7 +1070,7 @@ export function registerRpcHandlers(
         const standing = owner?.liveSessionState.standingNotices.get(sessionId);
         const cause = owner?.foldAuthority && compactionOffText(owner.foldAuthority.startup);
         const compactionOff = cause && `Compaction is disabled: ${cause}`;
-        const memoryOff = owner ? owner.memoryOffWritten : memoryOffByUser;
+        const memoryOff = owner ? owner.memoryOffWritten : memoryOffWithoutOwner(sessionId);
         if (typeof inputs === "string") {
             const stillHolds = [owner?.memoryOffUnread, memoryOff, standing, compactionOff]
                 .filter(Boolean)

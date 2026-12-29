@@ -936,8 +936,8 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 // What is said in a subagent's session is never taken, whatever a file says.
                 const projectOff = isSubagent ? undefined : deps.projectCaptureOff?.(sessionId);
                 const memory = [
-                    deps.memoryOffUnread,
-                    memoryOffBeside(rustStatus, deps.memoryOffWritten?.(sessionId), projectOff),
+                    deps.memoryOffUnread ??
+                        memoryOffBeside(rustStatus, deps.memoryOffWritten?.(sessionId), projectOff),
                     deps.standingNotice?.(sessionId),
                     captureStatusText(rustStatus, offers),
                     memoryStatusText(rustStatus, deps.memoryNotice, projectOff),

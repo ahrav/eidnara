@@ -522,7 +522,8 @@ async function runHealthChecks(options: {
     // `options.cwd` is the root of the checkout, which every memory surface of Pi goes by.
     const allowsHome = loadedConfig?.config.allow_home_project;
     for (const line of doctorProjectLines(options.cwd, allowsHome)) add(results, "info", line);
-    const noProject = doctorNoProjectWarning(options.cwd, allowsHome);
+    // A configuration that does not load says nothing of the key.
+    const noProject = loadedConfig && doctorNoProjectWarning(options.cwd, allowsHome);
     if (noProject !== undefined) add(results, "warn", noProject);
 
     const researcher = loadedConfig?.config.context_researcher;

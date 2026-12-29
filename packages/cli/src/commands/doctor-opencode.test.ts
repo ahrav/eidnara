@@ -910,6 +910,9 @@ describe("doctor OpenCode conflict repair", () => {
                         warned: allowed.warned + 1,
                     });
             expect(await run(project, {})).toEqual(allowed);
+            // The file sets the key and is refused for another one, so the home directory is not the reason.
+            const refused = { allow_home_project: true, no_such_key: 1 };
+            expect(await run(below, refused)).toMatchObject({ noProject: [], project: 0 });
         } finally {
             __resetProjectIdentityForTests();
             for (const spy of spies) spy.mockRestore();
