@@ -644,6 +644,9 @@ export const CASES: Record<string, Case> = {
     "q-sleep8d": (world) => queueWalk(world, { move: 8 * DAY }),
     "q-fwd40d": (world) => queueWalk(world, { move: 40 * DAY, returns: true }),
     "q-fwd8d": (world) => queueWalk(world, { move: 8 * DAY, returns: true }),
+    "fork-control": (world) => forkWalk(world, 0),
+    /** The fork is made while the clock stands a day ahead, so that the clock put right stands behind its header. */
+    "fork-behind-header": (world) => forkWalk(world, DAY),
     /** The zone changes between the two days: the daemon and OpenCode keep theirs, each new Pi process has the new one. */
     zone: (world) => walk(world, { zones: ZONES }),
 };
@@ -796,6 +799,52 @@ async function queueWalk(world: World, plan: Walk): Promise<void> {
     );
     await block(world, "C2", "pi");
     await observe(world, "C3 end");
+}
+
+/**
+ * A message typed in a fork while the clock stands behind the fork's header. The first session's file is gone, so the
+ * adapter tells what the fork inherited by the times alone, and the daemon gives no answer while the message is typed, so
+ * that the fork's next start is what offers it.
+ */
+async function forkWalk(world: World, ahead: number): Promise<void> {
+    note({ act: "plan", plan: { ahead } });
+    stepAll(ahead);
+    await openPi(world);
+    await sayPi(world, TEXTS.a1);
+    say(`settled: ${await settle(world)}`);
+    const parent = world.piSession?.file;
+    await openPi(world, { file: parent, fork: true });
+    const fork = world.piSession?.file;
+    await sayPi(world, TEXTS.a2);
+    say(`settled: ${await settle(world)}`);
+    await observe(world, "F1 a1 typed in the first session, the fork made, a2 typed in the fork");
+    stepAll(-ahead);
+    if (parent) rmSync(parent, { force: true });
+    await world.host.pauseHost();
+    const began = Date.now();
+    await sayPi(world, TEXTS.d1).catch((error) =>
+        note({ act: "turn-failed", error: String(error).slice(0, 600) }),
+    );
+    note({
+        act: "typed-with-the-daemon-stopped",
+        ms: Date.now() - began,
+        fork,
+        stderr: world.pi?.getStderr().slice(-1500),
+    });
+    await world.pi?.shutdown();
+    await world.host.resumeHost();
+    await Bun.sleep(2_000);
+    await observe(
+        world,
+        "F2 d1 typed in the fork while the daemon was stopped; the first session's file is gone",
+    );
+    await openPi(world, { file: fork });
+    await sayPi(world, "Go on with the task.");
+    say(`settled: ${await settle(world, 60_000)}`);
+    await observe(world, "F3 the fork opened again, and a turn");
+    note({ act: "pi-stderr", text: world.pi?.getStderr().slice(-2500) });
+    await block(world, "F4", "pi");
+    await observe(world, "F5 end");
 }
 
 if (import.meta.main) {
