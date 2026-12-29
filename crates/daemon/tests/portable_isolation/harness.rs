@@ -574,6 +574,32 @@ impl Site {
         assert_eq!(found(process, handle, query), [].into(), "probe {probe}");
     }
 
+    /// Asserts for `probe` that the second of two Binds reaches nothing of the first's note, by a Find or by its key,
+    /// while it finds a note of its own under the same note name, and that the first then finds and reads its own alone.
+    /// [`Self::bound`] holds each scope to the names as they were sent. One name given twice fails at the second write.
+    pub async fn keeps_apart(
+        &self,
+        probe: &str,
+        [first, second]: [&Who; 2],
+        standing: SeedStanding,
+    ) {
+        let name = format!("lantern-{probe}");
+        let text = "the lantern on the north pier is lit at dusk";
+        let note = self.written(first, &name, text, standing).await;
+        let other = "the lantern on the south pier is dark";
+        let other = self.written(second, &name, other, standing).await;
+        let (mut process, handle) = self.bound(1, second).await;
+        let reached = found(&mut process, &handle, "lantern");
+        assert_eq!(reached, set(&[&other]), "probe {probe}");
+        assert_missing(&mut process, &handle, &note);
+        ended(process);
+        let (mut process, handle) = self.bound(1, first).await;
+        let reached = found(&mut process, &handle, "lantern");
+        assert_eq!(reached, set(&[&note]), "probe {probe}");
+        content(&mut process, &handle, &note, text);
+        ended(process);
+    }
+
     /// [`data_files::rows_holding`] of the store `file`, [`KERNEL_STORE`] or [`MEMORY_STORE`].
     pub fn rows_holding(&self, file: &str, needle: &str) -> Vec<(String, i64)> {
         data_files::rows_holding(&self.store(file), needle)
@@ -633,6 +659,29 @@ fn bound_handle(answer: &Value, bind: &BindRequest) -> String {
 
 /// The id of the note that [`Site::finds_nothing`] writes, once in a site.
 pub const BEACON: &str = "mem-beacon-rule";
+
+/// Two names that read alike and differ in bytes, with what tells them apart: each pair names two workspaces in case 6
+/// and two people in case 1. The first of a pair is the one that a fold changes, so that what its user types would be kept
+/// under the second. Probes 1.15 and 1.16 take the first two pairs through a plugin's route as well. No two pairs share a
+/// name, so that each finds its own note alone.
+pub const ALIKE: [(&str, &str, &str); 4] = [
+    (
+        "an accented letter, as a letter with a combining mark and composed",
+        "Jose\u{301}",
+        "Jos\u{e9}",
+    ),
+    (
+        "one name with and without a space at its end",
+        "alice\u{20}",
+        "alice",
+    ),
+    ("one name in two letter cases", "\u{43}arol", "\u{63}arol"),
+    (
+        "a Cyrillic and a Latin letter of one shape",
+        "\u{43e}scar",
+        "\u{6f}scar",
+    ),
+];
 
 #[derive(Clone)]
 pub struct Who {

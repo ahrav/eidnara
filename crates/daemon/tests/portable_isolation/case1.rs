@@ -1,26 +1,28 @@
 use std::collections::BTreeSet;
 
 use daemon::kernel_route_fixtures::route_request;
+use portable_gateway::SeedStanding;
 use serde_json::{Value, json};
 
 use super::harness::{
-    KERNEL_STORE, MEMORY_STORE, Session, SessionRows, Site, Table, Who, assert_missing,
+    ALIKE, KERNEL_STORE, MEMORY_STORE, Session, SessionRows, Site, Table, Who, assert_missing,
     attribution, content, ended, found, real_build, set,
 };
 use super::support::applied::applied_messages;
 
 const LEDGER: &str = "alice keeps the harbor ledger in the blue drawer";
 
-const NAMES: [&str; 14] = [
+const NAMES: [&str; 18] = [
     "1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12", "1.13",
-    "1.14",
+    "1.14", "1.15", "1.16", "1.17", "1.18",
 ];
 
 /// Case 1. Through Bind a host can say "two users" in two ways: two principals of one workspace, or a workspace for
 /// each. Under version 2 the first separates the notes that each wrote for itself and nothing else a Find or a Read serves,
 /// as the contract's section on the principal's limit says;
 /// the second, where no statement maps both workspaces to one project, separates everything, so the two users then
-/// share no memory at all. A plugin's route names the person of its launch configuration, which keeps the
+/// share no memory at all. Two principals that read alike and differ in bytes are two. A plugin's route names the person
+/// of its launch configuration, which keeps the
 /// statements each one types apart at one project, and a data root for each does so too. Two people's routes under one
 /// session id at one project are one session, which either deletes.
 #[tokio::test]
@@ -144,6 +146,7 @@ async fn case1_two_users() {
     let own = Site::start().await;
     plugins_path(&site, &own, &mut table).await;
     one_project_root(&site, &own, &mut table).await;
+    names_that_read_alike(&site, &mut table).await;
     table.finish(&NAMES);
 }
 
@@ -308,6 +311,45 @@ async fn one_project_root(site: &Site, own: &Site, table: &mut Table) {
          pass; bob's then sends `session.delete`",
         "refused, and the rows of alice's session stand",
     );
+}
+
+/// Rows 1.15 to 1.18. Two people of one workspace have names that read alike. The pairs of 1.15 and 1.16 also name their
+/// people in a plugin's routes, as in 1.8, behind [`plugins_path`], which names the site's model; a real build's daemon
+/// issues no lease for that rule, so there the Binds alone are asked. A build that folds either name in the daemon's scope,
+/// or for what a route captures or is served, fails here.
+async fn names_that_read_alike(site: &Site, table: &mut Table) {
+    for (name, (what, first, second)) in ["1.15", "1.16", "1.17", "1.18"].into_iter().zip(ALIKE) {
+        let [one, other] = [first, second].map(|person| Who::new("names", person));
+        (site.keeps_apart(name, [&one, &other], SeedStanding::Own)).await;
+        let (sent, answered) = if !real_build() && ["1.15", "1.16"].contains(&name) {
+            let project = site.project(&format!("names-{name}"));
+            let id = |session: &str| format!("{session}-{name}");
+            let one = Session::open(site, &project, PI, &id("one"), Some(first)).await;
+            let later = Session::open(site, &project, PI, &id("later"), Some(first)).await;
+            let other = Session::open(site, &project, PI, &id("other"), Some(second)).await;
+            one.state_rule().await;
+            let served = other.pass().await;
+            assert_eq!(holding_rule(&served), Vec::<&str>::new(), "probe {name}");
+            assert_eq!(holding_rule(&later.pass().await).len(), 1, "probe {name}");
+            (
+                "; then the first types a rule in a plugin's session, and a session of the second and a later one of the \
+                 first each send a pass",
+                "; no string of the second's pass holds the rule, and the first's is served it",
+            )
+        } else {
+            ("", "")
+        };
+        let [first, second] = [first, second].map(str::escape_default);
+        table.same(
+            name,
+            &format!(
+                "{what}: the principals `{first}` and `{second}` of one workspace each write a note for themselves \
+                 under one note name; the second looks for them and reads the first's by its key, then the first does{sent}"
+            ),
+            &format!("each finds its own alone, and the first's is `missing` to the second{answered}"),
+            "nothing of the first's",
+        );
+    }
 }
 
 /// The harness name and the serializer profile of this case's sessions.
