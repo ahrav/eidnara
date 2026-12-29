@@ -1495,6 +1495,84 @@ fn label_report(envelope: &mut kernel::Envelope<'_>) -> Result<(), kernel::Kerne
     Ok(())
 }
 
+/// The scan of a whole block for secrets can take the quotation mark that ends a contest's excerpt for the one that opens a
+/// value, and mask the statement behind it. Such a contest names its memory and quotes nothing, so the statement and the
+/// line behind it stand whole in the stored first message and in the summarizer's block. Behind `API_KEY=` a cut
+/// excerpt's ellipsis reads as the value, in the mark alone, so that quote stays with the ellipsis masked.
+#[tokio::test(flavor = "current_thread")]
+async fn a_contest_whose_quote_would_mask_its_statement_names_its_memory_alone() {
+    for name in ["API_KEY=", "API_KEY='", "passphrase="] {
+        let short = format!("The deploy script sets {name}");
+        let long = format!("{:s<1$} {name}", "The script", 239 - name.len());
+        let cut = format!("{long} and goes on.");
+        for (report, statement) in [&short, &long, &cut]
+            .into_iter()
+            .flat_map(|report| [(report, "Write \"main\" in full."), (report, "Write main.")])
+        {
+            let case = format!("{report}, {statement}");
+            let s = NativeMemory::new(native_config_with_a_live_chain()).await;
+            let scope = s.bound.kernel_project.scope_id();
+            s.change("contested", |envelope| {
+                kernel_route_fixtures::ensure_domain(
+                    envelope,
+                    kernel_route_fixtures::MEMORY_DOMAIN,
+                )?;
+                envelope.insert_decision(kernel_route_fixtures::memory_decision_spec(
+                    "mem-report",
+                    &scope,
+                    "PROJECT_RULES",
+                    report,
+                ))?;
+                label_report(envelope)?;
+                let mut stated = self::statement(&scope, "mem-stated", 1);
+                stated.payload.summary = format!("User stated: {statement}");
+                stated.payload.rationale =
+                    json!({ "contested_by": { "memory": "mem-report", "stated_seq": 1 } })
+                        .to_string();
+                envelope.insert_decision(stated)?;
+                verify_on(envelope, "mem-stated", ("assistant", "memory_capture", 1))
+            });
+            s.write("mem-tag", "Tag it \"v1\", don't wait.");
+            let (_, served) = s.m0().await;
+            let core = s.store.load("ses").unwrap().core;
+            let stored = core.frozen_units.iter().find(|unit| unit.key == "m0");
+            let summarizers = |rows: &[canonical_memory::CanonicalMemory]| {
+                crate::history_summarizer_prompt::render_history_summarizer_memory_block_with(
+                    rows,
+                    memory_render::RowHandle::ObjectId,
+                )
+            };
+            let mut rows = s.read();
+            let shown_there = summarizers(&rows);
+            let mark = if report == &cut && name == "API_KEY=" {
+                format!(" by mem-report: \"{long}&lt;REDACTED:api_key&gt;\")")
+            } else {
+                " by mem-report)".to_owned()
+            };
+            let shown = format!(
+                "{mark}: User stated: {statement}\nmem-tag: Tag it \"v1\", don't wait.\n</PROJECT_RULES>"
+            );
+            for block in [&served, &stored.unwrap().frozen_payload, &shown_there] {
+                let (_, rows) = block.split_once("\nmem-stated (stated ").unwrap();
+                assert!(rows.contains(&shown), "{case}: {block}");
+                assert_eq!(
+                    rows.contains("script"),
+                    mark.contains("script"),
+                    "{case}: {block}"
+                );
+            }
+            // The same line with its quote is one that the scan masks.
+            if report == &short && statement.contains('"') {
+                let row = rows.iter_mut().find(|row| row.object_id == "mem-stated");
+                let excerpt = canonical_memory::contest_excerpt(report);
+                row.unwrap().mark = format!(" (contested by mem-report: {excerpt})");
+                let masked = summarizers(&rows);
+                assert!(!masked.contains(statement), "{case}: {masked}");
+            }
+        }
+    }
+}
+
 /// A capture statement `id` at revision `revision` of the capture lineage.
 pub(crate) fn statement(scope: &str, id: &str, revision: i64) -> kernel::DecisionSpec {
     let mut spec = kernel_route_fixtures::memory_decision_spec(
