@@ -17286,6 +17286,36 @@ mod tests {
         assert_eq!(delivered, [stated(rule), stated(work)]);
     }
 
+    /// A rule that the user took out stays out when it is said again, byte for byte and with a letter in its
+    /// decomposed form alike. A lookup of the rejection by the statement's bytes approves the decomposed one.
+    #[test]
+    fn a_rejected_rule_said_again_in_another_unicode_form_stays_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let says = |key: &str, text: &str| {
+            let (mut source, plan) = stated_job(key, &[text.to_string()]);
+            source.session_id = key.into();
+            publish_plan(&kernel, &project, &source, &plan);
+            published_id(&source, 0)
+        };
+        let first = says("job-first", "The caf\u{e9} opens at nine.");
+        dispose(
+            &kernel,
+            &project,
+            &first,
+            "reject-first",
+            kernel::EventKind::ExplicitReject,
+        );
+        let same = says("job-same", "The caf\u{e9} opens at nine.");
+        let decomposed = says("job-decomposed", "The cafe\u{301} opens at nine.");
+        assert_eq!(
+            dispositions(&kernel, &[&first, &same, &decomposed]),
+            [Some(kernel::Disposition::Rejected); 3]
+        );
+        assert!(delivered_rows(&kernel, &project).is_empty());
+    }
+
     /// A user's statement that names an unapproved row under `duplicate_of`
     /// and is written beside it takes the stored-statement checks.
     #[test]
