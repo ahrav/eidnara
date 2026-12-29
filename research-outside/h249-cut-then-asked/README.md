@@ -31,3 +31,8 @@ store whose text holds the trial's made-up word, `all|live`.
 a real OpenCode, the suite's mock provider, the plugin's built bundles): one create in one turn, the same create in
 the next. `results/harness-twice-tip.txt` is its run on bundles built from the tip's `execute.ts`,
 `results/harness-twice-behind-the-change.txt` on bundles built from this branch.
+
+`harness-cancel.test.ts` presses the cancel key of each real harness (Pi's RPC command `abort`, OpenCode's
+`session.abort`) on a create whose request waits on a stopped daemon, lets the daemon go on, and asks again in the
+next turn; it prints what the next request to the model holds of the cancelled call
+(`results/harness-cancel-tip.txt`, `results/harness-cancel-behind-the-change.txt`).

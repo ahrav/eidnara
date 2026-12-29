@@ -1,0 +1,17 @@
+H249 pi: live memories while the call waits on the stopped daemon: 0
+H249 pi: abort answered {"id":"pi-e2e-4","type":"response","command":"abort","success":true}
+H249 pi: agent_end 1552 ms after the prompt; daemon still stopped; live memories: 0
+H249 pi: live memories 2 s behind the daemon's SIGCONT: 0
+H249 pi: turn 2's request holds of the cancelled call: toolu_h249_cancelled_pi","name":"eidnara_memory","input":{"action":"create","content":"The cancelprobezq bridge closes at noon.","category":"PROJECT_RULES"}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_h249_cancelled_pi","content":"Error: The memory request was interrupted after it was sent and may have been applied; read the memory back to see whether it took effect.","is_error":true}]},{"
+H249 pi turn 2: {"action":"create","outcome":"applied","commitSeq":2,"knownAsOf":2,"objectId":"mem_a4245b0a44fd9034376c2e603183e816","served":"search_only","objects":["mem_a4245b0a44fd9034376c2e603183e816"]}
+H249 pi: live memories behind turn 2: 1
+(pass) the cancel key of a real harness on a create, then the same create again > Pi [5245.92ms]
+H249 opencode: live memories while the call waits on the stopped daemon: 0
+H249 opencode: session.abort answered true
+H249 opencode: the prompt returned 1577 ms after the prompt; daemon still stopped; live memories: 0
+H249 opencode: live memories 2 s behind the daemon's SIGCONT: 0
+H249 opencode: turn 2's request holds of the cancelled call: toolu_h249_cancelled_oc","name":"eidnara_memory","input":{"action":"create","content":"The cancelprobezq bridge closes at noon.","category":"PROJECT_RULES"}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_h249_cancelled_oc","content":"Error: The memory request was interrupted after it was sent and may have been applied; read the memory back to see whether it took effect.","cache_control":{"typ
+H249 opencode: turn 2's request holds of the cancelled call: toolu_h249_cancelled_oc","name":"eidnara_memory","input":{"action":"create","content":"The cancelprobezq bridge closes at noon.","category":"PROJECT_RULES"}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_h249_cancelled_oc","content":"Error: The memory request was interrupted after it was sent and may have been applied; read the memory back to see whether it took effect."},{"type":"text","text
+H249 opencode turn 2: {"action":"create","outcome":"applied","commitSeq":3,"knownAsOf":3,"objectId":"mem_7a6c882eeb7b4a25f55b7aee786e7b50","served":"search_only","objects":["mem_7a6c882eeb7b4a25f55b7aee786e7b50"]}
+H249 opencode: live memories behind turn 2: 1
+(pass) the cancel key of a real harness on a create, then the same create again > OpenCode [10197.12ms]
