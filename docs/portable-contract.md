@@ -1864,11 +1864,13 @@ says so.
   an erase leaves, but for the statement records, which it takes under every scope of the workspace, the text of each
   captured message that it cleared, and the Memory Store's write-ahead log where it truncated it.
   Of a captured message whose text it cleared, it can leave a copy of that text in a gap left by a
-  moved row in the Memory Store's file. It does not take observations, captured source messages, or the records of which
-  memories a session was served; and for a workspace mapped to a project it does not take what the harness's sessions
+  moved row in the Memory Store's file. It does not take observations or the records of which memories a session was
+  served, and of captured source messages it takes those alone that a deleted record cited and that no live row still
+  cites; and for a workspace mapped to a project it does not take what the harness's sessions
   stored outside the Kernel: their histories and summaries and the project's notes. The delete retires the source
-  descriptors published from the deleted records' text but leaves other observations, the sources retained by source
-  capture, and the record of which memories a session was served. It stops no writer: a write that lands behind it is
+  descriptors published from the deleted records' text, and each such captured source message, but leaves other
+  observations, every other source retained by source capture, and the record of which memories a session was served.
+  It stops no writer: a write that lands behind it is
   stored as any first write, a message that is captured behind it becomes a record as any other, and a `kernel.commit`
   repeated under an operation key that was used before the delete stores no record: where the delete or another erase
   overwrote the text of a revision that the commit wrote, or folded another record into, it is refused as a reused key,
