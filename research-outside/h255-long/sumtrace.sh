@@ -1,0 +1,3 @@
+#!/bin/bash
+# sumtrace.sh FILE ROOTNAME FROM TO: the file calls of lines FROM..TO of a strace, by call and file, with their time inside the kernel.
+sed -n "$3,$4p" "$1" | grep -v 'resumed>\|unfinished' | sed -E 's/^[0-9]+ [0-9:.]+ ([a-z0-9_]+)\(([0-9]+<([^>]*)>|AT_FDCWD, "([^"]*)")?.*<([0-9.]+)>$/\1 \3\4 \5/' | sed -E "s|/data/tsw/tmp/h255.7hgr0P/r/$2/||; s|objects/[0-9a-f]{2}/[0-9a-f]+|objects/XX/HASH|; s|objects/[0-9a-f]{2}\$|objects/XX|; s|sqlite-tmp/.*|sqlite-tmp/X|" | awk 'NF==3{k=$1" "$2; n[k]+=1; t[k]+=$3} NF==2{k=$1" (no file)"; n[k]+=1; t[k]+=$2} END{for (k in n) printf "%6d %8.2f ms  %s\n", n[k], t[k]*1000, k}' | sort -rn | head -${5:-14}

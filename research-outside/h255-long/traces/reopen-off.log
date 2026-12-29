@@ -1,0 +1,36 @@
+{"label":"first","opened_ms":398,"to_request_ms":92,"behind_answer_ms":9,"window":[491,500]}
+{"label":"second","opened_ms":380,"to_request_ms":141,"behind_answer_ms":8,"window":[521,529]}
+{"label":"profiled","opened_ms":453,"to_request_ms":178,"behind_answer_ms":10,"window":[631,641]}
+profile /data/tsw/tmp/h255.7hgr0P/r/a-pi-off-r/prof/CPU.20261229.123629.2085717.0.001.cpuprofile: 43 ms sampled between the answer and the turn's end
+by file:
+24 ms  (native)
+7 ms  @earendil-works/pi-coding-agent/dist/bundle/chunks/bedrock-converse-stream.js
+6 ms  @earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-A6IMDCBN.js
+1 ms  node:internal/tls/wrap
+1 ms  node:events
+1 ms  node:_http_common
+1 ms  @earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-GY4LWJZJ.js
+1 ms  node:net
+by function:
+22 ms  (idle) :-1
+1 ms  getSessionContextSettings @earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-A6IMDCBN.js:524
+1 ms  getBranch @earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-A6IMDCBN.js:532
+1 ms  (anonymous) @earendil-works/pi-coding-agent/dist/bundle/chunks/bedrock-converse-stream.js:8
+1 ms  (anonymous) @earendil-works/pi-coding-agent/dist/bundle/chunks/bedrock-converse-stream.js:23
+1 ms  iterator @earendil-works/pi-coding-agent/dist/bundle/chunks/bedrock-converse-stream.js:23
+1 ms  forwardStream @earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-GY4LWJZJ.js:3
+1 ms  deref @earendil-works/pi-coding-agent/dist/bundle/chunks/bedrock-converse-stream.js:8
+1 ms  buildSessionProjection @earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-A6IMDCBN.js:524
+1 ms  runMicrotasks :-1
+1 ms  emit node:events:488
+1 ms  _checkCompaction @earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-A6IMDCBN.js:874
+0 ms  reallyExit :-1
+0 ms  parserOnHeadersComplete node:_http_common:76
+0 ms  handleMetadata @earendil-works/pi-coding-agent/dist/bundle/chunks/bedrock-converse-stream.js:88
+0 ms  writeFileUtf8 :-1
+0 ms  SignatureV42 @earendil-works/pi-coding-agent/dist/bundle/chunks/bedrock-converse-stream.js:34
+0 ms  TLSSocket.getPeerCertificate node:internal/tls/wrap:1346
+0 ms  logger node:internal/util/debuglog:119
+0 ms  jsonReviver @earendil-works/pi-coding-agent/dist/bundle/chunks/bedrock-converse-stream.js:43
+0 ms  fromArrayBuffer @earendil-works/pi-coding-agent/dist/bundle/chunks/bedrock-converse-stream.js:9
+0 ms  structIterator @earendil-works/pi-coding-agent/dist/bundle/chunks/bedrock-converse-stream.js:9

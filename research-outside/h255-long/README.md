@@ -36,18 +36,32 @@ EBS volume.
   against the same turns without Eidnara. `summary.ts`: one line an arm of what no cache held. `capture-time.ts`: the
   time from a typed rule to its stored statement. `weigh.ts`: what a store weighs packed, and without its folded text
   and its receipts, on copies.
+- `form.ts`: the trial of the two forms of the write that empties a folded block's text (`UPDATE` in place against
+  `INSERT OR REPLACE`), on a copy of a finished store.
+- `rows.ts`: the rows of each table of the two stores and the threads and descriptors of the daemon and of the
+  harness, by turn count.
+- `reopen.ts`: opens the long Pi session of a finished root three times more and prints where the first turn behind the
+  opening spends its time, by function, from a CPU profile of the Pi process. `patch-count.pl` adds one line to a copy
+  of the installed plugin that writes a line for each call of the capture checkpoint, and `batches.ts` counts those
+  calls over a session file by the checkpoint's rule.
+- `trace.ts`: opens a finished Pi root, types ten short turns and has `strace` write the daemon's file calls.
+  `classes.sh` sums a trace's time ahead of each pass by the file a thread touched last; `timeline.sh`, `gaps.sh` and
+  `sumtrace.sh` print one pass's calls. `holders.ts` asks a running daemon what its caches hold.
+- `flake.sh`: runs a filter of the daemon's unit tests from a built test binary several times and counts what failed.
 - `env.sh`, `run.sh`, `start-all.sh`, `stop-root.sh`, `build-proto.sh`, `prereq.ts`, `archive.sh`: the driver's
   environment (a `HOME`, cache and temporary directory of its own), its start in the background, the ten arms of one
   build, the end of a run that is stopped early, the Install steps for a worktree, and the packing of the records.
 - `runs/<arm>/`: the records of each arm (`snaps`, `requests`, `calls`, `turns`, `opens`, `notices`, the driver's
-  log). `tables/`: the two tables as printed.
+  log). `tables/`: the tables as printed, one for each build and harness. `traces/`: the output of `reopen.ts`, the count
+  of the capture calls, and the two `strace` files of `trace.ts`.
 
 The paths in these files are the seat's scratch paths and have to be changed to run them.
 
 ## The arms
 
 `<build>-<harness>-<on|off>[-a|-b|-r]`: `a` is the default branch, `b` the first prototype with an earlier form of
-the second, `c` those and the third, `d` the branch's head. `-a` and `-b` are two runs of one build, with the harness
+the second, `c` those and the third, `d` the branch's head. `-q` are three OpenCode arms (`a` with and without, `d`
+with) that ran once more by themselves from 12:57 UTC, for the person's wait on a host with nothing else of the seat's. `-a` and `-b` are two runs of one build, with the harness
 reopened at turns 700 and 1,400 and the daemon restarted at 1,000; `-r` reopens each 100 turns. All arms of a build
 ran side by side, and those of the later builds beside the ones still running.
 

@@ -1,0 +1,5 @@
+#!/bin/bash
+# gaps.sh FILE ROOTNAME FROM_TIME TO_TIME: the same runs as timeline.sh, but only those of the kernel store and the memory store, the log, and each silence of 1.5 ms or more on every thread together.
+awk -v from="$3" -v to="$4" '$2 >= from && $2 <= to' "$1" | grep -v 'resumed>' | sed -E 's/^([0-9]+) ([0-9:.]+) ([a-z0-9_]+)\(([0-9]+<([^>]*)>|AT_FDCWD<[^>]*>, "([^"]*)")?.*$/\1 \2 \3 \5\6/' | sed -E "s|/data/tsw/tmp/h255.7hgr0P/r/$2/||; s|objects/[0-9a-f]{2}/[0-9a-f]+|objects/XX/HASH|; s|objects/[0-9a-f]{2}\$|objects/XX|; s|sqlite-tmp/.*|sqlite-tmp/X|" | awk 'function secs(t,  a) { split(t, a, ":"); return a[1]*3600 + a[2]*60 + a[3] }
+{ now=secs($2); if (NR>1 && now-lastt >= 0.0015) printf "        ---- silence %.1f ms ----\n", (now-lastt)*1000; lastt=now; key=$1" "$3" "$4; if (key!=prev) { if (prev!="") printf "%s +%5.1f ms x%-4d %s\n", start, (lastk-secs(start))*1000, n, prev; prev=key; start=$2; n=0 } n+=1; lastk=now }
+END{printf "%s +%5.1f ms x%-4d %s\n", start, (lastk-secs(start))*1000, n, prev}' | grep -v ' statx \| madvise \| mmap \| munmap \|exited' 

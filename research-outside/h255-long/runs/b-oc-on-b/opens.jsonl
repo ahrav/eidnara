@@ -1,0 +1,4 @@
+{"turn":700,"label":"harness","quit_ms":227,"opened_ms":3002,"first_turn_ms":2560,"same":true,"session_bytes":53743616}
+{"turn":1000,"label":"daemon restart","status":0,"said":"Daemon restart: running (started)\nEffects: stop_committed=true start_committed=true\nCheck artifact.current_generation: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nVersions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=eea66b121b1f3bb85012aea25fb091b5a4fcca8a86922cfd5bdd91e58fcafc3b context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0","ms":1858,"serving_ms":11}
+{"turn":1400,"label":"harness","quit_ms":227,"opened_ms":3007,"first_turn_ms":2919,"same":true,"session_bytes":107126784}
+{"turn":2000,"label":"at the end","quit_ms":171,"opened_ms":3002,"first_turn_ms":3194,"same":true,"session_bytes":153833472}

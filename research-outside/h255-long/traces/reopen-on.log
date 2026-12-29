@@ -1,0 +1,38 @@
+{"label":"first","opened_ms":677,"to_request_ms":970,"behind_answer_ms":1047,"window":[1646,2693]}
+{"label":"second","opened_ms":682,"to_request_ms":441,"behind_answer_ms":1091,"window":[1123,2214]}
+{"label":"profiled","opened_ms":758,"to_request_ms":469,"behind_answer_ms":1126,"window":[1227,2353]}
+profile /data/tsw/tmp/h255.7hgr0P/r/a-pi-on-r/prof/CPU.20261229.123633.2086826.0.001.cpuprofile: 1172 ms sampled between the answer and the turn's end
+by file:
+427 ms  @eidnara/pi/dist/index-0w5x9jq0.js
+326 ms  (native)
+281 ms  @earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-NNJPE6BD.js
+30 ms  @earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-GY4LWJZJ.js
+20 ms  node:internal/crypto/hash
+19 ms  @eidnara/pi/dist/index.js
+13 ms  @eidnara/shm-native/index.js
+11 ms  @earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-A6IMDCBN.js
+by function:
+284 ms  (idle) :-1
+184 ms  mergeModels @earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-NNJPE6BD.js:25
+112 ms  countedInPi @eidnara/pi/dist/index-0w5x9jq0.js:34295
+78 ms  (anonymous) @eidnara/pi/dist/index-0w5x9jq0.js:34295
+54 ms  remapProviderPrefix @eidnara/pi/dist/index-0w5x9jq0.js:34075
+49 ms  (anonymous) @earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-NNJPE6BD.js:25
+33 ms  ofPi @eidnara/pi/dist/index-0w5x9jq0.js:34295
+27 ms  (anonymous) @eidnara/pi/dist/index-0w5x9jq0.js:34365
+22 ms  getAllModels @earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-NNJPE6BD.js:25
+20 ms  piAddresses @eidnara/pi/dist/index-0w5x9jq0.js:34295
+19 ms  nameOf @eidnara/pi/dist/index-0w5x9jq0.js:34295
+17 ms  (garbage collector) :-1
+14 ms  getModels @earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-NNJPE6BD.js:25
+12 ms  current @eidnara/pi/dist/index.js:11229
+12 ms  getModels @earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-GY4LWJZJ.js:3
+11 ms  member @eidnara/pi/dist/index-0w5x9jq0.js:34295
+10 ms  applyModelsJson @earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-NNJPE6BD.js:25
+10 ms  getAllModels @earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-GY4LWJZJ.js:3
+9 ms  listedInPi @eidnara/pi/dist/index-0w5x9jq0.js:34295
+9 ms  update node:internal/crypto/hash:180
+9 ms  Hash node:internal/crypto/hash:106
+6 ms  encodeBody @eidnara/pi/dist/index-0w5x9jq0.js:34288
+daemon stop: 0 Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass 
