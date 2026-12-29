@@ -15,7 +15,7 @@ const ADMISSION_TIMEOUT_MS = 300_000;
 const CATCH_UP_TIMEOUT_MS = 120_000;
 const FALLBACK = "results come from the legacy snapshot scan";
 const NOT_SET_UP =
-    "Memory: ranked search is not set up on this installation; this answer reads the stored rows.";
+    "Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.";
 
 /** Each query and its memory use disjoint word sets, so a ranked row comes from the dense lane. Each harness writes both memories into its own project, so a row ranks only against its own harness's memories. */
 const BEFORE = {

@@ -415,7 +415,7 @@ The route in use is observable four ways:
   that falls back to the scan carries a note. Where the daemon holds no
   admission (`no_manifest`), since no admission record is installed or it has
   just started, it reads `Memory: ranked search is not set up on this
-  installation; this answer reads the stored rows.`; for every other reason
+  installation, or the daemon has just started; this answer reads the stored rows.`; for every other reason
   but `disabled`, it reads `Memory: the fused search route is unavailable
   (<reason>); results come from the legacy snapshot scan.`.
   On the default fixture a search that asks the

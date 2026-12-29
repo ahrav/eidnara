@@ -591,7 +591,7 @@ describe("eidnara_search through the fused route", () => {
         };
         const notSetUp = await search("no_manifest");
         expect(notSetUp).toStartWith(
-            'Memory: ranked search is not set up on this installation; this answer reads the stored rows.\n\nFound 1 result for "memory text":\n\n',
+            'Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 1 result for "memory text":\n\n',
         );
         expect(notSetUp).not.toMatch(/unavailable|legacy/i);
         // A damaged record is not the state in which an installation ships.
