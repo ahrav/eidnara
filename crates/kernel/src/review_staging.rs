@@ -119,6 +119,9 @@ pub struct ByteRange {
     pub end: u64,
 }
 
+/// Stands in an origin's `block_hashes` for a block that the daemon keeps no digest of, the result of a tool that the user lists as transient. No hex digest reads so.
+pub const TRANSIENT_DIGEST: &str = "transient";
+
 /// The frozen native identity one cited alias resolves to: the message, the blocks whose text produced the presented part, their content hashes, and the distinct ranges the facts cite. Two facts citing one block share one origin; the block's bytes are not stored again.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -127,7 +130,7 @@ pub struct SubjectOrigin {
     pub message_id: String,
     pub ordinal: u64,
     pub block_ids: Vec<String>,
-    /// Lower-hex SHA-256 of each block's serialized bytes, aligned with `block_ids`.
+    /// Lower-hex SHA-256 of each block's serialized bytes, or [`TRANSIENT_DIGEST`], aligned with `block_ids`.
     pub block_hashes: Vec<String>,
     pub ranges: Vec<ByteRange>,
 }
@@ -580,7 +583,11 @@ impl SubjectOrigin {
         for block_id in &self.block_ids {
             check_identity(block_id)?;
         }
-        for hash in &self.block_hashes {
+        for hash in self
+            .block_hashes
+            .iter()
+            .filter(|hash| *hash != TRANSIENT_DIGEST)
+        {
             check_digest(hash)?;
         }
         for range in &self.ranges {

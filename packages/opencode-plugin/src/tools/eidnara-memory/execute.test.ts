@@ -1,7 +1,7 @@
 import { describe, expect, setSystemTime, test } from "bun:test";
 import vector from "../../../../../crates/daemon/tests/fixtures/memory-tool-ids.json";
 import { HostCallError } from "../../shared/host-client/errors";
-import { KernelClient } from "../../shared/kernel-client";
+import { KernelClient, LaneFullError } from "../../shared/kernel-client";
 import { MemoryInputError, renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES } from "./constants";
@@ -144,7 +144,7 @@ describe("the ids of a write", () => {
         const { transport, client, call } = vectorTool(kernel, "/srv/acme/app");
         await client.create(earlierSpec(CONTENT, 1), EARLIER_CALL);
         const again = await call("create", { category: "NAMING", content: CONTENT });
-        expect(again).toStartWith("Error: The operation key was reused");
+        expect(again).toStartWith("Error: The operation key was already used");
         const keys = transport.calls.map(({ body }) => (body as Commit).intent.operation_key);
         expect(keys).toEqual([CALL_KEY, CALL_KEY]);
         const { object_id: objectId } = vector.earlier;
@@ -266,6 +266,52 @@ describe("executeEidnaraMemory", () => {
         });
         await expect(archive("mem_never", "call-other")).rejects.toThrow(
             "memory not found or not visible from this project: mem_never",
+        );
+    });
+
+    test("a redelivered archive whose receipt check finds the lane full says that nothing answered it, and does not ask for a new one", async () => {
+        const { kernel, transport, client } = harness();
+        kernel.seedDecision({ object_id: "mem_a", decision_kind: "NAMING", summary: "A." });
+        const archive = () => run(client, "archive", { objectId: "mem_a" }, "call-archive");
+        expect(JSON.parse(await archive())).toMatchObject({ outcome: "applied" });
+        const send = transport.call.bind(transport);
+        transport.call = async (call) => {
+            if (call.method !== "kernel.commit") return send(call);
+            throw new LaneFullError();
+        };
+        expect(await archive()).toBe(
+            "Error: The daemon did not answer whether mem_a is there or was archived by an earlier delivery of this call (unavailable:lane_full).",
+        );
+        transport.call = send;
+        expect(JSON.parse(await archive())).toMatchObject({ outcome: "already applied" });
+    });
+
+    test("the busy answer of a create alone names the memory that an earlier delivery would have stored", async () => {
+        const busy =
+            "Error: Memory is busy with other calls. Nothing is wrong: send this call again by itself.";
+        const text = { category: "NAMING", content: "Made up.", reason: "made up" };
+        const { kernel, transport, client } = harness();
+        for (const object_id of ["mem_a", "mem_b"])
+            kernel.seedDecision({ object_id, decision_kind: "NAMING", summary: object_id });
+        const send = transport.call.bind(transport);
+        transport.call = async (call) => {
+            if (call.method === "kernel.commit") throw new LaneFullError();
+            return send(call);
+        };
+        for (const [action, args] of [
+            ["revise", { ...text, objectId: "mem_a" }],
+            ["merge", { ...text, objectIds: ["mem_a", "mem_b"] }],
+            ["archive", { objectId: "mem_a" }],
+        ] as const) {
+            const answer = await run(client, action, args as EidnaraMemoryArgs, "call-busy");
+            expect([action, answer]).toEqual([action, busy]);
+        }
+        const create = () => run(client, "create", text, "call-create");
+        const refused = await create();
+        transport.call = send;
+        const { objectId } = JSON.parse(await create()) as CommitReply;
+        expect(refused).toBe(
+            `${busy} If an earlier delivery of this call was stored, its memory is \`${objectId}\`: read it before you send the call again.`,
         );
     });
 
@@ -432,7 +478,7 @@ describe("executeEidnaraMemory", () => {
     });
 
     test("a create replay recovered from the row reports the creating commit as knownAsOf", async () => {
-        const { kernel, client } = harness();
+        const { kernel, transport, client } = harness();
         const args: EidnaraMemoryArgs = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };
         try {
             setSystemTime(new Date("2026-01-01T12:00:00Z"));
@@ -464,6 +510,15 @@ describe("executeEidnaraMemory", () => {
             expect(second.commitSeq).toBe(first.commitSeq);
             expect(second.knownAsOf).toBe(first.commitSeq);
             expect(second.objects).toEqual(first.objects);
+            // The answer to this delivery's own first send is lost too, so the client's second send meets the used key.
+            const send = transport.call.bind(transport);
+            transport.call = async (args) => {
+                transport.call = send;
+                await send(args);
+                throw new HostCallError("outcome_unknown", "dropped", "connection_dropped");
+            };
+            const third = await run(client, "create", args, "call-anti-replay");
+            expect(JSON.parse(third)).toEqual(second);
             expect(kernel.liveRows()).toHaveLength(3);
         } finally {
             setSystemTime();
@@ -486,7 +541,7 @@ describe("executeEidnaraMemory", () => {
             };
             setSystemTime(new Date("2026-01-03T12:00:00Z"));
             expect(await run(client, "create", args, "call-anti-masked")).toStartWith(
-                `Error: The operation key was reused with a different request digest. A call with this tool-call id has already written ${first.objectId}.`,
+                `Error: The operation key was already used. A call with this tool-call id has already written ${first.objectId}.`,
             );
             expect(kernel.liveRows()).toHaveLength(1);
         } finally {
@@ -577,7 +632,7 @@ describe("executeEidnaraMemory", () => {
             "call-shared-identity",
         );
         expect(text).toStartWith(
-            `Error: The operation key was reused with a different request digest. A call with this tool-call id has already written ${revised.objectId}.`,
+            `Error: The operation key was already used. A call with this tool-call id has already written ${revised.objectId}.`,
         );
         expect(kernel.liveRows()).toHaveLength(1);
     });

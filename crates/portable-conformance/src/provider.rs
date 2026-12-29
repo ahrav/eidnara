@@ -113,7 +113,9 @@ pub trait Provider {
     }
 
     /// Sends a `write`, version 2's request, on the gateway. The default and the refusal of version 1 alone are those of
-    /// `reach`.
+    /// `reach`. The run holds what is `written` as it holds a statement that `seed` stored, by the pair the answer names, and
+    /// takes the binding's principal as the author of the revision. The source kind and the lineage of a record that a `put`
+    /// starts are the provider's choice: the first Read that answers its content states them for every later one.
     fn write(
         &mut self,
         _gateway: &str,

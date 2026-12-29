@@ -3362,13 +3362,13 @@ fn every_reach_case_passes_on_a_real_build() {
     passes_on_a_real_build(&fixtures_dir().join("../tests/cases/reach"), 3);
 }
 
-/// Version 2's cases, `fixtures-version-2` of the conformance crate. This build lists none of `capture`, `select`,
-/// `summarize` and `edit`, so the cases that need one are not served.
+/// Version 2's cases, `fixtures-version-2` of the conformance crate. This build lists no `write` and none of `capture`,
+/// `select`, `summarize` and `edit`, so the cases that need one are not served.
 #[test]
 fn every_case_of_version_2_that_a_real_build_serves_passes_on_it() {
     let build = Build::new();
     let mut provider = build.provider();
-    version_2::passes_but_for_the_optional_operations(&mut provider, HOST_REVISION);
+    version_2::passes_but_for_the_operations_it_does_not_list(&mut provider, HOST_REVISION);
     provider
         .stop()
         .expect("the last case's gateways close and the daemon stops");

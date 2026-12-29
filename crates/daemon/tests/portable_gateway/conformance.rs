@@ -1,8 +1,8 @@
 //! The conformance case files through the gateway library, in process, over the fixture daemon: a provider of
-//! the conformance crate's interface whose Bind, `reach`, `end`, `write`, `capture`, Find and Read are the library's own,
-//! which seeds through the library's seeding function and opens a fresh daemon for each case. Its Bind lists what the library lists, so
-//! of the release's files the `stale` cases, the cautions file and the two files that hide a memory alone go unserved, and of
-//! version 2's those that `version_2.rs` names. The lane of draws (`draws.rs`) and the
+//! the conformance crate's interface whose Bind, `reach`, `end`, `write`, `capture`, Find and Read are the library's own, which seeds through the
+//! library's seeding function and opens a fresh daemon for each case. Its Bind lists what the library lists, so of the
+//! release's files the `stale` cases, the cautions file and the two files that hide a memory alone go unserved, and of
+//! version 2's those of `version_2.rs`, the six whose `write` a binding allows among them. The lane of draws (`draws.rs`) and the
 //! race (`race.rs`) drive the same provider: they state a caution, end the daemon and start another on its state,
 //! call from a second set of gateways beside the writes, and end a call's budget at a reading of the gateways' clock.
 
@@ -31,7 +31,7 @@ use serde_json::json;
 use super::label::disposition;
 use super::sequences::{Rng, sent};
 use super::support::direct_host::FixtureProcess;
-use super::version_2::passes_but_for_the_optional_operations;
+use super::version_2::passes_but_for_the_operations_it_does_not_list;
 use super::writes::writes;
 use super::{Daemon, bind_request, commit_answer, open_stores, route_on};
 
@@ -828,11 +828,11 @@ fn every_case_file_runs_through_the_library() {
     assert!(report.passed);
 }
 
-/// Version 2's cases pass through the library, but for those that need a word this build lists for no binding, each of
-/// which is reported as not served with the word that the case names.
+/// Version 2's cases pass through the library, but for those that need a word this build lists for no binding, `write`
+/// among them, each of which is reported as not served with the word that the case names.
 #[test]
 fn every_case_of_version_2_that_the_library_serves_passes_through_it() {
-    passes_but_for_the_optional_operations(&mut Library::new(), "gateway-library");
+    passes_but_for_the_operations_it_does_not_list(&mut Library::new(), "gateway-library");
 }
 
 /// A case's restart of the store starts another daemon in place of the first. Rejects a provider that takes the step and

@@ -792,12 +792,13 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         });
         const createMutation = sourceKind === undefined ? mutation : { ...mutation, sourceKind };
         const result = await client.create(spec, createMutation);
-        // A redelivery of a generated-expiry create answers `operation_key_reused` because its digest drifted. The object id derives from the same project root and identity, so a visible object under it proves the first delivery committed; answer the replay the daemon would have given. An object that an earlier build wrote stands under another id, so its create keeps the rejection.
+        // A redelivery of a generated-expiry create answers `operation_key_reused` because its digest drifted, and `outcome_unknown` where the client sent it again behind a lost answer. The object id derives from the same project root and identity, so a visible object under it proves the first delivery committed; answer the replay the daemon would have given. An object that an earlier build wrote stands under another id, so its create keeps the rejection.
         if (
             generatedExpiry &&
             !isAvailable(result) &&
-            result.state.kind === "invalid" &&
-            result.state.reason === "operation_key_reused"
+            ["invalid:operation_key_reused", "unavailable:outcome_unknown"].includes(
+                stateKey(result.state),
+            )
         ) {
             const read = await readMemoryRows(client, signal, [spec.object_id]);
             const existing = read.ok
@@ -809,7 +810,11 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                     : `${renderCommit(action, result, [])} ${unmatchedWriteText(spec.object_id)}`;
             }
         }
-        return renderCommit(action, result, [], spec.object_id);
+        const answer = renderCommit(action, result, [], spec.object_id);
+        // A create sent again as a new call stores a second memory, so the answer names the one that an earlier delivery would have stored.
+        return stateKey(result.state) === "unavailable:lane_full"
+            ? `${answer} If an earlier delivery of this call was stored, its memory is \`${spec.object_id}\`: read it before you send the call again.`
+            : answer;
     }
 
     if (action === "archive") {
@@ -837,9 +842,10 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             const refusal = isAvailable(probe) ? "available" : stateKey(probe.state);
             if (
                 refusal === "invalid:admission_policy" ||
+                refusal === "unavailable:lane_full" ||
                 refusal === "unavailable:outcome_unknown"
             ) {
-                // A route whose memory is off reads no row and refuses the probe ahead of the receipt ledger, so neither answer tells of the target or of an earlier delivery.
+                // A route whose memory is off reads no row and refuses the probe ahead of the receipt ledger, and a probe that found no place to wait was never sent, so none of these answers tells of the target or of an earlier delivery.
                 return `Error: The daemon did not answer whether ${target} is there or was archived by an earlier delivery of this call (${refusal}).`;
             }
             throw new MemoryInputError(
