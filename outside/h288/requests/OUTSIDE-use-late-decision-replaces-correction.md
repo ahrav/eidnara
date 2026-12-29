@@ -6,9 +6,9 @@ Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
 
-Seat h288 (use, usability), host x86_64, 29 December 2026. Builds: the release `eidnara-2026.12.28.4` (a932e6fb7) and the default branch's tip 64398ec5b, each built and installed by the README's Install block; Pi 1.12.0, OpenCode 1.19.6; a scripted model behind Bedrock's name (rig of seat h225, `peer.ts`). Records: `~/research/outside/out/{PO-repo-H-rel,PO-repo-H-tip,PO-plain-H-tip,OP-repo-H-tip}-late.json` and the same cells' logs; branch `eid-outside/eid-1/outside-h288-usability`, `outside/h288/`.
+Seat h288 (use, usability), host x86_64, 29 December 2026. Builds: the release `eidnara-2026.12.28.4` (a932e6fb7) and the default branch's tip 64398ec5b, each built and installed by the README's Install block; Pi 1.12.0, OpenCode 1.19.6; a scripted model behind Bedrock's name (rig of seat h225, `peer.ts`). Records: `~/research/outside/out/*-late.json` (eight cells) and the scripted model's logs in `~/research/outside/h288/peer-logs.tar.gz`; branch `eid-outside/eid-1/outside-h288-usability`, `outside/h288/`.
 
-**What I saw.** The source's story with one ordinary fault in it: the summarizer model is slow once, while the first harness is open. Four tellings (Pi first in a checkout on the release and on the tip, Pi first in a folder with no repository on the tip, OpenCode first in a checkout on the tip), 4 of 4 the same. Word for word from `PO-repo-H-rel-late`:
+**What I saw.** The source's story with one ordinary fault in it: the summarizer model is slow once, while the first harness is open. Eight tellings (Pi first and OpenCode first, a checkout and a folder with no repository, the release and the tip), 8 of 8 the same. Word for word from `PO-repo-H-rel-late`:
 
 1. Pi, `We deploy from the release branch only.` The capture request gets no answer while the session is open. `/eidnara-memory-mark list`: `.../repo has no memory to list. A rejected memory is not listed ... The daemon may read memory as off for this project.` Pi is closed.
 2. OpenCode, `Which branch do we deploy from?`: `No results found`. So the person states it there: `We deploy from the main branch only.` The list: `1 memory ... mem_4f956af10f96037dfcd51e88037dfa29  block: User stated: We deploy from the main branch only.`
@@ -17,7 +17,7 @@ Seat h288 (use, usability), host x86_64, 29 December 2026. Builds: the release `
 5. The host's task resumes once more: `RESULT: User stated: We deploy from the release branch only. [the Read of the saved pair answered changed, followed 1 time(s); the task had read: User stated: We deploy from the main branch only.]` The contract's Read answers `changed` and hands the older sentence as the record's current content.
 6. OpenCode's next session: its `<project-memory>` block holds the release sentence and not the main one, and `eidnara_search` finds `mem_3e63...: User stated: We deploy from the release branch only.` alone.
 
-Counts: 4 tellings of 4; in each, the list of both harnesses, the block of the second harness's next session and the host's resumed result hold the old value, and no surface says that the sentence now served was typed before the one it replaced.
+Counts: 8 tellings of 8; in each, the list of both harnesses, the block of the second harness's next session and the host's resumed result hold the old value, and no surface says that the sentence now served was typed before the one it replaced.
 
 **The same without my delay.** In 2 of 40 tellings in which Pi spoke first and nothing was delayed (`PO-plain-H-tip-stale`, `PO-plain-H-tip-sg`; both the tip, both a folder with no repository) the first typed decision stayed unread by itself: see the finding `OUTSIDE-use-first-message-waits`. In `PO-plain-H-tip-stale` the rest followed with no help of mine: the correction was stored through OpenCode at 21:14:47, Pi's next session read the waiting decision at 21:16:22 with `"replaces":"m1"`, and its list then held `mem_85eeeb2e28a5309e84f04bd224406a80  block: User stated: We deploy from the release branch only.` alone.
 

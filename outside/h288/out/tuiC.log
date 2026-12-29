@@ -1,0 +1,6 @@
+HALF WAY: read the decision: User stated: We deploy from the release branch only.
+{"event":"answered","request_id":"c1","outcome":"daemon_unreachable","cause":"dial_failed","duration_us":573,"wait_us":363}
+host_task: the Bind was refused
+RESULT: User stated: No: we deploy from the main branch only. [the Read of the saved pair answered changed, followed 1 time(s); the task had read: User stated: We deploy from the release branch only.]
+right result 72 s behind the first command
+TELLING-DONE tuiC

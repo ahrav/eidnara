@@ -1,0 +1,5 @@
+2026-12-29T22:03:39Z eidnara-host serve: pi model calls run on @earendil-works/pi-coding-agent 1.12.0, closure 216eca5d596de8012e477fa761e3e1728ffa62371ef060c510fee3e4495d4555
+2026-12-29T22:03:40Z daemon: the user's configuration file /data/tsw/tmp/h288.RugW/hl-PO-plain-H-rel-late/.config/eidnara/eidnara.jsonc was read whole and leaves memory on
+2026-12-29T22:03:40Z daemon: native memory capture preparation failed: kernel_unavailable
+2026-12-29T22:03:40Z daemon: memory_reviewer activation gate closed: no activation record
+2026-12-29T22:03:41Z daemon: search lifecycle admission closed: runtime-manifest.json is absent
