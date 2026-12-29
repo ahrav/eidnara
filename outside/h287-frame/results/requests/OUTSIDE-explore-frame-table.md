@@ -55,7 +55,7 @@ In o2 nothing of B changes at the row (the delete moves the same 8 cells of B as
 
 ### tip, order o4 (a root of its own, from B alone): create, 9,986 more records by eight writers, delete, eight new statements
 
-In o4's lines A's ten thousand records were not followed id by id, so A's rows stand under "no name".
+In o4's lines A's ten thousand records were not followed id by id, so A's rows stand under "no name", and a page that B shares with them stands under "B alone": the page columns of this order say how many pages with B's names changed (of the 2,474 at the bulk step 2,430 are new index pages), not that they were B's alone.
 
 | step (against the snapshot before it) | Kernel rows changed: B / both / shared name / no name | Memory Store rows: B / both / shared / none | B's files: changed, added, removed, rewritten equal | Kernel pages changed: B alone / B with A / none, of pages | B's Kernel cells: moved, changed, gone, new | Memory Store pages: B alone / B with A | B's Memory Store cells | B's answers equal to idle | Find v1, v2 median ms | Pi search median ms |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
