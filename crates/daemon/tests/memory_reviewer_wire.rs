@@ -953,8 +953,10 @@ async fn an_acceptance_sent_again_behind_the_erase_of_its_memory_answers_one_wor
 
     let refused_by_the_store = async || {
         for acceptance in [&selected, &guess] {
-            let answer = scene.accept("new", acceptance).await;
-            assert_eq!(answer, terminal("store_unavailable"));
+            for key in ["first", "new"] {
+                let answer = scene.accept(key, acceptance).await;
+                assert_eq!(answer, terminal("store_unavailable"), "{key}");
+            }
         }
     };
     // The read of the erase itself fails, and nothing else that a replay of the settlement reads.
@@ -977,6 +979,60 @@ async fn an_acceptance_sent_again_behind_the_erase_of_its_memory_answers_one_wor
     let again = scene.accept("new", &selected).await;
     assert_eq!(again, terminal("not_selected"));
     assert_eq!(written(), behind);
+}
+
+/// The erase marks the settlement of the acceptance that wrote the memory, and no other: a revise sent again behind the erase of the revision it wrote is not selected, while a revise whose memory stands, and a retire whose target was erased, are answered with their first settlement. Once the sweep has retired the job of the second revise, its acceptance names a job without a receipt, and is not selected either.
+#[tokio::test]
+async fn only_the_erase_of_the_memory_that_an_acceptance_wrote_marks_its_settlement() {
+    use memory_store::memory_reviewer_jobs::MEMORY_REVIEWER_SETTLED_RETENTION_MS;
+    let scene = Accepting::start().await;
+    for index in 1..=3 {
+        let mut insert = insert_decision(index);
+        insert["spec"]["source_id"] = json!(format!("lineage-{index}"));
+        let key = format!("write-{index}");
+        let written = scene.daemon.commit(&key, vec![insert]).await;
+        assert_eq!(state_kind(&written), "available", "{written}");
+    }
+    let (revise, retire) = (ProposalAction::Revise, ProposalAction::Retire);
+    let changes = [
+        ("decision-object-1", revise, "revised"),
+        ("decision-object-2", revise, "revised"),
+        ("decision-object-3", retire, "retired"),
+    ];
+    let mut accepted = Vec::new();
+    for (firing, (memory, action, effect)) in (1..).zip(changes) {
+        let acceptance = scene.publish(firing, Some((action, memory))).await;
+        let settled = scene.accept("first", &acceptance).await;
+        assert_eq!(settled["replayed"], json!(false), "{settled}");
+        let settlement = settled["settlement"].clone();
+        assert_eq!(settlement["effect"]["kind"], effect, "{settlement}");
+        accepted.push((acceptance, settlement));
+    }
+    let [erased, standing, retired] = &accepted[..] else {
+        panic!("{accepted:?}")
+    };
+    // The revision that the first revise wrote, and the memory that the retire retired.
+    for (_, settlement) in [erased, retired] {
+        scene.erase(&settlement["effect"]["object_id"]).await;
+    }
+    let tip = scene.kernel.tip().unwrap();
+    let again = scene.accept("first", &erased.0).await;
+    assert_eq!(again, terminal("not_selected"));
+    for (acceptance, settlement) in [standing, retired] {
+        for key in ["first", "new"] {
+            let again = scene.accept(key, acceptance).await;
+            let replayed = json!({ "kind": "settled", "replayed": true, "settlement": settlement });
+            assert_eq!(again, replayed, "{key}");
+        }
+    }
+
+    let sweep_at = scene.now + 2 * MEMORY_REVIEWER_SETTLED_RETENTION_MS;
+    scene.store.expire_memory_reviewer_work(sweep_at).unwrap();
+    let swept = scene.store.retire_settled_memory_reviewer_jobs(sweep_at);
+    assert_eq!(swept.unwrap(), 3);
+    let again = scene.accept("first", &standing.0).await;
+    assert_eq!(again, terminal("not_selected"));
+    assert_eq!(scene.kernel.tip().unwrap(), tip);
 }
 
 /// An erase that commits while an acceptance of the same proposal waits for the writer is seen by it: the acceptance asked for the mark ahead of that commit, and answers `not_selected` in place of the settlement it finds.
