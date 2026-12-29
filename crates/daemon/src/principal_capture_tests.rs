@@ -985,8 +985,8 @@ async fn a_repeat_of_an_old_value_that_changes_a_row_of_her_own_is_stored() {
 }
 
 /// Her repeat of a statement of the workspace is hers in the class it has: one that asks for one occasion is labeled,
-/// and one that a reading of the statements judges to be lasting is approved. Behind two failures the extractor is
-/// offered no row, and the answer is the same.
+/// and one that a reading of the statements judges to be lasting is approved. Behind two failures the workspace's row,
+/// which she may not replace, leaves the request, and the answer is the same.
 #[tokio::test]
 async fn a_persons_linked_repeat_is_stored_in_the_class_it_is_given() {
     for (reads, failures, approved) in [(false, 0, 0), (true, 0, 1), (false, 2, 0), (true, 2, 1)] {
@@ -1040,6 +1040,35 @@ async fn a_persons_linked_repeat_is_stored_in_the_class_it_is_given() {
             "{reads} behind {failures}"
         );
     }
+}
+
+/// Behind two failures her correction is extracted beside her own row, which it
+/// replaces, and without the workspace's, which stays.
+#[tokio::test]
+async fn a_persons_request_behind_two_failures_keeps_her_own_row_and_not_the_workspaces() {
+    const FRIDAY: &str = "Release branches are cut from main every Friday.";
+    let rig = Rig::new().await;
+    for (route, text) in [(NOBODY, THURSDAY), (ALICE, FRIDAY)] {
+        rig.state(route, ("m1", "user", text), |_| classed(text, "lasting"))
+            .await;
+    }
+    let (channel, session, _) = ALICE;
+    let messages = [("m2", "user", TUESDAY)];
+    let jobs = enqueue(&rig.handler, channel, session, &messages).await;
+    let key = rig.reader(ALICE).reader_key();
+    let queued = rig.store.capture_row_for_test(&key, &jobs[0]);
+    for _ in 0..2 {
+        let failed = (rig.store).fail_memory_capture(queued, "model_failed", 0, true, now_ms());
+        failed.unwrap();
+    }
+    drain(&rig.handler, channel, session, &messages, |_, rows| {
+        assert_eq!(offered_texts(rows), [stated(FRIDAY)]);
+        assert_eq!(rows[0]["can_replace"], true);
+        vec![replacing(TUESDAY, rows[0]["id"].as_str().unwrap())]
+    })
+    .await;
+    let stored = [THURSDAY, FRIDAY, TUESDAY].map(|text| rig.rows_of(text).len());
+    assert_eq!(stored, [2, 0, 2]);
 }
 
 /// PV2. A row that capture may replace on no route, one written by neither capture nor the memory tool, is no row

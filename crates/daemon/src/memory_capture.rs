@@ -59,7 +59,7 @@ use crate::config::ReviewReads;
 use crate::dispatch::PreparedOutcome;
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::metered_decode::ResidentReserve;
-use crate::served_text::served;
+use crate::served_text::{served, served_or_none};
 use crate::source_capture::SettlementOutcome;
 use crate::{
     HandlerCore, SessionBinding, invalid_params_error, now_ms, respond, store_unavailable_error,
@@ -5669,7 +5669,10 @@ const BM25_B: f64 = 0.75;
 /// are a bounded set: a memory older than every window is not offered.
 ///
 /// Each summary is taken once as this build gives a stored text out, and its
-/// length, its words, its rank and the offer go by that text. So two rows of
+/// length, its words, its rank and the offer go by that text. A row whose id
+/// this build's scanner finds a secret in, or cannot read, is left out ahead of
+/// the ranking: an id goes to the model as stored, and no link could name a
+/// masked one. So two rows of
 /// the reads that look alike are ranked alike, whatever secret they hold.
 /// `caps` counts stored bytes, so a longer secret can keep an older row out
 /// of a read.
@@ -5776,8 +5779,10 @@ fn select_existing_memories(
         .filter_map(|row| Some((row, read.decisions.get(&row.object.object_id)?)))
         .chain(older)
         .filter(|(row, decision)| {
+            let id = &row.object.object_id;
             row.object.sensitivity == kernel::Sensitivity::Normal
                 && MEMORY_CATEGORY_ORDER.contains(&decision.decision_kind.as_str())
+                && served_or_none(id).is_some_and(|served| served == id.as_str())
         })
         .map(|(row, decision)| (row, decision, served(&decision.payload.summary)))
         .filter(|(_, _, summary)| summary.len() <= MAX_CAPTURE_MEMORY_BYTES + 32)
