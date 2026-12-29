@@ -3837,8 +3837,11 @@ describe("eidnara hook", () => {
                 notices.map((notice) => ["toast", notice]),
             );
             expect(waiting.every(({ sessionId }) => sessionId === SESSION)).toBe(true);
-            // No terminal is connected, so OpenCode's own toast tells of them and names no memory.
+            // No terminal is connected, so OpenCode's own toast tells of them and names no memory. Both sentences take
+            // longer to read than its toast of no stated time stands.
             expect(said()).toEqual([ELSEWHERE.join(" "), ELSEWHERE[0]]);
+            const { calls } = (client.tui.showToast as unknown as ReturnType<typeof mock>).mock;
+            expect(calls.map(([{ body }]) => body.duration)).toEqual([20_000, 20_000]);
             expect(said().join()).not.toContain("mem_");
             for (const notice of notices) expect(logged.calls).toContainEqual([SESSION, notice]);
             for (const send of [client.session.prompt, client.session.promptAsync])

@@ -254,13 +254,18 @@ export function answerSession(answer: {
     takeWaitingAnswers((candidate) => candidate === oldest);
 }
 
-/** Gives a TUI that has just named `sessionId` what waits for it, until `send` says that a frame was dropped. */
+/** Gives a TUI that has just named `sessionId` what waits for it, until `send` says that a frame was dropped. A toast
+ * covers the one before it, so the first alone goes, and the next hello brings the next. */
 export function offerWaitingAnswers(
     sessionId: string,
     send: (notification: RpcNotification) => boolean,
 ): void {
+    let hasToast = false;
     for (const { notification } of waitingAnswers) {
-        if (notification.sessionId === sessionId && !send(notification)) return;
+        const isToast = notification.type === "toast";
+        if (notification.sessionId !== sessionId || (isToast && hasToast)) continue;
+        hasToast ||= isToast;
+        if (!send(notification)) return;
     }
 }
 

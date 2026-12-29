@@ -557,16 +557,16 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         noticeSessionOnce(sessionId, foreignWarned, here, foreignWarnedElsewhere, elsewhere, true);
     };
     /** Shows `message` in a terminal of its session while `isHeld`. Where none answers, every terminal of the server is
-     * shown `elsewhere`. */
+     * shown `elsewhere`, which quotes nothing and names no memory. */
     const tellSession = (
         [command, sessionId]: [string, string],
         message: string,
-        elsewhere: string,
+        elsewhere: Pick<TuiToast, "message" | "duration">,
         isHeld: () => boolean,
     ): void => {
         let isShown = false;
         const turn: Turn = { isAhead: false, holds: () => !isShown && isHeld() };
-        const toast = { title: "Eidnara memory", message: elsewhere, variant: "warning" } as const;
+        const toast = { title: "Eidnara memory", variant: "warning", ...elsewhere } as const;
         void inTurn(deps.client, turn, () => {
             // Until a terminal has said that it shows it, it has the screen for that answer alone.
             holdScreen(ANSWER_WAIT_MS);
@@ -614,7 +614,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             tellSession(
                 ["rejected-rule", sessionId],
                 `${rejectedRepeatNotice(memories, starts)}\nYou find this again behind ${list}`,
-                `You stated a rule that you had taken out of memory, so it stays out. ${list} in that session names it and the way back.`,
+                {
+                    message: `You stated a rule that you had taken out of memory, so it stays out. ${list} in that session names it and the way back.`,
+                },
                 () => rejectedRepeats.has(sessionId),
             );
         },
@@ -622,7 +624,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             sessionLog(sessionId, notice);
             const isHeld = () => !deletedSessions.has(sessionId);
             // The notice is its own key, so a later one takes no unseen one's place.
-            if (!isAskedUnattended) tellSession([notice, sessionId], notice, elsewhere, isHeld);
+            const toAll = { message: elsewhere, duration: 20_000 };
+            if (!isAskedUnattended) tellSession([notice, sessionId], notice, toAll, isHeld);
         },
         onFailed: (scope, error, isLossTold) => {
             sessionLog.warn(scope.sessionId, "memory capture drain failed:", error);

@@ -3516,7 +3516,7 @@ async fn a_correction_whose_approval_is_refused_is_told_by_the_rule_that_stands(
 /// A correction in a statement without standing is stored for search and replaces nothing: an item of a list, also of
 /// one line or ahead of another item, a quoted line, and a fragment of a long message. The parse drops its link, and
 /// the session is told of the rule that still stands in the block. A member for what the commit decides alone would
-/// tell nothing here. A further target of the correction is told beside the first.
+/// tell nothing here.
 #[tokio::test]
 async fn a_correction_without_standing_is_told_by_the_rule_it_did_not_replace() {
     let fragment = format!("{}:0", "b".repeat(64));
@@ -3556,7 +3556,8 @@ async fn a_correction_without_standing_is_told_by_the_rule_it_did_not_replace() 
     }
 }
 
-/// The further target of a correction in a list is told beside the first one.
+/// The further target of a correction in a list is told beside the first one. The item can be stored under a longer
+/// quotation than the one that named them, here with its full stop.
 #[tokio::test]
 async fn a_listed_correction_is_told_by_each_rule_it_named() {
     let echo = "Noted: release branches are cut from main every Thursday.";
@@ -3571,7 +3572,17 @@ async fn a_listed_correction_is_told_by_each_rule_it_named() {
             .0
             .clone()
     };
-    correct(&handler, "m3", LISTED, (TUESDAY, &[THURSDAY, echo])).await;
+    let messages = [("m3", "user", LISTED)];
+    enqueue(&handler, 32, "says", &messages).await;
+    drain(&handler, 33, "works", &messages, |_, existing| {
+        let cut = TUESDAY.trim_end_matches('.');
+        let corrects = Extracted {
+            replaces: ids_of(existing, &[THURSDAY, echo]),
+            ..classed(cut, "lasting")
+        };
+        vec![corrects, classed(TUESDAY, "lasting")]
+    })
+    .await;
     assert_eq!(
         corrected(&handler, 32, "says").await,
         [Value::Null, json!([id(THURSDAY), id(echo)])]
@@ -3618,6 +3629,7 @@ async fn a_turn_without_a_correction_is_told_nothing() {
     let question = "Did we move the release cut from Thursday to Tuesday?";
     let nightly = "- Logs rotate at midnight.";
     let listed_question = format!("- {question}");
+    let cut_question = "the release cut from Thursday to Tuesday";
     for (text, quote, targets, held) in [
         (TUESDAY, TUESDAY, &[][..], 2),
         (question, question, &[THURSDAY], 2),
@@ -3629,6 +3641,7 @@ async fn a_turn_without_a_correction_is_told_nothing() {
         ),
         (nightly, "Logs rotate at midnight.", &[THURSDAY], 2),
         (&listed_question, question, &[THURSDAY], 2),
+        (&listed_question, cut_question, &[THURSDAY], 2),
     ] {
         let (handler, _store, _dir, project) = two_sessions().await;
         say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
@@ -3660,6 +3673,7 @@ async fn a_rule_left_standing_is_told_by_the_row_that_a_later_commit_gave_it() {
         let (handler, _store, _dir, project) = two_sessions().await;
         let first = say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
         let rule = stated(THURSDAY);
+        let heard_first = role == "assistant";
         let listed = ("listed", "user", LISTED);
         let contest = ("contest", role, text);
         if case == "ahead" {
@@ -3680,6 +3694,11 @@ async fn a_rule_left_standing_is_told_by_the_row_that_a_later_commit_gave_it() {
             .await;
         } else {
             correct(&handler, "listed", LISTED, (TUESDAY, &[THURSDAY])).await;
+            if heard_first {
+                let run = json!({ "unattended": true });
+                let heard = corrected_by(&handler, 32, "says", run).await;
+                assert_eq!(heard, [Value::Null, json!([first])]);
+            }
             let messages = [contest];
             let jobs = enqueue(&handler, 33, "works", &messages).await;
             if case == "refused elsewhere" {
@@ -3691,6 +3710,11 @@ async fn a_rule_left_standing_is_told_by_the_row_that_a_later_commit_gave_it() {
         assert_ne!(stands, first, "{case}: the contest wrote the rule again");
         let told = [Value::Null, json!([stands])];
         let works = corrected(&handler, 33, "works").await;
+        if heard_first {
+            let run = json!({ "unattended": true });
+            let heard = corrected_by(&handler, 32, "says", run).await;
+            assert_eq!(heard, told, "no unattended answer has carried the new row");
+        }
         assert_eq!(corrected(&handler, 32, "says").await, told, "{case} {role}");
         let is_told = case == "refused elsewhere";
         assert_eq!(works, if is_told { told } else { UNTOLD }, "{case} {role}");
@@ -3713,6 +3737,38 @@ async fn a_rule_left_standing_is_told_by_the_row_that_a_later_commit_gave_it() {
     correct(&handler, "m3", ends, (ends, &[RETRY_PLAN])).await;
     assert_eq!(waits(&handler), 0);
     assert_eq!(corrected(&handler, 32, "says").await, UNTOLD);
+
+    // A note that goes with the statement recorded beside it.
+    let (handler, _store, _dir, project) = two_sessions().await;
+    store_a_note_beside_the_release_day(&handler, &project).await;
+    correct(&handler, "listed", LISTED, (TUESDAY, &[THURSDAY_NOTE])).await;
+    assert_eq!(waits(&handler), 1);
+    correct(&handler, "plain", TUESDAY, (TUESDAY, &[THURSDAY])).await;
+    assert_eq!(waits(&handler), 0);
+
+    // A contest that a restatement settles writes the rule once more.
+    let (handler, _store, _dir, project) = two_sessions().await;
+    say_whole(&handler, (FIRST, "s1"), "m1", THURSDAY).await;
+    let question = "Did we move the release cut from Thursday to Tuesday?";
+    correct(&handler, "asks", question, (question, &[THURSDAY])).await;
+    let rule = stated(THURSDAY);
+    let contested = memory_id(&handler, &project, &rule);
+    correct(&handler, "listed", LISTED, (TUESDAY, &[&rule])).await;
+    let messages = [("again", "user", THURSDAY)];
+    enqueue(&handler, 33, "works", &messages).await;
+    drain(&handler, 33, "works", &messages, |text, existing| {
+        vec![Extracted {
+            duplicate_of: Some(offered_id(existing, &rule, None)),
+            ..classed(text, "lasting")
+        }]
+    })
+    .await;
+    let settled = memory_id(&handler, &project, &rule);
+    assert_ne!(settled, contested);
+    assert_eq!(
+        corrected(&handler, 32, "says").await,
+        [Value::Null, json!([settled])]
+    );
 }
 
 /// Live work in progress that a statement ends is no rule that it replaced or left standing, with the approval of the

@@ -120,8 +120,8 @@ impl NativeCaptureState {
     /// committed last. An erase that ran since `erases` was read can have overwritten that
     /// sentence, so its start is left out.
     ///
-    /// A rule that any session of the project is still to be told of as left standing goes by the row that it stands
-    /// under behind the commit, and is told of no more where the commit `moved` it to none.
+    /// A rule that any session is still to be told of as left standing goes by the row that it stands under behind the
+    /// commit, which an unattended caller has not heard of, and is told of no more where the commit `moved` it to none.
     pub(super) fn hold(
         &mut self,
         job: &CaptureJob,
@@ -135,13 +135,12 @@ impl NativeCaptureState {
             }
         }
         self.held.retain_mut(|held| {
-            let is_left = held.member == "not_replaced" && held.key.0 == job.project;
-            match moved.get(&held.memory).filter(|_| is_left) {
-                Some(Some(row)) => held.memory.clone_from(row),
-                Some(None) => return false,
-                None => {}
+            let row = (moved.get(&held.memory)).filter(|_| held.member == "not_replaced");
+            if let Some(Some(row)) = row {
+                held.memory.clone_from(row);
+                held.is_logged = false;
             }
-            true
+            row != Some(&None)
         });
         for NamedMemory {
             member,

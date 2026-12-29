@@ -1123,17 +1123,20 @@ fn parse_capture_batch(
                 let prose = Prose::of(&message.text);
                 for memory in &mut decision.memories {
                     if !has_standing(message.own_id, &prose, memory) {
-                        // What fails its other checks as well is the target of no correction.
-                        let mut whole = memory.clone();
+                        // What fails its other checks as well is the target of no correction, and a
+                        // question on the line of the quotation corrects nothing.
+                        let mut checked = memory.clone();
+                        let line = message.text.lines().find(|line| line.contains(&memory.quote));
+                        let line = line.unwrap_or(&memory.quote).trim();
                         release_unsupported_targets(
-                            std::slice::from_mut(&mut whole),
+                            std::slice::from_mut(&mut checked),
                             message,
                             existing,
                             &BTreeSet::new(),
-                            &|memory| paragraph_reads_as_statement(memory.quote.trim()),
+                            &|_| paragraph_reads_as_statement(line),
                             &mut Vec::new(),
                         );
-                        let targets = whole.replaces.into_iter().chain(whole.also_replaces);
+                        let targets = checked.replaces.into_iter().chain(checked.also_replaces);
                         unlinked.extend(targets.map(|target| (memory.quote.clone(), target)));
                         clear_links(memory, existing);
                     }
@@ -7933,18 +7936,16 @@ fn write_captured_memories(
         checked_capture_target(envelope, project, output, row, false)?;
     }
     let tell = |member, memory: &str, row: &str, start| {
-        let (memory, row) = (memory.to_owned(), row.to_owned());
         let named = NamedMemory {
             member,
-            memory,
-            row,
+            memory: memory.to_owned(),
+            row: row.to_owned(),
             start,
         };
         notes.borrow_mut().told.push(named);
     };
     // The targets of corrections that the commit leaves as they are.
     let mut left: Vec<&String> = Vec::new();
-    let mut moved = Moves::new();
     let replaced_observations = replaced_observations(envelope, output, earlier, stated)?;
     // Each restatement decision uses the committed state before the plan
     // writes, regardless of memory order.
@@ -8213,7 +8214,6 @@ fn write_captured_memories(
             retire_statement(envelope, project, target)?;
             passed_over.insert(target.clone());
             tell("replaced", target, "", None);
-            moved.insert(target.clone(), None);
         }
         for (target, statement, revision) in ended {
             let end = Rewrite::Ended(End {
@@ -8233,7 +8233,6 @@ fn write_captured_memories(
                 retire_statement(envelope, project, target)?;
             }
             passed_over.insert(target.clone());
-            moved.insert(target.clone(), None);
         }
         // A statement recorded beside an agent's note names the note it
         // restates; replacing or retiring the statement retires that note
@@ -8259,9 +8258,9 @@ fn write_captured_memories(
             });
         }
         // Settlement can have widened the quotation. One that is kept out of memory corrects nothing.
-        let named = (unlinked.iter())
+        let dropped = (unlinked.iter())
             .filter(|(quote, _)| rejected.is_none() && memory.quote.contains(quote));
-        left.extend(named.map(|(_, target)| target));
+        left.extend(dropped.map(|(_, target)| target));
         cite::append_citations(envelope, &decision_id, &evidence, recorded_at)?;
         // A policy refusal of the statement record, or of the admission that
         // rests on it, is the one refusal a labeled commit recovers.
@@ -8312,10 +8311,11 @@ fn write_captured_memories(
     for (statement, note) in restated_notes {
         if !passed_over.contains(&note) && retire_restated(envelope, plan, statement, &note)? {
             pending.retain(|contest| contest.observation != note);
-            moved.insert(note.clone(), None);
             passed_over.insert(note);
         }
     }
+    let gone = passed_over.difference(&fixed);
+    let mut moved: Moves = gone.map(|row| (row.clone(), None)).collect();
     let renamed = &mut HashMap::new();
     for (target, text) in reaffirmed {
         if passed_over.contains(target) {
