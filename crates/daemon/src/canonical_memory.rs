@@ -115,6 +115,50 @@ fn proven_content(content: &str) -> &str {
     line
 }
 
+/// The stored rows that a composition was given or passed over and that its block does not hold, by
+/// the reason. Two snapshots are compared by their rows and not by this: it is equal to every other.
+#[derive(Debug, Clone, Default)]
+pub struct LeftOutRows {
+    /// The rows the trim was handed and did not keep: left out for room.
+    pub for_room: Vec<String>,
+    /// The visible rows that the reading session stated itself, which its block does not repeat.
+    pub own_session: Vec<String>,
+}
+
+impl PartialEq for LeftOutRows {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for LeftOutRows {}
+
+impl LeftOutRows {
+    /// The most ids of one reason that a log line names. The count beside them is whole.
+    const REPORTED_IDS: usize = 24;
+
+    fn part(ids: &[String]) -> String {
+        if ids.is_empty() {
+            return "0".to_owned();
+        }
+        let named = ids[..ids.len().min(Self::REPORTED_IDS)].join(" ");
+        match ids.len() - ids.len().min(Self::REPORTED_IDS) {
+            0 => format!("{} ({named})", ids.len()),
+            more => format!("{} ({named} and {more} more)", ids.len()),
+        }
+    }
+
+    /// What the daemon's log says of a composition that served `served` rows: counts and object
+    /// ids by the reason, and no text of a row.
+    pub(crate) fn report(&self, served: usize) -> String {
+        format!(
+            "{served} rows served; left out for room: {}; left out as the session's own statements: {}",
+            Self::part(&self.for_room),
+            Self::part(&self.own_session)
+        )
+    }
+}
+
 /// The rows one kernel snapshot's block renders: the named files, most used
 /// first, the lasting rows newest first, then the work in progress newest
 /// first, and last the lines of the `ALSO_IN_MEMORY` element that
@@ -141,6 +185,8 @@ pub struct CanonicalMemorySnapshot {
     /// The digest of each line the read handed to the trim that chose `rows`, and of each other
     /// file the read could list; empty for a snapshot built from rows alone.
     shown: std::collections::HashSet<u64>,
+    /// What the composition left out of the block; empty for a snapshot built from rows alone.
+    left_out: LeftOutRows,
 }
 
 impl CanonicalMemorySnapshot {
@@ -225,7 +271,13 @@ impl CanonicalMemorySnapshot {
             served_set_digest,
             inventory: MemoryInventory::default(),
             shown: std::collections::HashSet::new(),
+            left_out: LeftOutRows::default(),
         }
+    }
+
+    /// The stored rows this composition left out of its block, by the reason.
+    pub fn left_out(&self) -> &LeftOutRows {
+        &self.left_out
     }
 
     /// The ids of the stored objects the block renders, ascending and
@@ -641,12 +693,14 @@ fn read_at_tip(
     };
     let tip = target.through_commit;
     let read = || -> Result<CanonicalMemorySnapshot, kernel::KernelError> {
-        let mut response = read_other_sessions(
+        let mut own_session = Vec::new();
+        let mut response = read_other_sessions_noting(
             &store,
             project,
             &[Some(session_id)],
             tip,
             read_caps(Capped::Facts, project),
+            &mut own_session,
         )?;
         #[cfg(test)]
         run_read_cut("facts");
@@ -700,6 +754,7 @@ fn read_at_tip(
         )
         .showing_files(&unlisted);
         snapshot.lacks_memories = lacks_memories;
+        snapshot.left_out.own_session = own_session;
         // The marks are the read's last kernel query, so the check covers every component.
         store.require_incarnation(target.incarnation)?;
         Ok(snapshot)
@@ -825,7 +880,20 @@ pub(crate) fn read_other_sessions(
     project: &ProjectBinding,
     sessions: &[Option<&str>],
     tip: i64,
+    caps: (usize, usize),
+) -> Result<ReadResponse, kernel::KernelError> {
+    read_other_sessions_noting(store, project, sessions, tip, caps, &mut Vec::new())
+}
+
+/// [`read_other_sessions`], which also adds to `own` the id of each visible row it left out of a
+/// delivery because that delivery's session stated the row itself.
+fn read_other_sessions_noting(
+    store: &kernel::KernelStore,
+    project: &ProjectBinding,
+    sessions: &[Option<&str>],
+    tip: i64,
     (max_rows, max_row_bytes): (usize, usize),
+    own: &mut Vec<String>,
 ) -> Result<ReadResponse, kernel::KernelError> {
     #[derive(Default)]
     struct Allowance {
@@ -926,6 +994,9 @@ pub(crate) fn read_other_sessions(
                 .filter(|delivery| !delivery.facts.full)
             {
                 if owner.is_some() && owner.as_deref() == delivery.session {
+                    if row.visibility == SurfaceVisibility::Visible {
+                        own.push(row.object.object_id.clone());
+                    }
                     continue;
                 }
                 let (allowance, (rows, bytes)) = if work {
@@ -1535,6 +1606,16 @@ fn injectable_snapshot_with(
     // kept for a stored object.
     let handed = named_files.iter().chain(&lasting).chain(&current_work);
     let shown = handed.map(line_digest).collect();
+    let left_for_room = {
+        let kept: std::collections::HashSet<&str> =
+            rows.iter().map(|row| row.object_id.as_str()).collect();
+        lasting
+            .iter()
+            .chain(&current_work)
+            .filter(|row| !kept.contains(row.object_id.as_str()))
+            .map(|row| row.object_id.clone())
+            .collect::<Vec<_>>()
+    };
     let kept = rows.iter().filter(|row| delivers_an_object(&row.category));
     let inventory = MemoryInventory {
         lines: kept.map(line_digest).collect(),
@@ -1544,6 +1625,7 @@ fn injectable_snapshot_with(
         CanonicalMemorySnapshot::with_row_handle(known_as_of, truncated, rows, row_handle)
             .with_inventory(inventory);
     snapshot.shown = shown;
+    snapshot.left_out.for_room = left_for_room;
     snapshot
 }
 

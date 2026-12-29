@@ -120,6 +120,10 @@ pub mod wire;
 pub mod transform;
 pub(crate) mod use_outcome_writer;
 
+/// The most sessions whose last told composition the daemon remembers, so that its log tells one
+/// composition of a session once.
+const BLOCK_REPORT_SESSIONS: usize = 4_096;
+
 pub mod production_inputs;
 pub mod projection_admission;
 pub mod projection_gates;
@@ -3090,6 +3094,9 @@ pub struct HandlerCore {
     /// Serve writes transform passes hand off after freezing a composition, and their outcome counts.
     use_outcome_writes: Arc<use_outcome_writer::UseOutcomeWrites>,
     use_outcome_lifecycle: Arc<use_outcome_writer::LifecycleCounts>,
+    /// The composition that the log last told of each session, by its fingerprint: at most
+    /// [`BLOCK_REPORT_SESSIONS`] sessions, and emptied when a further one comes.
+    block_reports: Mutex<std::collections::HashMap<String, u64>>,
     /// Jobs that write a settled pass's breadcrumbs and touch after its response.
     after_pass_jobs: Arc<use_outcome_writer::AfterPassJobs>,
     /// The MemoryReviewer sampler's published block; `health()` and status read it and never touch the ledger.
@@ -4384,6 +4391,7 @@ impl Handler {
             source_capture: Arc::default(),
             use_outcome_writes: Arc::default(),
             use_outcome_lifecycle: Arc::default(),
+            block_reports: Mutex::default(),
             after_pass_jobs: Arc::default(),
             contradiction_candidates: Arc::default(),
             capture_memo: Arc::new(Mutex::new(memory_capture::CaptureCheckpointMemo::default())),
@@ -5045,6 +5053,7 @@ impl Handler {
             source_capture: Arc::default(),
             use_outcome_writes: Arc::default(),
             use_outcome_lifecycle: Arc::default(),
+            block_reports: Mutex::default(),
             after_pass_jobs: Arc::default(),
             contradiction_candidates: Arc::default(),
             capture_memo: Arc::new(Mutex::new(memory_capture::CaptureCheckpointMemo::default())),
@@ -11343,6 +11352,30 @@ impl HandlerCore {
         // A read at sequence 0 precedes every commit, so its serve has no commit to name.
         if snapshot.known_as_of() == 0 {
             return;
+        }
+        // Which rows a session's block holds stands in the serve record. Which it leaves out, and
+        // why, stands nowhere else: the log says it once for each distinct composition of a session.
+        {
+            use std::hash::{Hash, Hasher};
+            let composed = snapshot.left_out().report(snapshot.served_ids().len());
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            (snapshot.served_set_digest(), &composed).hash(&mut hasher);
+            let fingerprint = hasher.finish();
+            let mut reports = self
+                .block_reports
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if reports.len() >= BLOCK_REPORT_SESSIONS
+                && !reports.contains_key(&env.parsed.session_id)
+            {
+                reports.clear();
+            }
+            if reports.insert(env.parsed.session_id.clone(), fingerprint) != Some(fingerprint) {
+                reportln!(
+                    "daemon: project memory block of session {}: {composed}",
+                    env.parsed.session_id
+                );
+            }
         }
         if env
             .use_outcome_settled
