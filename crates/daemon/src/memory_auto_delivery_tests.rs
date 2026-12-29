@@ -5347,38 +5347,44 @@ async fn the_request_behind_two_failures_keeps_each_row_that_fits_what_is_left_o
     assert_eq!(third, second);
 }
 
-/// Two ends with no answer, no recorded failure among them, bring a source to the
-/// same stage. Its request keeps the approved statement and not the row that no
-/// correction replaces, and a repeat that names nothing is marked its duplicate.
+/// An end with no answer counts with the recorded failures. At two of them, in any
+/// order, the request keeps the approved statement and not the row that no
+/// correction replaces, and a repeat that names nothing is marked its duplicate. A
+/// third end brings the source round: behind its hold the request carries both
+/// rows, and nothing is marked, though two failures stand recorded.
 #[tokio::test]
 async fn two_ends_without_an_answer_keep_the_rows_and_the_mark_of_two_failures() {
-    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
-    capture(
-        &handler,
-        FIRST,
-        "s1",
-        &[("m1", "user", THURSDAY)],
-        |_, _| vec![fact(THURSDAY)],
-    )
-    .await;
-    write_row(&handler, &project, "mem-1", "operator", REPORTED_THURSDAY).await;
-    let jobs = enqueue(&handler, SECOND, "s2", &[("m2", "user", THURSDAY)]).await;
-    for _ in 0..2 {
+    let (failed, unanswered) = ("model_failed", "provider_unavailable");
+    for (ends, at_two) in [
+        (&[unanswered, unanswered][..], true),
+        (&[failed, unanswered], true),
+        (&[unanswered, failed], true),
+        (&[failed, failed, unanswered], false),
+    ] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        approve_each(&handler, &project, [THURSDAY]).await;
+        write_row(&handler, &project, "mem-1", "operator", REPORTED_THURSDAY).await;
+        let jobs = enqueue(&handler, SECOND, "s2", &[("m2", "user", THURSDAY)]).await;
+        for end in ends {
+            let (work, _) = issue(&handler, SECOND, "s2").await;
+            end_without_answer(&handler, SECOND, "s2", &work, end).await;
+            store
+                .execute_tag_sql_for_test(
+                    "UPDATE memory_capture_jobs SET retry_at_ms=0,paused_until_ms=0",
+                )
+                .unwrap();
+        }
         let (work, prompt) = issue(&handler, SECOND, "s2").await;
-        assert_eq!(
-            prompt_memories(&prompt),
-            [stated(THURSDAY).as_str(), REPORTED_THURSDAY]
-        );
-        end_without_answer(&handler, SECOND, "s2", &work, "provider_unavailable").await;
-        end_backoffs(&store);
+        let mut expected = vec![stated(THURSDAY)];
+        expected.extend((!at_two).then(|| REPORTED_THURSDAY.to_owned()));
+        assert_eq!(prompt_memories(&prompt), expected, "{ends:?}");
+        waits(&handler, Duration::ZERO, Duration::ZERO);
+        answer_alone(&handler, SECOND, "s2", &work, THURSDAY).await;
+        let frozen: Value = serde_json::from_str(&queue_row(&store, &jobs[0]).5.unwrap()).unwrap();
+        let copy = memory_id(&handler, &project, &stated(THURSDAY));
+        let marked = &frozen["memories"][0]["duplicate_of"];
+        assert_eq!(marked.as_str(), at_two.then_some(copy.as_str()), "{ends:?}");
     }
-    let (work, prompt) = issue(&handler, SECOND, "s2").await;
-    assert_eq!(prompt_memories(&prompt), [stated(THURSDAY)]);
-    waits(&handler, Duration::ZERO, Duration::ZERO);
-    answer_alone(&handler, SECOND, "s2", &work, THURSDAY).await;
-    let frozen: Value = serde_json::from_str(&queue_row(&store, &jobs[0]).5.unwrap()).unwrap();
-    let copy = memory_id(&handler, &project, &stated(THURSDAY));
-    assert_eq!(frozen["memories"][0]["duplicate_of"], copy.as_str());
 }
 
 /// The user repeats one of two approved statements, and the answer names the other
