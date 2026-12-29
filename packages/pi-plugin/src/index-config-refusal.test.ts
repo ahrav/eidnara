@@ -417,3 +417,49 @@ describe("Pi factory with a configuration that the daemon refuses", () => {
         expect(await refusedInRpc()).toEqual([notice(RESTART)] as never);
     }, 30_000);
 });
+
+describe("Pi factory with a list of transient tools that cannot be read", () => {
+    // Rejects a plugin that leaves the warning in its log alone, as before, and one that says it at every start of a
+    // session. The sentence is the daemon's own (`unread_line` in crates/daemon/src/transient.rs), written out here.
+    it("tells its session once that no tool's result is kept, with the file and the cause, and nothing of a list that reads", async () => {
+        const root = isolateXdgEnv();
+        process.chdir(root);
+        const configPath = userConfigPath(root);
+        const started = async (tools: string[]) => {
+            __test.clearPiEidnaraActive();
+            writeConfig(configPath, { retention: { transient_tools: tools } });
+            const { pi, allHandlers } = createCountingPi();
+            await eidnaraPiExtension(pi);
+            const notify = mock((_text: string, _level: string) => undefined);
+            const ctx = {
+                ...fakeContext("ses-unread-list", root),
+                mode: "tui",
+                ui: { notify, setStatus: () => undefined },
+                modelRegistry: { find: () => undefined },
+            };
+            return async () => {
+                for (const handler of allHandlers.get("session_start") ?? []) {
+                    await (handler as (event: unknown, ctx: unknown) => unknown)(
+                        { reason: "startup" },
+                        ctx,
+                    );
+                }
+                return notify.mock.calls.filter(([text]) => text.includes("transient"));
+            };
+        };
+        const readable = await started(["bash", "mcp__crm__*"]);
+        const unreadable = await started(["mcp__crm__*", "bash(printf *)"]);
+
+        expect(await readable()).toEqual([]);
+        const notice = [
+            `Eidnara config warning: ${configPath}: entry 1 of /retention/transient_tools is not a tool name of ` +
+                "1 to 256 bytes, or the beginning of one with a single * behind it, without control characters or " +
+                "{env:} or {file:} references, so retention.transient_tools cannot be read and every tool's result " +
+                "is transient: Eidnara keeps, summarizes and captures none until you repair the file and start " +
+                "your harness again",
+            "warning",
+        ];
+        expect(await unreadable()).toEqual([notice] as never);
+        expect(await unreadable()).toEqual([notice] as never);
+    }, 30_000);
+});
