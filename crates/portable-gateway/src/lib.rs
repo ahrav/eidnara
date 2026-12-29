@@ -208,7 +208,7 @@ use portable_contract::{
     FindBody, FindRequest, HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, Malformed, Operation,
     ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome,
     ReadRequest, Refusal, Request, Retention, SERVED_VERSIONS, SourceReport, WriteAnswer,
-    WriteBody, WriteOutcome, WriteRequest, choose_version,
+    WriteBody, WriteForm, WriteOutcome, WriteRequest, choose_version,
 };
 use subtle::ConstantTimeEq as _;
 
@@ -899,12 +899,21 @@ impl<D: Daemon> Gateway<D> {
         EndAnswer { request_id, body }
     }
 
-    /// Answers a `write` `denied`, whatever it names and whatever the binding allows, since this build serves none. The
-    /// answer is made from the request alone, with no call to the daemon and no read of a record, and nothing of the
-    /// request is kept but its id in the answer.
+    /// Answers a `write` `denied`, whatever it names and whatever the binding allows, since this build serves none to
+    /// `memory`; the answer is then made from the request alone, with no call to the daemon and no read of a record,
+    /// and nothing of the request is kept but its id in the answer. Two cases are the prototype's of the outside seat
+    /// h224. A gateway that keeps references works a `refer` or a `retire` on them under the binding's principal. And
+    /// one that keeps none does not define the form `refer`, so it refuses a `write` of that form with
+    /// `malformed_request`, as the decoder of a build without the form refuses its line.
     #[must_use = "the answer is the only output of a `write`"]
     pub fn write(&self, request: &WriteRequest) -> WriteAnswer {
-        // The prototype of the references: a `refer` or a `retire` on them, under the binding's principal.
+        if self.references.is_none() && matches!(request.form, WriteForm::Refer(_)) {
+            let refusal = Refusal::MalformedRequest;
+            return WriteAnswer {
+                request_id: Some(request.request_id.clone()),
+                body: WriteBody::Refused { refusal },
+            };
+        }
         let kept = (self.binding(&request.handle).ok()).and_then(|binding| {
             let index = self.references_of(binding, &request.source, Operation::Write)?;
             let principal = &binding.scope.principal;

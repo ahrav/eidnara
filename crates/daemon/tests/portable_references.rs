@@ -281,7 +281,13 @@ fn where_a_hosts_record_stands_today_by_class() {
     let refer = json!({"write": {"request_id": "w-1", "handle": handle, "source": "host_references",
         "write_id": "w-1", "deadline_ms": 5000,
         "refer": {"key": key, "revision": CANDIDATE_REVISION, "fields": [field]}}});
-    println!("h224 write refer: {}", gateway.exchange(&refer));
+    // A build that keeps no references does not define the form: the line is refused as the tip's decoder refuses it.
+    let refused = gateway.exchange(&refer);
+    println!("h224 write refer: {refused}");
+    assert_eq!(
+        refused,
+        json!({"refusal": "malformed_request", "request_id": "w-1"})
+    );
     let put = json!({"write": {"request_id": "w-2", "handle": handle, "source": "memory",
         "write_id": "w-2", "deadline_ms": 5000,
         "put": {"content": {"category": "FACT", "summary": field, "rationale": ""}}}});

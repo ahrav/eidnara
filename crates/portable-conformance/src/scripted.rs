@@ -1,7 +1,8 @@
 //! The scripted provider: a provider of the contract that keeps a case's statements in memory and answers Bind,
 //! Find and Read by the contract's rules, with no daemon and no harness. It serves version 1, and where
 //! [`ScriptedProvider::both_versions`] makes it, version 2 with its `reach`, its `end` and its records of one principal as
-//! well, where it answers each `write` `denied`, but for the references of [`ScriptedProvider::with_references`].
+//! well, where it answers each `write` `denied`, but for the references of [`ScriptedProvider::with_references`]
+//! and but for a `write` of the form `refer` where it keeps none, which it refuses as a form it does not define.
 //!
 //! It serves every case of the release, the `stale` cases among them: beside the workspace's memory it lists
 //! [`DERIVED_SOURCE`], a copy of that memory served from derived state, which a case puts behind its records,
@@ -920,10 +921,17 @@ impl Provider for ScriptedProvider {
         sent: &Sent<WriteRequest>,
     ) -> Result<WriteAnswer, ProviderError> {
         let own = &sent.request.request_id;
+        // A provider that keeps no references does not define the form `refer`, and refuses its line.
+        let undefined =
+            self.references.is_none() && matches!(sent.request.form, WriteForm::Refer(_));
         let (request_id, body) = match self.unserved(&sent.line(), own) {
             Some(request_id) => {
                 let refusal = Refusal::MalformedRequest;
                 (request_id, WriteBody::Refused { refusal })
+            }
+            None if undefined => {
+                let refusal = Refusal::MalformedRequest;
+                (Some(own.clone()), WriteBody::Refused { refusal })
             }
             None => (Some(own.clone()), self.written(gateway, &sent.request)),
         };

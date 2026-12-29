@@ -709,3 +709,37 @@ fn an_alias_that_a_reach_mapped_under_the_sources_name_stays_an_alias() {
         denied
     );
 }
+
+/// A provider that keeps no references does not define the form `refer`: it lists no such source and refuses a `write`
+/// of that form with `malformed_request`, as a build whose decoder knows no such member refuses the line. A `retire`
+/// is a form that it defines, so the same source answers it `denied`.
+///
+/// A provider that answers the `refer` `denied` tells a host that the binding forbids what the build does not define,
+/// and fails here.
+#[test]
+fn a_provider_that_keeps_no_references_refuses_the_form() {
+    let mut provider = ScriptedProvider::both_versions();
+    provider.open(None).expect("the store opens");
+    let stated = Statement::Workspace {
+        workspace: "ws-a".to_owned(),
+        directory: None,
+        existing_project: false,
+        resolves: true,
+    };
+    provider.seed(&stated).expect("the workspace is stated");
+    let (bound, capabilities) = bind(&mut provider, "g-1", "ws-a", "p-1", &[2]);
+    assert!(
+        capabilities
+            .iter()
+            .all(|listed| listed.source != REFERENCES)
+    );
+    let refused = WriteBody::Refused {
+        refusal: Refusal::MalformedRequest,
+    };
+    assert_eq!(
+        refer(&mut provider, &bound, "w-1", ("doc/7", 41), &["harbor"]),
+        refused
+    );
+    let denied = WriteBody::Answered(WriteOutcome::Denied);
+    assert_eq!(retire(&mut provider, &bound, "w-2", ("doc/7", 41)), denied);
+}
