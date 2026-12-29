@@ -853,15 +853,20 @@ describe("what the commands say of themselves", () => {
     it("answers --help and --plan of each package script, and starts nothing for them", () => {
         const root = mkdtempSync(join(tmpdir(), "ab-eval-says-"));
         try {
-            for (const [script, flag] of [
+            // The help is the answer behind a run directory as well, and reads nothing of it.
+            const asks: [script: string, ...args: string[]][] = [
                 ["eval:ab", "--help"],
                 ["eval:ab", "--plan"],
                 ["eval:ab:report", "--help"],
                 ["eval:ab:sweep", "--help"],
-            ] as const) {
-                const { stdout, ...rest } = packaged(root, script, [flag]);
+                ["eval:ab:report", "/nonexistent/run", "--help"],
+                ["eval:ab:sweep", "/nonexistent/run", "--help"],
+            ];
+            for (const [script, ...args] of asks) {
+                const { stdout, ...rest } = packaged(root, script, args);
                 expect(rest).toEqual({ status: 0, made: [], started: "" });
-                expect(stdout).toContain(flag === "--help" ? script : "arms: pi-on, pi-off");
+                const says = args.includes("--plan") ? "arms: pi-on, pi-off" : script;
+                expect(stdout).toContain(says);
             }
             // The same PATH does tell of a run's first program, which looks for a sandbox.
             const run = packaged(root, "eval:ab", ["--arms", "pi-off"]);
@@ -894,7 +899,7 @@ describe("what the commands say of themselves", () => {
             heard.restore();
         }
         const usage = heard.lines.join("\n");
-        const named = [...usage.matchAll(/^ +--([a-z-]+) <.*>, default: (.*)$/gm)];
+        const named = [...usage.matchAll(/^ +--([a-z-]+) <(.*)>, default: (.*)$/gm)];
         expect(named.map(([, name]) => name).sort()).toEqual(Object.keys(accepted).sort());
         expect(usage).toContain("--plan");
         // Each one changes what is asked for, so none is taken and dropped.
@@ -903,12 +908,22 @@ describe("what the commands say of themselves", () => {
             expect(asked(`--${name}`, value)).not.toEqual(asked());
         expect(asked()).toMatchObject({
             ...{ tier: "xs", seed: 7, paceMs: 1_500, sessionGapMs: 30_000, stallMs: 6_000 },
-            ...{ sandbox: "auto", enforceWindow: true, projectSize: "small" },
+            ...{ sandbox: "auto", enforceWindow: true, projectSize: "small", linkLatest: true },
+            fixtureBin: join(REPO_ROOT, "target/release/examples/direct_host_fixture"),
         });
+        // A run in a directory of the user's own moves no link to the newest run.
+        expect(asked("--out", "/invented/run").linkLatest).toBe(false);
         // The default that the usage prints is the one that holds. Two of them are said in words.
-        for (const [, name = "", fallback = ""] of named)
+        for (const [, name = "", , fallback = ""] of named)
             if (name !== "out" && name !== "stall-at")
                 expect(asked(`--${name}`, fallback)).toEqual(asked());
+        // A flag that takes one word of a list names each word: the one given above, which is no default, is among them,
+        // and each of them is taken.
+        for (const [, name = "", values = ""] of named) {
+            if (!["tier", "sandbox", "enforce-window", "project-size"].includes(name)) continue;
+            expect(values.split("|")).toContain(accepted[name]);
+            for (const value of values.split("|")) parseArgs([`--${name}`, value]);
+        }
     });
 
     it.each([
@@ -1091,21 +1106,26 @@ describe("a run of eval-ab", () => {
         const args = ["--arms", arms.join(), "--out", out, "--pace-ms", "0"];
         const { plan: _, ...asked } = parseArgs([...args, "--session-gap-ms", "0"]);
         const made: string[] = [];
-        /** The models of the requests that came ahead of the first arm. */
+        /** The models that the run itself asked, and those of them that it asked ahead of the first arm. */
+        const askedByRun: unknown[] = [];
         const askedFirst: unknown[] = [];
+        const own: Upstream = (command, sent) => {
+            askedByRun.push(command.input.modelId);
+            if (!made.some((step) => arms.includes(step))) askedFirst.push(command.input.modelId);
+            return upstream(command, sent);
+        };
         const heard = heardConsole();
         try {
             const status = await runArms({ ...asked, sandbox: false }, world, {
-                upstream: (command, sent) => {
-                    if (!made.some((step) => arms.includes(step)))
-                        askedFirst.push(command.input.modelId);
-                    return upstream(command, sent);
-                },
+                upstream: own,
                 build: () => void made.push("build"),
                 makeArm: (spec, context) => {
                     made.push(spec.name);
                     if (spec.name === given.unmade) throw new Error("the arm was not made");
-                    const arm = new EndArm(spec, context);
+                    // The run hands its provider on to the arm. The arm's gateways forward past the count above, which
+                    // is of the run's own requests.
+                    expect(context.upstream).toBe(own);
+                    const arm = new EndArm(spec, { ...context, upstream });
                     if (spec.name === mute) arm.silent = silent;
                     arm.read = read;
                     if (spec.name === broken) arm.breaksAt = "probe 2";
@@ -1120,7 +1140,7 @@ describe("a run of eval-ab", () => {
             const done = arms.filter((arm) => existsSync(join(out, "results", arm, "done.json")));
             const claimed = existsSync(out);
             const { lines } = heard;
-            return { status, askedFirst, made, turns, answers, done, claimed, lines };
+            return { status, askedByRun, askedFirst, made, turns, answers, done, claimed, lines };
         } finally {
             heard.restore();
             rmSync(root, { recursive: true, force: true });
@@ -1133,20 +1153,27 @@ describe("a run of eval-ab", () => {
         })(),
     });
     const refusing: Upstream = async () => {
-        throw new Error("an invented\nrefusal");
+        throw new Error("an invented\nrefusal.");
     };
 
     it.each([
-        ["refuses", refusing, "an invented refusal"],
-        ["breaks its answer off", halted, "does not answer"],
+        ["refuses in a sentence of two lines", refusing, "an invented refusal"],
+        ["breaks its answer off", halted, `the model ${MODEL} does not answer`],
         ["rejects with nothing", () => Promise.reject(), "undefined"],
     ])("starts no arm where the provider %s, and says so in one line", async (_name, upstream, cause) => {
-        const run = await ended(["pi-off", "oc-on"], upstream);
-        expect(run).toMatchObject({ status: 1, askedFirst: [MODEL], made: [], claimed: false });
-        expect(run.lines).toHaveLength(1);
-        expect(run.lines[0]).toContain("Amazon Bedrock");
-        expect(run.lines[0]).toContain(cause);
-        expect(run.lines[0]).not.toContain("\n");
+        // A region of the test's own: the line names the one that the environment gives.
+        const region = process.env.AWS_REGION;
+        process.env.AWS_REGION = "xx-invented-1";
+        try {
+            const run = await ended(["pi-off", "oc-on"], upstream);
+            expect(run).toMatchObject({ status: 1, askedFirst: [MODEL], made: [], claimed: false });
+            expect(run.lines).toEqual([
+                `eval:ab: Amazon Bedrock in xx-invented-1 gave no answer for ${MODEL}: ${cause}. No arm was started.`,
+            ]);
+        } finally {
+            if (region === undefined) delete process.env.AWS_REGION;
+            else process.env.AWS_REGION = region;
+        }
     });
 
     it("refuses an --out that an earlier run used, ahead of the request and of the builds", async () => {
@@ -1199,12 +1226,20 @@ describe("a run of eval-ab", () => {
         const run = await ended(["pi-on", "oc-off"], upstream, given);
         const made = ["build", "pi-on", "oc-off"];
         expect(run).toMatchObject({ status, askedFirst: [MODEL], made, turns: [3, 3] });
+        // One request of the run's own, from its first line to its last.
+        expect(run.askedByRun).toEqual([MODEL]);
         // Each arm's results stay, also those of the arm that was not whole.
         expect(run.done).toEqual(["pi-on", "oc-off"]);
         // What a silent probe gave stands in its row as it came.
         expect(run.answers.includes(" \n")).toBe("mute" in given);
         const lines = run.lines.slice(run.lines.indexOf("oc-off: fulfilled") + 1);
         expect(lines).toEqual([...last]);
+    });
+
+    it("counts a work turn that got no answer among no probes, and ends whole", async () => {
+        const run = await ended(["oc-off"], model, { mute: "oc-off", silent: ["stated"] });
+        expect(run).toMatchObject({ status: 0, turns: [3], done: ["oc-off"] });
+        expect(run.lines.at(-1)).toBe("oc-off: fulfilled");
     });
 
     it.each([
@@ -1217,11 +1252,12 @@ describe("a run of eval-ab", () => {
         expect(run.lines.at(-1)).toBe(last);
     });
 
-    it("gives the reason of an arm that failed ahead of its start", async () => {
-        const run = await ended(["pi-off", "oc-on"], model, { unmade: "pi-off" });
+    it("gives the reason of an arm that failed ahead of its start, and still names what the other arm lacks", async () => {
+        const run = await ended(["pi-off", "oc-on"], noCapture, { unmade: "pi-off" });
         expect(run).toMatchObject({ status: 1, turns: [0, 3], done: ["oc-on"] });
         expect(run.lines).toContain("pi-off failed: Error: the arm was not made");
-        expect(run.lines.slice(-2)).toEqual(["pi-off: rejected", "oc-on: fulfilled"]);
+        const last = ["pi-off: rejected", "oc-on: fulfilled", "oc-on: Eidnara stored no memory"];
+        expect(run.lines.slice(-3)).toEqual(last);
     });
 
     it("fails an arm whose memory was not read, and leaves its results whole", async () => {
