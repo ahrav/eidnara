@@ -27,6 +27,7 @@ const NAMES: ReadonlyMap<string, string> = new Map([
     ["summary", "Summaries"],
     ["sorting", "Sorting of memories"],
     ["review", "Review of memories"],
+    ["extraction", "Reading of your messages for memory, by your harness"],
 ]);
 
 /** A review by the owner's recorded approval is sent past the calls that the daemon counts. */
@@ -106,11 +107,20 @@ export function modelUsageLines(status: unknown, isProjectKnown: boolean): strin
     const heading = "### Model calls of Eidnara's daemon";
     if (lines.length === 0) return excluded.length === 0 ? [] : [heading, ...excluded];
     const from = timeOf(since);
+    // A daemon that counts the harness's reading says so by its row. Without one, an earlier daemon is not told from
+    // a project that nothing was read for yet, so the reading stays named among what is not counted.
+    const countsReading =
+        isProjectKnown &&
+        (Array.isArray(usage.project) ? usage.project : []).some(
+            (row) => isRow(row) && row.kind === "extraction",
+        );
     return [
         `${heading} since it started${from === undefined ? "" : `, ${from}`}`,
         ...lines,
         ...excluded,
-        "- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. " +
+        (countsReading
+            ? "- Not counted: what your harness calls itself for /eidnara-aug. "
+            : "- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. ") +
             "A call or a report can be missing, so this is no bill.",
     ];
 }

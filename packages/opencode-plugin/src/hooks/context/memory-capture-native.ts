@@ -505,7 +505,7 @@ export function openCodeMemoryCaptureExecutor(
     pluginUrl: string | undefined,
     config: Pick<AskedModelsConfig, "memory"> = {},
 ): NativeCaptureExecutor {
-    return async (work, signal) => {
+    return async (work, signal, reportUsage) => {
         const separator = work.model.indexOf("/");
         const providerID = work.model.slice(0, separator);
         const modelID = work.model.slice(separator + 1);
@@ -614,6 +614,12 @@ export function openCodeMemoryCaptureExecutor(
                         modelID?: string;
                         providerID?: string;
                         finish?: string;
+                        tokens?: {
+                            input?: number;
+                            output?: number;
+                            reasoning?: number;
+                            cache?: { read?: number; write?: number };
+                        };
                     };
                     parts?: Array<{ type?: string; text?: string }>;
                 } | null,
@@ -645,6 +651,20 @@ export function openCodeMemoryCaptureExecutor(
                 .join("\n");
             if (Buffer.byteLength(text) > work.maxOutputBytes)
                 throw new NativeCaptureError("output_limit");
+            // The session that held the call is deleted below, and with it OpenCode's own record of what it took.
+            // OpenCode states the reasoning beside what was written, and the wire's output holds both.
+            const { input, output, reasoning, cache } = result.info.tokens ?? {};
+            if (
+                [input, output, reasoning, cache?.read, cache?.write].every((count) =>
+                    Number.isSafeInteger(count),
+                )
+            )
+                reportUsage?.({
+                    input: input as number,
+                    output: (output as number) + (reasoning as number),
+                    cache_read: cache?.read as number,
+                    cache_write: cache?.write as number,
+                });
             answer = { model: work.model, text };
         } catch (error) {
             await abortSession().catch((abortError) => {

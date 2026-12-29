@@ -49,11 +49,11 @@ it("uses native custom-provider auth without exposing credentials or reasoning",
         stopReason: "stop",
         timestamp: 0,
         usage: {
-            input: 1,
-            output: 1,
-            cacheRead: 0,
-            cacheWrite: 0,
-            totalTokens: 2,
+            input: 31,
+            output: 17,
+            cacheRead: 5,
+            cacheWrite: 2,
+            totalTokens: 55,
             cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
         },
     };
@@ -102,6 +102,7 @@ it("uses native custom-provider auth without exposing credentials or reasoning",
             },
         },
     } as never);
+    const reported: unknown[] = [];
     const output = await executor(
         {
             model: "custom-native/m",
@@ -112,8 +113,12 @@ it("uses native custom-provider auth without exposing credentials or reasoning",
             maxDurationMs: 90000,
         },
         new AbortController().signal,
+        (usage) => reported.push(usage),
     );
     expect(output).toEqual({ model: "custom-native/m", text: '{"ok":true}' });
+    // Pi's four counts by the wire's names, once: a report that adds the cache counts to the input, or swaps the two
+    // cache counts, puts a wrong number into the daemon's row.
+    expect(reported).toEqual([{ input: 31, output: 17, cache_read: 5, cache_write: 2 }]);
     expect(authCalls).toBe(1);
     expect(calls).toBe(1);
 });

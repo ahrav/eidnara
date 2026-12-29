@@ -44,6 +44,51 @@ describe("native capture exchange", () => {
         expect(executed).toBe(items);
     });
 
+    // The daemon counts a harness's own call by what the submit says it took. A pump that drops the tally leaves the
+    // call without a report, and one that sends a tally the executor did not give states a count nobody took.
+    it("hands the daemon what the executor says the call took, and nothing where it says nothing", async () => {
+        const usage = { input: 31, output: 17, cache_read: 5, cache_write: 2 };
+        const submitted: Array<Record<string, unknown>> = [];
+        const answers = [{ usage }, {}];
+        const result = await flushMemoryCapture(
+            {
+                call: async ({ body }) => {
+                    const request = body as Record<string, unknown>;
+                    if (request.method !== "memory.capture.submit")
+                        return answers.length > 0 ? work : { state: "ready" };
+                    submitted.push(request);
+                    return { state: "processed" };
+                },
+            },
+            scope,
+            async (request, _signal, reportUsage) => {
+                const said = answers.shift()?.usage;
+                if (said) reportUsage?.(said);
+                return { model: request.model, text: "{}" };
+            },
+        );
+        expect(result).toBe("ready");
+        expect(submitted).toEqual([
+            {
+                method: "memory.capture.submit",
+                session_id: "s",
+                project_root: "/project",
+                lease: "a".repeat(32),
+                model: "custom/model",
+                output: "{}",
+                usage: { input: 31, output: 17, cache_read: 5, cache_write: 2 },
+            },
+            {
+                method: "memory.capture.submit",
+                session_id: "s",
+                project_root: "/project",
+                lease: "a".repeat(32),
+                model: "custom/model",
+                output: "{}",
+            },
+        ]);
+    });
+
     it("uses native model execution but trusts only daemon completion", async () => {
         const calls: Array<Record<string, unknown>> = [];
         const replies = [work, { state: "processed" }, { state: "ready" }];

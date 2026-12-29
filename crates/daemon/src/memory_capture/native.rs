@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::config::CaptureModels;
+use host_runtime::model_execution::usage::TokenUsage;
 use memory_store::MemoryStoreError;
 use memory_store::memory_capture::{RipeSource, ToldGivenUp};
 use std::collections::HashMap;
@@ -777,7 +778,7 @@ impl HandlerCore {
             channel,
             request,
             "memory.capture.submit",
-            &["lease", "model", "output", "error", "unattended"],
+            &["lease", "model", "output", "error", "unattended", "usage"],
         ) {
             Ok(bound) => bound,
             Err(error) => return error,
@@ -865,6 +866,18 @@ impl HandlerCore {
             retained: false,
             decided: None,
         };
+        // The harness ran this call itself, under the lease that this submit has just settled, so it is counted here
+        // once: with the tally the harness reports, or as a call without one. A cancelled call is one the harness
+        // gave up, and it says nothing of whether a request was sent.
+        if error != Some("cancelled")
+            && let Some(pending) = self.model_usage.prepare_project(
+                binding.kernel_project.digest(),
+                crate::model_usage::ProjectKind::Extraction,
+            )
+        {
+            let tally = request.get("usage").and_then(TokenUsage::from_wire);
+            let _ = pending.observe(tally);
+        }
         if !capture_enabled(&binding) {
             return respond(json!({"state":"disabled"}));
         }

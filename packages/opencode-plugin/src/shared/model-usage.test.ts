@@ -43,6 +43,28 @@ describe("the model calls of Eidnara's daemon", () => {
         );
     });
 
+    // A daemon that counts the harness's reading of messages gives it a row of the project. The line must not go on
+    // to say that this reading is not counted, and must still say it where the daemon gives no such row.
+    it("name the harness's reading where the daemon counts it, and take it out of what is not counted", () => {
+        const reading = { kind: "extraction", calls: 38, unreported: 1, refused: 0, ...none };
+        const model_usage = {
+            since_ms: 1_766_880_000_000,
+            project: [{ ...reading, input: 138_000, cache_read: 747, output: 3_234 }],
+        };
+        const lines = modelUsageLines({ model_usage }, true);
+        expect(lines.slice(1)).toEqual([
+            "- Reading of your messages for memory, by your harness, for the whole project: 38 calls, 138,747 tokens read (747 of them from the cache), 3,234 output tokens, with the model's reasoning. 1 of them reported no usage.",
+            "- Not counted: what your harness calls itself for /eidnara-aug. A call or a report can be missing, so this is no bill.",
+        ]);
+        // Where the project's rows are left out, the reading is not shown, so it stays named as not counted.
+        const elsewhere = modelUsageLines(
+            { model_usage: { ...model_usage, session: [SUMMARIES] } },
+            false,
+        );
+        expect(elsewhere).toHaveLength(4);
+        expect(elsewhere.at(-1)).toContain("to read your messages for memory and for /eidnara-aug");
+    });
+
     it("say of a row that began later when it did, on a line of its own", () => {
         const since_ms = 1_766_880_000_000;
         const linesFrom = (own: unknown) =>

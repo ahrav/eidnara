@@ -539,6 +539,24 @@ describe("OpenCode native memory capture executor", () => {
         });
     });
 
+    // The private session is deleted behind the answer, so the executor is the last to see what the call took. A
+    // report that leaves the reasoning out, takes a cache count for input, or speaks where OpenCode names no counts
+    // would put a wrong number into the daemon's row.
+    it("reports what OpenCode says the call took, in the wire's four counts, and nothing where it names none", async () => {
+        const reported: unknown[] = [];
+        const tokens = { input: 31, output: 12, reasoning: 5, cache: { read: 5, write: 2 } };
+        for (const info of [{ tokens }, {}, { tokens: { ...tokens, cache: {} } }]) {
+            const h = harness({ answered: answerOf(info) });
+            lastClient = h.client;
+            const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+            const result = await executor(work, new AbortController().signal, (usage) =>
+                reported.push(usage),
+            );
+            expect(result).toEqual({ model: "custom/m", text: '{"ok":true}' });
+        }
+        expect(reported).toEqual([{ input: 31, output: 17, cache_read: 5, cache_write: 2 }]);
+    });
+
     it("evicts a project beyond the bound once its captures finish, not only when the next capture starts", async () => {
         const gate = Promise.withResolvers<void>();
         const h = harness({ answerGate: gate.promise });

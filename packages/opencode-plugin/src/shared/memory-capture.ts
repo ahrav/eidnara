@@ -954,9 +954,22 @@ export interface NativeCaptureWork {
     maxDurationMs: number;
 }
 
+/**
+ * What the harness says an answered call took, in the four counts of the wire's `usage`: `input` without the two
+ * cache counts, `output` with the model's reasoning. The daemon counts the call for the project with them.
+ */
+export interface NativeCaptureUsage {
+    input: number;
+    output: number;
+    cache_read: number;
+    cache_write: number;
+}
+
 export type NativeCaptureExecutor = (
     work: NativeCaptureWork,
     signal: AbortSignal,
+    /** Hears what the harness says the answered call took. The pump hands it to the daemon beside the answer. */
+    reportUsage?: (usage: NativeCaptureUsage) => void,
 ) => Promise<{ model: string; text: string }>;
 
 /**
@@ -1377,9 +1390,12 @@ export async function flushMemoryCapture(
         const cancel = () => controller.abort();
         signal?.addEventListener("abort", cancel, { once: true });
         let result: { model: string; text: string };
+        let usage: NativeCaptureUsage | undefined;
         try {
             result = await withTimeout(
-                execute(work, controller.signal),
+                execute(work, controller.signal, (said) => {
+                    usage = said;
+                }),
                 work.maxDurationMs + EXECUTOR_CLEANUP_GRACE_MS,
                 "native capture timed out",
             );
@@ -1409,6 +1425,7 @@ export async function flushMemoryCapture(
             lease,
             model: result.model,
             output: result.text,
+            ...(usage === undefined ? {} : { usage }),
         });
         const receipt = stateOf(submitted.answer);
         if (receipt === "processed") continue;

@@ -1680,9 +1680,10 @@ about 0.05 USD per user turn and the sorting about 0.002 USD per session. Neithe
 request guarantees that new memory is available.
 
 Pi and OpenCode leave these calls out of their session totals. `/eidnara-status` shows the daemon calls Eidnara saw:
-summary calls for this session, and sorting and hosted review calls for the project. There is no row for a kind it
-has not seen run. These counts stay in the running daemon. The status does not count direct reviews under an owner's
-recorded approval or calls made by your harness, such as memory extraction and `/eidnara-aug`. In Pi the status is a
+summary calls for this session, and sorting and hosted review calls for the project. It also shows, for the project,
+the calls by which your harness read your messages for memory, as your harness reported them. There is no row for a
+kind it has not seen run. These counts stay in the running daemon. The status does not count direct reviews under an owner's
+recorded approval or `/eidnara-aug`, which your harness calls itself. In Pi the status is a
 dialog, and where the terminal has too few rows for it, the status stands in the session as a text.
 
 Some calls or token reports can be missing. A report describes the deciding run, and Pi and OpenCode can both fill

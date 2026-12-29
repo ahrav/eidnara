@@ -27717,6 +27717,112 @@ mod tests {
         assert_eq!(tool_body(status)["state"], "available");
     }
 
+    /// A harness that ran an extraction under the daemon's lease says what the call took, and the status counts it for
+    /// the project: an answer without a tally as a call without a report, an answer with one by its four counts, the
+    /// same submit again and a cancelled call not at all. The counts are worked by hand from the three submits. The
+    /// test rejects a count taken ahead of the lease's check (the second submit of one lease would make three calls),
+    /// one that takes a missing tally for zeros (the row would hold no unreported call), and one that counts a call
+    /// that the harness gave up.
+    #[tokio::test]
+    async fn a_harness_run_extraction_is_counted_once_for_its_project() {
+        let state = Arc::new(ProducerState::default());
+        let (handler, _store, _dir, project) =
+            handler_with_store_and_kernel(Arc::clone(&state), default_test_config()).await;
+        let route = test_route(7);
+        handler.bind_route(
+            route,
+            SessionBinding {
+                config: DaemonConfig {
+                    memory_auto_capture: true,
+                    ..default_test_config()
+                },
+                ..binding_with_harness(project.to_str().unwrap(), "pi", "ses")
+            },
+        );
+        let rows = async || {
+            tool_body(
+                handler
+                    .dispatch_value(
+                        route,
+                        json!({"method": "session.status", "session_id": "ses"}),
+                    )
+                    .await,
+            )["model_usage"]["project"]
+                .clone()
+        };
+        // One typed message, its lease, and the harness's answer to it with what `extra` adds to the submit.
+        let extract = async |id: &str, extra: Value| {
+            let request = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[{"id":id,"role":"user","text":"Now fix the test."}]});
+            assert_eq!(
+                tool_body(handler.handle_memory_capture(route, &request).await)["state"],
+                "accepted"
+            );
+            let next = json!({"method":"memory.capture.next","session_id":"ses","model":"custom-native/model"});
+            let work = tool_body(handler.handle_native_capture_next(route, &next).await);
+            assert_eq!(work["state"], "work", "{work}");
+            let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+            let output = json!({"version":1,"decisions":prompt["messages"].as_array().unwrap().iter().map(|message| json!({
+                "message_id":message["id"],"memories":[]
+            })).collect::<Vec<_>>()});
+            let mut submission =
+                json!({"method":"memory.capture.submit","session_id":"ses","lease":work["lease"]});
+            let members = submission.as_object_mut().unwrap();
+            if extra.get("error").is_none() {
+                members.insert("model".into(), work["model"].clone());
+                members.insert("output".into(), json!(output.to_string()));
+            }
+            members.extend(extra.as_object().unwrap().clone());
+            let settled = tool_body(
+                handler
+                    .handle_native_capture_submit(route, &submission)
+                    .await,
+            );
+            (submission, settled)
+        };
+        assert!(rows().await.is_null());
+
+        let (_, settled) = extract("native-user-1", json!({})).await;
+        assert_eq!(settled["state"], "processed", "{settled}");
+        assert_eq!(
+            rows().await,
+            json!([{"kind": "extraction", "calls": 1, "unreported": 1, "refused": 0}])
+        );
+
+        let tally = json!({"input": 31, "output": 17, "cache_read": 5, "cache_write": 2});
+        let (submission, settled) = extract("native-user-2", json!({"usage": tally})).await;
+        assert_eq!(settled["state"], "processed", "{settled}");
+        let counted = json!([{
+            "kind": "extraction", "calls": 2, "unreported": 1, "refused": 0,
+            "input": 31, "output": 17, "cache_read": 5, "cache_write": 2
+        }]);
+        assert_eq!(rows().await, counted);
+        assert_eq!(
+            tool_body(
+                handler
+                    .handle_native_capture_submit(route, &submission)
+                    .await
+            )["state"],
+            "stale"
+        );
+        assert_eq!(rows().await, counted, "one lease is one call");
+
+        extract(
+            "native-user-3",
+            json!({"error": "cancelled", "usage": tally}),
+        )
+        .await;
+        assert_eq!(
+            rows().await,
+            counted,
+            "a call that the harness gave up is not counted"
+        );
+        assert_eq!(
+            state.starts.load(Ordering::SeqCst),
+            0,
+            "the daemon ran no model"
+        );
+    }
+
     #[tokio::test]
     async fn automatic_capture_commits_once_and_is_explicitly_retrievable() {
         let state = Arc::new(ProducerState::default());
