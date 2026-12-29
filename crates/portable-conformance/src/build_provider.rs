@@ -15,7 +15,8 @@ use portable_contract::{
     CONTRACT_VERSION_2, Coverage, DEADLINE_MS, EndAnswer, EndBody, EndOutcome, EndRequest,
     FindAnswer, FindBody, FindRequest, HOST_RECORDS_SOURCE, MAX_LINE_BYTES, Operation, ReachAnswer,
     ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, Request, SourceReport, decode_answer, query_terms,
+    ReadRequest, Refusal, Request, SourceReport, WriteAnswer, WriteRequest, decode_answer,
+    query_terms,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -675,7 +676,9 @@ impl BuildProvider {
             self.store.gateways.remove(name);
         }
         // The form of a line stands ahead of what its gateway holds, also behind the end of the gateway.
-        if let (Ok(None), (id, true)) = (&answer, judged(line)) {
+        if matches!(answer, Ok(None))
+            && let (id, true) = judged(line)
+        {
             let mut refused = json!({"refusal": Refusal::MalformedRequest});
             if let Some(id) = id {
                 refused["request_id"] = id.into();
@@ -947,6 +950,16 @@ impl Provider for BuildProvider {
             grant.end(request.source.as_ref());
         }
         Ok(answer)
+    }
+
+    fn write(
+        &mut self,
+        gateway: &str,
+        request: &Sent<WriteRequest>,
+    ) -> Result<WriteAnswer, ProviderError> {
+        let wait = with_grace(request.request.deadline_ms);
+        let answer = self.call::<WriteAnswer>(gateway, false, &request.line(), wait)?;
+        answer.ok_or_else(|| error("the gateway ended ahead of the `write`"))
     }
 
     fn find(

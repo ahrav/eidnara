@@ -1,9 +1,9 @@
 //! The gateway of the portable contract: it connects to a daemon that already runs, answers Bind with a binding
 //! of one workspace or with one refusal word, gives a binding of version 2 the memory of further workspaces by one
 //! `reach`, answers Find and Read over the memory the binding reaches and Find over the records its host sends with it,
-//! ends the binding or one source of it by an `end`,
+//! ends the binding or one source of it by an `end`, denies every `write`,
 //! and seeds test memory, and erases one memory or deletes a workspace's for an operator, through the daemon's commit.
-//! [`serve`] frames the five as
+//! [`serve`] frames the six as
 //! a process does, one line in and one line out; [`serve_arrivals`] does the same over the lines an [`Ingress`] reads
 //! ahead, and sheds a line its client gave up. [`serve_tools`] binds once from its launch and serves Find and Read as
 //! two tools of the Model Context Protocol.
@@ -15,7 +15,7 @@
 //! every route it opens is on the module `context` with harness `cli`, which takes no part in the daemon's
 //! background work.
 //!
-//! Bind, `reach`, `end`, Find, Read and [`seed`] take a request the contract crate's `decode_request` accepted, or one
+//! Bind, `reach`, `end`, Find, Read, `write` and [`seed`] take a request the contract crate's `decode_request` accepted, or one
 //! built in code that it would accept; Bind, `reach`, `end` and [`seed`] refuse a request built in code outside those
 //! rules with `malformed_request`.
 //!
@@ -205,7 +205,8 @@ use portable_contract::{
     Capability, Coverage, EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody,
     FindRequest, HOST_RECORDS_SOURCE, Malformed, Operation, ReachAnswer, ReachBody, ReachOutcome,
     ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request, Retention,
-    SERVED_VERSIONS, SourceReport, choose_version,
+    SERVED_VERSIONS, SourceReport, WriteAnswer, WriteBody, WriteOutcome, WriteRequest,
+    choose_version,
 };
 use subtle::ConstantTimeEq as _;
 
@@ -481,8 +482,8 @@ impl<D: Daemon> Binding<D> {
     }
 }
 
-/// The word a refusal, a coverage, the outcome of a `reach` or an `end`, or a Read's outcome other than its content
-/// carries on the line.
+/// The word a refusal, a coverage, the outcome of a `reach`, an `end` or a `write`, or a Read's outcome other than its
+/// content carries on the line.
 pub(crate) fn word(value: &impl serde::Serialize) -> String {
     match serde_json::to_value(value) {
         Ok(serde_json::Value::String(word)) => word,
@@ -493,7 +494,8 @@ pub(crate) fn word(value: &impl serde::Serialize) -> String {
 
 /// What the build serves by a source's name on a binding of `version`, whatever a request allowed: [`MEMORY_SOURCE`]
 /// with Find and Read, and [`HOST_RECORDS_SOURCE`] with Find over the candidates a request carries. No capability lists
-/// an alias, `reach` or `end`. Under version 2 each capability names its retention class, a constant of the build; version 1 has
+/// an alias, `reach` or `end`, nor `write`, which this build does not serve. Under version 2 each capability names its
+/// retention class, a constant of the build; version 1 has
 /// no such member. The two versions list the same sources, operations and `candidates`.
 pub(crate) fn capabilities(version: u32) -> Vec<Capability> {
     let class = |class| (version == CONTRACT_VERSION_2).then_some(class);
@@ -843,6 +845,17 @@ impl<D: Daemon> Gateway<D> {
         let request_id = Some(request.request_id.clone());
         let body = EndBody::Answered { outcome };
         EndAnswer { request_id, body }
+    }
+
+    /// Answers a `write` `denied`, whatever it names and whatever the binding allows, since this build serves none. The
+    /// answer is made from the request alone, with no call to the daemon and no read of a record, and nothing of the
+    /// request is kept but its id in the answer.
+    #[must_use = "the answer is the only output of a `write`"]
+    pub fn write(&self, request: &WriteRequest) -> WriteAnswer {
+        WriteAnswer {
+            request_id: Some(request.request_id.clone()),
+            body: WriteBody::Answered(WriteOutcome::Denied),
+        }
     }
 
     /// Closes each route that an `end` ended, once its answer is sent. A close that finds or causes the end of the

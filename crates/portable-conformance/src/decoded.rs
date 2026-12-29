@@ -3,7 +3,7 @@
 use portable_contract::{
     Answer, BindAnswer, BindBody, CONTRACT_VERSION_2, Coverage, EndAnswer, EndBody, EndOutcome,
     FindAnswer, FindBody, Gap, ReachAnswer, ReachBody, ReachOutcome, ReadAnswer, ReadBody,
-    ReadOutcome, Refusal, Scope, decode_answer,
+    ReadOutcome, Refusal, Scope, WriteAnswer, WriteBody, decode_answer,
 };
 use serde::Serialize;
 use serde::de::{Deserializer, MapAccess, Visitor};
@@ -104,6 +104,14 @@ impl StandIn for EndAnswer {
         match &mut self.body {
             EndBody::Refused { refusal } => *refusal = Refusal::MalformedRequest,
             EndBody::Answered { outcome } => *outcome = EndOutcome::Denied,
+        }
+    }
+}
+
+impl StandIn for WriteAnswer {
+    fn stand_in(&mut self) {
+        if let WriteBody::Refused { refusal } = &mut self.body {
+            *refusal = Refusal::MalformedRequest;
         }
     }
 }
@@ -351,6 +359,10 @@ mod tests {
         assert_eq!(said::<ReachAnswer>(reached), at("outcome"));
         assert_eq!(said::<EndAnswer>(refused), at("refusal"));
         assert_eq!(said::<EndAnswer>(reached), at("outcome"));
+        assert_eq!(said::<WriteAnswer>(refused), at("refusal"));
+        let busy = r#"{"request_id":"r","refusal":"daemon_busy"}"#;
+        assert_eq!(said::<WriteAnswer>(busy), at("refusal"));
+        assert_eq!(said::<WriteAnswer>(reached), at("outcome"));
 
         // An object that `Value` reads as the string within it is no string of the contract.
         let marker = r#"{"$serde_json::private::RawValue":"\"unavailable\""}"#;

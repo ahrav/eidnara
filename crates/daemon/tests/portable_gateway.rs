@@ -68,6 +68,8 @@ mod sequences;
 mod settled;
 #[path = "portable_gateway/tools.rs"]
 mod tools;
+#[path = "portable_gateway/writes.rs"]
+mod writes;
 
 use std::collections::BTreeSet;
 use std::os::unix::ffi::OsStrExt as _;
@@ -594,8 +596,8 @@ fn served_under_version_2() -> Value {
 async fn a_binding_serves_what_the_host_allowed_and_the_build_serves() {
     let daemon = Daemon::start().await;
     let cases = [
-        (vec!["memory"], vec!["find"], [true, false], false),
-        (vec!["memory"], vec!["read", "write"], [false, true], false),
+        (vec!["memory"], vec!["find", "write"], [true, false], false),
+        (vec!["memory"], vec!["read", "erase"], [false, true], false),
         (vec!["other"], vec!["find", "read"], [false, false], false),
         (
             vec!["host_records"],

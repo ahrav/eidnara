@@ -1,6 +1,6 @@
 //! The seeding function: test memory written through the daemon's existing `kernel.commit` with the memory tool's
-//! producer and domain and the memory each statement names. It is no operation of the contract, which defines no
-//! write.
+//! producer and domain and the memory each statement names. It is no operation of the contract, whose `write` is
+//! another request.
 
 use std::collections::BTreeMap;
 use std::fmt;
