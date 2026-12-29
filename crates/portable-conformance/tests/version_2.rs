@@ -1194,6 +1194,7 @@ fn an_answer_to_a_write_fails_its_case_where_its_pair_is_out_of_bounds_or_ruled_
                 WriteForm::Put(_) => (String::new(), 0),
                 WriteForm::Correct(form) => (form.key.clone(), form.revision),
                 WriteForm::Retire(form) => (form.key.clone(), form.revision),
+                WriteForm::Refer(form) => (form.key.clone(), form.revision),
             };
             let key = if named == "sent" { sent } else { named.clone() };
             let revision = revision(at);
@@ -1381,6 +1382,7 @@ fn a_write_that_its_binding_allows_fails_its_case_on_another_word_than_its_step_
                         (sent.key.clone(), sent.revision, sent.revision + 1)
                     }
                     WriteForm::Retire(sent) => (sent.key.clone(), sent.revision, sent.revision),
+                    WriteForm::Refer(sent) => (sent.key.clone(), sent.revision, sent.revision),
                 };
                 WriteBody::Answered(match word {
                     "written" => WriteOutcome::Written {
@@ -2625,6 +2627,11 @@ impl Provider for Faulty {
                     key: retire.key,
                     revision: retire.revision,
                 },
+                // The prototype of the references: no statement states one, so the fault applies as to a `retire`.
+                WriteForm::Refer(refer) => Statement::Retire {
+                    key: refer.key,
+                    revision: refer.revision,
+                },
             };
             self.inner.seed(&statement)?;
         }
@@ -2632,6 +2639,7 @@ impl Provider for Faulty {
             WriteForm::Put(_) => ("put", None),
             WriteForm::Correct(form) => ("correct", Some((&form.key, form.revision))),
             WriteForm::Retire(form) => ("retire", Some((&form.key, form.revision))),
+            WriteForm::Refer(form) => ("refer", Some((&form.key, form.revision))),
         };
         let answered = |outcome| {
             let (request_id, body) = (own.clone(), WriteBody::Answered(outcome));
@@ -2689,6 +2697,7 @@ impl Provider for Faulty {
                     WriteForm::Correct(CorrectForm { revision: sent, .. })
                     | WriteForm::Retire(RetireForm { revision: sent, .. }) => *sent = *revision,
                     WriteForm::Put(_) => {}
+                    WriteForm::Refer(_) => {}
                 }
                 if self.has(Fault::NamesNoHead) {
                     *revision += 1;

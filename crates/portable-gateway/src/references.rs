@@ -1,0 +1,183 @@
+//! A prototype of the outside seats h224 and h291, which the contract's document does not define: the gateway's own
+//! index of the references that hosts handed in to records of their own, one file for a workspace under a directory of
+//! the data root. The index is the seat h224's, less its Read. The home is the third that the seat weighed, "an index
+//! of a host's records": it needs no change of the daemon
+//! and none of the internal wire, and the daemon's store, its delete and its erase know nothing of it.
+//!
+//! The file holds, for each reference, the principal that handed it in, the host's key, the host's revision and the
+//! permitted metadata, and for each `write` that took effect its `write_id`, its principal, its form's word and its
+//! pair. It holds no content of a record, no length and no digest of anything. A `refer` or a `retire` rewrites the file
+//! whole under a lock of the workspace's own, through a new file that takes its place, so a reader sees one state.
+
+use std::fs::{File, OpenOptions};
+use std::io::Write as _;
+use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
+use std::path::{Path, PathBuf};
+
+use portable_contract::{Refusal, WriteBody, WriteForm, WriteOutcome, WriteRequest};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest as _, Sha256};
+
+/// One reference as the index holds it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Held {
+    /// The principal that handed it in, which alone finds it.
+    principal: String,
+    pub(crate) key: String,
+    pub(crate) revision: u64,
+    /// The permitted metadata: a Find matches it, and no answer returns it.
+    pub(crate) fields: Vec<String>,
+}
+
+/// A `write` that took effect, kept to answer the same `write` sent again. It holds none of the metadata.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Effect {
+    principal: String,
+    write_id: String,
+    /// Whether the write was a `retire`; else it was a `refer`.
+    retired: bool,
+    key: String,
+    revision: u64,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct Index {
+    references: Vec<Held>,
+    effects: Vec<Effect>,
+}
+
+/// The index file of the workspace whose root is `root`, under `directory`: its name is the SHA-256 of the root's
+/// bytes, which names the workspace and nothing a host handed in.
+pub(crate) fn index_of(directory: &Path, root: &Path) -> PathBuf {
+    let name = Sha256::digest(root.as_os_str().as_encoded_bytes());
+    directory.join(format!("{name:x}.json"))
+}
+
+/// The index as the file holds it; a file that does not stand is an index of nothing.
+fn load(index: &Path) -> std::io::Result<Index> {
+    match std::fs::read(index) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(std::io::Error::other),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Index::default()),
+        Err(error) => Err(error),
+    }
+}
+
+/// Puts `stored` in the index's place through a new file beside it, synced ahead of the exchange.
+fn store(index: &Path, stored: &Index) -> std::io::Result<()> {
+    let staged = index.with_extension("staged");
+    let mut file = (OpenOptions::new().write(true).create(true).truncate(true))
+        .mode(0o600)
+        .open(&staged)?;
+    file.write_all(&serde_json::to_vec(stored).map_err(std::io::Error::other)?)?;
+    file.sync_all()?;
+    std::fs::rename(&staged, index)?;
+    let directory = index
+        .parent()
+        .ok_or_else(|| std::io::Error::other("no directory"))?;
+    File::open(directory)?.sync_all()
+}
+
+/// The references of the workspace that the principal handed in, or `None` where the index does not read.
+pub(crate) fn held(index: &Path, principal: &str) -> Option<Vec<Held>> {
+    let references = load(index).ok()?.references.into_iter();
+    Some(
+        references
+            .filter(|held| held.principal == principal)
+            .collect(),
+    )
+}
+
+/// What a `write` on the references does and answers for the principal: a `refer` hands a reference in, or replaces the
+/// one of its key, and a `retire` of the stored pair takes it back. A write sent again under its `write_id` takes no
+/// further effect, and another write under that `write_id` is refused. Where the index does not read or write, the
+/// answer is `unavailable`.
+pub(crate) fn write(index: &Path, principal: &str, request: &WriteRequest) -> WriteBody {
+    let (key, revision, fields) = match &request.form {
+        WriteForm::Refer(refer) => (&refer.key, refer.revision, Some(&refer.fields)),
+        WriteForm::Retire(retire) => (&retire.key, retire.revision, None),
+        WriteForm::Put(_) | WriteForm::Correct(_) => {
+            return WriteBody::Answered(WriteOutcome::Denied);
+        }
+    };
+    let written = |key: &str, revision| {
+        let key = key.to_owned();
+        WriteBody::Answered(WriteOutcome::Written { key, revision })
+    };
+    let applied = || -> std::io::Result<WriteBody> {
+        let directory = index
+            .parent()
+            .ok_or_else(|| std::io::Error::other("no directory"))?;
+        (std::fs::DirBuilder::new().recursive(true).mode(0o700)).create(directory)?;
+        // One writer at a time for a workspace. The lock ends with the file's handle, at the function's end.
+        let lock = (OpenOptions::new().write(true).create(true).truncate(false))
+            .mode(0o600)
+            .open(index.with_extension("lock"))?;
+        lock.lock()?;
+        let mut stored = load(index)?;
+        let sent_before = (stored.effects.iter())
+            .find(|effect| effect.principal == principal && effect.write_id == request.write_id);
+        if let Some(effect) = sent_before {
+            let pair = (effect.retired, &effect.key, effect.revision);
+            return Ok(if pair == (fields.is_none(), key, revision) {
+                written(key, revision)
+            } else {
+                let refusal = Refusal::WriteIdReused;
+                WriteBody::Refused { refusal }
+            });
+        }
+        let place = (stored.references.iter())
+            .position(|held| held.principal == principal && held.key == *key);
+        match (fields, place) {
+            // The host names the current revision of its record, so a reference to that record is replaced.
+            (Some(fields), place) => {
+                let reference = Held {
+                    principal: principal.to_owned(),
+                    key: key.clone(),
+                    revision,
+                    fields: fields.clone(),
+                };
+                match place {
+                    Some(place) => stored.references[place] = reference,
+                    None => stored.references.push(reference),
+                }
+            }
+            (None, None) => return Ok(WriteBody::Answered(WriteOutcome::Missing)),
+            (None, Some(place)) if stored.references[place].revision != revision => {
+                let revision = stored.references[place].revision;
+                let key = key.clone();
+                return Ok(WriteBody::Answered(WriteOutcome::Changed { key, revision }));
+            }
+            (None, Some(place)) => {
+                stored.references.remove(place);
+            }
+        }
+        stored.effects.push(Effect {
+            principal: principal.to_owned(),
+            write_id: request.write_id.clone(),
+            retired: fields.is_none(),
+            key: key.clone(),
+            revision,
+        });
+        store(index, &stored)?;
+        Ok(written(key, revision))
+    };
+    applied().unwrap_or(WriteBody::Answered(WriteOutcome::Unavailable))
+}
+
+/// Removes the index of the workspace whose root is `root`, with the lock and a staged file beside it: every reference
+/// and every receipt of the workspace. An index that does not stand is removed already.
+pub(crate) fn forget(directory: &Path, root: &Path) -> std::io::Result<()> {
+    let index = index_of(directory, root);
+    let beside = [index.with_extension("staged"), index.with_extension("lock")];
+    for file in std::iter::once(index).chain(beside) {
+        match std::fs::remove_file(file) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+    }
+    match File::open(directory) {
+        Ok(directory) => directory.sync_all(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
+}

@@ -328,6 +328,10 @@ impl ScriptedProvider {
                 self.row(&key, revision)?.live = false;
                 Ok(Stored { key, revision })
             }
+            // The prototype of the references: the scripted provider keeps none, and its `write` denies the form.
+            WriteForm::Refer(_) => Err(ProviderError(
+                "the scripted provider keeps no reference".into(),
+            )),
         }
     }
 
@@ -847,6 +851,13 @@ impl Provider for ScriptedProvider {
         sent: &Sent<WriteRequest>,
     ) -> Result<WriteAnswer, ProviderError> {
         let request = &sent.request;
+        // The prototype of the references: this provider keeps none, so it does not define the form `refer`.
+        if matches!(request.form, WriteForm::Refer(_)) {
+            let request_id = Some(request.request_id.clone());
+            let refusal = Refusal::MalformedRequest;
+            let body = WriteBody::Refused { refusal };
+            return Ok(WriteAnswer { request_id, body });
+        }
         if let Some(request_id) = self.unserved(&sent.line(), &request.request_id) {
             let refusal = Refusal::MalformedRequest;
             let body = WriteBody::Refused { refusal };
@@ -864,6 +875,7 @@ impl Provider for ScriptedProvider {
                     WriteForm::Put(_) => None,
                     WriteForm::Correct(form) => Some((&form.key, form.revision)),
                     WriteForm::Retire(form) => Some((&form.key, form.revision)),
+                    WriteForm::Refer(_) => None,
                 };
                 // What a Read of the pair answers, where that is not the pair's content.
                 let unmet =

@@ -987,6 +987,8 @@ fn names_its_pair(form: &WriteForm, outcome: &WriteOutcome) -> Result<(), String
         }
         WriteForm::Correct(sent) => (key, revision) != (&sent.key, sent.revision),
         WriteForm::Retire(sent) => ((key, revision) == (&sent.key, sent.revision)) == is_written,
+        // The prototype of the references: a `refer` that was written names the pair it was sent.
+        WriteForm::Refer(sent) => is_written && (key, revision) == (&sent.key, sent.revision),
     };
     is_its_own
         .then_some(())

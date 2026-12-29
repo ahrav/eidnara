@@ -50,6 +50,20 @@ impl MemoryDelete {
     ///
     /// Panics where a call that goes on to the connection runs outside a Tokio runtime with its I/O and time drivers.
     pub async fn send(&self, config: &GatewayConfig) -> Result<Value, String> {
+        self.send_and_forget(config, None).await
+    }
+
+    /// [`MemoryDelete::send`], which also removes the gateway's index of the workspace's references under `references`
+    /// where the delete has begun. A prototype of the outside seat h224.
+    ///
+    /// # Panics
+    ///
+    /// As [`MemoryDelete::send`].
+    pub async fn send_and_forget(
+        &self,
+        config: &GatewayConfig,
+        references: Option<&Path>,
+    ) -> Result<Value, String> {
         let refused = |refusal: &Refusal| refused_with(&word(refusal));
         let bind = BindRequest {
             request_id: CAUSE.to_owned(),
@@ -92,7 +106,16 @@ impl MemoryDelete {
         let deadline = Some(DEADLINE_MS);
         let answer = commit_within(&route, &intent, SOURCE_KIND, operation, deadline).await;
         route.close().await;
-        begun(answer, &[&self.workspace, &self.operator])
+        let begun = begun(answer, &[&self.workspace, &self.operator])?;
+        if let Some(directory) = references {
+            crate::references::forget(directory, &root).map_err(|error| {
+                let kind = error.kind();
+                format!(
+                    "the delete has begun, and the workspace's references were not removed: {kind}"
+                )
+            })?;
+        }
+        Ok(begun)
     }
 }
 

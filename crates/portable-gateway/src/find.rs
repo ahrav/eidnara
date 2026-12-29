@@ -570,7 +570,9 @@ fn candidates(query: &Query<'_>, budget: &Budget<'_>) -> Option<Vec<Ranked>> {
                 source: sent[position].source.clone(),
                 key: sent[position].key.clone(),
                 revision: sent[position].revision,
-                label: None,
+                // The prototype of the references: a reference's result says that the host is to fetch and recheck.
+                label: (sent[position].source == portable_contract::HOST_REFERENCES_SOURCE)
+                    .then_some(Label::Reference),
                 provenance: None,
             };
             Ranked::Candidate(counted[position].matched, result)

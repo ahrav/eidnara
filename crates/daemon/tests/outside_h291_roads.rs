@@ -591,3 +591,736 @@ fn the_roads_of_the_tip_by_what_they_store() {
         }
     }
 }
+
+// The prototype's half: a gateway that keeps references (the launch switch `EIDNARA_PROTOTYPE_HOST_REFERENCES=1`), and a
+// host stub that owns the documents, checks a reader's access at each fetch and fetches the current revision.
+
+const KEEPS: &str = "EIDNARA_PROTOTYPE_HOST_REFERENCES";
+const NOUNS: [&str; 20] = [
+    "anchor",
+    "beacon",
+    "cargo",
+    "dredger",
+    "estuary",
+    "ferry",
+    "gantry",
+    "hawser",
+    "inlet",
+    "jetty",
+    "keel",
+    "lantern",
+    "mooring",
+    "nautilus",
+    "outrigger",
+    "pilot",
+    "quay",
+    "rudder",
+    "sextant",
+    "tiller",
+];
+const TOOLS: [&str; 20] = [
+    "anvil",
+    "bellows",
+    "chisel",
+    "drawknife",
+    "epoxy",
+    "froe",
+    "gimlet",
+    "hacksaw",
+    "inshave",
+    "jointer",
+    "kerf",
+    "lathe",
+    "mallet",
+    "nailset",
+    "oilstone",
+    "plane",
+    "quoin",
+    "rasp",
+    "spokeshave",
+    "trammel",
+];
+
+/// A document as the host holds it: its current revision, the metadata it permits a provider to keep, its body, and
+/// the readers that may read it now.
+struct Held {
+    revision: u64,
+    title: String,
+    tags: String,
+    body: String,
+    readers: BTreeSet<String>,
+}
+
+/// What the host's fetch gave a reader that held `revision` of a key: the answers of a cache's revalidation.
+#[derive(Debug, PartialEq, Eq)]
+enum Fetched {
+    /// The revision is current: the body at it.
+    Same(String),
+    /// The document changed: the current revision and the body at it.
+    Changed(u64, String),
+    /// The reader's access ended: nothing of the document.
+    Denied,
+    /// The document was deleted: nothing.
+    Gone,
+}
+
+/// The host's own document system. It is the one place that holds a body, and the one that knows who may read.
+#[derive(Default)]
+struct Desk {
+    documents: std::collections::BTreeMap<String, Held>,
+    /// The fetches that gave a reader a body, each with the reader, the key and the revision given.
+    given: Vec<(String, String, u64)>,
+}
+
+impl Desk {
+    /// Twenty documents that `reader` may read: document `n` has the title's marker and noun `n`, the tag's marker
+    /// and a tool's name in its body alone.
+    fn stocked(reader: &str) -> Self {
+        let mut desk = Self::default();
+        for number in 0..20 {
+            let held = Held {
+                revision: 3 + number as u64,
+                title: format!(
+                    "{} {} survey of pier {number}",
+                    marker("p", "title", number),
+                    NOUNS[number]
+                ),
+                tags: format!("{} harbor office", marker("p", "tagx", number)),
+                body: format!(
+                    "The surveyor's {} report {} stays with the host.",
+                    TOOLS[number],
+                    marker("p", "bodyz", number)
+                ),
+                readers: BTreeSet::from([reader.to_owned()]),
+            };
+            desk.documents
+                .insert(format!("doc/{}", marker("p", "ident", number)), held);
+        }
+        desk
+    }
+
+    /// The fetch: the access is checked first, at the fetch and against the readers as they are now; then the current
+    /// revision is compared with the one the caller holds.
+    fn fetch(&mut self, reader: &str, key: &str, revision: u64) -> Fetched {
+        let Some(held) = self.documents.get(key) else {
+            return Fetched::Gone;
+        };
+        if !held.readers.contains(reader) {
+            return Fetched::Denied;
+        }
+        self.given
+            .push((reader.to_owned(), key.to_owned(), held.revision));
+        if held.revision == revision {
+            Fetched::Same(held.body.clone())
+        } else {
+            Fetched::Changed(held.revision, held.body.clone())
+        }
+    }
+
+    fn key(number: usize) -> String {
+        format!("doc/{}", marker("p", "ident", number))
+    }
+}
+
+/// A gateway of the build bound for one principal under version 2, driven by lines.
+struct Session {
+    gateway: GatewayProcess,
+    handle: String,
+    capabilities: String,
+    name: String,
+    sent: u64,
+}
+
+impl Session {
+    /// With `keeps`, the gateway is one of the prototype, which keeps references.
+    fn open(root: &Path, principal: &str, name: &str, keeps: bool) -> Self {
+        let mut command = gateway_process::gateway_command(root, &[]);
+        if keeps {
+            command.env(KEEPS, "1");
+        }
+        let mut gateway = GatewayProcess::spawn(command);
+        let bind = json!({"bind": {"request_id": "b", "versions": [2], "workspace": WORKSPACE, "principal": principal,
+            "host_session": name, "sources": ["memory", "host_records", "host_references"],
+            "operations": ["find", "read", "write"]}});
+        let answer = gateway.exchange(&bind);
+        let handle = handle_of(&answer, "b");
+        let capabilities = answer["capabilities"].to_string();
+        Self {
+            gateway,
+            handle,
+            capabilities,
+            name: name.to_owned(),
+            sent: 0,
+        }
+    }
+
+    fn write(&mut self, form: &str, body: Value) -> Value {
+        self.sent += 1;
+        let write_id = format!("{}-{}", self.name, self.sent);
+        let line = json!({"write": {"request_id": "w", "handle": self.handle, "source": "host_references",
+            "write_id": write_id, "deadline_ms": 5000, form: body}});
+        self.gateway.exchange(&line)
+    }
+
+    /// Hands a reference in: the host's key, its revision and the permitted metadata.
+    fn refer(&mut self, key: &str, revision: u64, fields: &[&str]) -> String {
+        word(&self.write(
+            "refer",
+            json!({"key": key, "revision": revision, "fields": fields}),
+        ))
+    }
+
+    /// Takes a reference back by the pair that the store holds.
+    fn retire(&mut self, key: &str, revision: u64) -> String {
+        word(&self.write("retire", json!({"key": key, "revision": revision})))
+    }
+
+    /// A Find of `sources` with `candidates`: the whole answer.
+    fn find(
+        &mut self,
+        query: &str,
+        sources: &[&str],
+        limit: u32,
+        candidates: Option<Value>,
+    ) -> Value {
+        let mut line = json!({"find": {"request_id": "f", "handle": self.handle, "query": query, "sources": sources,
+            "limit": limit, "deadline_ms": 5000}});
+        if let Some(candidates) = candidates {
+            line["find"]["candidates"] = candidates;
+        }
+        self.gateway.exchange(&line)
+    }
+
+    /// The results of a Find of the references alone.
+    fn referred(&mut self, query: &str, limit: u32) -> Vec<Value> {
+        let answer = self.find(query, &["host_references"], limit, None);
+        answer["results"]
+            .as_array()
+            .unwrap_or_else(|| panic!("no results in {answer}"))
+            .clone()
+    }
+}
+
+/// What the host gives `reader` for a query: the Find of the references under the reader's binding, and for each
+/// result, which the label asks it to fetch and recheck, what the desk's fetch gave. Each line is a result as the Find
+/// answered it and what the reader was given for it.
+fn served(desk: &mut Desk, session: &mut Session, reader: &str, query: &str) -> Vec<String> {
+    let results = session.referred(query, 32);
+    let line = |result: &Value| {
+        let (key, revision) = (
+            result["key"].as_str().expect("a key"),
+            result["revision"].as_u64().expect("a revision"),
+        );
+        let given = match desk.fetch(reader, key, revision) {
+            Fetched::Same(body) => {
+                format!("the body at {revision}, current ({} bytes)", body.len())
+            }
+            Fetched::Changed(current, body) => format!(
+                "the body at {current}, the current revision ({} bytes)",
+                body.len()
+            ),
+            Fetched::Denied => "nothing: the host refused the reader".to_owned(),
+            Fetched::Gone => "nothing: the document is gone".to_owned(),
+        };
+        format!("{key}@{revision} label {} -> {given}", result["label"])
+    };
+    results.iter().map(line).collect()
+}
+
+/// The host tells the store what its document is now, for the reader whose binding `session` is: a `refer` of the
+/// current pair and metadata where the reader may read it, else a `retire` of the pair that the store holds.
+fn told(desk: &Desk, session: &mut Session, reader: &str, key: &str, stored: u64) -> String {
+    match desk
+        .documents
+        .get(key)
+        .filter(|held| held.readers.contains(reader))
+    {
+        Some(held) => format!(
+            "refer {}",
+            session.refer(key, held.revision, &[&held.title, &held.tags])
+        ),
+        None => format!("retire {}", session.retire(key, stored)),
+    }
+}
+
+/// The host's loop with repair, as a replicated store repairs at a read: a Find, the fetch of each result, and a
+/// `retire` of each reference whose fetch gave the reader nothing, again until a Find holds no such result. The
+/// Finds sent, the references retired and the bodies that the last Find's results gave.
+fn repaired(
+    desk: &mut Desk,
+    session: &mut Session,
+    reader: &str,
+    query: &str,
+) -> (usize, usize, usize) {
+    let (mut finds, mut retired) = (0, 0);
+    loop {
+        finds += 1;
+        let (mut dead, mut bodies) = (0, 0);
+        for result in session.referred(query, 32) {
+            let (key, revision) = (
+                result["key"].as_str().expect("a key"),
+                result["revision"].as_u64().expect("a revision"),
+            );
+            if matches!(
+                desk.fetch(reader, key, revision),
+                Fetched::Denied | Fetched::Gone
+            ) {
+                assert_eq!(session.retire(key, revision), "\"written\"");
+                dead += 1;
+            } else {
+                bodies += 1;
+            }
+        }
+        retired += dead;
+        if dead == 0 {
+            return (finds, retired, bodies);
+        }
+    }
+}
+
+/// The repository's own paraphrase set, read from the end-to-end test that holds it: sixty memories of one web
+/// service, and twenty-four questions in other words with the number of the memory that answers each.
+fn paraphrase_set() -> (Vec<String>, Vec<(String, usize)>) {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../packages/e2e-tests/tests/fixture-production-search.test.ts");
+    let text = std::fs::read_to_string(file).expect("the end-to-end test's text");
+    let block = |opening: &'static str| -> Vec<String> {
+        let lines = text
+            .lines()
+            .skip_while(move |line| !line.starts_with(opening))
+            .skip(1);
+        let lines = lines.take_while(|line| *line != "];");
+        lines
+            .map(|line| line.trim().trim_end_matches(',').to_owned())
+            .collect()
+    };
+    let memories = block("const MEMORIES");
+    let memories = memories
+        .iter()
+        .map(|line| serde_json::from_str(line).expect("a memory's string"));
+    let questions = block("const QUESTIONS");
+    let questions = questions
+        .iter()
+        .map(|line| serde_json::from_str(line).expect("a question and a number"));
+    (memories.collect(), questions.collect())
+}
+
+/// Of the questions, for how many the wanted key is the first result and for how many it is among the results.
+fn hits(answers: &[(Vec<Value>, String)]) -> (usize, usize) {
+    let first = answers
+        .iter()
+        .filter(|(results, wanted)| results.first().is_some_and(|it| it["key"] == **wanted));
+    let among = answers
+        .iter()
+        .filter(|(results, wanted)| results.iter().any(|it| it["key"] == **wanted));
+    (first.count(), among.count())
+}
+
+#[test]
+fn a_reference_source_and_a_host_that_rechecks() {
+    let mut build = Build::started();
+    let root = build.root();
+    let reader = "ada";
+    let mut desk = Desk::stocked(reader);
+    let title = |number: usize| marker("p", "title", number);
+    let mut logs = String::new();
+
+    let mut plain = Session::open(&root, reader, "ada-plain", false);
+    let refused = plain.write(
+        "refer",
+        json!({"key": "doc/x", "revision": 1, "fields": ["x"]}),
+    );
+    println!(
+        "h291 proto a gateway without the switch: capabilities {}; a `refer` answers {refused}",
+        plain.capabilities
+    );
+    logs.push_str(&plain.gateway.finish().2);
+
+    let mut ada = Session::open(&root, reader, "ada-1", true);
+    println!(
+        "h291 proto capabilities of a version 2 binding of a gateway that keeps references: {}",
+        ada.capabilities
+    );
+    let mut handed = BTreeSet::new();
+    for (key, held) in &desk.documents {
+        handed.insert(ada.refer(key, held.revision, &[&held.title, &held.tags]));
+    }
+    println!(
+        "h291 proto 20 references handed in for {reader}, each a `refer` of key, revision, title and tags: {handed:?}"
+    );
+    let whole = ada.find(&title(3), &["host_references"], 32, None);
+    println!("h291 proto a Find of the references for one title's marker, word for word: {whole}");
+    let read = json!({"read": {"request_id": "r", "handle": ada.handle, "source": "host_references",
+        "key": Desk::key(3), "revision": 6, "deadline_ms": 5000}});
+    println!(
+        "h291 proto a Read of that pair: {}",
+        ada.gateway.exchange(&read)
+    );
+
+    // The contract's client reads the label as a word of its own.
+    let log = build.scratch.path().join("typed.log");
+    let mut command = Command::new(BIN);
+    let file = std::fs::File::create(&log).expect("the gateway's log");
+    command
+        .arg("gateway")
+        .env_clear()
+        .env("XDG_DATA_HOME", &root)
+        .env(KEEPS, "1")
+        .stderr(file);
+    let mut typed = Client::spawn(&mut command).expect("the gateway starts");
+    let sources = ["memory".to_owned(), "host_references".to_owned()];
+    let (handle, _) = bound(
+        &mut typed,
+        [WORKSPACE, reader, "ada-typed"],
+        &sources,
+        &["find", "read"],
+    );
+    let (results, reports) = found(&mut typed, &handle, &title(3), &["host_references"], None);
+    println!("h291 proto the same Find through the contract's client: {results:?}, {reports:?}");
+    let _ = typed.close(WAIT);
+    logs.push_str(&std::fs::read_to_string(&log).expect("a log in UTF-8"));
+
+    // What the ranked search can do with metadata alone: twenty questions of each kind, five results each.
+    let keyed = |results: Vec<Value>, number: usize| (results, Desk::key(number));
+    let by_title: Vec<_> = (0..20)
+        .map(|number| keyed(ada.referred(NOUNS[number], 5), number))
+        .collect();
+    let by_tags: Vec<_> = (0..20)
+        .map(|number| keyed(ada.referred(&marker("p", "tagx", number), 5), number))
+        .collect();
+    let by_body: Vec<_> = (0..20)
+        .map(|number| keyed(ada.referred(TOOLS[number], 5), number))
+        .collect();
+    let candidate = |(key, held): (&String, &Held)| {
+        json!({"source": "host_records", "key": key,
+        "revision": held.revision, "fields": [held.title, held.tags, held.body]})
+    };
+    let sent: Vec<Value> = desk.documents.iter().map(candidate).collect();
+    let results_of = |answer: Value| answer["results"].as_array().expect("results").clone();
+    let by_body_sent: Vec<_> = (0..20)
+        .map(|number| {
+            keyed(
+                results_of(ada.find(TOOLS[number], &["host_records"], 5, Some(json!(sent)))),
+                number,
+            )
+        })
+        .collect();
+    println!(
+        "h291 rank, 20 questions a kind, (first, among 5): over the references by a title's word {:?}, by a tag's word {:?}, by a word of the body alone {:?}; over candidates that carry the body by that word {:?}",
+        hits(&by_title),
+        hits(&by_tags),
+        hits(&by_body),
+        hits(&by_body_sent)
+    );
+
+    // Case A: nothing changed.
+    println!(
+        "h291 case A unchanged: {:?}",
+        served(&mut desk, &mut ada, reader, &title(3))
+    );
+
+    // Case B: the body changed and with it the revision; the metadata is as it was.
+    let key = Desk::key(4);
+    let held = desk.documents.get_mut(&key).expect("document 4");
+    (held.revision, held.body) = (held.revision + 1, format!("{} Amended.", held.body));
+    println!(
+        "h291 case B the body changed, the store not told: {:?}",
+        served(&mut desk, &mut ada, reader, &title(4))
+    );
+    println!(
+        "h291 case B the host tells the store: {}",
+        told(&desk, &mut ada, reader, &key, 7)
+    );
+    println!(
+        "h291 case B the body changed, the store told: {:?}",
+        served(&mut desk, &mut ada, reader, &title(4))
+    );
+
+    // Case C: the title changed.
+    let key = Desk::key(5);
+    let held = desk.documents.get_mut(&key).expect("document 5");
+    (held.revision, held.title) = (
+        held.revision + 1,
+        "h291renamp05 windlass survey of pier 5".to_owned(),
+    );
+    println!(
+        "h291 case C renamed, not told, asked by the old title's word: {:?}",
+        served(&mut desk, &mut ada, reader, &title(5))
+    );
+    println!(
+        "h291 case C renamed, not told, asked by the new title's word: {:?}",
+        served(&mut desk, &mut ada, reader, "h291renamp05")
+    );
+    println!(
+        "h291 case C the host tells the store: {}",
+        told(&desk, &mut ada, reader, &key, 8)
+    );
+    println!(
+        "h291 case C renamed, told, asked by the old title's word: {:?}",
+        served(&mut desk, &mut ada, reader, &title(5))
+    );
+    println!(
+        "h291 case C renamed, told, asked by the new title's word: {:?}",
+        served(&mut desk, &mut ada, reader, "h291renamp05")
+    );
+
+    // Case D: the reader's access ended. The probes are words of the title, of the tags and of the body, and one of none.
+    let key = Desk::key(6);
+    desk.documents
+        .get_mut(&key)
+        .expect("document 6")
+        .readers
+        .clear();
+    println!(
+        "h291 case D access ended, the store not told: {:?}",
+        served(&mut desk, &mut ada, reader, &title(6))
+    );
+    let probes = [
+        title(6),
+        NOUNS[6].to_owned(),
+        "pier 6".to_owned(),
+        marker("p", "tagx", 6),
+        TOOLS[6].to_owned(),
+        "zebra".to_owned(),
+    ];
+    let named = |session: &mut Session| -> Vec<String> {
+        let names = |probe: &&String| {
+            session
+                .referred(probe, 32)
+                .iter()
+                .any(|result| result["key"] == key.as_str())
+        };
+        probes.iter().filter(names).cloned().collect()
+    };
+    println!(
+        "h291 case D the probes by which a Find still names the document to that reader: {:?} of {probes:?}",
+        named(&mut ada)
+    );
+    println!(
+        "h291 case D the host tells the store: {}",
+        told(&desk, &mut ada, reader, &key, 9)
+    );
+    println!(
+        "h291 case D access ended, the store told: {:?}; probes that name it: {:?}",
+        served(&mut desk, &mut ada, reader, &title(6)),
+        named(&mut ada)
+    );
+
+    // Case E: the document was deleted.
+    let key = Desk::key(7);
+    desk.documents.remove(&key);
+    println!(
+        "h291 case E deleted, the store not told: {:?}",
+        served(&mut desk, &mut ada, reader, &title(7))
+    );
+    println!(
+        "h291 case E the host tells the store: {}",
+        told(&desk, &mut ada, reader, &key, 10)
+    );
+    println!(
+        "h291 case E deleted, the store told: {:?}",
+        served(&mut desk, &mut ada, reader, &title(7))
+    );
+
+    // Case F: a principal that was handed nothing.
+    let mut ben = Session::open(&root, "ben", "ben-1", true);
+    println!(
+        "h291 case F another principal's Find for a title that the first one finds: {}",
+        ben.find(&title(3), &["host_references"], 32, None)
+    );
+    logs.push_str(&ben.gateway.finish().2);
+
+    // Case G: forty references that hold one word; the reader's access to the thirty-two lowest keys ended.
+    for number in 0..40 {
+        let held = Held {
+            revision: 1,
+            title: format!("ledgerbulk item {number}"),
+            tags: "bulk".to_owned(),
+            body: format!("bulk body {number}"),
+            readers: BTreeSet::from([reader.to_owned()]),
+        };
+        assert_eq!(
+            ada.refer(&format!("bulk/{number:02}"), 1, &[&held.title, &held.tags]),
+            "\"written\""
+        );
+        desk.documents.insert(format!("bulk/{number:02}"), held);
+    }
+    for number in 0..32 {
+        desk.documents
+            .get_mut(&format!("bulk/{number:02}"))
+            .expect("a bulk document")
+            .readers
+            .clear();
+    }
+    let bodies = |lines: &[String]| {
+        lines
+            .iter()
+            .filter(|line| line.contains("the body at"))
+            .count()
+    };
+    let lines = served(&mut desk, &mut ada, reader, "ledgerbulk");
+    println!(
+        "h291 case G 40 references of one word, 32 ended, limit 32, the store not told: {} results, {} bodies given, 8 readable",
+        lines.len(),
+        bodies(&lines)
+    );
+    println!(
+        "h291 case G the host's loop with repair (Finds, references retired, bodies given): {:?}",
+        repaired(&mut desk, &mut ada, reader, "ledgerbulk")
+    );
+    let lines = served(&mut desk, &mut ada, reader, "ledgerbulk");
+    println!(
+        "h291 case G the same Find behind the repair: {} results, {} bodies given, 8 readable",
+        lines.len(),
+        bodies(&lines)
+    );
+    for number in 0..108 {
+        let readers = if number < 100 {
+            BTreeSet::new()
+        } else {
+            BTreeSet::from([reader.to_owned()])
+        };
+        let held = Held {
+            revision: 1,
+            title: format!("ledgerwide item {number}"),
+            tags: "wide".to_owned(),
+            body: format!("wide body {number}"),
+            readers,
+        };
+        assert_eq!(
+            ada.refer(&format!("wide/{number:03}"), 1, &[&held.title, &held.tags]),
+            "\"written\""
+        );
+        desk.documents.insert(format!("wide/{number:03}"), held);
+    }
+    println!(
+        "h291 case G 108 references of one word, 100 ended, the host's loop with repair (Finds, references retired, bodies given): {:?}",
+        repaired(&mut desk, &mut ada, reader, "ledgerwide")
+    );
+
+    // The repository's paraphrase set under a principal of its own: the first five words of a memory as its metadata,
+    // against the whole text sent as candidates.
+    let (memories, questions) = paraphrase_set();
+    let mut cat = Session::open(&root, "cat", "cat-1", true);
+    let name = |number: usize| format!("mem/{number:02}");
+    for (number, memory) in memories.iter().enumerate() {
+        let opening = memory
+            .split_whitespace()
+            .take(5)
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert_eq!(cat.refer(&name(number), 1, &[&opening]), "\"written\"");
+    }
+    let sent: Vec<Value> = (memories.iter().enumerate())
+        .map(|(number, memory)| json!({"source": "host_records", "key": name(number), "revision": 1, "fields": [memory]}))
+        .collect();
+    let over_metadata: Vec<_> = questions
+        .iter()
+        .map(|(question, target)| (cat.referred(question, 10), name(*target)))
+        .collect();
+    let over_text: Vec<_> = (questions.iter())
+        .map(|(question, target)| {
+            (
+                results_of(cat.find(question, &["host_records"], 10, Some(json!(sent)))),
+                name(*target),
+            )
+        })
+        .collect();
+    println!(
+        "h291 rank on the repository's paraphrase set, {} memories and {} questions, limit 10, (first, among 10): over references of the first five words {:?}; over candidates of the whole text {:?}",
+        memories.len(),
+        questions.len(),
+        hits(&over_metadata),
+        hits(&over_text)
+    );
+    logs.push_str(&cat.gateway.finish().2);
+
+    // Case H: the gateway ended and the daemon restarted; the index is what the next gateway reads.
+    logs.push_str(&ada.gateway.finish().2);
+    let restarted = build
+        .provider
+        .set_store(&portable_conformance::StoreState::Restarted);
+    restarted.expect("the daemon restarts");
+    let mut ada = Session::open(&root, reader, "ada-2", true);
+    println!(
+        "h291 case H behind a restart of gateway and daemon: {:?}",
+        served(&mut desk, &mut ada, reader, &title(3))
+    );
+    println!(
+        "h291 case H the report of that Find: {}",
+        ada.find(&title(3), &["host_references"], 32, None)["sources"]
+    );
+
+    // The two counts of the bet, from the desk's own record of what it gave: a body at a revision that was not the
+    // document's current one, and a body to a reader that the document does not list.
+    let stale = |(_, key, revision): &&(String, String, u64)| {
+        desk.documents
+            .get(key)
+            .is_none_or(|held| held.revision != *revision)
+    };
+    println!(
+        "h291 count: {} fetches gave a body; of them {} at a revision that is not the document's current one now",
+        desk.given.len(),
+        desk.given.iter().filter(stale).count()
+    );
+
+    // The scan with the daemon up and the gateways idle: every file under the data root for the markers of the twenty
+    // documents, and for the SHA-256 of each body.
+    print_scan(&root, &["p"], &logs);
+    let mut digests = 0;
+    for number in [0, 1, 2, 3, 8, 9, 19] {
+        let body = &desk.documents[&Desk::key(number)].body;
+        digests += data_files::scan(&root, &marker("p", "bodyz", number), &[body]).len();
+    }
+    println!(
+        "h291 scan: places that hold a body's marker or the SHA-256 of a body, of 7 documents: {digests}"
+    );
+    let index = root.join("eidnara/portable-references");
+    for entry in std::fs::read_dir(&index)
+        .expect("the index's directory")
+        .flatten()
+    {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let bytes = std::fs::read(entry.path()).expect("an index file");
+        let members = |list: &str| -> BTreeSet<String> {
+            let parsed: Value = serde_json::from_slice(&bytes).unwrap_or_default();
+            let entries = parsed[list].as_array().cloned().unwrap_or_default();
+            entries
+                .iter()
+                .filter_map(Value::as_object)
+                .flat_map(|object| object.keys().cloned())
+                .collect()
+        };
+        let count = |list: &str| -> usize {
+            let parsed: Value = serde_json::from_slice(&bytes).unwrap_or_default();
+            parsed[list].as_array().map_or(0, Vec::len)
+        };
+        println!(
+            "h291 index file {}: {} bytes; {} references with the members {:?}; {} receipts with the members {:?}",
+            place(&name),
+            bytes.len(),
+            count("references"),
+            members("references"),
+            count("effects"),
+            members("effects")
+        );
+    }
+
+    // Case I: a careless host hands a piece of the body in among the metadata; the provider cannot tell.
+    let held = &desk.documents[&Desk::key(19)];
+    println!(
+        "h291 case I a `refer` whose third field is the body: {}",
+        ada.refer(
+            &Desk::key(19),
+            held.revision,
+            &[&held.title, &held.tags, &held.body]
+        )
+    );
+    let places = data_files::scan(&root, &marker("p", "bodyz", 19), &[&held.body]);
+    println!(
+        "h291 case I places of that body's marker: {:?}",
+        places.iter().map(|line| place(line)).collect::<Vec<_>>()
+    );
+    logs.push_str(&ada.gateway.finish().2);
+    build.provider.stop().expect("the daemon stops");
+}

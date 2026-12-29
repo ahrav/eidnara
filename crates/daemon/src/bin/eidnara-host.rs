@@ -887,6 +887,13 @@ fn gateway_serve(scan_bound: usize, tools: Option<&portable_gateway::ToolLaunch>
     }
     let config = portable_gateway::GatewayConfig::new(connection_file);
     let mut gateway = portable_gateway::Gateway::new(config).with_scan_bound(scan_bound);
+    // A prototype of the outside seat h224: where the launch asks for it, the gateway keeps references to records
+    // that a host owns in an index of its own under the managed directory.
+    if std::env::var_os("EIDNARA_PROTOTYPE_HOST_REFERENCES").is_some_and(|value| value == "1")
+        && let Ok(managed) = host_runtime::managed_dir_path(None)
+    {
+        gateway = gateway.with_references(managed.join("portable-references"));
+    }
     let served = runtime.block_on(async {
         let output = std::io::stdout().lock();
         let served = match tools {
@@ -1057,10 +1064,16 @@ const ERASE_PENDING: &str = "the memory's text is replaced in the store, and a f
 fn delete_memory(delete: &portable_gateway::MemoryDelete) -> i32 {
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let done = (|| {
-        let (_, connection_file) = admitted_paths().map_err(unwritten)?;
+        let (managed, connection_file) = admitted_paths().map_err(unwritten)?;
         let runtime = Runtime::for_gateway().map_err(|reason| unwritten(reason.to_owned()))?;
         let config = portable_gateway::GatewayConfig::new(connection_file);
-        let answer = runtime.inner.block_on(delete.send(&config));
+        // A prototype of the outside seat h224: where the launch asks for it, the delete takes the gateway's index
+        // of the workspace's references too.
+        let keeps =
+            std::env::var_os("EIDNARA_PROTOTYPE_HOST_REFERENCES").is_some_and(|it| it == "1");
+        let references = keeps.then(|| managed.join("portable-references"));
+        let sent = delete.send_and_forget(&config, references.as_deref());
+        let answer = runtime.inner.block_on(sent);
         runtime.inner.shutdown_background();
         let answer = answer?;
         print_line(&answer).map_err(|error| {

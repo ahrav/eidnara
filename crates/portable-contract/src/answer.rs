@@ -1014,6 +1014,11 @@ pub enum Freshness {
 pub enum Label {
     Inferred,
     Outdated,
+    /// A prototype of the outside seat h291, which the contract's document does not define: the result names a record
+    /// that the host owns, of which the provider keeps the identifier, a revision and the metadata the host permits,
+    /// and no content. The caller asks the host for the record: the host checks the reader's access, fetches the
+    /// current revision and compares it with the result's.
+    Reference,
     /// Decoded also from a label word this crate does not know.
     /// See `label` in `docs/portable-contract.md` for the records it marks.
     #[serde(other)]
