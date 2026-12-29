@@ -456,6 +456,42 @@ test("an answer that a second daemon can have had a part in is read once more", 
     }
 });
 
+test("the second read is of the later memory too, and ends with the session's signal", async () => {
+    const h = harness();
+    h.capture(
+        1,
+        { changed_by: { effect: "moot", memory: id(9), session: "s2", message: "m2" } },
+        { labeled: true },
+    );
+    h.capture(9);
+    let replaced = false;
+    Object.assign(h.transport, { connectionIdentity: () => String(replaced) });
+    const reply = h.transport.call.bind(h.transport);
+    const onReply = (act: (replies: number) => void) => {
+        replaced = false;
+        h.transport.calls.length = 0;
+        h.transport.call = async (args) => {
+            const answer = await reply(args);
+            act(h.transport.calls.length);
+            return answer;
+        };
+    };
+    onReply((replies) => {
+        replaced = replies >= 3;
+    });
+    expect(await h.show(id(1))).toContain(`The later memory is ${id(9)}: `);
+    const once = ["kernel.read", "kernel.chain", "kernel.read"];
+    expect(h.transport.methods()).toEqual([...once, ...once]);
+
+    const lifetime = new AbortController();
+    onReply((replies) => {
+        replaced = true;
+        if (replies === 3) lifetime.abort();
+    });
+    expect(await h.show(id(8), lifetime.signal)).toBe("cancelled");
+    expect(h.transport.calls).toHaveLength(3);
+});
+
 test("an id that the list's read does not serve is answered as the list answers it", async () => {
     const h = harness();
     h.capture(1);
