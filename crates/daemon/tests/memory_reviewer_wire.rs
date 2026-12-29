@@ -3,9 +3,9 @@
 mod support;
 
 use daemon::dispatch::PreparedOutcome;
-use kernel::ReviewProposal;
+use kernel::{ProposalAction, ProposalTarget, ReviewProposal};
 use serde_json::{Value, json};
-use support::kernel_daemon::{KernelDaemon, envelope, insert_decision, state_kind};
+use support::kernel_daemon::{KernelDaemon, commit_request, envelope, insert_decision, state_kind};
 use support::memory_reviewer_publish::{
     PROJECT, abstain, activate_module_authority, begin_job, begin_job_again, commit_memory_domain,
     kernel_incarnation, now_ms, proposal, publish, publish_proposal,
@@ -792,31 +792,369 @@ async fn review_accept_applies_the_selected_proposal_only_under_the_owners_accep
     }
 }
 
+/// A daemon whose owner's record admits acceptances, with what the jobs of its reviews are begun under.
+struct Accepting {
+    daemon: KernelDaemon,
+    project: std::path::PathBuf,
+    store: std::sync::Arc<memory_store::MemoryStore>,
+    kernel: std::sync::Arc<kernel::KernelStore>,
+    digest: String,
+    incarnation: String,
+    generation: u64,
+    now: i64,
+}
+
+impl Accepting {
+    async fn start() -> Self {
+        let daemon = KernelDaemon::start().await;
+        let project = daemon.project().to_path_buf();
+        let store = daemon.memory_store().unwrap();
+        let kernel = daemon.store();
+        let digest = daemon.project_digest();
+        let generation = activate_module_authority(&store, &project);
+        commit_memory_domain(&kernel);
+        commit_project_scope(&kernel, &digest);
+        let incarnation = kernel_incarnation(&kernel);
+        write_owner_record(
+            daemon.data_home(),
+            daemon::memory_reviewer::activation::ACCEPTANCE_RECORD,
+            &json!({
+                "schema": 1,
+                "kernel_incarnation": incarnation,
+                "memstore_incarnation": store.memory_reviewer_store_incarnation().unwrap(),
+                "evidence": "owner review of the actual-evidence record",
+            }),
+        );
+        Self {
+            daemon,
+            project,
+            store,
+            kernel,
+            digest,
+            incarnation,
+            generation,
+            now: now_ms(),
+        }
+    }
+
+    /// Publishes a proposal of the job of `firing`: a create over the job's own subject, or `action` on the live decision `memory`. Returns the body of its acceptance as the proposal's read gives it, but for the operation key.
+    async fn publish(&self, firing: u64, change: Option<(ProposalAction, &str)>) -> Value {
+        let (kernel, store) = (&self.kernel, &self.store);
+        let begun = begin_job(
+            kernel,
+            store,
+            &self.digest,
+            &self.incarnation,
+            self.generation,
+            firing,
+            self.now,
+        );
+        let memory_store::memory_reviewer_jobs::ReviewTarget::StagedSubject {
+            candidate_id, ..
+        } = &begun.job.target
+        else {
+            panic!("{:?}", begun.job.target)
+        };
+        let mut proposed = proposal();
+        proposed.target = ProposalTarget::StagedCandidate {
+            candidate_id: candidate_id.clone(),
+        };
+        if let Some((action, memory)) = change {
+            let (tip, states) = kernel.object_states(&[memory.to_string()]).unwrap();
+            let state = states[0].clone().unwrap();
+            proposed.action = action;
+            proposed.target = ProposalTarget::Memory(kernel::CanonicalTarget {
+                object_id: memory.to_string(),
+                source_revision: state.object.source_revision,
+                known_as_of: tip,
+                commit_token: state.latest_change_commit_seq.unwrap(),
+            });
+            proposed.new_text = proposed
+                .new_text
+                .filter(|_| action == ProposalAction::Revise);
+        }
+        publish_proposal(
+            kernel,
+            store,
+            &self.digest,
+            &self.incarnation,
+            &begun,
+            self.now,
+            proposed,
+        );
+        let job = json!({ "causal_identity": begun.job.causal_identity });
+        let read = envelope("review.read", &self.project, job);
+        let read = self.daemon.call(read).await;
+        json!({
+            "causal_identity": begun.job.causal_identity,
+            "reference": read["reference"],
+            "target": read["proposal"]["target"],
+        })
+    }
+
+    async fn accept(&self, key: &str, acceptance: &Value) -> Value {
+        let mut body = acceptance.clone();
+        body["operation_key"] = json!(key);
+        let request = envelope("review.accept", &self.project, body);
+        self.daemon.call(request).await
+    }
+
+    async fn erase(&self, memory: &Value) {
+        let erase =
+            json!({"op": "erase_decision", "object_id": memory, "operator_id": "operator-1"});
+        let key = format!("erase {memory}");
+        let erased = self.daemon.commit(&key, vec![erase]).await;
+        assert_eq!(erased["receipt"]["replayed"], json!(false), "{erased}");
+    }
+}
+
+fn terminal(word: &str) -> Value {
+    json!({ "kind": "terminal", "terminal": word })
+}
+
+/// Behind the erase of the memory that an accepted proposal wrote, every `review.accept` of its job answers `not_selected`: with the selected reference as with another `payload_digest`, for the proposal's target as for another, and under the key that accepted as under a new one. No answer confirms the digest of the erased text, and no send commits to the Kernel store. Where the store cannot read the erase, or cannot record the commit that the answer rests on, the answer is the store's failure for either reference.
+#[tokio::test]
+async fn an_acceptance_sent_again_behind_the_erase_of_its_memory_answers_one_word_whatever_it_holds()
+ {
+    let scene = Accepting::start().await;
+    let selected = scene.publish(1, None).await;
+    let settled = scene.accept("first", &selected).await;
+    assert_eq!(settled["replayed"], json!(false), "{settled}");
+
+    // The version that SQLite gives this connection moves with each commit of another one, to any table.
+    let db = rusqlite::Connection::open(scene.kernel.db_path_for_test()).unwrap();
+    let version = || -> i64 {
+        db.pragma_query_value(None, "data_version", |row| row.get(0))
+            .unwrap()
+    };
+    let written = || (scene.kernel.tip().unwrap(), version());
+    let stood = written();
+    let memory = &settled["settlement"]["effect"]["object_id"];
+    scene.erase(memory).await;
+    let behind = written();
+    assert!(behind.0 > stood.0 && behind.1 != stood.1, "both show it");
+
+    let mut guess = selected.clone();
+    guess["reference"]["payload_digest"] = json!("0".repeat(64));
+    let elsewhere = |acceptance: &Value| {
+        let mut other = acceptance.clone();
+        other["target"] = json!({ "kind": "staged_candidate", "candidate_id": "another" });
+        other
+    };
+    let mut answers = Vec::new();
+    for acceptance in [&selected, &guess] {
+        for acceptance in [acceptance, &elsewhere(acceptance)] {
+            for key in ["first", "new"] {
+                answers.push(scene.accept(key, acceptance).await);
+            }
+        }
+    }
+    assert_eq!(answers, vec![terminal("not_selected"); 8]);
+    assert_eq!(written(), behind);
+
+    let refused_by_the_store = async || {
+        for acceptance in [&selected, &guess] {
+            for key in ["first", "new"] {
+                let answer = scene.accept(key, acceptance).await;
+                assert_eq!(answer, terminal("store_unavailable"), "{key}");
+            }
+        }
+    };
+    // The read of the erase itself fails, and nothing else that a replay of the settlement reads.
+    db.execute_batch("ALTER TABLE change_event RENAME TO away")
+        .unwrap();
+    refused_by_the_store().await;
+    db.execute_batch("ALTER TABLE away RENAME TO change_event")
+        .unwrap();
+    let again = scene.accept("new", &selected).await;
+    assert_eq!(again, terminal("not_selected"));
+
+    // A commit behind the erase that the store could not record leaves the tip an answer rests on unrecorded.
+    scene.kernel.fail_commit_record_writes_for_test(true);
+    let beside = scene.daemon.commit("beside", vec![insert_decision(1)]);
+    let beside = beside.await;
+    assert_eq!(state_kind(&beside), "unavailable", "{beside}");
+    let behind = written();
+    refused_by_the_store().await;
+    scene.kernel.fail_commit_record_writes_for_test(false);
+    let again = scene.accept("new", &selected).await;
+    assert_eq!(again, terminal("not_selected"));
+    assert_eq!(written(), behind);
+}
+
+/// The erase marks the settlement of the acceptance that wrote the memory, and no other: a revise sent again behind the erase of the revision it wrote is not selected, while a revise whose memory stands, and a retire whose target was erased, are answered with their first settlement. Once the sweep has retired the job of the second revise, its acceptance names a job without a receipt, and is not selected either.
+#[tokio::test]
+async fn only_the_erase_of_the_memory_that_an_acceptance_wrote_marks_its_settlement() {
+    use memory_store::memory_reviewer_jobs::MEMORY_REVIEWER_SETTLED_RETENTION_MS;
+    let scene = Accepting::start().await;
+    for index in 1..=3 {
+        let mut insert = insert_decision(index);
+        insert["spec"]["source_id"] = json!(format!("lineage-{index}"));
+        let key = format!("write-{index}");
+        let written = scene.daemon.commit(&key, vec![insert]).await;
+        assert_eq!(state_kind(&written), "available", "{written}");
+    }
+    let (revise, retire) = (ProposalAction::Revise, ProposalAction::Retire);
+    let changes = [
+        ("decision-object-1", revise, "revised"),
+        ("decision-object-2", revise, "revised"),
+        ("decision-object-3", retire, "retired"),
+    ];
+    let mut accepted = Vec::new();
+    for (firing, (memory, action, effect)) in (1..).zip(changes) {
+        let acceptance = scene.publish(firing, Some((action, memory))).await;
+        let settled = scene.accept("first", &acceptance).await;
+        assert_eq!(settled["replayed"], json!(false), "{settled}");
+        let settlement = settled["settlement"].clone();
+        assert_eq!(settlement["effect"]["kind"], effect, "{settlement}");
+        accepted.push((acceptance, settlement));
+    }
+    let [erased, standing, retired] = &accepted[..] else {
+        panic!("{accepted:?}")
+    };
+    // The revision that the first revise wrote, and the memory that the retire retired.
+    for (_, settlement) in [erased, retired] {
+        scene.erase(&settlement["effect"]["object_id"]).await;
+    }
+    let tip = scene.kernel.tip().unwrap();
+    let again = scene.accept("first", &erased.0).await;
+    assert_eq!(again, terminal("not_selected"));
+    for (acceptance, settlement) in [standing, retired] {
+        for key in ["first", "new"] {
+            let again = scene.accept(key, acceptance).await;
+            let replayed = json!({ "kind": "settled", "replayed": true, "settlement": settlement });
+            assert_eq!(again, replayed, "{key}");
+        }
+    }
+
+    let sweep_at = scene.now + 2 * MEMORY_REVIEWER_SETTLED_RETENTION_MS;
+    scene.store.expire_memory_reviewer_work(sweep_at).unwrap();
+    let swept = scene.store.retire_settled_memory_reviewer_jobs(sweep_at);
+    assert_eq!(swept.unwrap(), 3);
+    let again = scene.accept("first", &standing.0).await;
+    assert_eq!(again, terminal("not_selected"));
+    assert_eq!(scene.kernel.tip().unwrap(), tip);
+}
+
+/// An erase that commits while an acceptance of the same proposal waits for the writer is seen by it: the acceptance asked for the mark ahead of that commit, and answers `not_selected` in place of the settlement it finds, and in place of the refusal of another target. Where its second read of the mark gets no reader within its budget, it answers the store's failure and not the settlement: the third proposal's call waits out that budget, about five seconds. The scenes wait on counts of the whole store, so the daemon ends ahead of the first of them, and each acceptance is a call of the function that the daemon's handler calls.
+#[tokio::test]
+async fn an_acceptance_that_an_erase_overtakes_answers_as_behind_it() {
+    use daemon::memory_reviewer::settlement::{
+        AcceptRefusal, ReadRefusal, accept_selected_proposal,
+    };
+    let scene = Accepting::start().await;
+    let (kernel, store) = (&scene.kernel, &scene.store);
+    let memstore = store.memory_reviewer_store_incarnation().unwrap();
+    let elsewhere = ProposalTarget::StagedCandidate {
+        candidate_id: "another".to_string(),
+    };
+    let not_selected = Err(AcceptRefusal::Receipt(ReadRefusal::NotSelected));
+    let late = kernel::AcceptanceError::Store(kernel::KernelError::Deadline).to_string();
+    let no_reader = Err(AcceptRefusal::Receipt(ReadRefusal::Store(late)));
+    let scenes = [
+        (1, scene.publish(1, None).await, None, &not_selected),
+        (
+            2,
+            scene.publish(2, None).await,
+            Some(elsewhere),
+            &not_selected,
+        ),
+        (3, scene.publish(3, None).await, None, &no_reader),
+    ];
+    // Shutdown joins every task of the daemon and every pass that a task runs on another thread, the MemoryReviewer's cleanup among them. From here on the threads of this test alone ask the store for a writer or a reader.
+    let _data = scene.daemon.shutdown_keeping_data().await;
+    for (firing, selected, other, expected) in scenes {
+        let identity = selected["causal_identity"].as_str().unwrap();
+        let receipt = store.lookup_memory_reviewer_receipt(PROJECT, identity);
+        let receipt = receipt.unwrap();
+        let reference = serde_json::from_value(selected["reference"].clone()).unwrap();
+        let own: ProposalTarget = serde_json::from_value(selected["target"].clone()).unwrap();
+        let accept_under = |key, target: &ProposalTarget| {
+            let live = (scene.incarnation.as_str(), memstore.as_str());
+            let receipt = receipt.clone();
+            accept_selected_proposal(kernel, receipt, live, identity, key, &reference, target)
+        };
+        // From the second proposal on, another's memory was erased: a proposal that no acceptance took is not marked.
+        let settled = accept_under("first", &own);
+        assert!(
+            matches!(&settled, Ok(first) if !first.replayed),
+            "{settled:?}"
+        );
+        let kernel::SettlementEffect::Created { object_id, .. } =
+            settled.unwrap().settlement.effect
+        else {
+            panic!("proposal {firing} wrote no memory")
+        };
+        let target = other.unwrap_or(own);
+        let accept = || accept_under("new", &target);
+        assert_ne!(accept(), not_selected, "ahead of the erase");
+        let overtaken = std::thread::scope(|scope| {
+            let (answer, answered) = std::sync::mpsc::channel();
+            let (release, released) = std::sync::mpsc::channel::<()>();
+            let intent = kernel::CommitIntent {
+                producer: "memory_reviewer-test".to_string(),
+                operation_key: format!("erase-{firing}"),
+                request_digest: "2".repeat(64),
+                actor: "test".to_string(),
+                cause: "fixture".to_string(),
+            };
+            let erased = kernel.commit(intent, |envelope| {
+                let target = kernel::RemediationTarget::DecisionPayload { object_id };
+                envelope.remediate_text(target, "operator-1", scene.now)?;
+                let taken = kernel.plain_reader_acquisitions_for_test();
+                let asked = kernel.plain_writer_requests_for_test();
+                let call = scope.spawn(move || answer.send(accept()).is_ok());
+                // The call has asked for the mark once it takes a second reader; then it waits for the writer, which this commit holds. The bound ends a call that never takes one.
+                let bound = std::time::Instant::now() + std::time::Duration::from_secs(30);
+                while kernel.plain_reader_acquisitions_for_test() < taken + 2 {
+                    let waits = !call.is_finished() && std::time::Instant::now() < bound;
+                    assert!(waits, "the call took no second reader");
+                    std::thread::yield_now();
+                }
+                if *expected == no_reader {
+                    // The call asks for the writer with no reader in its hand, and this commit holds the writer. From that request on every reader is held until the call has answered, so its second read of the mark gets none.
+                    while kernel.plain_writer_requests_for_test() == asked {
+                        let waits = !call.is_finished() && std::time::Instant::now() < bound;
+                        assert!(waits, "the call asked for no writer");
+                        std::thread::yield_now();
+                    }
+                    let (held, is_held) = std::sync::mpsc::channel();
+                    scope.spawn(move || {
+                        kernel.with_readers_held_for_test(|| {
+                            held.send(()).unwrap();
+                            let _ = released.recv();
+                        })
+                    });
+                    let all_held = is_held.recv_timeout(std::time::Duration::from_secs(30));
+                    all_held.expect("a reader stayed taken behind the first reads of the call");
+                }
+                Ok(String::new())
+            });
+            erased.unwrap();
+            // A call that waits for a reader past its budget fails here; the holder ends with `release`.
+            let given = answered.recv_timeout(std::time::Duration::from_secs(30));
+            drop(release);
+            given.expect("the call has not answered")
+        });
+        assert_eq!(overtaken, *expected, "proposal {firing}");
+    }
+}
+
 /// An acceptance names the proposal its caller read. A job retired ninety days after its queue deadline frees its causal identity, and a later job of the same inputs selects another proposal at the same target; an acceptance built from the read of the retired job's proposal answers `not_selected` and writes nothing, and an acceptance built from the read of the later proposal settles it.
 #[tokio::test]
 async fn an_accept_built_from_a_retired_jobs_read_is_not_selected_once_a_later_job_holds_the_identity()
  {
     use memory_store::memory_reviewer_jobs::MEMORY_REVIEWER_SETTLED_RETENTION_MS;
-    let daemon = KernelDaemon::start().await;
-    let project = daemon.project().to_path_buf();
-    let store = daemon.memory_store().unwrap();
-    let kernel = daemon.store();
-    let digest = daemon.project_digest();
-    let generation = activate_module_authority(&store, &project);
-    commit_memory_domain(&kernel);
-    commit_project_scope(&kernel, &digest);
-    let kernel_incarnation = kernel_incarnation(&kernel);
-    write_owner_record(
-        daemon.data_home(),
-        daemon::memory_reviewer::activation::ACCEPTANCE_RECORD,
-        &json!({
-            "schema": 1,
-            "kernel_incarnation": kernel_incarnation,
-            "memstore_incarnation": store.memory_reviewer_store_incarnation().unwrap(),
-            "evidence": "owner review of the actual-evidence record",
-        }),
-    );
-    let now = now_ms();
+    let Accepting {
+        daemon,
+        project,
+        store,
+        kernel,
+        digest,
+        incarnation: kernel_incarnation,
+        generation,
+        now,
+    } = Accepting::start().await;
     let first = begin_job(
         &kernel,
         &store,
@@ -935,6 +1273,20 @@ async fn an_accept_built_from_a_retired_jobs_read_is_not_selected_once_a_later_j
     assert_eq!(
         settled["settlement"]["proposal_id"],
         read_second["reference"]["candidate_id"]
+    );
+
+    // The delete of the project overwrites the decision that the settlement wrote, and the acceptance is answered as
+    // behind an erase of that memory alone.
+    let delete = json!({"op": "erase_project", "operator_id": "operator-1"});
+    let mut delete = commit_request(&project, "delete", "delete", vec![delete]);
+    delete["deadline_ms"] = json!(30_000);
+    let deleted = daemon.call(delete).await;
+    assert_eq!(deleted["state"]["kind"], "available", "{deleted}");
+    // Under this cause a batch can have left the decision its text.
+    assert_ne!(deleted["erase"]["cause"], "records", "{deleted}");
+    assert_eq!(
+        daemon.call(accept("current", &read_second)).await,
+        json!({ "kind": "terminal", "terminal": "not_selected" })
     );
 }
 

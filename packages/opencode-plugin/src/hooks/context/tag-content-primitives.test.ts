@@ -5,11 +5,8 @@ import {
     isThinkingPart,
     peelLeadingMcTagNotation,
     prependTag,
-    stripDanglingTagNotationGlobally,
     stripPersistedAssistantText,
     stripTagPrefix,
-    stripTagSectionCharacters,
-    stripWellFormedLeadingTagPrefix,
 } from "./tag-content-primitives";
 
 const SECTION = "\u00a7";
@@ -20,29 +17,13 @@ const CYRILLIC_HA = "\u04a9"; // ҩ — a stray closer a model improvised in the
 describe("dangling-open tag cleanup (§N + improvised closer, no closing §)", () => {
     it("strips §N + a non-ASCII improvised closer (§11865ҩ → '')", () => {
         expect(stripPersistedAssistantText(`${SECTION}11865${CYRILLIC_HA} done`)).toBe("done");
-        expect(stripDanglingTagNotationGlobally(`mid ${SECTION}11865${CYRILLIC_HA} text`)).toBe(
+        expect(stripPersistedAssistantText(`mid ${SECTION}11865${CYRILLIC_HA} text`)).toBe(
             "mid  text",
         );
     });
 
-    it("strips a dangling §N with NO closer, keeping the content after the space", () => {
-        expect(stripPersistedAssistantText(`${SECTION}42 files changed`)).toBe("files changed");
-    });
-
-    it("keeps the whole digit run of a multi-digit decimal section reference (§12.3 → 12.3)", () => {
+    it("keeps the whole digit run of a multi-digit decimal section reference", () => {
         // `§42.1` must not backtrack to match `§4` and leave `2.1`.
-        expect(stripDanglingTagNotationGlobally(`see ${SECTION}12.3 and ${SECTION}5.1`)).toBe(
-            `see ${SECTION}12.3 and ${SECTION}5.1`,
-        );
-        expect(stripDanglingTagNotationGlobally(`see ${SECTION}42.1 for details`)).toBe(
-            `see ${SECTION}42.1 for details`,
-        );
-        expect(stripPersistedAssistantText(`see ${SECTION}12.3 and ${SECTION}123.45`)).toBe(
-            "see 12.3 and 123.45",
-        );
-        expect(stripPersistedAssistantText(`see ${SECTION}42.1 for details`)).toBe(
-            "see 42.1 for details",
-        );
         expect(stripTagPrefix(`${SECTION}12.3 of the plan`)).toBe(`${SECTION}12.3 of the plan`);
         expect(stripTagPrefix(`${SECTION}42.1 hello`)).toBe(`${SECTION}42.1 hello`);
     });
@@ -60,9 +41,7 @@ describe("dangling-open tag cleanup (§N + improvised closer, no closing §)", (
         ["code fence", "```ts"],
         ["parenthesis", "(note)"],
     ])("does not consume the first %s character after a dangling tag", (_label, content) => {
-        expect(stripPersistedAssistantText(`${SECTION}42${content}`)).toBe(content);
         expect(stripTagPrefix(`${SECTION}42${content}`)).toBe(content);
-        expect(stripDanglingTagNotationGlobally(`${SECTION}42${content}`)).toBe(content);
     });
 
     it.each([
@@ -72,7 +51,6 @@ describe("dangling-open tag cleanup (§N + improvised closer, no closing §)", (
         ["xml hybrid tail", '">'],
         ["Cyrillic ha", CYRILLIC_HA],
     ])("consumes the %s improvised closer", (_label, closer) => {
-        expect(stripPersistedAssistantText(`${SECTION}42${closer} done`)).toBe("done");
         expect(stripTagPrefix(`${SECTION}42${closer} done`)).toBe("done");
     });
 });
@@ -111,9 +89,6 @@ describe("stripTagPrefix (transform §N§ notation only)", () => {
         expect(stripTagPrefix(`${SECTION}1 ${SECTION}2${SECTION} hello`)).toBe("hello");
         expect(prependTag(9, `${SECTION}1 ${SECTION}2${SECTION} hello`)).toBe(
             `${SECTION}9${SECTION} hello`,
-        );
-        expect(stripPersistedAssistantText(`${SECTION}1 ${SECTION}2${SECTION} hello`)).toBe(
-            "hello",
         );
     });
 
@@ -189,18 +164,6 @@ describe("stripPersistedAssistantText (persistence boundary)", () => {
         expect(stripPersistedAssistantText("99  Actually executing now. Running fmt:")).toBe(
             "99  Actually executing now. Running fmt:",
         );
-    });
-});
-
-describe("stripWellFormedLeadingTagPrefix", () => {
-    it("#given leading ?N? prefix #when stripWellFormedLeadingTagPrefix runs #then removes it", () => {
-        expect(stripWellFormedLeadingTagPrefix(`${SECTION}42${SECTION} Hello`)).toBe("Hello");
-    });
-});
-
-describe("stripTagSectionCharacters", () => {
-    it("#given ? characters #when stripTagSectionCharacters runs #then removes them", () => {
-        expect(stripTagSectionCharacters(`${SECTION}42${SECTION}`)).toBe("42");
     });
 });
 

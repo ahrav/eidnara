@@ -70,7 +70,7 @@ import {
     type NativeStartupEnvelope,
     runNativeLifecycle,
 } from "./native-launcher";
-import type { PreparedManagedLaunchTarget } from "./owner";
+import { currentManifestDigest, type PreparedManagedLaunchTarget } from "./owner";
 import { type ConnectionOrigin, mayDemandStart } from "./ownership";
 import {
     type AdmissionIo,
@@ -84,7 +84,7 @@ import {
     runtimeDirPath,
 } from "./paths";
 import { startingEnvironment } from "./starting-environment";
-import { STOP_THE_DAEMON } from "./unconfirmed-daemon";
+import { isBuildRefusal, STOP_THE_DAEMON, setSessionOutdated } from "./unconfirmed-daemon";
 
 /** Managed Eidnara demand waits at most this long for storage (R11). */
 export const STORAGE_HARD_BUDGET_MS = 5_000;
@@ -783,7 +783,10 @@ export class HostLifecyclePolicy {
         // An envelope with no JSON form has no trustworthy identity, so its start is never shared.
         let shared = serializable ? this.inflightStarts.get(key) : undefined;
         if (!shared) {
-            shared = this.start(startupEnvelope);
+            shared = this.start(startupEnvelope).then((settled) => {
+                this.lookForUpdate(settled.reason);
+                return settled;
+            });
             void shared.then(
                 (settled) => {
                     if (!settled.ok)
@@ -902,6 +905,18 @@ export class HostLifecyclePolicy {
     }
 
     /**
+     * Behind a start refused for the build, reads the manifest anew and sets for the whole process whether an update left it
+     * behind: another digest than the one that this policy holds says so, that one takes it back, and a manifest that cannot
+     * be read leaves it as it was. The work that waiters share does this, so it runs once an attempt and in their time.
+     */
+    private lookForUpdate(reason: DaemonReason): void {
+        const { payloadDir, payloadManifestDigest: held } = this;
+        if (!isBuildRefusal(reason) || payloadDir === undefined || held === undefined) return;
+        const found = currentManifestDigest(payloadDir);
+        if (found !== undefined) setSessionOutdated(found !== held);
+    }
+
+    /**
      * One compatibility probe per data root in flight. The snapshot describes the
      * daemon incarnation, not the requesting capability, so concurrent demands
      * share one connection and one `catalog.list`/`host.status` pair instead of
@@ -940,6 +955,9 @@ export class HostLifecyclePolicy {
             if (this.lifecycleGeneration !== generation) {
                 throw new Error("daemon incarnation changed during the compatibility probe");
             }
+            const verdict = evaluateCompatibility(observed);
+            if (verdict.ok) setSessionOutdated(false);
+            else this.lookForUpdate(verdict.reason);
             return observed;
         });
         const entry = { generation, snapshot };
@@ -1259,9 +1277,7 @@ export class HostLifecyclePolicy {
             });
             const relabeled = this.relabel(native, "status", command);
             // A daemon of another build can still give its report.
-            const isAnother = ["incompatible_daemon", "native_payload_invalid"].includes(
-                relabeled.reason,
-            );
+            const isAnother = isBuildRefusal(relabeled.reason);
             if (
                 !(relabeled.ok || isAnother) ||
                 relabeled.state !== "running" ||

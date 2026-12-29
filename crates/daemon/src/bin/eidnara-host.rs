@@ -1042,7 +1042,7 @@ const ERASE_DONE: &str = "the erase is applied; it does not reach the stored his
 const ERASE_PENDING: &str = "the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed";
 
 /// Deletes the memory of a workspace, with the lines and the status of [`erase_record`]: a line on standard output
-/// where the delete has begun.
+/// where the delete has begun. The refusal of a directory below a checkout's root names the directory and the root.
 fn delete_memory(delete: &portable_gateway::MemoryDelete) -> i32 {
     let unwritten = |reason: String| format!("{reason}; nothing was written");
     let done = (|| {

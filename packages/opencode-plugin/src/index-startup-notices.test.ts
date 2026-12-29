@@ -28,12 +28,15 @@ import {
     NAMED_DAEMON_OF_ANOTHER_BUILD_NOTICE,
     STORAGE_UNAVAILABLE_NOTICE,
 } from "./shared/host-lifecycle/start-notice";
+import { setSessionOutdated } from "./shared/host-lifecycle/unconfirmed-daemon";
 import * as logger from "./shared/logger";
 import { certificatesNotice, networkNotice } from "./shared/network-report";
+import { MAX_NOTICE_WORDS, wordsIn } from "./shared/notice-limit";
 import { __blankScreenForTest, holdScreen } from "./shared/notice-turn";
 import {
     __resetNotificationStateForTests,
     drainNotifications,
+    isTuiConnected,
     pushNotification,
     type RpcNotification,
     registerNotificationSink,
@@ -48,6 +51,7 @@ import {
 } from "./testing/plugin-server";
 import { openRpcSocket, waitFor, waitForJsonMessage } from "./testing/rpc-websocket";
 import { movedTurnClock, noNoticeWaits } from "./testing/turn-clock";
+import { UPDATED_SENTENCE } from "./testing/updated-package";
 
 const SESSION_ID = "ses_titled_idle";
 const SESSION_TITLE = "Investigating the flaky cache";
@@ -179,6 +183,7 @@ describe("automatic startup notices", () => {
     ) => void;
     let tellNetwork: (notice: string) => void;
     let reportAbsentFile: (file: string) => void;
+    let reportStorage: () => void;
     const sockets: WebSocket[] = [];
 
     beforeEach(() => {
@@ -210,6 +215,7 @@ describe("automatic startup notices", () => {
                 refuseStart = (...refusal) => options.onRefusal?.(...refusal);
                 tellNetwork = (notice) => options.onNetworkNotice?.(notice);
                 reportAbsentFile = (file) => options.onAbsentConnectionFile?.(file);
+                reportStorage = () => options.onStorageUnavailable?.();
                 return async () => ({
                     ok: managedStartOk,
                     reason: managedStartOk ? "started" : "harness_unavailable",
@@ -298,7 +304,7 @@ describe("automatic startup notices", () => {
 
         const unseen = await start();
         await chatMessage(unseen, SESSION_ID);
-        expect(logLines(logWarnSpy, "history_summarizer.disable is true")).toHaveLength(1);
+        expect(logLines(logWarnSpy, "take `history_summarizer.disable` out of")).toHaveLength(1);
         await disposeInstance(unseen, directory);
 
         registerNotificationSink({
@@ -339,7 +345,7 @@ describe("automatic startup notices", () => {
             title: REFUSAL_TITLE,
             variant: "warning",
             message:
-                "Run `eidnara doctor` for details.\n" +
+                "Run `eidnara doctor --harness opencode` for details.\n" +
                 "Eidnara is off in this process: its daemon did not start (internal_error). " +
                 "Suggested fix: report bug.",
             // Four times what OpenCode gives a toast: the text comes once and is long.
@@ -360,15 +366,14 @@ describe("automatic startup notices", () => {
         const replacement = {
             ...refusal,
             message:
-                "Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG variables, " +
-                "API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. " +
-                "If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. Then open the harness. " +
-                "If this comes back and you use two harnesses, install the same release for both.\n" +
+                "Close every harness, run `eidnara daemon stop` with the HOME and XDG_DATA_HOME that the harness has, " +
+                "and open the harness again.\n" +
                 "Eidnara is off in this process (native_payload_invalid). " +
-                "The daemon that runs is not confirmed as this install's. " +
-                "It can be from before an upgrade.",
+                "The daemon that runs is not confirmed as this install's, as after an update. " +
+                "If this comes back and you use two harnesses, install the same release for both. Eidnara's log has the rest.",
         };
         expect(toasts(sent)).toEqual([refusal, replacement]);
+        expect(logLines(logErrorSpy, "If you updated Eidnara alone, run")).toHaveLength(1);
 
         await chatMessage(hooks, SESSION_ID);
         await runPastA3000MsTimer();
@@ -380,6 +385,192 @@ describe("automatic startup notices", () => {
         expect(fake.prompt).not.toHaveBeenCalled();
         expect(fake.promptAsync).not.toHaveBeenCalled();
         await disposeInstance(hooks, directory);
+    });
+
+    test("the toast of a session that an update left behind leads with what helps", async () => {
+        const sent: RpcNotification[] = [];
+        registerNotificationSink({
+            sessionId: "ses_other_project",
+            protocol: 2,
+            send: (notification) => sent.push(notification),
+        });
+        const server = await freshPluginServer();
+        const hooks = await server({ directory, client: titledSessionClient().client });
+        setSessionOutdated(true);
+        try {
+            for (const state of ["stopped", "running"])
+                refuseStart("native_payload_invalid", "reinstall_eidnara", {}, state);
+        } finally {
+            setSessionOutdated(false);
+            await disposeInstance(hooks, directory);
+        }
+        expect(toasts(sent).map(({ message }) => message)).toEqual([
+            `${UPDATED_SENTENCE}\nEidnara is off in this process (native_payload_invalid).`,
+        ]);
+    });
+
+    /** A plugin with one message to capture, the outages of its daemon, and the toasts that OpenCode itself shows. */
+    async function capturingPlugin() {
+        realRpcServer = true;
+        const clientSpy = spyOn(moduleTransport, "createHostModuleClient");
+        const { client } = titledSessionClient();
+        const shown: string[] = [];
+        const info = {
+            id: "typed",
+            role: "user",
+            sessionID: SESSION_ID,
+            time: { created: Date.now() },
+        };
+        const typed = { info, parts: [{ type: "text", text: "Name each branch by its ticket." }] };
+        const time = { created: 1, updated: 1 };
+        const named = { id: SESSION_ID, projectID: "project", directory, version: "1.19.6", time };
+        const host = {
+            ...client,
+            command: { list: async () => ({ data: [] }) },
+            session: {
+                ...client.session,
+                get: async () => ({ data: { ...named, title: SESSION_TITLE } }),
+                messages: async () => ({ data: [typed] }),
+            },
+            tui: {
+                showToast: async ({ body }: { body: { message: string } }) => {
+                    shown.push(body.message);
+                    return { data: true };
+                },
+            },
+        };
+        const hooks = await (await freshPluginServer())({ directory, client: host });
+        const event = hooks.event as (input: unknown) => Promise<void>;
+        const demandStart = configuredDemandStart();
+        const refuse = () => {
+            managedStartOk = false;
+            refuseStart("harness_unavailable", "restart_with_supported_harness");
+        };
+        const drains = spyOn(logger.sessionLog, "warn");
+        const facts = spyOn(logger, "logFact");
+        const warnings = async (expected: number) => {
+            shown.length = 0;
+            for (const spy of [drains, facts]) spy.mockClear();
+            const drained = () =>
+                drains.mock.calls.some(([, said]) => said === "memory capture drain failed:");
+            const offered = () => facts.mock.calls.some(([, fact]) => fact.event === "pending");
+            const incomplete = () => shown.filter((said) => said.startsWith("Capture incomplete."));
+            await event({ event: { type: "session.idle", properties: { sessionID: SESSION_ID } } });
+            // Each of the two says that it failed right ahead of its look at the toast.
+            await waitFor(() => offered() && drained(), "both failures");
+            await Bun.sleep(0);
+            expect(incomplete()).toHaveLength(expected);
+        };
+        const answersRoute = () => clientSpy.mock.calls.at(-1)?.[1]?.({}, Uint8Array.of(1));
+        const startsWell = async () => {
+            managedStartOk = true;
+            await demandStart({ origin: "plugin" as never, capability: "context" });
+        };
+        const end = async () => {
+            for (const spy of [clientSpy, drains, facts]) spy.mockRestore();
+            await disposeInstance(hooks, directory);
+        };
+        return { refuse, warnings, answersRoute, startsWell, end };
+    }
+
+    test.each([
+        ["a terminal takes the notice, and behind a good start", "at once", "start", false],
+        ["a terminal comes and takes it, and behind a good start", "later", "start", false],
+        ["a terminal takes the notice, and behind a daemon that serves", "at once", "route", false],
+        ["the terminal that took an earlier notice has gone", "earlier", "start", true],
+        ["the terminal that took this notice has gone", "gone", "start", true],
+        ["another terminal comes behind the one that took it", "replaced", "start", true],
+        ["no terminal is there", "never", "start", true],
+    ] as const)("a capture behind a refused start, where %s", async (_name, comes, recovery, isTold) => {
+        const { refuse, warnings, answersRoute, startsWell, end } = await capturingPlugin();
+        try {
+            if (comes === "earlier") {
+                const gone = await tui(directory, SESSION_ID);
+                refuseStart("wedged", "inspect_daemon");
+                await receivedEverySentFrame(gone);
+                expect(toasts(gone.notifications)).toHaveLength(1);
+                gone.ws.close();
+                await waitFor(() => !isTuiConnected(SESSION_ID), "the end of the terminal");
+            }
+            const early = comes === "at once" ? await tui(directory, SESSION_ID) : undefined;
+            refuse();
+            if (comes === "gone" || comes === "replaced") {
+                const gone = await tui(directory, SESSION_ID);
+                expect(toasts(gone.notifications)).toHaveLength(1);
+                await warnings(0);
+                gone.ws.close();
+                await waitFor(() => !isTuiConnected(SESSION_ID), "the end of the terminal");
+                if (comes === "replaced")
+                    expect(toasts((await tui(directory, "ses_B")).notifications)).toEqual([]);
+            }
+            const terminal = comes === "later" ? await tui(directory, SESSION_ID) : early;
+            if (terminal) await receivedEverySentFrame(terminal);
+            expect(toasts(terminal?.notifications ?? [])).toHaveLength(isTold ? 0 : 1);
+            for (let start = 0; terminal && start < 3; start += 1)
+                refuseStart("startup_timeout", "wait_and_retry", {});
+            await warnings(isTold ? 1 : 0);
+            if (!terminal) return;
+            // A reason is told once, so a second outage brings no notice of its own.
+            if (recovery === "route") answersRoute();
+            else {
+                await startsWell();
+                tellNetwork("What the network settings are.");
+            }
+            refuse();
+            await warnings(1);
+            await receivedEverySentFrame(terminal);
+            expect(toasts(terminal.notifications)).toHaveLength(recovery === "route" ? 2 : 3);
+        } finally {
+            await end();
+        }
+    });
+
+    test.each([
+        ["alone", 0],
+        ["with a notice of another kind", 1],
+    ] as const)("a refusal that no terminal took ends with the daemon's return, %s", async (_name, others) => {
+        const { refuse, warnings, answersRoute, end } = await capturingPlugin();
+        try {
+            refuse();
+            if (others > 0) tellNetwork(certificatesNotice("file_missing"));
+            answersRoute();
+            const late = await tui(directory, SESSION_ID);
+            expect(toasts(late.notifications)).toHaveLength(others);
+            refuse();
+            await warnings(1);
+        } finally {
+            await end();
+        }
+    });
+
+    test("a refusal waits for a terminal of any directory, behind a start that ran out of its time too", async () => {
+        realRpcServer = true;
+        const other = mkdtempSync(join(tmpdir(), "eidnara-startup-notice-other-"));
+        const server = await freshPluginServer();
+        const { client } = titledSessionClient();
+        const first = await server({ directory, client });
+        const second = await server({ directory: other, client });
+        try {
+            refuseStart("harness_unavailable", "restart_with_supported_harness");
+            for (let start = 0; start < 3; start += 1)
+                refuseStart("startup_timeout", "wait_and_retry", {});
+            const seen = async (at: string, sessionId: string) =>
+                toasts((await tui(at, sessionId)).notifications).map(({ message }) => message);
+            expect(await seen(directory, "ses_A")).toEqual([
+                expect.stringContaining("(harness_unavailable)"),
+            ]);
+            expect(await seen(other, "ses_B")).toEqual([]);
+            // The instance that listened last ends, and what waits is still handed over.
+            for (const socket of sockets) socket.close();
+            await waitFor(() => !isTuiConnected(), "the end of the terminals");
+            refuseStart("wedged", "inspect_daemon");
+            await disposeInstance(second, other);
+            expect(await seen(directory, "ses_C")).toEqual([expect.stringContaining("(wedged)")]);
+        } finally {
+            await disposeInstance(second, other);
+            await disposeInstance(first, directory);
+            rmSync(other, { recursive: true, force: true });
+        }
     });
 
     test("the toast names the directory that keeps the daemon from starting, and the log does not", async () => {
@@ -402,11 +593,17 @@ describe("automatic startup notices", () => {
         expect(logLines(logErrorSpy, "/srv/data")).toEqual([]);
 
         // The remedy leads the toast and is taken out behind the text. A path that holds the same words stays whole.
-        const odd = "What it knew of '/srv/a Run `eidnara doctor` for details.'.";
+        const odd =
+            "What it knew of '/srv/a Run `eidnara doctor --harness opencode` for details.'.";
         refuseStart("wedged", "inspect_daemon", {}, "wedged", odd);
         const last = toasts(sent).at(-1)?.message;
-        expect(last).toStartWith("Run `eidnara doctor` for details.\n");
+        expect(last).toStartWith("Run `eidnara doctor --harness opencode` for details.\n");
         expect(last).toEndWith(` Suggested fix: inspect daemon. ${odd}`);
+        const named = `What it knew of '/srv/${UPDATED_SENTENCE}'.`;
+        refuseStart("insufficient_storage", "free_disk_space", {}, "stopped", named);
+        const third = toasts(sent).at(-1)?.message;
+        expect(third).toStartWith("Run `eidnara doctor --harness opencode` for details.\n");
+        expect(third).toEndWith(named);
         await disposeInstance(hooks, directory);
     });
 
@@ -455,7 +652,7 @@ describe("automatic startup notices", () => {
                     title: REFUSAL_TITLE,
                     variant: "warning",
                     message:
-                        "Run `eidnara doctor` for details.\n" +
+                        "Run `eidnara doctor --harness opencode` for details.\n" +
                         "Eidnara is off in this process: its daemon did not start (harness_unavailable). " +
                         `AWS profile "${shown}" supplies credentials through credential_process. ` +
                         "The daemon accepts SSO profiles, role profiles, including a role whose source " +
@@ -479,12 +676,16 @@ describe("automatic startup notices", () => {
         }
     });
 
-    test("a managed start that succeeds after a held refusal leaves it out of the next hello", async () => {
+    test.each([
+        ["a held refusal", "harness_unavailable", 1],
+        ["a held word on starts that ran out of their time", "startup_timeout", 3],
+    ])("a managed start that succeeds after %s leaves it out of the next hello", async (_name, reason, starts) => {
         realRpcServer = true;
         const server = await freshPluginServer();
         const hooks = await server({ directory, client: titledSessionClient().client });
         try {
-            refuseStart("harness_unavailable", "restart_with_supported_harness");
+            for (let start = 0; start < starts; start += 1) refuseStart(reason, null, {});
+            expect(logLines(logErrorSpy, `(${reason})`)).toHaveLength(1);
             const demandStart = configuredDemandStart();
             managedStartOk = true;
             expect(
@@ -572,7 +773,7 @@ describe("automatic startup notices", () => {
                     title: "⚠️ Eidnara's daemon does less for this session",
                     variant: "warning",
                     message: expect.stringMatching(
-                        /^Eidnara's daemon makes .* for OpenCode .* than the ANTHROPIC_API_KEY .* run `eidnara daemon stop`, and start again\.$/,
+                        /^For its model calls, Eidnara's daemon runs OpenCode .* another ANTHROPIC_API_KEY than this session, .* run `eidnara daemon stop`, and start again\./,
                     ),
                 },
             ]);
@@ -582,7 +783,9 @@ describe("automatic startup notices", () => {
             await receivedEverySentFrame(first);
             expect(toasts(first.notifications)).toHaveLength(1);
             expect(toasts(second.notifications)).toEqual([]);
-            expect(logLines(logWarnSpy, "than the ANTHROPIC_API_KEY")).toHaveLength(1);
+            expect(
+                logLines(logWarnSpy, "another ANTHROPIC_API_KEY than this session"),
+            ).toHaveLength(1);
 
             // Another daemon, which has no runner for OpenCode, answers while both are open.
             answered({ harnessUnavailable: "descriptor_absent" }, Uint8Array.of(2));
@@ -590,7 +793,7 @@ describe("automatic startup notices", () => {
             const missing = {
                 title: "⚠️ Eidnara's daemon does less for this session",
                 message: expect.stringMatching(
-                    /^Eidnara's daemon makes its model calls for OpenCode .* cannot sort memories .* Install it with `npm install -g opencode-ai@/,
+                    /^For its model calls, Eidnara's daemon runs OpenCode .* cannot sort memories .* Install it with `npm install -g opencode-ai@/,
                 ),
             };
             expect(toasts(second.notifications)).toMatchObject([missing]);
@@ -599,7 +802,7 @@ describe("automatic startup notices", () => {
             answered({ harnessUnavailable: "descriptor_absent" }, Uint8Array.of(3));
             await receivedEverySentFrame(second);
             const unwritten = {
-                message: expect.stringContaining("this session could not write one"),
+                message: expect.stringContaining("This session could not write one"),
             };
             expect(toasts(second.notifications)).toMatchObject([missing, unwritten]);
         } finally {
@@ -717,8 +920,8 @@ describe("automatic startup notices", () => {
         }
     });
 
-    test("a refused start says that Eidnara cannot make room, where it was to do it", async () => {
-        const said = "Eidnara cannot make room meanwhile: type /compact when a session is too long";
+    test("a refused start names /compact where Eidnara was to make room, and is short enough with it", async () => {
+        const said = "In a long session, type /compact.";
         const model = "anthropic/claude-test";
         for (const [config, unfolded] of [
             [{ history_summarizer: { model } }, true],
@@ -752,6 +955,37 @@ describe("automatic startup notices", () => {
                 const told = toasts(sent).map(({ message }) => String(message).includes(said));
                 // The fourth one is that of a start that a daemon came of.
                 expect([config, told]).toEqual([config, [false, unfolded, false, false, unfolded]]);
+                refuseStart("native_payload_invalid", "reinstall_eidnara", undefined, "running");
+                reportStorage();
+                process.env.AWS_PROFILE = "work";
+                process.env.AWS_REGION = "us-west-2";
+                process.env.AWS_CONFIG_FILE = join(configHome, "aws-config");
+                writeFileSync(
+                    process.env.AWS_CONFIG_FILE,
+                    "[profile work]\nrole_arn = r\nsource_profile = base\n[profile base]\ncredential_process = ada\n",
+                );
+                refuseStart("harness_unavailable", null);
+                const messages = toasts(sent).map(({ message }) => String(message));
+                expect(messages).toHaveLength(8);
+                for (const message of messages) {
+                    const words = wordsIn(message);
+                    expect([message, words <= MAX_NOTICE_WORDS]).toEqual([message, true]);
+                }
+                if (!unfolded) continue;
+                // With the harness in it the toast on a store that did not open has 76 words, so it leads with the
+                // doctor's sentence without one. Each other toast names the harness.
+                expect([messages[1], messages[6]]).toEqual([
+                    "Run `eidnara doctor --harness opencode` for details.\n" +
+                        "In a long session, type /compact.\n" +
+                        "Eidnara is off in this process: its daemon did not start (internal_error). Suggested fix: report bug.",
+                    "Run `eidnara doctor` for details.\n" +
+                        "In a long session, type /compact.\n" +
+                        "Eidnara is off in this process: its daemon is running, but its memory store did not open (storage_unavailable). " +
+                        "The `store open failed` line in ~/.local/share/.eidnara-coordination/eidnara.log (or under $XDG_DATA_HOME) " +
+                        "gives the kind of failure; once that is repaired, run `eidnara daemon restart`. The Memory Store reset in section 5 of " +
+                        "https://github.com/ahrav/eidnara/blob/main/docs/memory-reviewer-operations.md moves one of an earlier " +
+                        "baseline aside: messages, summaries, prompts, notes; statements stay.",
+                ]);
             } finally {
                 disconnect();
                 await disposeInstance(hooks, directory);
@@ -922,7 +1156,7 @@ describe("automatic startup notices", () => {
         sessionId: undefined,
         title: REFUSAL_TITLE,
         variant: "warning",
-        message: `Run \`eidnara doctor\` for details.\n${STORAGE_UNAVAILABLE_NOTICE}`,
+        message: `Run \`eidnara doctor --harness opencode\` for details.\n${STORAGE_UNAVAILABLE_NOTICE}`,
         duration: 20_000,
     };
 

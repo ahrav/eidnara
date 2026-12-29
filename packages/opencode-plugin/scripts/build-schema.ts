@@ -11,7 +11,11 @@
 import * as path from "node:path";
 import { z } from "zod";
 import { isValidLanguageCode } from "../src/agents/language-directive";
-import { EidnaraConfigSchema, LanguageCodeSchema } from "../src/config/schema/eidnara";
+import {
+    CacheTtlSchema,
+    EidnaraConfigSchema,
+    LanguageCodeSchema,
+} from "../src/config/schema/eidnara";
 
 const SCHEMA_ID = "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json";
 
@@ -43,6 +47,9 @@ export function buildSchema(): Record<string, unknown> {
             if (ctx.zodSchema === LanguageCodeSchema) {
                 ctx.jsonSchema.pattern = languageCodePattern();
             }
+            // An editor reads the file as it stands, ahead of the expansion that the loaders make.
+            if (ctx.zodSchema === CacheTtlSchema)
+                ctx.jsonSchema.pattern = `${ctx.jsonSchema.pattern}|\\{(?:env|file):[^}]+\\}`;
         },
     }) as Record<string, unknown>;
 

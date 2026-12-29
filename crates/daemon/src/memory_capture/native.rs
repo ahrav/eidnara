@@ -2,7 +2,7 @@
 //! validation, frozen plans, and publication; no credentials cross this API.
 
 use super::*;
-use crate::config::CaptureModels;
+use crate::config::{CaptureModels, StatementReadingConfig};
 use memory_store::MemoryStoreError;
 use memory_store::memory_capture::{RipeSource, ToldGivenUp};
 use std::collections::HashMap;
@@ -286,7 +286,8 @@ struct NativePlan {
     /// candidates of the word-for-word duplicate link a frozen memory names,
     /// which publication judges like a link the extractor named.
     withheld: Vec<ExistingCaptureMemory>,
-    model: String,
+    /// The model that the work names; none on an observational route, whose host runs the work on one of its own.
+    model: Option<String>,
     /// What the plan's request asks. A reading and a change reading hold
     /// one source; their answers are recorded for the source's
     /// extraction and write nothing.
@@ -300,6 +301,19 @@ struct NativePlan {
     read: Vec<Vec<CapturedMemory>>,
 }
 
+impl NativePlan {
+    /// Whether the user's file lets this work go out as it stands now, behind a claim that made it under `reading`. Work
+    /// that names no model goes back also where it carries what a reading named that the file has turned off since. A
+    /// plugin's extraction goes out with that.
+    fn is_permitted(&self, named: &CaptureModels, reading: &StatementReadingConfig) -> bool {
+        let (reads, reads_changes) = named.readings();
+        let is_revoked = !reads || (reading.changes && !reads_changes);
+        let carries_a_reading = self.read.iter().any(|statements| !statements.is_empty());
+        !(self.model.is_none() && carries_a_reading && is_revoked)
+            && self.kind.permits(named, self.model.as_deref())
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PlanKind {
     Extraction,
@@ -311,12 +325,17 @@ enum PlanKind {
 }
 
 impl PlanKind {
-    /// Whether the user's file gives `model` this work.
-    fn permits(self, named: &CaptureModels, model: &str) -> bool {
+    /// Whether the user's file asks this work, and gives it to `model` where the work names one.
+    fn permits(self, named: &CaptureModels, model: Option<&str>) -> bool {
+        let (reads, reads_changes) = named.readings();
         match self {
-            Self::Extraction => named.permits(model),
-            Self::Reading => named.permits_reading(model),
-            Self::Changes => named.readings().1 && named.permits_reading(model),
+            Self::Extraction => {
+                model.map_or(named.permit_a_hosts_own(), |model| named.permits(model))
+            }
+            Self::Reading => reads && model.is_none_or(|model| named.permits_reading(model)),
+            Self::Changes => {
+                reads_changes && model.is_none_or(|model| named.permits_reading(model))
+            }
         }
     }
 }
@@ -433,11 +452,27 @@ impl HandlerCore {
             .lock()
             .expect("native capture mutex")
             .waits;
+        // The host of an observational route runs the work on a model of its own.
+        let runs_its_own = binding.is_observational();
+        let config = &binding.config;
+        let (models, model) = if runs_its_own {
+            (Vec::new(), None)
+        } else {
+            (
+                config.model_chain.clone(),
+                config.statement_reading.model.clone(),
+            )
+        };
+        let reading = StatementReadingConfig {
+            model,
+            ..config.statement_reading
+        };
         CaptureWork {
+            runs_its_own,
             store,
             kernel: Arc::clone(&self.kernel),
-            models: binding.config.model_chain.clone(),
-            reading: binding.config.statement_reading.clone(),
+            models,
+            reading,
             native: Arc::clone(&self.native_capture),
             reader: binding.reader(),
             binding,
@@ -685,9 +720,12 @@ impl HandlerCore {
                 ),
                 PlanKind::Extraction => (CAPTURE_SYSTEM_PROMPT, 8192),
             };
-            let response = json!({"state":"work", "lease":guard.token, "model":plan.model,
+            let mut response = json!({"state":"work", "lease":guard.token,
                 "system":system,"prompt":prompt,
                 "max_output_tokens":max_output_tokens,"max_output_bytes":MAX_CAPTURE_OUTPUT_BYTES,"max_duration_ms":90_000});
+            if let Some(model) = &plan.model {
+                response["model"] = json!(model);
+            }
             // The claim and the record of the dispatch can each wait for another writer, so the user's file is asked behind
             // them. That can last as well, and meanwhile a drop, a deletion or its age can take a source out of the queue.
             // So the queue is asked behind the file, and a wait there ends the word of the file. Nobody may wait for the
@@ -695,7 +733,7 @@ impl HandlerCore {
             let word = consent.word();
             let asked = Instant::now();
             let is_permitted =
-                (word.models()).is_some_and(|named| plan.kind.permits(named, &plan.model));
+                (word.models()).is_some_and(|named| plan.is_permitted(named, &work.reading));
             let unissued = {
                 // None of the three takes a source out while this lock is held, from the question to the queue until
                 // the work is issued. So one of them has come ahead of both, or it comes behind both and cannot call it
@@ -830,8 +868,7 @@ impl HandlerCore {
                 if lease.is_held_by(token, &session) {
                     if output.is_some()
                         && lease.plan.as_ref().is_some_and(|plan| {
-                            request.get("model").and_then(Value::as_str)
-                                != Some(plan.model.as_str())
+                            request.get("model") != plan.model.as_deref().map(Value::from).as_ref()
                         })
                     {
                         return invalid_params_error(
@@ -1341,8 +1378,10 @@ impl CaptureWork {
 
     /// Leaves of the models that the route was opened with those that the user's file still names, in their order. A
     /// statement reading whose own model is gone is asked of the chain, and one that the file turns off is asked of
-    /// nobody, as is a change reading. With no model left the queue waits for a session that was opened behind the change.
+    /// nobody, as is a change reading. With no model left a plugin's queue waits for a session that was opened behind the change.
+    /// An observational route has no model to leave, and gets no extraction either where the file turns the summarizer off.
     fn keep_named_models(&mut self, named: &CaptureModels) {
+        self.runs_its_own &= named.permit_a_hosts_own();
         self.models.retain(|model| named.permits(model));
         let (reads, reads_changes) = named.readings();
         self.reading.enabled &= reads;
@@ -1351,16 +1390,15 @@ impl CaptureWork {
     }
 
     /// Whether what waits in the project is all for others: nobody gets a source of another harness, and a session that
-    /// keeps to its own sources gets none of another one that waited at the start.
+    /// keeps to its own sources ([`SessionBinding::capture_keeps_to`]) gets none of those that are kept for another one.
     fn waits_for_others_alone(&self) -> bool {
-        let (harness, session) = (&self.binding.harness, &*self.binding.session);
-        let keeps_to = (self.binding.config.capture_keeps_to_session).then_some(session);
+        let harness = &self.binding.harness;
+        let keeps_to = self.binding.capture_keeps_to();
         let waits = (self.store).memory_capture_waits_for(&self.project(), harness, keeps_to);
         !waits.unwrap_or(true)
     }
 
-    /// Says in `answer` since when the oldest unread source of this queue waits. What waits elsewhere is kept for
-    /// longer.
+    /// Says in `answer` since when the oldest unread source of this queue waits, and nothing of the other queues.
     fn date_what_waits(&self, answer: &mut Value) {
         let queue = (self.store).unprepared_in_queue(&self.project(), &self.binding.harness);
         if let Ok((_, Some(oldest))) = queue {
@@ -1383,8 +1421,9 @@ impl CaptureWork {
                     let is_done = drained || self.waits_for_others_alone();
                     let mut answer = json!({"state":if is_done { "ready" } else { "pending" },
                         "pending":status.pending,"failed":status.failed,"completed":status.completed});
-                    // Without a chain nobody reads what waits, and the store drops it by its age. A session whose models
-                    // the user has taken out leaves it to the next one, and is no such case.
+                    // Without a chain no plugin's session reads what waits, and the store drops it by its age. A session
+                    // whose models the user has taken out leaves it to the next one, and is no such case. The wire asks
+                    // for the date by the chain alone, so an observational route, whose host reads without one, has it too.
                     if self.binding.config.model_chain.is_empty() {
                         self.date_what_waits(&mut answer);
                     }
@@ -1483,7 +1522,7 @@ impl CaptureWork {
     /// Moves the stage of each of `jobs`, whose extraction got no answer, and pauses those of them that rest now
     /// ([`unanswered`]).
     fn rest_behind_silence(&self, jobs: &[CaptureJob], now: i64) -> Result<(), MemoryStoreError> {
-        let queue = self.reading_queue();
+        let queue = self.unanswered_queue();
         let resting = {
             let mut state = self.native.lock().expect("native capture leases mutex");
             state.unanswered.note_silence(queue, jobs, now)
@@ -1504,7 +1543,7 @@ impl CaptureWork {
     /// A model has answered for the sources of the rows `answered`, so each rest of another one that an outage can have
     /// brought ends. One that the store does not end goes on, and the next answer ends it.
     fn end_doubtful_rests(&self, answered: &[i64], now: i64) {
-        let queue = self.reading_queue();
+        let queue = self.unanswered_queue();
         let ended = {
             let mut state = self.native.lock().expect("native capture leases mutex");
             state.unanswered.note_answer(queue, answered, now)
@@ -1544,6 +1583,20 @@ impl CaptureWork {
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         self.project().hash(&mut hasher);
         self.binding.harness.hash(&mut hasher);
+        hasher.finish()
+    }
+
+    /// The key under which the sources of this work that got no answer stand beside those that were answered: its queue,
+    /// and on an observational route its session of that queue. The caller of such a route runs the work on a model of
+    /// its own, so an answer that one session's caller got says nothing of what another session's caller can reach.
+    fn unanswered_queue(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let queue = self.reading_queue();
+        if !self.binding.is_observational() {
+            return queue;
+        }
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        (queue, &self.binding.session).hash(&mut hasher);
         hasher.finish()
     }
 
@@ -1642,7 +1695,7 @@ impl CaptureWork {
         }
         let mut state = self.native.lock().expect("native capture leases mutex");
         let unanswered = &mut state.unanswered;
-        unanswered.recall(self.reading_queue(), jobs, &got_no_answer, now_ms());
+        unanswered.recall(self.unanswered_queue(), jobs, &got_no_answer, now_ms());
         Ok(jobs.iter().all(|job| unanswered.goes_behind(job)))
     }
 
@@ -1678,13 +1731,36 @@ impl CaptureWork {
         Ok(others)
     }
 
+    /// The model of the chain that a request at the failure stage `stage`
+    /// names, or none where the chain is empty. A member of the chain that no
+    /// request can name gives way to the first, with a report, since it is
+    /// never asked.
+    fn model_at(&self, stage: u32) -> Result<Option<String>, &'static str> {
+        let models = &self.models;
+        if models.is_empty() {
+            return Ok(None);
+        }
+        let next = stage as usize % models.len();
+        let mut model = &models[next];
+        if !valid_capture_model(model) {
+            model = &models[0];
+            if !valid_capture_model(model) {
+                return Err("invalid_model_configuration");
+            }
+            reportln!(
+                "daemon: native memory capture: model {} of the chain is no provider/model, so no request names it",
+                next + 1
+            );
+        }
+        Ok(Some(model.clone()))
+    }
+
     fn next_native_plan(
         &self,
         compact_references: bool,
     ) -> Result<Option<(NativePlan, String)>, &'static str> {
         let project = self.project();
-        let session =
-            (self.binding.config.capture_keeps_to_session).then_some(self.binding.session.as_str());
+        let session = self.binding.capture_keeps_to();
         let (harness, now) = (&self.binding.harness, now_ms());
         let had = (self.store)
             .cap_memory_capture_pauses(&project, harness, now)
@@ -1741,10 +1817,11 @@ impl CaptureWork {
             return Ok(None);
         }
         // Only the configured summarizer chain reads captured text. An empty
-        // chain leaves unprepared sources queued. `claim` reports `pending`
-        // when the store reports pending work.
-        let models = &self.models;
-        if models.is_empty() {
+        // chain leaves unprepared sources queued, but for those of an
+        // observational route, whose host reads them unless the user has turned
+        // the summarizer off. `claim` reports `pending` when the store reports
+        // pending work.
+        if self.models.is_empty() && !self.runs_its_own {
             return Ok(None);
         }
         // A source that goes behind the others waits while there are any, so such
@@ -1785,21 +1862,7 @@ impl CaptureWork {
         }
         // A batch stands in the order of arrival, whoever leads it.
         unprepared.sort_by_key(|job| job.rowid);
-        // A member of the chain that no request can name gives way to the
-        // first, with a report, since it is never asked.
-        let next = stage as usize % models.len();
-        let mut model = &models[next];
-        if !valid_capture_model(model) {
-            model = &models[0];
-            if !valid_capture_model(model) {
-                return Err("invalid_model_configuration");
-            }
-            reportln!(
-                "daemon: native memory capture: model {} of the chain is no provider/model, so no request names it",
-                next + 1
-            );
-        }
-        let model = model.clone();
+        let model = self.model_at(stage)?;
         // Each user message held whole is read for its standing statements
         // before it is extracted, one message per request.
         if self.reading.enabled {
@@ -1823,7 +1886,7 @@ impl CaptureWork {
                     state.readings.record(job.rowid, Vec::new());
                     continue;
                 }
-                let model = self.reading.model.clone().unwrap_or(model);
+                let model = self.reading.model.clone().or(model);
                 return Ok(Some((
                     NativePlan {
                         reference_ids: ReferenceIds::Canonical,
@@ -1870,7 +1933,7 @@ impl CaptureWork {
                             .settle_changes(job.rowid, Vec::new());
                         continue;
                     }
-                    let model = self.reading.model.clone().unwrap_or(model);
+                    let model = self.reading.model.clone().or(model);
                     return Ok(Some((
                         NativePlan {
                             reference_ids: ReferenceIds::Canonical,
@@ -2590,7 +2653,7 @@ impl CaptureWork {
                 memories.extend(blocks.iter().take(room).cloned());
                 let mut output = PreparedCapture {
                     version: super::CAPTURE_PLAN_VERSION,
-                    model: plan.model.clone(),
+                    model: plan.model.clone().unwrap_or_default(),
                     existing,
                     memories,
                     beside: written_beside.clone(),
