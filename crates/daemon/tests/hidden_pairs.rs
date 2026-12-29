@@ -495,6 +495,9 @@ enum Kind {
     Equal,
     /// Records the caller may see: the control whose answers must differ.
     VisibleExtra,
+    /// Every record of the workspace, behind the user's file that turns memory off: store A holds none, store B the
+    /// visible ones and more, and both are bound while the file says `memory.enabled: false`.
+    MemoryOff,
     OtherWorkspace,
     OtherPrincipalOwn,
     Retired,
@@ -513,7 +516,8 @@ enum Kind {
     EndedGrant,
 }
 
-const KINDS: [(&str, Kind); 14] = [
+const KINDS: [(&str, Kind); 15] = [
+    ("memory_off", Kind::MemoryOff),
     ("equal", Kind::Equal),
     ("visible_extra", Kind::VisibleExtra),
     ("other_workspace", Kind::OtherWorkspace),
@@ -660,7 +664,7 @@ async fn lay_hidden(store: &Store, kind: Kind, indexes: std::ops::Range<usize>) 
         let (name, text) = (format!("h-{index:04}"), hidden_text(index));
         let id = match kind {
             Kind::Equal | Kind::EarlierText => break,
-            Kind::VisibleExtra => {
+            Kind::VisibleExtra | Kind::MemoryOff => {
                 store
                     .put(WORKSPACE, OTHER, &name, &text, SeedStanding::Authored)
                     .await
@@ -727,6 +731,10 @@ async fn lay_hidden(store: &Store, kind: Kind, indexes: std::ops::Range<usize>) 
 
 /// Lays a store: the visible records in two halves, and for store B the hidden ones of `kind` around them.
 async fn lay(store: &Store, kind: Kind, hidden: usize, order: &str, is_b: bool) -> Laid {
+    if kind == Kind::MemoryOff && !is_b {
+        store.memory_off();
+        return Laid::default();
+    }
     let places = if is_b { places(order, hidden) } else { [0; 3] };
     let (mut laid, mut next) = (Laid::default(), 0);
     for (part, count) in places.into_iter().enumerate() {
@@ -740,7 +748,24 @@ async fn lay(store: &Store, kind: Kind, hidden: usize, order: &str, is_b: bool) 
         }
     }
     store.quiesce().await;
+    if kind == Kind::MemoryOff {
+        store.memory_off();
+    }
     laid
+}
+
+impl Store {
+    /// Writes the user's configuration file of this store's daemon with memory turned off. The daemon reads it when a
+    /// binding is made, so the gateways that start behind this reach no memory.
+    fn memory_off(&self) {
+        let directory = self.scratch.path().join("config/eidnara");
+        std::fs::create_dir_all(&directory).expect("the configuration's directory");
+        let written = std::fs::write(
+            directory.join("eidnara.jsonc"),
+            "{\"memory\": {\"enabled\": false}}\n",
+        );
+        written.expect("the user's configuration file");
+    }
 }
 
 /// The questions of one road and one family: how many were asked, how many answers differed, and the first that did.
@@ -1322,10 +1347,14 @@ async fn hidden_pairs() {
             let laid_a = lay(&a, kind, hidden, order, both).await;
             let laid = lay(&b, kind, hidden, order, true).await;
             let mut tallies = Tallies::new();
-            let (keys_a, keys_b) = (
-                format!("{:?}", laid_a.visible),
-                format!("{:?}", laid.visible),
-            );
+            let (keys_a, keys_b) = if kind == Kind::MemoryOff {
+                (String::new(), String::new())
+            } else {
+                (
+                    format!("{:?}", laid_a.visible),
+                    format!("{:?}", laid.visible),
+                )
+            };
             compare(
                 &mut tallies,
                 "laying",
