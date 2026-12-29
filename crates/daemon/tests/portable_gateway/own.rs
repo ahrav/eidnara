@@ -645,12 +645,11 @@ async fn a_seeding_line_with_an_author_rewrites_no_note_of_another_lineage() {
         };
         let put = json!({"put": {"name": lineage, "memory": memory("the first beacon")}});
         let first = send(put, Some("alice")).await.expect("it is written");
-        let named = |written: &Written| json!({"object_id": written.object_id, "revision": written.revision});
-        let correct = json!({"correct": {
-            "predecessor": named(&first), "memory": memory("the second beacon")}});
+        let correct =
+            json!({"correct": {"predecessor": &first, "memory": memory("the second beacon")}});
         if taken_by.is_none() {
             let tip = daemon.tip().await;
-            let retire = json!({"retire": {"memory": named(&first)}});
+            let retire = json!({"retire": {"memory": &first}});
             for write in [&correct, &retire] {
                 let answer = send(write.clone(), Some("alice")).await;
                 let refused = SeedError::Rejected("invalid: admission_policy".to_owned());
@@ -659,22 +658,36 @@ async fn a_seeding_line_with_an_author_rewrites_no_note_of_another_lineage() {
             assert_eq!(daemon.tip().await, tip, "a refused line wrote");
         }
         let second = send(correct, taken_by).await.expect(lineage);
-        // A line with an `author` that names the older print is refused for the lineage, and not as one that is gone.
-        if taken_by.is_none() {
-            let retire = json!({"retire": {"memory": named(&first)}});
-            let tip = daemon.tip().await;
-            for (author, word) in [(Some("alice"), "admission_policy"), (None, "not_found")] {
-                let refused = Err(SeedError::Rejected(format!("invalid: {word}")));
-                assert_eq!(send(retire.clone(), author).await, refused);
-            }
-            assert_eq!(daemon.tip().await, tip, "a refused line wrote");
-        }
         let found = decoded(&bob.find("second", 4).await);
-        assert_eq!(found["results"][0]["key"], first.object_id, "{found}");
-        let retire = json!({"retire": {"memory": named(&second)}});
+        let result = &found["results"][0];
+        let as_found = json!({"object_id": result["key"], "revision": result["revision"]});
+        let key = json!({"object_id": first.object_id, "revision": 2});
+        assert_eq!(as_found, key, "{found}");
+        // The older print and the pair that Find gives name the row that has ended. With an `author` each is refused for
+        // the lineage where the rule holds, and not as one that is gone.
+        let named = if taken_by.is_none() {
+            "admission_policy"
+        } else {
+            "not_found"
+        };
+        let third = memory("the third beacon");
+        let tip = daemon.tip().await;
+        for write in [
+            json!({"retire": {"memory": &first}}),
+            json!({"retire": {"memory": as_found}}),
+            json!({"correct": {"predecessor": as_found, "memory": third}}),
+        ] {
+            for (author, word) in [(Some("alice"), named), (None, "not_found")] {
+                let refused = Err(SeedError::Rejected(format!("invalid: {word}")));
+                assert_eq!(send(write.clone(), author).await, refused, "{write}");
+            }
+        }
+        assert_eq!(daemon.tip().await, tip, "a refused line wrote");
+        let retire = json!({"retire": {"memory": &second}});
         send(retire, taken_by).await.expect(lineage);
         let found = decoded(&bob.find("second", 4).await);
-        assert_eq!(found["results"], json!([]), "{found}");
+        let whole = json!([{"source": "memory", "outcome": "complete", "freshness": "current"}]);
+        assert_eq!((&found["results"], &found["sources"]), (&json!([]), &whole));
     }
     bob.gateway.close().await;
 }

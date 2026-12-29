@@ -496,6 +496,7 @@ async fn a_successor_and_a_fold_stand_under_the_predecessors_scope() {
         insert(alone(row("own", 1, "own"))),
         insert(alone(row("own-later", 2, "own later"))),
         insert(alone(of_the_tool(row("noted", 1, "noted")))),
+        insert(alone(of_the_tool(row("noted-later", 2, "noted later")))),
         insert(of_the_tool(row("shared", 1, "shared"))),
         insert(of_the_tool(row("shared-later", 2, "shared later"))),
     ];
@@ -511,7 +512,16 @@ async fn a_successor_and_a_fold_stand_under_the_predecessors_scope() {
             "own",
             alone(row("shared-later", 2, "f")),
         ),
-        ("folds narrower", "shared", row("own-later", 2, "f")),
+        (
+            "folds narrower",
+            "shared",
+            alone(row("noted-later", 2, "f")),
+        ),
+        (
+            "folds narrower, unmarked",
+            "shared",
+            row("own-later", 2, "f"),
+        ),
         ("folds, unmarked", "own", row("own-later", 2, "f")),
         (
             "folds, marked",
@@ -531,6 +541,7 @@ async fn a_successor_and_a_fold_stand_under_the_predecessors_scope() {
         supersede("own", alone(row("own-later", 2, "f"))),
         supersede("own-later", alone(row("own-3", 3, "own again"))),
         retire_decision("noted"),
+        retire_decision("noted-later"),
     ];
     alice.committed("taken", taken).await;
     // Bob folds one shared row of hers into another, and corrects that one.
@@ -565,9 +576,11 @@ async fn a_successor_and_a_fold_stand_under_the_predecessors_scope() {
 
 /// O2.5. Every reader of the project is served its rows, so from a route that names a person the agent replaces, folds
 /// and retires none but those of the memory tool's lineage, whatever lineage the successor claims and whichever source
-/// kind it sends. Neither a made-up lineage nor that of capture is excepted, the latter also where the tool has revised
-/// the row. The refusal comes ahead of each other fault of the successor but its domain, and every reader is served what
-/// it was before.
+/// kind it sends. Neither a made-up lineage that begins as the tool's nor that of capture is excepted, the latter also
+/// where the tool has revised the row. The refusal stands behind that of the successor's domain and ahead of the looks
+/// at its revision, at whom it is for and at the fact to fold into. It is asked of a row that has ended and of an
+/// observation too, which a mark and a route that names nobody are told is absent. Every reader is served what it was
+/// before.
 #[tokio::test]
 async fn an_agent_on_a_named_route_rewrites_no_row_of_the_project_but_the_tools() {
     let daemon = KernelDaemon::start().await;
@@ -575,9 +588,10 @@ async fn an_agent_on_a_named_route_rewrites_no_row_of_the_project_but_the_tools(
     let bob = Reader::open(&daemon, 22, daemon.project(), "b", Some("bob")).await;
     let none = Reader::open(&daemon, 23, daemon.project(), "n", None).await;
     const CAPTURE: &str = "memory_capture";
+    const MADE_UP: &str = "eidnara_memory_notes";
     let rows = vec![
-        insert(row("shared", 1, "shared")),
-        insert(row("shared-later", 9, "shared later")),
+        insert(on(MADE_UP, row("shared", 1, "shared"))),
+        insert(on(MADE_UP, row("shared-later", 9, "shared later"))),
         insert(on(CAPTURE, row("captured", 1, "captured"))),
         insert(on(CAPTURE, row("revised-later", 9, "captured later"))),
     ];
@@ -586,6 +600,8 @@ async fn an_agent_on_a_named_route_rewrites_no_row_of_the_project_but_the_tools(
     let revised = on(CAPTURE, row("revised", 2, "captured"));
     let revised = supersede("captured", revised);
     none.committed("revised", vec![revised]).await;
+    let seen = targets::observe("seen", "shared", "about");
+    none.committed("seen", vec![seen]).await;
     let elsewhere = daemon.data_home().join("elsewhere");
     std::fs::create_dir_all(&elsewhere).unwrap();
     let other = Reader::open(&daemon, 24, &elsewhere, "e", None).await;
@@ -601,7 +617,7 @@ async fn an_agent_on_a_named_route_rewrites_no_row_of_the_project_but_the_tools(
     };
     let (tip, before) = (daemon.tip(), served().await);
     let next = row("next", 9, "next");
-    for (target, source_id) in [("shared", "lineage"), ("revised", CAPTURE)] {
+    for (target, source_id) in [("shared", MADE_UP), ("revised", CAPTURE)] {
         let same = on(source_id, next.clone());
         let stale = on(source_id, row("next", 0, "next"));
         let fold = on(source_id, row(&format!("{target}-later"), 9, "f"));
@@ -635,10 +651,28 @@ async fn an_agent_on_a_named_route_rewrites_no_row_of_the_project_but_the_tools(
         let answer = alice.commit("domain", vec![taken]).await;
         assert_eq!(answer, refused("invalid_input"), "{target}");
     }
+    for (target, source_id) in [("captured", CAPTURE), ("oo-seen", "lineage")] {
+        let next = on(source_id, next.clone());
+        for operation in [retire_decision(target), supersede(target, next)] {
+            for (reader, word) in [(&alice, "admission_policy"), (&none, "not_found")] {
+                let answer = reader.commit("gone", vec![operation.clone()]).await;
+                assert_eq!(answer, refused(word), "{} {operation}", reader.session);
+            }
+        }
+        let mark = json!({"op": "disposition", "object_id": target, "event": "mark_stale"});
+        let answer = alice.commit("mark", vec![mark]).await;
+        assert_eq!(answer, refused("not_found"), "{target}");
+    }
     assert_eq!(daemon.tip(), tip, "a refused commit writes nothing");
     let after = served().await;
     assert_eq!(after, before);
-    let all = ["revised", "revised-later", "shared", "shared-later"];
+    let all = [
+        "oo-seen",
+        "revised",
+        "revised-later",
+        "shared",
+        "shared-later",
+    ];
     for page in &after {
         assert_eq!(object_ids(page), all);
     }
@@ -646,62 +680,53 @@ async fn an_agent_on_a_named_route_rewrites_no_row_of_the_project_but_the_tools(
 }
 
 /// O2.5. The daemon's own records of the project are held to the rule too: a failed command, a fact that an earlier
-/// build stored on a lineage longer than a write may name today, and an attestation of the verifier, here a row of its
-/// source kind, classes and hashed lineage. From a route that names a person the agent neither retires nor marks one,
+/// build stored on a lineage or under an id longer than a write may name today, and an attestation of the verifier, here
+/// a row of its ids, source kind and classes. From a route that names a person the agent neither retires nor marks one,
 /// and folds no fact of the long lineage, and the person's own mark is applied. A route that names nobody retires each
 /// and folds.
 #[tokio::test]
 async fn an_agent_on_a_named_route_changes_no_record_that_the_daemon_wrote_for_the_project() {
-    use daemon::kernel_route_fixtures::{intent, memory_decision_spec, verify_decision};
+    use daemon::attestation_verifier::attest::Identity;
+    use daemon::kernel_route_fixtures::{admission, intent, memory_decision_spec, verify_decision};
+    use kernel::{EventKind, SourceClass, TaintClass};
     let daemon = KernelDaemon::start().await;
     let alice = Reader::open(&daemon, 21, daemon.project(), "a", Some("alice")).await;
     let none = Reader::open(&daemon, 23, daemon.project(), "n", None).await;
     none.committed("first", vec![insert(row("first", 1, "first"))])
         .await;
-    let (store, scope) = (
-        daemon.store(),
-        format!("project:{}", daemon.project_digest()),
-    );
-    let written = store.commit(intent("daemon's"), |envelope| {
-        for (id, source_kind, source_id) in [
-            (
-                "failed",
-                "assistant",
-                format!("tool_failure:{}", "a".repeat(64)),
-            ),
-            ("attested", "verifier", "b".repeat(64)),
-        ] {
-            let mut spec = memory_decision_spec(id, &scope, "PROJECT_RULES", id);
-            spec.source_kind = source_kind.to_owned();
-            spec.source_id = source_id;
+    let scope = format!("project:{}", daemon.project_digest());
+    let attestation = Identity::of("first", &"a".repeat(40));
+    let (overlong, long_id) = ("l".repeat(8_193), "o".repeat(513));
+    let agents = (SourceClass::ModelInference, TaintClass::AssistantInference);
+    let write = |envelope: &mut kernel::Envelope<'_>| {
+        let failed = format!("tool_failure:{}", "a".repeat(64));
+        for (at, (id, source_id, revision)) in [
+            ("failed", &failed, 1),
+            ("overlong", &overlong, 1),
+            ("folded", &overlong, 1),
+            ("folded-later", &overlong, 2),
+            (&long_id, &"lineage".to_owned(), 1),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut spec = memory_decision_spec(id, &scope, "PROJECT_RULES", "a fact");
+            spec.decision_id = format!("d-{at}");
+            spec.source_kind = "assistant".to_owned();
+            (spec.source_id, spec.source_revision) = (source_id.clone(), revision);
             envelope.insert_decision(spec)?;
-            verify_decision(envelope, id)?;
+            envelope.record_admission(admission(id, EventKind::Other, None, agents))?;
         }
+        let mut spec = memory_decision_spec(&attestation.object_id, &scope, "PROJECT_RULES", "a");
+        spec.decision_id = attestation.decision_id.clone();
+        spec.source_kind = "verifier".to_owned();
+        spec.source_id = attestation.source_id.clone();
+        envelope.insert_decision(spec)?;
+        verify_decision(envelope, &attestation.object_id)?;
         Ok(String::new())
-    });
-    written.unwrap();
-    // No writer of today lays an overlong one down: each is a copy of the row `first`.
-    let db = rusqlite::Connection::open(store.db_path_for_test()).unwrap();
-    let overlong = "l".repeat(8_193);
-    for (id, revision) in [("overlong", 1), ("folded", 1), ("folded-later", 2)] {
-        let lineage = format!("source_id='{overlong}', source_revision={revision}");
-        for (table, key, renamed) in [
-            ("object_registry", "object_id", lineage.clone()),
-            ("decisions", "object_id", format!("decision_id='{id}'")),
-            (
-                "admission_decisions",
-                "subject_object_id",
-                format!("admission_decision_id='{id}', {lineage}"),
-            ),
-        ] {
-            let copy = format!(
-                "CREATE TEMP TABLE copied AS SELECT * FROM {table} WHERE {key}='first';
-                 UPDATE copied SET {key}='{id}', {renamed};
-                 INSERT INTO {table} SELECT * FROM copied; DROP TABLE copied;"
-            );
-            db.execute_batch(&copy).unwrap();
-        }
-    }
+    };
+    let store = daemon.store();
+    kernel::earlier_build_ids::admit(|| store.commit(intent("daemon's"), write)).unwrap();
     // A fold keeps the later fact's stored row, so the request can name a lineage within the bound.
     let tip = daemon.tip();
     let fold = supersede("folded", row("folded-later", 2, "f"));
@@ -710,7 +735,8 @@ async fn an_agent_on_a_named_route_changes_no_record_that_the_daemon_wrote_for_t
     assert_eq!(daemon.tip(), tip, "a refused commit writes nothing");
     let folded = none.commit("fold", vec![fold]).await;
     assert_eq!(folded["merged"], json!(["folded-later"]), "{folded}");
-    for id in ["failed", "overlong", "attested"] {
+    let records = ["failed", "overlong", &long_id, &attestation.object_id];
+    for (at, id) in records.into_iter().enumerate() {
         let tip = daemon.tip();
         let mark = json!({"op": "disposition", "object_id": id, "event": "mark_stale"});
         for operation in [retire_decision(id), mark.clone()] {
@@ -719,12 +745,13 @@ async fn an_agent_on_a_named_route_changes_no_record_that_the_daemon_wrote_for_t
         }
         assert_eq!(daemon.tip(), tip, "a refused commit writes nothing");
         let hers = json!({"source_kind": "user"});
-        let marked = alice.commit_with(id, vec![mark], hers).await;
+        let key = format!("record {at}");
+        let marked = alice.commit_with(&key, vec![mark], hers).await;
         assert_eq!(
             marked["dispositions"][0]["disposition"], "stale",
             "{marked}"
         );
-        none.committed(id, vec![retire_decision(id)]).await;
+        none.committed(&key, vec![retire_decision(id)]).await;
     }
     daemon.shutdown().await;
 }
@@ -735,8 +762,8 @@ async fn an_agent_on_a_named_route_changes_no_record_that_the_daemon_wrote_for_t
 /// first.
 #[tokio::test]
 async fn the_other_mark_on_a_stated_decision_is_judged_behind_the_admission_policy() {
-    use daemon::kernel_route_fixtures::{intent, memory_decision_spec};
-    use kernel::{AdmissionEvent, AdmissionRequest, EventKind, SourceClass, TaintClass};
+    use daemon::kernel_route_fixtures::{admission, intent, memory_decision_spec};
+    use kernel::{EventKind, SourceClass, TaintClass};
     let daemon = KernelDaemon::start().await;
     let alice = Reader::open(&daemon, 21, daemon.project(), "a", Some("alice")).await;
     let none = Reader::open(&daemon, 23, daemon.project(), "n", None).await;
@@ -750,19 +777,8 @@ async fn the_other_mark_on_a_stated_decision_is_judged_behind_the_admission_poli
             let mut spec = memory_decision_spec(id, scope, "PROJECT_RULES", id);
             spec.source_id = "eidnara_memory".to_owned();
             envelope.insert_decision(spec)?;
-            envelope.record_admission(AdmissionRequest {
-                candidate_id: None,
-                subject_object_id: Some(id.to_owned()),
-                source_class: Some(SourceClass::ExplicitUser),
-                taint_class: Some(TaintClass::UserExplicit),
-                event: AdmissionEvent {
-                    kind: EventKind::AcceptedAdr,
-                    trigger_object_id: None,
-                    approval_object_id: None,
-                    evidence_id: None,
-                    reason: "stated".to_owned(),
-                },
-            })?;
+            let user = (SourceClass::ExplicitUser, TaintClass::UserExplicit);
+            envelope.record_admission(admission(id, EventKind::AcceptedAdr, None, user))?;
         }
         Ok(String::new())
     });
@@ -782,9 +798,10 @@ async fn the_other_mark_on_a_stated_decision_is_judged_behind_the_admission_poli
 }
 
 /// O2.5, I2 and I4. From a route that names a person a mark on a row of the project is refused unless it is the
-/// person's own word, also where it lowers its class to an agent's and where the row is of the memory tool's lineage:
-/// a preview answers what the commit does and neither writes. The person's own is applied, for every route of the
-/// project, and its replay is answered from the receipt.
+/// person's own word, also where it lowers its class to an agent's, where the row is of the memory tool's lineage and
+/// where it stands behind a mark that the agent may make: a preview answers what the commit does and neither writes. The
+/// person's own is applied, for every route of the project. Its replay is answered from the receipt with the first
+/// answer, and so is a repeat under its key that would be refused under another.
 #[tokio::test]
 async fn a_mark_on_a_row_of_the_project_from_a_named_route_is_the_persons_own() {
     let daemon = KernelDaemon::start().await;
@@ -795,32 +812,50 @@ async fn a_mark_on_a_row_of_the_project_from_a_named_route_is_the_persons_own() 
     let tools = insert(of_the_tool(row("tools", 1, "tools")));
     none.committed("rows", vec![other, tools]).await;
     let path = daemon.store().db_path_for_test().to_path_buf();
+    let state = || (daemon.tip(), stored_rows(&path));
+    let lowered = |to: &str| json!({"source_kind": "user", "asserted_taint_class": to});
     let agents = [
         json!({"source_kind": "assistant"}),
         json!({"source_kind": "model"}),
         json!({"source_kind": "memory_classifier"}),
-        json!({"source_kind": "user", "asserted_taint_class": "assistant_inference"}),
+        lowered("assistant_inference"),
+        lowered("personal"),
+        lowered("unclassifiable"),
     ];
     for target in ["other", "tools"] {
         let file = json!({"path": "src/a.rs", "git_object_id": "a".repeat(40)});
         let stale = json!({"op": "disposition", "object_id": target, "event": "mark_stale"});
         let cites = json!({"event": "contradict", "evidence_ref": file});
         let contradicts = merged(stale.clone(), cites);
-        let laid = stored_rows(&path);
-        for mark in [&stale, &contradicts] {
+        let private = format!("private-{target}");
+        let own = insert(alone(row(&private, 1, "her own")));
+        alice.committed(&private, vec![own]).await;
+        let on_hers = merged(stale.clone(), json!({"object_id": private}));
+        let laid = state();
+        let refusal = refused("admission_policy");
+        for marks in [vec![stale.clone()], vec![contradicts.clone()]] {
             for by in &agents {
                 for preview in [true, false] {
                     let members = merged(by.clone(), json!({"preview": preview}));
-                    let answer = alice.commit_with("agent", vec![mark.clone()], members);
-                    let refusal = refused("admission_policy");
-                    assert_eq!(answer.await, refusal, "{mark} {by} {preview}");
+                    let answer = alice.commit_with("agent", marks.clone(), members).await;
+                    assert_eq!(answer, refusal, "{marks:?} {by} {preview}");
                 }
             }
         }
-        assert_eq!(stored_rows(&path), laid, "a refused mark writes nothing");
+        // Behind a mark on a row of her own, which stands alone under the same key once the other is taken out.
+        let batch = format!("batch {target}");
+        for preview in [true, false] {
+            let marks = vec![on_hers.clone(), stale.clone()];
+            let answer = alice.commit_with(&batch, marks, json!({"preview": preview}));
+            assert_eq!(answer.await, refusal, "{preview}");
+        }
+        assert_eq!(state(), laid, "a refused mark writes nothing");
+        let taken = alice.commit(&batch, vec![on_hers]).await;
+        assert_eq!(taken["receipt"]["replayed"], false, "{taken}");
+        let laid = state();
 
-        let hers = async |preview: bool| {
-            let members = json!({"source_kind": "user", "preview": preview});
+        let sent = async |by: &str, preview: bool| {
+            let members = json!({"source_kind": by, "preview": preview});
             let mark = vec![contradicts.clone()];
             alice.commit_with(target, mark, members).await
         };
@@ -831,19 +866,30 @@ async fn a_mark_on_a_row_of_the_project_from_a_named_route_is_the_persons_own() 
                 assert_eq!(object_ids(&page), ids, "{}", reader.session);
             }
         };
-        let foretold = hers(true).await;
-        assert_eq!(stored_rows(&path), laid, "a preview writes nothing");
+        let foretold = sent("user", true).await;
+        assert_eq!(state(), laid, "a preview writes nothing");
         served(&[target]).await;
-        let applied = hers(false).await;
+        let applied = sent("user", false).await;
         assert_eq!(applied["receipt"]["replayed"], false, "{applied}");
         served(&[]).await;
         let of = |answer: &Value| answer[0]["disposition"].clone();
         let marks = [&foretold["previews"], &applied["dispositions"]].map(of);
         assert_eq!(marks, ["contradicted", "contradicted"]);
-        let marked = (daemon.tip(), stored_rows(&path));
-        let replayed = hers(false).await;
-        assert_eq!(replayed["receipt"]["replayed"], true, "{replayed}");
-        assert_eq!((daemon.tip(), stored_rows(&path)), marked);
+        // Another commit moves the tip, so an answer made anew would differ from the first.
+        let between = insert(row(&format!("between-{target}"), 1, "between"));
+        none.committed(&format!("between {target}"), vec![between])
+            .await;
+        let marked = state();
+        let mut first = applied;
+        first["receipt"]["replayed"] = json!(true);
+        for by in ["user", "assistant"] {
+            assert_eq!(sent(by, false).await, first, "{by}");
+            let previewed = sent(by, true).await;
+            let expected = (&first["receipt"], &json!([]));
+            let told = (&previewed["receipt"], &previewed["previews"]);
+            assert_eq!(told, expected, "{by}: {previewed}");
+        }
+        assert_eq!(state(), marked);
     }
     daemon.shutdown().await;
 }
@@ -991,10 +1037,8 @@ async fn assert_an_erased_writes_key_stays_in_its_scope(
     eraser.committed("erase", vec![erase]).await;
     let preview = async |reader: &Reader<'_>| {
         let mark = json!({"op": "disposition", "object_id": "live", "event": "mark_stale"});
-        let mut request = commit_request(reader.root, "key", "key", vec![mark]);
-        request["preview"] = json!(true);
-        request["source_kind"] = json!("user");
-        reader.call("kernel.commit", request).await
+        let hers = json!({"preview": true, "source_kind": "user"});
+        reader.commit_with("key", vec![mark], hers).await
     };
     let written = || {
         let db = rusqlite::Connection::open(daemon.store().db_path_for_test()).unwrap();

@@ -1012,11 +1012,12 @@ pub(crate) fn names_bound_project(
 }
 
 /// The admission request `event` makes against a live decision of the bound
-/// project, once the object and every approval it would rest on are in scope.
-/// A reporter whose taint is not the user's is refused, whatever it cites, on
-/// a decision that [`refuse_rewriting_user_authority`] protects.
-/// [`refuse_changing_the_projects_row`] is asked once each approval is in
-/// scope, so one outside it answers as an id never written on such a row too.
+/// project, once the object is in scope, and with its chain the approval that
+/// the request names or, where it names none, the stored one. A reporter whose
+/// taint is not the user's is refused, whatever it cites, on a decision that
+/// [`refuse_rewriting_user_authority`] protects.
+/// [`refuse_changing_the_projects_row`] is asked behind that approval's check,
+/// so one out of scope answers as an id never written on such a row too.
 fn disposition_request(
     envelope: &Envelope<'_>,
     filter: &mut ScopeFilter,

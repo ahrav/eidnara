@@ -295,7 +295,7 @@ Type: safety
 Reachability: default-production - plugin `kernel.commit` replacements and memory capture call `supersede_decision`
 Status: active
 Exercised: yes - Kernel slice tests correct and replace across domains and without a revision bump
-Guarantee: A successor keeps its predecessor's `domain_id`, `source_kind`, and `source_id` and has a larger `source_revision`; a mismatch is `InvalidInput` and an unbumped revision is `Conflict`, once the replacement passes the commit's field checks, its bounds among them (`InvalidInput`); the `kernel.commit` route checks the revision before it calls the Kernel.
+Guarantee: A successor keeps its predecessor's `domain_id`, `source_kind`, and `source_id` and has a larger `source_revision`; a mismatch is `InvalidInput` and an unbumped revision is `Conflict`, once the replacement passes the commit's field checks, its bounds among them (`InvalidInput`), and the route's admission policy (`AdmissionPolicy`); the `kernel.commit` route checks the revision before it calls the Kernel.
 Check: `always` - for every successor row, its domain and source pair equal the predecessor's and its revision is greater
 Fault/timing angle: none
 Required faults and enabling state: a replacement under another domain or source; a replacement at the same revision
@@ -438,7 +438,7 @@ Check: `always` - `derive_classes(k)` is `None` for every `k` outside the table,
 Fault/timing angle: none
 Required faults and enabling state: a plugin write naming `verifier` or asserting `trusted_local_code`
 Confidence: high - [evidence](evidence/p6-plugin-source-kind-table-is-closed-and-classes-never-raised.md). Read `derive_classes` (`crates/daemon/src/kernel_routes/commit.rs#derive_classes`)
-Existing check: `crates/daemon/src/kernel_routes/commit.rs#a_plugin_write_is_capped_at_inference_classes`; `crates/daemon/tests/kernel_routes.rs:1148`, `:6781` (unaudited)
+Existing check: `crates/daemon/src/kernel_routes/commit.rs#a_plugin_write_is_capped_at_inference_classes`; `crates/daemon/tests/kernel_routes.rs#a_plugin_route_cannot_declare_a_class_above_the_derived_one`, `crates/daemon/tests/kernel_routes.rs#a_plugin_route_cannot_write_as_the_verifier_or_assert_trusted_local_code` (unaudited)
 Impact: a plugin able to write `verifier` rows could certify model output (C6)
 Open questions: None.
 
@@ -447,12 +447,12 @@ Open questions: None.
 Type: safety
 Reachability: default-production - plugin replacements go through `supersede_decision`
 Status: active
-Exercised: not yet - no test submits a plugin replacement of a decision whose `source_kind` differs from the route's
-Guarantee: A plugin replacement carries the route's `source_kind`, so replacing a decision of another source kind fails `validate_successor` with `InvalidInput`, and a direct `Replace` or `Correct` admission event is refused.
+Exercised: partial - `crates/daemon/tests/principal_records.rs#an_agent_on_a_named_route_rewrites_no_row_of_the_project_but_the_tools` submits one under another `source_kind` from a route that names a principal, which refuses it as `admission_policy` ahead of the Kernel's comparison, with no write; no test reaches that comparison with another `source_kind`
+Guarantee: A plugin replacement carries the route's `source_kind`, so replacing a decision of another source kind fails `validate_successor` with `InvalidInput` where no check ahead of it refuses the replacement, as the admission policy does on a route that names a principal for a decision that stands under the project alone and is of another lineage than the memory tool's; a fold compares the stored survivor's; and a direct `Replace` or `Correct` admission event is refused.
 Check: `always` - every committed plugin replacement names a predecessor with the route's `source_kind` and `source_id`
 Fault/timing angle: none
 Required faults and enabling state: a plugin replacement of a `verifier` decision
-Confidence: high - [evidence](evidence/p6-plugin-cannot-replace-a-foreign-source-decision.md). Read the plugin replacement at `crates/daemon/src/kernel_routes/commit.rs:1278`, `validate_successor` (`crates/kernel/src/slice/write.rs#validate_successor`), and `refuse_succession_events` (`crates/kernel/src/admission.rs#refuse_succession_events`)
+Confidence: high - [evidence](evidence/p6-plugin-cannot-replace-a-foreign-source-decision.md). Read the plugin replacement at `crates/daemon/src/kernel_routes/commit.rs:1279`, `validate_successor` (`crates/kernel/src/slice/write.rs#validate_successor`), and `refuse_succession_events` (`crates/kernel/src/admission.rs#refuse_succession_events`)
 Existing check: none
 Impact: an attestation replaced by a plugin would change party; retirement and `MarkStale` remain open to plugins, but for a route that names a principal, where, of the two, an attestation of the project takes the person's own mark alone (OQ6-15, gap G4, recorded on `p6-new-party-distinct-and-self-refusal`)
 Open questions: None.
@@ -710,11 +710,11 @@ Check: `always` - `derive_classes("verifier")` is `None` and the route answers `
 Fault/timing angle: none
 Required faults and enabling state: a store holding an attestation; a plugin write under `verifier`
 Confidence: high - [evidence](evidence/p6-new-party-distinct-and-self-refusal.md). Read the `self_source` check at `crates/daemon/src/attestation_verifier/classify.rs:337`, after the standing read (`:321`) and its `Active` filter (`:331`) and before the anchor read (`:352-353`); `Operation::names_verifier_ids` (`crates/daemon/src/kernel_routes/commit.rs#names_verifier_ids`), which refuses a row id under `ID_PREFIXES` (`crates/daemon/src/attestation_verifier/attest.rs:776`) before any transaction runs; `derive_classes` (`crates/daemon/src/kernel_routes/commit.rs#derive_classes`) through `resolve_classes` (`crates/daemon/src/kernel_routes/commit.rs#resolve_classes`); `attest` (`crates/daemon/src/attestation_verifier/attest.rs:145`) returns before any commit for a classification that is not verifiable
-Existing check: `crates/daemon/tests/attestation_verifier_classify.rs:590`, `:1217`; `crates/daemon/tests/kernel_routes.rs:6781`, `:6837`; `crates/daemon/tests/attestation_verifier_attest.rs:431`, `:1246` (unaudited)
+Existing check: `crates/daemon/tests/attestation_verifier_classify.rs:590`, `:1217`; `crates/daemon/tests/kernel_routes.rs#a_plugin_route_cannot_write_as_the_verifier_or_assert_trusted_local_code`, `crates/daemon/tests/kernel_routes.rs#a_plugin_route_cannot_write_rows_under_the_verifier_id_prefixes`; `crates/daemon/tests/attestation_verifier_attest.rs:431`, `crates/daemon/tests/attestation_verifier_attest.rs:1246` (unaudited)
 Impact: falsifier: the verifier attests its own attestation
 Open questions:
-- Does anything beyond the plugin route reserve `verifier`? - resolved with answer: no other daemon route has a source-kind table; `kernel.artifact.ingest` (`crates/daemon/src/kernel_routes/ingest.rs:142`) accepts any `source_kind` for an evidence object, which cannot be a decision or a witness trigger. A plugin can still `mark_stale` or retire an attestation through `kernel.commit` under its own source kind (OQ6-15), within the limit that the next answer gives.
-- Can a plugin act on an attestation? - resolved with answer: yes, gap G4; a plugin's `mark_stale` disposition (`crates/daemon/src/kernel_routes/commit.rs#record_disposition`) and `retire_decision` operation (`crates/daemon/src/kernel_routes/commit.rs:1375`) reach a live attestation in its project scope, so either removes an attestation from `AutoInject`, and neither raises it; from a route that names a principal, the retirement, and a mark that is not the person's own, are refused on one that stands under the project alone ([#2135](https://github.com/ahrav/eidnara/issues/2135), `crates/daemon/tests/principal_records.rs#an_agent_on_a_named_route_changes_no_record_that_the_daemon_wrote_for_the_project`); the exposure is recorded in `docs/memory-reviewer-operations.md` section 9.7 and stays open (needs human input).
+- Does anything beyond the plugin route reserve `verifier`? - resolved with answer: the closed table is the commit route's alone; `kernel.artifact.ingest.begin` takes a free `source_kind` (`crates/daemon/src/kernel_routes/ingest.rs:144`) for an evidence object, which cannot be a decision or a witness trigger, but refuses `verifier` and the daemon's other reserved kinds as `invalid_input`. A plugin can still `mark_stale` or retire an attestation through `kernel.commit` under its own source kind (OQ6-15), within the limit that the next answer gives.
+- Can a plugin act on an attestation? - resolved with answer: yes, gap G4; a plugin's `mark_stale` disposition (`crates/daemon/src/kernel_routes/commit.rs#record_disposition`) and `retire_decision` operation (`crates/daemon/src/kernel_routes/commit.rs:1376`) reach a live attestation in its project scope, so either removes an attestation from `AutoInject`, and neither raises it; from a route that names a principal, the retirement, and a mark that is not the person's own, are refused on one that stands under the project alone ([#2135](https://github.com/ahrav/eidnara/issues/2135), `crates/daemon/tests/principal_records.rs#an_agent_on_a_named_route_changes_no_record_that_the_daemon_wrote_for_the_project`); the exposure is recorded in `docs/memory-reviewer-operations.md` section 9.7 and stays open (needs human input).
 
 ### p6-new-flag-off-nothing-runs
 

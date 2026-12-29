@@ -2,11 +2,10 @@
 
 use daemon::kernel_route_fixtures::{ingest_request, intent, memory_decision_spec};
 use kernel::{AnchorSpec, AnchorValue, Sensitivity};
-use support::kernel_daemon::retire_decision;
 
 use super::*;
 
-fn observe(key: &str, target: &str, kind: &str) -> Value {
+pub(super) fn observe(key: &str, target: &str, kind: &str) -> Value {
     json!({"op": "insert_observation", "spec": {
         "observation_id": format!("o-{key}"), "object_id": format!("oo-{key}"), "domain_id": "memory",
         "observation_kind": "code_present", "payload": {"summary": "s", "classification": "code_present"},
