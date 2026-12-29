@@ -4518,8 +4518,10 @@ agrees with the texts beside it. The
 `check_hash` in a claim of `note.evaluation.next` is that of the condition as it
 is handed out, and `note.evaluation.complete` judges the hash of a new check by
 the same text. An `update` of `eidnara_note` compares a content or
-a condition with the one that a read shows: an equal one changes nothing, and any
-other is an edit. A ready reason (Section 7.14) is neither. The term
+a condition with the one that a read shows, with the one that `<new-notes>` shows,
+and with the masked text itself, as an earlier build showed it: one equal to any
+of them changes nothing, and any other is an edit.
+A ready reason (Section 7.14) is neither. The term
 test reads the texts as the page serves them, so a term that stands inside such a
 secret alone is no match, and a word that a placeholder alone brings is one. The rows are the same JSON values in the
 same order where no erase and no batch of an `erase_project` lands between the reads (Sections 7.16 and 7.17), with
