@@ -386,11 +386,6 @@ function byPlace(position: number, cause: string): NamedFailure {
     return { name, quoted: name, variable: "the key", words: wordsOf(cause) };
 }
 
-/** Whether {@link summarizerNotice} says by `moved` that the daemon asks no model for the session. */
-export function asksNoModel(moved: UnservedAddresses = {}): boolean {
-    return moved === UNKNOWN_ADDRESS || Object.values(moved).includes(NO_KEY);
-}
-
 /**
  * What the user reads of `history_summarizer.model_failures` in `session.status`, or `undefined` where it is absent.
  * The daemon reports the failures of a session's last run until a model gives a usable answer or a pass reads another

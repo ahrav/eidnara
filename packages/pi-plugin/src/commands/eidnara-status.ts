@@ -16,7 +16,6 @@ import {
 } from "@eidnara/opencode/shared/memory-capture";
 import { statusProjectLines } from "@eidnara/opencode/shared/memory-project";
 import { modelUsageLines } from "@eidnara/opencode/shared/model-usage";
-import { asksNoModel } from "@eidnara/opencode/shared/summarizer-failure";
 import {
     formatTailHygiene,
     resolveTailHygieneStatus,
@@ -45,7 +44,7 @@ import {
 
 export type StatusProjectSettings = Omit<
     StatusDialogDeps,
-    "kernelClient" | "unservedAddresses" | "isNamedDaemon"
+    "kernelClient" | "unservedAddresses" | "isNamedDaemon" | "foldsNothing"
 >;
 
 export type RegisterCtxStatusDeps = DaemonSessionDeps &
@@ -86,6 +85,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 kernelClient: deps.kernelClient,
                 unservedAddresses: deps.unservedAddresses,
                 isNamedDaemon: deps.isNamedDaemon,
+                foldsNothing: deps.foldsNothing,
                 ...settings,
                 // A root that is refused by the time of a refresh leaves the dialog as it stands: a refresh that fails keeps its detail.
                 projectSettings: () => {
@@ -213,7 +213,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                         daemonStatus,
                         dialogDeps.memoryNotice,
                         projectOff,
-                        asksNoModel(deps.unservedAddresses?.()),
+                        Boolean(deps.compactionOff) || deps.foldsNothing?.(),
                     ),
                 ].filter((text) => text !== undefined);
                 if (memory.length > 0) lines.push("", `**Memory:** ${memory.join(" ")}`);

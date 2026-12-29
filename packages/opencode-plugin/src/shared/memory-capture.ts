@@ -323,7 +323,7 @@ export function projectCaptureOffText(
  * While capture is off, by `capture`, it says so and neither `notice` nor that rule stands, also where nothing waits: the
  * user has no other place to see it. Its words then are `projectOff`, of {@link projectCaptureOffText}, where there is one,
  * and behind them that the session is still summarized, by {@link isStillSummarized} and not where it `isUnsummarized`: a
- * subagent's, of which the daemon summarizes none, and one for which it asks no model.
+ * subagent's, and one for which its harness knows that no summary can come.
  * This session gives nothing to a model for it then, so a model that is missing does not matter. What the store of sources
  * and the reviews do goes by switches of their own, of which this says nothing.
  */

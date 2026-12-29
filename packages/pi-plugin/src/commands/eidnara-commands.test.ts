@@ -5,7 +5,6 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
 import * as loggerModule from "@eidnara/opencode/shared/logger";
-import { NO_KEY, UNKNOWN_ADDRESS } from "@eidnara/opencode/shared/moved-address";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "@eidnara/opencode/testing/checkout-tree";
 import { plain } from "@eidnara/opencode/testing/plain";
 import { createFakePi, fakeContext, fakeKernelResolver } from "../__tests__/test-utils";
@@ -434,8 +433,8 @@ describe("Pi /eidnara-status", () => {
         );
     });
 
-    // Rejects the sentence beside one that says that the session gets no summaries, and its loss where a model is asked.
-    it("says that a session is still summarized while capture is off and a model is asked, in its dialog and in the text", async () => {
+    // Rejects the sentence where no summary can come, and its loss where a model is asked.
+    it("says that a session is still summarized while capture is off and a summary can come, in its dialog and in the text", async () => {
         const off =
             "Automatic capture is off: it takes nothing from what you say in this session now.";
         const still =
@@ -443,15 +442,19 @@ describe("Pi /eidnara-status", () => {
         const summary = "fold authority eidnara; user config none; session ses: idle";
         const status = { ...DAEMON_STATUS, capture: "off", summary };
         const module = fakeModuleClient(() => ({ result: status }));
-        for (const [unserved, isSummarized] of [
-            [undefined, true],
-            [{ openai: "https://gateway.example" }, true],
-            [{ openai: NO_KEY }, false],
-            [UNKNOWN_ADDRESS, false],
+        for (const [isUnfolded, compactionOff, isSummarized] of [
+            [undefined, undefined, true],
+            [false, undefined, true],
+            [true, undefined, false],
+            // Pi shows no dialog then, and the text answers in its place.
+            [false, "the configuration is refused", false],
         ] as const) {
             const { pi, run } = harness();
-            const unservedAddresses = () => unserved;
-            registerCtxStatusCommand(pi, { ...statusDeps(module.client), unservedAddresses });
+            const foldsNothing = isUnfolded === undefined ? undefined : () => isUnfolded;
+            registerCtxStatusCommand(pi, {
+                ...statusDeps(module.client, compactionOff),
+                ...(foldsNothing && { foldsNothing }),
+            });
             let drawn = "";
             const { ui } = dialogUi(async (dialog) => {
                 drawn = dialog
@@ -461,10 +464,10 @@ describe("Pi /eidnara-status", () => {
             });
             await run("eidnara-status", "", { hasUI: true, ui });
             const [entry] = await run("eidnara-status", "", { hasUI: false, mode: "print" });
-            for (const text of [drawn, entry?.text ?? ""]) {
+            expect(drawn === "").toBe(compactionOff !== undefined);
+            for (const text of [...(drawn === "" ? [] : [drawn]), entry?.text ?? ""]) {
                 expect(text).toContain(isSummarized ? `${off} ${still}` : off);
                 expect(text.includes(still)).toBe(isSummarized);
-                expect(text.includes("gets no summaries")).toBe(!isSummarized);
             }
         }
     });

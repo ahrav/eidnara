@@ -46,7 +46,6 @@ import {
     formatAwsCredentialsHealth,
 } from "@eidnara/opencode/shared/source-health";
 import {
-    asksNoModel,
     type RefusedModels,
     refusedModelNotices,
     type SummarizerNotice,
@@ -113,6 +112,7 @@ export interface StatusDialogDeps {
     /** See `DaemonSessionDeps`. */
     unservedAddresses?: (() => UnservedAddresses | undefined) | undefined;
     isNamedDaemon?: boolean | undefined;
+    foldsNothing?: (() => boolean) | undefined;
 }
 
 interface StatusDialogDetail extends ReturnType<typeof memoryCounts> {
@@ -647,7 +647,7 @@ export function buildPiStatusDetail(
                 daemonStatus,
                 deps.memoryNotice,
                 deps.projectCaptureOff,
-                asksNoModel(deps.unservedAddresses?.()),
+                deps.foldsNothing?.(),
             ),
         ]
             .filter((text) => text !== undefined)

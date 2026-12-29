@@ -208,7 +208,12 @@ describe("Pi start notice delivery order", () => {
         const callSpy = spyOn(
             moduleTransport.HostModuleTransport.prototype,
             "call",
-        ).mockImplementation(async () => ({ history_summarizer }));
+        ).mockImplementation(async () => ({
+            history_summarizer,
+            capture: "off",
+            summary: "fold authority eidnara; user config none; session ses: idle",
+        }));
+        const still = "A long session is still summarized by the summarizer model";
         const statusText = async () => {
             shown.length = 0;
             const sessionManager = { getSessionId: () => "ses-pi-moved", ...branchReader([]) };
@@ -219,6 +224,7 @@ describe("Pi start notice delivery order", () => {
             const differs = { credentialDifferences: { anthropic: "differs" } } as const;
             answered?.(differs, Uint8Array.of(1), { anthropic: gateway });
             expect(await statusText()).toContain("sends the calls to anthropic to gateway.example");
+            expect(await statusText()).toContain(still);
             // Also what no try has shown yet.
             history_summarizer = {};
             const keyless = "Eidnara's daemon has no OPENAI_API_KEY, this session shows none";
@@ -226,6 +232,8 @@ describe("Pi start notice delivery order", () => {
             const answer = { credentialDifferences: {}, keyless: ["openai"] } as const;
             answered?.(answer, Uint8Array.of(1), {});
             expect(await statusText()).toContain(keyless);
+            // The daemon asks the first model of the chain and no other, so no summary can come.
+            expect(await statusText()).not.toContain(still);
             // Another list, by which the daemon goes at once, and no route opens for it.
             writeFileSync(file, '{ "history_summarizer": { "model": "anthropic/m" } }');
             expect(await statusText()).not.toContain(keyless);

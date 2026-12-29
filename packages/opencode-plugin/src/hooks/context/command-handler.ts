@@ -57,7 +57,7 @@ import { RECOMP_OFF } from "../../shared/recomp-command";
 import { answerSession, dropGivenBackPrompt, notifySession } from "../../shared/rpc-notifications";
 import { shellQuote } from "../../shared/shell-quote";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../../shared/source-health";
-import { asksNoModel, summarizerNotice, summaryOutage } from "../../shared/summarizer-failure";
+import { summarizerNotice, summaryOutage } from "../../shared/summarizer-failure";
 import {
     formatTailHygiene,
     resolveTailHygieneStatus,
@@ -935,7 +935,8 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                 const offers = deps.offersCapture?.() === true && !isSubagent;
                 // What is said in a subagent's session is never taken, whatever a file says.
                 const projectOff = isSubagent ? undefined : deps.projectCaptureOff?.(sessionId);
-                const isUnsummarized = isSubagent || asksNoModel(deps.unservedAddresses?.());
+                const isUnsummarized =
+                    isSubagent || Boolean(deps.compactionOff) || deps.foldsNothing?.(sessionId);
                 const memory = [
                     deps.memoryOffUnread ??
                         memoryOffBeside(rustStatus, deps.memoryOffWritten?.(sessionId), projectOff),

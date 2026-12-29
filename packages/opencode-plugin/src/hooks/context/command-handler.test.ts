@@ -11,7 +11,6 @@ import { KernelClient } from "../../shared/kernel-client";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { openCodeCaptureMessages } from "../../shared/memory-capture";
 import { runMemoryMarkCommand } from "../../shared/memory-mark-command";
-import { NO_KEY, UNKNOWN_ADDRESS } from "../../shared/moved-address";
 import {
     __resetNotificationStateForTests,
     __setAnswerWaitForTests,
@@ -835,22 +834,22 @@ describe("createEidnaraCommandHandler", () => {
             expect(text).not.toContain("verified copy");
         });
 
-        it("says that a session is still summarized while capture is off only where a model is asked for it", async () => {
+        // Rejects the sentence where no summary can come, and its loss where a model is asked.
+        it("says that a session is still summarized while capture is off only where a summary can come", async () => {
             const still =
                 "Automatic capture is off: it takes nothing from what you say in this session now. A long session is still summarized by the summarizer model, and what you type is still kept with its history.";
             const summary = "fold authority eidnara; user config none; session ses: idle";
-            for (const [unserved, isSummarized] of [
-                [{ openai: "https://gateway.example" }, true],
-                [{ openai: NO_KEY }, false],
-                [UNKNOWN_ADDRESS, false],
+            for (const [extra, isSummarized] of [
+                [{}, true],
+                [{ foldsNothing: (sessionId: string) => sessionId === "ses-other" }, true],
+                [{ foldsNothing: () => true }, false],
+                [{ compactionOff: "the configuration is refused" }, false],
             ] as const) {
-                const { run } = setup(() => ({ ...STATUS_RESPONSE, capture: "off", summary }), {
-                    unservedAddresses: () => unserved,
-                });
+                const status = { ...STATUS_RESPONSE, capture: "off", summary };
+                const { run } = setup(() => status, extra);
                 const text = await answerOf(run("eidnara-status", "ses-status-asks-none"));
                 expect(text).toContain("**Memory:** Automatic capture is off: it takes nothing");
                 expect(text.includes(still)).toBe(isSummarized);
-                expect(text.includes("gets no summaries")).toBe(!isSummarized);
             }
         });
 

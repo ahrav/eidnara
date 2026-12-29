@@ -75,7 +75,11 @@ import {
 } from "@eidnara/opencode/shared/asked-models";
 import { BoundedSessionMap } from "@eidnara/opencode/shared/bounded-session-map";
 import { createCommandLifetimes } from "@eidnara/opencode/shared/command-lifetimes";
-import { createRouteNotices, unservedByAnswer } from "@eidnara/opencode/shared/credential-notice";
+import {
+    createRouteNotices,
+    foldsNothing,
+    unservedByAnswer,
+} from "@eidnara/opencode/shared/credential-notice";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { piModelRefToCanonical } from "@eidnara/opencode/shared/harness-provider-map";
 import { closeProcessHostClients } from "@eidnara/opencode/shared/host-client/owner";
@@ -743,11 +747,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         environment,
     };
     let unserved: (() => UnservedAddresses) | undefined;
+    let isUnfolded = false;
     // The connection file is user-tier configuration, so one daemon client serves every project in this process.
     const moduleClient: HostModuleClient = createHostModuleClient(
         config.host?.connection_file,
         (answer, daemonId, moved) => {
             unserved = unservedByAnswer(config, answer, moved, named);
+            // Without the addresses the daemon calls no model for the session.
+            isUnfolded = moved === undefined || foldsNothing(config, answer);
             const notice = routeNotices.answered(config, answer, daemonId, moved);
             if (notice !== undefined) log.warn(`[eidnara] ${notice}`);
             // A daemon serves this process, so what waits and says that it gets none is over.
@@ -763,6 +770,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         compactionOff: compactionOffText(foldAuthorityOf(loaded)),
         unservedAddresses: () => unserved?.(),
         isNamedDaemon: config.host?.connection_file !== undefined,
+        foldsNothing: () => isUnfolded,
     };
 
     type ResolvedPiProjectDeps = {

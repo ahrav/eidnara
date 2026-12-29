@@ -27,7 +27,6 @@ import { KernelClient, type KernelMemorySnapshot, unavailable } from "../shared/
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../shared/kernel-client-testing/fake-kernel";
 import { MEMORY_EXTRACTION_WAITS_NOTICE, SETTINGS_REFUSED_NOTICE } from "../shared/memory-capture";
-import { NO_KEY, UNKNOWN_ADDRESS } from "../shared/moved-address";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import {
     formatMemoryCount,
@@ -403,30 +402,6 @@ describe("registerRpcHandlers", () => {
         }
     });
 
-    test("status-detail says that a session is still summarized while capture is off only where a model is asked for it", async () => {
-        const summary = "fold authority eidnara; user config none; session ses: idle";
-        const live = createLiveSessionState();
-        const { handlers } = register({}, { ...DAEMON_STATUS, capture: "off", summary }, live);
-        const off =
-            "Automatic capture is off: it takes nothing from what you say in this session now.";
-        for (const [unserved, said] of [
-            [
-                { openai: "https://gateway.example" },
-                `${off} A long session is still summarized by the summarizer model, and what you type is still kept with its history.`,
-            ],
-            [{ openai: NO_KEY }, off],
-            [UNKNOWN_ADDRESS, off],
-        ] as const) {
-            live.unservedAddresses = () => unserved;
-            const sessionId = "ses-handler-asks-none";
-            const detail = (await handlers.get("status-detail")?.({
-                sessionId,
-            })) as never as StatusDetail;
-            expect(detail.memoryNotice).toBe(said);
-            expect(detail.summarizerNotice?.unasked === true).toBe(said === off);
-        }
-    });
-
     test("status-detail says how many messages wait for a model, and since when", async () => {
         const waiting_messages = { count: 2, oldest_at_ms: Date.now() - 60_000 };
         const chain = { history_summarizer: { model: "provider/summarizer" } };
@@ -509,6 +484,44 @@ describe("registerRpcHandlers", () => {
         };
         return { authority, published };
     }
+
+    // Rejects the sentence where no summary can come, and its loss where a model is asked.
+    test("status-detail says that a session is still summarized while capture is off only where a summary can come", async () => {
+        const summary = "fold authority eidnara; user config none; session ses: idle";
+        const off =
+            "Automatic capture is off: it takes nothing from what you say in this session now.";
+        const both = `${off} A long session is still summarized by the summarizer model, and what you type is still kept with its history.`;
+        const [here, nowhere] = [process.cwd(), join(tmpdir(), "eidnara-no-instance")];
+        for (const [at, foldsNothing, startup, sessionId, said] of [
+            [here, false, "eidnara", "ses-main", both],
+            [here, true, "eidnara", "ses-main", off],
+            [here, false, "native", "ses-main", off],
+            [here, false, "eidnara", "ses-child", off],
+            // The daemon that answers for a session of no instance is the one that this instance speaks with.
+            [nowhere, false, "eidnara", "ses-elsewhere", both],
+            [nowhere, true, "eidnara", "ses-elsewhere", off],
+        ] as const) {
+            const live = createLiveSessionState();
+            live.foldsNothing = () => foldsNothing;
+            live.subagentSessions.add("ses-child");
+            const authority = {
+                ...foldAuthority([]),
+                startup: { kind: startup, reason: "a cause" },
+            };
+            const status = { ...DAEMON_STATUS, capture: "off" as const, summary };
+            const { handlers } = register({}, status, live, authority, undefined, here, () => at);
+            const detail = (await handlers.get("status-detail")?.({
+                sessionId,
+            })) as never as StatusDetail;
+            expect([at, foldsNothing, startup, sessionId, detail.memoryNotice]).toEqual([
+                at,
+                foldsNothing,
+                startup,
+                sessionId,
+                said,
+            ]);
+        }
+    });
 
     test("a pending authority reaches both RPCs, and the poll alone raises a warn conflict", async () => {
         const { authority, published } = recordedAuthority();
@@ -774,15 +787,11 @@ describe("registerRpcHandlers", () => {
                 expect((await poll(`ses-off-${at.length}`)).notice).toStartWith(said);
                 end();
             }
-            // Nothing that is said in a subagent's session is ever taken, and the daemon summarizes none of it.
-            const summary = "fold authority eidnara; user config none; session ses: idle";
-            const { terminal, other, poll, end } = two(() => otherAt, { capture: "off", summary });
+            // Nothing that is said in a subagent's session is ever taken.
+            const { terminal, other, poll, end } = two(() => otherAt, { capture: "off" });
             for (const { live } of [terminal, other]) live.subagentSessions.add("ses-off-child");
-            expect((await poll("ses-off-child")).notice).toBe(
-                "Automatic capture is off: it takes nothing from what you say in this session now.",
-            );
-            expect((await poll("ses-off-main")).notice).toEndWith(
-                " A long session is still summarized by the summarizer model, and what you type is still kept with its history.",
+            expect((await poll("ses-off-child")).notice).toStartWith(
+                "Automatic capture is off: it takes nothing",
             );
             end();
         });
