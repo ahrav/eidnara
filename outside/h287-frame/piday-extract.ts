@@ -14,7 +14,7 @@ const configHome = join(work, "config");
 mkdirSync(join(configHome, "eidnara"), { recursive: true });
 writeFileSync(
     join(configHome, "eidnara", "eidnara.jsonc"),
-    JSON.stringify({ host: { connection_file: connectionFile }, source_capture: { enabled: true }, history_summarizer: { model: "faux/faux-model" } }),
+    JSON.stringify({ host: { connection_file: connectionFile }, source_capture: { enabled: process.env.H287_NO_SOURCE_CAPTURE !== "1" }, history_summarizer: { model: "faux/faux-model" } }),
 );
 process.env.XDG_CONFIG_HOME = configHome;
 
