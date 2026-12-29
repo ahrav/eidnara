@@ -1,0 +1,50 @@
+  ┃    Eidnara is running with a configuration warning:
+  ┃                                                                                                           Harbour notes
+  ┃  • configuration root mismatch: the daemon reads /data/tsw/tmp/h239.btWK33/h/mira/.config/eidnara/
+  ┃  eidnara.jsonc and this plugin reads /data/tsw/tmp/h239.btWK33/h/otto/.config/eidnara/eidnara.jsonc;      Context
+  ┃  run `eidnara daemon restart`.                                                                            3,010 tokens
+  ┃                                                                                                           2% used
+  ┃  Fix: run `eidnara doctor`                                                                                $0.02 spent
+  ┃
+
+  ┃                                                                                                             ▼ Eidnara                   v0.1.0
+  ┃  Keep the staging port under the name ironbarrow.
+  ┃                                                                                                            ⚠ configuration root mismatch: run
+                                                                                                               `eidnara daemon restart`
+     Understood. (scripted answer 93)
+                                               ⚡ Eidnara Status v0.1.0                                        2.0% / 65%                3K / 150K
+     ▣  Build · Claude Haiku 4.5 (US) · 70ms
+                                               ⚠ configuration root mismatch: the daemon reads /data/ █        HistorySegments              9 (0%)
+  ┃                                            tsw/tmp/h239.btWK33/h/mira/.config/eidnara/eidnara.    █        Everything else*          3K (100%)
+  ┃  Store every fixture under the folder nam  jsonc and this plugin reads /data/tsw/tmp/h239.btWK33/ █        * System prompt, tools, memory and
+  ┃                                            h/otto/.config/eidnara/eidnara.jsonc; run `eidnara     █        conversation, not measured apart.
+                                               daemon restart`.                                       █        Hygiene excludes reasoning.
+     Understood. (scripted answer 94)          Capture is on: Eidnara takes in what you say in this   █        Hygiene           0.0% · 0 / 30 tok
+                                               session for memory.                                    █
+     ▣  Build · Claude Haiku 4.5 (US) · 69ms                                                          █        HistorySummarizer              idle
+                                               2.0% / 65%                            3K / 150K tokens █        HistorySegments                   0
+  ┃                                            Context: 3k / 150k usable (2.0%) — window 200k − 50k   █
+  ┃  From now on store every fixture under th  output reserve [shared_upfront]                        █        Memory
+  ┃                                                                                                   █        Memories      11, 2 by search alone
+                                               HistorySegments (0)                           9 (0.3%) █        Count of  …239.btWK33/shared/harbor
+     Understood. (scripted answer 95)          Everything else*                            3K (99.7%) █
+                                               * System prompt, tools, memory and conversation, not            Stats
+     ▣  Build · Claude Haiku 4.5 (US) · 66ms   measured apart. Hygiene excludes reasoning.                     Total tokens                     3K
+                                               Hygiene                              0.0% · 0 / 30 tok
+  ┃                                            HistorySummarizer                                 idle
+  ┃  Search your memory for: fixture                                                                          LSP
+  ┃                                            Tags                         Reductions                        LSPs are disabled
+                                               Total                  10    Execute threshold     65%
+     ⚙ eidnara_search [query=fixture]
+                                               Pending Queue                Context Details
+     Understood. (scripted answer 97)          Drops                   0    Protected tags         20
+                                                                            Subagent               no
+     ▣  Build · Claude Haiku 4.5 (US) · 156ms  Cache TTL
+                                               Configured             5m    History Compression
+  ┃                                            Last response     11s ago    Boundary           absent
+  ┃                                            Remaining            289s    Coverage ordinal     none
+  ┃                                            Auto-execute at TTL or       HistorySegments         0         /data/tsw/tmp/h239.btWK33/shared/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed               ≥65%            History block      ~9 tok         harbor:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h239.btWK33/shared/harbor     ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+

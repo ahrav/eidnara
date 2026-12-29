@@ -1,0 +1,50 @@
+
+     ▣  Build · Claude Haiku 4.5 (US) · 146ms                                                                 Harbour notes
+
+  ┃                                                                                                           Context
+  ┃  Search your memory for: migration                                                                        3,010 tokens
+  ┃                                                                                                           2% used
+                                                                                                              $0.04 spent
+     ⚙ eidnara_search [query=migration]
+
+     Understood. (scripted answer 72)                                                                           ▼ Eidnara                   v0.1.0
+
+     ▣  Build · Claude Haiku 4.5 (US) · 134ms                                                                  2.0% / 65%                3K / 150K
+
+  ┃                                                                                                            HistorySegments              9 (0%)
+  ┃  Search your memory for: fixture           Eidnara Memory                                                  Everything else*          3K (100%)
+  ┃                                                                                                            * System prompt, tools, memory and
+                                               6 memories of /data/tsw/tmp/h239.btWK33/shared/harbor,          conversation, not measured apart.
+     ⚙ eidnara_search [query=fixture]          page 1 of 2.                                                    Hygiene excludes reasoning.
+                                                                                                               Hygiene           0.0% · 0 / 27 tok
+     Understood. (scripted answer 74)          - mem_26934390446cefcc2114f5893e4c57ec
+                                                 block: User stated: From now on store every fixture           HistorySummarizer              idle
+     ▣  Build · Claude Haiku 4.5 (US) · 132ms  under the folder named oxlip.                                   HistorySegments                   0
+                                               - mem_738e445a13c2bce1f5e5266d37d3d8d7
+  ┃                                              block: User stated: Keep the staging port under the           Memory
+  ┃  Search your memory for: linter            name ironbarrow.                                                Memories       6, 1 by search alone
+  ┃                                            - mem_c7de7b7e2722db03eb9028b862cf8412                          Count of  …239.btWK33/shared/harbor
+                                                 block: User stated: Name every migration file with
+     ⚙ eidnara_search [query=linter]           the prefix foxglove.                                            Stats
+                                                                                                               Total tokens                     3K
+     Understood. (scripted answer 76)          This checkout was made today. Memory is kept by path:
+                                               anything that was stated at this path before then is
+     ▣  Build · Claude Haiku 4.5 (US) · 133ms  listed by /eidnara-memory-mark list and can be given           LSP
+                                               to the agent. /eidnara-memory-mark mark_stale ID takes         LSPs are disabled
+  ┃                                            one out of the block.
+  ┃  Search your memory for: commit message    Next page:
+  ┃                                            /eidnara-memory-mark list 2
+                                               "block": the agent can be given it when your next
+     ⚙ eidnara_search [query=commit message]   session here starts, while memory.auto_inject.enabled
+                                               is on.
+     Understood. (scripted answer 78)          Find one by words of its text or by its id:
+                                               /eidnara-memory-mark list WORDS
+     ▣  Build · Claude Haiku 4.5 (US) · 130ms  Take one out of the block. You confirm it first, and
+                                               it stays listed here:
+  ┃                                            /eidnara-memory-mark mark_stale ID
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h239.btWK33/shared/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed                                                                 harbor:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h239.btWK33/shared/harbor     ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+

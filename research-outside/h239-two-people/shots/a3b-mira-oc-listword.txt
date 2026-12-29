@@ -1,0 +1,50 @@
+
+  ┃                                                                                                           Harbour notes
+  ┃  Name every migration file with the prefix dovetail.
+  ┃                                                                                                           Context
+                                                                                                              3,010 tokens
+     Understood. (scripted answer 110)                                                                        2% used
+                                                                                                              $0.02 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 1.4s
+
+  ┃                                                                                                             ▼ Eidnara                   v0.1.0
+  ┃  Keep the staging port under the name heronsgate.
+  ┃                                                                                                            2.0% / 65%                3K / 150K
+
+     Understood. (scripted answer 111)                                                                         HistorySegments              9 (0%)
+                                               Eidnara Memory                                                  Everything else*          3K (100%)
+     ▣  Build · Claude Haiku 4.5 (US) · 70ms                                                                   * System prompt, tools, memory and
+                                               1 of 9 memories of /data/tsw/tmp/h239.btWK33/shared/            conversation, not measured apart.
+  ┃                                            harbor with "heronsgate".                                       Hygiene excludes reasoning.
+  ┃  Store every fixture under the folder nam                                                                  Hygiene           0.0% · 0 / 32 tok
+  ┃                                            - mem_96768b398c490a34bb764d45625b6767
+                                                 block: User stated: Keep the staging port under the           HistorySummarizer              idle
+     Understood. (scripted answer 112)         name heronsgate.                                                HistorySegments                   0
+
+     ▣  Build · Claude Haiku 4.5 (US) · 67ms   This checkout was made today. Memory is kept by path:           Memory
+                                               anything that was stated at this path before then is            Memories       9, 2 by search alone
+  ┃                                            listed by /eidnara-memory-mark list and can be given            Count of  …239.btWK33/shared/harbor
+  ┃  From now on store every fixture under th  to the agent. /eidnara-memory-mark mark_stale ID takes
+  ┃                                            one out of the block.                                           Stats
+                                               "block": the agent can be given it when your next               Total tokens                     3K
+     Understood. (scripted answer 113)         session here starts, while memory.auto_inject.enabled
+                                               is on.
+     ▣  Build · Claude Haiku 4.5 (US) · 67ms   Find one by words of its text or by its id:                    LSP
+                                               /eidnara-memory-mark list WORDS                                LSPs are disabled
+  ┃                                            Take one out of the block. You confirm it first, and
+  ┃  Search your memory for: fixture           it stays listed here:
+  ┃                                            /eidnara-memory-mark mark_stale ID
+
+     ⚙ eidnara_search [query=fixture]
+
+     Understood. (scripted answer 115)
+
+     ▣  Build · Claude Haiku 4.5 (US) · 147ms
+
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h239.btWK33/shared/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed                                                                 harbor:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h239.btWK33/shared/harbor     ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+

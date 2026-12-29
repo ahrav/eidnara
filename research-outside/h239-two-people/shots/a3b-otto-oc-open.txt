@@ -1,0 +1,17 @@
+
+                                                                                         ▄
+                                                        █▀▀█ █▀▀█ █▀▀█ █▀▀▄ █▀▀▀ █▀▀█ █▀▀█ █▀▀█
+                                                        █  █ █  █ █▀▀▀ █  █ █    █  █ █  █ █▀▀▀
+                                                        ▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀
+
+                                      ┃
+                                      ┃  Ask anything… "Fix a TODO in the codebase"
+                                      ┃
+                                      ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock
+                                      ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+                                                                                      tab agents  ctrl+p commands
+
+                                                ● Tip Themes support dark/light variants for both modes
+
+  /data/tsw/tmp/h239.btWK33/shared/harbor:main                                                                                                1.19.6
+

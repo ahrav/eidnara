@@ -1,0 +1,50 @@
+
+  ┃                                                                                                           Harbour notes
+  ┃  Name every migration file with the prefix dovetail.
+  ┃                                                                                                           Context
+                                                                                                              3,010 tokens
+     Understood. (scripted answer 110)                                                                        2% used
+                                                                                                              $0.02 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 1.4s
+
+  ┃                                                                                                             ▼ Eidnara                   v0.1.0
+  ┃  Keep the staging port under the name heronsgate.
+  ┃                                                                                                            2.0% / 65%                3K / 150K
+
+     Understood. (scripted answer 111)                                                                         HistorySegments              9 (0%)
+                                               ⚡ Eidnara Status v0.1.0                                        Everything else*          3K (100%)
+     ▣  Build · Claude Haiku 4.5 (US) · 70ms                                                                   * System prompt, tools, memory and
+                                               Capture is on: Eidnara takes in what you say in this   █        conversation, not measured apart.
+  ┃                                            session for memory.                                    █        Hygiene excludes reasoning.
+  ┃  Store every fixture under the folder nam                                                         █        Hygiene           0.0% · 0 / 32 tok
+  ┃                                            2.0% / 65%                            3K / 150K tokens █
+                                               Context: 3k / 150k usable (2.0%) — window 200k − 50k   █        HistorySummarizer              idle
+     Understood. (scripted answer 112)         output reserve [shared_upfront]                        █        HistorySegments                   0
+                                                                                                      █
+     ▣  Build · Claude Haiku 4.5 (US) · 67ms   HistorySegments (0)                           9 (0.3%) █        Memory
+                                               Everything else*                            3K (99.7%) █        Memories       9, 2 by search alone
+  ┃                                            * System prompt, tools, memory and conversation, not   █        Count of  …239.btWK33/shared/harbor
+  ┃  From now on store every fixture under th  measured apart. Hygiene excludes reasoning.            █
+  ┃                                            Hygiene                              0.0% · 0 / 32 tok █        Stats
+                                               HistorySummarizer                                 idle █        Total tokens                     3K
+     Understood. (scripted answer 113)                                                                █
+                                               Tags                         Reductions                █
+     ▣  Build · Claude Haiku 4.5 (US) · 67ms   Total                  10    Execute threshold     65%         LSP
+                                                                                                              LSPs are disabled
+  ┃                                            Pending Queue                Context Details
+  ┃  Search your memory for: fixture           Drops                   0    Protected tags         20
+  ┃                                                                         Subagent               no
+                                               Cache TTL
+     ⚙ eidnara_search [query=fixture]          Configured             5m    History Compression
+                                               Last response     11s ago    Boundary           absent
+     Understood. (scripted answer 115)         Remaining            289s    Coverage ordinal     none
+                                               Auto-execute at TTL or       HistorySegments         0
+     ▣  Build · Claude Haiku 4.5 (US) · 147ms               ≥65%            History block      ~9 tok
+                                                                            Budget ~15K tok (0% used)
+  ┃                                            Memory
+  ┃                                            Memories 9, 2 by search
+  ┃                                                     alone                                                 /data/tsw/tmp/h239.btWK33/shared/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed  Count of …239.btWK33/                                          harbor:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h239.btWK33/shared/harbor     ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+

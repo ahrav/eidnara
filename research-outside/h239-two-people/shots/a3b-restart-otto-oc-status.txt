@@ -1,0 +1,49 @@
+
+                                                                                                              New session - 2026-12-29T06:45:15.
+                                                                                                              160Z
+
+                                                                                                              Context
+                                                                                                              0 tokens
+                                                                                                              0% used
+                                                                                                              $0.00 spent
+
+                                                                                                                ▼ Eidnara                   v0.1.0
+
+                                                                                                               ⚠ configuration root mismatch: run
+                                                                                                               `eidnara daemon restart`
+                                               ⚡ Eidnara Status v0.1.0
+                                                                                                               HistorySummarizer              idle
+                                               ⚠ configuration root mismatch: the daemon reads /data/ █        HistorySegments                   0
+                                               tsw/tmp/h239.btWK33/h/mira/.config/eidnara/eidnara.    █
+                                               jsonc and this plugin reads /data/tsw/tmp/h239.btWK33/ █        Memory
+                                               h/otto/.config/eidnara/eidnara.jsonc; run `eidnara     █        Memories      10, 2 by search alone
+                                               daemon restart`.                                       █        Count of  …239.btWK33/shared/harbor
+                                               Capture is on: Eidnara takes in what you say in this   █
+                                               session for memory.                                    █        Stats
+                                                                                                      █        Total tokens                      0
+                                               0.0% / 65%                                0 / ? tokens █
+                                                                                                      █
+                                               * System prompt, tools, memory and conversation, not   █       LSP
+                                               measured apart. Hygiene excludes reasoning.            █       LSPs are disabled
+                                               HistorySummarizer                                 idle █
+                                                                                                      █
+                                               Tags                         Reductions                █
+                                               Total                   0    Execute threshold     65% ▀
+
+                                               Pending Queue                Context Details
+                                               Drops                   0    Protected tags         20
+                                                                            Subagent               no
+                                               Cache TTL
+                                               Configured             5m    History Compression
+                                               Last response       never    Boundary           absent
+                                               Remaining              0s    Coverage ordinal     none
+                                               Auto-execute at TTL or       HistorySegments         0
+                                                            ≥65%            History block      ~0 tok
+
+  ┃                                            Memory
+  ┃                                            Memories 10, 2 by search
+  ┃                                                     alone                                                 /data/tsw/tmp/h239.btWK33/shared/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed  Count of …239.btWK33/                                          harbor:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h239.btWK33/shared/harbor     ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+

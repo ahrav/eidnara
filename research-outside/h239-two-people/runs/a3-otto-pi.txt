@@ -1,0 +1,139 @@
+== session 1, the agent's search for 'zone' (tool result):
+§13§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "zone":
+
+[1] [memory] score=1.00 id=mem_cc349f2a10f1428ba8c2d04a71bef110 category=PROJECT_RULES match=lexical
+User stated: From now on print every timestamp in the zone named pewterlow.
+{"anchor":"anchored","citation":"source_capture_off","message":"3f53a548","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"From now on print every timestamp in the zone named pewterlow.","session":"standup-a3","source":"memory_capture","speaker":"user"}
+== id of the linter rule from the list: mem_832ab4a816b21ebc8e129ea3ca93db23
+== erase-record, first run:
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit 1
+== erase-record, second run:
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit 0
+== session 2, first request seq=71, the <project-memory> block:
+<project-memory>
+<PROJECT_RULES>
+mem_58b3b27f2b0d818b9c131368338d50d4: User stated: Every commit message in this repository starts with the word brackenmoor.
+mem_cc349f2a10f1428ba8c2d04a71bef110: User stated: From now on print every timestamp in the zone named pewterlow.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== words in that block:  O:brackenmoor O:pewterlow
+== words in the whole first request:  O:brackenmoor O:pewterlow
+== session 2, the agent's search for linter, behind the erase of this person's own linter rule (tool result):
+§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+No results found for "linter" in the memories of /data/tsw/tmp/h239.btWK33/shared/harbor.
+== words in it:  (none of either)
+== session 2, the agent's search for 'commit message' (tool result):
+§7§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "commit message":
+
+[1] [memory] score=1.00 id=mem_58b3b27f2b0d818b9c131368338d50d4 category=PROJECT_RULES match=lexical
+User stated: Every commit message in this repository starts with the word brackenmoor.
+{"anchor":"anchored","citation":"source_capture_off","message":"01f6428a","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Every commit message in this repository starts with the word brackenmoor.","session":"standup-a3","source":"memory_capture","speaker":"user"}
+== words in it:  O:brackenmoor
+== session 2, /eidnara-memory-mark list (screen):
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  3 memories of /data/tsw/tmp/h239.btWK33/shared/harbor, page 1 of 1.
+
+  - mem_cc349f2a10f1428ba8c2d04a71bef110
+    block: User stated: From now on print every timestamp in the zone named pewterlow.
+  - mem_58b3b27f2b0d818b9c131368338d50d4
+    block: User stated: Every commit message in this repository starts with the word brackenmoor.
+  - mem_f434236d548afb332fe4a25bc1eb8664
+    not in block (written with the memory tool; a search finds it): The cache of this project is named sedgewick.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and
+  the block must be on).
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h239.btWK33/shared/harbor (main) • daily
+↑15k ↓50 $0.017 1.5%/200k (auto)                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on
+== words in the list screen:  O:brackenmoor O:pewterlow O:sedgewick
+== session 2, /eidnara-status (screen):
+ Understood. (scripted answer 50)
+
+ Search your memory for: commit message
+
+ eidnara_search query="commit message"
+ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+ Found 1 result for "commit message"╭────────────────────────────────────────────────────────────────────────────╮
+                                    │ ⚡ Eidnara Status   v0.1.0                                                 │
+ [1] [memory] score=1.00 id=mem_58b3│                                                                            │
+ User stated: Every commit message i│ Context  2.0% · 3K / 150K tokens                                           │
+ {"anchor":"anchored","citation":"so│ Window 200k − 50k output reserve [shared_upfront]                          │aude-haiku-4-5-20251001-v1:0","quot
+ e":"Every commit message in this re│ Hygiene 0.0% · 0 / 11 tok                                                  │emory_capture","speaker":"user"}
+                                    │ ██████████████████████████████████████████████████████████████████████████ │
+                                    │ System   494 (16.5%)                                                       │
+ Understood. (scripted answer 52)   │ HistorySegments (0)   5 (0.2%)                                             │
+                                    │ Tool Defs   2.5K (83.4%)                                                   │
+                                    │ * With reasoning and memory, not counted apart; hygiene excludes reasoning │
+  [/eidnara-memory-mark]            │                                                                            │
+  ## Eidnara Memory                 │ Counts: 0 history_segments · memories 3, 1 by search alone                 │
+                                    │ Memory of /data/tsw/tmp/h239.btWK33/shared/harbor                          │
+  3 memories of /data/tsw/tmp/h239.b│ This checkout was made today. Memory is kept by path: anything that was    │
+                                    │ stated at this path before then is listed by /eidnara-memory-mark list and │
+  - mem_cc349f2a10f1428ba8c2d04a71be│ can be given to the agent. /eidnara-memory-mark mark_stale ID takes one    │
+    block: User stated: From now on │ out of the block.                                                          │
+  - mem_58b3b27f2b0d818b9c131368338d│ HistorySummarizer: idle                                                    │
+    block: User stated: Every commit│ Pending drops: 0                                                           │
+  - mem_f434236d548afb332fe4a25bc1eb│ AWS credentials: environment ready                                         │
+    not in block (written with the m│ Capture is on: Eidnara takes in what you say in this session for memory.   │
+                                    │                                                                            │
+  This checkout was made today. Memo│ Context                                                                    │d by /eidnara-memory-mark list and
+  can be given to the agent. /eidnar│ Execute threshold 65%                                                      │
+  "block": the agent can be given it│ Protected tags 20 · Subagent no · History block ~5 tok                     │
+  A memory written with the memory t│ History compression budget ~14.6K tok (0% used)                            │plain sentence (memory capture and
+  the block must be on).            │                                                                            │
+  Find one by words of its text or b│ Press Escape to close                                                      │
+  /eidnara-memory-mark list WORDS   ╰────────────────────────────────────────────────────────────────────────────╯
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h239.btWK33/shared/harbor (main) • daily
+↑15k ↓50 $0.017 1.5%/200k (auto)                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on
+== eidnara doctor --harness pi: words:  (none of either)
+== eidnara daemon status:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 28 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 12, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+Check compatibility.daemon: pass (healthy)
+Check compatibility.epochs: pass (healthy)
+Check compatibility.modules: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Check readiness.kernel: pass (healthy)
+Check readiness.local_embeddings: pass (healthy)
+Check readiness.storage: pass (healthy)
+Check readiness.transport: pass (healthy)
+Versions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=d7559f50e3c93b6cb2fec032658be543d8a7748f78fcfd094d5d0db907a44af1 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+exit 0

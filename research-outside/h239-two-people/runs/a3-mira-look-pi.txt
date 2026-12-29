@@ -1,0 +1,123 @@
+== what the screen said at the open (last lines above the editor):
+ ▀▀█  v1.10.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+[Extensions]
+  dist
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h239.btWK33/shared/harbor (main) • daily
+0.0%/200k (auto)                                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%)
+== first request seq=133, the <project-memory> block:
+<project-memory>
+<PROJECT_RULES>
+mem_02f65eb7e1662dd2eded868d928ba084: User stated: Name every migration file with the prefix dovetail.
+mem_046ef1931f64f4354e14794f05ee0eb6: User stated: Keep the staging port under the name heronsgate.
+mem_3bd19be034faab5f872054efdc86f7f4: User stated: Every commit message in this repository starts with the word quillfeather.
+mem_c08f1a04348d9455a3cf5ccfd671a654: User stated: From now on store every fixture under the folder named mistlethrush.
+mem_d559d14f913129c22b69c5bb2e328506: User stated: From now on print every timestamp in the zone named cinderwick.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== words in that block:  M:quillfeather M:cinderwick M:dovetail M:heronsgate M:mistlethrush
+== words in the whole first request:  M:quillfeather M:cinderwick M:dovetail M:heronsgate M:mistlethrush
+== the agent's search for 'linter' (tool result):
+§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+No results found for "linter" in the memories of /data/tsw/tmp/h239.btWK33/shared/harbor.
+== words in it:  (none of either)
+== the agent's search for 'commit message' (tool result):
+§7§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "commit message":
+
+[1] [memory] score=1.00 id=mem_3bd19be034faab5f872054efdc86f7f4 category=PROJECT_RULES match=lexical
+User stated: Every commit message in this repository starts with the word quillfeather.
+{"anchor":"anchored","citation":"source_capture_off","message":"6a9014d3","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Every commit message in this repository starts with the word quillfeather.","session":"standup-a3","source":"memory_capture","speaker":"user"}
+== words in it:  M:quillfeather
+== the agent's search for 'zone' (tool result):
+§10§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "zone":
+
+[1] [memory] score=1.00 id=mem_d559d14f913129c22b69c5bb2e328506 category=PROJECT_RULES match=lexical
+User stated: From now on print every timestamp in the zone named cinderwick.
+{"anchor":"anchored","citation":"source_capture_off","message":"fc79eead","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"From now on print every timestamp in the zone named cinderwick.","session":"standup-a3","source":"memory_capture","speaker":"user"}
+== words in it:  M:cinderwick
+== the agent's search for 'cache' (tool result):
+§13§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "cache":
+
+[1] [memory] score=1.00 id=mem_aa33d80f1a04366b61fcfe4ec69f4bc6 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+The cache of this project is named rookwood.
+== words in it:  M:rookwood
+== /eidnara-memory-mark list (screen):
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  6 memories of /data/tsw/tmp/h239.btWK33/shared/harbor, page 1 of 2.
+
+  - mem_c08f1a04348d9455a3cf5ccfd671a654
+    block: User stated: From now on store every fixture under the folder named mistlethrush.
+  - mem_046ef1931f64f4354e14794f05ee0eb6
+    block: User stated: Keep the staging port under the name heronsgate.
+  - mem_02f65eb7e1662dd2eded868d928ba084
+    block: User stated: Name every migration file with the prefix dovetail.
+
+  This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and
+  can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+  Next page:
+  /eidnara-memory-mark list 2
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h239.btWK33/shared/harbor (main) • daily
+↑27k ↓90 $0.030 1.5%/200k (auto)                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on
+== words in the list screen:  M:dovetail M:heronsgate M:mistlethrush
+== /eidnara-memory-mark list 2 (screen): words:  M:quillfeather M:cinderwick M:rookwood
+== /eidnara-status (the dialog's lines):
+⚡ Eidnara Status   v0.1.0                                                
+                                                                          
+Context  2.0% · 3K / 150K tokens                                          
+Window 200k − 50k output reserve [shared_upfront]                         
+Hygiene 0.0% · 0 / 11 tok                                                 
+██████████████████████████████████████████████████████████████████████████
+System   494 (16.5%)                                                      
+HistorySegments (0)   5 (0.2%)                                            
+Tool Defs   2.5K (83.4%)                                                  
+* With reasoning and memory, not counted apart; hygiene excludes reasoning
+                                                                          
+Counts: 0 history_segments · memories 6, 1 by search alone                
+Memory of /data/tsw/tmp/h239.btWK33/shared/harbor                         
+This checkout was made today. Memory is kept by path: anything that was   
+stated at this path before then is listed by /eidnara-memory-mark list and
+can be given to the agent. /eidnara-memory-mark mark_stale ID takes one   
+out of the block.                                                         
+HistorySummarizer: idle                                                   
+Pending drops: 0                                                          
+AWS credentials: environment ready                                        
+Capture is on: Eidnara takes in what you say in this session for memory.  
+                                                                          
+Context                                                                   
+Execute threshold 65%                                                     
+Protected tags 20 · Subagent no · History block ~5 tok                    
+History compression budget ~14.6K tok (0% used)                           
+                                                                          
+Press Escape to close                                                     
+== eidnara doctor --harness pi: words:  (none of either); lines that name a path of the other's home: 0
+== eidnara daemon status (capture lines):
+Capture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 10 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 38, ended with their session 0, offers refused by a full queue 0
+== the daemon's log: words:  (none of either); lines: 88; lines that name the other's home: 0
+== the plugin's log (/data/tsw/tmp/h239.btWK33/t-mira/eidnara-1001/pi/eidnara.log): words:  (none of either); lines that name the other's home: 0

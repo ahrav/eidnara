@@ -1,0 +1,95 @@
+== what the screen said at the open (last lines above the editor):
+ ▀▀█  v1.10.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+[Extensions]
+  dist
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/harbor (main) • daily
+0.0%/200k (auto)                                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 0 (0%)
+== first request seq=39, the <project-memory> block:
+== words in that block:  (none of either)
+== words in the whole first request:  (none of either)
+== the agent's search for 'linter' (tool result):
+§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+No results found for "linter" in the memories of /data/tsw/tmp/h239.btWK33/h/otto/work/harbor.
+== words in it:  (none of either)
+== the agent's search for 'commit message' (tool result):
+§7§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+No results found for "commit message" in the memories of /data/tsw/tmp/h239.btWK33/h/otto/work/harbor.
+== words in it:  (none of either)
+== the agent's search for 'zone' (tool result):
+§10§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+No results found for "zone" in the memories of /data/tsw/tmp/h239.btWK33/h/otto/work/harbor.
+== words in it:  (none of either)
+== the agent's search for 'cache' (tool result):
+§13§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "cache":
+
+[1] [memory] score=1.00 id=mem_bd0601a039236dc3a587426e6ccc5b0c category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)
+The cache of this project is named sedgewick.
+== words in it:  O:sedgewick
+== /eidnara-memory-mark list (screen):
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  1 memory of /data/tsw/tmp/h239.btWK33/h/otto/work/harbor, page 1 of 1.
+
+  - mem_bd0601a039236dc3a587426e6ccc5b0c
+    not in block (written with the memory tool; a search finds it): The cache of this project is named sedgewick.
+
+  "block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+  A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and
+  the block must be on).
+  Find one by words of its text or by its id:
+  /eidnara-memory-mark list WORDS
+  Take one out of the block. You confirm it first, and it stays listed here:
+  /eidnara-memory-mark mark_stale ID
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/harbor (main) • daily
+↑27k ↓90 $0.030 1.5%/200k (auto)                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on
+== words in the list screen:  O:sedgewick
+== /eidnara-memory-mark list 2 (screen): words:  O:sedgewick
+== /eidnara-status (the dialog's lines):
+⚡ Eidnara Status   v0.1.0                                                
+                                                                          
+Context  2.0% · 3K / 150K tokens                                          
+Window 200k − 50k output reserve [shared_upfront]                         
+Hygiene 0.0% · 0 / 11 tok                                                 
+██████████████████████████████████████████████████████████████████████████
+System   496 (16.5%)                                                      
+HistorySegments (0)   5 (0.2%)                                            
+Tool Defs   2.5K (83.3%)                                                  
+* With reasoning and memory, not counted apart; hygiene excludes reasoning
+                                                                          
+Counts: 0 history_segments · memories 1 by search alone                   
+Memory of /data/tsw/tmp/h239.btWK33/h/otto/work/harbor                    
+HistorySummarizer: idle                                                   
+Pending drops: 0                                                          
+AWS credentials: environment ready                                        
+Capture is on: Eidnara takes in what you say in this session for memory.  
+                                                                          
+Context                                                                   
+Execute threshold 65%                                                     
+Protected tags 20 · Subagent no · History block ~5 tok                    
+History compression budget ~14.6K tok (0% used)                           
+                                                                          
+Press Escape to close                                                     
+== eidnara doctor --harness pi: words:  (none of either); lines that name a path of the other's home: 0
+== eidnara daemon status (capture lines):
+Capture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 28 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 42, ended with their session 0, offers refused by a full queue 0
+== the daemon's log: words:  (none of either); lines: 63; lines that name the other's home: 1
+== the plugin's log (/data/tsw/tmp/h239.btWK33/t-otto/eidnara-1001/pi/eidnara.log): words:  (none of either); lines that name the other's home: 0

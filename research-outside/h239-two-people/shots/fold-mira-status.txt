@@ -1,0 +1,46 @@
+ Understood. (scripted answer 45)
+
+ The pilot boat for quay 10 is called jedburgh.
+
+ Understood. (scripted answer 46)
+
+ The pilot boat for quay 11 is calle╭────────────────────────────────────────────────────────────────────────────╮
+                                    │ ⚡ Eidnara Status   v0.1.0                                                 │
+                                    │                                                                            │
+ Understood. (scripted answer 47)   │ Context  80.0% · 120K / 150K tokens                                        │
+                                    │ Window 200k − 50k output reserve [shared_upfront]                          │
+                                    │ Hygiene 0.0% · 0 / 13 tok                                                  │
+ The pilot boat for quay 12 is calle│ ██████████████████████████████████████████████████████████████████████████ │
+                                    │ System   913 (0.8%)                                                        │
+                                    │ HistorySegments (0)   9 (0.0%)                                             │
+ Understood. (scripted answer 48)   │ Conversation and tool calls*   114.5K (95.4%)                              │
+                                    │ Tool Defs   4.6K (3.8%)                                                    │
+                                    │ * With reasoning and memory, not counted apart; hygiene excludes reasoning │
+ The pilot boat for quay 13 is calle│                                                                            │
+                                    │ Counts: 0 history_segments · memories 3, 1 by search alone                 │
+                                    │ Memory of /data/tsw/tmp/h239.btWK33/h/mira/work/harbor                     │
+ Understood. (scripted answer 49)   │ This checkout was made today. Memory is kept by path: anything that was    │
+                                    │ stated at this path before then is listed by /eidnara-memory-mark list and │
+                                    │ can be given to the agent. /eidnara-memory-mark mark_stale ID takes one    │
+ The pilot boat for quay 14 is calle│ out of the block.                                                          │
+                                    │ HistorySummarizer: idle                                                    │
+                                    │ Pending drops: 0                                                           │
+ Understood. (scripted answer 50)   │ AWS credentials: environment ready                                         │
+                                    │ Capture is on: Eidnara takes in what you say in this session for memory.   │
+                                    │                                                                            │
+ The pilot boat for quay 15 is calle│ Context                                                                    │
+                                    │ Execute threshold 65%                                                      │
+                                    │ Protected tags 20 · Subagent no · History block ~9 tok                     │
+ Understood. (scripted answer 51)   │ History compression budget ~14.6K tok (0% used)                            │
+                                    │                                                                            │
+                                    │ Press Escape to close                                                      │
+ The pilot boat for quay 16 is calle╰────────────────────────────────────────────────────────────────────────────╯
+
+ Understood. (scripted answer 52)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/harbor (main) • daily
+↑1.9M ↓160 $2.113 60.0%/200k (auto)                                                               us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 120K (80%) · on

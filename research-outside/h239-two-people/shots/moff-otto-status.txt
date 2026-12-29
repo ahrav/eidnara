@@ -1,0 +1,44 @@
+
+ ▀▀█  v1.10.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Extensions]
+  dist
+
+ Warning: tmux extended-keys is off.╭────────────────────────────────────────────────────────────────────────────╮nf and restart tmux.
+                                    │ ⚡ Eidnara Status   v0.1.0                                                 │
+                                    │                                                                            │
+ Tag every release with the word ald│ Context  2.0% · 3K / 150K tokens                                           │
+                                    │ Window 200k − 50k output reserve [shared_upfront]                          │
+                                    │ Hygiene 0.0% · 0 / 10 tok                                                  │
+ Understood. (scripted answer 45)   │ ██████████████████████████████████████████████████████████████████████████ │
+                                    │ System   496 (16.5%)                                                       │
+                                    │ HistorySegments (0)   5 (0.2%)                                             │
+  [/eidnara-memory-mark]            │ Tool Defs   2.5K (83.4%)                                                   │
+  ## Eidnara Memory                 │ * With reasoning and memory, not counted apart; hygiene excludes reasoning │
+                                    │                                                                            │
+  /data/tsw/tmp/h239.btWK33/shared/h│ Counts: 0 history_segments · memories 0                                    │ session named are no part of this
+  list.                             │ Memory of /data/tsw/tmp/h239.btWK33/shared/harbor                          │
+  The daemon may read memory as off │ HistorySummarizer: idle                                                    │t each change of whether that file
+  turns memory off, and warns of a f│ Pending drops: 0                                                           │
+  To store a rule, state it as a pla│ AWS credentials: environment ready                                         │With memory.auto_capture on and a
+  summarizer model configured and no│ Automatic capture is off: it takes nothing from what you say in this       │rmally listed here.
+                                    │ session now.                                                               │
+                                    │                                                                            │
+                                    │ Context                                                                    │
+                                    │ Execute threshold 65%                                                      │
+                                    │ Protected tags 20 · Subagent no · History block ~5 tok                     │
+                                    │ History compression budget ~14.6K tok (0% used)                            │
+                                    │                                                                            │
+                                    │ Press Escape to close                                                      │
+                                    ╰────────────────────────────────────────────────────────────────────────────╯
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h239.btWK33/shared/harbor (main) • daily
+↑3.0k ↓10 $0.003 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

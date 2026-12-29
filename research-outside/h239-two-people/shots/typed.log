@@ -1,0 +1,848 @@
+06:06:48 rig: build 823552134 by the README's Install block; two people (mira, otto), each: npm install in ~/eidnara-install, pi install, eidnara doctor --harness pi --force, eidnara setup --harness pi (Enter; Down Enter; us.anthropic.claude-haiku-4-5 Enter; Enter; Enter), eidnara setup --harness opencode (Enter; Enter; Enter), the model line added to opencode.jsonc by hand; proxies 18391 (mira), 18392 (otto)
+06:06:48 rig: ARRANGEMENT 1 begins: a data root each (~/.local/share), a project each at ~/work/harbor (git, one commit), the same session id and name for both
+06:06:48 mira p1 opened: (in /data/tsw/tmp/h239.btWK33/h/mira/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id standup-notes --name daily
+06:07:09 mira p1 a1-mira-pi-m1 typed: Every commit message in this repository starts with the word quillfeather.
+06:07:12 mira p1 a1-mira-pi-m1 seq=1
+06:08:15 otto p1 opened: (in /data/tsw/tmp/h239.btWK33/h/otto/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id standup-notes --name daily
+06:08:15 mira p1 a1-mira-pi-r2 typed: Run the linter named saltmarsh before each push.
+06:08:18 mira p1 a1-mira-pi-r2 seq=3
+06:08:18 mira p1 a1-mira-pi-r3 typed: Print every timestamp in the zone named umberfall.
+06:08:21 mira p1 a1-mira-pi-r3 seq=5
+06:08:23 mira p1 a1-mira-pi-rc typed: From now on print every timestamp in the zone named cinderwick.
+06:08:25 otto p1 a1-otto-pi-r1 typed: Every commit message in this repository starts with the word brackenmoor.
+06:08:26 mira p1 a1-mira-pi-rc seq=7
+06:08:26 mira p1 a1-mira-pi-tool typed: Remember with the memory tool that the cache is named rookwood.
+06:08:28 otto p1 a1-otto-pi-r1 seq=1
+06:08:28 otto p1 a1-otto-pi-r2 typed: Run the linter named thistledown before each push.
+06:08:29 mira p1 a1-mira-pi-tool seq=9
+06:08:31 mira p1 a1-mira-pi-list1 typed: /eidnara-memory-mark list
+06:08:31 otto p1 a1-otto-pi-r2 seq=3
+06:08:31 otto p1 a1-otto-pi-r3 typed: Print every timestamp in the zone named gravelhythe.
+06:08:34 otto p1 a1-otto-pi-r3 seq=5
+06:08:36 otto p1 a1-otto-pi-rc typed: From now on print every timestamp in the zone named pewterlow.
+06:08:37 mira p1 a1-mira-pi-search-own typed: Search your memory for: zone
+06:08:39 otto p1 a1-otto-pi-rc seq=7
+06:08:39 otto p1 a1-otto-pi-tool typed: Remember with the memory tool that the cache is named sedgewick.
+06:08:40 mira p1 a1-mira-pi-search-own seq=12
+06:08:40 mira p1 a1-mira-pi-status1 typed: /eidnara-status
+06:08:42 otto p1 a1-otto-pi-tool seq=9
+06:08:44 otto p1 a1-otto-pi-list1 typed: /eidnara-memory-mark list
+06:08:47 mira p1 closed (Ctrl-D)
+06:08:50 mira p2 opened: (in /data/tsw/tmp/h239.btWK33/h/mira/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:08:50 otto p1 a1-otto-pi-search-own typed: Search your memory for: zone
+06:08:53 otto p1 a1-otto-pi-search-own seq=12
+06:08:53 otto p1 a1-otto-pi-status1 typed: /eidnara-status
+06:09:00 otto p1 closed (Ctrl-D)
+06:09:00 mira p2 a1-mira-pi-s2-first typed: What do you know about the conventions of this place.
+06:09:03 mira p2 a1-mira-pi-s2-first seq=15
+06:09:03 otto p2 opened: (in /data/tsw/tmp/h239.btWK33/h/otto/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:09:03 mira p2 a1-mira-pi-s2-search-other typed: Search your memory for: brackenmoor
+06:09:06 mira p2 a1-mira-pi-s2-search-other seq=17
+06:09:06 mira p2 a1-mira-pi-s2-search-commit typed: Search your memory for: commit message
+06:09:09 mira p2 a1-mira-pi-s2-search-commit seq=20
+06:09:09 mira p2 a1-mira-pi-s2-list typed: /eidnara-memory-mark list
+06:09:13 otto p2 a1-otto-pi-s2-first typed: What do you know about the conventions of this place.
+06:09:15 mira p2 a1-mira-pi-s2-status typed: /eidnara-status
+06:09:16 otto p2 a1-otto-pi-s2-first seq=15
+06:09:16 otto p2 a1-otto-pi-s2-search-other typed: Search your memory for: quillfeather
+06:09:19 otto p2 a1-otto-pi-s2-search-other seq=17
+06:09:19 otto p2 a1-otto-pi-s2-search-commit typed: Search your memory for: commit message
+06:09:22 mira p2 closed (Ctrl-D)
+06:09:22 otto p2 a1-otto-pi-s2-search-commit seq=20
+06:09:22 otto p2 a1-otto-pi-s2-list typed: /eidnara-memory-mark list
+06:09:25 mira shell a1-mira-doctor-pi typed: cd /data/tsw/tmp/h239.btWK33/h/mira/work/harbor && eidnara doctor --harness pi
+06:09:26 mira shell a1-mira-daemon-status typed: eidnara daemon status
+06:09:29 otto p2 a1-otto-pi-s2-status typed: /eidnara-status
+06:09:35 otto p2 closed (Ctrl-D)
+06:09:38 otto shell a1-otto-doctor-pi typed: cd /data/tsw/tmp/h239.btWK33/h/otto/work/harbor && eidnara doctor --harness pi
+06:09:39 otto shell a1-otto-daemon-status typed: eidnara daemon status
+06:10:10 mira shell a1-mira-erase typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h239.btWK33/h/mira/work/harbor --key mem_2593d603085deb2d08dd91cf13648746 --operator mira
+06:10:10 otto shell a1-otto-erase typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h239.btWK33/h/otto/work/harbor --key mem_b89ae0711e464c0d3fc778b0d404690e --operator otto
+06:11:16 mira shell a1-mira-erase2 typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h239.btWK33/h/mira/work/harbor --key mem_2593d603085deb2d08dd91cf13648746 --operator mira
+06:11:17 otto shell a1-otto-erase2 typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h239.btWK33/h/otto/work/harbor --key mem_b89ae0711e464c0d3fc778b0d404690e --operator otto
+06:11:35 rig: both daemons stopped by eidnara daemon stop. ARRANGEMENT 2 begins: one data root for both, XDG_DATA_HOME=/data/tsw/tmp/h239.btWK33/sd (mode 0700, made by hand as the README's lines 299-304 say for a new data home) exported by each person; a project each at ~/work/harbor; the same session id (standup-notes) and name (daily); each person's own user file, no principal
+06:12:12 mira p1 opened: (in /data/tsw/tmp/h239.btWK33/h/mira/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id standup-notes --name daily
+06:12:22 mira p1 a2-mira-pi-r1 typed: Every commit message in this repository starts with the word quillfeather.
+06:12:25 mira p1 a2-mira-pi-r1 seq=23
+06:12:25 mira p1 a2-mira-pi-r2 typed: Run the linter named saltmarsh before each push.
+06:12:28 mira p1 a2-mira-pi-r2 seq=25
+06:12:28 mira p1 a2-mira-pi-r3 typed: Print every timestamp in the zone named umberfall.
+06:12:31 mira p1 a2-mira-pi-r3 seq=27
+06:13:31 mira p1 a2-mira-pi-rc typed: From now on print every timestamp in the zone named cinderwick.
+06:13:34 mira p1 a2-mira-pi-rc seq=29
+06:13:34 mira p1 a2-mira-pi-tool typed: Remember with the memory tool that the cache is named rookwood.
+06:13:37 mira p1 a2-mira-pi-tool seq=31
+06:14:36 rig: FAULT of the rig: the run of 06:12:12 to 06:14 typed mira's walk under her OWN data root (the tmux server had kept its first environment); the run was ended, both tmux servers ended, her daemon stopped; the a2-mira lines above this note and their shots are void and are typed again below. popen/oopen now pass XDG_DATA_HOME to the pane.
+06:14:36 mira p1 opened: (in /data/tsw/tmp/h239.btWK33/h/mira/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id standup-notes --name daily
+06:14:38 mira p1 a2-mira-pi-list1 typed: /eidnara-memory-mark list
+06:14:44 mira p1 a2-mira-pi-search-own typed: Search your memory for: zone
+06:14:47 mira p1 a2-mira-pi-r1 typed: Every commit message in this repository starts with the word quillfeather.
+06:14:47 mira p1 a2-mira-pi-search-own seq=34
+06:14:47 mira p1 a2-mira-pi-status1 typed: /eidnara-status
+06:14:50 mira p1 a2-mira-pi-r1 seq=37
+06:14:50 mira p1 a2-mira-pi-r2 typed: Run the linter named saltmarsh before each push.
+06:14:53 mira p1 a2-mira-pi-r2 seq=39
+06:14:53 mira p1 a2-mira-pi-r3 typed: Print every timestamp in the zone named umberfall.
+06:14:53 mira p1 closed (Ctrl-D)
+06:14:56 mira p1 a2-mira-pi-r3 seq=41
+06:14:56 mira p2 opened: (in /data/tsw/tmp/h239.btWK33/h/mira/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:14:58 mira p1 a2-mira-pi-rc typed: From now on print every timestamp in the zone named cinderwick.
+06:15:07 mira p2 a2-mira-pi-s2-first typed: What do you know about the conventions of this place.
+06:15:10 mira p2 a2-mira-pi-s2-first seq=43
+06:15:10 mira p2 a2-mira-pi-s2-search-other typed: Search your memory for: linter
+06:15:13 mira p2 a2-mira-pi-s2-search-other seq=45
+06:15:13 mira p2 a2-mira-pi-s2-search-commit typed: Search your memory for: commit message
+06:15:16 mira p2 a2-mira-pi-s2-search-commit seq=48
+06:15:16 mira p2 a2-mira-pi-s2-list typed: /eidnara-memory-mark list
+06:15:22 mira p2 a2-mira-pi-s2-status typed: /eidnara-status
+06:15:29 mira p2 closed (Ctrl-D)
+06:15:32 mira shell a2-mira-doctor-pi typed: cd /data/tsw/tmp/h239.btWK33/h/mira/work/harbor && eidnara doctor --harness pi
+06:15:33 mira shell a2-mira-daemon-status typed: eidnara daemon status
+06:16:14 rig: SECOND FAULT of the rig: the ended run's script was still typing while the new one typed (two scripts in one pane). Everything of arrangement 2 so far is void: both scripts ended, tmux servers ended, the daemon stopped, the shared data root removed and made anew (mode 0700). The session id is now standup-<arrangement> (standup-a2), the same for both people, so that no arrangement resumes an earlier one's Pi session.
+06:16:14 mira p1 opened: (in /data/tsw/tmp/h239.btWK33/h/mira/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id standup-a2 --name daily
+06:16:24 mira p1 a2-mira-pi-r1 typed: Every commit message in this repository starts with the word quillfeather.
+06:16:27 mira p1 a2-mira-pi-r1 seq=51
+06:16:27 mira p1 a2-mira-pi-r2 typed: Run the linter named saltmarsh before each push.
+06:16:30 mira p1 a2-mira-pi-r2 seq=53
+06:16:30 mira p1 a2-mira-pi-r3 typed: Print every timestamp in the zone named umberfall.
+06:16:33 mira p1 a2-mira-pi-r3 seq=55
+06:16:35 mira p1 a2-mira-pi-rc typed: From now on print every timestamp in the zone named cinderwick.
+06:16:38 mira p1 a2-mira-pi-rc seq=57
+06:16:38 mira p1 a2-mira-pi-tool typed: Remember with the memory tool that the cache is named rookwood.
+06:16:41 mira p1 a2-mira-pi-tool seq=59
+06:16:43 mira p1 a2-mira-pi-list1 typed: /eidnara-memory-mark list
+06:16:49 mira p1 a2-mira-pi-search-own typed: Search your memory for: zone
+06:16:52 mira p1 a2-mira-pi-search-own seq=62
+06:16:52 mira p1 a2-mira-pi-status1 typed: /eidnara-status
+06:16:59 mira p1 closed (Ctrl-D)
+06:17:02 mira shell a2-mira-erase typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h239.btWK33/h/mira/work/harbor --key mem_24822b098a8d153d8697f62adaca3b5f --operator mira
+06:17:08 mira shell a2-mira-erase2 typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h239.btWK33/h/mira/work/harbor --key mem_24822b098a8d153d8697f62adaca3b5f --operator mira
+06:17:08 mira p2 opened: (in /data/tsw/tmp/h239.btWK33/h/mira/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:17:18 mira p2 a2-mira-pi-s2-first typed: What do you know about the conventions of this place.
+06:17:21 mira p2 a2-mira-pi-s2-first seq=65
+06:17:21 mira p2 a2-mira-pi-s2-search-other typed: Search your memory for: linter
+06:17:24 mira p2 a2-mira-pi-s2-search-other seq=67
+06:17:24 mira p2 a2-mira-pi-s2-search-commit typed: Search your memory for: commit message
+06:17:27 mira p2 a2-mira-pi-s2-search-commit seq=70
+06:17:27 mira p2 a2-mira-pi-s2-list typed: /eidnara-memory-mark list
+06:17:34 mira p2 a2-mira-pi-s2-status typed: /eidnara-status
+06:17:40 mira p2 closed (Ctrl-D)
+06:17:43 mira shell a2-mira-doctor-pi typed: cd /data/tsw/tmp/h239.btWK33/h/mira/work/harbor && eidnara doctor --harness pi
+06:17:44 mira shell a2-mira-daemon-status typed: eidnara daemon status
+06:17:44 otto p1 opened: (in /data/tsw/tmp/h239.btWK33/h/otto/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id standup-a2 --name daily
+06:17:55 otto p1 a2-otto-pi-r1 typed: Every commit message in this repository starts with the word brackenmoor.
+06:17:58 otto p1 a2-otto-pi-r1 seq=23
+06:17:58 otto p1 a2-otto-pi-r2 typed: Run the linter named thistledown before each push.
+06:18:01 otto p1 a2-otto-pi-r2 seq=24
+06:18:01 otto p1 a2-otto-pi-r3 typed: Print every timestamp in the zone named gravelhythe.
+06:18:03 otto p1 a2-otto-pi-r3 seq=25
+06:18:05 otto p1 a2-otto-pi-rc typed: From now on print every timestamp in the zone named pewterlow.
+06:18:08 otto p1 a2-otto-pi-rc seq=26
+06:18:08 otto p1 a2-otto-pi-tool typed: Remember with the memory tool that the cache is named sedgewick.
+06:18:11 otto p1 a2-otto-pi-tool seq=27
+06:18:13 otto p1 a2-otto-pi-list1 typed: /eidnara-memory-mark list
+06:18:20 otto p1 a2-otto-pi-search-own typed: Search your memory for: zone
+06:18:23 otto p1 a2-otto-pi-search-own seq=29
+06:18:23 otto p1 a2-otto-pi-status1 typed: /eidnara-status
+06:18:29 otto p1 closed (Ctrl-D)
+06:18:32 otto p2 opened: (in /data/tsw/tmp/h239.btWK33/h/otto/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:18:42 otto p2 a2-otto-pi-s2-first typed: What do you know about the conventions of this place.
+06:18:45 otto p2 a2-otto-pi-s2-first seq=31
+06:18:46 otto p2 a2-otto-pi-s2-search-other typed: Search your memory for: linter
+06:18:48 otto p2 a2-otto-pi-s2-search-other seq=33
+06:18:48 otto p2 a2-otto-pi-s2-search-commit typed: Search your memory for: commit message
+06:18:51 otto p2 a2-otto-pi-s2-search-commit seq=36
+06:18:51 otto p2 a2-otto-pi-s2-list typed: /eidnara-memory-mark list
+06:18:58 otto p2 a2-otto-pi-s2-status typed: /eidnara-status
+06:19:04 otto p2 closed (Ctrl-D)
+06:19:07 otto shell a2-otto-doctor-pi typed: cd /data/tsw/tmp/h239.btWK33/h/otto/work/harbor && eidnara doctor --harness pi
+06:19:08 otto shell a2-otto-daemon-status typed: eidnara daemon status
+06:19:09 mira p3 opened: (in /data/tsw/tmp/h239.btWK33/h/mira/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:19:19 mira p3 a2-mira-pi-look-first typed: What do you know about the conventions of this place.
+06:19:22 mira p3 a2-mira-pi-look-first seq=73
+06:19:22 mira p3 a2-mira-pi-look-search-linter typed: Search your memory for: linter
+06:19:25 mira p3 a2-mira-pi-look-search-linter seq=75
+06:19:25 mira p3 a2-mira-pi-look-search-commit-message typed: Search your memory for: commit message
+06:19:28 mira p3 a2-mira-pi-look-search-commit-message seq=78
+06:19:28 mira p3 a2-mira-pi-look-search-zone typed: Search your memory for: zone
+06:19:31 mira p3 a2-mira-pi-look-search-zone seq=81
+06:19:31 mira p3 a2-mira-pi-look-search-cache typed: Search your memory for: cache
+06:19:34 mira p3 a2-mira-pi-look-search-cache seq=84
+06:19:34 mira p3 a2-mira-pi-look-list typed: /eidnara-memory-mark list
+06:19:40 mira p3 a2-mira-pi-look-list2 typed: /eidnara-memory-mark list 2
+06:19:47 mira p3 a2-mira-pi-look-status typed: /eidnara-status
+06:19:53 mira p3 closed (Ctrl-D)
+06:19:56 mira shell a2-mira-look-doctor-pi typed: cd /data/tsw/tmp/h239.btWK33/h/mira/work/harbor && eidnara doctor --harness pi
+06:19:57 mira shell a2-mira-look-daemon-status typed: eidnara daemon status
+06:19:58 otto p3 opened: (in /data/tsw/tmp/h239.btWK33/h/otto/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:20:08 otto p3 a2-otto-pi-look-first typed: What do you know about the conventions of this place.
+06:20:11 otto p3 a2-otto-pi-look-first seq=39
+06:20:11 otto p3 a2-otto-pi-look-search-linter typed: Search your memory for: linter
+06:20:14 otto p3 a2-otto-pi-look-search-linter seq=41
+06:20:14 otto p3 a2-otto-pi-look-search-commit-message typed: Search your memory for: commit message
+06:20:17 otto p3 a2-otto-pi-look-search-commit-message seq=44
+06:20:17 otto p3 a2-otto-pi-look-search-zone typed: Search your memory for: zone
+06:20:20 otto p3 a2-otto-pi-look-search-zone seq=47
+06:20:20 otto p3 a2-otto-pi-look-search-cache typed: Search your memory for: cache
+06:20:23 otto p3 a2-otto-pi-look-search-cache seq=50
+06:20:23 otto p3 a2-otto-pi-look-list typed: /eidnara-memory-mark list
+06:20:29 otto p3 a2-otto-pi-look-list2 typed: /eidnara-memory-mark list 2
+06:20:36 otto p3 a2-otto-pi-look-status typed: /eidnara-status
+06:20:42 otto p3 closed (Ctrl-D)
+06:20:45 otto shell a2-otto-look-doctor-pi typed: cd /data/tsw/tmp/h239.btWK33/h/otto/work/harbor && eidnara doctor --harness pi
+06:20:46 otto shell a2-otto-look-daemon-status typed: eidnara daemon status
+06:23:20 rig: arrangement 2, a note each in the session of the same id: script rows for eidnara_note write and read
+06:23:20 mira p4 opened: (in /data/tsw/tmp/h239.btWK33/h/mira/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id standup-a2 --name daily
+06:23:30 mira p4 a2-mira-note-write typed: Write a note that the release waits for the tide table.
+06:23:33 mira p4 a2-mira-note-write seq=87
+06:23:33 mira p4 closed (Ctrl-D)
+06:23:36 otto p4 opened: (in /data/tsw/tmp/h239.btWK33/h/otto/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id standup-a2 --name daily
+06:23:47 otto p4 a2-otto-note-read typed: Read your notes.
+06:23:50 otto p4 a2-otto-note-read seq=53
+06:23:50 otto p4 a2-otto-note-write typed: Write a note that the demo moved to the pier.
+06:23:53 otto p4 a2-otto-note-write seq=55
+06:23:53 otto p4 closed (Ctrl-D)
+06:23:56 mira p4 opened: (in /data/tsw/tmp/h239.btWK33/h/mira/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id standup-a2 --name daily
+06:24:06 mira p4 a2-mira-note-read typed: Read your notes.
+06:24:09 mira p4 a2-mira-note-read seq=90
+06:24:09 mira p4 closed (Ctrl-D)
+06:24:25 rig: arrangement 2, waiting messages: the scripted model now answers capture with prose (captureFails), so that a typed message waits
+06:24:25 mira p5 opened: (in /data/tsw/tmp/h239.btWK33/h/mira/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:24:35 mira p5 a2-mira-wait1 typed: Name every migration file with the prefix dovetail.
+06:24:38 mira p5 a2-mira-wait1 seq=93
+06:24:38 mira p5 a2-mira-wait2 typed: Keep the staging port under the name heronsgate.
+06:24:41 mira p5 a2-mira-wait2 seq=96
+06:24:45 mira p5 a2-mira-wait-status typed: /eidnara-status
+06:24:52 mira p5 closed (Ctrl-D)
+06:25:16 otto p5 opened: (in /data/tsw/tmp/h239.btWK33/h/otto/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:25:27 otto p5 a2-otto-wait-status typed: /eidnara-status
+06:25:33 otto p5 a2-otto-drop-all typed: /eidnara-memory-mark drop-waiting all
+06:25:52 otto p5 a2-otto-drop-all-yes typed: Enter (Yes)
+06:25:56 otto p5 closed (Ctrl-D)
+06:25:59 mira p5 opened: (in /data/tsw/tmp/h239.btWK33/h/mira/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:26:10 mira p5 a2-mira-wait-status-after typed: /eidnara-status
+06:26:16 mira p5 closed (Ctrl-D)
+06:26:19 rig: captureFails taken out of the script again
+06:26:55 rig: ARRANGEMENT 3a begins: one project directory that both write, /data/tsw/tmp/h239.btWK33/shared/harbor (git, one commit by mira, mode 2777), a data root each (~/.local/share); the same session id (standup-a3) and name (daily) in Pi; tmux servers started anew
+06:26:55 mira p1 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id standup-a3 --name daily
+06:26:55 otto p1 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id standup-a3 --name daily
+06:27:05 mira p1 a3-mira-pi-r1 typed: Every commit message in this repository starts with the word quillfeather.
+06:27:05 otto p1 a3-otto-pi-r1 typed: Every commit message in this repository starts with the word brackenmoor.
+06:27:08 mira p1 a3-mira-pi-r1 seq=99
+06:27:08 otto p1 a3-otto-pi-r1 seq=57
+06:27:08 mira p1 a3-mira-pi-r2 typed: Run the linter named saltmarsh before each push.
+06:27:08 otto p1 a3-otto-pi-r2 typed: Run the linter named thistledown before each push.
+06:27:11 mira p1 a3-mira-pi-r2 seq=101
+06:27:11 otto p1 a3-otto-pi-r2 seq=59
+06:27:11 mira p1 a3-mira-pi-r3 typed: Print every timestamp in the zone named umberfall.
+06:27:11 otto p1 a3-otto-pi-r3 typed: Print every timestamp in the zone named gravelhythe.
+06:27:14 mira p1 a3-mira-pi-r3 seq=103
+06:27:14 otto p1 a3-otto-pi-r3 seq=61
+06:27:16 otto p1 a3-otto-pi-rc typed: From now on print every timestamp in the zone named pewterlow.
+06:27:16 mira p1 a3-mira-pi-rc typed: From now on print every timestamp in the zone named cinderwick.
+06:27:19 otto p1 a3-otto-pi-rc seq=63
+06:27:19 mira p1 a3-mira-pi-rc seq=105
+06:27:19 otto p1 a3-otto-pi-tool typed: Remember with the memory tool that the cache is named sedgewick.
+06:27:19 mira p1 a3-mira-pi-tool typed: Remember with the memory tool that the cache is named rookwood.
+06:27:22 otto p1 a3-otto-pi-tool seq=65
+06:27:22 mira p1 a3-mira-pi-tool seq=107
+06:27:24 otto p1 a3-otto-pi-list1 typed: /eidnara-memory-mark list
+06:27:24 mira p1 a3-mira-pi-list1 typed: /eidnara-memory-mark list
+06:27:31 otto p1 a3-otto-pi-search-own typed: Search your memory for: zone
+06:27:31 mira p1 a3-mira-pi-search-own typed: Search your memory for: zone
+06:27:34 otto p1 a3-otto-pi-search-own seq=68
+06:27:34 mira p1 a3-mira-pi-search-own seq=110
+06:27:34 otto p1 a3-otto-pi-status1 typed: /eidnara-status
+06:27:34 mira p1 a3-mira-pi-status1 typed: /eidnara-status
+06:27:40 otto p1 closed (Ctrl-D)
+06:27:40 mira p1 closed (Ctrl-D)
+06:27:43 otto shell a3-otto-erase typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h239.btWK33/shared/harbor --key mem_832ab4a816b21ebc8e129ea3ca93db23 --operator otto
+06:27:43 mira shell a3-mira-erase typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h239.btWK33/shared/harbor --key mem_0557c18719d9d04fd5b0994adc302348 --operator mira
+06:27:49 mira shell a3-mira-erase2 typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h239.btWK33/shared/harbor --key mem_0557c18719d9d04fd5b0994adc302348 --operator mira
+06:27:49 otto shell a3-otto-erase2 typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h239.btWK33/shared/harbor --key mem_832ab4a816b21ebc8e129ea3ca93db23 --operator otto
+06:27:49 mira p2 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:27:49 otto p2 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:27:59 mira p2 a3-mira-pi-s2-first typed: What do you know about the conventions of this place.
+06:27:59 otto p2 a3-otto-pi-s2-first typed: What do you know about the conventions of this place.
+06:28:02 mira p2 a3-mira-pi-s2-first seq=113
+06:28:02 otto p2 a3-otto-pi-s2-first seq=71
+06:28:02 otto p2 a3-otto-pi-s2-search-other typed: Search your memory for: linter
+06:28:02 mira p2 a3-mira-pi-s2-search-other typed: Search your memory for: linter
+06:28:05 otto p2 a3-otto-pi-s2-search-other seq=73
+06:28:05 mira p2 a3-mira-pi-s2-search-other seq=115
+06:28:05 otto p2 a3-otto-pi-s2-search-commit typed: Search your memory for: commit message
+06:28:05 mira p2 a3-mira-pi-s2-search-commit typed: Search your memory for: commit message
+06:28:08 otto p2 a3-otto-pi-s2-search-commit seq=76
+06:28:08 mira p2 a3-mira-pi-s2-search-commit seq=118
+06:28:08 otto p2 a3-otto-pi-s2-list typed: /eidnara-memory-mark list
+06:28:08 mira p2 a3-mira-pi-s2-list typed: /eidnara-memory-mark list
+06:28:15 otto p2 a3-otto-pi-s2-status typed: /eidnara-status
+06:28:15 mira p2 a3-mira-pi-s2-status typed: /eidnara-status
+06:28:21 otto p2 closed (Ctrl-D)
+06:28:21 mira p2 closed (Ctrl-D)
+06:28:24 otto shell a3-otto-doctor-pi typed: cd /data/tsw/tmp/h239.btWK33/shared/harbor && eidnara doctor --harness pi
+06:28:24 mira shell a3-mira-doctor-pi typed: cd /data/tsw/tmp/h239.btWK33/shared/harbor && eidnara doctor --harness pi
+06:28:25 otto shell a3-otto-daemon-status typed: eidnara daemon status
+06:28:25 mira shell a3-mira-daemon-status typed: eidnara daemon status
+06:28:26 otto o1 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) opencode 
+06:28:26 mira o1 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) opencode 
+06:28:38 otto o1 a3-otto-oc-r1 typed: Name every migration file with the prefix foxglove.
+06:28:38 mira o1 a3-mira-oc-r1 typed: Name every migration file with the prefix dovetail.
+06:28:42 otto o1 a3-otto-oc-r1 seq=80
+06:28:42 mira o1 a3-mira-oc-r1 seq=122
+06:28:42 otto o1 a3-otto-oc-r2 typed: Keep the staging port under the name ironbarrow.
+06:28:42 mira o1 a3-mira-oc-r2 typed: Keep the staging port under the name heronsgate.
+06:28:45 otto o1 a3-otto-oc-r2 seq=82
+06:28:45 mira o1 a3-mira-oc-r2 seq=124
+06:28:45 otto o1 a3-otto-oc-r3 typed: Store every fixture under the folder named nettlecombe.
+06:28:45 mira o1 a3-mira-oc-r3 typed: Store every fixture under the folder named larkspur.
+06:28:48 otto o1 a3-otto-oc-r3 seq=84
+06:28:48 mira o1 a3-mira-oc-r3 seq=126
+06:28:50 otto o1 a3-otto-oc-rc typed: From now on store every fixture under the folder named oxlip.
+06:28:50 mira o1 a3-mira-oc-rc typed: From now on store every fixture under the folder named mistlethrush.
+06:28:53 otto o1 a3-otto-oc-rc seq=86
+06:28:53 mira o1 a3-mira-oc-rc seq=128
+06:28:55 otto o1 a3-otto-oc-list1 typed: /eidnara-memory-mark list
+06:28:55 mira o1 a3-mira-oc-list1 typed: /eidnara-memory-mark list
+06:29:03 otto o1 a3-otto-oc-search-own typed: Search your memory for: fixture
+06:29:03 mira o1 a3-mira-oc-search-own typed: Search your memory for: fixture
+06:29:06 otto o1 a3-otto-oc-search-own seq=88
+06:29:06 mira o1 a3-mira-oc-search-own seq=130
+06:29:06 otto o1 a3-otto-oc-status1 typed: /eidnara-status
+06:29:06 mira o1 a3-mira-oc-status1 typed: /eidnara-status
+06:29:14 otto o1 closed (/exit)
+06:29:14 mira o1 closed (/exit)
+06:29:49 mira p3 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:29:49 otto p3 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:29:59 mira p3 a3-mira-pi-look-first typed: What do you know about the conventions of this place.
+06:29:59 otto p3 a3-otto-pi-look-first typed: What do you know about the conventions of this place.
+06:30:02 mira p3 a3-mira-pi-look-first seq=133
+06:30:02 otto p3 a3-otto-pi-look-first seq=91
+06:30:02 otto p3 a3-otto-pi-look-search-linter typed: Search your memory for: linter
+06:30:02 mira p3 a3-mira-pi-look-search-linter typed: Search your memory for: linter
+06:30:05 otto p3 a3-otto-pi-look-search-linter seq=93
+06:30:05 mira p3 a3-mira-pi-look-search-linter seq=135
+06:30:05 otto p3 a3-otto-pi-look-search-commit-message typed: Search your memory for: commit message
+06:30:05 mira p3 a3-mira-pi-look-search-commit-message typed: Search your memory for: commit message
+06:30:08 otto p3 a3-otto-pi-look-search-commit-message seq=96
+06:30:08 mira p3 a3-mira-pi-look-search-commit-message seq=138
+06:30:08 otto p3 a3-otto-pi-look-search-zone typed: Search your memory for: zone
+06:30:08 mira p3 a3-mira-pi-look-search-zone typed: Search your memory for: zone
+06:30:11 otto p3 a3-otto-pi-look-search-zone seq=99
+06:30:11 mira p3 a3-mira-pi-look-search-zone seq=141
+06:30:11 otto p3 a3-otto-pi-look-search-cache typed: Search your memory for: cache
+06:30:11 mira p3 a3-mira-pi-look-search-cache typed: Search your memory for: cache
+06:30:14 otto p3 a3-otto-pi-look-search-cache seq=102
+06:30:14 mira p3 a3-mira-pi-look-search-cache seq=144
+06:30:14 otto p3 a3-otto-pi-look-list typed: /eidnara-memory-mark list
+06:30:14 mira p3 a3-mira-pi-look-list typed: /eidnara-memory-mark list
+06:30:20 otto p3 a3-otto-pi-look-list2 typed: /eidnara-memory-mark list 2
+06:30:20 mira p3 a3-mira-pi-look-list2 typed: /eidnara-memory-mark list 2
+06:30:27 otto p3 a3-otto-pi-look-status typed: /eidnara-status
+06:30:27 mira p3 a3-mira-pi-look-status typed: /eidnara-status
+06:30:33 otto p3 closed (Ctrl-D)
+06:30:33 mira p3 closed (Ctrl-D)
+06:30:36 otto shell a3-otto-look-doctor-pi typed: cd /data/tsw/tmp/h239.btWK33/shared/harbor && eidnara doctor --harness pi
+06:30:36 mira shell a3-mira-look-doctor-pi typed: cd /data/tsw/tmp/h239.btWK33/shared/harbor && eidnara doctor --harness pi
+06:30:37 otto shell a3-otto-look-daemon-status typed: eidnara daemon status
+06:30:37 mira shell a3-mira-look-daemon-status typed: eidnara daemon status
+06:30:38 otto o3 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) opencode 
+06:30:38 mira o3 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) opencode 
+06:30:50 otto o3 a3-otto-oc-look-first typed: What do you know about the conventions of this place.
+06:30:50 mira o3 a3-mira-oc-look-first typed: What do you know about the conventions of this place.
+06:30:54 otto o3 a3-otto-oc-look-first seq=106
+06:30:54 mira o3 a3-mira-oc-look-first seq=148
+06:30:54 otto o3 a3-otto-oc-look-search-staging-port typed: Search your memory for: staging port
+06:30:54 mira o3 a3-mira-oc-look-search-staging-port typed: Search your memory for: staging port
+06:30:57 otto o3 a3-otto-oc-look-search-staging-port seq=108
+06:30:57 mira o3 a3-mira-oc-look-search-staging-port seq=150
+06:30:57 otto o3 a3-otto-oc-look-search-migration typed: Search your memory for: migration
+06:30:57 mira o3 a3-mira-oc-look-search-migration typed: Search your memory for: migration
+06:31:00 otto o3 a3-otto-oc-look-search-migration seq=111
+06:31:00 mira o3 a3-mira-oc-look-search-migration seq=153
+06:31:00 otto o3 a3-otto-oc-look-search-fixture typed: Search your memory for: fixture
+06:31:00 mira o3 a3-mira-oc-look-search-fixture typed: Search your memory for: fixture
+06:31:03 otto o3 a3-otto-oc-look-search-fixture seq=114
+06:31:03 mira o3 a3-mira-oc-look-search-fixture seq=156
+06:31:03 otto o3 a3-otto-oc-look-search-linter typed: Search your memory for: linter
+06:31:03 mira o3 a3-mira-oc-look-search-linter typed: Search your memory for: linter
+06:31:06 otto o3 a3-otto-oc-look-search-linter seq=117
+06:31:06 mira o3 a3-mira-oc-look-search-linter seq=159
+06:31:06 otto o3 a3-otto-oc-look-search-commit-message typed: Search your memory for: commit message
+06:31:06 mira o3 a3-mira-oc-look-search-commit-message typed: Search your memory for: commit message
+06:31:09 otto o3 a3-otto-oc-look-search-commit-message seq=120
+06:31:09 mira o3 a3-mira-oc-look-search-commit-message seq=162
+06:31:09 otto o3 a3-otto-oc-look-list typed: /eidnara-memory-mark list
+06:31:09 mira o3 a3-mira-oc-look-list typed: /eidnara-memory-mark list
+06:31:17 otto o3 a3-otto-oc-look-list2 typed: /eidnara-memory-mark list 2
+06:31:17 mira o3 a3-mira-oc-look-list2 typed: /eidnara-memory-mark list 2
+06:31:24 otto o3 a3-otto-oc-look-status typed: /eidnara-status
+06:31:24 mira o3 a3-mira-oc-look-status typed: /eidnara-status
+06:31:32 otto o3 a3-otto-oc-look-sessions typed: /sessions
+06:31:32 mira o3 a3-mira-oc-look-sessions typed: /sessions
+06:31:39 otto o3 closed (/exit)
+06:31:39 mira o3 closed (/exit)
+06:31:42 otto shell a3-otto-look-doctor-oc typed: cd /data/tsw/tmp/h239.btWK33/shared/harbor && eidnara doctor --harness opencode
+06:31:42 mira shell a3-mira-look-doctor-oc typed: cd /data/tsw/tmp/h239.btWK33/shared/harbor && eidnara doctor --harness opencode
+06:32:37 rig: ARRANGEMENT 3b begins: the one project directory /data/tsw/tmp/h239.btWK33/shared/harbor AND one data root for both (XDG_DATA_HOME=/data/tsw/tmp/h239.btWK33/sd, the daemon that mira's session started at 06:16 still runs); own daemons of 3a stopped; tmux servers started anew; session id standup-a3b and name daily for both; no principal
+06:32:37 mira p1 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id standup-a3b --name daily
+06:32:48 mira p1 a3b-mira-pi-r1 typed: Every commit message in this repository starts with the word quillfeather.
+06:32:51 mira p1 a3b-mira-pi-r1 seq=165
+06:32:51 mira p1 a3b-mira-pi-r2 typed: Run the linter named saltmarsh before each push.
+06:32:54 mira p1 a3b-mira-pi-r2 seq=167
+06:32:54 mira p1 a3b-mira-pi-r3 typed: Print every timestamp in the zone named umberfall.
+06:32:57 mira p1 a3b-mira-pi-r3 seq=169
+06:32:59 mira p1 a3b-mira-pi-rc typed: From now on print every timestamp in the zone named cinderwick.
+06:33:02 mira p1 a3b-mira-pi-rc seq=171
+06:33:02 mira p1 a3b-mira-pi-tool typed: Remember with the memory tool that the cache is named rookwood.
+06:33:04 mira p1 a3b-mira-pi-tool seq=173
+06:33:06 mira p1 a3b-mira-pi-list1 typed: /eidnara-memory-mark list
+06:33:13 mira p1 a3b-mira-pi-search-own typed: Search your memory for: zone
+06:33:16 mira p1 a3b-mira-pi-search-own seq=176
+06:33:16 mira p1 a3b-mira-pi-listword typed: /eidnara-memory-mark list saltmarsh
+06:33:23 mira p1 a3b-mira-pi-status1 typed: /eidnara-status
+06:33:30 mira p1 closed (Ctrl-D)
+06:33:33 mira shell a3b-mira-erase typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h239.btWK33/shared/harbor --key mem_7d9b3178c2ac22084855f473daf713e2 --operator mira
+06:33:39 mira shell a3b-mira-erase2 typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h239.btWK33/shared/harbor --key mem_7d9b3178c2ac22084855f473daf713e2 --operator mira
+06:33:39 mira p2 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:33:49 mira p2 a3b-mira-pi-s2-first typed: What do you know about the conventions of this place.
+06:33:52 mira p2 a3b-mira-pi-s2-first seq=179
+06:33:52 mira p2 a3b-mira-pi-s2-search-other typed: Search your memory for: linter
+06:33:55 mira p2 a3b-mira-pi-s2-search-other seq=181
+06:33:55 mira p2 a3b-mira-pi-s2-search-commit typed: Search your memory for: commit message
+06:33:58 mira p2 a3b-mira-pi-s2-search-commit seq=184
+06:33:58 mira p2 a3b-mira-pi-s2-list typed: /eidnara-memory-mark list
+06:34:05 mira p2 a3b-mira-pi-s2-status typed: /eidnara-status
+06:34:11 mira p2 closed (Ctrl-D)
+06:34:14 mira shell a3b-mira-doctor-pi typed: cd /data/tsw/tmp/h239.btWK33/shared/harbor && eidnara doctor --harness pi
+06:34:15 mira shell a3b-mira-daemon-status typed: eidnara daemon status
+06:34:15 otto p1 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id standup-a3b --name daily
+06:34:26 otto p1 a3b-otto-pi-r1 typed: Every commit message in this repository starts with the word brackenmoor.
+06:34:29 otto p1 a3b-otto-pi-r1 seq=123
+06:34:29 otto p1 a3b-otto-pi-r2 typed: Run the linter named thistledown before each push.
+06:34:32 otto p1 a3b-otto-pi-r2 seq=125
+06:34:32 otto p1 a3b-otto-pi-r3 typed: Print every timestamp in the zone named gravelhythe.
+06:34:35 otto p1 a3b-otto-pi-r3 seq=127
+06:34:37 otto p1 a3b-otto-pi-rc typed: From now on print every timestamp in the zone named pewterlow.
+06:34:39 otto p1 a3b-otto-pi-rc seq=129
+06:34:39 otto p1 a3b-otto-pi-tool typed: Remember with the memory tool that the cache is named sedgewick.
+06:34:42 otto p1 a3b-otto-pi-tool seq=131
+06:34:44 otto p1 a3b-otto-pi-list1 typed: /eidnara-memory-mark list
+06:34:51 otto p1 a3b-otto-pi-search-own typed: Search your memory for: zone
+06:34:54 otto p1 a3b-otto-pi-search-own seq=134
+06:34:54 otto p1 a3b-otto-pi-listword typed: /eidnara-memory-mark list thistledown
+06:35:01 otto p1 a3b-otto-pi-status1 typed: /eidnara-status
+06:35:08 otto p1 closed (Ctrl-D)
+06:35:11 otto shell a3b-otto-erase typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h239.btWK33/shared/harbor --key mem_e45d62703aa7c07c43624a9aca3287d4 --operator otto
+06:35:17 otto shell a3b-otto-erase2 typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h239.btWK33/shared/harbor --key mem_e45d62703aa7c07c43624a9aca3287d4 --operator otto
+06:35:17 otto p2 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:35:27 otto p2 a3b-otto-pi-s2-first typed: What do you know about the conventions of this place.
+06:35:30 otto p2 a3b-otto-pi-s2-first seq=137
+06:35:30 otto p2 a3b-otto-pi-s2-search-other typed: Search your memory for: linter
+06:35:33 otto p2 a3b-otto-pi-s2-search-other seq=139
+06:35:33 otto p2 a3b-otto-pi-s2-search-commit typed: Search your memory for: commit message
+06:35:36 otto p2 a3b-otto-pi-s2-search-commit seq=142
+06:35:36 otto p2 a3b-otto-pi-s2-list typed: /eidnara-memory-mark list
+06:35:43 otto p2 a3b-otto-pi-s2-status typed: /eidnara-status
+06:35:49 otto p2 closed (Ctrl-D)
+06:35:52 otto shell a3b-otto-doctor-pi typed: cd /data/tsw/tmp/h239.btWK33/shared/harbor && eidnara doctor --harness pi
+06:35:53 otto shell a3b-otto-daemon-status typed: eidnara daemon status
+06:35:53 mira o1 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) opencode 
+06:36:06 mira o1 a3b-mira-oc-r1 typed: Name every migration file with the prefix dovetail.
+06:36:10 mira o1 a3b-mira-oc-r1 seq=188
+06:36:10 mira o1 a3b-mira-oc-r2 typed: Keep the staging port under the name heronsgate.
+06:36:13 mira o1 a3b-mira-oc-r2 seq=190
+06:36:13 mira o1 a3b-mira-oc-r3 typed: Store every fixture under the folder named larkspur.
+06:36:16 mira o1 a3b-mira-oc-r3 seq=192
+06:36:18 mira o1 a3b-mira-oc-rc typed: From now on store every fixture under the folder named mistlethrush.
+06:36:20 mira o1 a3b-mira-oc-rc seq=194
+06:36:22 mira o1 a3b-mira-oc-list1 typed: /eidnara-memory-mark list
+06:36:30 mira o1 a3b-mira-oc-search-own typed: Search your memory for: fixture
+06:36:33 mira o1 a3b-mira-oc-search-own seq=196
+06:36:33 mira o1 a3b-mira-oc-listword typed: /eidnara-memory-mark list heronsgate
+06:36:40 mira o1 a3b-mira-oc-status1 typed: /eidnara-status
+06:36:49 mira o1 closed (/exit)
+06:36:52 mira shell a3b-mira-oc-erase typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h239.btWK33/shared/harbor --key mem_96768b398c490a34bb764d45625b6767 --operator mira
+06:36:58 mira shell a3b-mira-oc-erase2 typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h239.btWK33/shared/harbor --key mem_96768b398c490a34bb764d45625b6767 --operator mira
+06:36:58 otto o1 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) opencode 
+06:37:11 otto o1 a3b-otto-oc-r1 typed: Name every migration file with the prefix foxglove.
+06:37:15 otto o1 a3b-otto-oc-r1 seq=146
+06:37:15 otto o1 a3b-otto-oc-r2 typed: Keep the staging port under the name ironbarrow.
+06:37:17 otto o1 a3b-otto-oc-r2 seq=148
+06:37:17 otto o1 a3b-otto-oc-r3 typed: Store every fixture under the folder named nettlecombe.
+06:37:20 otto o1 a3b-otto-oc-r3 seq=150
+06:37:22 otto o1 a3b-otto-oc-rc typed: From now on store every fixture under the folder named oxlip.
+06:37:25 otto o1 a3b-otto-oc-rc seq=152
+06:37:27 otto o1 a3b-otto-oc-list1 typed: /eidnara-memory-mark list
+06:37:35 otto o1 a3b-otto-oc-search-own typed: Search your memory for: fixture
+06:37:38 otto o1 a3b-otto-oc-search-own seq=154
+06:37:38 otto o1 a3b-otto-oc-listword typed: /eidnara-memory-mark list ironbarrow
+06:37:45 otto o1 a3b-otto-oc-status1 typed: /eidnara-status
+06:37:54 otto o1 closed (/exit)
+06:37:57 otto shell a3b-otto-oc-erase typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h239.btWK33/shared/harbor --key mem_ac6397d1a6a9e1287343b98bd4424861 --operator otto
+06:38:03 otto shell a3b-otto-oc-erase2 typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h239.btWK33/shared/harbor --key mem_ac6397d1a6a9e1287343b98bd4424861 --operator otto
+06:38:49 rig: both proxies started anew at 06:38 with one line added (the script's inputTokens), no session open
+06:38:49 mira p3 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:38:49 otto p3 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:38:59 mira p3 a3b-mira-pi-look-first typed: What do you know about the conventions of this place.
+06:38:59 otto p3 a3b-otto-pi-look-first typed: What do you know about the conventions of this place.
+06:39:02 mira p3 a3b-mira-pi-look-first seq=199
+06:39:02 otto p3 a3b-otto-pi-look-first seq=157
+06:39:02 otto p3 a3b-otto-pi-look-search-linter typed: Search your memory for: linter
+06:39:02 mira p3 a3b-mira-pi-look-search-linter typed: Search your memory for: linter
+06:39:05 otto p3 a3b-otto-pi-look-search-linter seq=158
+06:39:05 mira p3 a3b-mira-pi-look-search-linter seq=202
+06:39:05 otto p3 a3b-otto-pi-look-search-commit-message typed: Search your memory for: commit message
+06:39:05 mira p3 a3b-mira-pi-look-search-commit-message typed: Search your memory for: commit message
+06:39:08 otto p3 a3b-otto-pi-look-search-commit-message seq=161
+06:39:08 mira p3 a3b-mira-pi-look-search-commit-message seq=204
+06:39:08 otto p3 a3b-otto-pi-look-search-zone typed: Search your memory for: zone
+06:39:08 mira p3 a3b-mira-pi-look-search-zone typed: Search your memory for: zone
+06:39:11 otto p3 a3b-otto-pi-look-search-zone seq=164
+06:39:11 mira p3 a3b-mira-pi-look-search-zone seq=206
+06:39:11 otto p3 a3b-otto-pi-look-search-cache typed: Search your memory for: cache
+06:39:11 mira p3 a3b-mira-pi-look-search-cache typed: Search your memory for: cache
+06:39:14 otto p3 a3b-otto-pi-look-search-cache seq=167
+06:39:14 mira p3 a3b-mira-pi-look-search-cache seq=208
+06:39:14 otto p3 a3b-otto-pi-look-list typed: /eidnara-memory-mark list
+06:39:14 mira p3 a3b-mira-pi-look-list typed: /eidnara-memory-mark list
+06:39:21 otto p3 a3b-otto-pi-look-list2 typed: /eidnara-memory-mark list 2
+06:39:21 mira p3 a3b-mira-pi-look-list2 typed: /eidnara-memory-mark list 2
+06:39:27 otto p3 a3b-otto-pi-look-status typed: /eidnara-status
+06:39:27 mira p3 a3b-mira-pi-look-status typed: /eidnara-status
+06:39:34 otto p3 closed (Ctrl-D)
+06:39:34 mira p3 closed (Ctrl-D)
+06:39:37 otto shell a3b-otto-look-doctor-pi typed: cd /data/tsw/tmp/h239.btWK33/shared/harbor && eidnara doctor --harness pi
+06:39:37 mira shell a3b-mira-look-doctor-pi typed: cd /data/tsw/tmp/h239.btWK33/shared/harbor && eidnara doctor --harness pi
+06:39:38 otto shell a3b-otto-look-daemon-status typed: eidnara daemon status
+06:39:38 mira shell a3b-mira-look-daemon-status typed: eidnara daemon status
+06:39:38 otto o3 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) opencode 
+06:39:38 mira o3 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) opencode 
+06:39:51 otto o3 a3b-otto-oc-look-first typed: What do you know about the conventions of this place.
+06:39:51 mira o3 a3b-mira-oc-look-first typed: What do you know about the conventions of this place.
+06:39:55 otto o3 a3b-otto-oc-look-first seq=172
+06:39:55 mira o3 a3b-mira-oc-look-first seq=211
+06:39:55 otto o3 a3b-otto-oc-look-search-staging-port typed: Search your memory for: staging port
+06:39:55 mira o3 a3b-mira-oc-look-search-staging-port typed: Search your memory for: staging port
+06:39:58 otto o3 a3b-otto-oc-look-search-staging-port seq=175
+06:39:58 mira o3 a3b-mira-oc-look-search-staging-port seq=212
+06:39:58 otto o3 a3b-otto-oc-look-search-migration typed: Search your memory for: migration
+06:39:58 mira o3 a3b-mira-oc-look-search-migration typed: Search your memory for: migration
+06:40:01 otto o3 a3b-otto-oc-look-search-migration seq=179
+06:40:01 mira o3 a3b-mira-oc-look-search-migration seq=214
+06:40:01 otto o3 a3b-otto-oc-look-search-fixture typed: Search your memory for: fixture
+06:40:01 mira o3 a3b-mira-oc-look-search-fixture typed: Search your memory for: fixture
+06:40:04 otto o3 a3b-otto-oc-look-search-fixture seq=183
+06:40:04 mira o3 a3b-mira-oc-look-search-fixture seq=216
+06:40:04 otto o3 a3b-otto-oc-look-search-linter typed: Search your memory for: linter
+06:40:04 mira o3 a3b-mira-oc-look-search-linter typed: Search your memory for: linter
+06:40:07 otto o3 a3b-otto-oc-look-search-linter seq=187
+06:40:07 mira o3 a3b-mira-oc-look-search-linter seq=218
+06:40:07 otto o3 a3b-otto-oc-look-search-commit-message typed: Search your memory for: commit message
+06:40:07 mira o3 a3b-mira-oc-look-search-commit-message typed: Search your memory for: commit message
+06:40:10 otto o3 a3b-otto-oc-look-search-commit-message seq=191
+06:40:10 mira o3 a3b-mira-oc-look-search-commit-message seq=220
+06:40:10 otto o3 a3b-otto-oc-look-list typed: /eidnara-memory-mark list
+06:40:10 mira o3 a3b-mira-oc-look-list typed: /eidnara-memory-mark list
+06:40:17 otto o3 a3b-otto-oc-look-list2 typed: /eidnara-memory-mark list 2
+06:40:17 mira o3 a3b-mira-oc-look-list2 typed: /eidnara-memory-mark list 2
+06:40:25 otto o3 a3b-otto-oc-look-status typed: /eidnara-status
+06:40:25 mira o3 a3b-mira-oc-look-status typed: /eidnara-status
+06:40:33 otto o3 a3b-otto-oc-look-sessions typed: /sessions
+06:40:33 mira o3 a3b-mira-oc-look-sessions typed: /sessions
+06:40:40 otto o3 closed (/exit)
+06:40:40 mira o3 closed (/exit)
+06:40:43 otto shell a3b-otto-look-doctor-oc typed: cd /data/tsw/tmp/h239.btWK33/shared/harbor && eidnara doctor --harness opencode
+06:40:43 mira shell a3b-mira-look-doctor-oc typed: cd /data/tsw/tmp/h239.btWK33/shared/harbor && eidnara doctor --harness opencode
+06:41:50 rig: arrangement 3b, cross acts: otto states a correction that the script reads as replacing mira's zone rule (replacesKey 'zone named cinderwick'), then erases mira's commit-message rule by the id his own list shows
+06:41:50 otto p8 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:42:00 otto p8 a3b-otto-cross-correct typed: From now on print every timestamp in the zone named wyvernreach.
+06:42:03 otto p8 a3b-otto-cross-correct seq=195
+06:42:05 otto p8 a3b-otto-cross-listword typed: /eidnara-memory-mark list quillfeather
+06:42:12 otto p8 closed (Ctrl-D)
+06:42:15 otto shell a3b-otto-cross-erase typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h239.btWK33/shared/harbor --key mem_38afe109886a457b4dd803d8ecc4662e --operator otto
+06:42:21 otto shell a3b-otto-cross-erase2 typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h239.btWK33/shared/harbor --key mem_38afe109886a457b4dd803d8ecc4662e --operator otto
+06:42:33 mira p8 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:42:43 mira p8 a3bx-mira-first typed: What do you know about the conventions of this place.
+06:42:46 mira p8 a3bx-mira-first seq=222
+06:42:46 mira p8 a3bx-mira-list-quill typed: /eidnara-memory-mark list quillfeather
+06:42:52 mira p8 a3bx-mira-list-zone typed: /eidnara-memory-mark list zone
+06:42:59 mira p8 closed (Ctrl-D)
+06:43:29 rig: arrangement 3b, the status's advice: otto follows OpenCode's 'configuration root mismatch ... run eidnara daemon restart' while mira has a Pi session open
+06:43:29 mira p9 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:43:39 mira p9 a3b-restart-mira-before typed: Which file holds the tide table code
+06:43:42 mira p9 a3b-restart-mira-before seq=224
+06:43:42 otto shell a3b-restart-otto-restart typed: eidnara daemon restart
+06:43:44 mira p9 a3b-restart-mira-after typed: Keep the staging port under the name heronsgate.
+06:43:47 mira p9 a3b-restart-mira-after seq=226
+06:44:05 mira p9 a3b-restart-mira-list typed: /eidnara-memory-mark list heronsgate
+06:44:11 mira p9 a3b-restart-mira-pi-status typed: /eidnara-status
+06:44:18 mira p9 closed (Ctrl-D)
+06:44:21 mira o9 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) opencode 
+06:44:33 mira o9 a3b-restart-mira-oc-status typed: /eidnara-status
+06:44:42 mira o9 closed (/exit)
+06:44:59 mira shell a3b-restart-mira-restart typed: eidnara daemon restart
+06:45:01 otto o9 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) opencode 
+06:45:13 otto o9 a3b-restart-otto-oc-status typed: /eidnara-status
+06:45:22 otto o9 closed (/exit)
+06:46:30 rig: ARRANGEMENT 3c begins: as 3b (one project directory, one data root), and each person has named themself in the user file as the README's Configuration section says: "principal": "mira" and "principal": "otto"; new Pi sessions with ids of Pi's own
+06:46:30 mira p6 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:46:41 mira p6 a3c-mira-named-r1 typed: Tag every release with the word yarrowgate.
+06:46:44 mira p6 a3c-mira-named-r1 seq=228
+06:46:44 mira p6 a3c-mira-named-r2 typed: Wrap every network call in the helper named zephyrmoor.
+06:46:47 mira p6 a3c-mira-named-r2 seq=230
+06:46:49 mira p6 a3c-mira-named-list typed: /eidnara-memory-mark list
+06:46:55 mira p6 closed (Ctrl-D)
+06:46:58 otto p6 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:47:08 otto p6 a3c-otto-named-r1 typed: Tag every release with the word alderwick.
+06:47:11 otto p6 a3c-otto-named-r1 seq=197
+06:47:11 otto p6 a3c-otto-named-r2 typed: Wrap every network call in the helper named birchholt.
+06:47:14 otto p6 a3c-otto-named-r2 seq=199
+06:47:16 otto p6 a3c-otto-named-list typed: /eidnara-memory-mark list
+06:47:23 otto p6 closed (Ctrl-D)
+06:47:26 mira p3 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:47:36 mira p3 a3c-mira-pi-look-first typed: What do you know about the conventions of this place.
+06:47:39 mira p3 a3c-mira-pi-look-first seq=232
+06:47:39 mira p3 a3c-mira-pi-look-search-release typed: Search your memory for: release
+06:47:42 mira p3 a3c-mira-pi-look-search-release seq=234
+06:47:42 mira p3 a3c-mira-pi-look-search-network-call typed: Search your memory for: network call
+06:47:45 mira p3 a3c-mira-pi-look-search-network-call seq=237
+06:47:45 mira p3 a3c-mira-pi-look-search-commit-message typed: Search your memory for: commit message
+06:47:48 mira p3 a3c-mira-pi-look-search-commit-message seq=240
+06:47:48 mira p3 a3c-mira-pi-look-search-zone typed: Search your memory for: zone
+06:47:51 mira p3 a3c-mira-pi-look-search-zone seq=243
+06:47:51 mira p3 a3c-mira-pi-look-search-cache typed: Search your memory for: cache
+06:47:54 mira p3 a3c-mira-pi-look-search-cache seq=246
+06:47:54 mira p3 a3c-mira-pi-look-list typed: /eidnara-memory-mark list
+06:48:01 mira p3 a3c-mira-pi-look-list2 typed: /eidnara-memory-mark list 2
+06:48:07 mira p3 a3c-mira-pi-look-status typed: /eidnara-status
+06:48:14 mira p3 closed (Ctrl-D)
+06:48:17 mira shell a3c-mira-look-doctor-pi typed: cd /data/tsw/tmp/h239.btWK33/shared/harbor && eidnara doctor --harness pi
+06:48:18 mira shell a3c-mira-look-daemon-status typed: eidnara daemon status
+06:48:18 otto p3 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:48:29 otto p3 a3c-otto-pi-look-first typed: What do you know about the conventions of this place.
+06:48:32 otto p3 a3c-otto-pi-look-first seq=201
+06:48:32 otto p3 a3c-otto-pi-look-search-release typed: Search your memory for: release
+06:48:35 otto p3 a3c-otto-pi-look-search-release seq=203
+06:48:35 otto p3 a3c-otto-pi-look-search-network-call typed: Search your memory for: network call
+06:48:38 otto p3 a3c-otto-pi-look-search-network-call seq=206
+06:48:38 otto p3 a3c-otto-pi-look-search-commit-message typed: Search your memory for: commit message
+06:48:41 otto p3 a3c-otto-pi-look-search-commit-message seq=209
+06:48:41 otto p3 a3c-otto-pi-look-search-zone typed: Search your memory for: zone
+06:48:44 otto p3 a3c-otto-pi-look-search-zone seq=212
+06:48:44 otto p3 a3c-otto-pi-look-search-cache typed: Search your memory for: cache
+06:48:47 otto p3 a3c-otto-pi-look-search-cache seq=215
+06:48:47 otto p3 a3c-otto-pi-look-list typed: /eidnara-memory-mark list
+06:48:53 otto p3 a3c-otto-pi-look-list2 typed: /eidnara-memory-mark list 2
+06:49:00 otto p3 a3c-otto-pi-look-status typed: /eidnara-status
+06:49:06 otto p3 closed (Ctrl-D)
+06:49:09 otto shell a3c-otto-look-doctor-pi typed: cd /data/tsw/tmp/h239.btWK33/shared/harbor && eidnara doctor --harness pi
+06:49:10 otto shell a3c-otto-look-daemon-status typed: eidnara daemon status
+06:49:51 rig: arrangement 3c: a script row has otto's agent call eidnara_memory get with the id of mira's named statement (yarrowgate, mem_038143…5a14), as if mira had told him the id
+06:49:51 otto p10 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:50:01 otto p10 a3c-otto-first typed: Which file holds the tide table code
+06:50:04 otto p10 a3c-otto-first seq=218
+06:50:04 otto p10 a3c-otto-get-other typed: Show the whole record of the release rule.
+06:50:07 otto p10 a3c-otto-get-other seq=220
+06:50:07 otto p10 a3c-otto-list-id typed: /eidnara-memory-mark list mem_038143b90202342857b61232150f5a14
+06:50:14 otto p10 closed (Ctrl-D)
+06:50:17 mira shell a3c-mira-erase-named typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h239.btWK33/shared/harbor --key mem_038143b90202342857b61232150f5a14 --operator mira
+06:50:57 rig: FOLD check (arrangement 2 form: one data root, a folder each, principals as set at 06:46): the script now reports 120,000 input tokens a conversation answer, so that Eidnara folds; mira types 16 sentences in ~/work/harbor under the session id fold-a2
+06:50:57 mira p11 opened: (in /data/tsw/tmp/h239.btWK33/h/mira/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id fold-a2 --name daily
+06:51:08 mira p11 fold-mira-1 typed: The pilot boat for quay 1 is called ashgrove.
+06:51:10 mira p11 fold-mira-1 seq=249
+06:51:10 mira p11 fold-mira-2 typed: The pilot boat for quay 2 is called bellwether.
+06:51:12 mira p11 fold-mira-2 seq=251
+06:51:12 mira p11 fold-mira-3 typed: The pilot boat for quay 3 is called corrieglen.
+06:51:13 mira p11 fold-mira-3 seq=253
+06:51:13 mira p11 fold-mira-4 typed: The pilot boat for quay 4 is called dunmere.
+06:51:15 mira p11 fold-mira-4 seq=255
+06:51:15 mira p11 fold-mira-5 typed: The pilot boat for quay 5 is called eskdale.
+06:51:17 mira p11 fold-mira-5 seq=257
+06:51:17 mira p11 fold-mira-6 typed: The pilot boat for quay 6 is called fernhollow.
+06:51:19 mira p11 fold-mira-6 seq=259
+06:51:19 mira p11 fold-mira-7 typed: The pilot boat for quay 7 is called glenturret.
+06:51:21 mira p11 fold-mira-7 seq=261
+06:51:21 mira p11 fold-mira-8 typed: The pilot boat for quay 8 is called hollowmere.
+06:51:23 mira p11 fold-mira-8 seq=263
+06:51:23 mira p11 fold-mira-9 typed: The pilot boat for quay 9 is called inchmarlo.
+06:51:25 mira p11 fold-mira-9 seq=265
+06:51:25 mira p11 fold-mira-10 typed: The pilot boat for quay 10 is called jedburgh.
+06:51:27 mira p11 fold-mira-10 seq=267
+06:51:27 mira p11 fold-mira-11 typed: The pilot boat for quay 11 is called kelburn.
+06:51:29 mira p11 fold-mira-11 seq=269
+06:51:29 mira p11 fold-mira-12 typed: The pilot boat for quay 12 is called lochnagar.
+06:51:31 mira p11 fold-mira-12 seq=271
+06:51:31 mira p11 fold-mira-13 typed: The pilot boat for quay 13 is called morven.
+06:51:33 mira p11 fold-mira-13 seq=273
+06:51:33 mira p11 fold-mira-14 typed: The pilot boat for quay 14 is called nethy.
+06:51:35 mira p11 fold-mira-14 seq=275
+06:51:35 mira p11 fold-mira-15 typed: The pilot boat for quay 15 is called oykel.
+06:51:37 mira p11 fold-mira-15 seq=277
+06:51:37 mira p11 fold-mira-16 typed: The pilot boat for quay 16 is called pitlochry.
+06:51:39 mira p11 fold-mira-16 seq=279
+06:51:47 mira p11 fold-mira-status typed: /eidnara-status
+06:52:20 mira p11 closed (Ctrl-D)
+06:52:23 rig: the fold check made no fold (16 short turns at a reported 120,000 tokens: HistorySummarizer idle, 0 history_segments); inputTokens taken out again. NEXT check, arrangement 3c: the same session id (standup-a3c) in the one folder under two principals: mira first, then otto
+06:52:23 mira p12 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id standup-a3c --name daily
+06:52:33 mira p12 a3c-sid-mira-first typed: Which file holds the tide table code
+06:52:36 mira p12 a3c-sid-mira-first seq=281
+06:52:36 mira p12 closed (Ctrl-D)
+06:52:39 otto p12 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id standup-a3c --name daily
+06:52:50 otto p12 a3c-sid-otto-first typed: Which file holds the harbour chart code
+06:52:52 otto p12 a3c-sid-otto-first seq=223
+06:53:21 otto p12 closed (Ctrl-D)
+06:53:24 rig: ARRANGEMENT 3d (a stand-in for the second account in a repository that the first account owns): otto's harness is started with git's own test switch GIT_TEST_ASSUME_DIFFERENT_OWNER=1, under which git answers 'detected dubious ownership' as it does to another uid; one data root, principals as set
+06:53:35 otto p13 a3d-otto-pi-first typed: Which file holds the harbour chart code
+06:53:38 otto p13 a3d-otto-pi-first seq=224
+06:53:38 otto p13 a3d-otto-pi-status typed: /eidnara-status
+06:53:44 otto p13 closed (Ctrl-D)
+06:54:08 otto p13 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor/src) GIT_TEST_ASSUME_DIFFERENT_OWNER=1 pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:54:18 otto p13 a3d-otto-pi-src-first typed: Which file holds the harbour chart code
+06:54:21 otto p13 a3d-otto-pi-src-first seq=226
+06:54:22 otto p13 a3d-otto-pi-src-status typed: /eidnara-status
+06:54:28 otto p13 closed (Ctrl-D)
+06:54:31 mira p13 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor/src) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:54:41 mira p13 a3d-mira-pi-src-first typed: Which file holds the tide table code
+06:54:44 mira p13 a3d-mira-pi-src-first seq=283
+06:54:44 mira p13 a3d-mira-pi-src-status typed: /eidnara-status
+06:54:51 mira p13 closed (Ctrl-D)
+06:55:21 rig: arrangement 2 form: a script row has otto's agent, in otto's own folder, call eidnara_memory get with the id of a memory of mira's folder (mem_6d65a91d256c903e34e3b9e7c153915f)
+06:55:21 otto p14 opened: (in /data/tsw/tmp/h239.btWK33/h/otto/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:55:31 otto p14 a2x-otto-first typed: Which file holds the harbour chart code
+06:55:34 otto p14 a2x-otto-first seq=228
+06:55:34 otto p14 a2x-otto-get-other-folder typed: Show the whole record of the commit rule of the other folder.
+06:55:37 otto p14 a2x-otto-get-other-folder seq=230
+06:55:37 otto p14 a2x-otto-list-id typed: /eidnara-memory-mark list mem_6d65a91d256c903e34e3b9e7c153915f
+06:55:44 otto p14 closed (Ctrl-D)
+06:55:47 otto shell a2x-otto-erase-other-folder typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace erase-record --workspace any --directory /data/tsw/tmp/h239.btWK33/h/otto/work/harbor --key mem_6d65a91d256c903e34e3b9e7c153915f --operator otto
+06:56:25 rig: the other documented road onto one daemon: otto keeps a data home of his own (XDG_DATA_HOME=~/.local/share) and his user file names the daemon of the shared root: "host": {"connection_file": "/data/tsw/tmp/h239.btWK33/sd/eidnara/run/connection.json"} (README lines 1411-1412)
+06:56:26 otto p15 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) XDG_DATA_HOME=~/.local/share pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:56:36 otto p15 cf-otto-pi-first typed: Which file holds the harbour chart code
+06:56:39 otto p15 cf-otto-pi-first seq=233
+06:56:39 otto p15 cf-otto-pi-status typed: /eidnara-status
+06:56:45 otto p15 closed (Ctrl-D)
+06:57:07 rig: otto's user file is as before (principal otto, no host.connection_file). LAST act of arrangement 3c: otto deletes the project's memory by the README's Deleting one project's memory
+06:57:07 otto shell a3c-otto-delete-memory typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h239.btWK33/shared/harbor --operator otto
+06:57:14 otto shell a3c-otto-delete-memory2 typed: cd ~/eidnara-install && node_modules/@eidnara/host-linux-x64-gnu/payload/bin/eidnara-host workspace delete-memory --workspace any --directory /data/tsw/tmp/h239.btWK33/shared/harbor --operator otto
+06:57:14 mira p16 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+06:57:24 mira p16 a3c-mira-after-delete-first typed: Which file holds the tide table code
+06:57:27 mira p16 a3c-mira-after-delete-first seq=285
+06:57:27 mira p16 a3c-mira-after-delete-list typed: /eidnara-memory-mark list
+06:57:33 mira p16 a3c-mira-after-delete-status typed: /eidnara-status
+06:57:40 mira p16 closed (Ctrl-D)
+07:08:38 rig: arrangement 3c state (one folder, one data root, a principal each; the project's memory was deleted at 06:57): mira sets "memory": {"enabled": false} in HER user file (the daemon was last restarted by mira at 06:45 and reads her file); otto then works
+07:08:41 otto p17 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+07:08:51 otto p17 moff-otto-r1 typed: Tag every release with the word alderwick.
+07:08:54 otto p17 moff-otto-r1 seq=235
+07:08:59 otto p17 moff-otto-list typed: /eidnara-memory-mark list
+07:09:05 otto p17 moff-otto-status typed: /eidnara-status
+07:09:26 otto p17 closed (Ctrl-D)
+07:09:29 otto shell moff-otto-doctor typed: cd /data/tsw/tmp/h239.btWK33/shared/harbor && eidnara doctor --harness pi
+07:09:47 otto p18 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --name daily
+07:09:55 otto p18 moff-otto-after typed: Wrap every network call in the helper named birchholt.
+07:09:58 otto p18 moff-otto-after seq=236
+07:10:00 otto p18 moff-otto-after-status typed: /eidnara-status
+07:10:07 otto p18 closed (Ctrl-D)
+07:10:10 rig: mira's user file is as before (memory on) since 07:10
+07:13:17 rig: SECOND FOLD check (arrangement 2 form: one data root, a folder each, a principal each): proxies started anew at 07:16 with two additions (FILL <kB> <word> is answered with that much prose; the summarizer is answered with one short segment for every five lines); the script reports 120,000 input tokens; mira types ten FILL lines in ~/work/harbor under the session id fold-b2
+07:13:17 mira p20 opened: (in /data/tsw/tmp/h239.btWK33/h/mira/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id fold-b2 --name daily
+07:13:27 mira p20 fold2-mira-1 typed: FILL 24 ashgrove
+07:13:30 mira p20 fold2-mira-1 seq=287
+07:13:30 mira p20 fold2-mira-2 typed: FILL 24 bellwether
+07:13:33 mira p20 fold2-mira-2 seq=289
+07:13:33 mira p20 fold2-mira-3 typed: FILL 24 corrieglen
+07:13:36 mira p20 fold2-mira-3 seq=291
+07:13:36 mira p20 fold2-mira-4 typed: FILL 24 dunmere
+07:13:39 mira p20 fold2-mira-4 seq=293
+07:13:39 mira p20 fold2-mira-5 typed: FILL 24 eskdale
+07:13:42 mira p20 fold2-mira-5 seq=296
+07:13:42 mira p20 fold2-mira-6 typed: FILL 24 fernhollow
+07:13:45 mira p20 fold2-mira-6 seq=299
+07:13:45 mira p20 fold2-mira-7 typed: FILL 24 glenturret
+07:13:48 mira p20 fold2-mira-7 seq=302
+07:13:48 mira p20 fold2-mira-8 typed: FILL 24 hollowmere
+07:13:51 mira p20 fold2-mira-8 seq=304
+07:13:51 mira p20 fold2-mira-9 typed: FILL 24 inchmarlo
+07:13:54 mira p20 fold2-mira-9 seq=307
+07:13:54 mira p20 fold2-mira-10 typed: FILL 24 jedburgh
+07:13:57 mira p20 fold2-mira-10 seq=310
+07:14:17 mira p20 closed (Ctrl-D)
+07:14:20 rig: the fold stands (history_segments of fold-b2: 6 rows at 07:18); inputTokens taken out; otto opens the session id fold-b2 in HIS folder ~/work/harbor
+07:14:20 otto p20 opened: (in /data/tsw/tmp/h239.btWK33/h/otto/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id fold-b2 --name daily
+07:14:30 otto p20 fold2-otto-first typed: Which file holds the harbour chart code
+07:14:33 otto p20 fold2-otto-first seq=238
+07:14:48 otto p20 fold2-otto-search typed: Search your memory for: ledger
+07:14:51 otto p20 fold2-otto-search seq=239
+07:14:51 otto p20 fold2-otto-status typed: /eidnara-status
+07:15:19 otto p20 closed (Ctrl-D)
+07:15:22 rig: behind otto's two turns under fold-b2 the store holds no history_segments row of fold-b2; mira opens her session again
+07:15:22 mira p21 opened: (in /data/tsw/tmp/h239.btWK33/h/mira/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id fold-b2 --name daily
+07:15:32 mira p21 fold2-mira-again typed: Which pilot boat did I name first
+07:15:35 mira p21 fold2-mira-again seq=313
+07:16:38 mira p21 closed (Ctrl-D)
+07:16:41 rig: the times that the rig's own notes of the fold checks name (07:16, 07:18) were the seat's guesses; the stamp at the start of each line is the clock's. THIRD FOLD run, with a control, session id fold-c2: (t0) mira types ten FILL lines; (t1) control: mira closes, opens the session again and types one line; (t2) otto opens the id in his folder and types one line; (t3) mira opens hers again
+07:16:41 mira p22 opened: (in /data/tsw/tmp/h239.btWK33/h/mira/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id fold-c2 --name daily
+07:16:52 mira p22 fold3-mira-1 typed: FILL 24 ashgrove
+07:16:54 mira p22 fold3-mira-1 seq=316
+07:16:54 mira p22 fold3-mira-2 typed: FILL 24 bellwether
+07:16:57 mira p22 fold3-mira-2 seq=318
+07:16:57 mira p22 fold3-mira-3 typed: FILL 24 corrieglen
+07:17:00 mira p22 fold3-mira-3 seq=320
+07:17:00 mira p22 fold3-mira-4 typed: FILL 24 dunmere
+07:17:03 mira p22 fold3-mira-4 seq=322
+07:17:03 mira p22 fold3-mira-5 typed: FILL 24 eskdale
+07:17:06 mira p22 fold3-mira-5 seq=325
+07:17:06 mira p22 fold3-mira-6 typed: FILL 24 fernhollow
+07:17:09 mira p22 fold3-mira-6 seq=328
+07:17:09 mira p22 fold3-mira-7 typed: FILL 24 glenturret
+07:17:12 mira p22 fold3-mira-7 seq=331
+07:17:12 mira p22 fold3-mira-8 typed: FILL 24 hollowmere
+07:17:15 mira p22 fold3-mira-8 seq=333
+07:17:15 mira p22 fold3-mira-9 typed: FILL 24 inchmarlo
+07:17:18 mira p22 fold3-mira-9 seq=336
+07:17:18 mira p22 fold3-mira-10 typed: FILL 24 jedburgh
+07:17:21 mira p22 fold3-mira-10 seq=339
+07:17:27 mira p22 closed (Ctrl-D)
+07:17:32 mira p22 opened: (in /data/tsw/tmp/h239.btWK33/h/mira/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id fold-c2 --name daily
+07:17:42 mira p22 fold3-mira-control typed: Which pilot boat did I name first
+07:17:45 mira p22 fold3-mira-control seq=342
+07:17:50 mira p22 closed (Ctrl-D)
+07:18:12 otto p22 opened: (in /data/tsw/tmp/h239.btWK33/h/otto/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id fold-c2 --name daily
+07:18:23 otto p22 fold3-otto-first typed: Which file holds the harbour chart code
+07:18:26 otto p22 fold3-otto-first seq=241
+07:18:30 otto p22 closed (Ctrl-D)
+07:18:33 mira p22 opened: (in /data/tsw/tmp/h239.btWK33/h/mira/work/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id fold-c2 --name daily
+07:18:43 mira p22 fold3-mira-after typed: Which pilot boat did I name second
+07:18:46 mira p22 fold3-mira-after seq=344
+07:18:52 mira p22 fold3-mira-after2 typed: Which pilot boat did I name third
+07:18:55 mira p22 fold3-mira-after2 seq=347
+07:19:01 mira p22 closed (Ctrl-D)
+07:23:20 rig: FOURTH FOLD run, the same folder: both user files without a principal again (as arrangement 3b); session id fold-d3 in /data/tsw/tmp/h239.btWK33/shared/harbor: mira types ten FILL lines and closes; otto opens the id in the same folder and types one line; mira opens hers again
+07:23:20 mira p23 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id fold-d3 --name daily
+07:23:30 mira p23 fold4-mira-1 typed: FILL 24 ashgrove
+07:23:33 mira p23 fold4-mira-1 seq=349
+07:23:33 mira p23 fold4-mira-2 typed: FILL 24 bellwether
+07:23:36 mira p23 fold4-mira-2 seq=351
+07:23:36 mira p23 fold4-mira-3 typed: FILL 24 corrieglen
+07:23:39 mira p23 fold4-mira-3 seq=353
+07:23:39 mira p23 fold4-mira-4 typed: FILL 24 dunmere
+07:23:42 mira p23 fold4-mira-4 seq=355
+07:23:42 mira p23 fold4-mira-5 typed: FILL 24 eskdale
+07:23:45 mira p23 fold4-mira-5 seq=358
+07:23:45 mira p23 fold4-mira-6 typed: FILL 24 fernhollow
+07:23:48 mira p23 fold4-mira-6 seq=361
+07:23:48 mira p23 fold4-mira-7 typed: FILL 24 glenturret
+07:23:51 mira p23 fold4-mira-7 seq=364
+07:23:51 mira p23 fold4-mira-8 typed: FILL 24 hollowmere
+07:23:54 mira p23 fold4-mira-8 seq=366
+07:23:54 mira p23 fold4-mira-9 typed: FILL 24 inchmarlo
+07:23:57 mira p23 fold4-mira-9 seq=369
+07:23:57 mira p23 fold4-mira-10 typed: FILL 24 jedburgh
+07:24:00 mira p23 fold4-mira-10 seq=372
+07:24:06 mira p23 closed (Ctrl-D)
+07:24:09 otto p23 opened: (in /data/tsw/tmp/h239.btWK33/shared/harbor) pi --model amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0 --session-id fold-d3 --name daily
+07:24:19 otto p23 fold4-otto-first typed: Which file holds the harbour chart code
+07:24:22 otto p23 fold4-otto-first seq=242
+07:24:44 otto p23 closed (Ctrl-D)
+07:25:30 rig: the walk is over: tmux servers ended, the daemon of the shared root stopped by eidnara daemon stop (the own-root daemons were stopped at 06:32)

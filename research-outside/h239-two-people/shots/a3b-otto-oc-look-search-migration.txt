@@ -1,0 +1,46 @@
+
+  ┃                                                                                                           Harbour notes
+  ┃  What do you know about the conventions of this place.
+  ┃                                                                                                           Context
+                                                                                                              3,010 tokens
+     Understood. (scripted answer 10)                                                                         2% used
+                                                                                                              $0.02 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 1.1s
+
+  ┃                                                                                                             ▼ Eidnara                   v0.1.0
+  ┃    Eidnara is running with a configuration warning:
+  ┃                                                                                                            ⚠ configuration root mismatch: run
+  ┃  • configuration root mismatch: the daemon reads /data/tsw/tmp/h239.btWK33/h/mira/.config/eidnara/         `eidnara daemon restart`
+  ┃  eidnara.jsonc and this plugin reads /data/tsw/tmp/h239.btWK33/h/otto/.config/eidnara/eidnara.jsonc;
+  ┃  run `eidnara daemon restart`.                                                                             2.0% / 65%                3K / 150K
+  ┃
+  ┃  Fix: run `eidnara doctor`                                                                                 HistorySegments              9 (0%)
+  ┃                                                                                                            Everything else*          3K (100%)
+                                                                                                               * System prompt, tools, memory and
+  ┃                                                                                                            conversation, not measured apart.
+  ┃  Search your memory for: staging port                                                                      Hygiene excludes reasoning.
+  ┃                                                                                                            Hygiene           0.0% · 0 / 27 tok
+
+     ⚙ eidnara_search [query=staging port]                                                                     HistorySummarizer              idle
+                                                                                                               HistorySegments                   0
+     Understood. (scripted answer 12)
+                                                                                                               Memory
+     ▣  Build · Claude Haiku 4.5 (US) · 149ms                                                                  Memories      10, 2 by search alone
+                                                                                                               Count of  …239.btWK33/shared/harbor
+  ┃
+  ┃  Search your memory for: migration                                                                         Stats
+  ┃                                                                                                            Total tokens                     3K
+
+     ⚙ eidnara_search [query=migration]
+                                                                                                              LSP
+     Understood. (scripted answer 14)                                                                         LSPs are disabled
+
+     ▣  Build · Claude Haiku 4.5 (US) · 138ms
+
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h239.btWK33/shared/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             harbor:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h239.btWK33/shared/harbor                              3.0K (2%) · $0.02  ctrl+p commands    • OpenCode 1.19.6
+

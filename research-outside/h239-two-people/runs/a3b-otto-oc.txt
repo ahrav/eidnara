@@ -1,0 +1,123 @@
+== /eidnara-memory-mark list (screen):
+
+  ┃                                                                                                           Harbour notes
+  ┃  Name every migration file with the prefix foxglove.
+  ┃                                                                                                           Context
+                                                                                                              3,010 tokens
+     Understood. (scripted answer 92)                                                                         2% used
+                                                                                                              $0.01 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 1.1s
+
+  ┃                                                                                                             ▼ Eidnara                   v0.1.0
+  ┃    Eidnara is running with a configuration warning:
+  ┃                                                                                                            ⚠ configuration root mismatch: run
+  ┃  • configuration root mismatch: the daemon reads /data/tsw/tmp/h239.btWK33/h/mira/.config/eidnara/         `eidnara daemon restart`
+  ┃  eidnara.jsonc and this plugin reads /dat
+  ┃  run `eidnara daemon restart`.             Eidnara Memory                                                  2.0% / 65%                3K / 150K
+  ┃
+  ┃  Fix: run `eidnara doctor`                 11 memories of /data/tsw/tmp/h239.btWK33/shared/harbor,         HistorySegments              9 (0%)
+  ┃                                             page 1 of 4.                                                   Everything else*          3K (100%)
+                                                                                                               * System prompt, tools, memory and
+  ┃                                            - mem_98ae66345f1d3f6d6b7adac741ee152f                          conversation, not measured apart.
+  ┃  Keep the staging port under the name iro    block: User stated: From now on store every fixture           Hygiene excludes reasoning.
+  ┃                                            under the folder named oxlip.                                   Hygiene           0.0% · 0 / 30 tok
+                                               - mem_ac6397d1a6a9e1287343b98bd4424861
+     Understood. (scripted answer 93)            block: User stated: Keep the staging port under the           HistorySummarizer              idle
+                                               name ironbarrow.                                                HistorySegments                   0
+     ▣  Build · Claude Haiku 4.5 (US) · 70ms   - mem_b7b14e910d5c30e97150f4089b12b102
+                                                 block: User stated: Name every migration file with            Memory
+  ┃                                            the prefix foxglove.                                            Memories      11, 2 by search alone
+  ┃  Store every fixture under the folder nam                                                                  Count of  …239.btWK33/shared/harbor
+  ┃                                            This checkout was made today. Memory is kept by path:
+                                               anything that was stated at this path before then is            Stats
+     Understood. (scripted answer 94)          listed by /eidnara-memory-mark list and can be given            Total tokens                     3K
+                                               to the agent. /eidnara-memory-mark mark_stale ID takes
+     ▣  Build · Claude Haiku 4.5 (US) · 69ms   one out of the block.
+                                               Next page:                                                     LSP
+  ┃                                            /eidnara-memory-mark list 2                                    LSPs are disabled
+  ┃  From now on store every fixture under th  "block": the agent can be given it when your next
+  ┃                                            session here starts, while memory.auto_inject.enabled
+                                               is on.
+     Understood. (scripted answer 95)          Find one by words of its text or by its id:
+                                               /eidnara-memory-mark list WORDS
+     ▣  Build · Claude Haiku 4.5 (US) · 66ms   Take one out of the block. You confirm it first, and
+                                               it stays listed here:
+  ┃                                            /eidnara-memory-mark mark_stale ID
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h239.btWK33/shared/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed                                                                 harbor:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h239.btWK33/shared/harbor     ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+
+== the agent's search for 'fixture' (tool result):
+§10§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 2 results for "fixture":
+
+[1] [memory] score=1.00 id=mem_98ae66345f1d3f6d6b7adac741ee152f category=PROJECT_RULES match=lexical
+User stated: From now on store every fixture under the folder named oxlip.
+{"anchor":"anchored","citation":"source_capture_off","message":"msg_2c08491f7001UF3iZ2FtRWvVuM","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"From now on store every fixture under the folder named oxlip.","session":"ses_d3f7b9c4cffeKizEm1R3qF9Q0K","source":"memory_capture","speaker":"user"}
+
+[2] [memory] score=1.00 id=mem_65dd9f7119d3a6d2030060b37138fb20 category=PROJECT_RULES match=lexical
+User stated: From now on store every fixture under the folder named mistlethrush.
+{"anchor":"anchored","citation":"source_capture_off","message":"msg_2c0839495001G90p0oHsdscYnn","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"From now on store every fixture under the folder named mistlethrush.","session":"ses_d3f7c99aeffeXxMcuvIAh9zHqS","source":"memory_capture","speaker":"user"}
+== /eidnara-status (screen):
+  ┃    Eidnara is running with a configuration warning:
+  ┃                                                                                                           Harbour notes
+  ┃  • configuration root mismatch: the daemon reads /data/tsw/tmp/h239.btWK33/h/mira/.config/eidnara/
+  ┃  eidnara.jsonc and this plugin reads /data/tsw/tmp/h239.btWK33/h/otto/.config/eidnara/eidnara.jsonc;      Context
+  ┃  run `eidnara daemon restart`.                                                                            3,010 tokens
+  ┃                                                                                                           2% used
+  ┃  Fix: run `eidnara doctor`                                                                                $0.02 spent
+  ┃
+
+  ┃                                                                                                             ▼ Eidnara                   v0.1.0
+  ┃  Keep the staging port under the name ironbarrow.
+  ┃                                                                                                            ⚠ configuration root mismatch: run
+                                                                                                               `eidnara daemon restart`
+     Understood. (scripted answer 93)
+                                               ⚡ Eidnara Status v0.1.0                                        2.0% / 65%                3K / 150K
+     ▣  Build · Claude Haiku 4.5 (US) · 70ms
+                                               ⚠ configuration root mismatch: the daemon reads /data/ █        HistorySegments              9 (0%)
+  ┃                                            tsw/tmp/h239.btWK33/h/mira/.config/eidnara/eidnara.    █        Everything else*          3K (100%)
+  ┃  Store every fixture under the folder nam  jsonc and this plugin reads /data/tsw/tmp/h239.btWK33/ █        * System prompt, tools, memory and
+  ┃                                            h/otto/.config/eidnara/eidnara.jsonc; run `eidnara     █        conversation, not measured apart.
+                                               daemon restart`.                                       █        Hygiene excludes reasoning.
+     Understood. (scripted answer 94)          Capture is on: Eidnara takes in what you say in this   █        Hygiene           0.0% · 0 / 30 tok
+                                               session for memory.                                    █
+     ▣  Build · Claude Haiku 4.5 (US) · 69ms                                                          █        HistorySummarizer              idle
+                                               2.0% / 65%                            3K / 150K tokens █        HistorySegments                   0
+  ┃                                            Context: 3k / 150k usable (2.0%) — window 200k − 50k   █
+  ┃  From now on store every fixture under th  output reserve [shared_upfront]                        █        Memory
+  ┃                                                                                                   █        Memories      11, 2 by search alone
+                                               HistorySegments (0)                           9 (0.3%) █        Count of  …239.btWK33/shared/harbor
+     Understood. (scripted answer 95)          Everything else*                            3K (99.7%) █
+                                               * System prompt, tools, memory and conversation, not            Stats
+     ▣  Build · Claude Haiku 4.5 (US) · 66ms   measured apart. Hygiene excludes reasoning.                     Total tokens                     3K
+                                               Hygiene                              0.0% · 0 / 30 tok
+  ┃                                            HistorySummarizer                                 idle
+  ┃  Search your memory for: fixture                                                                          LSP
+  ┃                                            Tags                         Reductions                        LSPs are disabled
+                                               Total                  10    Execute threshold     65%
+     ⚙ eidnara_search [query=fixture]
+                                               Pending Queue                Context Details
+     Understood. (scripted answer 97)          Drops                   0    Protected tags         20
+                                                                            Subagent               no
+     ▣  Build · Claude Haiku 4.5 (US) · 156ms  Cache TTL
+                                               Configured             5m    History Compression
+  ┃                                            Last response     11s ago    Boundary           absent
+  ┃                                            Remaining            289s    Coverage ordinal     none
+  ┃                                            Auto-execute at TTL or       HistorySegments         0         /data/tsw/tmp/h239.btWK33/shared/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed               ≥65%            History block      ~9 tok         harbor:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h239.btWK33/shared/harbor     ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+
+== id of the staging-port rule from the list: mem_ac6397d1a6a9e1287343b98bd4424861
+== erase-record, first run:
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit 1
+== erase-record, second run:
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit 0

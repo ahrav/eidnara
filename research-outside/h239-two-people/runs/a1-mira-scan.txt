@@ -1,0 +1,13 @@
+# scan a1 as mira (data home /data/tsw/tmp/h239.btWK33/h/mira/.local/share) at 06:10:31
+600 tsw | M: quillfeather saltmarsh umberfall cinderwick rookwood | O: - | h/mira/.local/share/eidnara/context/store.db
+600 tsw | M: quillfeather saltmarsh umberfall cinderwick rookwood | O: brackenmoor | h/mira/.local/share/eidnara/context/store.db-wal
+600 tsw | M: quillfeather | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/1d/174701a54972be46956ab5bd2a0a0b24145ba25a2bedab1dfc99f1d0e54f8c
+600 tsw | M: quillfeather | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/ce/f327dfc92e3ce5ed0f1b798726bfc21bcb766cc8539fe8fa43f26418a2c847
+600 tsw | M: umberfall | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/0c/a86fa2c652e50a9cd7adc496ef0933373968c9807982cca1bf9cc2d82265f5
+600 tsw | M: umberfall | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/f9/6012fd25ab48f810a07705c450e1121c8b46c08c22c5e4cb4c99aa2c348cca
+600 tsw | M: rookwood | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/40/1b65c1d7a19e1925fb0757e040f7cb936a73585207919bb6429c948f80a4c5
+600 tsw | M: cinderwick | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/94/a78f8938e0d2a77b765bd4f706e545e5d127fe4ad9293024196ff58cc70ce1
+600 tsw | M: cinderwick | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/a0/691e356d73f82614fd709e0b9aaaf22e6a805201c6f3531621927171317ba2
+600 tsw | M: quillfeather umberfall cinderwick rookwood | O: - | h/mira/.local/share/eidnara/context/kernel/kernel.sqlite
+644 tsw | M: quillfeather saltmarsh umberfall cinderwick rookwood | O: - | h/mira/.pi/agent/sessions/--data-tsw-tmp-h239.btWK33-h-mira-work-harbor--/2026-12-29T06-06-49-052Z_standup-notes.jsonl
+644 tsw | M: quillfeather | O: brackenmoor | h/mira/.pi/agent/sessions/--data-tsw-tmp-h239.btWK33-h-mira-work-harbor--/2026-12-29T06-08-50-555Z_01a2c06a-6f7a-7428-a097-9bafe21052cd.jsonl

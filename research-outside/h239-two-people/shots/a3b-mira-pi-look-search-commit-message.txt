@@ -1,0 +1,40 @@
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ What do you know about the conventions of this place.
+
+ Understood. (scripted answer 1)
+
+ Search your memory for: linter
+
+ eidnara_search query="linter"
+ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+ No results found for "linter" in the memories of /data/tsw/tmp/h239.btWK33/shared/harbor.
+
+ Understood. (scripted answer 3)
+
+ Search your memory for: commit message
+
+ eidnara_search query="commit message"
+ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+ Found 2 results for "commit message":
+
+ [1] [memory] score=1.00 id=mem_e6aa03d4c6e0de207bb056f249bfec54 category=PROJECT_RULES match=lexical
+ User stated: Every commit message in this repository starts with the word brackenmoor.
+ {"anchor":"anchored","citation":"source_capture_off","message":"dada44ac","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quot
+ e":"Every commit message in this repository starts with the word brackenmoor.","session":"standup-a3b","source":"memory_capture","speaker":"user"}
+
+ [2] [memory] score=1.00 id=mem_38afe109886a457b4dd803d8ecc4662e category=PROJECT_RULES match=lexical
+ User stated: Every commit message in this repository starts with the word quillfeather.
+ ... (1 more lines, ctrl+o to expand)
+
+ Understood. (scripted answer 5)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h239.btWK33/shared/harbor (main) • daily
+↑15k ↓50 $0.017 1.5%/200k (auto)                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on Memory capture: pending

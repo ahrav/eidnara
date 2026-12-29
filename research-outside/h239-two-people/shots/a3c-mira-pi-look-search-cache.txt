@@ -1,0 +1,43 @@
+
+ Search your memory for: zone
+
+ eidnara_search query="zone"
+ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+ Found 2 results for "zone":
+
+ [1] [memory] score=1.00 id=mem_5016c2774ca207407e99292dfa80f111 category=PROJECT_RULES match=lexical
+ User stated: From now on print every timestamp in the zone named wyvernreach.
+ {"anchor":"anchored","citation":"source_capture_off","message":"347b50f7","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quot
+ e":"From now on print every timestamp in the zone named
+ wyvernreach.","session":"01a2c088-a84c-7156-8fc4-573803559810","source":"memory_capture","speaker":"user"}
+
+ [2] [memory] score=1.00 id=mem_1d8a3d5bbf7bb4c3dc37b6afd32dfffe category=PROJECT_RULES match=lexical
+ User stated: From now on print every timestamp in the zone named pewterlow.
+ ... (1 more lines, ctrl+o to expand)
+
+ Understood. (scripted answer 34)
+
+ Search your memory for: cache
+
+ eidnara_search query="cache"
+ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+ Found 2 results for "cache":
+
+ [1] [memory] score=1.00 id=mem_1e1a864447ba51d9bcd5b4fc1b81f331 category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of
+ its own in <project-memory>)
+ The cache of this project is named sedgewick.
+
+ [2] [memory] score=1.00 id=mem_48645060670e092f4ac1e6f2f407650e category=CONFIG_VALUES match=lexical trust=[labeled] (kept for search; no line of
+ its own in <project-memory>)
+ The cache of this project is named rookwood.
+
+ Understood. (scripted answer 36)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h239.btWK33/shared/harbor (main) • daily
+↑33k ↓110 $0.037 1.5%/200k (auto)                                                                 us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

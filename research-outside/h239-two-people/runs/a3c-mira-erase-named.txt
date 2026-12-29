@@ -1,0 +1,2 @@
+eidnara-host workspace: no memory of that workspace or project has that key; nothing was written
+exit 1

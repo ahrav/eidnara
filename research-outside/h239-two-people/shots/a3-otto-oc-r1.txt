@@ -1,0 +1,40 @@
+
+  ┃                                                                                                           Harbour notes
+  ┃  Name every migration file with the prefix foxglove.
+  ┃                                                                                                           Context
+                                                                                                              3,010 tokens
+     Understood. (scripted answer 53)                                                                         2% used
+                                                                                                              $0.00 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 1.9s
+
+                                                                                                                ▼ Eidnara                   v0.1.0
+
+                                                                                                               2.0% / 65%                3K / 150K
+
+                                                                                                               HistorySegments              9 (0%)
+                                                                                                               Everything else*          3K (100%)
+                                                                                                               * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+                                                                                                               Hygiene excludes reasoning.
+                                                                                                               Hygiene           0.0% · 0 / 10 tok
+
+                                                                                                               HistorySummarizer              idle
+                                                                                                               HistorySegments                   0
+
+                                                                                                               Memory
+                                                                                                               Memories       3, 1 by search alone
+                                                                                                               Count of  …239.btWK33/shared/harbor
+
+                                                                                                               Stats
+                                                                                                               Total tokens                     3K
+
+                                                                                                              LSP
+                                                                                                              LSPs are disabled
+
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h239.btWK33/shared/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             harbor:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h239.btWK33/shared/harbor                              3.0K (2%) · $0.00  ctrl+p commands    • OpenCode 1.19.6
+

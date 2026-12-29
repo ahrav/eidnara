@@ -1,0 +1,48 @@
+ Understood. (scripted answer 35)
+
+  [/eidnara-memory-mark]
+  ## Eidnara Memory
+
+  4 memories of /data/tsw/tmp/h239.btWK33/h/mira/work/harbor, page 1 of 2.
+
+  - mem_6d65a91d256c903e34e3b9e7c153915f
+    block: User stated: From now on print every timestamp in the zone named cinderwick.
+  - mem_24822b098a8d153d8697f62adaca╭────────────────────────────────────────────────────────────────────────────╮
+    block: User stated: Run the lint│ ⚡ Eidnara Status   v0.1.0                                                 │
+  - mem_f27ba23f1738c73c96c9ea829404│                                                                            │
+    block: User stated: Every commit│ Context  2.0% · 3K / 150K tokens                                           │
+                                    │ Window 200k − 50k output reserve [shared_upfront]                          │
+  This checkout was made today. Memo│ Hygiene 0.0% · 0 / 15 tok                                                  │d by /eidnara-memory-mark list and
+  can be given to the agent. /eidnar│ ██████████████████████████████████████████████████████████████████████████ │
+  Next page:                        │ System   496 (16.5%)                                                       │
+  /eidnara-memory-mark list 2       │ HistorySegments (0)   5 (0.2%)                                             │
+  "block": the agent can be given it│ Tool Defs   2.5K (83.3%)                                                   │
+  Find one by words of its text or b│ * With reasoning and memory, not counted apart; hygiene excludes reasoning │
+  /eidnara-memory-mark list WORDS   │                                                                            │
+  Take one out of the block. You con│ Counts: 0 history_segments · memories 4, 1 by search alone                 │
+  /eidnara-memory-mark mark_stale ID│ Memory of /data/tsw/tmp/h239.btWK33/h/mira/work/harbor                     │
+                                    │ This checkout was made today. Memory is kept by path: anything that was    │
+                                    │ stated at this path before then is listed by /eidnara-memory-mark list and │
+                                    │ can be given to the agent. /eidnara-memory-mark mark_stale ID takes one    │
+ Search your memory for: zone       │ out of the block.                                                          │
+                                    │ HistorySummarizer: idle                                                    │
+                                    │ Pending drops: 0                                                           │
+                                    │ AWS credentials: environment ready                                         │
+ eidnara_search query="zone"        │ Capture is on: Eidnara takes in what you say in this session for memory.   │
+ Memory: the fused search route is u│                                                                            │
+                                    │ Context                                                                    │
+ Found 1 result for "zone":         │ Execute threshold 65%                                                      │
+                                    │ Protected tags 20 · Subagent no · History block ~5 tok                     │
+ [1] [memory] score=1.00 id=mem_6d65│ History compression budget ~14.6K tok (0% used)                            │
+ User stated: From now on print ever│                                                                            │
+ {"anchor":"anchored","citation":"so│ Press Escape to close                                                      │aude-haiku-4-5-20251001-v1:0","quot
+ e":"From now on print every timesta╰────────────────────────────────────────────────────────────────────────────╯ure","speaker":"user"}
+
+ Understood. (scripted answer 37)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/harbor (main) • daily
+↑24k ↓80 $0.027 1.5%/200k (auto)                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

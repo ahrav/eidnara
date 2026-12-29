@@ -1,0 +1,37 @@
+
+[Extensions]
+  dist
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ Every commit message in this repository starts with the word brackenmoor.
+
+ Understood. (scripted answer 79)
+
+ Run the linter named thistledown before each push.
+
+ Understood. (scripted answer 80)
+
+ Print every timestamp in the zone named gravelhythe.
+
+ Understood. (scripted answer 81)
+
+ From now on print every timestamp in the zone named pewterlow.
+
+ Understood. (scripted answer 82)
+
+ Remember with the memory tool that the cache is named sedgewick.
+
+ eidnara_memory action="create" category="CONFIG_VALUES" content="The cache of this project is named sedgewick."
+ {"action":"create","outcome":"applied","commitSeq":106,"knownAsOf":106,"objectId":"mem_1e1a864447ba51d9bcd5b4fc1b81f331","served":"search_only","not
+ e":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later
+ sessions are given while memory capture and the block are on.","objects":["mem_1e1a864447ba51d9bcd5b4fc1b81f331"]}
+
+ Understood. (scripted answer 84)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/data/tsw/tmp/h239.btWK33/shared/harbor (main) • daily
+↑18k ↓60 $0.020 1.5%/200k (auto)                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on

@@ -1,0 +1,46 @@
+
+ Remember with the memory tool that the cache is named sedgewick.
+
+ eidnara_memory action="create" category="CONFIG_VALUES" content="The cache of this project is named sedgewick."
+ {"action":"create","outcome":"applied","commitSeq":31,"knownAsOf":31,"objectId":"mem_bd0601a039236dc3a587426e6ccc5b0c","served":"search_only","note"
+ :"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later
+ sessions are given while memory capture and the block are on.","objects":["mem_bd0601a039236dc3a587426e6ccc5b0c"]}
+
+ Understood. (scripted answer 19)
+                                    ╭────────────────────────────────────────────────────────────────────────────╮
+                                    │ ⚡ Eidnara Status   v0.1.0                                                 │
+  [/eidnara-memory-mark]            │                                                                            │
+  ## Eidnara Memory                 │ Context  2.0% · 3K / 150K tokens                                           │
+                                    │ Window 200k − 50k output reserve [shared_upfront]                          │
+  1 memory of /data/tsw/tmp/h239.btW│ Hygiene 0.0% · 0 / 16 tok                                                  │
+                                    │ ██████████████████████████████████████████████████████████████████████████ │
+  - mem_bd0601a039236dc3a587426e6ccc│ System   496 (16.5%)                                                       │
+    not in block (written with the m│ HistorySegments (0)   5 (0.2%)                                             │
+                                    │ Tool Defs   2.5K (83.3%)                                                   │
+  "block": the agent can be given it│ * With reasoning and memory, not counted apart; hygiene excludes reasoning │
+  A memory written with the memory t│                                                                            │plain sentence (memory capture and
+  the block must be on).            │ Counts: 0 history_segments · memories 1 by search alone                    │
+  Find one by words of its text or b│ Memory of /data/tsw/tmp/h239.btWK33/h/otto/work/harbor                     │
+  /eidnara-memory-mark list WORDS   │ HistorySummarizer: idle                                                    │
+  Take one out of the block. You con│ Pending drops: 0                                                           │
+  /eidnara-memory-mark mark_stale ID│ AWS credentials: environment ready                                         │
+                                    │ Capture is on: Eidnara takes in what you say in this session for memory.   │
+                                    │                                                                            │
+                                    │ Context                                                                    │
+ Search your memory for: zone       │ Execute threshold 65%                                                      │
+                                    │ Protected tags 20 · Subagent no · History block ~5 tok                     │
+                                    │ History compression budget ~14.6K tok (0% used)                            │
+                                    │                                                                            │
+ eidnara_search query="zone"        │ Press Escape to close                                                      │
+ Memory: the fused search route is u╰────────────────────────────────────────────────────────────────────────────╯
+
+ No results found for "zone" in the memories of /data/tsw/tmp/h239.btWK33/h/otto/work/harbor.
+
+ Understood. (scripted answer 21)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/harbor (main) • daily
+↑24k ↓80 $0.027 1.5%/200k (auto)                                                                  us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 3K (2%) · on Memory capture: refused, session of another folder

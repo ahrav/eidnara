@@ -1,0 +1,46 @@
+
+  ┃                                                                                                           Harbour notes
+  ┃  What do you know about the conventions of this place.
+  ┃                                                                                                           Context
+                                                                                                              3,010 tokens
+     Understood. (scripted answer 86)                                                                         2% used
+                                                                                                              $0.02 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 1.1s
+
+  ┃                                                                                                             ▼ Eidnara                   v0.1.0
+  ┃  Search your memory for: staging port
+  ┃                                                                                                            2.0% / 65%                3K / 150K
+
+     ⚙ eidnara_search [query=staging port]                                                                     HistorySegments              9 (0%)
+                                                                                                               Everything else*          3K (100%)
+     Understood. (scripted answer 88)                                                                          * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+     ▣  Build · Claude Haiku 4.5 (US) · 144ms                                                                  Hygiene excludes reasoning.
+                                                                                                               Hygiene           0.0% · 0 / 27 tok
+  ┃
+  ┃  Search your memory for: migration                                                                         HistorySummarizer              idle
+  ┃                                                                                                            HistorySegments                   0
+
+     ⚙ eidnara_search [query=migration]                                                                        Memory
+                                                                                                               Memories       6, 1 by search alone
+     Understood. (scripted answer 90)                                                                          Count of  …239.btWK33/shared/harbor
+
+     ▣  Build · Claude Haiku 4.5 (US) · 133ms                                                                  Stats
+                                                                                                               Total tokens                     3K
+  ┃
+  ┃  Search your memory for: fixture
+  ┃                                                                                                           LSP
+                                                                                                              LSPs are disabled
+     ⚙ eidnara_search [query=fixture]
+
+     Understood. (scripted answer 92)
+
+     ▣  Build · Claude Haiku 4.5 (US) · 131ms
+
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h239.btWK33/shared/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             harbor:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h239.btWK33/shared/harbor                              3.0K (2%) · $0.02  ctrl+p commands    • OpenCode 1.19.6
+

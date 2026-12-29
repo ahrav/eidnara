@@ -1,0 +1,89 @@
+# the store and the daemon's log for the two fold runs (session ids fold-b2 and fold-c2), read at 07:22:03 UTC on 29 December
+## the seat's readings at each step of the run fold-c2 (printed by the driver at the time)
+t0 07:17:27: segments=6 summarizer calls so far=13 last request seq=339 bytes=75375
+t1 07:17:50 (control, mira reopened): segments=6 summarizer calls=13 request seq=342 bytes=75491
+t2 07:18:30 (otto typed one line under the id in his folder): segments=0; otto's request seq=241 held of mira's fill words: 0
+t3 07:18:52 (mira reopened behind otto): segments=1 summarizer calls (mira's proxy)=14 (otto's proxy)=0 request seq=344 bytes=100428
+t4 07:19:01 (mira's next turn): segments=1 summarizer calls=14 request seq=347 bytes=50370
+## the daemon's log, lines that name fold-b2 or fold-c2 (pass timings left out)
+2026-12-29T07:13:37Z daemon: history_summarizer claims session=fold-b2 outcome=not_requested kept=0 dropped=0 anchor_missing=0 failure=- model=amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+2026-12-29T07:13:37Z daemon: history_summarizer firing finished for fold-b2: Completed(HistorySummarizerRunSuccess { row_version: 11, producer_session_id: "eidnara-history_summarizer:harbor:eb09802ea897cab5:1", producer_run_id: "model_execution-83707836b4047cd0-1", model: "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1
+2026-12-29T07:13:40Z daemon: first_divergence session=fold-b2 {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-29T07:13:40Z daemon: history_summarizer claims session=fold-b2 outcome=not_requested kept=0 dropped=0 anchor_missing=0 failure=- model=amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+2026-12-29T07:13:40Z daemon: history_summarizer firing finished for fold-b2: Completed(HistorySummarizerRunSuccess { row_version: 17, producer_session_id: "eidnara-history_summarizer:harbor:eb09802ea897cab5:2", producer_run_id: "model_execution-83707836b4047cd0-2", model: "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1
+2026-12-29T07:13:43Z daemon: first_divergence session=fold-b2 {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":171}
+2026-12-29T07:13:43Z daemon: history_summarizer claims session=fold-b2 outcome=not_requested kept=0 dropped=0 anchor_missing=0 failure=- model=amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+2026-12-29T07:13:43Z daemon: history_summarizer firing finished for fold-b2: Completed(HistorySummarizerRunSuccess { row_version: 23, producer_session_id: "eidnara-history_summarizer:harbor:eb09802ea897cab5:3", producer_run_id: "model_execution-83707836b4047cd0-3", model: "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1
+2026-12-29T07:13:46Z daemon: first_divergence session=fold-b2 {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":171}
+2026-12-29T07:13:49Z daemon: history_summarizer claims session=fold-b2 outcome=not_requested kept=0 dropped=0 anchor_missing=0 failure=- model=amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+2026-12-29T07:13:49Z daemon: history_summarizer firing finished for fold-b2: Completed(HistorySummarizerRunSuccess { row_version: 31, producer_session_id: "eidnara-history_summarizer:harbor:eb09802ea897cab5:4", producer_run_id: "model_execution-83707836b4047cd0-4", model: "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1
+2026-12-29T07:13:51Z daemon: first_divergence session=fold-b2 {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":171}
+2026-12-29T07:13:52Z daemon: history_summarizer claims session=fold-b2 outcome=not_requested kept=0 dropped=0 anchor_missing=0 failure=- model=amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+2026-12-29T07:13:52Z daemon: history_summarizer firing finished for fold-b2: Completed(HistorySummarizerRunSuccess { row_version: 37, producer_session_id: "eidnara-history_summarizer:harbor:eb09802ea897cab5:5", producer_run_id: "model_execution-83707836b4047cd0-5", model: "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1
+2026-12-29T07:13:54Z daemon: first_divergence session=fold-b2 {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":171}
+2026-12-29T07:13:55Z daemon: history_summarizer claims session=fold-b2 outcome=not_requested kept=0 dropped=0 anchor_missing=0 failure=- model=amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+2026-12-29T07:13:55Z daemon: history_summarizer firing finished for fold-b2: Completed(HistorySummarizerRunSuccess { row_version: 43, producer_session_id: "eidnara-history_summarizer:harbor:eb09802ea897cab5:6", producer_run_id: "model_execution-83707836b4047cd0-6", model: "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1
+2026-12-29T07:14:31Z daemon: revert before the first anchor reset fold-b2: removed history_segment sequences 1..=6; epoch 1
+2026-12-29T07:15:34Z daemon: history_summarizer claims session=fold-b2 outcome=not_requested kept=0 dropped=0 anchor_missing=0 failure=- model=amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+2026-12-29T07:15:34Z daemon: history_summarizer firing finished for fold-b2: Completed(HistorySummarizerRunSuccess { row_version: 54, producer_session_id: "eidnara-history_summarizer:harbor:eb09802ea897cab5:7", producer_run_id: "model_execution-83707836b4047cd0-7", model: "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1
+2026-12-29T07:17:01Z daemon: history_summarizer claims session=fold-c2 outcome=not_requested kept=0 dropped=0 anchor_missing=0 failure=- model=amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+2026-12-29T07:17:01Z daemon: history_summarizer firing finished for fold-c2: Completed(HistorySummarizerRunSuccess { row_version: 11, producer_session_id: "eidnara-history_summarizer:harbor:eb05f62ea894aa60:1", producer_run_id: "model_execution-83707836b4047cd0-8", model: "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1
+2026-12-29T07:17:04Z daemon: first_divergence session=fold-c2 {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-29T07:17:04Z daemon: history_summarizer claims session=fold-c2 outcome=not_requested kept=0 dropped=0 anchor_missing=0 failure=- model=amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+2026-12-29T07:17:04Z daemon: history_summarizer firing finished for fold-c2: Completed(HistorySummarizerRunSuccess { row_version: 17, producer_session_id: "eidnara-history_summarizer:harbor:eb05f62ea894aa60:2", producer_run_id: "model_execution-83707836b4047cd0-9", model: "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1
+2026-12-29T07:17:07Z daemon: first_divergence session=fold-c2 {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":171}
+2026-12-29T07:17:07Z daemon: history_summarizer claims session=fold-c2 outcome=not_requested kept=0 dropped=0 anchor_missing=0 failure=- model=amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+2026-12-29T07:17:07Z daemon: history_summarizer firing finished for fold-c2: Completed(HistorySummarizerRunSuccess { row_version: 23, producer_session_id: "eidnara-history_summarizer:harbor:eb05f62ea894aa60:3", producer_run_id: "model_execution-83707836b4047cd0-10", model: "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v
+2026-12-29T07:17:10Z daemon: first_divergence session=fold-c2 {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":171}
+2026-12-29T07:17:13Z daemon: history_summarizer claims session=fold-c2 outcome=not_requested kept=0 dropped=0 anchor_missing=0 failure=- model=amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+2026-12-29T07:17:13Z daemon: history_summarizer firing finished for fold-c2: Completed(HistorySummarizerRunSuccess { row_version: 31, producer_session_id: "eidnara-history_summarizer:harbor:eb05f62ea894aa60:4", producer_run_id: "model_execution-83707836b4047cd0-11", model: "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v
+2026-12-29T07:17:15Z daemon: first_divergence session=fold-c2 {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":171}
+2026-12-29T07:17:16Z daemon: history_summarizer claims session=fold-c2 outcome=not_requested kept=0 dropped=0 anchor_missing=0 failure=- model=amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+2026-12-29T07:17:16Z daemon: history_summarizer firing finished for fold-c2: Completed(HistorySummarizerRunSuccess { row_version: 37, producer_session_id: "eidnara-history_summarizer:harbor:eb05f62ea894aa60:5", producer_run_id: "model_execution-83707836b4047cd0-12", model: "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v
+2026-12-29T07:17:18Z daemon: first_divergence session=fold-c2 {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":171}
+2026-12-29T07:17:19Z daemon: history_summarizer claims session=fold-c2 outcome=not_requested kept=0 dropped=0 anchor_missing=0 failure=- model=amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+2026-12-29T07:17:19Z daemon: history_summarizer firing finished for fold-c2: Completed(HistorySummarizerRunSuccess { row_version: 43, producer_session_id: "eidnara-history_summarizer:harbor:eb05f62ea894aa60:6", producer_run_id: "model_execution-83707836b4047cd0-13", model: "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v
+2026-12-29T07:18:23Z daemon: revert before the first anchor reset fold-c2: removed history_segment sequences 1..=6; epoch 1
+2026-12-29T07:18:44Z daemon: history_summarizer claims session=fold-c2 outcome=not_requested kept=0 dropped=0 anchor_missing=0 failure=- model=amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+2026-12-29T07:18:44Z daemon: history_summarizer firing finished for fold-c2: Completed(HistorySummarizerRunSuccess { row_version: 54, producer_session_id: "eidnara-history_summarizer:harbor:eb05f62ea894aa60:7", producer_run_id: "model_execution-83707836b4047cd0-14", model: "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v
+2026-12-29T07:18:52Z daemon: first_divergence session=fold-c2 {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+## store now: history_segments
+fold-b2|1|1|5|254
+fold-c2|1|1|4|234
+## store now: cache_state rows of the two ids
+fold-a2|18
+fold-b2|54
+fold-c2|56
+## store now: transform_session_roots of the two ids
+fold-a2|/data/tsw/tmp/h239.btWK33/h/mira/work/harbor
+fold-b2|/data/tsw/tmp/h239.btWK33/h/mira/work/harbor
+fold-b2|/data/tsw/tmp/h239.btWK33/h/otto/work/harbor
+fold-c2|/data/tsw/tmp/h239.btWK33/h/mira/work/harbor
+fold-c2|/data/tsw/tmp/h239.btWK33/h/otto/work/harbor
+## headings of the summarized history in mira's requests
+seq 339 (07:17:18): ## 1-2 · messages 1 to 2|## 3-4 · messages 3 to 4|## 5-6 · messages 5 to 6|## 7-10 · messages 7 to 10|## 11-12 · messages 11 to 12|
+seq 342 (07:17:43): ## 1-2 · messages 1 to 2|## 3-4 · messages 3 to 4|## 5-6 · messages 5 to 6|## 7-10 · messages 7 to 10|## 11-12 · messages 11 to 12|## 13-14 · messages 13 to 14|
+seq 344 (07:18:44): ## 1-2 · messages 1 to 2|## 3-4 · messages 3 to 4|## 5-6 · messages 5 to 6|## 7-10 · messages 7 to 10|## 11-12 · messages 11 to 12|## 13-14 · messages 13 to 14|
+seq 347 (07:18:52): ## 1-4 · messages 1 to 4|
+## the fourth run, one folder, no principal (session id fold-d3), appended at 07:24:47
+t0 07:24:06: segments=6 last request seq=372 headings=5
+t2 07:24:26 otto's request seq=242: headings=0; mira's words in it: (none); store segments=0
+2026-12-29T07:23:40Z daemon: history_summarizer claims session=fold-d3 outcome=not_requested kept=0 dropped=0 anchor_missing=0 failure=- model=amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+2026-12-29T07:23:40Z daemon: history_summarizer firing finished for fold-d3: Completed(HistorySummarizerRunSuccess { row_version: 11, producer_session_id: "eidnara-history_summarizer:harbor:eaf4f72ea88638e0:1", producer_run_id: "model_execution-83707836b4047cd0-15", model: "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v
+2026-12-29T07:23:43Z daemon: first_divergence session=fold-d3 {"index":0,"block_id_old":"eidnara_m0#0","block_id_new":"eidnara_m0#0","kind":"content_changed","approx_token_depth":0}
+2026-12-29T07:23:43Z daemon: history_summarizer claims session=fold-d3 outcome=not_requested kept=0 dropped=0 anchor_missing=0 failure=- model=amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+2026-12-29T07:23:43Z daemon: history_summarizer firing finished for fold-d3: Completed(HistorySummarizerRunSuccess { row_version: 17, producer_session_id: "eidnara-history_summarizer:harbor:eaf4f72ea88638e0:2", producer_run_id: "model_execution-83707836b4047cd0-16", model: "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v
+2026-12-29T07:23:46Z daemon: first_divergence session=fold-d3 {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":47}
+2026-12-29T07:23:46Z daemon: history_summarizer claims session=fold-d3 outcome=not_requested kept=0 dropped=0 anchor_missing=0 failure=- model=amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+2026-12-29T07:23:46Z daemon: history_summarizer firing finished for fold-d3: Completed(HistorySummarizerRunSuccess { row_version: 23, producer_session_id: "eidnara-history_summarizer:harbor:eaf4f72ea88638e0:3", producer_run_id: "model_execution-83707836b4047cd0-17", model: "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v
+2026-12-29T07:23:49Z daemon: first_divergence session=fold-d3 {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":47}
+2026-12-29T07:23:52Z daemon: history_summarizer claims session=fold-d3 outcome=not_requested kept=0 dropped=0 anchor_missing=0 failure=- model=amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+2026-12-29T07:23:52Z daemon: history_summarizer firing finished for fold-d3: Completed(HistorySummarizerRunSuccess { row_version: 31, producer_session_id: "eidnara-history_summarizer:harbor:eaf4f72ea88638e0:4", producer_run_id: "model_execution-83707836b4047cd0-18", model: "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v
+2026-12-29T07:23:54Z daemon: first_divergence session=fold-d3 {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":47}
+2026-12-29T07:23:55Z daemon: history_summarizer claims session=fold-d3 outcome=not_requested kept=0 dropped=0 anchor_missing=0 failure=- model=amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+2026-12-29T07:23:55Z daemon: history_summarizer firing finished for fold-d3: Completed(HistorySummarizerRunSuccess { row_version: 37, producer_session_id: "eidnara-history_summarizer:harbor:eaf4f72ea88638e0:5", producer_run_id: "model_execution-83707836b4047cd0-19", model: "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v
+2026-12-29T07:23:57Z daemon: first_divergence session=fold-d3 {"index":1,"block_id_old":"eidnara_m1#0","block_id_new":"eidnara_m1#0","kind":"content_changed","approx_token_depth":47}
+2026-12-29T07:23:58Z daemon: history_summarizer claims session=fold-d3 outcome=not_requested kept=0 dropped=0 anchor_missing=0 failure=- model=amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0
+2026-12-29T07:23:58Z daemon: history_summarizer firing finished for fold-d3: Completed(HistorySummarizerRunSuccess { row_version: 43, producer_session_id: "eidnara-history_summarizer:harbor:eaf4f72ea88638e0:6", producer_run_id: "model_execution-83707836b4047cd0-20", model: "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v
+2026-12-29T07:24:20Z daemon: revert before the first anchor reset fold-d3: removed history_segment sequences 1..=6; epoch 1
+fold-d3|/data/tsw/tmp/h239.btWK33/shared/harbor

@@ -1,0 +1,33 @@
+# scan a3 as otto (data home /data/tsw/tmp/h239.btWK33/h/otto/.local/share) at 06:31:43
+600 tsw | M: quillfeather | O: brackenmoor thistledown gravelhythe pewterlow foxglove ironbarrow nettlecombe oxlip sedgewick | h/otto/.local/share/eidnara/context/store.db
+600 tsw | M: - | O: brackenmoor | h/otto/.local/share/eidnara/context/kernel/artifacts/objects/73/243de829a7a900940d45586eb34e988e142d31950df5a424804697704c21a3
+600 tsw | M: - | O: brackenmoor | h/otto/.local/share/eidnara/context/kernel/artifacts/objects/8c/a2a6eca9e4b9cc3f1fc863f3c99862e411fffdc454e8398db4def20fc5873a
+600 tsw | M: - | O: gravelhythe | h/otto/.local/share/eidnara/context/kernel/artifacts/objects/19/2edcbe6f4794934c9b4ed0b886e9107c88b365c1c0c4b067ead4fbd2418448
+600 tsw | M: - | O: gravelhythe | h/otto/.local/share/eidnara/context/kernel/artifacts/objects/e7/7651458d7dbdae094e1b3b810b53cd95f20a67aa11a231bef584ffe8bb420b
+600 tsw | M: - | O: pewterlow | h/otto/.local/share/eidnara/context/kernel/artifacts/objects/ce/46f272b7268d743c3cc22aed3e539b16ee5bb68eeea64553d28236192fab92
+600 tsw | M: - | O: pewterlow | h/otto/.local/share/eidnara/context/kernel/artifacts/objects/e6/2f5464637c7e72e95b3a460e2ad1c7dbea98a8599d5ddaf3563c4aebcfacba
+600 tsw | M: - | O: sedgewick | h/otto/.local/share/eidnara/context/kernel/artifacts/objects/a6/680e9711e62bffc4830ebee7ed2542d428b350bfaede74f2095e473eed6027
+600 tsw | M: - | O: brackenmoor | h/otto/.local/share/eidnara/context/kernel/artifacts/objects/31/550d8141f770ac3fd7c30e212325ff93ea54415ec9d56a2e5781492ea7930e
+600 tsw | M: - | O: gravelhythe | h/otto/.local/share/eidnara/context/kernel/artifacts/objects/fd/469d317caafb747b5754cef61255d9b82b0c96e5fbefb6f26509f6c3bc5d6b
+600 tsw | M: - | O: pewterlow | h/otto/.local/share/eidnara/context/kernel/artifacts/objects/5d/a865dec17d11c104bca0ea56bcfd1de6de0d2726d122fa9b16ef7872dc0175
+600 tsw | M: - | O: foxglove | h/otto/.local/share/eidnara/context/kernel/artifacts/objects/30/56459493475e408496dfd833e2373aa0f7c7246b1421bdd0131757fc26594d
+600 tsw | M: - | O: foxglove | h/otto/.local/share/eidnara/context/kernel/artifacts/objects/4e/e64c5c5316680ad874dbc0e9ad486bdcb627dd0d07104b8a1104c3313e098f
+600 tsw | M: - | O: nettlecombe | h/otto/.local/share/eidnara/context/kernel/artifacts/objects/58/326a5c42513f8d3edef9cb9592d7626fd111c6763b91d1d5ded0e2b2d5cd0c
+600 tsw | M: - | O: ironbarrow | h/otto/.local/share/eidnara/context/kernel/artifacts/objects/84/8bb98e4f9132a8297e0a21cba2b6dea6bbbccad00eb955bde83756416b82f0
+600 tsw | M: - | O: ironbarrow | h/otto/.local/share/eidnara/context/kernel/artifacts/objects/90/8877cc21a024ac101db16f0094d47e1e98a7f8a984af80e4801308b9c196a3
+600 tsw | M: - | O: nettlecombe | h/otto/.local/share/eidnara/context/kernel/artifacts/objects/a9/ba43977b786768123d0acfb7a704d0a2d1340936737881598785da8a014338
+600 tsw | M: - | O: oxlip | h/otto/.local/share/eidnara/context/kernel/artifacts/objects/1e/7fff9ef5610ee948f0770912b9eeb38ea61e5d49c1c12c3162ee26fcb41348
+600 tsw | M: - | O: oxlip | h/otto/.local/share/eidnara/context/kernel/artifacts/objects/f8/f429ecbd5f1f3a3e35f6be5c7cf99204cc4fb2aa83d56c9b2fb5a76d50b426
+600 tsw | M: - | O: brackenmoor gravelhythe pewterlow sedgewick | h/otto/.local/share/eidnara/context/kernel/kernel.sqlite
+600 tsw | M: - | O: pewterlow foxglove ironbarrow nettlecombe oxlip sedgewick | h/otto/.local/share/eidnara/context/kernel/kernel.sqlite-wal
+600 tsw | M: - | O: brackenmoor pewterlow foxglove ironbarrow oxlip sedgewick | h/otto/.local/share/eidnara/context/store.db-wal
+644 tsw | M: - | O: brackenmoor foxglove ironbarrow nettlecombe oxlip | h/otto/.local/share/opencode/opencode.db
+644 tsw | M: - | O: brackenmoor pewterlow foxglove ironbarrow nettlecombe oxlip sedgewick | h/otto/.local/share/opencode/opencode.db-wal
+644 tsw | M: - | O: brackenmoor thistledown gravelhythe pewterlow sedgewick | h/otto/.pi/agent/sessions/--data-tsw-tmp-h239.btWK33-h-otto-work-harbor--/2026-12-29T06-08-15-963Z_standup-notes.jsonl
+644 tsw | M: quillfeather | O: brackenmoor | h/otto/.pi/agent/sessions/--data-tsw-tmp-h239.btWK33-h-otto-work-harbor--/2026-12-29T06-09-03-817Z_01a2c06a-a348-7624-97b0-a8d067e8542e.jsonl
+644 tsw | M: - | O: brackenmoor thistledown gravelhythe pewterlow sedgewick wrenfield | h/otto/.pi/agent/sessions/--data-tsw-tmp-h239.btWK33-h-otto-work-harbor--/2026-12-29T06-17-45-312Z_standup-a2.jsonl
+644 tsw | M: - | O: sedgewick | h/otto/.pi/agent/sessions/--data-tsw-tmp-h239.btWK33-h-otto-work-harbor--/2026-12-29T06-19-58-717Z_01a2c074-a17c-775d-90b4-870554f53a57.jsonl
+644 tsw | M: - | O: brackenmoor thistledown gravelhythe pewterlow sedgewick | h/otto/.pi/agent/sessions/--data-tsw-tmp-h239.btWK33-shared-harbor--/2026-12-29T06-26-56-149Z_standup-a3.jsonl
+644 tsw | M: - | O: brackenmoor | h/otto/.pi/agent/sessions/--data-tsw-tmp-h239.btWK33-shared-harbor--/2026-12-29T06-27-50-079Z_01a2c07b-d2be-76d4-af97-42ec4922be32.jsonl
+644 tsw | M: - | O: brackenmoor pewterlow sedgewick | h/otto/.pi/agent/sessions/--data-tsw-tmp-h239.btWK33-shared-harbor--/2026-12-29T06-29-49-759Z_01a2c07d-a63e-75e4-9ad6-647fa262e3bf.jsonl
+644 tsw | M: - | O: foxglove ironbarrow nettlecombe oxlip | h/otto/.local/state/opencode/prompt-history.jsonl

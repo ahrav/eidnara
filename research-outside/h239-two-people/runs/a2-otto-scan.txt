@@ -1,0 +1,17 @@
+# scan a2 as otto (data home /data/tsw/tmp/h239.btWK33/sd) at 06:21:54
+600 tsw | M: quillfeather saltmarsh umberfall cinderwick rookwood | O: brackenmoor thistledown gravelhythe pewterlow sedgewick | sd/eidnara/context/store.db
+600 tsw | M: quillfeather cinderwick rookwood | O: sedgewick | sd/eidnara/context/store.db-wal
+600 tsw | M: quillfeather | O: - | sd/eidnara/context/kernel/artifacts/objects/1d/174701a54972be46956ab5bd2a0a0b24145ba25a2bedab1dfc99f1d0e54f8c
+600 tsw | M: quillfeather | O: - | sd/eidnara/context/kernel/artifacts/objects/1e/dbece6b2d0cd26c1547cd97e450e9989ea2ed6a0d2df0b5dc6e23eb5fa1792
+600 tsw | M: umberfall | O: - | sd/eidnara/context/kernel/artifacts/objects/0c/a86fa2c652e50a9cd7adc496ef0933373968c9807982cca1bf9cc2d82265f5
+600 tsw | M: umberfall | O: - | sd/eidnara/context/kernel/artifacts/objects/b0/2802b5684898da6af23912200b5d7b378df7eb00aa130933b62c944b634116
+600 tsw | M: cinderwick | O: - | sd/eidnara/context/kernel/artifacts/objects/0b/bf6123847e7ff7b9e294401773e0b02a10a1b3accf37db2d24d9f7abecbdba
+600 tsw | M: cinderwick | O: - | sd/eidnara/context/kernel/artifacts/objects/a0/691e356d73f82614fd709e0b9aaaf22e6a805201c6f3531621927171317ba2
+600 tsw | M: rookwood | O: - | sd/eidnara/context/kernel/artifacts/objects/40/1b65c1d7a19e1925fb0757e040f7cb936a73585207919bb6429c948f80a4c5
+600 tsw | M: - | O: sedgewick | sd/eidnara/context/kernel/artifacts/objects/a6/680e9711e62bffc4830ebee7ed2542d428b350bfaede74f2095e473eed6027
+600 tsw | M: quillfeather umberfall cinderwick rookwood | O: - | sd/eidnara/context/kernel/kernel.sqlite
+600 tsw | M: cinderwick rookwood | O: sedgewick | sd/eidnara/context/kernel/kernel.sqlite-wal
+644 tsw | M: - | O: brackenmoor thistledown gravelhythe pewterlow sedgewick | h/otto/.pi/agent/sessions/--data-tsw-tmp-h239.btWK33-h-otto-work-harbor--/2026-12-29T06-08-15-963Z_standup-notes.jsonl
+644 tsw | M: quillfeather | O: brackenmoor | h/otto/.pi/agent/sessions/--data-tsw-tmp-h239.btWK33-h-otto-work-harbor--/2026-12-29T06-09-03-817Z_01a2c06a-a348-7624-97b0-a8d067e8542e.jsonl
+644 tsw | M: - | O: brackenmoor thistledown gravelhythe pewterlow sedgewick | h/otto/.pi/agent/sessions/--data-tsw-tmp-h239.btWK33-h-otto-work-harbor--/2026-12-29T06-17-45-312Z_standup-a2.jsonl
+644 tsw | M: - | O: sedgewick | h/otto/.pi/agent/sessions/--data-tsw-tmp-h239.btWK33-h-otto-work-harbor--/2026-12-29T06-19-58-717Z_01a2c074-a17c-775d-90b4-870554f53a57.jsonl

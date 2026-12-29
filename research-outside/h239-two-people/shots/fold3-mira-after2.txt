@@ -1,0 +1,42 @@
+ berth, the tide and the pilot for each ship that came in. The jedburgh ledger lists the berth, the tide and the pilot for each ship that came in.
+ The jedburgh ledger lists the berth, the tide and the pilot for each ship that came in. The jedburgh ledger lists the berth, the tide and the pilot
+ for each ship that came in. The jedburgh ledger lists the berth, the tide and the pilot for each ship that came in. The jedburgh ledger lists the
+ berth, the tide and the pilot for each ship that came in. The jedburgh ledger lists the berth, the tide and the pilot for each ship that came in.
+ The jedburgh ledger lists the berth, the tide and the pilot for each ship that came in. The jedburgh ledger lists the berth, the tide and the pilot
+ for each ship that came in. The jedburgh ledger lists the berth, the tide and the pilot for each ship that came in. The jedburgh ledger lists the
+ berth, the tide and the pilot for each ship that came in. The jedburgh ledger lists the berth, the tide and the pilot for each ship that came in.
+ The jedburgh ledger lists the berth, the tide and the pilot for each ship that came in. The jedburgh ledger lists the berth, the tide and the pilot
+ for each ship that came in. The jedburgh ledger lists the berth, the tide and the pilot for each ship that came in. The jedburgh ledger lists the
+ berth, the tide and the pilot for each ship that came in. The jedburgh ledger lists the berth, the tide and the pilot for each ship that came in.
+ The jedburgh ledger lists the berth, the tide and the pilot for each ship that came in. The jedburgh ledger lists the berth, the tide and the pilot
+ for each ship that came in. The jedburgh ledger lists the berth, the tide and the pilot for each ship that came in. The jedburgh ledger lists the
+ berth, the tide and the pilot for each ship that came in. The jedburgh ledger lists the berth, the tide and the pilot for each ship that came in.
+
+ [compaction]
+
+ Compacted from 120,010 tokens (ctrl+o to expand)
+
+ Which pilot boat did I name first
+
+ Understood. (scripted answer 22)
+
+ Session compacted 6 times
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+ Which pilot boat did I name second
+
+ Understood. (scripted answer 23)
+
+ Which pilot boat did I name third
+
+ Understood. (scripted answer 24)
+
+ Error: Compaction failed: Nothing to compact (session too small)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+~/work/harbor (main) • daily
+↑1.6M ↓130 $1.717 60.0%/200k (auto)                                                               us.anthropic.claude-haiku-4-5-20251001-v1:0 • medium
+eidnara: 120K (80%) · on

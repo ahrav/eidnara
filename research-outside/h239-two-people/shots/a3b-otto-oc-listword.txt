@@ -1,0 +1,50 @@
+  ┃    Eidnara is running with a configuration warning:
+  ┃                                                                                                           Harbour notes
+  ┃  • configuration root mismatch: the daemon reads /data/tsw/tmp/h239.btWK33/h/mira/.config/eidnara/
+  ┃  eidnara.jsonc and this plugin reads /data/tsw/tmp/h239.btWK33/h/otto/.config/eidnara/eidnara.jsonc;      Context
+  ┃  run `eidnara daemon restart`.                                                                            3,010 tokens
+  ┃                                                                                                           2% used
+  ┃  Fix: run `eidnara doctor`                                                                                $0.02 spent
+  ┃
+
+  ┃                                                                                                             ▼ Eidnara                   v0.1.0
+  ┃  Keep the staging port under the name ironbarrow.
+  ┃                                                                                                            ⚠ configuration root mismatch: run
+                                                                                                               `eidnara daemon restart`
+     Understood. (scripted answer 93)
+                                               Eidnara Memory                                                  2.0% / 65%                3K / 150K
+     ▣  Build · Claude Haiku 4.5 (US) · 70ms
+                                               1 of 11 memories of /data/tsw/tmp/h239.btWK33/shared/           HistorySegments              9 (0%)
+  ┃                                            harbor with "ironbarrow".                                       Everything else*          3K (100%)
+  ┃  Store every fixture under the folder nam                                                                  * System prompt, tools, memory and
+  ┃                                            - mem_ac6397d1a6a9e1287343b98bd4424861                          conversation, not measured apart.
+                                                 block: User stated: Keep the staging port under the           Hygiene excludes reasoning.
+     Understood. (scripted answer 94)          name ironbarrow.                                                Hygiene           0.0% · 0 / 30 tok
+
+     ▣  Build · Claude Haiku 4.5 (US) · 69ms   This checkout was made today. Memory is kept by path:           HistorySummarizer              idle
+                                               anything that was stated at this path before then is            HistorySegments                   0
+  ┃                                            listed by /eidnara-memory-mark list and can be given
+  ┃  From now on store every fixture under th  to the agent. /eidnara-memory-mark mark_stale ID takes          Memory
+  ┃                                            one out of the block.                                           Memories      11, 2 by search alone
+                                               "block": the agent can be given it when your next               Count of  …239.btWK33/shared/harbor
+     Understood. (scripted answer 95)          session here starts, while memory.auto_inject.enabled
+                                               is on.                                                          Stats
+     ▣  Build · Claude Haiku 4.5 (US) · 66ms   Find one by words of its text or by its id:                     Total tokens                     3K
+                                               /eidnara-memory-mark list WORDS
+  ┃                                            Take one out of the block. You confirm it first, and
+  ┃  Search your memory for: fixture           it stays listed here:                                          LSP
+  ┃                                            /eidnara-memory-mark mark_stale ID                             LSPs are disabled
+
+     ⚙ eidnara_search [query=fixture]
+
+     Understood. (scripted answer 97)
+
+     ▣  Build · Claude Haiku 4.5 (US) · 156ms
+
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h239.btWK33/shared/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed                                                                 harbor:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h239.btWK33/shared/harbor     ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+

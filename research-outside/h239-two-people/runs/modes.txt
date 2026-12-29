@@ -1,0 +1,39 @@
+# modes under the shared data root /data/tsw/tmp/h239.btWK33/sd (files and directories by mode), 06:59 UTC
+## sd/eidnara
+     62 d 700
+      1 d 755
+     33 f 600
+      1 f 700
+      1 s 600
+## sd/.eidnara-coordination
+      1 d 700
+      3 f 600
+## sd/opencode
+     48 d 755
+      6 f 444
+     26 f 644
+     56 f 755
+## the roots themselves
+700 sd
+700 sd/eidnara
+700 sd/.eidnara-coordination
+755 sd/opencode
+700 sd/eidnara/run
+600 sd/eidnara/run/connection.json
+600 sd/eidnara/run/host-lifecycle.json
+600 sd/eidnara/run/setup.sock
+700 sd/eidnara/context
+600 sd/eidnara/context/store.db
+700 sd/eidnara/context/kernel
+600 sd/eidnara/context/kernel/kernel.sqlite
+600 sd/.eidnara-coordination/eidnara.log
+## harness-closures, host-bootstrap, model_execution (the daemon's own program files; no text of a person)
+    113 d 700
+      1 f 500
+   1507 f 600
+      2 f 700
+## a person's own files that hold typed text and are not the product's (otto)
+      2 600
+     22 644
+      2 700
+      1 755

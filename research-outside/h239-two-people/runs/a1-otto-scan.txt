@@ -1,0 +1,13 @@
+# scan a1 as otto (data home /data/tsw/tmp/h239.btWK33/h/otto/.local/share) at 06:10:34
+600 tsw | M: - | O: brackenmoor thistledown gravelhythe pewterlow sedgewick | h/otto/.local/share/eidnara/context/store.db
+600 tsw | M: quillfeather | O: brackenmoor thistledown gravelhythe pewterlow sedgewick | h/otto/.local/share/eidnara/context/store.db-wal
+600 tsw | M: - | O: brackenmoor | h/otto/.local/share/eidnara/context/kernel/artifacts/objects/73/243de829a7a900940d45586eb34e988e142d31950df5a424804697704c21a3
+600 tsw | M: - | O: brackenmoor | h/otto/.local/share/eidnara/context/kernel/artifacts/objects/8c/a2a6eca9e4b9cc3f1fc863f3c99862e411fffdc454e8398db4def20fc5873a
+600 tsw | M: - | O: gravelhythe | h/otto/.local/share/eidnara/context/kernel/artifacts/objects/19/2edcbe6f4794934c9b4ed0b886e9107c88b365c1c0c4b067ead4fbd2418448
+600 tsw | M: - | O: gravelhythe | h/otto/.local/share/eidnara/context/kernel/artifacts/objects/e7/7651458d7dbdae094e1b3b810b53cd95f20a67aa11a231bef584ffe8bb420b
+600 tsw | M: - | O: pewterlow | h/otto/.local/share/eidnara/context/kernel/artifacts/objects/ce/46f272b7268d743c3cc22aed3e539b16ee5bb68eeea64553d28236192fab92
+600 tsw | M: - | O: pewterlow | h/otto/.local/share/eidnara/context/kernel/artifacts/objects/e6/2f5464637c7e72e95b3a460e2ad1c7dbea98a8599d5ddaf3563c4aebcfacba
+600 tsw | M: - | O: sedgewick | h/otto/.local/share/eidnara/context/kernel/artifacts/objects/a6/680e9711e62bffc4830ebee7ed2542d428b350bfaede74f2095e473eed6027
+600 tsw | M: - | O: brackenmoor gravelhythe pewterlow sedgewick | h/otto/.local/share/eidnara/context/kernel/kernel.sqlite
+644 tsw | M: - | O: brackenmoor thistledown gravelhythe pewterlow sedgewick | h/otto/.pi/agent/sessions/--data-tsw-tmp-h239.btWK33-h-otto-work-harbor--/2026-12-29T06-08-15-963Z_standup-notes.jsonl
+644 tsw | M: quillfeather | O: brackenmoor | h/otto/.pi/agent/sessions/--data-tsw-tmp-h239.btWK33-h-otto-work-harbor--/2026-12-29T06-09-03-817Z_01a2c06a-a348-7624-97b0-a8d067e8542e.jsonl

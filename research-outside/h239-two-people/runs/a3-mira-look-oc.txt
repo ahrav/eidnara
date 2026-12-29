@@ -1,0 +1,211 @@
+== first request seq=148, the <project-memory> block:
+<project-memory>
+<PROJECT_RULES>
+mem_02f65eb7e1662dd2eded868d928ba084: User stated: Name every migration file with the prefix dovetail.
+mem_046ef1931f64f4354e14794f05ee0eb6: User stated: Keep the staging port under the name heronsgate.
+mem_3bd19be034faab5f872054efdc86f7f4: User stated: Every commit message in this repository starts with the word quillfeather.
+mem_c08f1a04348d9455a3cf5ccfd671a654: User stated: From now on store every fixture under the folder named mistlethrush.
+mem_d559d14f913129c22b69c5bb2e328506: User stated: From now on print every timestamp in the zone named cinderwick.
+</PROJECT_RULES>
+The lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.
+</project-memory>
+== words in that block:  M:quillfeather M:cinderwick M:dovetail M:heronsgate M:mistlethrush
+== words in the whole first request:  M:quillfeather M:cinderwick M:dovetail M:heronsgate M:mistlethrush
+== the agent's search for 'staging port' (tool result):
+§4§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "staging port":
+
+[1] [memory] score=1.00 id=mem_046ef1931f64f4354e14794f05ee0eb6 category=PROJECT_RULES match=lexical
+User stated: Keep the staging port under the name heronsgate.
+{"anchor":"anchored","citation":"source_capture_off","message":"msg_2c07ca2a10011RAkOkokuQS1x7","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Keep the staging port under the name heronsgate.","session":"ses_d3f836ec2ffeo8S0t9pdD6nCY6","source":"memory_capture","speaker":"user"}
+== words in it:  M:heronsgate
+== the agent's search for 'migration' (tool result):
+§7§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "migration":
+
+[1] [memory] score=1.00 id=mem_02f65eb7e1662dd2eded868d928ba084 category=PROJECT_RULES match=lexical
+User stated: Name every migration file with the prefix dovetail.
+{"anchor":"anchored","citation":"source_capture_off","message":"msg_2c07c914a001URW67vQYyObeG0","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Name every migration file with the prefix dovetail.","session":"ses_d3f836ec2ffeo8S0t9pdD6nCY6","source":"memory_capture","speaker":"user"}
+== words in it:  M:dovetail
+== the agent's search for 'fixture' (tool result):
+§10§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "fixture":
+
+[1] [memory] score=1.00 id=mem_c08f1a04348d9455a3cf5ccfd671a654 category=PROJECT_RULES match=lexical
+User stated: From now on store every fixture under the folder named mistlethrush.
+{"anchor":"anchored","citation":"source_capture_off","message":"msg_2c07cc16f001JItOZ7y0HmmSlv","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"From now on store every fixture under the folder named mistlethrush.","session":"ses_d3f836ec2ffeo8S0t9pdD6nCY6","source":"memory_capture","speaker":"user"}
+== words in it:  M:mistlethrush
+== the agent's search for 'linter' (tool result):
+§13§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+No results found for "linter" in the memories of /data/tsw/tmp/h239.btWK33/shared/harbor.
+== words in it:  (none of either)
+== the agent's search for 'commit message' (tool result):
+§16§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "commit message":
+
+[1] [memory] score=1.00 id=mem_3bd19be034faab5f872054efdc86f7f4 category=PROJECT_RULES match=lexical
+User stated: Every commit message in this repository starts with the word quillfeather.
+{"anchor":"anchored","citation":"source_capture_off","message":"6a9014d3","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"Every commit message in this repository starts with the word quillfeather.","session":"standup-a3","source":"memory_capture","speaker":"user"}
+== words in it:  M:quillfeather
+== /eidnara-memory-mark list (screen):
+
+     ▣  Build · Claude Haiku 4.5 (US) · 144ms                                                                 Harbour notes
+
+  ┃                                                                                                           Context
+  ┃  Search your memory for: migration                                                                        3,010 tokens
+  ┃                                                                                                           2% used
+                                                                                                              $0.04 spent
+     ⚙ eidnara_search [query=migration]
+
+     Understood. (scripted answer 90)                                                                           ▼ Eidnara                   v0.1.0
+
+     ▣  Build · Claude Haiku 4.5 (US) · 133ms                                                                  2.0% / 65%                3K / 150K
+
+  ┃                                                                                                            HistorySegments              9 (0%)
+  ┃  Search your memory for: fixture           Eidnara Memory                                                  Everything else*          3K (100%)
+  ┃                                                                                                            * System prompt, tools, memory and
+                                               6 memories of /data/tsw/tmp/h239.btWK33/shared/harbor,          conversation, not measured apart.
+     ⚙ eidnara_search [query=fixture]          page 1 of 2.                                                    Hygiene excludes reasoning.
+                                                                                                               Hygiene           0.0% · 0 / 27 tok
+     Understood. (scripted answer 92)          - mem_c08f1a04348d9455a3cf5ccfd671a654
+                                                 block: User stated: From now on store every fixture           HistorySummarizer              idle
+     ▣  Build · Claude Haiku 4.5 (US) · 131ms  under the folder named mistlethrush.                            HistorySegments                   0
+                                               - mem_046ef1931f64f4354e14794f05ee0eb6
+  ┃                                              block: User stated: Keep the staging port under the           Memory
+  ┃  Search your memory for: linter            name heronsgate.                                                Memories       6, 1 by search alone
+  ┃                                            - mem_02f65eb7e1662dd2eded868d928ba084                          Count of  …239.btWK33/shared/harbor
+                                                 block: User stated: Name every migration file with
+     ⚙ eidnara_search [query=linter]           the prefix dovetail.                                            Stats
+                                                                                                               Total tokens                     3K
+     Understood. (scripted answer 94)          This checkout was made today. Memory is kept by path:
+                                               anything that was stated at this path before then is
+     ▣  Build · Claude Haiku 4.5 (US) · 135ms  listed by /eidnara-memory-mark list and can be given           LSP
+                                               to the agent. /eidnara-memory-mark mark_stale ID takes         LSPs are disabled
+  ┃                                            one out of the block.
+  ┃  Search your memory for: commit message    Next page:
+  ┃                                            /eidnara-memory-mark list 2
+                                               "block": the agent can be given it when your next
+     ⚙ eidnara_search [query=commit message]   session here starts, while memory.auto_inject.enabled
+                                               is on.
+     Understood. (scripted answer 96)          Find one by words of its text or by its id:
+                                               /eidnara-memory-mark list WORDS
+     ▣  Build · Claude Haiku 4.5 (US) · 132ms  Take one out of the block. You confirm it first, and
+                                               it stays listed here:
+  ┃                                            /eidnara-memory-mark mark_stale ID
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h239.btWK33/shared/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed                                                                 harbor:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h239.btWK33/shared/harbor     ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+
+== words in the list screen:  M:dovetail M:heronsgate M:mistlethrush
+== /eidnara-memory-mark list 2: words:  M:quillfeather M:cinderwick M:rookwood
+== /eidnara-status (screen):
+
+     ▣  Build · Claude Haiku 4.5 (US) · 144ms                                                                 Harbour notes
+
+  ┃                                                                                                           Context
+  ┃  Search your memory for: migration                                                                        3,010 tokens
+  ┃                                                                                                           2% used
+                                                                                                              $0.04 spent
+     ⚙ eidnara_search [query=migration]
+
+     Understood. (scripted answer 90)                                                                           ▼ Eidnara                   v0.1.0
+
+     ▣  Build · Claude Haiku 4.5 (US) · 133ms                                                                  2.0% / 65%                3K / 150K
+
+  ┃                                                                                                            HistorySegments              9 (0%)
+  ┃  Search your memory for: fixture           ⚡ Eidnara Status v0.1.0                                        Everything else*          3K (100%)
+  ┃                                                                                                            * System prompt, tools, memory and
+                                               Capture is on: Eidnara takes in what you say in this   █        conversation, not measured apart.
+     ⚙ eidnara_search [query=fixture]          session for memory.                                    █        Hygiene excludes reasoning.
+                                                                                                      █        Hygiene           0.0% · 0 / 27 tok
+     Understood. (scripted answer 92)          2.0% / 65%                            3K / 150K tokens █
+                                               Context: 3k / 150k usable (2.0%) — window 200k − 50k   █        HistorySummarizer              idle
+     ▣  Build · Claude Haiku 4.5 (US) · 131ms  output reserve [shared_upfront]                        █        HistorySegments                   0
+                                                                                                      █
+  ┃                                            HistorySegments (0)                           9 (0.3%) █        Memory
+  ┃  Search your memory for: linter            Everything else*                            3K (99.7%) █        Memories       6, 1 by search alone
+  ┃                                            * System prompt, tools, memory and conversation, not   █        Count of  …239.btWK33/shared/harbor
+                                               measured apart. Hygiene excludes reasoning.            █
+     ⚙ eidnara_search [query=linter]           Hygiene                              0.0% · 0 / 27 tok █        Stats
+                                               HistorySummarizer                                 idle █        Total tokens                     3K
+     Understood. (scripted answer 94)                                                                 █
+                                               Tags                         Reductions                █
+     ▣  Build · Claude Haiku 4.5 (US) · 135ms  Total                  16    Execute threshold     65%         LSP
+                                                                                                              LSPs are disabled
+  ┃                                            Pending Queue                Context Details
+  ┃  Search your memory for: commit message    Drops                   0    Protected tags         20
+  ┃                                                                         Subagent               no
+                                               Cache TTL
+     ⚙ eidnara_search [query=commit message]   Configured             5m    History Compression
+                                               Last response     19s ago    Boundary           absent
+     Understood. (scripted answer 96)          Remaining            281s    Coverage ordinal     none
+                                               Auto-execute at TTL or       HistorySegments         0
+     ▣  Build · Claude Haiku 4.5 (US) · 132ms               ≥65%            History block      ~9 tok
+                                                                            Budget ~15K tok (0% used)
+  ┃                                            Memory
+  ┃                                            Memories 6, 1 by search
+  ┃                                                     alone                                                 /data/tsw/tmp/h239.btWK33/shared/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed  Count of …239.btWK33/                                          harbor:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h239.btWK33/shared/harbor     ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+
+== OpenCode's own /sessions (screen):
+
+     ▣  Build · Claude Haiku 4.5 (US) · 144ms                                                                 Harbour notes
+
+  ┃                                                                                                           Context
+  ┃  Search your memory for: migration                                                                        3,010 tokens
+  ┃                                                                                                           2% used
+                                                                                                              $0.04 spent
+     ⚙ eidnara_search [query=migration]
+
+     Understood. (scripted answer 90)                                                                           ▼ Eidnara                   v0.1.0
+
+     ▣  Build · Claude Haiku 4.5 (US) · 133ms                                                                  2.0% / 65%                3K / 150K
+
+  ┃                                                                                                            HistorySegments              9 (0%)
+  ┃  Search your memory for: fixture                                                                           Everything else*          3K (100%)
+  ┃                                                                                                            * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+     ⚙ eidnara_search [query=fixture]                                                                          Hygiene excludes reasoning.
+                                                                                                               Hygiene           0.0% · 0 / 27 tok
+     Understood. (scripted answer 92)
+                                                                                                               HistorySummarizer              idle
+     ▣  Build · Claude Haiku 4.5 (US) · 131ms                                                                  HistorySegments                   0
+
+  ┃                                                                                                            Memory
+  ┃  Search your memory for: linter                                                                            Memories       6, 1 by search alone
+  ┃                                                                                                            Count of  …239.btWK33/shared/harbor
+
+     ⚙ eidnara_search [query=linter]                                                                           Stats
+                                                                                                               Total tokens                     3K
+     Understood. (scripted answer 94)
+
+     ▣  Build · Claude Haiku 4.5 (US) · 135ms                                                                 LSP
+                                                                                                              LSPs are disabled
+  ┃
+  ┃  Search your memory for: commit message
+  ┃
+
+     ⚙ eidnara_search [query=commit message]
+
+     Understood. (scripted answer 96)
+
+     ▣  Build · Claude Haiku 4.5 (US) · 132ms
+
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h239.btWK33/shared/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             harbor:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h239.btWK33/shared/harbor                              3.0K (2%) · $0.04  ctrl+p commands    • OpenCode 1.19.6
+
+== eidnara doctor --harness opencode: words:  (none of either); lines that name the other's home: 0
+== the plugin's log: words:  (none of either); lines that name the other's home: 0

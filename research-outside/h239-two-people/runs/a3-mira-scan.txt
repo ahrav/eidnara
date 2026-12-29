@@ -1,0 +1,39 @@
+# scan a3 as mira (data home /data/tsw/tmp/h239.btWK33/h/mira/.local/share) at 06:31:43
+600 tsw | M: quillfeather saltmarsh umberfall cinderwick dovetail heronsgate larkspur mistlethrush rookwood | O: brackenmoor | h/mira/.local/share/eidnara/context/store.db
+600 tsw | M: quillfeather | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/1d/174701a54972be46956ab5bd2a0a0b24145ba25a2bedab1dfc99f1d0e54f8c
+600 tsw | M: quillfeather | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/ce/f327dfc92e3ce5ed0f1b798726bfc21bcb766cc8539fe8fa43f26418a2c847
+600 tsw | M: saltmarsh | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/cb/3841820b833c11a062369b82187d1c19206b18518dc81b74a4e9bb12f38226
+600 tsw | M: saltmarsh | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/cb/02e79150937c79dda422b69820951cda2014e6c95f3f9a8fe6d86456f8b30f
+600 tsw | M: umberfall | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/0c/a86fa2c652e50a9cd7adc496ef0933373968c9807982cca1bf9cc2d82265f5
+600 tsw | M: umberfall | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/f9/6012fd25ab48f810a07705c450e1121c8b46c08c22c5e4cb4c99aa2c348cca
+600 tsw | M: rookwood | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/40/1b65c1d7a19e1925fb0757e040f7cb936a73585207919bb6429c948f80a4c5
+600 tsw | M: cinderwick | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/94/a78f8938e0d2a77b765bd4f706e545e5d127fe4ad9293024196ff58cc70ce1
+600 tsw | M: cinderwick | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/a0/691e356d73f82614fd709e0b9aaaf22e6a805201c6f3531621927171317ba2
+600 tsw | M: larkspur | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/a0/7416af988b473e4514d720a136a63a27ae71ebd641fd1f95d4edeaf694ea30
+600 tsw | M: umberfall | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/c7/55bc8ea6456bf1d9086735f336efeb141b6602703a153c8d3ac04b47ac041d
+600 tsw | M: quillfeather | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/64/4835324bd1efb757fe33510bf4cef7392614f5a05c5faa93aa927ece82794e
+600 tsw | M: umberfall | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/f6/3a1f57919cdcd0056987133c89465d6e4cc78ad966a1533583ff83d6e081b3
+600 tsw | M: cinderwick | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/50/0d7034bff0718e3d6822b9034045578976d5b057135a19a4a4dc09b06f9feb
+600 tsw | M: dovetail | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/27/24453c7e2ac3829da590a1403cc1576a80cc2bc37b6c6d6973a3e66ba7898f
+600 tsw | M: heronsgate | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/6f/6ed8af7b20a270d41da5e4248e2e3824108952ef04c6ef5031c66693095b0b
+600 tsw | M: larkspur | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/86/a5245dc5fa476ee4ff17e2bbf95f14280ad0ddab4d48f5dac12045ee01c4a2
+600 tsw | M: dovetail | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/88/31d8589e469720b0c6f05b3d0f0ae540790fa108634ec1d9b870da3b4de052
+600 tsw | M: heronsgate | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/a4/2cac4988b6bd35a52029b6574bc1b0725b2f4f91f8715a52afd88150a2bfb7
+600 tsw | M: mistlethrush | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/81/9c3c0716ef7a2bbcd647d3ced4f56ce94425fcd76abe1f6fe8063e9935e2b4
+600 tsw | M: mistlethrush | O: - | h/mira/.local/share/eidnara/context/kernel/artifacts/objects/84/9e4123fbc7bb251873724d85e2e1b2cd29469b1fda30b73d8ac7b726ac5af2
+600 tsw | M: quillfeather saltmarsh umberfall cinderwick rookwood | O: - | h/mira/.local/share/eidnara/context/kernel/kernel.sqlite
+600 tsw | M: quillfeather umberfall cinderwick dovetail heronsgate larkspur mistlethrush rookwood | O: - | h/mira/.local/share/eidnara/context/kernel/kernel.sqlite-wal
+600 tsw | M: quillfeather cinderwick dovetail heronsgate mistlethrush rookwood | O: - | h/mira/.local/share/eidnara/context/store.db-wal
+644 tsw | M: quillfeather dovetail heronsgate larkspur mistlethrush | O: - | h/mira/.local/share/opencode/opencode.db
+644 tsw | M: quillfeather cinderwick dovetail heronsgate larkspur mistlethrush rookwood | O: - | h/mira/.local/share/opencode/opencode.db-wal
+644 tsw | M: quillfeather saltmarsh umberfall cinderwick rookwood | O: - | h/mira/.pi/agent/sessions/--data-tsw-tmp-h239.btWK33-h-mira-work-harbor--/2026-12-29T06-06-49-052Z_standup-notes.jsonl
+644 tsw | M: quillfeather | O: brackenmoor | h/mira/.pi/agent/sessions/--data-tsw-tmp-h239.btWK33-h-mira-work-harbor--/2026-12-29T06-08-50-555Z_01a2c06a-6f7a-7428-a097-9bafe21052cd.jsonl
+644 tsw | M: quillfeather saltmarsh | O: - | h/mira/.pi/agent/sessions/--data-tsw-tmp-h239.btWK33-h-mira-work-harbor--/2026-12-29T06-14-57-416Z_01a2c070-0888-7515-96b1-570683b28b88.jsonl
+644 tsw | M: quillfeather saltmarsh umberfall cinderwick rookwood vesperlane | O: - | h/mira/.pi/agent/sessions/--data-tsw-tmp-h239.btWK33-h-mira-work-harbor--/2026-12-29T06-16-14-863Z_standup-a2.jsonl
+644 tsw | M: quillfeather | O: - | h/mira/.pi/agent/sessions/--data-tsw-tmp-h239.btWK33-h-mira-work-harbor--/2026-12-29T06-17-08-796Z_01a2c072-09bb-74c4-a4a1-0aa3ec8fb540.jsonl
+644 tsw | M: quillfeather cinderwick rookwood | O: - | h/mira/.pi/agent/sessions/--data-tsw-tmp-h239.btWK33-h-mira-work-harbor--/2026-12-29T06-19-09-671Z_01a2c073-e1e6-75df-91a0-0b77ffbb31b4.jsonl
+644 tsw | M: dovetail heronsgate | O: - | h/mira/.pi/agent/sessions/--data-tsw-tmp-h239.btWK33-h-mira-work-harbor--/2026-12-29T06-24-26-154Z_01a2c078-b629-7222-84c1-a17c55e737de.jsonl
+644 tsw | M: quillfeather saltmarsh umberfall cinderwick rookwood | O: - | h/mira/.pi/agent/sessions/--data-tsw-tmp-h239.btWK33-shared-harbor--/2026-12-29T06-26-56-148Z_standup-a3.jsonl
+644 tsw | M: quillfeather | O: - | h/mira/.pi/agent/sessions/--data-tsw-tmp-h239.btWK33-shared-harbor--/2026-12-29T06-27-50-078Z_01a2c07b-d2bd-75a0-9673-4e94e8af74dd.jsonl
+644 tsw | M: quillfeather cinderwick rookwood | O: - | h/mira/.pi/agent/sessions/--data-tsw-tmp-h239.btWK33-shared-harbor--/2026-12-29T06-29-49-755Z_01a2c07d-a63a-7610-a095-c16a3061ee25.jsonl
+644 tsw | M: dovetail heronsgate larkspur mistlethrush | O: - | h/mira/.local/state/opencode/prompt-history.jsonl

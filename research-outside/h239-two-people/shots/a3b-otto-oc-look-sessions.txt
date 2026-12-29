@@ -1,0 +1,50 @@
+
+     ▣  Build · Claude Haiku 4.5 (US) · 149ms                                                                 Harbour notes
+
+  ┃                                                                                                           Context
+  ┃  Search your memory for: migration                                                                        3,010 tokens
+  ┃                                                                                                           2% used
+                                                                                                              $0.04 spent
+     ⚙ eidnara_search [query=migration]
+
+     Understood. (scripted answer 14)                                                                           ▼ Eidnara                   v0.1.0
+
+     ▣  Build · Claude Haiku 4.5 (US) · 138ms                                                                  ⚠ configuration root mismatch: run
+                                                                                                               `eidnara daemon restart`
+  ┃
+  ┃  Search your memory for: fixture                                                                           2.0% / 65%                3K / 150K
+  ┃
+                                                                                                               HistorySegments              9 (0%)
+     ⚙ eidnara_search [query=fixture]                                                                          Everything else*          3K (100%)
+                                                                                                               * System prompt, tools, memory and
+     Understood. (scripted answer 16)                                                                          conversation, not measured apart.
+                                                                                                               Hygiene excludes reasoning.
+     ▣  Build · Claude Haiku 4.5 (US) · 135ms                                                                  Hygiene           0.0% · 0 / 27 tok
+
+  ┃                                                                                                            HistorySummarizer              idle
+  ┃  Search your memory for: linter                                                                            HistorySegments                   0
+  ┃
+                                                                                                               Memory
+     ⚙ eidnara_search [query=linter]                                                                           Memories      10, 2 by search alone
+                                                                                                               Count of  …239.btWK33/shared/harbor
+     Understood. (scripted answer 18)
+                                                                                                               Stats
+     ▣  Build · Claude Haiku 4.5 (US) · 150ms                                                                  Total tokens                     3K
+
+  ┃
+  ┃  Search your memory for: commit message                                                                   LSP
+  ┃                                                                                                           LSPs are disabled
+
+     ⚙ eidnara_search [query=commit message]
+
+     Understood. (scripted answer 20)
+
+     ▣  Build · Claude Haiku 4.5 (US) · 140ms
+
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h239.btWK33/shared/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             harbor:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h239.btWK33/shared/harbor                              3.0K (2%) · $0.04  ctrl+p commands    • OpenCode 1.19.6
+

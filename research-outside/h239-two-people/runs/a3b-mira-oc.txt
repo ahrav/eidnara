@@ -1,0 +1,119 @@
+== /eidnara-memory-mark list (screen):
+
+  ┃                                                                                                           Harbour notes
+  ┃  Name every migration file with the prefix dovetail.
+  ┃                                                                                                           Context
+                                                                                                              3,010 tokens
+     Understood. (scripted answer 110)                                                                        2% used
+                                                                                                              $0.01 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 1.4s
+
+  ┃                                                                                                             ▼ Eidnara                   v0.1.0
+  ┃  Keep the staging port under the name heronsgate.
+  ┃                                                                                                            2.0% / 65%                3K / 150K
+
+     Understood. (scripted answer 111)                                                                         HistorySegments              9 (0%)
+                                               Eidnara Memory                                                  Everything else*          3K (100%)
+     ▣  Build · Claude Haiku 4.5 (US) · 70ms                                                                   * System prompt, tools, memory and
+                                               9 memories of /data/tsw/tmp/h239.btWK33/shared/harbor,          conversation, not measured apart.
+  ┃                                            page 1 of 3.                                                    Hygiene excludes reasoning.
+  ┃  Store every fixture under the folder nam                                                                  Hygiene           0.0% · 0 / 32 tok
+  ┃                                            - mem_65dd9f7119d3a6d2030060b37138fb20
+                                                 block: User stated: From now on store every fixture           HistorySummarizer              idle
+     Understood. (scripted answer 112)         under the folder named mistlethrush.                            HistorySegments                   0
+                                               - mem_96768b398c490a34bb764d45625b6767
+     ▣  Build · Claude Haiku 4.5 (US) · 67ms     block: User stated: Keep the staging port under the           Memory
+                                               name heronsgate.                                                Memories       9, 2 by search alone
+  ┃                                            - mem_53b3f1355e8363c4a68c78fbd6a45446                          Count of  …239.btWK33/shared/harbor
+  ┃  From now on store every fixture under th    block: User stated: Name every migration file with
+  ┃                                            the prefix dovetail.                                            Stats
+                                                                                                               Total tokens                     3K
+     Understood. (scripted answer 113)         This checkout was made today. Memory is kept by path:
+                                               anything that was stated at this path before then is
+     ▣  Build · Claude Haiku 4.5 (US) · 67ms   listed by /eidnara-memory-mark list and can be given           LSP
+                                               to the agent. /eidnara-memory-mark mark_stale ID takes         LSPs are disabled
+                                               one out of the block.
+                                               Next page:
+                                               /eidnara-memory-mark list 2
+                                               "block": the agent can be given it when your next
+                                               session here starts, while memory.auto_inject.enabled
+                                               is on.
+                                               Find one by words of its text or by its id:
+                                               /eidnara-memory-mark list WORDS
+                                               Take one out of the block. You confirm it first, and
+                                               it stays listed here:
+  ┃                                            /eidnara-memory-mark mark_stale ID
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h239.btWK33/shared/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed                                                                 harbor:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h239.btWK33/shared/harbor     ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+
+== the agent's search for 'fixture' (tool result):
+§10§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.
+
+Found 1 result for "fixture":
+
+[1] [memory] score=1.00 id=mem_65dd9f7119d3a6d2030060b37138fb20 category=PROJECT_RULES match=lexical
+User stated: From now on store every fixture under the folder named mistlethrush.
+{"anchor":"anchored","citation":"source_capture_off","message":"msg_2c0839495001G90p0oHsdscYnn","model":"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","quote":"From now on store every fixture under the folder named mistlethrush.","session":"ses_d3f7c99aeffeXxMcuvIAh9zHqS","source":"memory_capture","speaker":"user"}
+== /eidnara-status (screen):
+
+  ┃                                                                                                           Harbour notes
+  ┃  Name every migration file with the prefix dovetail.
+  ┃                                                                                                           Context
+                                                                                                              3,010 tokens
+     Understood. (scripted answer 110)                                                                        2% used
+                                                                                                              $0.02 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 1.4s
+
+  ┃                                                                                                             ▼ Eidnara                   v0.1.0
+  ┃  Keep the staging port under the name heronsgate.
+  ┃                                                                                                            2.0% / 65%                3K / 150K
+
+     Understood. (scripted answer 111)                                                                         HistorySegments              9 (0%)
+                                               ⚡ Eidnara Status v0.1.0                                        Everything else*          3K (100%)
+     ▣  Build · Claude Haiku 4.5 (US) · 70ms                                                                   * System prompt, tools, memory and
+                                               Capture is on: Eidnara takes in what you say in this   █        conversation, not measured apart.
+  ┃                                            session for memory.                                    █        Hygiene excludes reasoning.
+  ┃  Store every fixture under the folder nam                                                         █        Hygiene           0.0% · 0 / 32 tok
+  ┃                                            2.0% / 65%                            3K / 150K tokens █
+                                               Context: 3k / 150k usable (2.0%) — window 200k − 50k   █        HistorySummarizer              idle
+     Understood. (scripted answer 112)         output reserve [shared_upfront]                        █        HistorySegments                   0
+                                                                                                      █
+     ▣  Build · Claude Haiku 4.5 (US) · 67ms   HistorySegments (0)                           9 (0.3%) █        Memory
+                                               Everything else*                            3K (99.7%) █        Memories       9, 2 by search alone
+  ┃                                            * System prompt, tools, memory and conversation, not   █        Count of  …239.btWK33/shared/harbor
+  ┃  From now on store every fixture under th  measured apart. Hygiene excludes reasoning.            █
+  ┃                                            Hygiene                              0.0% · 0 / 32 tok █        Stats
+                                               HistorySummarizer                                 idle █        Total tokens                     3K
+     Understood. (scripted answer 113)                                                                █
+                                               Tags                         Reductions                █
+     ▣  Build · Claude Haiku 4.5 (US) · 67ms   Total                  10    Execute threshold     65%         LSP
+                                                                                                              LSPs are disabled
+  ┃                                            Pending Queue                Context Details
+  ┃  Search your memory for: fixture           Drops                   0    Protected tags         20
+  ┃                                                                         Subagent               no
+                                               Cache TTL
+     ⚙ eidnara_search [query=fixture]          Configured             5m    History Compression
+                                               Last response     11s ago    Boundary           absent
+     Understood. (scripted answer 115)         Remaining            289s    Coverage ordinal     none
+                                               Auto-execute at TTL or       HistorySegments         0
+     ▣  Build · Claude Haiku 4.5 (US) · 147ms               ≥65%            History block      ~9 tok
+                                                                            Budget ~15K tok (0% used)
+  ┃                                            Memory
+  ┃                                            Memories 9, 2 by search
+  ┃                                                     alone                                                 /data/tsw/tmp/h239.btWK33/shared/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bed  Count of …239.btWK33/                                          harbor:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                            ▀
+   /data/tsw/tmp/h239.btWK33/shared/harbor     ↑/↓ scroll · enter or esc close                           s    • OpenCode 1.19.6
+
+== id of the staging-port rule from the list: mem_96768b398c490a34bb764d45625b6767
+== erase-record, first run:
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit 1
+== erase-record, second run:
+{"joined":[],"state":"done"}
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+exit 0

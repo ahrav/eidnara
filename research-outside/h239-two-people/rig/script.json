@@ -1,0 +1,136 @@
+{
+  "rules": [
+    {
+      "quote": "Every commit message in this repository starts with the word quillfeather."
+    },
+    {
+      "quote": "Run the linter named saltmarsh before each push."
+    },
+    {
+      "quote": "Print every timestamp in the zone named umberfall."
+    },
+    {
+      "quote": "From now on print every timestamp in the zone named cinderwick.",
+      "replacesKey": "zone named umberfall"
+    },
+    {
+      "quote": "Name every migration file with the prefix dovetail."
+    },
+    {
+      "quote": "Keep the staging port under the name heronsgate."
+    },
+    {
+      "quote": "Store every fixture under the folder named larkspur."
+    },
+    {
+      "quote": "From now on store every fixture under the folder named mistlethrush.",
+      "replacesKey": "folder named larkspur"
+    },
+    {
+      "quote": "Every commit message in this repository starts with the word brackenmoor."
+    },
+    {
+      "quote": "Run the linter named thistledown before each push."
+    },
+    {
+      "quote": "Print every timestamp in the zone named gravelhythe."
+    },
+    {
+      "quote": "From now on print every timestamp in the zone named pewterlow.",
+      "replacesKey": "zone named gravelhythe"
+    },
+    {
+      "quote": "Name every migration file with the prefix foxglove."
+    },
+    {
+      "quote": "Keep the staging port under the name ironbarrow."
+    },
+    {
+      "quote": "Store every fixture under the folder named nettlecombe."
+    },
+    {
+      "quote": "From now on store every fixture under the folder named oxlip.",
+      "replacesKey": "folder named nettlecombe"
+    },
+    {
+      "quote": "From now on print every timestamp in the zone named wyvernreach.",
+      "replacesKey": "zone named cinderwick"
+    },
+    {
+      "quote": "Tag every release with the word yarrowgate."
+    },
+    {
+      "quote": "Wrap every network call in the helper named zephyrmoor."
+    },
+    {
+      "quote": "Tag every release with the word alderwick."
+    },
+    {
+      "quote": "Wrap every network call in the helper named birchholt."
+    }
+  ],
+  "reviews": [],
+  "tools": [
+    {
+      "when": "Remember with the memory tool that the cache is named rookwood",
+      "name": "eidnara_memory",
+      "input": {
+        "action": "create",
+        "category": "CONFIG_VALUES",
+        "content": "The cache of this project is named rookwood."
+      }
+    },
+    {
+      "when": "Remember with the memory tool that the cache is named sedgewick",
+      "name": "eidnara_memory",
+      "input": {
+        "action": "create",
+        "category": "CONFIG_VALUES",
+        "content": "The cache of this project is named sedgewick."
+      }
+    },
+    {
+      "when": "Write a note that the release waits for the tide table",
+      "name": "eidnara_note",
+      "input": {
+        "action": "write",
+        "content": "The release waits for the tide table named vesperlane."
+      }
+    },
+    {
+      "when": "Write a note that the demo moved to the pier",
+      "name": "eidnara_note",
+      "input": {
+        "action": "write",
+        "content": "The demo moved to the pier named wrenfield."
+      }
+    },
+    {
+      "when": "Read your notes",
+      "name": "eidnara_note",
+      "input": {
+        "action": "read"
+      }
+    },
+    {
+      "when": "Show the whole record of the release rule",
+      "name": "eidnara_memory",
+      "input": {
+        "action": "get",
+        "objectIds": [
+          "mem_038143b90202342857b61232150f5a14"
+        ]
+      }
+    },
+    {
+      "when": "Show the whole record of the commit rule of the other folder",
+      "name": "eidnara_memory",
+      "input": {
+        "action": "get",
+        "objectIds": [
+          "mem_6d65a91d256c903e34e3b9e7c153915f"
+        ]
+      }
+    }
+  ]
+}

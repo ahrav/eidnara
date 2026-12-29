@@ -1,0 +1,41 @@
+
+  ┃                                                                                                           Harbour notes
+  ┃  Name every migration file with the prefix dovetail.
+  ┃                                                                                                           Context
+                                                                                                              3,010 tokens
+     Understood. (scripted answer 110)                                                                        2% used
+                                                                                                              $0.01 spent
+     ▣  Build · Claude Haiku 4.5 (US) · 1.4s
+
+  ┃                                                                                                             ▼ Eidnara                   v0.1.0
+  ┃  Keep the staging port under the name heronsgate.
+  ┃                                                                                                            2.0% / 65%                3K / 150K
+
+     Understood. (scripted answer 111)                                                                         HistorySegments              9 (0%)
+                                                                                                               Everything else*          3K (100%)
+     ▣  Build · Claude Haiku 4.5 (US) · 70ms                                                                   * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+  ┃                                                                                                            Hygiene excludes reasoning.
+  ┃  Store every fixture under the folder named larkspur.                                                      Hygiene           0.0% · 0 / 32 tok
+  ┃
+                                                                                                               HistorySummarizer              idle
+     Understood. (scripted answer 112)                                                                         HistorySegments                   0
+
+     ▣  Build · Claude Haiku 4.5 (US) · 67ms                                                                   Memory
+                                                                                                               Memories       9, 2 by search alone
+  ┃                                                                                                            Count of  …239.btWK33/shared/harbor
+  ┃  From now on store every fixture under the folder named mistlethrush.
+  ┃                                                                                                            Stats
+                                                                                                               Total tokens                     3K
+     Understood. (scripted answer 113)
+
+     ▣  Build · Claude Haiku 4.5 (US) · 67ms                                                                  LSP
+                                                                                                              LSPs are disabled
+
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/h239.btWK33/shared/
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             harbor:main
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/h239.btWK33/shared/harbor                              3.0K (2%) · $0.01  ctrl+p commands    • OpenCode 1.19.6
+
