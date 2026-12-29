@@ -9,6 +9,7 @@ import {
     readFileSync,
     readlinkSync,
     realpathSync,
+    statSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,9 +29,15 @@ import { type PiRpcEvent, PiRpcProcess, PiRpcProtocol } from "../pi-runner/rpc-c
 import { HermeticHostStack, processStartTimeMs } from "../rust-runner/hermetic-host";
 import { isSensitiveEnvKey } from "../secret-env-keys";
 import { StillRunningError, settleWithin } from "./deadline";
-import { BedrockGateway, type CallRecord, type TurnScope, type Upstream } from "./gateway";
+import {
+    BedrockGateway,
+    type CallRecord,
+    type ReportedUsage,
+    type TurnScope,
+    type Upstream,
+} from "./gateway";
 import { appendRow, CALLS_FILE, type KeyedRow, readUnlinked, TURNS_FILE } from "./keyed-log";
-import { running, stopOwnedTree } from "./procs";
+import { descendants, running, stopOwnedTree } from "./procs";
 import { PRICE } from "./results";
 import {
     ensureSandboxScript,
@@ -114,6 +121,8 @@ export interface PromptResult {
     answer: string;
     ms: number;
     error?: string;
+    /** The turn was stopped at its timeout. */
+    timedOut?: true;
 }
 
 export interface ArmContext {
@@ -126,7 +135,7 @@ export interface ArmContext {
     model?: ArmModel;
     /** Refuse main-harness requests past the model's window, as a model with that window does. */
     enforceWindow: boolean;
-    onCall: (record: CallRecord) => void;
+    onCall: (record: CallRecord, usage?: ReportedUsage) => void;
     fixtureBin: string;
     /** Answers the calls that both gateways forward, in place of the provider. */
     upstream?: Upstream;
@@ -151,15 +160,14 @@ function eidnaraUserConfig({ connectionFile, modelRef, spec }: Arm): Record<stri
     };
 }
 
-/** The bytes of the files under `dir` whose name ends with `suffix`. */
-function treeBytes(dir: string, suffix = ""): number {
+function treeBytes(dir: string): number {
     if (!existsSync(dir)) return 0;
     let total = 0;
     const walk = (d: string) => {
         for (const entry of readdirSync(d, { withFileTypes: true })) {
             const p = join(d, entry.name);
             if (entry.isDirectory()) walk(p);
-            else if (entry.isFile() && entry.name.endsWith(suffix)) {
+            else if (entry.isFile()) {
                 try {
                     total += Bun.file(p).size;
                 } catch {
@@ -171,6 +179,9 @@ function treeBytes(dir: string, suffix = ""): number {
     walk(dir);
     return total;
 }
+
+/** The databases of a daemon with no fused search route, each with a write-ahead log and a shared-memory file beside it. */
+const STORES = ["store.db", "kernel/kernel.sqlite"];
 
 export abstract class Arm {
     readonly main: BedrockGateway;
@@ -239,7 +250,10 @@ export abstract class Arm {
             startTimeoutMs: 300_000,
             harnessRuntime,
             credentialSource: DUMMY_AWS,
-            daemonConfig: { history_summarizer: { module_model: this.modelRef } },
+            daemonConfig: {
+                history_summarizer: { module_model: this.modelRef },
+                ...(this.spec.memory === "eidnara_off" && { memory: { enabled: false } }),
+            },
         });
     }
 
@@ -378,11 +392,16 @@ export abstract class Arm {
         };
     }
 
-    /** What the daemon's stores hold on disk, their write-ahead logs and shared-memory files apart. */
+    /** What the daemon's stores hold on disk by kind; a store that is not there throws. */
     storeBytes(): { file: number; wal: number; shm: number } {
         const stores = join(this.hostDataDir, "eidnara/context");
-        const [wal, shm] = [treeBytes(stores, "-wal"), treeBytes(stores, "-shm")];
-        return { file: treeBytes(stores) - wal - shm, wal, shm };
+        const sum = (suffix: string) =>
+            STORES.reduce((total, name) => {
+                const path = join(stores, `${name}${suffix}`);
+                const stat = statSync(path, { throwIfNoEntry: suffix === "" });
+                return total + (stat?.size ?? 0);
+            }, 0);
+        return { file: sum(""), wal: sum("-wal"), shm: sum("-shm") };
     }
 
     /** Every teardown step runs; a harness or host that would not stop fails the arm afterwards. */
@@ -607,7 +626,7 @@ export class PiArm extends Arm {
                     `Pi wrote ${malformed.length} line(s) outside the RPC protocol: ${malformed[0]?.slice(0, 200)}`,
                 );
             }
-            if (outcome.timedOut) return { answer: "", ms, error: "timeout" };
+            if (outcome.timedOut) return { answer: "", ms, error: "timeout", timedOut: true };
             const messages =
                 (outcome.value.messages as Array<Record<string, unknown>> | undefined) ?? [];
             return { ms, ...piOutcome(messages) };
@@ -773,7 +792,7 @@ export class OpencodeArm extends Arm {
                 { abort: () => client.session.abort({ path: { id: sid } }), drainMs: DRAIN_MS },
             );
             const ms = performance.now() - started;
-            if (outcome.timedOut) return { answer: "", ms, error: "timeout" };
+            if (outcome.timedOut) return { answer: "", ms, error: "timeout", timedOut: true };
             const result = outcome.value;
             if (result.error)
                 return { answer: "", ms, error: JSON.stringify(result.error).slice(0, 2000) };
@@ -806,7 +825,7 @@ export class OpencodeArm extends Arm {
         await oc.kill();
     }
 
-    /** The `opencode serve` process for this arm's port; a cached PID is re-read by command line, since a PID can be reused. */
+    /** The `opencode serve` process for this arm's port, in the tree of the process that the arm started. */
     harnessPid(): number | undefined {
         if (!this.oc) return undefined;
         const port = String(this.oc.port);
@@ -819,14 +838,9 @@ export class OpencodeArm extends Arm {
             }
         };
         if (this.servePid !== undefined && serves(this.servePid)) return this.servePid;
-        this.servePid = undefined;
-        for (const entry of readdirSync("/proc")) {
-            if (!/^\d+$/.test(entry)) continue;
-            if (serves(Number(entry))) {
-                this.servePid = Number(entry);
-                break;
-            }
-        }
+        const started = this.oc.pid;
+        const tree = started === undefined ? [] : [started, ...descendants(started)];
+        this.servePid = tree.find(serves);
         return this.servePid;
     }
 

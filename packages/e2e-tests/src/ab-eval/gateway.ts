@@ -17,7 +17,7 @@ import {
     ConverseCommand,
     ConverseStreamCommand,
 } from "@aws-sdk/client-bedrock-runtime";
-import { type ConverseRequest, callerOf } from "../bedrock-peer/answers";
+import { type ConverseRequest, callerOf, type Caller as PeerCaller } from "../bedrock-peer/answers";
 import { encodeEvent } from "../bedrock-peer/eventstream";
 import { carries, type Turn, textOf } from "./world";
 
@@ -35,12 +35,13 @@ export type Caller =
     | "rejected";
 
 /** The callers of the product's own model calls, whichever gateway they come to. */
-export const PRODUCT_CALLERS: readonly Caller[] = [
-    "history_summarizer",
-    "memory_capture",
-    "memory_classifier",
-    "context_researcher",
-];
+const OF_PRODUCT: Record<Exclude<PeerCaller, "conversation">, true> = {
+    history_summarizer: true,
+    memory_capture: true,
+    memory_classifier: true,
+    context_researcher: true,
+};
+export const PRODUCT_CALLERS = Object.keys(OF_PRODUCT) as readonly Caller[];
 
 export interface CallRecord {
     ts: number;
@@ -65,6 +66,9 @@ export interface CallRecord {
     toolsOffered?: string[];
     error?: string;
 }
+
+/** The usage of a call as the provider gave it, by its own names. */
+export type ReportedUsage = Record<string, number | undefined>;
 
 type CallBase = Omit<
     CallRecord,
@@ -137,9 +141,34 @@ function blockText(blocks: Array<Record<string, unknown>> | undefined): string {
         .join("\n");
 }
 
-/** What a request shows the model beside its tool list. Its JSON would join an escaped line break to the word behind it. */
+/** What a request shows the model beside its tool list, a text, a tool's name, input or result at a time. */
 export function requestText({ system, messages }: ConverseBody): string {
-    return textOf([system, (messages ?? []).map(({ content }) => content)]);
+    const blocks = [...(system ?? []), ...(messages ?? []).flatMap(({ content }) => content)];
+    return blocks.flatMap(shownBy).join("\n");
+}
+
+function shownBy({ text, toolUse, toolResult, reasoningContent }: Record<string, any>): string[] {
+    if (reasoningContent) return [reasoningContent.reasoningText?.text ?? ""];
+    if (toolUse) return [toolUse.name, textOf(toolUse.input)];
+    if (toolResult) return (toolResult.content ?? []).map(resultText);
+    return typeof text === "string" ? [text] : [];
+}
+
+/**
+ * A tool's result as text. In one that is JSON an escaped line break joins the word behind it, so its escapes are read;
+ * its figures stay as they are written.
+ */
+export function resultText({ text = "", json }: { text?: string; json?: unknown }): string {
+    if (json !== undefined) return textOf(json);
+    try {
+        JSON.parse(text);
+    } catch {
+        return text;
+    }
+    return text.replace(/\\(u.{4}|.)/g, (_, of) => {
+        if ("bfnrt".includes(of)) return "\n";
+        return of.length > 1 ? String.fromCharCode(Number.parseInt(of.slice(1), 16)) : of;
+    });
 }
 
 export function converseRequest(body: ConverseBody): ConverseRequest {
@@ -155,9 +184,11 @@ export function converseRequest(body: ConverseBody): ConverseRequest {
 export function classify(body: ConverseBody): Caller {
     const request = converseRequest(body);
     const { system } = request;
-    const eidnara = callerOf(request);
-    if (eidnara !== "conversation") return eidnara;
     const tools = body.toolConfig?.tools ?? [];
+    const eidnara = callerOf(request);
+    // The daemon's summarizer offers no tool, so a request that offers one quotes its marker.
+    const isQuoted = eidnara === "history_summarizer" && tools.length > 0;
+    if (eidnara !== "conversation" && !isQuoted) return eidnara;
     if (system.includes("title generator")) return "title";
     if (
         system.includes("context summarization assistant") ||
@@ -345,7 +376,8 @@ export interface GatewayOptions {
     stripTemperature: boolean;
     /** Refuses a request whose estimated input exceeds this many tokens, as a model with that window does. */
     windowTokens?: number;
-    onCall: (record: CallRecord) => void;
+    /** Each call gets with its record the usage that arrived, if any did. */
+    onCall: (record: CallRecord, usage?: ReportedUsage) => void;
     /** The Bedrock client's `send` by default. */
     upstream?: Upstream;
 }
@@ -378,8 +410,8 @@ export class BedrockGateway {
     /** Forwarded calls by the turn they began under, since a call can finish during a later turn. */
     private readonly forwardedByTurn = new Map<string, number>();
     /**
-     * The tool calls that forwarded answers asked the harness for, also where no later request holds them. An answer
-     * that failed leaves none, since the harness asks for it again.
+     * The tool calls that answers asked the harness for, also where no later request holds them. An answer that failed
+     * leaves none, since the harness asks for it again; one that the harness gave up leaves those it had asked for.
      */
     readonly toolCalls: AskedTool[] = [];
     scriptMismatches = 0;
@@ -388,7 +420,8 @@ export class BedrockGateway {
     private readonly client: BedrockRuntimeClient;
     private readonly upstream: Upstream;
     private newest: MainTurn = { turn: null, offered: [], exchanges: [] };
-    private newestRequest: ConverseBody = {};
+    private newestRequest: { turn: string | null; body?: ConverseBody } = { turn: null };
+    private abandonedTurn: string | null = null;
     private toolSeq = 0;
     private dumped = 0;
     retries = 0;
@@ -483,10 +516,12 @@ export class BedrockGateway {
     }
 
     /**
-     * Ends the harness's open calls, for a caller that has stopped the harness's turn. Bun's HTTP/1 server does not
-     * tell of a client that went away ahead of the first byte, so such a call would else stay open.
+     * Ends the harness's open calls, and those that the turn still makes, for a caller that has stopped the turn. Bun's
+     * HTTP/1 server does not tell of a client that went away ahead of the first byte, so such a call would else stay
+     * open.
      */
     abandonCalls(): void {
+        this.abandonedTurn = this.scope?.key ?? null;
         for (const call of this.openCalls) call.abort();
     }
 
@@ -500,24 +535,34 @@ export class BedrockGateway {
         return this.newest.turn === turn ? this.newest : undefined;
     }
 
-    /** The last request that `mainTurn` read under `turn`. */
+    /**
+     * The last request of the agent that the model was shown under `turn`. It is undefined where none was, and where
+     * that one lacks the turn's prompt, as behind a compaction.
+     */
     mainRequest(turn: string): ConverseBody | undefined {
-        return this.newest.turn === turn ? this.newestRequest : undefined;
+        return this.newestRequest.turn === turn ? this.newestRequest.body : undefined;
     }
 
-    private record(record: CallRecord): void {
-        this.inFlight--;
+    private record(record: CallRecord, usage?: ReportedUsage): void {
         if (record.caller !== "main_scripted") {
             this.forwardedCalls++;
             if (record.turn !== null) {
                 this.forwardedByTurn.set(record.turn, this.forwardedCallsFor(record.turn) + 1);
             }
         }
-        this.options.onCall(record);
+        this.options.onCall(record, usage);
     }
 
     private async handle(received: Received, sink: Sink): Promise<void> {
         this.inFlight++;
+        try {
+            await this.answer(received, sink);
+        } finally {
+            this.inFlight--;
+        }
+    }
+
+    private async answer(received: Received, sink: Sink): Promise<void> {
         const started = performance.now();
         const route = ROUTE.exec(received.path.split("?", 1)[0] as string);
         // A request the gateway refuses is still a model call the harness made, and the record
@@ -582,14 +627,12 @@ export class BedrockGateway {
         // without the prompt leaves what the turn has.
         const messages = body.messages ?? [];
         const start = promptAt(messages, scope?.turn?.user);
-        const others = ["title", "native_compaction", ...PRODUCT_CALLERS];
-        if (start >= 0 && !others.includes(caller)) {
+        if (start >= 0 && caller === "main") {
             this.newest = {
                 turn: base.turn,
                 offered: this.newest.turn === base.turn ? this.newest.offered : toolsOffered,
                 exchanges: turnExchanges(messages, start),
             };
-            this.newestRequest = body;
         }
         // Scripted turns report the same estimate as their usage, so a harness compacts on the
         // count this gate refuses at.
@@ -615,6 +658,11 @@ export class BedrockGateway {
                 error: `ValidationException: ${message}`,
             });
             return;
+        }
+        // A subagent offers other tools than the agent, and its request lacks the prompt too.
+        const isAgent = start >= 0 || toolsOffered.join() === this.newest.offered.join();
+        if (caller === "main" && isAgent && base.turn !== this.abandonedTurn) {
+            this.newestRequest = { turn: base.turn, ...(start >= 0 && { body }) };
         }
         const turn = scope?.turn;
         if (this.options.role === "main" && caller === "main" && turn && turn.kind !== "probe") {
@@ -676,6 +724,7 @@ export class BedrockGateway {
         } else if (type === "contentBlockDelta" && use) {
             use.input += delta?.toolUse?.input ?? "";
         } else if (type === "contentBlockStop" && use) {
+            uses.delete(at);
             let input: unknown = use.input;
             try {
                 input = JSON.parse(use.input || "{}");
@@ -724,12 +773,6 @@ export class BedrockGateway {
         started: number,
         deadlineAt: number,
     ): Promise<void> {
-        const usage = {
-            inputTokens: 0,
-            outputTokens: 0,
-            cacheReadInputTokens: 0,
-            cacheWriteInputTokens: 0,
-        };
         let firstByteMs: number | null = null;
         let stopped = false;
         let metadata = false;
@@ -750,9 +793,11 @@ export class BedrockGateway {
         const open = new AbortController();
         const isHarness = !PRODUCT_CALLERS.includes(base.caller);
         if (isHarness) this.openCalls.add(open);
+        if (isHarness && base.turn !== null && base.turn === this.abandonedTurn) open.abort();
         const signal = AbortSignal.any([sink.signal, open.signal]);
         const uses = new Map<unknown, { name: string; input: string }>();
         const askedTools: AskedTool[] = [];
+        let reported: ReportedUsage | undefined;
         let localRetries = 0;
         const send = (command: ConverseStreamCommand | ConverseCommand): Promise<any> =>
             sendWithRetry(() => this.upstream(command, { abortSignal: signal }), {
@@ -784,7 +829,7 @@ export class BedrockGateway {
                         if (member === undefined) continue;
                         if (firstByteMs === null) firstByteMs = performance.now() - started;
                         if (type === "metadata")
-                            Object.assign(usage, (member as { usage?: object }).usage ?? {});
+                            reported = (member as { usage?: ReportedUsage }).usage;
                         // A complete stream carries both `messageStop` and the `metadata` after it.
                         if (type === "messageStop") stopped = true;
                         const asked = this.readToolUse(uses, base.turn, type, member as ToolEvent);
@@ -811,7 +856,9 @@ export class BedrockGateway {
                 }
             } else {
                 const response = await send(new ConverseCommand({ ...body, modelId } as never));
-                Object.assign(usage, response.usage ?? {});
+                reported = response.usage;
+                for (const { toolUse: use } of response.output?.message?.content ?? [])
+                    if (use) askedTools.push({ turn: base.turn, name: use.name, input: use.input });
                 const { $metadata: _metadata, ...rest } = response;
                 sink.status(200, { "content-type": "application/json" });
                 headersSent = true;
@@ -847,17 +894,18 @@ export class BedrockGateway {
                 `${JSON.stringify({ modelId, error, body })}\n`,
             );
         }
-        this.record({
+        const record: CallRecord = {
             ...base,
             status,
             ms: performance.now() - started,
             firstByteMs,
-            inputTokens: usage.inputTokens ?? 0,
-            outputTokens: usage.outputTokens ?? 0,
-            cacheReadTokens: usage.cacheReadInputTokens ?? 0,
-            cacheWriteTokens: usage.cacheWriteInputTokens ?? 0,
+            inputTokens: reported?.inputTokens ?? 0,
+            outputTokens: reported?.outputTokens ?? 0,
+            cacheReadTokens: reported?.cacheReadInputTokens ?? 0,
+            cacheWriteTokens: reported?.cacheWriteInputTokens ?? 0,
             retries: localRetries,
             ...(error ? { error } : {}),
-        });
+        };
+        this.record(record, reported);
     }
 }

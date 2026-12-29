@@ -358,6 +358,74 @@ describe("OpenCode arm process", () => {
     });
 });
 
+describe("what an arm reads of its processes and its stores", () => {
+    const armAt = (root: string) =>
+        new OpencodeArm(armSpec("oc-on"), {
+            root,
+            resultsDir: root,
+            workdir: root,
+            sandboxDir: "",
+            enforceWindow: false,
+            onCall: () => {},
+            fixtureBin: "/nonexistent/fixture",
+        });
+
+    it("finds the server in the tree of the process it started, and no other one of that shape", async () => {
+        const root = mkdtempSync(join(tmpdir(), "ab-oc-arm-"));
+        const start = (...words: string[]) =>
+            spawn("sh", ["-c", "sleep 30 & wait", ...words], { stdio: "ignore" });
+        const [child, other] = [start("serve", "65431"), start("another")];
+        try {
+            const arm = armAt(root) as unknown as { oc: unknown; harnessPid(): number | undefined };
+            for (const pid of [undefined, other.pid]) {
+                arm.oc = { port: 65_431, pid };
+                expect(arm.harnessPid()).toBeUndefined();
+            }
+            arm.oc = { port: 65_431, pid: child.pid };
+            expect(arm.harnessPid()).toBe(child.pid as number);
+        } finally {
+            for (const { pid } of [child, other] as { pid: number }[])
+                for (const one of [...descendants(pid), pid]) process.kill(one, "SIGKILL");
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it("turns memory off in the plugin's own file for the one arm that asks for it", () => {
+        for (const memory of ["eidnara", "eidnara_off"] as const) {
+            const root = mkdtempSync(join(tmpdir(), "ab-pi-arm-"));
+            const arm = new PiArm({ ...armSpec("pi-on"), memory }, armAt(root).ctx);
+            const gateway = arm as unknown as { main: unknown; writeConfigs(): void };
+            gateway.main = { h2Url: "http://127.0.0.1:1" };
+            gateway.writeConfigs();
+            const path = join(root, "home/config/eidnara/eidnara.jsonc");
+            const { enabled, memory: written } = JSON.parse(readFileSync(path, "utf8"));
+            rmSync(root, { recursive: true, force: true });
+            expect([enabled, written.enabled]).toEqual([true, memory === "eidnara"]);
+        }
+    });
+
+    it("sums the two stores and their sidecars by kind, and nothing else beside them", () => {
+        const root = mkdtempSync(join(tmpdir(), "ab-oc-arm-"));
+        try {
+            const arm = armAt(root);
+            const stores = join(root, "host-data/eidnara/context");
+            mkdirSync(join(stores, "kernel/leases"), { recursive: true });
+            const write = (name: string, bytes: number) =>
+                writeFileSync(join(stores, name), "x".repeat(bytes));
+            write("store.db", 1);
+            write("store.db-wal", 10);
+            write("kernel/leases/a.lease", 7_000);
+            expect(() => arm.storeBytes()).toThrow("kernel.sqlite");
+            write("kernel/kernel.sqlite", 100);
+            write("kernel/kernel.sqlite-wal", 1_000);
+            write("kernel/kernel.sqlite-shm", 10_000);
+            expect(arm.storeBytes()).toEqual({ file: 101, wal: 1_010, shm: 10_000 });
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+});
+
 describe("Pi prompt outcome", () => {
     const text = (t: string, extra: Record<string, unknown> = {}) => ({
         role: "assistant",

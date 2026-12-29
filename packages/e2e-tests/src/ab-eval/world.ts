@@ -1110,7 +1110,7 @@ export function initRepo(dir: string, commitDate?: string): void {
             [
                 "git init -q .",
                 "git add -A",
-                "git -c user.email=ab@eval -c user.name=ab -c commit.gpgsign=false -c core.hooksPath=/dev/null commit --no-gpg-sign -qm init",
+                "git -c user.email=ab@eval -c user.name=ab -c commit.gpgsign=false -c core.hooksPath=/dev/null commit --allow-empty --no-gpg-sign -qm init",
             ].join(" && "),
         ],
         { cwd: dir, encoding: "utf8", ...(commitDate && { env }) },

@@ -2,7 +2,15 @@
  * The plain log of a keyed arm: one row for each turn the arm lived, oldest first. A lookup gives the row of one id,
  * and a search the rows that hold every word it asks for. It ranks nothing, retires nothing and stems nothing.
  */
-import { accessSync, appendFileSync, closeSync, constants, openSync, readFileSync } from "node:fs";
+import {
+    accessSync,
+    appendFileSync,
+    closeSync,
+    constants,
+    fstatSync,
+    openSync,
+    readFileSync,
+} from "node:fs";
 import type { ToolExchange } from "./gateway";
 import { readJsonl } from "./results";
 import { standalone, textOf } from "./world";
@@ -39,8 +47,9 @@ function cut(text: string): string {
 
 /** Runs `use` on a descriptor of a file that stands and is no symbolic link; `flags` say what for. */
 function opened<T>(path: string, flags: number, use: (file: number) => T): T {
-    const file = openSync(path, flags | constants.O_NOFOLLOW);
+    const file = openSync(path, flags | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
+        if (!fstatSync(file).isFile()) throw new Error(`${path} is no regular file`);
         return use(file);
     } finally {
         closeSync(file);

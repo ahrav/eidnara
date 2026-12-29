@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
+import { ConverseCommand, ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
 import { CONVERSATION_ANSWER, scriptedSummary } from "../bedrock-peer/answers";
 import { keyedToolName } from "./arms";
 import type { ConverseBody } from "./gateway";
-import { type ScriptedTruth, scriptedModel } from "./scripted-model";
+import { type ScriptedTask, type ScriptedTruth, scriptedModel } from "./scripted-model";
 
 const PORT = "What is the invented billing port?";
 const TOPIC = "What is the invented payouts topic?";
@@ -21,10 +21,10 @@ const user = (...texts: string[]) => ({ role: "user", content: texts.map((text) 
 const assistant = (text: string) => ({ role: "assistant", content: [{ text }] });
 
 /** What the model answers: a text, or the tool it calls with the arguments. */
-async function answered(body: ConverseBody) {
+async function answered(body: ConverseBody, truth = TRUTH) {
     const command = new ConverseStreamCommand({ modelId: "invented", ...body } as never);
     const abortSignal = new AbortController().signal;
-    const { stream } = (await scriptedModel(TRUTH)(command, { abortSignal })) as {
+    const { stream } = (await scriptedModel(truth)(command, { abortSignal })) as {
         stream: AsyncIterable<any>;
     };
     const events = [];
@@ -39,6 +39,7 @@ async function answered(body: ConverseBody) {
     };
 }
 
+const BASH = { tools: [{ toolSpec: { name: "bash" } }] };
 const agent = (messages: Messages, ...tools: string[]) =>
     answered({
         system: [{ text: "You are a coding agent." }],
@@ -126,5 +127,44 @@ describe("the scripted model", () => {
         expect(more).toBeGreaterThanOrEqual(1_000);
         expect(more).toBeLessThan(1_100);
         expect(long.usage.outputTokens).toBe(short.usage.outputTokens);
+    });
+
+    it("reads a value by the rule that grades it: its case, and a hyphen beside it", async () => {
+        const said = (text: string) => [user(text), assistant("Noted."), user(PORT)];
+        expect((await agent(said("The port is id-41877."))).text).toBe("41877");
+        expect((await agent(said("The port is port_41877."))).text).toBe("UNKNOWN");
+    });
+
+    it("finds a prompt beside a tool's result, and the longer one of two that overlap", async () => {
+        const call = { toolUse: { toolUseId: "t1", name: "bash", input: {} } };
+        const result = { toolResult: { toolUseId: "t1", content: [{ text: "41877" }] } };
+        const beside = [
+            user(PORT),
+            { role: "assistant", content: [call] },
+            { role: "user", content: [result, { text: TOPIC }] },
+        ];
+        expect((await agent(beside)).text).toBe("UNKNOWN");
+        const longer = {
+            ...TRUTH.tasks[0],
+            prompt: `${PORT} And why?`,
+            required: "7",
+            replaced: [],
+        };
+        const [port, topic] = TRUTH.tasks as [ScriptedTask, ScriptedTask];
+        for (const prompt of [longer.prompt, `And: ${PORT}`]) {
+            const task = { ...longer, prompt } as ScriptedTask;
+            const truth = { ...TRUTH, tasks: [port, topic, task] };
+            const asks = { messages: [user(`7 41877 ${prompt}`)], toolConfig: BASH };
+            expect((await answered(asks, truth)).text).toBe("7");
+        }
+    });
+
+    it("refuses a query that its prompt does not hold, and a call that asks for no stream", async () => {
+        const [port] = TRUTH.tasks as [ScriptedTask];
+        const leading = { ...TRUTH, tasks: [{ ...port, query: "billing port 41877" }] };
+        expect(() => scriptedModel(leading)).toThrow("does not stand in its prompt");
+        const whole = new ConverseCommand({ modelId: "invented", messages: [] });
+        const abortSignal = new AbortController().signal;
+        await expect(scriptedModel(TRUTH)(whole, { abortSignal })).rejects.toThrow("events alone");
     });
 });

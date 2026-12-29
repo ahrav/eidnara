@@ -8,7 +8,9 @@ import {
     type ConverseBody,
     classify,
     deliveredToken,
+    requestText,
     sendWithRetry,
+    type TurnScope,
 } from "./gateway";
 import type { Turn } from "./world";
 
@@ -989,5 +991,161 @@ describe("what a request offers and what its turn did", () => {
             await gateway.stop();
             rmSync(dumpDir, { recursive: true, force: true });
         }
+    });
+
+    describe("what the gateway says of a turn", () => {
+        const bash = { tools: [{ toolSpec: { name: "bash" } }] };
+        const prompt = "An invented prompt.";
+        const ask = { role: "user", content: text(prompt) };
+
+        async function withGateway(
+            upstream: (command: unknown) => Promise<unknown>,
+            use: (
+                gateway: BedrockGateway,
+                send: (body: object, route?: string) => Promise<number>,
+                heard: { record: CallRecord; usage: unknown }[],
+            ) => Promise<void>,
+        ): Promise<void> {
+            const dumpDir = mkdtempSync(join(tmpdir(), "ab-gateway-"));
+            const heard: { record: CallRecord; usage: unknown }[] = [];
+            const gateway = new BedrockGateway({
+                arm: "test",
+                role: "main",
+                workdir: dumpDir,
+                dumpDir,
+                stripTemperature: false,
+                windowTokens: 1_000,
+                onCall: (record, usage) => heard.push({ record, usage }),
+                upstream,
+            });
+            await gateway.start();
+            gateway.scope = {
+                key: "0:1",
+                turn: { ...turn(prompt), kind: "probe" },
+                probe: null,
+                deadlineAt: Date.now() + 10_000,
+            };
+            const send = async (body: object, route = "converse") => {
+                const url = `${gateway.http1Url}/model/x/${route}`;
+                const sent = await fetch(url, { method: "POST", body: JSON.stringify(body) });
+                await sent.arrayBuffer();
+                return sent.status;
+            };
+            try {
+                await use(gateway, send, heard);
+            } finally {
+                await gateway.stop();
+                rmSync(dumpDir, { recursive: true, force: true });
+            }
+        }
+
+        it("gives the last request that the model was shown, where that one holds the prompt", () =>
+            withGateway(
+                async () => ({ usage: {} }),
+                async (gateway, send) => {
+                    const shown = () => gateway.mainRequest("0:1")?.messages as unknown;
+                    const long = { role: "user", content: text("x".repeat(9_000)) };
+                    expect(await send({ messages: [ask, long], toolConfig: bash })).toBe(400);
+                    expect(shown()).toBeUndefined();
+                    await send({ messages: [ask], toolConfig: bash });
+                    expect(await send({ messages: [ask, long], toolConfig: bash })).toBe(400);
+                    expect(shown()).toEqual([ask]);
+                    const other = { tools: [{ toolSpec: { name: "glob" } }] };
+                    await send({ messages: [ask, ask], toolConfig: other });
+                    expect(shown()).toEqual([ask]);
+                    const cut = { role: "user", content: text("A summary in its place.") };
+                    await send({ messages: [cut], toolConfig: bash });
+                    expect(shown()).toBeUndefined();
+                    expect(gateway.mainTurn("0:1")?.offered).toEqual(["bash"]);
+                    await send({ messages: [ask], toolConfig: bash });
+                    const child = { tools: [...bash.tools, ...other.tools] };
+                    await send({ messages: [cut], toolConfig: child });
+                    expect(shown()).toEqual([ask]);
+                    gateway.abandonCalls();
+                    await send({ messages: [ask, ask], toolConfig: bash });
+                    expect(shown()).toEqual([ask]);
+                },
+            ));
+
+        it("reads a request block by block, and a result in JSON with its figures as they stand", () => {
+            const json = '[{"version": 1.10, "text": "It\\u0020is\\n41877 of \\"C:\\\\n\\""}]';
+            const blocks = [
+                { toolUse: { toolUseId: "t1", name: "bash", input: { command: "ls" } } },
+                { toolResult: { toolUseId: "t1", content: [{ text: json }, { text: "a\\nb" }] } },
+                { reasoningContent: { reasoningText: { text: "A thought." } } },
+                { cachePoint: { type: "default" } },
+            ];
+            const shown = requestText({
+                system: text("Be brief."),
+                messages: [{ role: "user", content: blocks }],
+            });
+            const lines =
+                'Be brief.|bash|command|ls|[{"version": 1.10, "text": "It is|41877 of "C:\\n""}]|a\\nb|A thought.';
+            expect(shown.split("\n").join("|")).toBe(lines);
+        });
+
+        it("takes an agent that quotes the summarizer's marker for the agent", () => {
+            const quoting = [{ role: "user", content: text("What does <new_messages> mean?") }];
+            expect(classify({ messages: quoting, toolConfig: bash })).toBe("main");
+            expect(classify({ messages: quoting })).toBe("history_summarizer");
+        });
+
+        it("hands on the usage that arrived, and none in the place of what did not", () => {
+            const usages = [{ inputTokens: 3, outputTokens: 0 }, undefined];
+            return withGateway(
+                async () => ({ usage: usages.shift() }),
+                async (_, send, heard) => {
+                    await send({ messages: [ask], toolConfig: bash });
+                    await send({ messages: [ask], toolConfig: bash });
+                    expect(heard.map(({ usage }) => usage)).toEqual([
+                        { inputTokens: 3, outputTokens: 0 },
+                        undefined,
+                    ]);
+                },
+            );
+        });
+
+        it("notes a tool call of an answer in one piece, and one that a stream ends twice once", () => {
+            const use = { toolUseId: "t1", name: "bash", input: { command: "ls" } };
+            const stop = { contentBlockStop: { contentBlockIndex: 0 } };
+            const start = { toolUse: { toolUseId: "t2", name: "read" } };
+            const answers = [
+                { output: { message: { content: [{ toolUse: use }] } }, usage: {} },
+                {
+                    stream: (async function* () {
+                        yield { contentBlockStart: { contentBlockIndex: 0, start } };
+                        yield stop;
+                        yield stop;
+                        yield { messageStop: { stopReason: "tool_use" } };
+                        yield { metadata: { usage: {} } };
+                    })(),
+                },
+            ];
+            return withGateway(
+                async () => answers.shift(),
+                async (gateway, send) => {
+                    await send({ messages: [ask], toolConfig: bash });
+                    await send({ messages: [ask], toolConfig: bash }, "converse-stream");
+                    expect(gateway.toolCalls).toEqual([
+                        { turn: "0:1", name: "bash", input: { command: "ls" } },
+                        { turn: "0:1", name: "read", input: {} },
+                    ]);
+                },
+            );
+        });
+
+        it("ends a call of a turn that was abandoned ahead of the call", () => {
+            let asked = 0;
+            return withGateway(
+                async () => ({ usage: {}, asked: ++asked }),
+                async (gateway, send) => {
+                    gateway.abandonCalls();
+                    expect(await send({ messages: [ask], toolConfig: bash })).toBe(500);
+                    expect(asked).toBe(0);
+                    gateway.scope = { ...(gateway.scope as TurnScope), key: "0:2" };
+                    expect(await send({ messages: [ask], toolConfig: bash })).toBe(200);
+                },
+            );
+        });
     });
 });

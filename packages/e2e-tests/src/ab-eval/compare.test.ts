@@ -34,17 +34,42 @@ describe("recordText", () => {
         // Elsewhere a member that the form lacks has no place, and the reader would refuse it.
         expect(() => recordText({ fixed, seed: 7 } as unknown as RecordHead, [])).toThrow("seed");
     });
+
+    it("writes what its reader takes: no half of a surrogate pair, and no line past the limit", () => {
+        const head = {} as RecordHead;
+        const row = (answer: string) => [{ task: "task-1", answer }] as RecordRow[];
+        expect(recordText(head, row("cut \ud83d"))).toBe(
+            '{}\n{"task":"task-1","answer":"cut \ufffd"}\n',
+        );
+        const around = '{"task":"task-1","answer":""}'.length;
+        const most = "x".repeat(4 * 1024 * 1024 - around);
+        expect(recordText(head, row(most)).length).toBe(4 * 1024 * 1024 + 4);
+        expect(() => recordText(head, row(`${most}x`))).toThrow("task-1");
+    });
 });
+
+const PROJECT = {
+    commit_date: "2026-01-02T03:04:05Z",
+    files: { "README.md": "" },
+    sessions: [[{ task: "task-1" }]],
+};
+const WORKFLOW: Comparison["workflow"] = {
+    invented: true,
+    schema: "eval-compare-workflow/v1",
+    id: "invented-workflow",
+    outcome: { rule: "whole_word", abstain: "UNKNOWN" },
+    projects: { fresh: PROJECT, aged: PROJECT },
+    tasks: [{ id: "task-1", prompt: "What is the invented port?" }],
+};
 
 describe("compare", () => {
     const comparison = (dir: string, upstream: Comparison["upstream"]): Comparison => ({
-        workflow: {} as Comparison["workflow"],
+        workflow: WORKFLOW,
         harness: { driver: "opencode", name: "invented-harness", version: "0.0.0" },
         means: ["none"],
         inputs: {
             time: { pace_ms: 0, session_gap_ms: 0, history_deadline_ms: 9, task_deadline_ms: 9 },
             permissions: {
-                sandbox: "off",
                 tools: { none: [], keyed: [], eidnara: [], eidnara_off: [] },
             },
             model: { identifier: "invented.model", output_tokens: 1 },
@@ -86,10 +111,29 @@ describe("compare", () => {
             // Neither took the directory, so the next run can.
             expect(existsSync(silent)).toBe(false);
             writeFileSync(join(dir, "earlier.txt"), "");
-            const whole = answering({ messageStop: { stopReason: "end_turn" } });
+            const stop = { messageStop: { stopReason: "end_turn" } };
+            const bare = comparison(silent, answering(stop));
+            await expect(compare(bare)).rejects.toThrow("does not answer");
+            const whole = answering(stop, { metadata: { usage: {} } });
             await expect(compare(comparison(dir, whole))).rejects.toThrow("an earlier run");
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }
+    });
+
+    it("refuses inputs that no file of a run can state, ahead of asking the model", async () => {
+        const asked: unknown[] = [];
+        const sound = comparison("/nonexistent/run", async (command) => asked.push(command));
+        const { inputs } = sound;
+        const outside = { ...PROJECT, files: { "../outside": "" } };
+        const refused: [Partial<Comparison>, string][] = [
+            [{ means: ["none", "none"] }, "distinct"],
+            [{ means: ["../none" as "none"] }, "distinct"],
+            [{ inputs: { ...inputs, time: { ...inputs.time, pace_ms: 0.5 } } }, "pace_ms"],
+            [{ workflow: { ...WORKFLOW, projects: { fresh: outside, aged: PROJECT } } }, "outside"],
+        ];
+        for (const [change, named] of refused)
+            await expect(compare({ ...sound, ...change })).rejects.toThrow(named);
+        expect(asked).toEqual([]);
     });
 });

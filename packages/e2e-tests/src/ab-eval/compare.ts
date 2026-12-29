@@ -4,7 +4,7 @@
  * that of `crates/eval-core/src/compare.rs`. The driver reads no label and knows no right answer.
  */
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
 import { canonicalJson } from "../canonical-json";
@@ -15,14 +15,17 @@ import {
     type CallRecord,
     converseRequest,
     PRODUCT_CALLERS,
+    type ReportedUsage,
     requestText,
+    resultText,
+    turnExchanges,
     type Upstream,
 } from "./gateway";
 import { type KeyedRow, rowText } from "./keyed-log";
 import { procStats } from "./procs";
 import { claimRunDir } from "./run-dir";
-import { assertRunRootMaskable, runsEidnara, sharedKeep } from "./sandbox";
-import { digestsOf, sha256, type Workflow, type WorkflowTurn } from "./workflow";
+import { runsEidnara } from "./sandbox";
+import { digestsOf, readWorkflow, sha256, type Workflow, type WorkflowTurn } from "./workflow";
 import { initRepo, type Turn, writeRepo } from "./world";
 
 export type Means = ArmSpec["memory"];
@@ -38,8 +41,7 @@ export interface GivenInputs {
         task_deadline_ms: number;
     };
     permissions: {
-        sandbox: "on" | "off";
-        /** The tools that each means offers beside the harness's own. An arm that offers others ends the run. */
+        /** Every tool that each means offers the model, the harness's own among them. An arm that offers others ends the run. */
         tools: Record<Means, string[]>;
     };
     /** The model of the harness's calls and of the product's own, whose output limits the daemon sets itself. */
@@ -63,7 +65,10 @@ export interface Comparison {
     inputs: GivenInputs;
     /** Answers every call that an arm's gateways forward. */
     upstream: Upstream;
-    /** The daemon's test fixture. The driver asks its control channel whether a run of the daemon is under way. */
+    /**
+     * The daemon's test fixture, which each arm with Eidnara starts and whose digest every manifest states as the build.
+     * The driver asks its control channel whether a run of the daemon is under way.
+     */
     fixtureBin: string;
     /** Missing or empty. `records/` in it holds the manifest and the records alone. */
     dir: string;
@@ -141,6 +146,8 @@ const ORDER = `
 
 /** `value` with its members in the order of the form, and those of a fixed input's `value` by their names. */
 function inOrder(value: unknown): unknown {
+    // The reader takes no half of a surrogate pair, which leaves as U+FFFD.
+    if (typeof value === "string") return Buffer.from(value).toString();
     if (value === null || typeof value !== "object") return value;
     if (Array.isArray(value)) return value.map(inOrder);
     const members = Object.entries(value).sort(([a], [b]) => ORDER.indexOf(a) - ORDER.indexOf(b));
@@ -154,9 +161,21 @@ function inOrder(value: unknown): unknown {
     );
 }
 
+/** `MAX_COMPARISON_LINE_BYTES` of the reader. */
+const MAX_LINE_BYTES = 4 * 1024 * 1024;
+
+function recordLine(line: RecordHead | RecordRow): string {
+    const text = JSON.stringify(inOrder(line));
+    if (Buffer.byteLength(text) > MAX_LINE_BYTES) {
+        const of = "task" in line ? line.task : "the head";
+        throw new Error(`the record's line of ${of} is longer than its reader takes`);
+    }
+    return `${text}\n`;
+}
+
 /** The text of a record file: its head and then a line a task, in the order in which they were lived. */
 export function recordText(head: RecordHead, rows: readonly RecordRow[]): string {
-    return [head, ...rows].map((line) => `${JSON.stringify(inOrder(line))}\n`).join("");
+    return [head, ...rows].map(recordLine).join("");
 }
 
 const digest = (value: unknown): FixedInput => ({ digest: sha256(canonicalJson(value)), value });
@@ -173,6 +192,7 @@ function fixedInputs({ workflow, inputs }: Comparison, age?: Age): FixedInputs {
         permissions: digest({
             workspace: "a directory of the arm's own, which holds the project's files",
             principal: "the user that runs the driver",
+            sandbox: "off",
             ...inputs.permissions,
         }),
         evidence: digest({
@@ -190,10 +210,13 @@ function fixedInputs({ workflow, inputs }: Comparison, age?: Age): FixedInputs {
 /** How long the product may take over the work that a turn left it: a working value above an ordinary judging run. */
 const SETTLE_MS = 480_000;
 
+/** A call as its gateway recorded it, with the usage that arrived for it. */
+type Heard = CallRecord & { reported?: ReportedUsage };
+
 /** An arm with what its gateways have recorded since the turn began. */
 interface LivingArm {
     arm: Arm;
-    calls: CallRecord[];
+    calls: Heard[];
 }
 
 /** The daemon of an Eidnara arm, and the arm's open session as a caller of its routes. */
@@ -212,11 +235,12 @@ function ask(arm: Arm, method: string): Promise<Record<string, unknown>> {
 /** How many messages the product's capture has done with, and how many wait. */
 async function captured(arm: Arm): Promise<{ done: number; pending: number }> {
     const status = await ask(arm, "memory.capture.status");
-    if (status.state !== "available") {
+    const counts = [status.completed, status.failed, status.pending];
+    if (status.state !== "available" || !counts.every(Number.isSafeInteger)) {
         throw new Error(`the capture queue was not read: ${JSON.stringify(status)}`);
     }
-    const { completed, failed, pending } = status;
-    return { done: Number(completed) + Number(failed), pending: Number(pending) };
+    const [completed, failed, pending] = counts as [number, number, number];
+    return { done: completed + failed, pending };
 }
 
 /** Whether nothing of the daemon's work is under way and its capture has done with `awaited` messages. */
@@ -229,16 +253,20 @@ async function isIdle(arm: Arm, awaited: number): Promise<boolean> {
 
 /**
  * Waits until the work that a turn caused has ended: the calls at both gateways and what the daemon does behind them.
- * A run of the daemon can start just behind the capture queue's end, so two looks in a row have to find nothing.
+ * A run of the daemon can start just behind the capture queue's end, so two looks in a row have to find nothing, with
+ * no call recorded between them. Work that starts later still is not waited for, since the daemon tells of no end.
  */
-async function settled(arm: Arm, awaited: number): Promise<void> {
+async function settled({ arm, calls }: LivingArm, awaited: number): Promise<void> {
     let quiet = 0;
+    let heard = calls.length;
+    const isOpen = () => arm.main.inFlight + arm.closure.inFlight > 0;
     await waitFor(
         "the end of the work that a turn left",
         async () => {
-            const isOpen = arm.main.inFlight + arm.closure.inFlight > 0;
-            if (!runsEidnara(arm.spec)) return isOpen ? undefined : true;
-            quiet = !isOpen && (await isIdle(arm, awaited)) ? quiet + 1 : 0;
+            if (!runsEidnara(arm.spec)) return isOpen() ? undefined : true;
+            const isQuiet = (await isIdle(arm, awaited)) && !isOpen() && calls.length === heard;
+            quiet = isQuiet ? quiet + 1 : 0;
+            heard = calls.length;
             return quiet >= 2 ? true : undefined;
         },
         SETTLE_MS,
@@ -248,20 +276,21 @@ async function settled(arm: Arm, awaited: number): Promise<void> {
 
 /** Lives one turn, with the wait for what it caused behind it and outside its time. */
 async function live({ arm, calls }: LivingArm, key: string, turn: Turn, deadlineMs: number) {
-    // While memory is on, the capture queue takes the user's message of every turn.
-    const awaited = arm.spec.memory === "eidnara" ? (await captured(arm)).done + 1 : 0;
+    const done = arm.spec.memory === "eidnara" ? (await captured(arm)).done : 0;
     calls.length = 0;
     arm.setTurn({ key, turn, probe: null, deadlineAt: Date.now() + deadlineMs });
     const result = await arm.prompt(turn.user, deadlineMs);
-    if (result.error === "timeout") arm.main.abandonCalls();
+    if (result.timedOut) arm.main.abandonCalls();
     arm.assertAlive(key, result.error);
-    await settled(arm, awaited);
+    // While memory is on, the capture queue takes the user's message of every turn that reached the model.
+    const isQueued = arm.spec.memory === "eidnara" && arm.main.mainTurn(key) !== undefined;
+    await settled({ arm, calls }, isQueued ? done + 1 : 0);
     return result;
 }
 
 const linesOf = (log: Buffer) => log.toString("utf8").split("\n").filter(Boolean);
 
-const NO_REQUEST = { unseen: "no request of the agent came" };
+const NO_REQUEST = { unseen: "the agent's last request was not seen with the prompt in it" };
 
 /** What stood at the stages ahead of the model under the turn `key`, whose keyed calls are those behind `before`. */
 async function memoryStages(
@@ -274,40 +303,57 @@ async function memoryStages(
     if (runsEidnara(spec)) {
         const { host, identity } = daemonOf(arm);
         const stored = await storedStatements(host, identity);
+        // The product puts its block ahead of the first message; one that a later message quotes is none of it.
+        const first = body && { ...body, messages: body.messages?.slice(0, 1) };
         return {
             capture: { text: [...stored.keys()].join("\n") },
             retrieval: { unseen: "no surface returns the candidates of a pass" },
-            selection: body
-                ? { text: memoryBlock({ request: converseRequest(body) }) }
+            selection: first
+                ? { text: memoryBlock({ request: converseRequest(first) }) }
                 : NO_REQUEST,
         };
     }
     if (spec.memory !== "keyed") {
         return { capture: { text: "" }, retrieval: { text: "" }, selection: { text: "" } };
     }
-    const rows = linesOf(arm.keyedLog()).map((line): KeyedRow => JSON.parse(line));
-    const texts = new Map(rows.map((row) => [row.id, rowText(row)]));
-    const answered = linesOf(arm.keyedCalls()).slice(before);
-    const returned = answered.flatMap((line): string[] => JSON.parse(line).rows);
-    const exchanges = main.mainTurn(key)?.exchanges ?? [];
+    const texts = new Map<string, string>();
+    for (const line of linesOf(arm.keyedLog())) {
+        const row = JSON.parse(line) as KeyedRow;
+        if (typeof row.id !== "string" || texts.has(row.id))
+            throw new Error("the log is not whole");
+        texts.set(row.id, rowText(row));
+    }
+    const answered = linesOf(arm.keyedCalls())
+        .slice(before)
+        .map((line): { rows: string[]; isError?: true } => JSON.parse(line));
+    const returned = answered.flatMap(({ rows }) => rows);
+    const unknown = returned.find((id) => !texts.has(id));
+    if (unknown !== undefined) throw new Error(`the log's server returned no row ${unknown}`);
+    // Results of an earlier task of the session can stand in the request too.
+    const exchanges = turnExchanges(body?.messages ?? [], -1);
     const selected = exchanges.filter(({ name }) => arm.keyedTools().includes(name));
     return {
         capture: { text: [...texts.values()].join("\n") },
-        retrieval: { text: returned.map((id) => texts.get(id) ?? "").join("\n") },
-        selection: body ? { text: selected.map(({ output }) => output).join("\n") } : NO_REQUEST,
+        retrieval:
+            answered.length > 0 && answered.every(({ isError }) => isError)
+                ? { unseen: "a call of the log's tools failed" }
+                : { text: returned.map((id) => texts.get(id)).join("\n") },
+        selection: body
+            ? { text: selected.map(({ output }) => resultText({ text: output })).join("\n") }
+            : NO_REQUEST,
     };
 }
 
-function modelCall({ role, caller, status, ms, ...call }: CallRecord): ModelCall {
-    // The gateway records a zero where a call ended ahead of its usage.
-    const figure = (tokens: number) => (status === 200 ? tokens : null);
+function modelCall({ role, caller, status, ms, reported }: Heard): ModelCall {
     const isProduct = role === "closure" || PRODUCT_CALLERS.includes(caller);
+    // A finished call whose answer leaves out a cache figure read or wrote none.
+    const cached = status === 200 && reported ? 0 : null;
     return {
         owner: isProduct ? "product" : "harness",
-        tokens_in: figure(call.inputTokens),
-        cache_read: figure(call.cacheReadTokens),
-        cache_write: figure(call.cacheWriteTokens),
-        tokens_out: figure(call.outputTokens),
+        tokens_in: reported?.inputTokens ?? null,
+        cache_read: reported?.cacheReadInputTokens ?? cached,
+        cache_write: reported?.cacheWriteInputTokens ?? cached,
+        tokens_out: reported?.outputTokens ?? null,
         elapsed_ms: Math.round(ms),
     };
 }
@@ -318,10 +364,11 @@ function upkeepOf(arm: Arm, modelCalls: readonly ModelCall[]): RecordRow["upkeep
     const processor = procStats(arm.hostPid());
     if (processor === null) throw new Error("the daemon's processor time cannot be read");
     const store = arm.storeBytes();
-    if (store.file === 0) throw new Error("the daemon's stores cannot be found");
     return {
         index: {
             store,
+            // The daemon's own process since its start, with its answers to this driver and without the harnesses that
+            // it runs for its model calls.
             processor_ms: Math.round(processor.cpuMs),
             product_calls: modelCalls.filter(({ owner }) => owner === "product").length,
         },
@@ -345,26 +392,23 @@ async function taskRow(
         steps: [],
         factIds: [],
     };
-    const { answer, error, ms } = await live(living, at.id, turn, time.task_deadline_ms);
-    const offered = main
-        .mainTurn(at.id)
-        ?.offered.filter((tool) => tool.startsWith("eidnara_") || arm.keyedTools().includes(tool));
-    const stated = permissions.tools[spec.memory];
-    if (offered && offered.sort().join() !== [...stated].sort().join()) {
+    const { answer, error, ms, timedOut } = await live(living, at.id, turn, time.task_deadline_ms);
+    const offered = main.mainTurn(at.id)?.offered.sort().join();
+    const stated = [...permissions.tools[spec.memory]].sort().join();
+    if (offered !== undefined && offered !== stated) {
         throw new Error(`turn ${at.id} offered ${offered} and the inputs state ${stated}`);
     }
     const stages = await memoryStages(arm, at.id, before);
-    arm.logTurn({ ...at, user: task.prompt, answer });
     const isAnswered = error === undefined && answer !== "";
-    const isCensored = error === "timeout";
+    arm.logTurn({ ...at, user: task.prompt, answer: isAnswered ? answer : "" });
     const request = main.mainRequest(at.id);
-    const modelCalls = calls.map(modelCall);
+    const modelCalls = calls.filter((call) => call.turn === at.id).map(modelCall);
     return {
         task: task.id,
         prompt_digest: sha256(task.prompt),
         answer: isAnswered ? answer : null,
-        censored: isCensored ? "hard_deadline_ms" : null,
-        elapsed_ms: isCensored ? time.task_deadline_ms : Math.round(ms),
+        censored: timedOut ? "hard_deadline_ms" : null,
+        elapsed_ms: timedOut ? time.task_deadline_ms : Math.round(ms),
         model_calls: modelCalls,
         tool_calls: main.toolCalls
             .filter(({ turn }) => turn === at.id)
@@ -372,9 +416,10 @@ async function taskRow(
         stages: {
             ...stages,
             model_input: request ? { text: requestText(request) } : NO_REQUEST,
-            final_action: isAnswered
-                ? { text: answer }
-                : { unseen: isCensored ? "stopped at the deadline" : (error ?? "no answer came") },
+            final_action:
+                error === undefined
+                    ? { text: answer }
+                    : { unseen: timedOut ? "stopped at the deadline" : error },
         },
         upkeep: upkeepOf(arm, modelCalls),
     };
@@ -386,6 +431,8 @@ export interface WorkTurn {
     requests: number;
     requestBytes: number;
     estimatedInputTokens: number;
+    /** The product's own model calls behind the turn, which stand in no row of the record. */
+    productCalls: number;
 }
 
 /** What one arm of a run did, beside its record. */
@@ -394,7 +441,7 @@ export interface ArmReport {
     means: Means;
     /** How many tasks got no answer. */
     unanswered: number;
-    /** Whether the product held a memory behind the last task, or null where the means stores none. */
+    /** Whether an arm with Eidnara's memory on held a statement behind the last task, or null for another means. */
     stored: boolean | null;
     /** The state of the daemon's fused search route, or null where it reported none. */
     searchAdmission: unknown;
@@ -428,6 +475,10 @@ async function workTurn(
         requests: sent.length,
         requestBytes: sum("requestBytes"),
         estimatedInputTokens: sum("estimatedInputTokens"),
+        productCalls: calls
+            .filter((call) => call.turn === id)
+            .map(modelCall)
+            .filter(({ owner }) => owner === "product").length,
     };
 }
 
@@ -446,7 +497,9 @@ async function livedSessions(living: LivingArm, { workflow, inputs }: Comparison
             if ("task" in turn) {
                 const task = workflow.tasks.find((task) => task.id === turn.task);
                 if (!task) throw new Error(`the workflow holds no task ${turn.task}`);
-                rows.push(await taskRow(living, at, task, inputs));
+                const row = await taskRow(living, at, task, inputs);
+                recordLine(row);
+                rows.push(row);
                 const exchanges = arm.main.mainTurn(at.id)?.exchanges ?? [];
                 const searches = exchanges.filter(({ name }) => name === "eidnara_search");
                 fusedSearches.push(...searches.map(({ output }) => output.includes("match=fused")));
@@ -471,9 +524,13 @@ function armOf({ harness }: Comparison, memory: Means, name: string): ArmSpec {
 }
 
 /** Lives one means on the project of one age, writes its record once the arm has stopped, and says what it did. */
-async function runArm(comparison: Comparison, age: Age, means: Means): Promise<ArmReport> {
+async function runArm(
+    comparison: Comparison,
+    age: Age,
+    means: Means,
+    build: string,
+): Promise<ArmReport> {
     const { workflow, harness, inputs, dir } = comparison;
-    const { sandbox } = inputs.permissions;
     const project = workflow.projects[age];
     const name = `${age}-${means}`;
     const root = armRoot(join(dir, "arms"), name);
@@ -481,31 +538,41 @@ async function runArm(comparison: Comparison, age: Age, means: Means): Promise<A
     mkdirSync(workdir);
     writeRepo(project, workdir);
     initRepo(workdir, project.commit_date);
-    const calls: CallRecord[] = [];
+    const calls: Heard[] = [];
+    const models = new Set<unknown>();
     const arm = makeArm(armOf(comparison, means, name), {
         root,
         resultsDir: armRoot(join(dir, "results"), name),
         workdir,
-        sandboxDir: sandbox === "on" ? dir : "",
+        sandboxDir: "",
         model: {
             id: inputs.model.identifier,
             contextTokens: inputs.budget.context_window_tokens,
             outputTokens: inputs.model.output_tokens,
         },
         enforceWindow: true,
-        onCall: (call) => calls.push(call),
+        onCall: (call, reported) => calls.push({ ...call, reported }),
         fixtureBin: comparison.fixtureBin,
-        upstream: comparison.upstream,
+        upstream: (command, sent) => {
+            models.add(command.input.modelId);
+            return comparison.upstream(command, sent);
+        },
     });
     let lived: Awaited<ReturnType<typeof livedSessions>>;
     try {
         await arm.start();
+        const pid = arm.hostPid();
+        if (pid !== undefined && fileMark(`/proc/${pid}/exe`) !== build) {
+            throw new Error("the daemon runs another build than the manifest states");
+        }
         lived = await livedSessions({ arm, calls }, comparison, age);
     } catch (error) {
         await arm.stop().catch(() => undefined);
         throw new Error(`the arm ${name}: ${error}`, { cause: error });
     }
     await arm.stop();
+    models.delete(inputs.model.identifier);
+    if (models.size > 0) throw new Error(`the arm ${name} called ${[...models]} too`);
     const { rows, ...told } = lived;
     const head: RecordHead = {
         schema: "eval-compare-record/v1",
@@ -516,7 +583,7 @@ async function runArm(comparison: Comparison, age: Age, means: Means): Promise<A
         fixed: fixedInputs(comparison, age),
         tasks: rows.length,
     };
-    writeFileSync(join(dir, "records", `${name}.jsonl`), recordText(head, rows));
+    writeFileSync(join(dir, "records", `${name}.jsonl`), recordText(head, rows), { flag: "wx" });
     const last = rows.at(-1)?.stages.capture ?? { text: "" };
     return {
         age,
@@ -527,7 +594,7 @@ async function runArm(comparison: Comparison, age: Age, means: Means): Promise<A
     };
 }
 
-/** Ends the run where the model does not answer a first call to its end. */
+/** Ends the run where the model does not answer a first call to its end, by the rule of the gateway. */
 async function checkModel({ inputs, upstream }: Comparison): Promise<void> {
     const messages = [{ role: "user" as const, content: [{ text: "Answer with one word." }] }];
     const command = new ConverseStreamCommand({ modelId: inputs.model.identifier, messages });
@@ -535,8 +602,33 @@ async function checkModel({ inputs, upstream }: Comparison): Promise<void> {
     const { stream } = (await upstream(command, { abortSignal })) as {
         stream: AsyncIterable<Record<string, unknown>>;
     };
-    for await (const event of stream) if (event.messageStop) return;
-    throw new Error(`the model ${inputs.model.identifier} does not answer`);
+    const seen = new Set<string>();
+    for await (const event of stream) for (const type of Object.keys(event)) seen.add(type);
+    const failed = [...seen].some((type) => type.endsWith("Exception"));
+    if (failed || !seen.has("messageStop") || !seen.has("metadata")) {
+        throw new Error(`the model ${inputs.model.identifier} does not answer`);
+    }
+}
+
+/** What tells a file from another one that takes its name. */
+function fileMark(path: string): string {
+    const { dev, ino, size, mtimeMs } = statSync(path);
+    return [dev, ino, size, mtimeMs].join();
+}
+
+/** The caller's values as they stand at the start, held to what the forms of the run's files can state. */
+function taken(given: Comparison): Comparison {
+    const { means } = given;
+    const inputs = structuredClone(given.inputs);
+    const known: Means[] = ["none", "keyed", "eidnara", "eidnara_off"];
+    if (new Set(means).size !== means.length || !means.every((kind) => known.includes(kind))) {
+        throw new Error(`the means are not distinct ones of ${known}`);
+    }
+    for (const [name, value] of Object.entries({ ...inputs.budget, ...inputs.time })) {
+        if (!Number.isSafeInteger(value) || value < 0) throw new Error(`${name} is not a count`);
+    }
+    const workflow = readWorkflow(JSON.stringify(given.workflow));
+    return { ...given, harness: { ...given.harness }, means: [...means], inputs, workflow };
 }
 
 /**
@@ -545,15 +637,13 @@ async function checkModel({ inputs, upstream }: Comparison): Promise<void> {
  * reports. It throws ahead of the first arm where the model does not answer, and at the first arm that does not live
  * its sessions.
  */
-export async function compare(comparison: Comparison): Promise<ArmReport[]> {
-    const { workflow, harness, means, inputs, fixtureBin, dir } = comparison;
+export async function compare(given: Comparison): Promise<ArmReport[]> {
+    const comparison = taken(given);
+    const { workflow, harness, means, fixtureBin, dir } = comparison;
     await checkModel(comparison);
     claimRunDir(dir);
-    if (inputs.permissions.sandbox === "on") {
-        const specs = means.map((kind) => armOf(comparison, kind, kind));
-        assertRunRootMaskable(realpathSync(dir), sharedKeep(specs));
-    }
     const ages: Age[] = ["fresh", "aged"];
+    const build = fileMark(fixtureBin);
     const manifest = {
         schema: "eval-compare-manifest/v1",
         build: {
@@ -565,12 +655,12 @@ export async function compare(comparison: Comparison): Promise<ArmReport[]> {
         workflows: [{ id: workflow.id, outcome: workflow.outcome }],
         asked: ages.map((age) => ({ harness: harness.name, workflow: workflow.id, age, means })),
     };
-    mkdirSync(join(dir, "records"));
-    writeFileSync(join(dir, "records", "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+    const manifestText = `${JSON.stringify(manifest, null, 2)}\n`;
+    writeFileSync(join(armRoot(dir, "records"), "manifest.json"), manifestText, { flag: "wx" });
     const reports: ArmReport[] = [];
     for (const age of ages) {
         for (const kind of means) {
-            reports.push(await runArm(comparison, age, kind));
+            reports.push(await runArm(comparison, age, kind, build));
             writeFileSync(join(dir, "work.json"), `${JSON.stringify(reports, null, 2)}\n`);
         }
     }

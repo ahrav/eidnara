@@ -99,7 +99,7 @@ export function requestsFor(peer: BedrockPeer, prompt: string): CapturedBedrockR
     );
 }
 
-/** What memory holds of the project, by its text, with whether it is `visible` or only `labeled` for the search. */
+/** What memory holds of the project, by its text, with whether it is `visible` or only `labeled` for the search. A read that was refused or cut throws. */
 export async function storedStatements(
     host: HermeticHostStack,
     identity: BindIdentity,
@@ -114,6 +114,7 @@ export async function storedStatements(
     if (!Array.isArray(read.rows)) {
         throw new Error(`memory was not read: ${JSON.stringify(read.state ?? read)}`);
     }
+    if (read.truncated === true) throw new Error("memory was not read whole: the page was cut");
     const rows = read.rows as {
         object?: { domain_id?: unknown };
         visibility?: unknown;
