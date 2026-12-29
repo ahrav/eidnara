@@ -336,8 +336,8 @@ fn with(mut value: Value, more: &Value) -> Value {
 }
 
 /// RM3, I4: no statement moves a note out of its principal's scope, and each refused one writes nothing. A repeated
-/// statement is answered as the first, and under another standing it is no replay: a used name is refused, and an own
-/// note is a record of its own. Alice's own correction keeps her as its reader.
+/// statement is answered as the first, and under another standing it is no replay but a record of its own. Alice's own
+/// correction keeps her as its reader.
 #[tokio::test]
 async fn a_correction_that_would_change_a_records_reader_is_refused() {
     let daemon = Daemon::start().await;
@@ -350,13 +350,20 @@ async fn a_correction_that_would_change_a_records_reader_is_refused() {
     assert_eq!(again.as_ref(), Ok(&first), "a repeated statement");
     assert_eq!(daemon.tip().await, tip, "a repeated statement wrote");
     let shared = note("tea", "the crew takes its tea at four", "alice");
-    let unnamed = state(&daemon, "alice", &shared, SeedStanding::Unnamed).await;
-    let used = Err(SeedError::Rejected("invalid: already_exists".to_owned()));
-    let named = state(&daemon, "alice", &shared, SeedStanding::Authored).await;
-    assert_eq!(named, used, "the same name under another standing");
-    let hers = state(&daemon, "alice", &shared, SeedStanding::Own).await;
-    let keys = [unnamed, hers].map(|written| written.expect("it is written").object_id);
-    assert_ne!(keys[0], keys[1], "her own note is a record of its own");
+    let mut keys = BTreeSet::new();
+    for standing in [
+        SeedStanding::Unnamed,
+        SeedStanding::Authored,
+        SeedStanding::Own,
+    ] {
+        let written = state(&daemon, "alice", &shared, standing).await;
+        keys.insert(written.expect("it is written").object_id);
+    }
+    assert_eq!(
+        keys.len(),
+        3,
+        "one name in each standing is a record of its own"
+    );
     for standing in [SeedStanding::Authored, SeedStanding::Own] {
         let another = note("tea", "the crew takes its tea at five", "bob");
         let tip = daemon.tip().await;

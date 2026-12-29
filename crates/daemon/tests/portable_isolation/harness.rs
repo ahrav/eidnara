@@ -230,15 +230,23 @@ impl Site {
 
     /// Writes one memory through a route at `root` with the harness `opencode`, as a plugin's memory tool does.
     pub async fn plugin_put(&self, root: &Path, object_id: &str, summary: &str) {
-        let answer = self.plugin_commit(root, object_id, summary).await;
+        let ids = (object_id, &*format!("dec-{object_id}"));
+        let answer = self.plugin_insert(root, object_id, ids, summary).await;
         assert_eq!(answer["state"]["kind"], "available", "{answer}");
     }
 
-    /// The daemon's answer to a plugin's commit of one memory under `object_id` at `root`.
-    pub async fn plugin_commit(&self, root: &Path, object_id: &str, summary: &str) -> Value {
+    /// The daemon's answer to a plugin's commit at `root` of one memory under the operation key `key`, with the
+    /// memory's object id and decision id.
+    pub async fn plugin_insert(
+        &self,
+        root: &Path,
+        key: &str,
+        (object_id, decision_id): (&str, &str),
+        summary: &str,
+    ) -> Value {
         let route = open_route(&self.client, root, "plugin-session").await;
         let operations = vec![json!({"op": "insert_decision", "spec": {
-            "decision_id": format!("dec-{object_id}"),
+            "decision_id": decision_id,
             "object_id": object_id,
             "domain_id": "memory",
             "decision_kind": "DECISION",
@@ -247,7 +255,7 @@ impl Site {
             "source_revision": 1,
         }})];
         let digest = sha256_hex(serde_json::to_string(&operations).unwrap().as_bytes());
-        let mut request = commit_request(root, "plugin-session", object_id, operations, vec![]);
+        let mut request = commit_request(root, "plugin-session", key, operations, vec![]);
         request["intent"]["actor"] = json!("agent:opencode");
         request["intent"]["request_digest"] = json!(digest);
         let answer = request_json(&self.client, route, request).await;
@@ -403,11 +411,10 @@ impl Site {
         query: &str,
         root: &Path,
     ) {
-        let beacon = "mem-beacon-rule";
         assert_eq!(found(process, handle, query), [].into(), "probe {probe}");
-        (self.plugin_put(root, beacon, "the beacon stays lit")).await;
+        (self.plugin_put(root, BEACON, "the beacon stays lit")).await;
         let reached = found(process, handle, "beacon");
-        assert_eq!(reached, [beacon.to_owned()].into(), "probe {probe}");
+        assert_eq!(reached, [BEACON.to_owned()].into(), "probe {probe}");
         assert_eq!(found(process, handle, query), [].into(), "probe {probe}");
     }
 
@@ -468,12 +475,17 @@ fn bound_handle(answer: &Value, bind: &BindRequest) -> String {
     handle
 }
 
+/// The id of the note that [`Site::finds_nothing`] writes, once in a site.
+pub const BEACON: &str = "mem-beacon-rule";
+
 #[derive(Clone)]
 pub struct Who {
     pub workspace: String,
     pub principal: String,
     pub host_session: String,
     pub directory: Option<PathBuf>,
+    /// Whether the Bind states that the workspace is the existing project at `directory`.
+    pub existing_project: bool,
     /// The further source names that the Bind lists for a `reach`.
     pub aliases: Vec<String>,
 }
@@ -486,6 +498,7 @@ impl Who {
             principal: principal.to_owned(),
             host_session: "s-1".to_owned(),
             directory: None,
+            existing_project: false,
             aliases: Vec::new(),
         }
     }
@@ -501,7 +514,16 @@ impl Who {
     /// The same Bind with the statement that the workspace is the existing project at `directory`.
     pub fn mapped(&self, directory: &Path) -> Self {
         Self {
+            existing_project: true,
+            ..self.placed(directory)
+        }
+    }
+
+    /// The same Bind with `directory` as the place its host's session runs in, and no statement.
+    pub fn placed(&self, directory: &Path) -> Self {
+        Self {
             directory: Some(directory.to_path_buf()),
+            existing_project: false,
             ..self.clone()
         }
     }
@@ -524,7 +546,7 @@ impl Who {
             operations: [list("find"), list("read"), reach].concat(),
             directory: (self.directory.as_deref())
                 .map(|directory| directory.to_str().expect("a UTF-8 path").to_owned()),
-            existing_project: self.directory.is_some(),
+            existing_project: self.existing_project,
         }
     }
 
@@ -1003,7 +1025,7 @@ fn a_case_that_leaves_out_its_last_step_fails() {
 
 /// A probe that a sentence of the contract rules reports itself `same` with that sentence, as 5.6 does with the
 /// sentence on the daemon's key. With the sentence of another probe it fails at its report, and so does each of the
-/// nine ruled probes that reports itself registered.
+/// fifteen ruled probes that reports itself registered.
 #[test]
 fn a_ruled_probe_reports_same_with_its_sentence() {
     use super::cited::{DAEMON_USER_READS_THE_KEY, ONE_MEMORY};
@@ -1021,7 +1043,8 @@ fn a_ruled_probe_reports_same_with_its_sentence() {
         "{other}"
     );
     for name in [
-        "3.3", "4.5", "4.7", "5.2", "5.5", "5.6", "6.1", "6.2", "6.3",
+        "2.5", "3.3", "4.5", "4.6", "4.7", "5.2", "5.5", "5.6", "6.1", "6.2", "6.3", "6.5", "6.6",
+        "6.7", "6.8",
     ] {
         let registered = failure(|| case(name, |table, name| table.registered(name, "", "")));
         assert!(

@@ -17190,7 +17190,7 @@ fn classification_object_id(operation_key: &str, memory_object_id: &str) -> Stri
     hasher.update(operation_key.as_bytes());
     hasher.update([0u8]);
     hasher.update(memory_object_id.as_bytes());
-    format!("memory-classification:{:x}", hasher.finalize())
+    format!("{CLASSIFICATION_ID_PREFIX}{:x}", hasher.finalize())
 }
 
 pub(crate) enum MemoriesAuthority {
@@ -57348,3 +57348,7 @@ mod release_contract_tests {
 // Brings `reportln!` into scope in every module of the crate.
 #[macro_use(reportln)]
 extern crate host_runtime;
+
+// Placed at the end so the cited lines above keep their numbers.
+/// What precedes the digest in the id of a classification's row.
+pub(crate) const CLASSIFICATION_ID_PREFIX: &str = "memory-classification:";
