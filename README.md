@@ -366,10 +366,11 @@ what came after this prompt behind.
 
 ### Two people on one machine
 
-Two people who each have a login of the machine share nothing of Eidnara: each login has its own data home,
-and so its own daemon and its own store. Two people under one login have one store where they have one `XDG_DATA_HOME`,
-which is so where neither sets it, or a `host.connection_file` that names one daemon. Eidnara tells them apart only by a
-`principal` that each sets ([Configuration](#configuration)).
+Two people who each have a login of the machine, and each run their own harness under it, share nothing of Eidnara: each
+login has its own data home, and so its own daemon and its own store. Whoever attaches to the OpenCode server of another
+login uses the store of that login. Two people under one login have one store where one daemon serves both: with one
+`XDG_DATA_HOME` and no `host.connection_file`, which is so where neither sets either, or with a `host.connection_file`
+that names one daemon. Eidnara tells them apart only by a `principal` that each sets ([Configuration](#configuration)).
 
 Where neither sets one, they are one user to Eidnara: a rule that either states for a project is given to both,
 and the model that reads the messages of one is sent the stored rules of the other to compare.
@@ -377,15 +378,18 @@ and the model that reads the messages of one is sent the stored rules of the oth
 in, and `eidnara-host workspace delete-memory` takes a project's memories whoever stated them, with a name or without.
 
 With no name set, a session id that one of them chose with `pi --session-id` is one name in the whole store: where the
-other opens a session of that id in the same folder, it goes on in the first one's session. With a `principal` each,
+other opens a session of that id in the same folder, and Pi keeps the sessions of both in one directory, as it does by
+default, it goes on in the first one's session. With a `principal` each,
 what was captured under a name is given to sessions of that name alone; what was captured before the names were set,
 and what the agent writes with `eidnara_memory`, stays the project's and reaches both.
 
-OpenCode keeps one database for a data home: in a run with OpenCode 1.19.6, `opencode session list` and
-`opencode export` showed each person the other's sessions.
+OpenCode keeps one database for a data home, unless `OPENCODE_DB` names another by an absolute path: in a run with
+OpenCode 1.19.6, `opencode session list` and `opencode export` showed each person the other's sessions.
 
 To keep two people apart, give each a login, or an `XDG_DATA_HOME` of their own with no `host.connection_file` that
-names one daemon for both; for Pi set another `PI_CODING_AGENT_DIR` as well.
+names one daemon for both and no `OPENCODE_DB` that names one database for both; for Pi set another
+`PI_CODING_AGENT_DIR` as well. Under one login this keeps the memories and sessions of the two from mixing, and each can
+still read the other's files.
 
 ## Install
 
