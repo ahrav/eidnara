@@ -385,23 +385,7 @@ impl World {
     fn pass(&self) -> String {
         let (store, now) = (self.store(), self.now());
         if std::env::var_os("H273_PRODUCT").is_some() {
-            materialize(&store);
-            let memory = self.daemon().memory_store().expect("the Memory Store");
-            let pass = daemon::memory_reviewer::lifecycle::sweep_and_sample(
-                &memory,
-                Some(&store),
-                now,
-                None,
-                &|| false,
-            );
-            materialize(&store);
-            return match pass {
-                Some(pass) => format!(
-                    "the daemon's own pass: sweep retired {} kept {}, healthy {}",
-                    pass.harness_expiry.retired, pass.harness_expiry.retained, pass.healthy
-                ),
-                None => "the daemon's own pass was cancelled".to_owned(),
-            };
+            return self.own_pass();
         }
         let swept = match store.expire_harness_captures(now) {
             Ok(swept) => format!("sweep retired {} kept {}", swept.retired, swept.retained),
@@ -2113,4 +2097,86 @@ impl World {
             self.row_of(&search, object)
         )
     }
+}
+
+impl World {
+    /// One pass of the daemon's own maintenance (`sweep_and_sample`) at the clock's instant, whole, with the claim
+    /// consumer ahead of it and behind it, and what it said.
+    fn own_pass(&self) -> String {
+        let (store, now) = (self.store(), self.now());
+        materialize(&store);
+        let memory = self.daemon().memory_store().expect("the Memory Store");
+        let pass = daemon::memory_reviewer::lifecycle::sweep_and_sample(
+            &memory,
+            Some(&store),
+            now,
+            None,
+            &|| false,
+        );
+        materialize(&store);
+        match pass {
+            Some(pass) => format!(
+                "the daemon's own pass: sweep retired {} kept {}, healthy {}",
+                pass.harness_expiry.retired, pass.harness_expiry.retained, pass.healthy
+            ),
+            None => "the daemon's own pass was cancelled".to_owned(),
+        }
+    }
+}
+
+/// The acceptance test of the finding `OUTSIDE-explore-order-of-ends`. A session's delete and the erase of the memory
+/// that cites one of its messages, in both orders, and one pass of the daemon's own maintenance behind them: the
+/// message's evidence reads nothing and its file is gone. It rejects an end of a citation that leaves the evidence of
+/// a deleted session live to its deadline, which the default branch does in the order of the delete first; with the
+/// process started under `EIDNARA_H273_RELEASE` it passes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+#[ignore = "fails on the default branch in the order of the delete first"]
+async fn acceptance_a_delete_and_an_erase_take_the_cited_message_in_either_order() {
+    let _clock = CLOCK.lock().await;
+    let mut left = Vec::new();
+    let orders = [
+        [(0, SessionDelete), (1, EraseRecord)],
+        [(1, EraseRecord), (0, SessionDelete)],
+    ];
+    for steps in orders {
+        let mut world = World::start(false).await;
+        let holders = world.plant(Plant::CaptureAndCiter, 0).await;
+        for (ordinal, (index, way)) in steps.iter().enumerate() {
+            let ended = world.end(&holders[*index].1, *way, ordinal).await;
+            ended.expect("a way of the holder");
+        }
+        world.own_pass();
+        let Holder::Capture { handle, .. } = &holders[0].1 else {
+            unreachable!();
+        };
+        let (file, read) = (world.file(), world.evidence_read(handle));
+        if file || read == "yes" {
+            left.push(format!(
+                "{steps:?}: the file stands: {file}; the evidence read answers the text: {read}"
+            ));
+        }
+    }
+    assert!(left.is_empty(), "{left:#?}");
+}
+
+/// The acceptance test of the finding `OUTSIDE-explore-dead-claims`. One memory is corrected into other words, and
+/// behind the claim consumer and one pass of the daemon's own maintenance no live evidence stands without a
+/// descriptor or a citation, and the old words' file is gone. It rejects a correction that leaves the old words'
+/// evidence live for good, which the default branch does; with the process started under `EIDNARA_H273_RELEASE` it
+/// passes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+#[ignore = "fails on the default branch"]
+async fn acceptance_a_correction_leaves_no_evidence_without_an_owner() {
+    let _clock = CLOCK.lock().await;
+    let mut world = World::start(false).await;
+    let holders = world.plant(Plant::OneMemory, 0).await;
+    let corrected = world.end(&holders[0].1, Way::Correct, 0).await;
+    assert_eq!(corrected.as_deref(), Some("available"));
+    world.own_pass();
+    assert_eq!(
+        (world.unowned().len(), world.file()),
+        (0, false),
+        "{}",
+        world.census()
+    );
 }

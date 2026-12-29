@@ -1,0 +1,13 @@
+# holders::acceptance --ignored, as the default branch behaves (exit 101):
+test holders::acceptance_a_delete_and_an_erase_take_the_cited_message_in_either_order ... FAILED
+test holders::acceptance_a_correction_leaves_no_evidence_without_an_owner ... FAILED
+    "[(0, SessionDelete), (1, EraseRecord)]: the file stands: true; the evidence read answers the text: yes",
+assertion `left == right` failed: 1 live evidence rows that nothing owns or cites, 107 bytes
+  left: (1, true)
+ right: (0, false)
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 89 filtered out; finished in 0.65s
+
+# the same with EIDNARA_H273_RELEASE=1 (exit 0):
+test holders::acceptance_a_correction_leaves_no_evidence_without_an_owner ... ok
+test holders::acceptance_a_delete_and_an_erase_take_the_cited_message_in_either_order ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 89 filtered out; finished in 0.65s
