@@ -648,7 +648,8 @@ async fn an_agent_on_a_named_route_rewrites_no_row_of_the_project_but_the_tools(
 /// O2.5. The daemon's own records of the project are held to the rule too: a failed command, a fact that an earlier
 /// build stored on a lineage longer than a write may name today, and an attestation of the verifier, here a row of its
 /// source kind, classes and hashed lineage. From a route that names a person the agent neither retires nor marks one,
-/// and the person's own mark is applied. A route that names nobody retires each.
+/// and folds no fact of the long lineage, and the person's own mark is applied. A route that names nobody retires each
+/// and folds.
 #[tokio::test]
 async fn an_agent_on_a_named_route_changes_no_record_that_the_daemon_wrote_for_the_project() {
     use daemon::kernel_route_fixtures::{intent, memory_decision_spec, verify_decision};
@@ -679,33 +680,36 @@ async fn an_agent_on_a_named_route_changes_no_record_that_the_daemon_wrote_for_t
         Ok(String::new())
     });
     written.unwrap();
-    // No writer of today lays the overlong one down: it is a copy of the row `first`.
+    // No writer of today lays an overlong one down: each is a copy of the row `first`.
     let db = rusqlite::Connection::open(store.db_path_for_test()).unwrap();
     let overlong = "l".repeat(8_193);
-    for (table, key, renamed) in [
-        (
-            "object_registry",
-            "object_id",
-            format!("source_id='{overlong}'"),
-        ),
-        (
-            "decisions",
-            "object_id",
-            "decision_id='overlong'".to_owned(),
-        ),
-        (
-            "admission_decisions",
-            "subject_object_id",
-            format!("admission_decision_id='overlong', source_id='{overlong}'"),
-        ),
-    ] {
-        let copy = format!(
-            "CREATE TEMP TABLE copied AS SELECT * FROM {table} WHERE {key}='first';
-             UPDATE copied SET {key}='overlong', {renamed};
-             INSERT INTO {table} SELECT * FROM copied; DROP TABLE copied;"
-        );
-        db.execute_batch(&copy).unwrap();
+    for (id, revision) in [("overlong", 1), ("folded", 1), ("folded-later", 2)] {
+        let lineage = format!("source_id='{overlong}', source_revision={revision}");
+        for (table, key, renamed) in [
+            ("object_registry", "object_id", lineage.clone()),
+            ("decisions", "object_id", format!("decision_id='{id}'")),
+            (
+                "admission_decisions",
+                "subject_object_id",
+                format!("admission_decision_id='{id}', {lineage}"),
+            ),
+        ] {
+            let copy = format!(
+                "CREATE TEMP TABLE copied AS SELECT * FROM {table} WHERE {key}='first';
+                 UPDATE copied SET {key}='{id}', {renamed};
+                 INSERT INTO {table} SELECT * FROM copied; DROP TABLE copied;"
+            );
+            db.execute_batch(&copy).unwrap();
+        }
     }
+    // A fold keeps the later fact's stored row, so the request can name a lineage within the bound.
+    let tip = daemon.tip();
+    let fold = supersede("folded", row("folded-later", 2, "f"));
+    let answer = alice.commit("fold", vec![fold.clone()]).await;
+    assert_eq!(answer, refused("admission_policy"));
+    assert_eq!(daemon.tip(), tip, "a refused commit writes nothing");
+    let folded = none.commit("fold", vec![fold]).await;
+    assert_eq!(folded["merged"], json!(["folded-later"]), "{folded}");
     for id in ["failed", "overlong", "attested"] {
         let tip = daemon.tip();
         let mark = json!({"op": "disposition", "object_id": id, "event": "mark_stale"});
@@ -722,6 +726,57 @@ async fn an_agent_on_a_named_route_changes_no_record_that_the_daemon_wrote_for_t
         );
         none.committed(id, vec![retire_decision(id)]).await;
     }
+    daemon.shutdown().await;
+}
+
+/// A decision that the user stated takes no successor, of whichever `principal_only`. On a route that names a person the
+/// admission policy says so ahead of the look at that member, for the project's decision and for one that she alone
+/// reads. A route that names nobody may not send `true` at all, and is told so first.
+#[tokio::test]
+async fn the_other_mark_on_a_stated_decision_is_judged_behind_the_admission_policy() {
+    use daemon::kernel_route_fixtures::{intent, memory_decision_spec};
+    use kernel::{AdmissionEvent, AdmissionRequest, EventKind, SourceClass, TaintClass};
+    let daemon = KernelDaemon::start().await;
+    let alice = Reader::open(&daemon, 21, daemon.project(), "a", Some("alice")).await;
+    let none = Reader::open(&daemon, 23, daemon.project(), "n", None).await;
+    let ours = insert(row("ours", 1, "ours"));
+    let hers = insert(alone(row("hers", 1, "hers")));
+    alice.committed("rows", vec![ours, hers]).await;
+    let project = format!("project:{}", daemon.project_digest());
+    let her_scope = format!("{project}:{ALICE}");
+    let written = daemon.store().commit(intent("stated"), |envelope| {
+        for (id, scope) in [("stated", &project), ("stated-hers", &her_scope)] {
+            let mut spec = memory_decision_spec(id, scope, "PROJECT_RULES", id);
+            spec.source_id = "lineage".to_owned();
+            envelope.insert_decision(spec)?;
+            envelope.record_admission(AdmissionRequest {
+                candidate_id: None,
+                subject_object_id: Some(id.to_owned()),
+                source_class: Some(SourceClass::ExplicitUser),
+                taint_class: Some(TaintClass::UserExplicit),
+                event: AdmissionEvent {
+                    kind: EventKind::AcceptedAdr,
+                    trigger_object_id: None,
+                    approval_object_id: None,
+                    evidence_id: None,
+                    reason: "stated".to_owned(),
+                },
+            })?;
+        }
+        Ok(String::new())
+    });
+    written.unwrap();
+    let tip = daemon.tip();
+    let next = row("next", 9, "next");
+    for (reader, target, spec, word) in [
+        (&alice, "stated", alone(next.clone()), "admission_policy"),
+        (&alice, "stated-hers", next.clone(), "admission_policy"),
+        (&none, "stated", alone(next), "invalid_input"),
+    ] {
+        let answer = reader.commit(target, vec![supersede(target, spec)]).await;
+        assert_eq!(answer, refused(word), "{} {target}", reader.session);
+    }
+    assert_eq!(daemon.tip(), tip, "a refused commit writes nothing");
     daemon.shutdown().await;
 }
 

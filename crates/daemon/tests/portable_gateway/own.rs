@@ -651,6 +651,16 @@ async fn a_seeding_line_with_an_author_rewrites_no_note_of_another_lineage() {
             assert_eq!(daemon.tip().await, tip, "a refused line wrote");
         }
         let second = send(correct, taken_by).await.expect(lineage);
+        // A line with an `author` that names the older print is refused for the lineage, and not as one that is gone.
+        if taken_by.is_none() {
+            let retire = json!({"retire": {"memory": named(&first)}});
+            let tip = daemon.tip().await;
+            for (author, word) in [(Some("alice"), "admission_policy"), (None, "not_found")] {
+                let refused = Err(SeedError::Rejected(format!("invalid: {word}")));
+                assert_eq!(send(retire.clone(), author).await, refused);
+            }
+            assert_eq!(daemon.tip().await, tip, "a refused line wrote");
+        }
         let found = decoded(&bob.find("second", 4).await);
         assert_eq!(found["results"][0]["key"], first.object_id, "{found}");
         let retire = json!({"retire": {"memory": named(&second)}});
