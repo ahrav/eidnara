@@ -4683,9 +4683,9 @@ the harness alone (`none`), a lookup by exact identifier and a keyword search
 `crates/eval-core/src/compare.rs` holds the form of what a run leaves in its
 directory, and the eight scores read from it. It reads text and names no file. Every
 object of the form is closed: a reader refuses a member that the form does not name.
-No driver writes a run's directory yet; the invented run under
-`crates/eval-core/testdata/compare/run-invented/` holds the form until one does
-(#2027).
+No driver writes a run's directory yet; the invented runs under
+`crates/eval-core/testdata/compare/`, `run-invented/` and `run-invented-stated/`,
+hold the form until one does (#2027).
 
 `manifest.json` states what the run was asked to do
 (`parse_comparison_manifest`):
@@ -4728,11 +4728,11 @@ lived. `sandbox` is `on` or `off`. `search_route` is `production` or
 `fixture_scan`, `search_admission` is any JSON value but null, and
 `fused_searches` is a list of true and false. `stored_memories` is a `count`, or
 `unseen` with a reason. `work_turns` holds a `basis`, `measured` or `estimated`,
-and for each scripted turn of history its `turn`, `requests`, `request_bytes` and
-`input_tokens`. Each member is optional and left out when absent, and the
-agreement of a cell compares none of them. Each later line is one task, named
-once, and the lines stand in the order in which the tasks were lived, since the
-last one holds the final readings of the upkeep:
+and in `turns` for each scripted turn of history its `turn`, `requests`,
+`request_bytes` and `input_tokens`. Each member of `run` is optional and left out
+when absent, and the agreement of a cell compares none of them. Each later line is
+one task, named once, and the lines stand in the order in which the tasks were
+lived, since the last one holds the final readings of the upkeep:
 
 | Member | Holds |
 | --- | --- |
@@ -4761,7 +4761,8 @@ for the [stage ledger](#stage-ledger), with `capture` as the one source.
 A refusal (`ComparisonRefused`) names the row, counted from the head as row 0,
 and the member, or the outermost one where a line does not write back as it was
 read, and repeats no value. A wrong `sha256` or `reason` in the manifest's `build`
-is named by the last member there. No member is named for a line that is not JSON,
+is named by the last member there. One in an entry of `binaries` is named by
+`digest`. No member is named for a line that is not JSON,
 that holds a number past the range of an `f64`, nests past the parser's limit, or
 escapes half of a surrogate pair, or that spells a whole row as an array. A
 record's line, or a whole manifest, over 4 MiB (`MAX_COMPARISON_LINE_BYTES`) is
@@ -4937,9 +4938,10 @@ workflow and of its age that the manifest asked for its means:
   upkeep of `none`.
 - `met`: the figure of each such cell keeps the bound.
 
-A median that is a lower bound alone, or a `tokens` figure whose `lower_bound` is true,
-gives the word that it proves: `not_met` where it is already past an `at_most` value,
-`met` where it already reaches an `at_least` value, and `not_measured` otherwise. That
+A median that is a lower bound alone, or a `tokens` or `upkeep_tokens` figure whose
+`lower_bound` is true, gives the word that it proves: `not_met` where it is already
+past an `at_most` value, `met` where it already reaches an `at_least` value, and
+`not_measured` otherwise. That
 holds also for a censored median to which the completed tasks give an upper bound. The
 same holds for two figures that are known within a range. A share of missed evidence
 lies between the share without its `unseen_inputs` and the share as counted. A
