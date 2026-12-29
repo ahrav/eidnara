@@ -12,10 +12,12 @@ mod head;
 mod native;
 mod queue_health;
 mod reading;
+#[cfg(test)]
+pub(crate) mod stepped_clock;
 pub(crate) mod switch;
 #[cfg(test)]
 pub(crate) use cite::CITATION_EVENT_KIND;
-pub(crate) use deleted::{CommitGate, DeletedSessions};
+pub(crate) use deleted::{CommitGate, DeletedSessions, MAX_DELETED_SESSIONS};
 pub(crate) use failures::entry_row as is_entry_row;
 pub(crate) use failures::is_record_id as is_memory_id;
 pub(crate) use failures::{DeleteFence, FailureMemo, is_failure_lineage};
@@ -2820,8 +2822,8 @@ impl HandlerCore {
     }
 
     /// `capture` of `session.status`. It is `"off"` where capture takes nothing of this session at the wish of the user: by
-    /// the last look at the user's own file, which each call of capture takes and each status that a user asks for, or by
-    /// what the bind turned off. A project's file that says no behind the bind stops none of these calls. It is `"on"` where
+    /// the last look at the user's own file, which each call of capture takes, the open of the store and each status that a user
+    /// asks for, or by what the bind turned off. A project's file that says no behind the bind stops none of these calls. It is `"on"` where
     /// `looked`, the look of this status, has found a yes, and `"unanswered"` where the file gave none in time. A status that
     /// took no look says neither, and neither does one of a deleted session. A session with other keys than the daemon's, or whose
     /// address for a model's provider is not the kept one or not stated, has capture off by no wish of anybody, and the others read what waits, so nothing is said of it. Which one that is hangs
@@ -2854,7 +2856,7 @@ impl HandlerCore {
         store: &MemoryStore,
         binding: &SessionBinding,
     ) -> Option<Value> {
-        let keeps_to = (binding.config.capture_keeps_to_session).then_some(&*binding.session);
+        let keeps_to = binding.capture_keeps_to();
         let queue = store.unprepared_for(&capture_project(binding), &binding.harness, keeps_to);
         let (count, oldest, others) = queue.ok()?;
         let mut waiting = json!({"count": count, "oldest_at_ms": oldest?});
@@ -2914,8 +2916,13 @@ struct CaptureWork {
     binding: SessionBinding,
     /// [`SessionBinding::reader`]: what the work reads, writes and has judged.
     reader: ProjectBinding,
+    /// The summarizer chain of the bound configuration. It is empty for an observational route, whose work names no model
+    /// and whose drained queue starts no judging.
     models: Vec<String>,
-    /// The statement-reading switch and model of the bound configuration.
+    /// Whether the client runs an extraction on a model of its own: that of an observational route, while the user's file
+    /// leaves it one.
+    runs_its_own: bool,
+    /// The statement-reading switch and model of the bound configuration, without the model for an observational route.
     reading: crate::config::StatementReadingConfig,
     /// The leases and the readings held for sources awaiting extraction.
     native: Arc<Mutex<native::NativeCaptureState>>,
@@ -2937,6 +2944,16 @@ struct CaptureWork {
 
 /// How long capture waits for the user's configuration file.
 const USER_FILE_ANSWERS: Duration = Duration::from_secs(2);
+
+/// The time that a look at the user's file goes by, and whoever waits for one: the machine's clock, and in a test one that
+/// the test steps where its thread holds one (`stepped_clock`).
+fn look_time() -> Instant {
+    #[cfg(test)]
+    if let Some(stepped) = stepped_clock::now() {
+        return stepped;
+    }
+    Instant::now()
+}
 
 /// How often a hand-in of messages puts its question where it has no answer: long enough to outlast a write that waits for
 /// SQLite's lock.
@@ -3016,13 +3033,15 @@ impl<Answer: Clone + Default + Send + 'static> UserConsent<Answer> {
             answer: Answer::default(),
         };
         let looks = Arc::new((Mutex::new(looks), Condvar::new()));
+        #[cfg(test)]
+        stepped_clock::wakes(&looks);
         Self(Arc::new(move || {
-            let until = Instant::now() + USER_FILE_ANSWERS;
+            let until = look_time() + USER_FILE_ANSWERS;
             let mut state = looks.0.lock().unwrap_or_else(PoisonError::into_inner);
             let mine = state.begun + 1;
             loop {
                 // An answer that comes later is none, and nobody starts a look that he would not wait for.
-                let left = until.saturating_duration_since(Instant::now());
+                let left = until.saturating_duration_since(look_time());
                 if left.is_zero() {
                     return Answer::default();
                 }
@@ -3079,6 +3098,7 @@ impl UserConsent {
 #[serde(deny_unknown_fields)]
 struct PreparedCapture {
     version: u32,
+    /// The model that the work named, and the empty string where it named none.
     model: String,
     #[serde(default)]
     existing: Vec<ExistingCaptureMemory>,
@@ -6513,7 +6533,7 @@ fn contest_statement(
     )
 }
 
-/// Marks the approved user statement `statement` contested by the live memory `later`, for a memory review that found a later statement replaces part of it. A `later` that is no live memory decision of `project`, or is a pasted block, marks nothing. The statement stays live and delivered and its line names the later memory, so the part that still stands keeps reaching sessions with the newer statement beside the replaced part. `Ok(None)` leaves the row as it is: a statement capture did not write, one the Kernel serves unapproved or above normal sensitivity, or one `later` already contests. `Conflict` when the statement changed after the review read it, or when its successor's id already holds a row.
+/// Marks the approved user statement `statement` contested by the live memory `later`, for a memory review that found a later statement replaces part of it. A `later` that is not a live memory decision of `project`, is a pasted block, or has a governing stale or disputed mark in this commit records no contest and leaves the row and any earlier contest unchanged. Otherwise the statement stays live and delivered and its line names the later memory, so the part that still stands keeps reaching sessions with the newer statement beside the replaced part. `Ok(None)` leaves the row as it is: a statement capture did not write, one the Kernel serves unapproved or above normal sensitivity, or one `later` already contests. `Conflict` when the statement changed after the review read it, or when its successor's id already holds a row.
 pub(crate) fn contest_reviewed_statement(
     envelope: &mut kernel::Envelope<'_>,
     project: &ProjectBinding,
@@ -6540,7 +6560,9 @@ pub(crate) fn contest_reviewed_statement(
     // the sentence change detection records in the commit that contests with
     // it is judged by its own decision kind.
     let observation = envelope.decisions_for_objects_in_commit(&[later.to_owned()])?;
-    if !matches!(observation.as_slice(), [row] if !is_pasted_text(row)) {
+    if !matches!(observation.as_slice(), [row] if !is_pasted_text(row))
+        || envelope.contest_observation_marked(later)?
+    {
         return Ok(None);
     }
     record_reviewed_contest(envelope, project, statement, later, recorded_at)
@@ -6998,9 +7020,11 @@ struct PendingContest<'a> {
 /// the rows the plan named. The contests run after every replacement and
 /// duplicate check of the commit, so a target is checked before any contest
 /// rewrites it. A target of `passed_over` takes no contest: the commit replaced,
-/// retired, or settled it, or the route's capture may not change it. A target is contested once, by the first memory that names it.
-/// `renamed` maps each statement this commit rewrote to the row that
-/// superseded it, so a contest names the observation's live row.
+/// retired, or settled it, or the route's capture may not change it. A governing
+/// stale or disputed mark on the observation's final row leaves the target and
+/// its existing contest unchanged; a later unmarked observation in the plan can
+/// still contest it. Each target takes at most one contest. `renamed` maps a
+/// statement this commit rewrote to its successor.
 fn contest_statements(
     envelope: &mut kernel::Envelope<'_>,
     plan: &Publication<'_>,
@@ -7069,25 +7093,28 @@ fn contest_statements(
             continue;
         }
         for (contest, target) in ready {
-            if !contested.insert(target.as_str()) {
+            if contested.contains(target.as_str()) {
                 continue;
             }
+            let observation = renamed
+                .get(&contest.observation)
+                .unwrap_or(&contest.observation);
+            if envelope.contest_observation_marked(observation)? {
+                continue;
+            }
+            contested.insert(target.as_str());
             let revision =
                 checked_capture_target(envelope, plan.project, plan.output, target, false)?;
-            if let (Some(revision), Some(statement)) = (revision, plan.earlier.get(target)) {
-                let observation = renamed
-                    .get(&contest.observation)
-                    .unwrap_or(&contest.observation)
-                    .clone();
-                if let Some(id) = contest_statement(
+            if let (Some(revision), Some(statement)) = (revision, plan.earlier.get(target))
+                && let Some(id) = contest_statement(
                     envelope,
                     plan,
                     (statement, revision),
-                    &observation,
+                    observation,
                     recorded_at,
-                )? {
-                    renamed.insert(target.clone(), id);
-                }
+                )?
+            {
+                renamed.insert(target.clone(), id);
             }
         }
         // A target already contested in this commit takes no second contest.
@@ -8220,6 +8247,7 @@ mod tests {
                 summary: "User stated: Deploy from main.".to_string(),
                 rationale: rationale.to_string(),
             },
+            attribution: Default::default(),
             created_commit_seq: 9,
             sensitivity: kernel::Sensitivity::Normal,
         };
@@ -16868,6 +16896,113 @@ mod tests {
             .unwrap();
     }
 
+    /// The prepared-plan format can hold both links. This fixture supplies them directly;
+    /// today's native submission keeps only the first before freezing.
+    #[test]
+    fn a_marked_first_observation_leaves_the_next_one_its_contest() {
+        const RULE: &str = "The gateway admits at most 300 clients at once.";
+        const FIRST: &str = "The deploy log says the gateway admits 400 clients at once.";
+        const SECOND: &str = "The client limit is 500 now, so the gateway admits more clients.";
+        let report = |text| CapturedMemory {
+            content: format!("Assistant reported: {text}"),
+            speaker: None,
+            ..memory(text)
+        };
+        for mark_first in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let project = ProjectBinding::new(dir.path());
+            let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+            let (source, output) = stated_job("job-rule", &[RULE.to_owned()]);
+            publish_plan(&kernel, &project, &source, &output);
+            let target = published_id(&source, 0);
+
+            let mut first_source = job("job-first-report");
+            first_source.role = "assistant".into();
+            first_source.text = FIRST.into();
+            let mut output = PreparedCapture {
+                memories: vec![report(FIRST)],
+                ..output
+            };
+            publish_plan(&kernel, &project, &first_source, &output);
+            let first = published_id(&first_source, 0);
+
+            let mut source = job("job-two-contests");
+            source.role = "assistant".into();
+            source.text = format!("{FIRST}\n\n{SECOND}");
+            output.existing = select_existing_memories(
+                &kernel,
+                &project,
+                &[CaptureMessage {
+                    id: source.message_id.clone(),
+                    role: CaptureRole::Assistant,
+                    text: source.text.clone(),
+                    own_id: true,
+                }],
+                &[None],
+                (16, 16 * 1024),
+            )
+            .unwrap();
+            assert!(output.existing.iter().any(|row| row.id == first));
+            assert!(
+                output
+                    .existing
+                    .iter()
+                    .any(|row| row.id == target && row.automatic)
+            );
+            output.memories = vec![
+                CapturedMemory {
+                    duplicate_of: Some(first.clone()),
+                    contests: vec![target.clone()],
+                    ..report(FIRST)
+                },
+                CapturedMemory {
+                    contests: vec![target.clone()],
+                    ..report(SECOND)
+                },
+            ];
+            let frozen = serde_json::to_string(&output).unwrap();
+            if mark_first {
+                dispose(
+                    &kernel,
+                    &project,
+                    &first,
+                    "stale-first",
+                    kernel::EventKind::MarkStale,
+                );
+            }
+            let receipt = publish_now(
+                &kernel,
+                &project,
+                &source,
+                &output,
+                &frozen,
+                SettlementOutcome::Settled,
+                &mut Vec::new(),
+            )
+            .unwrap_or_else(|error| panic!("mark_first={mark_first}: {error:?}"));
+            let second = published_id(&source, 1);
+            assert!(
+                object_state(&kernel, &second).is_some(),
+                "mark_first={mark_first}"
+            );
+            let successor = object_state(&kernel, &target)
+                .and_then(|state| state.object.superseded_by)
+                .unwrap_or_else(|| panic!("no contest was recorded: mark_first={mark_first}"));
+            let rows = kernel
+                .decisions_for_objects_as_of(&[successor], receipt.commit_seq)
+                .unwrap();
+            assert_eq!(rows.len(), 1, "mark_first={mark_first}");
+            let expected = if mark_first { second } else { first };
+            assert_eq!(
+                capture_rationale(&rows[0])
+                    .contested_by
+                    .map(|contest| contest.memory),
+                Some(expected),
+                "mark_first={mark_first}",
+            );
+        }
+    }
+
     fn dispositions(
         kernel: &kernel::KernelStore,
         ids: &[&String],
@@ -22008,6 +22143,7 @@ mod tests {
                 summary: summary.to_owned(),
                 rationale: rationale.to_string(),
             },
+            attribution: Default::default(),
             created_commit_seq: 9,
             sensitivity: kernel::Sensitivity::Normal,
         };
@@ -22051,6 +22187,7 @@ mod tests {
                 summary: "User stated: Tag every release.".to_owned(),
                 rationale: rationale.to_string(),
             },
+            attribution: Default::default(),
             created_commit_seq: 9,
             sensitivity: kernel::Sensitivity::Normal,
         };
@@ -22098,6 +22235,7 @@ mod tests {
                     summary: "User stated: Tag every release.".to_owned(),
                     rationale: rationale.to_string(),
                 },
+                attribution: Default::default(),
                 created_commit_seq: 9,
                 sensitivity: kernel::Sensitivity::Normal,
             };

@@ -363,7 +363,7 @@ Required compact canonical request:
 
 Optional `consumer_identity` is `{module_id, launch_nonce}`. Optional `consumer_capabilities` is an array of strings. Optional `admission_facts` is any bounded JSON value. Managed callers may include `identity.credential_fingerprints`, a provider-to-HMAC map derived from the authenticated connection bearer and the owner's selected credential source. The derived key is `HMAC-SHA256(connection_key, "eidnara-model-execution-credential")`; each value is `HMAC-SHA256(derived_key, preimage)` rendered as 64 lowercase hex. The `harness-provider-source` preimage encodes every field as `<decimal UTF-8 byte length>:<bytes>`: the canonicalization tag, the harness, the canonical provider, and the source kind. Source kind `env` then appends each row entry in row order as name, value byte length as decimal text, and value, omitting an empty or absent optional token. Source kind `aws_profile`, used for `amazon-bedrock` when the owner selected an AWS profile, appends `profile`, `region`, `config_file`, `credentials_file`, and `sso_cache_root`; it carries no token, graph digest, or host-minted identifier, so token rotation keeps the claim and a bearer change replaces it. A harness that calls the provider at another address than the provider's own, or that has not said yet at which, claims it by 64 zeros, whether it has a credential for it or not. No HMAC gives that value. A host calls each provider itself, so it answers `"differs"` to that claim, whether it holds a credential for the provider or not, refuses the model calls of the route by that provider, and never takes it for the first claim described below. The host recomputes the claim per bearer and compares in constant time. Values are protocol-internal and never credentials. Absence means no claim/capability/facts; it is not a denied claim. The bearer key remains authority. The response may carry `credential_differences`, an object with one member for each provider whose credential is not the same on both sides: `"differs"` where both hold one, `"absent_on_host"` where only the route claims one, `"absent_on_route"` where only the host holds one. For a provider that the host holds no credential for, the first claim that an accepted route of the harness makes for it stands in its place for as long as the host runs, and a refused `route.open` leaves that place free: a route with that claim reads `"absent_on_host"`, and one with any other claim reads `"differs"`. The object names no provider that neither side holds a credential for: a route that claims none for a provider and finds no word for it here knows that the host holds none either. The host compares for the request's harness, whatever the target. An empty object says that every provider agrees. An absent member says that nothing was compared, as for a harness other than `opencode` and `pi`, and a client MUST NOT read it as agreement. A host started without any credential answers one of these two for each claimed provider. The member is diagnostic: it holds no claim and no credential, and the route binds whatever it says. A client ignores a provider or a value it does not know. The response may also carry `address_differences`, an object with one member for each of the four providers of Section 7.1 for which the route brings no entry of `identity.provider_addresses` (below), or brings another than the host keeps for the harness: `"absent_on_route"` where the route has none, whether the host keeps one or not, and `"differs"` where the route has an entry and the host keeps another. An entry of the route for a provider of which the host keeps none has no member. The host compares for the request's harness, whatever the target, once it has kept what the route brings first. An empty object says that the route has an entry for each of the four and that none differs from a kept one; it says neither that the host keeps one nor that a call would be made. An absent member says that nothing was compared, and a client MUST NOT read it as agreement. On an accepted `route.open` of `opencode` or `pi` the host sends the member, also where it is empty. It holds no address and no claim, and the route binds whatever it says. A credential's word and an address's word are two facts, and a provider can have both. A client ignores a provider or a value it does not know.
 
-Managed callers may also include `identity.provider_addresses`, a map from a provider to where the caller's harness sends that provider's calls: an address, where the harness's own configuration changes nothing of the provider but the address, or `not_moved`, where the harness sends them to the provider's own address, or for a provider that the harness's configuration only switches off or that the user has no credential for, which it does not call. For `amazon-bedrock` the value is `not_moved` alone, and it says that the harness's own configuration of its providers names no other address for it than the one its environment names; where the calls of the host's Pi children go is the `bedrock` object's to say (Section 13.7). Where the harness's own configuration moves it, the caller states no entry, and the host makes no Bedrock call for that route. A provider without an entry is one of which the caller states nothing, and the host reads it neither as `not_moved` nor as an address; `null` in the member's place reads as an absent member, and an empty object states nothing. A member that is neither an object nor `null`, a member or a key stated twice, a key outside the four or a value outside the form of Section 7.1 refuses the whole `route.open` as `invalid_control_request`, with a fixed message that holds no part of the member, so a caller states no entry for an address outside that form. The host keeps in memory, for each harness and provider, the first entry that an accepted route of the harness brings under a claim for that provider that is the host's own, or that is the first claim standing in the host's place (above), for as long as it runs. A route without an entry for the provider leaves that place free, and so do a refused `route.open` and a route whose claim for the provider is another, the 64 zeros included, or is missing: such a route states its entry for itself alone. An entry of a route agrees with the kept one where both are `not_moved` or both are the same bytes; a missing entry agrees with nothing, and no entry agrees where the host keeps none. The host makes a route's model call for a provider only where the route's claim for it is the host's own, the route's entry for it agrees with the kept one, and that entry is `not_moved`. The daemon's own route for a model call carries the entries of the binding that the call is made for where the two name one harness, and none where they name two. An address grants no authority and can hold a secret in its path: no log and no error holds one, and a status shows no more of it than Section 7.6 says.
+Managed callers may also include `identity.provider_addresses`, a map from a provider to where the caller's harness sends that provider's calls: an address, where the harness's own configuration changes nothing of the provider but the address, or `not_moved`, where the harness sends them to the provider's own address, or for a provider that the harness's configuration only switches off or that the user has no credential for, which it does not call. For `amazon-bedrock` the value is `not_moved` alone, and it says that the harness's own configuration of its providers names no other address for it than the one its environment names; where the calls of the host's Pi children go is the `bedrock` object's to say (Section 13.7). Where the harness's own configuration moves it, the caller states no entry, and the host makes no Bedrock call for that route. A provider without an entry is one of which the caller states nothing, and the host reads it neither as `not_moved` nor as an address; `null` in the member's place reads as an absent member, and an empty object states nothing. A member that is neither an object nor `null`, a member or a key stated twice, a key outside the four or a value outside the form of Section 7.1 refuses the whole `route.open` as `invalid_control_request`, with a fixed message that holds no part of the member, so a caller states no entry for an address outside that form. The host keeps in memory, for each harness and provider, the first entry that an accepted route of the harness brings under a claim for that provider that is the host's own, or that is the first claim standing in the host's place (above), for as long as it runs. A route without an entry for the provider leaves that place free, and so do a refused `route.open` and a route whose claim for the provider is another, the 64 zeros included, or is missing: such a route states its entry for itself alone. An entry of a route agrees with the kept one where both are `not_moved` or both are the same bytes; a missing entry agrees with nothing, and no entry agrees where the host keeps none. The host makes a route's model call for a provider only where the route's claim for it is the host's own, the route's entry for it agrees with the kept one, and that entry is `not_moved`. The daemon's own route for a model call carries the entries of the binding that the call is made for where the two name one harness, and none where they name two. The memory reviewer's calls under the deployment owner's activation record (Section 7.6) belong to no route: the host makes one for a project only while that project has an open route of `opencode` or `pi` to the `context` module and each such route states `not_moved` for the provider of the call, and for `amazon-bedrock` only where the `bedrock` object names no `endpoint`. An address grants no authority and can hold a secret in its path: no log and no error holds one, and a status shows no more of it than Section 7.6 says.
 
 Optional `identity.principal` names the principal on whose behalf the route is opened. A client writes the member only where it names a principal, so the compact canonical request above, which names none, stays 167 UTF-8 bytes. The member is a claim that any holder of the connection key may make with any value; it is not the local security principal of Section 2, and it grants nothing. It selects which records the route serves: a record that the daemon keeps for one principal alone is served only on a route of the record's project that names that principal, and on a route that names another principal or none it is treated as a record of another project is. An `erase_project` includes such a record even on a route of the project that names another principal or none (Section 7.17).
 
@@ -391,7 +391,7 @@ The direct profile routes exactly three static target pairs. Classification runs
 
 A successful classification carries the validated typed target into the handler bind, so the composite dispatches on host-validated data and never re-parses the client body. The LocalEmbeddings target stays in this matrix even when its model bundle is missing or invalid: classification still succeeds, the bind is invoked, and the component rejects it with terminal `artifact_invalid` (Section 7.5.1). The ModelExecution component serves the five-operation LLM-run management protocol consumed by `HistorySummarizerProducer` (`session.send`, `session.subscribe`, `run.status`, `run.cancel`, `session.delete`); its application protocol is specified by the ModelExecution component that implements it, not this section. That protocol's load-bearing properties for this profile are: run lifetime is detached from transport lifetime (waiter loss never stops a run; only `run.cancel`, `session.delete`, or host shutdown does, and each terminates and reaps the complete harness subprocess group before settling), run state is process-local and bounded (a restarted host reports old run IDs as strict `missing`), and subprocess execution is confined to the hardened OpenCode/Pi adapter trust boundary (no shell, private prompt delivery, provider-scoped child environment, bounded redacted output). Before `session.send` creates a run, ModelExecution checks the requested provider's credential and the route's entry of `identity.provider_addresses` for it as Section 13.7 says, by what the route stated when it was opened; a send that it refuses returns `credential_unavailable` with the subreason and spawns no child. The subreason is the closed credential subreason of a missing, oversize, unsupported or changed row, or `provider_address_mismatch` where the credential is the host's own and the entry allows no call. Only a host that verifies credentials sends that code. A caller sends the text to no other provider for it, since the user has not asked for that, so each of the daemon's chains of models ends there. On `session.send`, `harness_unavailable` says that the harness itself cannot run, whatever the provider, and it is answered before the credential and the entry are looked at. A ModelExecution bind additionally requires harness `opencode` or `pi`; any other harness is rejected at bind with `invalid_identity` and no run state. Dynamic routing, provider discovery, and `internal_service` routing remain outside this document.
 
-The direct component exposes no `thalamus` resolver route. A facade request without an explicit or route-bound session returns the existing typed `session_unresolved` result locally and opens no resolver transport route. Bound sessions retain their proven direct path, and a session with transform lineage under another root is refused on this one with `session_unresolved` and the message `this session's context lineage belongs to another project root; start a new session in this directory.` The Context methods `session.delete` and `session.status` answer the same refusal on a bound route where the session has transform lineage under another root and the daemon holds no accepted transform of it on the route's own; a refused call changes nothing of the session. Transform lineage for a session is any of: a transform the host accepted on a root in this process, durable transform cache state for the session, or a live transform route bound for it; a session is proven on a root only by lineage on that root. A bound session with no transform lineage at all (a session that has not yet sent an accepted transform) is the conversation directly: nothing contradicts the route-bound identity, and the plugins bind the harness's own session id. The same rule applies to every harness the direct component admits; `harness` is a scoping claim, not authority (Section 2).
+The direct component exposes no `thalamus` resolver route. A facade request without an explicit or route-bound session returns the existing typed `session_unresolved` result locally and opens no resolver transport route. Bound sessions retain their proven direct path, and a session with transform lineage under another root is refused on this one with `session_unresolved` and the message `this session's context lineage belongs to another project root; start a new session in this directory.` The Context methods `session.delete`, `session.status`, `session.recomp`, `session.flush`, `session.wrapup`, `todo_state.set`, `agent_drops.append`, `guidance.get`, `manifest.get` and `state_sync` answer the same refusal on a bound route where the session has transform lineage under another root and the daemon holds no accepted transform of it on the route's own; a refused call changes nothing of the session. The Context methods `status`, `health` and `diagnostics` answer it too where the request names a string `session_id`, which MUST be the route's bound session: a route bound to another session answers `session_mismatch`, and an unbound route `route_unbound`. Transform lineage for a session is any of: a transform the host accepted on a root in this process, durable transform cache state for the session, or a live transform route bound for it; a session is proven on a root only by lineage on that root. A bound session with no transform lineage at all (a session that has not yet sent an accepted transform) is the conversation directly: nothing contradicts the route-bound identity, and the plugins bind the harness's own session id. The same rule applies to every harness the direct component admits; `harness` is a scoping claim, not authority (Section 2).
 
 ### 7.3 `catalog.list`
 
@@ -751,6 +751,8 @@ text, an identity, a path, a digest, or a project.
 | `refused_queue_full`, `refused_resident_short`, `refused_window_too_large`, `refused_shutting_down` | unsigned integer | windows refused before or at handoff, by reason; `refused_resident_short` also counts jobs whose unit copies the capture budget refused |
 | `completed`, `discarded`, `session_invalidated`, `kernel_unavailable`, `deadline`, `kernel_error`, `worker_panicked` | unsigned integer | job ends by reason |
 | `adapter_refused` | unsigned integer | native records the adapters refused |
+| `transient_source_capture` | unsigned integer | source captures skipped because the result was transient |
+| `transient_failed_command` | unsigned integer | failed-command records skipped because the result was transient |
 | `units_published`, `units_replayed`, `units_memo_skipped`, `units_deferred`, `units_unit_too_large`, `units_identity_conflict`, `units_refused_terminal`, `units_refused_retryable`, `units_superseded` | unsigned integer | unit dispositions |
 | `active`, `draining` | unsigned integer | jobs holding the publication slot, reported as `draining` once shutdown began |
 | `retained_bytes` | unsigned integer | bytes the capture budget holds now |
@@ -834,9 +836,19 @@ message counts as one. The next session of that queue sends them, under the
 credentials that it has. `in_other_sessions` is how many of them waited when the daemon was
 started and are of other sessions, so that this one does not get them: it shows
 a credential that the daemon has none for (`absent_on_host`, Section 7.2). Their
-own session gets them, and so does one that shows no such credential. The member
+own session gets them, and so does one that shows no such credential. On an observational route (Section 8.2) `in_other_sessions` counts each of the `count` sources that is of another session, whenever it was queued, and that session alone gets it. The member
 is absent where there is none.
 `waiting_messages` is absent where none waits.
+
+`session.status` can also carry `model_usage`, the daemon's observed, settled model runs. Its object has `since_ms` (the daemon's start time in Unix milliseconds) and `session` and `project` arrays; an empty array is omitted, and with neither array the member is omitted. `session` has only a `summary` row for the route's bound project, harness and session. `project` can have `sorting` and `review` rows for its bound project, one per kind. OpenCode leaves the project rows out, without a notice, where no read has named the session's folder and it asked the daemon about a fallback. No observed call means no row, not a zero measurement.
+
+Each row has `kind`, `calls`, `unreported` (counted runs without a usable token report) and `refused` (counted runs whose whole answer was cut at the output cap or refused by the answer parser). Provider errors, cancellations, withdrawn consent and failed commits are not parser refusals. A run that stops before the host releases the harness child to execute, or otherwise proves no request was sent, contributes nothing. `run_started` alone proves no dispatch. One acknowledged run can be counted at most once, regardless of replay; a run with unknown dispatch, a missing receipt or an in-harness retry need not be represented. After account eviction or session deletion a restarted count can have its own `since_ms`; a late receipt cannot reopen an old account. A deleted session ID is counted again only once the daemon has restarted or has seen 4,096 further deletions. A run that could not reach its provider still counts, as one without a report. Counts are process-local, bounded to 256 session and 64 project accounts, and are not billing records.
+
+A row may carry `input`, `output`, `cache_read` and `cache_write` together, for its reported tallies alone. Input excludes the two cache counts. Status shows **output tokens, with the model's reasoning**, counted once. The counts and the sum of input and both cache counts must fit exact JSON integers (at most `2^53 - 1`). The combined input and the output must both be positive; an uncached input of zero is valid with a cache read or write. A call with zero combined input or zero output has no report. The four fields are omitted where no tally was reported or an aggregate overflows; a later report does not restore an overflowed sum.
+
+A ModelExecution `run_finished` or model-scope `error` unit can carry optional `usage` beside `run_id`, with those same four counts for the deciding attempt alone. A credential-source error carries no report. OpenCode adds separately reported reasoning only after finding positive written output. A complete tally from its `content-filter` step can accompany that model error even when no answer text is delivered; a different cause of failure does not inherit the tally. Pi's reported output already includes reasoning. A Pi error that carries the provider's structured content-filter stop and a complete final tally can likewise report usage without answer text. This applies to Bedrock's ConverseStream metadata and to the terminal report from the OpenAI Responses adapters. Pi does not count an opening tally from an error or aborted stream as final. A report with no evidence of written output is omitted; neither a reported normalized tally nor the call count proves what the provider billed. Invalid or missing telemetry does not change the answer or its cleanup.
+
+Only daemon-run summary, sorting and hosted review are counted. Direct requests for review under the owner's recorded approval and harness-run calls, including capture, typed classification and `/eidnara-aug`, are excluded. Once the daemon observes its recorded-only review gate open, `recorded_review_usage_excluded: true` remains present until restart, even without `model_usage` and after the gate closes or its evaluation goes stale. Switched review on its own does not set it. This is an exclusion notice, not proof that a project made a direct review call.
 
 `capture` stands beside it, also where nothing waits. It is `"off"` where capture
 takes nothing of this session and the session gives nothing that waits to a model:
@@ -856,9 +868,8 @@ no wish of the user, for one whose capture an address's word withholds (Section
 13.7), for one that the daemon knows as deleted, unless the member says
 `"off"` of it, and where the store does not keep the user's word. A consumer that does
 not hand in what is said, as in a subagent's session, says nothing of `"on"` and
-`"unanswered"`. While the user's file says no, nothing is queued and so nothing
-expires; behind a no of the project alone, an enqueue of another one can still expire
-what waits.
+`"unanswered"`. While the user's file says no, nothing is queued; what waits can still
+expire (`memory.capture`, Section 7.9).
 
 It reports the models of a session's
 last failed summarizer run as `history_summarizer.model_failures`: an array of
@@ -876,7 +887,7 @@ while it is present.
 | field | type | rule |
 | --- | --- | --- |
 | `model` | string | the model as the configuration names it, `provider/id`, with a part that looks like a secret replaced, and then cut at a character boundary to 512 bytes of serialized JSON without the quotes |
-| `cause` | string | `credential_missing`: the run was refused for its credential or for the address of the session's calls: the daemon has no credential for the provider, or another one than the session, or makes no call by what the session's route stated of where its harness calls the provider (Section 13.7). `credential_refused`: the provider did not authorize the call: it refused the credential, or the credential has no access to the model. `aws_login`: the daemon's AWS profile needs a new login. `aws_credentials`: the AWS profile gave no credential for another reason. `provider_unsupported`: the daemon calls no model of this provider. `unavailable`: the provider was busy, over a limit, or gave no answer in time. `refused`: the call was refused for good, as for a name the provider does not know, a name that is not in the form `provider/id`, or a model that the account has no access to. `harness_unavailable`: the run was refused for its harness, of which the daemon can lack a verified copy, or did not verify one in time; the reason itself is not reported. `too_long`: the request was longer than the model takes, or than the host takes for a run. `unusable_answer`: validation refused the answer, or the provider ended it, as by its content filter. `unknown`: none of these is known, as where the host or the harness lost the run, or the connection to the provider failed or broke off. A consumer treats any other value as `unknown` |
+| `cause` | string | `credential_missing`: the run was refused for its credential or for the address of the session's calls: the daemon has no credential for the provider, or another one than the session, or makes no call by what the session's route stated of where its harness calls the provider (Section 13.7). `credential_refused`: the provider did not authorize the call: it refused the credential, or the credential has no access to the model. `aws_login`: the daemon's AWS profile needs a new login. `aws_credentials`: the AWS profile gave no credential for another reason. `provider_unsupported`: the daemon calls no model of this provider. `unavailable`: the provider was not reached, was busy, over a limit, or gave no answer in time. `refused`: the call was refused for good, as for a name the provider does not know, a name that is not in the form `provider/id`, or a model that the account has no access to. `harness_unavailable`: the run was refused for its harness, of which the daemon can lack a verified copy, or did not verify one in time; the reason itself is not reported. `too_long`: the request was longer than the model takes, or than the host takes for a run. `unusable_answer`: validation refused the answer, or the provider ended it, as by its content filter. `unknown`: none of these is known, as where the host or the harness lost the run, or the connection to the provider failed or broke off. A consumer treats any other value as `unknown` |
 | `content_filter` | boolean | present, and then `true`, only where the provider's content filter ended the answer, by a word that is known for one; `cause` is `unusable_answer` there |
 | `over_host_bound` | boolean | present, and then `true`, only where the request was over the 512 KiB that the host takes for a run, so that no model was asked; `cause` is `too_long` there |
 
@@ -918,8 +929,9 @@ last read failed or took longer than one second, or the last sample is older
 than five minutes. The first five fields name one state each, and their sum is
 the count of pending sources: a source is counted under the first of `leased`,
 `prepared`, `paused`, `retrying` and `waiting` that holds of it. `given_up`
-counts abandoned sources that the store still holds, so it stands across a start
-of the daemon and falls when an enqueue deletes one, more than 30 days after its
+counts the abandoned sources that its row below names and that the store still
+holds, so it stands across a start of the daemon and falls when an enqueue or the
+host's maintenance pass deletes one (Section 7.9), more than 30 days after its
 abandonment, or when one is deleted with its session. `stored`, `ended` and
 `refused` start at zero when the daemon opens its store.
 
@@ -1159,8 +1171,8 @@ message that the plugin can lay to no event keeps Pi's stamp. OpenCode names no 
 calls once it has prepared the command and the hooks of earlier plugins are done, and any other command is of its
 message's `time.created`, which comes behind that. What the user typed in answer to OpenCode's `question` tool carries
 that part's `state.time.end`, and a comment on a line its message's value. Each fragment of a split message carries the
-message's value, and a plugin leaves the member out where its harness gives none. It decides only behind a time that
-the user had capture off (below).
+message's value, and a plugin leaves the member out where its harness gives none. It decides only behind a time that the
+user had capture off and behind a change of the user's own file or of a link on the way to it (below).
 
 Reasoning, tool output, and synthetic summaries are excluded, except the typed
 answers of OpenCode's `question` tool and the comment of an OpenCode line-comment
@@ -1300,15 +1312,16 @@ identities queued before refusal; on `store_failed` an empty `accepted` does not
 prove that nothing was queued. A conversation previously captured under a
 different project, or under another principal or none, cannot be captured here while any of its capture
 identities is retained: pending sources until they finish or expire, completed ones for at least 30 days after their
-first enqueue, abandoned ones for at least 30 days after their abandonment, by the host's clock and until an enqueue deletes them (below) or their session is deleted. Unacknowledged input
+first enqueue, abandoned ones for at least 30 days after their abandonment, by the host's clock and until a prune deletes them (below) or their session is deleted. Unacknowledged input
 must remain available for retry, but for a command's line that the OpenCode plugin offers under an id of its own making (above). Limits are 1,024 pending sources per project, counted apart for each principal and for the routes that name none,
-and 8,192 overall. A pending source that holds no frozen plan can expire once more than seven days have passed since its first enqueue, by an enqueue of its own queue (below), and once more than 30 days have passed, by an enqueue of any other: its text is released, and it stays as an abandoned source with the error `source_expired`. The seven days hold where a route of that queue has asked for work with a `memory.capture.next` that read the queue, an hour or longer before the enqueue runs, by the host's clock, since the host was started and with no 24 hours between two such calls or between the last of them and the enqueue. Until then the 30 days hold for its own enqueues too, so what waited while the user worked elsewhere is asked for before it can expire. An enqueue does this at most once an hour, before it counts the pending sources against these limits, for up to 256 sources, oldest first. It reads the clock of the host, and keeps the reading when it is the first enqueue after the store opens or when that clock stands an hour or more from the last kept reading, ahead or behind; such an enqueue may expire nothing. So it expires nothing at the first enqueue after the store opens, nor when that clock stands behind its reading at the last such enqueue or more than two hours ahead of it; the next such enqueue, an hour later, can; while that clock stands less than an hour behind that reading, the reading stays and the hour counts from it. A source that was queued before the clock moved ages by that move too, and so does a retained identity. A source can expire while its extraction is out: the answer then stores nothing for it and settles the rest of its batch. A message offered again while its identity is retained is named in `jobs` and stores nothing, also when its text was dropped. An enqueue that can expire sources (above) also deletes each identity whose 30 days had already passed at the last enqueue before it that kept its reading, and a message is queued anew when it is offered after that; an enqueue that can expire nothing deletes none.
+and 8,192 overall. A pending source that holds no frozen plan can expire once more than seven days have passed since its first enqueue, by an enqueue of its own queue (below) or by the host's maintenance pass, and once more than 30 days have passed, by an enqueue of any other queue as well: its text is released, and it stays as an abandoned source with the error `source_expired`. The seven days hold where a route of that queue has asked for work with a `memory.capture.next` an hour or longer before the enqueue or the pass runs, by the host's clock, since the host was started, with no 24 hours between two such calls or since the last one. A call counts here once it reads the queue: one that is answered ahead of that, as with `disabled` by its first look at the user's file or with `pending` while another call holds the lease of that queue, does not. Until then the 30 days hold for its own enqueues and for the pass too, so what has waited for less than 30 days while the user worked elsewhere is asked for before it can expire. An enqueue holds every other queue to the 30 days, also one that was asked for work for an hour; the pass holds each to its own age. This is a prune. An enqueue runs it before it counts the pending sources against these limits, and the maintenance pass runs it with no enqueue; the two together run it at most once an hour, for up to 256 sources, oldest first. A maintenance pass begins 30 seconds behind the end of the one before it, or sooner. Both read the clock of the host and share one kept reading: an enqueue or a pass keeps its reading, and runs the prune, when it is the first of either after the store opens or when that clock stands an hour or more from the last kept reading, ahead or behind; such a prune may expire nothing. So a prune expires nothing when it is the first after the store opens, whichever runs it, nor when that clock stands behind the last kept reading or more than two hours ahead of it; the next prune, an hour later, can; while that clock stands less than an hour behind that reading, the reading stays and the hour counts from it. While a `memory.capture.next` is about to hand work out, a prune that could expire sources is left to a later enqueue or pass, and no reading is kept. A source that was queued before the clock moved ages by that move too, and so does a retained identity. A source can expire while its extraction is out: the answer then stores nothing for it and settles the rest of its batch. A message offered again while its identity is retained is named in `jobs` and stores nothing, also when its text was dropped. A prune that can expire sources (above) also deletes each identity whose 30 days had already passed at the last kept reading before it, and a message is queued anew when it is offered after that; a prune that can expire nothing deletes none.
 
 A connected harness requests work with the common envelope and
 `method: "memory.capture.next"`; optional `model` is the session's native model, validated as a provider/model
 identifier. A `work` item names a model of the configured history-summarizer model chain, or, for a statement
 reading or a change reading, `memory.statement_reading.model` when it is set. While the chain is empty the host
 issues no lease, and a call that finds a source waiting answers `pending`.
+Section 8.2 gives the exceptions of an observational route, here and in the rest of this section: its work is made from the queued sources of its own session alone, waits for no chain and names no `model`, its submit carries none, and its drained queue starts no judging.
 Pi omits `model` when the session's model is a Pi virtual model. The host reserves
 at most one batch per queue (below), with at most 16 reservations
 overall, and then attempts already-frozen commits, which need no model.
@@ -1617,7 +1630,7 @@ A `ready` reply, and a `pending` one that read the queue, hold the counts
 history-summarizer model chain is empty, such a reply also holds
 `oldest_unread_at_ms`: when the oldest source of the route's queue that
 can expire (`memory.capture`, above) was first queued. It is absent where no
-such source waits: what waits elsewhere is kept for 30 days. A plugin tells the user once in a process
+such source waits in that queue. A plugin tells the user once in a process
 when that was four days ago or longer.
 
 `ready` and `pending` can carry `rejected_repeats`, an array of memory ids: the user of the calling session stated again,
@@ -2200,7 +2213,7 @@ source of that queue was answered since the first such end of the
 source, or since the daemon started, the hold is half an hour at first and twice
 as long each time, up to six hours. The next extraction that is answered for
 another source ends it and gives the source the place back that such holds have
-cost it. An answer that nothing can be read from ends none. A daemon start ends
+cost it. An answer that nothing can be read from ends none. On an observational route (Section 8.2), the rules for the length of the hold and for ending it with an answer count only extractions answered for another source of the same session of that queue. A daemon start ends
 the hold. Behind it the dispatches of a source whose last extraction ended so
 stand for these ends, but for those of its recorded failures, which count towards
 a hold as above. The store does not keep their order, so the source can go behind
@@ -2248,9 +2261,10 @@ of their harness asked for work that does not get those of others
 (`in_other_sessions` of `session.status`), and the daemon saw no such request of
 their own. It keeps the first 256 sessions that ask so and sees no session that
 only opens, so the number is no word on what the user opened. `given_up_elsewhere`
-stands beside the two with how many others expired by an enqueue of another
-queue (above), behind their 30 days. It names no project. Each
-of the two is absent where there is none.
+stands beside the two with how many others expired behind their 30 days, by an
+enqueue of another queue (above), or by the host's maintenance pass where no route of
+their queue had asked for work since the host was started, or none in the last 24 hours.
+It names no project. Each of the two is absent where there is none.
 
 Both methods take the optional boolean `unattended`, absent for false. A client sends it as true where nobody sees a
 notice: in `opencode run`; in an OpenCode server while no terminal of Eidnara's plugin is connected to it, be it that of
@@ -2349,32 +2363,42 @@ alone, that answer of `memory.capture`, `next` or `submit` has `"unread": true` 
 nothing of what the user wants. A client tells the user of it once, and once more where an answer in between shows that
 the file was read, which a `disabled` without the member does not. One that does not know the member takes the answer
 for the user's own no. Where a yes follows on a no, whoever brought it about, the daemon keeps that the user has not
-been told. Each `accepted` of `memory.capture` has `"came_on_ms"` then, the time from which on every session is read. A
-client tells the user, and once somebody has seen it, it sends `memory.capture` with that time as `told_ms` and without
-`messages`. The answer is `accepted` with an empty `jobs`, and the member is gone from the next one. A `told_ms` of
-another time changes nothing. Two clients can both tell it before the daemon hears of the first. Where the last look of
-`next` is a no, the batch went to nobody, and the daemon takes the record of its dispatch back; where the store refuses
-that write, the attempt stays counted and the log says so. Each look is a sample: what it let in is finished, what is
-queued stays queued, and a call that a harness has begun is not cancelled. The looks of `next` at that file, ahead of a
-batch and behind the record of its dispatch, find its models as well. An extraction goes to no model of the route's bind
-that the file no longer names in its summarizer chain, and a statement reading or the reading of what a statement
-changes to none that it names neither there nor, where that is on, for the statement reading. The next one of the chain
-takes the place of such a model, and the chain that of the reading's own model. Neither of the two readings goes to any
-model where the file turns it off by now, and the message then goes to its extraction. With none left, and for a model
-that is taken out while the batch is made ready, the answer is `pending`, no dispatch is recorded, and the queue waits
-for a session that is opened behind the change. A batch whose request is cancelled during the last look goes to nobody
-either, and its record and its lease are given back. What is said meanwhile is not taken later either, in whichever
-session. The daemon keeps one time for the user's file, in its store, and each look at the file that has its answer
-changes it: those above, one of a session review, and one of a transform whose primary session was bound with capture
+been told. Each `accepted` of `memory.capture` has `"came_on_ms"` then, the settled time (below), which a later change
+of the file does not move. Where no look has met a no, no `came_on_ms` tells that a change of the file passes messages
+over. A client tells the user, and once somebody has seen it, it sends `memory.capture` with that time as `told_ms` and
+without `messages`. The answer is `accepted` with an empty `jobs`, and the member is gone from the next one. A `told_ms`
+of another time changes nothing. Two clients can both tell it before the daemon hears of the first. Where the last look
+of `next` is a no, the batch went to nobody, and the daemon takes the record of its dispatch back; where the store
+refuses that write, the attempt stays counted and the log says so. Each look is a sample: what it let in is finished,
+what is queued stays queued and can still expire (`memory.capture`, above), and a call that a harness has begun is not
+cancelled. The looks of `next` at that file, ahead of a batch and behind the record of its dispatch, find its models as
+well. An extraction goes to no model of the route's bind that the file no longer names in its summarizer chain, and a
+statement reading or the reading of what a statement changes to none that it names neither there nor, where that is on,
+for the statement reading. The next one of the chain takes the place of such a model, and the chain that of the
+reading's own model. Neither of the two readings goes to any model where the file turns it off by now, and the message
+then goes to its extraction. With none left, and for a model that is taken out while the batch is made ready, the answer
+is `pending`, no dispatch is recorded, and the queue waits for a session that is opened behind the change. A batch whose
+request is cancelled during the last look goes to nobody either, and its record and its lease are given back. What is
+said meanwhile is not taken later either, in whichever session. Where no look has met the no, what gives no time can be
+taken later, and so can each message where the file was removed since or gave its place to one of an earlier change. The
+daemon keeps one time for the user's file, in its store, and each look at the file that has its answer can change it:
+those above, one that the daemon takes as it has opened its store, one of a `session.status` with `"looks": true`, one
+ahead of a new summary, one of a session review, and one of a transform whose primary session was bound with capture
 off, but for the minute behind a look that found a no and while another such look runs. A no is noted with the time at
-which its look began. The first yes behind it settles the time from which on every session is read: 20 ms behind the
-last change of the file or of a link on the way to it, by its stamp, a second more where the file system keeps whole
-seconds alone, or the time of the look where that stamp is no later than the last no, and where `eidnara.jsonc` held
-that no and an `eidnara.json`, which nobody reads beside it, says yes now. A file that does not answer in time settles
-nothing, also where its answer comes later: the operation takes nothing, and what the harness offers again is taken. The
-time never goes back. What was said at or before it, or gives no time, is passed over: `memory.capture` answers
-`accepted` with no id for it in `jobs`, so its place counts as taken, a failed command that was called or that ended by
-then and a named file write nothing, and a session review neither sends nor uses it. That review asks the file itself:
+which its look began. The first yes behind it settles a time for every session: 20 ms behind the last change of the file
+or of a link on the way to it, by its stamp, a second more where the file system keeps whole seconds alone, or the time
+of the look where that stamp is no later than the last no, and where `eidnara.jsonc` held that no and an `eidnara.json`,
+which nobody reads beside it, says yes now. A file that does not answer in time settles nothing, also where its answer
+comes later: the operation takes nothing, and the next look that has its answer decides over what the harness offers
+again. Beside the settled time, each yes passes over what bears a time at or before the last change of the file or of a
+link on the way to it, also where no look has met a no. That change counts as 20 ms behind its stamp, and as a second
+more where the file system keeps whole seconds alone, also where that is ahead of the clock. What gives no time is taken
+as long as no time is settled. Where neither the file nor a link on the way to it is there, no change is known, and a
+yes passes over what the settled time does alone. The settled time never goes back. What was said at or before it is
+passed over too, and once a time is settled, so is what gives no time. For what either of the two passes over,
+`memory.capture` answers `accepted` with no id for it in `jobs`, so its place counts as taken, a failed command that was
+called or that ended by the later of the two and a named file write nothing, and a session review neither sends nor uses
+it. That review asks the file itself:
 when it reads the session, ahead of each request, and ahead of what it writes. Where the store does not give or take
 that time, a yes takes nothing: `memory.capture` answers `store_failed` with an empty `accepted`, and `next` and
 `submit` answer `store_failed`. The daemon keeps the time through a restart, the deletion of a session and a recomp. A
@@ -2420,7 +2444,8 @@ turns it on, together with `contradiction_candidates.enabled`, because a memory 
 cites and the source text recorded after it. `source_capture.enabled` consents to a different capture: the daemon
 retaining the exact bytes of user and completed assistant message text, tool outputs, tool errors, and the configured
 repository documents a pass reads for its prompt block, as Kernel source descriptors, published by a background
-supervisor after the transform response settles and reported through `metrics.source_capture`. Of an OpenCode message's
+supervisor after the transform response settles and reported through `metrics.source_capture`. It retains no result
+of a transient tool (below). Of an OpenCode message's
 text, source capture retains its own text parts alone, those whose `synthetic` and `ignored` are each absent or `false`,
 that are no line comment (section 7.9) and that, in a `user` message, no plugin marked with a `metadata.marker` that has
 a `kind`, and it admits those of a `user` message as the user's own words unless the plugin's record says otherwise:
@@ -2606,7 +2631,7 @@ of the quotation, lies in text the user wrote under the conditions of the statem
 the message attributes to another speaker or to none, and fits 2,048 bytes together with the quotation; any other `lead`
 is dropped. An extractor's answer names neither: a `stands_alone` or `lead` member of an extraction proposal is read as
 absent, whatever value it holds. The rationale's `model` names the model of the extraction that completed the source,
-for a statement a reading named as for any other fact. A `speaker` on a proposal of an assistant source is stored in the
+for a statement a reading named as for any other fact. It is the empty string where that extraction was leased to an observational route (Section 8.2), whose work names no `model`. A `speaker` on a proposal of an assistant source is stored in the
 same way and changes nothing. The attribution is a model's reading and can be wrong in either direction: a quotation of
 the user's own read as `other` stays on explicit search, and words the user passed on read as `user` are approved when
 they also pass the structure check and the lifetime check. For the user this means that a rule or a correction counts as
@@ -2718,7 +2743,29 @@ source that names `duplicate_of` beside `replaces` or `also_replaces`, or `also_
 refused as invalid input; a stored plan of another source that names a replacement meets a conflict and is planned
 again. The `<project-memory>` block of a session's m0 holds the live, project-scoped, positive-category facts visible on
 `auto_inject`, selected newest first until `memory.injection_budget_tokens` is spent and rendered grouped by category,
-and leaves out facts captured from that session's own messages. Where it is there, the block is the last section of m0:
+and leaves out facts captured from that session's own messages, with one exception. Where a pass that Eidnara folds
+composes m0 behind a summary, the block can have a lasting fact of the session's own whose message the request does not
+send behind that summary. These facts take a quarter of the budget at most, the newest first, and they stand ahead of
+the others in it: work in progress gives way first, and then the last facts of the order. A line that finds no room is
+passed over, so a shorter one behind it can stay. The newest 64 that a block may
+hold are fitted, whatever else the session recorded for the search alone, and the line that tells of more counts none of
+these facts. A summary that takes such a message away composes m0 anew for that, with the `materialize_reason`
+`coverage_fold` where no other reason composes it. Between two compositions the ones that have a line are read again
+by their ids at each pass, so one that is withdrawn or reads otherwise composes the block anew as any other line does,
+and one that has no line waits. Where no summary of Eidnara's stands, as behind a compaction by the harness itself,
+none joins until the next one does. A fact also comes back from a message that the user undid. A fact stays out where
+no whole message stands for it: that of an answer to a question, of a line comment, of the line of a command that runs in
+a subagent and of a piece of a message over the capture limit. So does work in progress, and, in a window with `suffix_follows`, a fact
+whose message is not in the window and that has no line yet, until a window shows it. The question for these facts goes over the newest 8,192
+decisions of the project's scope and 64 MiB of their payloads, and takes 250 ms at most with the reads of what it
+finds. Where the walk over the decisions fails, those that had a line are read by their ids, for 250 ms more at most,
+and each one whose message is sent goes. Where the reads fail, the block keeps those that it had. In each case the next
+composition asks again. Where the look by ids at the head of a pass fails, the pass goes as with any withheld read, unless it composes
+m0 behind a summary and the question of that composition succeeds.
+These facts join where m0 is shorter than 256 KiB with them. From there on the pass goes as it does for a session that has
+none: a composition leaves them out, and a summary that can stand behind the m0 of before does. A pass that composes
+m0 more than once puts one serve on record, that of the block in its answer. Where the block is there, it is the last
+section of m0:
 one blank line stands before it, and its closing tag, on a line of its own, ends the text. The user's profile, where m0
 has one, is the section `<user-profile>` at the start of m0, or right behind the `<project-docs>` that m0 starts with.
 The daemon escapes what stands in these three, a blank line stands behind each of the first two, and a covered system
@@ -3097,6 +3144,18 @@ optional failure lines and pasted blocks. The store still checks the actual size
 lease token enters the model text. The system instructions, source message ids, work envelope and durable plan format
 are unchanged.
 
+The daemon reads `retention.transient_tools` from the user's own configuration when the route binds; it ignores a
+project value with a warning, and each plugin strips it from the project tier before merging. The setting takes up to
+64 tool names as the harness reports them or prefixes ending in a single `*`, matched byte for byte; if the key is
+absent the list is empty. A tool that the list names is a transient tool of the route. The daemon matches the name on
+the result itself, not the name on the call it answers. If the value is invalid or the user's file cannot be read
+whole, the route treats every tool result as transient, with one warning naming the file and cause, which each
+harness's doctor also reports. The daemon writes neither the content nor a digest of a transient result, does not
+summarize the output, and publishes neither a captured source nor a failed-command fact from it. It stores that the
+result stood in the session, its place, its kind and its token count. The History Summarizer is shown the call, the
+status and the size, `<call>; <status>; bytes=N`. Source capture counts each such skip and logs the path alone once
+per route. The call is kept with its arguments as any call is.
+
 Of the selected reference memories, up to
 32 are ranked by BM25 (k1 1.2, b 0.75, over the project's memory summaries)
 against each message of the batch on its own, a memory taking its best
@@ -3248,7 +3307,11 @@ names that fact's id, so the rule below shows it no longer than until the work i
 contested, or settled, each of which supersedes the fact. The contests of a commit are recorded after its
 other writes, and a target the commit replaced, retired, or settled is passed
 over. A contest recorded through a duplicated fact that the commit retires as
-a restated memory is dropped, and its target keeps its row. When the contested fact is a capture-owned fact that the Kernel serves as
+a restated memory is dropped, and its target keeps its row. A governing stale
+or disputed mark on the observation's final row in the write transaction also
+prevents the contest. The target keeps its row and any existing contest; an
+eligible observation later in the same plan can still contest it. When the
+contested fact is a capture-owned fact that the Kernel serves as
 approved, the commit supersedes it with a fact of the same
 text, category, and approval whose rationale holds `contested_by`, an object
 with `memory` (the contesting fact's id),
@@ -3266,9 +3329,9 @@ row that superseded the second; contests that name each other in a ring are
 left unrecorded, and a contest that names a fact of such a ring records that
 fact's unchanged row. A stored plan whose fact names more than four contests
 is refused as invalid. A fact the Kernel does not serve as approved, or serves above normal
-sensitivity, is left as it is, so a contest returns no fact to `auto_inject`. A later contest by another
-fact supersedes the statement again and names that newer fact, and a contest
-by the fact already named writes nothing. A fact that capture writes as the
+sensitivity, is left as it is, so a contest returns no fact to `auto_inject`. A later
+eligible contest by another fact supersedes the statement again and names
+that newer fact. A marked observation or the fact already named writes no contest. A fact that capture writes as the
 user's statement, its stored text being the label and the quotation alone,
 holds `replaces_observation` in its rationale when it names at least one
 fact under `replaces` or `also_replaces` and every fact the plan's facts of
@@ -3321,27 +3384,36 @@ one, such as a long correcting sentence, can be cut before its value, and the
 fact id leads to the full text through `eidnara_search`. A reader takes the contesting text from the
 contesting fact's own row, read by id on `explicit_search` in the project at
 the store state of the statements it renders, and shows the contest only
-while that read serves the fact: live, not hidden, and of normal sensitivity.
-A labeled fact, such as an assistant's report, is served there; a fact a
-disposition hides, a retired fact, a fact of another project, and a pasted
-block of a user message (`decision_kind` `PASTED_TEXT`, above) contest
-nothing a reader is shown. In those cases the block shows the replacement
+while that read serves a live, nonhidden fact of normal sensitivity whose
+governing disposition at that snapshot is neither stale nor disputed. An
+active labeled fact, such as an assistant's report, can still be quoted.
+A stale or disputed fact, a fact a disposition hides, a retired fact, a fact
+of another project, and a pasted block of a user message (`decision_kind`
+`PASTED_TEXT`, above) contest nothing a reader is shown. In those cases the block shows the replacement
 line (above) for a statement whose rationale holds a `replaces_observation`
 record and the statement's line with no contest for any other (the two-span
 line when its rationale holds a `lead`), and names neither the
 contesting fact nor its text. A pass whose contest read or commit-time read
 fails is withheld as any failed read of the pass is. Every session whose block holds the statement is shown
-the contest, the one whose message recorded it included: the excerpt is the
-one text from a session's own messages that its block carries, because that
+the contest, the one whose message recorded it included, because that
 session's observation of the newer value can leave its conversation at a
-fold while the statement, which came from another session, stays in its
-block. The session whose message made the statement is delivered neither the
-statement nor its contest, as with every fact captured from its own messages.
+fold while the statement stays in its block. The session whose message made
+the statement is delivered neither the statement nor its contest while its
+conversation holds that message, and both once its block has the statement
+(above).
 `eidnara_search` renders a contested statement with a line
 `Contested by <fact id>: "<excerpt>"` after its text, the fact id being the
 contesting fact's own result id, shown by the block's rule for a fact id, and the excerpt the same 240-character form
-of that fact's served text; when the contesting fact cannot be read, the line
-is `Contested by <fact id>` and a note says so. `eidnara_search` renders a
+of that fact's served text. After reading it, the plugins ask `kernel.chain`
+at the tip: a stale or disputed caution on the same live head suppresses the
+contest line. If the observation or the head's caution cannot be checked, the
+line is `Contested by <fact id>` and a note says so. The explicit memory list
+uses the same check for its contest label. It says `may be contested` when
+the check cannot answer and gives settlement advice only for `contested`.
+The caution reports the head's own marks, so a governing lineage mark can
+still leave an excerpt in search or a contest label in the list. A deliberate
+explicit read of the marked memory itself is unchanged.
+`eidnara_search` renders a
 fact capture stored with `lifetime` `current_work` with ` lifetime=current_work`
 at the end of its header line, followed by ` state=live` when the Kernel
 serves the fact as approved and by ` state=ended` when it is labeled and its
@@ -3465,6 +3537,8 @@ window's tool calls and results, so the daemon reads failed commands there,
 with no model call. A failed-command fact is a durable copy of part of a tool
 result, so it is written under the consent that already retains tool
 results: `source_capture.enabled`, which is user-only and defaults to false.
+A transient tool result produces no failed-command fact; the daemon counts
+the skip and logs the path alone once per route.
 A session writes these facts when `source_capture.enabled`,
 `memory.enabled`, `memory.auto_promote`, and `memory.auto_capture` all
 permit, the session is primary, the pass's route names no principal (Section
@@ -3867,6 +3941,23 @@ whose `source_id` is one, answers `invalid:invalid_input`, ahead of the check
 of its operation key. The MemoryReviewer forms no proposal that targets a
 fact on one. Retiring a fact and recording a disposition on it stay open.
 
+A `kernel.commit` that passes its earlier checks refuses, before looking for a
+receipt, an `insert_decision` or `supersede_decision` whose spec has a
+reserved `object_id` or `decision_id`, or an `insert_observation` whose spec
+has a reserved `object_id` or `observation_id`. It answers
+`invalid:invalid_input` and writes nothing, whether or not the id is held. A
+`kernel.artifact.ingest.begin` that passes its earlier checks answers
+`invalid:invalid_input` for a reserved artifact `object_id` and neither starts
+nor resumes an upload. The reserved id prefixes for these checks are
+`project:`, `domain:`, `verattest:`, `verattestdec:`, `verwitness:`,
+`verwitnessobj:`, `nfu_`, `dnf_`, `nfd_`, `bom_`, `bod_`, `bor_`,
+`srcev-object:`, `anchorobj_`, `curcapobj:` and `memory-classification:`. If
+an `insert_decision` or `insert_observation` attempts to insert a nonreserved
+`object_id` that the store already holds, the commit answers
+`invalid:already_exists` and writes nothing, whether the holder is live or
+retired, in the bound project or outside it. This reservation does not rewrite
+rows stored by earlier builds.
+
 The task reads each result ahead of the capture publication gate and judges it
 under the gate, which it takes by polling: it reads the Kernel's log for the
 call's commit, the two newest decisions on the command's `source_id`, the
@@ -4015,7 +4106,7 @@ The daemon resolves a window against one snapshot of the session's coverage, wit
 
 A fold whose newest history segment ends on a message the window no longer holds runs `HARD` (a `SOFT` pass that would advance coverage to that segment folds `HARD` instead). It keeps the newest segment whose end message is in the window and removes the later ones, or resets the session when none is. A switched pass or one with a failed lineage anchor check cannot make this re-cut. A pass that asks the question below meets no such segment.
 
-A message can get other content under its `mid` behind the publication of a segment that covers it. While Eidnara holds the session's fold authority, and no response has rendered that segment yet, the first pass that sees the change removes the segment and the later ones and advances the revert epoch, whether or not the pass folds. A switched pass or one that fails the lineage anchor check makes no edit cut and keeps the prior identity of each affected message, so the first eligible pass still sees the edit. The messages stay in the window, and a later segment covers them with the content that they have then. A trailing blank that the daemon strips by a decision of an earlier pass is no other content, and neither is what no run of the History Summarizer reads: reasoning, and the parts of a harness's own, such as the numbers of an OpenCode step. The data beside a text or a tool counts with it. Under a rendered segment no change is seen, since the message stands ahead of the window. That begins with the response that rendered it, also where the response was lost on its way and no request held the segment. A reduction, a compression or a strip that an earlier pass froze for a message, or for one block of it, is let go by the first pass that compares the message and sees other content there, or that misses the block; the newest answer of a turn that is under way is compared once, by the first pass that finds it so, where an earlier pass had taken it as settled, and the anchor of a lineage is not compared. That pass serves it as it is and compresses nothing of it, and a later one can freeze another, made of the content that the block has then; only a drop that is due for the new content by the usual rules can come with the same pass. What was frozen of the other blocks of the message stays, so a tool result whose call was dropped as a whole stays out with the call.
+A message can get other content under its `mid` behind the publication of a segment that covers it. While Eidnara holds the session's fold authority, and no response has rendered that segment yet, the first pass that sees the change removes the segment and the later ones and advances the revert epoch, whether or not the pass folds. A switched pass or one that fails the lineage anchor check makes no edit cut and keeps the prior identity of each affected message, so the first eligible pass still sees the edit. The messages stay in the window, and a later segment covers them with the content that they have then. A trailing blank that the daemon strips by a decision of an earlier pass is no other content, and neither is what no run of the History Summarizer reads: reasoning, and the parts of a harness's own, such as the numbers of an OpenCode step. A change of a transient tool's result is not seen, since the daemon keeps nothing to compare it with. The data beside a text or a tool counts with it. Under a rendered segment no change is seen, since the message stands ahead of the window. That begins with the response that rendered it, also where the response was lost on its way and no request held the segment. A reduction, a compression or a strip that an earlier pass froze for a message, or for one block of it, is let go by the first pass that compares the message and sees other content there, or that misses the block; the newest answer of a turn that is under way is compared once, by the first pass that finds it so, where an earlier pass had taken it as settled, and the anchor of a lineage is not compared. That pass serves it as it is and compresses nothing of it, and a later one can freeze another, made of the content that the block has then; only a drop that is due for the new content by the usual rules can come with the same pass. What was frozen of the other blocks of the message stays, so a tool result whose call was dropped as a whole stays out with the call.
 
 A segment that no pass has rendered covers by its stored numbers, and an edit of the host array moves the messages under them: a message that is left out, or a compaction by the host, whose own messages stand in front or, behind a second one, among the others. So under Eidnara's fold authority the daemon asks in each pass, also of a window that a suffix follows, whether these segments still stand. It asks once the window has passed its checks, so this question removes nothing for a window that they refuse. The messages that a segment starts and ends on have to stand in the window under the segment's numbers, no visible message before its end may lack the segment's proved identity, as said above, and no message with a block may stand between it and the segment before it. A segment whose last number lies behind a window that goes to the end of the array does not stand either, since its end message is gone. For a provisional assistant message already covered by a stored segment, the pass keeps a prior identity to check the existing fold, but does not use it to authorize a new publication. The first segment that does not stand is removed with every segment after it, and the request is served with the others. Where none is rendered and none is left, the daemon resets the session as above and serves the request as a first pass. The numbers begin behind the rendered segment, or at the window's first number where none is rendered. A covered message that left can go unseen where a message that the session holds took its place. A run of the History Summarizer that is under way is refused at its publication where a pass has shown that a message it reads is gone, or that another one stands under a number that it covers. Not asked are a pass that carries `lineage_switched`, a first pass of the profile `claude-code-anthropic`, and segments whose ranges are out of order: the fold that would use those fails.
 
@@ -4217,7 +4308,7 @@ answers `available` with `retracted` for each candidate, its `known_as_of` and
 `invalid` with `admission_policy` once the `project_root` has passed, ahead of
 the body, and keep nothing.
 
-A repeated `kernel.commit` is answered from its receipt only on a route of the same project that names the same principal as the route it was applied on, or none if that route named none. The `spec` of an `insert_decision` or a `supersede_decision` of `kernel.commit` may carry the optional boolean `principal_only`; absent, it is `false`. `true` makes the new row a record that the daemon keeps for the route's principal alone (Section 7.2), and on a route that names no principal the operation answers `invalid` with `invalid_input` and the commit writes nothing. `false` makes it a record of the project, which is served whatever principal a route of the project names, or none, also where the route that writes it names one. A successor carries the value that its predecessor was written with, also where it folds into a live fact, and that live fact was written with the same value; any other value of either answers `invalid` with `invalid_input`, and the commit writes nothing.
+A repeated `kernel.commit` is answered from its receipt only on a route of the same project that names the same principal as the route it was applied on, or none if that route named none. The `spec` of an `insert_decision` or a `supersede_decision` of `kernel.commit` may carry the optional boolean `principal_only`; absent, it is `false`. `true` makes the new row a record that the daemon keeps for the route's principal alone (Section 7.2), and on a route that names no principal the operation answers `invalid` with `invalid_input` and the commit writes nothing. `false` makes it a record of the project, which is served whatever principal a route of the project names, or none, also where the route that writes it names one. A successor carries the value that its predecessor was written with, also where it folds into a live fact, and that live fact was written with the same value; any other value of either answers `invalid` with `invalid_input`, and the commit writes nothing. A row that either operation writes on a route that names a principal stores that name as its `author`, and with `principal_only: true` as its `applies_to` too; no member of the `spec` sets either, and a fold keeps the names of the live fact. On a route in whose principal the secret scanner of the running build finds a secret, each `insert_decision` and each `supersede_decision` is therefore refused, whatever its `principal_only`: where no other refusal and no stored receipt answers first, it answers `invalid` with `invalid_input`, and the commit writes nothing. Such a route opens and its reads are answered as on any other. The word does not tell this cause from another, and the same commit is refused again; a peer that is to write opens a route whose principal holds no secret, which is another principal (Section 7.2).
 
 An available Kernel answers `chains`, one entry for each position of `ids` in
 request order, so a repeated id is answered at each of its positions. For the
@@ -4307,7 +4398,12 @@ answer is that failure's state alone, with no `chains` member.
 are defined in `crates/daemon/src/kernel_routes/read.rs`, beside the kernel
 routes' shared envelope, as Section 7.12 says of that envelope. This section is
 normative for the five request members and the three answer members a matching
-page adds, and for what fails a matching page; it does not restate the route.
+page adds, for what fails a matching page, and for the payload members `author`
+and `applies_to` of every page; it does not otherwise restate the route.
+
+On every `kernel.read` page, a decision's `payload` carries `summary` and
+`rationale`, masked as below, and each stored `author` or `applies_to` unchanged
+and unmasked. A row with neither identifier keeps its encoding.
 
 The request members stand together:
 
@@ -4325,8 +4421,9 @@ body is refused with `invalid_params`, before any row is read, where it holds
 without `matching`; `room` without `top`; any of the five beside `object_ids` or
 `gated: true`; a member out of its bound or of another type; or a query with no
 term. A member that is `null` reads as absent, as `as_of`, `object_ids` and
-`before` do. A body without the members gets an
-answer of the shape, and by the page rules, that stood before them. The bytes of
+`before` do. A body without the five members gets an answer of the shape, and by
+the page rules, that stood before them, but for the payload members `author` and
+`applies_to`. The bytes of
 a decision's `summary` and `rationale` can differ from one build to another,
 since each page masks these two texts by the secret scanner of the running
 build; the length of an encoded page, and the row at which its byte budget ends
@@ -4491,7 +4588,11 @@ answered as that failure's state alone, with no `rows` member.
 
 A peer written against the route as it stood before these members observes no
 change of shape or of page rules unless it sends one: with `matching`, it reads
-truncated pages that can hold no row. The TypeScript client sends none of the
+truncated pages that can hold no row. The payload members `author` and
+`applies_to` are the exception: a decision served on its page carries each
+stored `author` or `applies_to` in its `payload`, whatever the body holds, and
+their bytes count toward the page's byte budget. A peer ignores a member of a
+`payload` that it does not know. The TypeScript client sends none of the
 members. The TypeScript
 fake kernel serves no matching page and refuses with `invalid_params` each of
 the members that a body holds and that is not `null`.
@@ -4539,7 +4640,7 @@ it, and refuses a query of more than 1,024 bytes; a consumer that wants segments
 
 ### 7.16 Erasing a record's text
 
-`{"op":"erase_decision","object_id": string,"operator_id": string}` is an operation of `kernel.commit` that overwrites, in the Kernel store's rows, the stored text of one record of the route's bound project. `object_id` names any revision of the record, live or not; the record is every decision whose `first_id`, as Section 7.12 gives it, is the named one's. In one commit the daemon replaces the stored summary of every revision of the record with the marker `[redacted:operator]` and its stored rationale with the empty string, does the same for each statement record on whose approval a revision was admitted, and retires the record and those statement records where they are live. It overwrites as well the stored text of each review proposal whose acceptance wrote a revision of the record. The erase has no walk bound of its own and changes every such row or none. The commit's change event is written only where a row changed, and holds the redacted `operator_id` and the time. The request's `intent.actor` and `intent.cause` are kept as for every commit, so a caller puts no text of the record there. A `kernel.read` answers an erased revision with the marker at every `as_of`, so two reads at one `as_of` can differ where an erase landed between them.
+`{"op":"erase_decision","object_id": string,"operator_id": string}` is an operation of `kernel.commit` that overwrites, in the Kernel store's rows, the stored text of one record of the route's bound project. `object_id` names any revision of the record, live or not; the record is every decision whose `first_id`, as Section 7.12 gives it, is the named one's. In one commit the daemon replaces the stored summary of every revision of the record with the marker `[redacted:operator]` and its stored rationale with the empty string, does the same for each statement record on whose approval a revision was admitted, and retires the record and those statement records where they are live. An erase removes each stored `author` and `applies_to` from the revisions and statement records whose text it replaces, so a `kernel.read` of such a row carries neither member at any `as_of`. An erase on a route that names another principal or none does not reach a record that the daemon keeps for one principal alone: it answers `invalid:not_found`, while the text stands and its principal reads it. It overwrites as well the stored text of each review proposal whose acceptance wrote a revision of the record. The erase has no walk bound of its own and changes every such row or none. The commit's change event is written only where a row changed, and holds the redacted `operator_id` and the time. The request's `intent.actor` and `intent.cause` are kept as for every commit, so a caller puts no text of the record there. A `kernel.read` answers an erased revision with the marker at every `as_of`, so two reads at one `as_of` can differ where an erase landed between them.
 
 Each of these answers `invalid:invalid_input` ahead of the look-up of a receipt, with nothing written: an `erase_decision` beside any other operation, a second one among them; an `operator_id` that is blank or outside 1 to 512 bytes; an `object_id` that names a statement record or a row of the domains `named-files` and `block-order`; a preview that holds an `erase_decision`. An `object_id` that names no decision of the bound project answers `invalid:not_found`.
 
@@ -4547,7 +4648,7 @@ An `available` answer to an erase carries, beside `receipt`, `known_as_of`, `tok
 
 A daemon refuses a `kernel.commit` that holds an operation it does not know, as a daemon that predates `erase_decision` refuses that one, with the error `invalid_params`, behind the route's state and ahead of any commit: nothing is erased, no receipt is written, and the operation key is not spent. A malformed body has the same code, so the code alone does not tell the two apart, and a caller does not read the message. The TypeScript client sends no `erase_decision` and its reader ignores `erase`; its fake kernel answers `invalid:invalid_input`, its answer for each operation it does not serve and not that error.
 
-`receipt.replayed: true` says of any commit, an erase among them, that the first commit under its operation key was applied and that the Kernel answers again from that commit's stored receipt; it says nothing of a record's present state. A write repeated under its operation key behind an erase of the record it wrote appends no commit and changes no row of the record.
+`receipt.replayed: true` says of any commit, an erase among them, that the first commit under its operation key was applied and that the Kernel answers again from that commit's stored receipt; it says nothing of a record's present state. A write repeated under its operation key behind an erase of the record it wrote appends no commit and changes no row of the record. Where an erase overwrote the text of a revision that a `kernel.commit` wrote, or folded another record into, by an `insert_decision` or a `supersede_decision`, each later `kernel.commit` under that commit's `intent.producer` and operation key, other than one that holds an `erase_decision` or an `erase_project`, and each preview of dispositions under them answers `invalid:operation_key_reused` on a route of the same project that names the same principal as the route that commit was applied on, or none if that route named none, whatever its operations, its text and its `intent.request_digest` of 64 lower-case hexadecimal digits are, once it has passed the checks that stand ahead of the look-up of a receipt; where the daemon cannot read whether the text was erased, the answer can be `unavailable`. Neither of these two answers tells a caller whether its first send was applied. A commit that wrote no such revision, as one that holds a `retire_decision` or a `disposition` alone, is still answered from its receipt behind the erase.
 
 ### 7.17 Erasing a project's records
 
@@ -4556,6 +4657,8 @@ A daemon refuses a `kernel.commit` that holds an operation it does not know, as 
 Each of these answers `invalid:invalid_input` ahead of the look-up of a receipt, with nothing written: an `erase_project` beside any other operation, a second one among them; an `operator_id` that is blank or outside 1 to 512 bytes; a preview that holds an `erase_project`. An `erase_project` that is none of these and whose `project_root` is not, byte for byte, the resolved form of the root that the route was opened with, as the bind resolved it (Section 8.2), answers `invalid:project_mismatch`, also with nothing written and ahead of that look-up. The answer to `route.open` does not name the resolved form, so a caller resolves the path itself, opens the route with the result and sends those bytes; a path that does not resolve, as the root of an unmapped workspace, is its own resolved form.
 
 An `available` answer to an `erase_project` carries the member `erase` in the form that Section 7.16 gives. Its `tokens` and `merged` are empty, and `erase.joined` is empty: each record that it would list is taken by the same operation. On each call, behind the request's commit and outside it, also on a replay, the daemon first abandons each captured message of the project that waits to become a record: it clears the message's stored text and keeps its identity, so the same message offered again stores nothing while the queue keeps that identity. It then takes batches until a batch selects no row or the request's `deadline_ms` has passed. Where the deadline has passed before a batch selected no row, so that rows can be left, or where the daemon could not abandon a waiting message, it runs no checkpoint of the Kernel store and answers `pending` with the cause `records`. Otherwise it does for the project's rows what Section 7.16 says it does for one record: it retires the source descriptors and the evidence that it published from their text, and removes each artifact that this evidence names, under the exceptions that section gives. Evidence that a live row of another project cites stays with its artifact, as that section says, and here the answer is then `pending` with `claim_artifacts`, unless `search_projection` takes precedence, also where other live evidence names the same bytes, until every such row is retired, superseded or erased and the request is repeated. Evidence that a live observation of the same project cites stays too, since the operation retires no observation but the source descriptors that the daemon published from the text of the project's decisions, and the answer is then `pending` with `claim_artifacts`, unless `search_projection` takes precedence, until every such observation is retired and the request is repeated. `done` says that this call abandoned each captured message that it found waiting and truncated the log of the store that held them, that its last batch selected no row, that no evidence that the daemon published from the text of the project's decisions is live, and the four things that Section 7.16 gives. The third and the fourth hold there for the latest of three commits: the one that `receipt.commit_seq` names, the newest batch of the project, whichever delete of it made that batch, and the newest commit that retired a decision of the project, as an `erase_decision` behind that batch does. The third holds only for a state that is also at or behind the newest commit that retired a source descriptor published from the text of the project's decisions. The fourth holds for every record of the project. So a repeat of a delete that answered `done` can answer `pending` where the project's records were deleted or erased since. A repeat checks again with the original request commit and the batches and retirements now found, so no row left to take does not of itself clear `search_projection` or `claim_artifacts`. Where the Kernel store holds no decision and no batch of the project and this call found no waiting message, the fourth is not asked, and of a search projection the daemon asks only whether the Kernel store's present history can have built it. Where another store built it, where it was built from a commit that this store has not reached, as one that a restore took back can be, or where the daemon cannot tell, as of a build in work, the delete is `pending` with `search_projection`. Once the store has reached that commit's number again, the daemon no longer tells such a projection from its own, and the delete can be `done` while that file holds a text of the project. In every other case such a delete is `done` where the first two hold and the log of the store that holds the captured messages was truncated. It does not say that no commit wrote a record of the project behind that batch, or that no message of the project was captured since the daemon abandoned the waiting ones: such a message is no part of the delete. `pending` says that one of these does not hold. Its `cause` is `records` where the deadline passed before a batch selected no row, so that rows can be left, or a waiting message could not be abandoned; in every other case it is the cause that Section 7.16 gives, in that section's order, and `write_ahead_log` also where the log of the store that held the captured messages could not be truncated. The caller then repeats the same request under the same operation key: the repeat makes no further commit of the request, takes what is left and is answered anew. No answer holds a count of the project's records or rows.
+
+Where a batch of an `erase_project` overwrote the text of a revision that a `kernel.commit` wrote, or folded another record into, a later `kernel.commit` and a preview of dispositions under that commit's `intent.producer` and operation key are answered as Section 7.16 says of them behind an erase.
 
 The operation retires no observation but the source descriptors that the daemon published from the text of the project's decisions, and takes no stored source message, no record of which decisions a session was served, and no row of another project, and it stops no writer. Outside it, and unsaid by `done`, is what Section 7.16 puts outside an erase, for every row, but for the capture plans of the messages that it abandoned and the log that it truncated. Outside it too, and unsaid by `done`, is a gap that a moved row left in the Memory Store's file, which can hold a copy of an abandoned message's text. A daemon that predates `erase_project` refuses it as Section 7.16 says of an operation it does not know, and the TypeScript client sends none.
 
@@ -4607,7 +4710,7 @@ For every valid `route.open`, host MUST:
 
 The channel namespace is process-global, and `Handler` keys bindings and cleanup by the complete `(channel, epoch)` handle. Two simultaneous connections, two roots for one session, and two sessions MUST never hold the same live channel. Channel reuse is permitted only after all prior work is settled or cancelled, route-gone completes exactly once, and the epoch advances strictly. Late frames and callbacks for an old epoch cannot observe, mutate, or remove new route state. At `u32::MAX`, that channel is permanently retired for the host incarnation. If all channels are live or retired, the host returns terminal `target_unavailable` without calling bind.
 
-A bind stores `project_root`, `harness`, `session`, and, where the request names one, `principal` as handler scope. The bind pins the project that `project_root` resolves to, and the route serves that project until it closes. A request's `project_root` is accepted where its bytes are the root the route was opened with or that root's resolved form, but for that of an `erase_project`, which is accepted in the resolved form alone (Section 7.17). The pin fixes the route's Kernel project, its capture and classifier scope, the resolved form through which the project tier of the configuration is read again behind the open, and the lineage the daemon records for a pass; the configured documents a pass reads, the memories and notes authority (and with it the review ledger), and the Memory Store's lineage row follow the path the route was opened with, and only the methods in the kernel routes' scope (`kernel.*`, `retrieval.*`, `review.*` and `search.lifecycle.*`) and the capture and classifier methods compare a request's `project_root`. Multiple routes for one session are valid. Host MUST NOT merge them by session alone. A route bound with harness `cli` is observational: it authorizes and resolves its project like any route and answers every read it is otherwise entitled to, and the daemon excludes it from background participation (MemoryReviewer worker enrollment, scheduler root and schedule selection, and search maintenance rosters), so opening or closing it changes no other route's effective binding. `harness` remains a scoping claim (Section 2) and no authority: the connection key grants every operation, and a client that holds it can claim any `harness`. The value `cli`, and no other value, selects two behaviours: the route is observational, and on a route whose memory is off `kernel.commit` commits where a route of every other harness is refused (Section 7.12). That refusal keeps a consumer whose own reading of the memory switch is stale from writing, and it is no boundary: a client that holds the key and opens a route with `cli` writes into a project whose memory is off, and the host checks nothing but the claim. The seeding mode, which binds with `cli`, checks the seeding marker of its data root in its own process before it connects; the host reads no marker.
+A bind stores `project_root`, `harness`, `session`, and, where the request names one, `principal` as handler scope. The bind pins the project that `project_root` resolves to, and the route serves that project until it closes. A request's `project_root` is accepted where its bytes are the root the route was opened with or that root's resolved form, but for that of an `erase_project`, which is accepted in the resolved form alone (Section 7.17). The pin fixes the route's Kernel project, its capture and classifier scope, the resolved form through which the project tier of the configuration is read again behind the open, and the lineage the daemon records for a pass; the configured documents a pass reads, the memories and notes authority (and with it the review ledger), and the Memory Store's lineage row follow the path the route was opened with, and only the methods in the kernel routes' scope (`kernel.*`, `retrieval.*`, `review.*` and `search.lifecycle.*`) and the capture and classifier methods compare a request's `project_root`. Multiple routes for one session are valid. Host MUST NOT merge them by session alone. A route bound with harness `cli` is observational: it authorizes and resolves its project like any route and answers every read it is otherwise entitled to, and the daemon excludes it from background participation (MemoryReviewer worker enrollment, scheduler root and schedule selection, and search maintenance rosters), so opening or closing it changes no other route's effective binding. An observational route may hand in a capture checkpoint with `memory.capture` and take and answer work with `memory.capture.next` and `memory.capture.submit`, under the capture switches of every route. Work leased to it is made from the queued sources of its own session alone, beside the stored memories of the project that any extraction is given; it is issued whether or not the configuration names a History Summarizer model chain, and names no `model`; its submit carries none, and the caller runs the work on a model of its own. What an answer says of a source that no model answered counts for the sources of the same session alone (Section 7.9). A queue that such a route drains starts no judging of the block's order, and the daemon starts no model run on account of the route; a route of another harness that is bound to the same project keeps its own judging, which a pending source of an observational route holds back as one of any harness does, where both routes name the same principal or both name none (Section 7.9). `harness` remains a scoping claim (Section 2) and no authority: the connection key grants every operation, and a client that holds it can claim any `harness`. The value `cli`, and no other value, selects two behaviours: the route is observational, and on a route whose memory is off `kernel.commit` commits where a route of every other harness is refused (Section 7.12). That refusal keeps a consumer whose own reading of the memory switch is stale from writing, and it is no boundary: a client that holds the key and opens a route with `cli` writes into a project whose memory is off, and the host checks nothing but the claim. The seeding mode, which binds with `cli`, checks the seeding marker of its data root in its own process before it connects; the host reads no marker.
 
 ```mermaid
 sequenceDiagram
@@ -4958,7 +5061,7 @@ This direct boundary owns secure connection-file primitives, the wire and authen
 
 The product daemon crate owns the production host executable and launcher, production connection-file orchestration during startup and teardown, user-facing configuration and doctor behavior, packaging, and distribution. This contract does not claim those lifecycle flows are delivered here.
 
-The ModelExecution application protocol remains normative in its owning component. The context application protocol's literals and outcome vocabulary are normative in Section 7.8, and the `kernel.chain` literal, body, and answer shapes are normative in Section 7.12; the `kernel.read` request members `matching`, `decisions_of`, `max_rows`, `top` and `room`, its answer members `next`, `ranked` and `ranked_at_most`, and what fails a matching page are normative in Section 7.13; the `erase_decision` operation is normative in Section 7.16 and the `erase_project` operation in Section 7.17; the daemon's ranking route (`retrieval.query`) is handler business semantics. Flow credit, dynamic module supervision, remote transport, new plugin/tool APIs, storage semantics, and other handler business semantics remain outside this wire contract, but for what Sections 7.16 and 7.17 state.
+The ModelExecution application protocol remains normative in its owning component. The context application protocol's literals and outcome vocabulary are normative in Section 7.8, and the `kernel.chain` literal, body, and answer shapes are normative in Section 7.12; the `kernel.read` request members `matching`, `decisions_of`, `max_rows`, `top` and `room`, its answer members `next`, `ranked` and `ranked_at_most`, what fails a matching page, and the payload members `author` and `applies_to` of every page are normative in Section 7.13; the `erase_decision` operation is normative in Section 7.16 and the `erase_project` operation in Section 7.17; the daemon's ranking route (`retrieval.query`) is handler business semantics. Flow credit, dynamic module supervision, remote transport, new plugin/tool APIs, storage semantics, and other handler business semantics remain outside this wire contract, but for what Sections 7.16 and 7.17 state.
 
 ## 18. Provenance ledger
 

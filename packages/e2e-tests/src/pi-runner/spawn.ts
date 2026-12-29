@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { userEidnaraConfigPath } from "../opencode-runner/spawn";
 import { isSensitiveEnvKey } from "../secret-env-keys";
+import { writeUserFile } from "../user-file";
 
 export const REPO_ROOT = resolve(import.meta.dir, "../../../..");
 export const PI_PLUGIN_ROOT = join(REPO_ROOT, "packages/pi-plugin");
@@ -335,7 +336,7 @@ export function writeConfigs(env: PiIsolatedEnv, opts: PiRunnerOptions): void {
     };
     const userConfigPath = userEidnaraConfigPath(env);
     mkdirSync(dirname(userConfigPath), { recursive: true });
-    writeFileSync(userConfigPath, JSON.stringify(eidnara, null, 2));
+    writeUserFile(userConfigPath, JSON.stringify(eidnara, null, 2));
 }
 
 /**

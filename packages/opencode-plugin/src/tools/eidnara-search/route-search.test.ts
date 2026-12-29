@@ -2,7 +2,7 @@ import { describe, expect, it, setSystemTime } from "bun:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { resolveProjectRootDirectory } from "../../features/context/project-identity";
-import { KernelClient } from "../../shared/kernel-client";
+import { KernelClient, LaneFullError } from "../../shared/kernel-client";
 import { renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { checkoutTree } from "../../testing/checkout-tree";
@@ -112,6 +112,28 @@ describe("eidnara_search through the fused route", () => {
         expect(Number.isSafeInteger(bodies[0]?.remaining_ms)).toBe(true);
     });
 
+    it("says that memory is busy where the ranked call or either read of the stored rows finds the lane full", async () => {
+        const unranked = { kind: "terminal", terminal: "lane_unavailable" };
+        for (const [method, ranked] of [
+            ["retrieval.query", unranked],
+            ["kernel.read", unranked],
+            ["kernel.read", fused([{ object: id(1) }])],
+        ] as const) {
+            class FullLane extends FakeKernelTransport {
+                override async call(args: Parameters<FakeKernelTransport["call"]>[0]) {
+                    if (args.method === method) throw new LaneFullError();
+                    return super.call(args);
+                }
+            }
+            const { kernel, run } = harness(new FullLane());
+            kernel.routeReply = () => ranked;
+            expect(await run({ query: "made-up words" })).toEqual({
+                status: "invalid",
+                text: "Error: Memory is busy with other calls. Nothing is wrong: send this call again by itself.",
+            });
+        }
+    });
+
     it("puts the agent's own warning that holds every word ahead of ten rules of the user that hold one, wherever the scan answers", async () => {
         const words = "redis session caching";
         for (const [terminal, query] of [
@@ -131,13 +153,17 @@ describe("eidnara_search through the fused route", () => {
                     rejectionReason: "it creates split ownership",
                 }),
             });
-            // A capture's rationale names the session it read, so each rule holds that word.
+            // Each rule says one of the three words. Capture's record beside it holds the other two, and it is not ranked.
             for (let index = 1; index <= 10; index += 1) {
                 kernel.seedDecision({
                     object_id: id(index),
                     decision_kind: "PROJECT_RULES",
-                    summary: `User stated: Rule ${index}.`,
-                    rationale: JSON.stringify({ source: "memory_capture", session: "s1" }),
+                    summary: `User stated: Rule ${index} of a session.`,
+                    rationale: JSON.stringify({
+                        source: "memory_capture",
+                        session: "s1",
+                        model: "redis/caching",
+                    }),
                     source_id: "memory_capture",
                     labeled: false,
                 });
@@ -1071,30 +1097,41 @@ describe("eidnara_search through the fused route", () => {
         expect(contestRead).toMatchObject({ as_of: transport.snapshot, object_ids: [id(2)] });
     });
 
-    it("shows a contested statement with its observation's served text through the route", async () => {
-        const { kernel, run } = harness();
+    it("quotes active labeled reports but not stale or disputed ones, on the route and fallback", async () => {
         const observation = "Assistant reported: The client limit is 500 now.";
-        kernel.seedDecision({
-            object_id: id(2),
-            decision_kind: "CONFIG_VALUES",
-            summary: observation,
-            source_id: "memory_capture",
-        });
-        kernel.seedDecision({
-            object_id: id(1),
-            decision_kind: "CONFIG_VALUES",
-            summary: "User stated: The gateway admits at most 300 clients.",
-            rationale: JSON.stringify({
-                source: "memory_capture",
-                contested_by: { memory: id(2), stated_seq: 1 },
-            }),
-            source_id: "memory_capture",
-            labeled: false,
-        });
-        kernel.routeReply = () => fused([{ object: id(1) }]);
-        const execution = await run({ query: "gateway clients" });
-        if (execution.status !== "complete") throw new Error(execution.text);
-        expect(execution.text).toContain(`Contested by ${id(2)}: ${JSON.stringify(observation)}`);
+        const statement = "User stated: The gateway admits at most 300 clients.";
+        const excerpt = `Contested by ${id(2)}: ${JSON.stringify(observation)}`;
+        for (const fallback of [false, true]) {
+            for (const disposition of ["active", "stale", "disputed"] as const) {
+                const { kernel, run } = harness();
+                kernel.seedDecision({
+                    object_id: id(2),
+                    decision_kind: "CONFIG_VALUES",
+                    summary: observation,
+                    source_id: "memory_capture",
+                    disposition,
+                });
+                kernel.seedDecision({
+                    object_id: id(1),
+                    decision_kind: "CONFIG_VALUES",
+                    summary: statement,
+                    rationale: JSON.stringify({
+                        source: "memory_capture",
+                        contested_by: { memory: id(2), stated_seq: 1 },
+                    }),
+                    source_id: "memory_capture",
+                    labeled: false,
+                });
+                kernel.routeReply = () =>
+                    fallback
+                        ? { kind: "terminal", terminal: "disabled" }
+                        : fused([{ object: id(1) }]);
+                const execution = await run({ query: "gateway clients" });
+                if (execution.status !== "complete") throw new Error(execution.text);
+                expect(execution.text).toContain(statement);
+                expect(execution.text.includes(excerpt)).toBe(disposition === "active");
+            }
+        }
     });
 
     it("names what changed a statement a session review replaced or made moot, after its whole text, on the route and on the fallback", async () => {

@@ -1,13 +1,15 @@
 /**
  * The list form of `/eidnara-memory-mark`, which OpenCode and Pi share: one page of the memories
- * stored for the project, each with the object id the command's other form takes. It only reads.
- * `memoryMarkAnswer` words the answers of that other form.
+ * stored for the project, each with the object id the command's other forms take. It only reads.
+ * `readListedMemory` reads one memory by its id for a mark and for `show`, and `memoryMarkAnswer` words the answers of a mark.
  */
 
 import { shownFilePath, shownPlainText } from "../config/schema/eidnara";
 import { EIDNARA_MEMORY_SOURCE_ID } from "../tools/eidnara-memory/execute";
 import {
+    isPlainContestId,
     type KernelMemorySearchResult,
+    type MemoryChange,
     memoryResultFromRow,
     resolveContests,
 } from "../tools/eidnara-search/kernel-memory-search";
@@ -17,12 +19,18 @@ import {
     isMemoryDecisionRow,
     isServedMemoryDecisionRow,
     type KernelClient,
+    type KernelMemorySnapshot,
+    type MemoryState,
     type ReadPayload,
+    type ReadResult,
     type ReadRow,
+    readStaleMarks,
     renderToolStateText,
     stateKey,
+    unavailable,
 } from "./kernel-client";
 import { ANTI_MEMORY_CATEGORY } from "./kernel-client/anti-memory";
+import { waitingMessagesText } from "./memory-capture";
 import {
     commandLine,
     formatMemoryMarkOutcome,
@@ -34,13 +42,19 @@ import {
 import { memoryRoots, ownProjectLines } from "./memory-project";
 import type { SidebarSnapshot } from "./rpc-types";
 
-const MEMORY_LIST_TITLE = "Eidnara Memory";
+export const MEMORY_LIST_TITLE = "Eidnara Memory";
 export const MEMORY_LIST_UNAVAILABLE_TITLE = `${MEMORY_LIST_TITLE}: Unavailable`;
 
 const DAEMON_MAY_READ_OFF =
     "The daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.";
+/** Why a row that the memory tool wrote for the search is not in the block. */
+export const KEPT_FOR_SEARCH = "written with the memory tool; a search finds it";
+/** What follows "it can enter the block" where the plugin loaded `memory.auto_inject.enabled` as off. */
+export const BLOCK_OFF =
+    ", but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.";
 const LIST_WORD = "list";
-const PAGE_ROWS = 5;
+/** The rows of a page in both harnesses. OpenCode's dialog on a terminal of 24 lines shows the usual ids of this many at once, and of a page of five it cuts the last. */
+export const MEMORY_LIST_PAGE_ROWS = 3;
 const MAX_SHOWN_TEXT_CHARS = 90;
 const MAX_SHOWN_WORDS_CHARS = 60;
 
@@ -81,7 +95,7 @@ export function parseMemoryListArgs(raw: string): MemoryListRequest | undefined 
  * from the rows visible on `auto_inject`, which are the unlabeled ones of normal sensitivity, and
  * takes the kinds a block renders.
  */
-function entersBlock(row: ReadRow): boolean {
+export function entersBlock(row: ReadRow): boolean {
     return (
         !row.labeled &&
         row.object.sensitivity === "normal" &&
@@ -91,23 +105,23 @@ function entersBlock(row: ReadRow): boolean {
 
 /**
  * Which of `rows` the memory tool wrote for the search alone. A captured memory that the tool revised keeps capture's
- * lineage, so it is none of them. A row that is marked stale is left out, as the ranked search leaves it out. The set is
- * empty where the marks cannot be read, and below a checkout's root, where a session of OpenCode searches the memories of
+ * lineage, so it is none of them. A row in `stale` is left out, as the ranked search leaves it out. The set is empty where
+ * `readStaleMarks` got no answer, and below a checkout's root, where a session of OpenCode searches the memories of
  * the checkout and not these.
  */
-async function keptForSearchByTool(
+function keptForSearchByTool(
     client: KernelClient,
     rows: readonly ReadRow[],
-    signal: AbortSignal | undefined,
-): Promise<ReadonlySet<ReadRow>> {
+    stale: ReadonlySet<string> | undefined,
+): ReadonlySet<ReadRow> {
     const written = rows.filter(
-        (row) => row.labeled && row.object.source_id === EIDNARA_MEMORY_SOURCE_ID,
+        ({ labeled, object }) =>
+            labeled &&
+            object.source_id === EIDNARA_MEMORY_SOURCE_ID &&
+            stale?.has(object.object_id) === false,
     );
     if (written.length === 0 || memoryRoots(client.projectRoot).checkout) return new Set();
-    const objectIds = written.map((row) => row.object.object_id);
-    const marks = await client.staleMarks({ objectIds, ...(signal ? { signal } : {}) });
-    if (!isAvailable(marks)) return new Set();
-    return new Set(written.filter((row) => !marks.stale.includes(row.object.object_id)));
+    return new Set(written);
 }
 
 /** How many of `rows` are memories that the list calls "block". One that is marked stale is labeled, so it is none of them. */
@@ -122,20 +136,27 @@ export function beginsWithMemories(config: object | undefined): boolean {
 }
 
 /**
- * What a status counts of the `rows` of one read: those that the explicit search serves, and how many of them cannot enter a
- * block, which is each of them where no session begins with one. The room of a block can leave out more.
+ * What a status counts of the `rows` of one read: those that the explicit search serves, how many of them are marked stale, and
+ * how many of the rest cannot enter a block, which is each of them where no session begins with one. The room of a block can
+ * leave out more.
  */
 export function countMemories(
-    rows: readonly ReadRow[],
+    { rows, markedStale }: Pick<KernelMemorySnapshot, "rows" | "markedStale">,
     nowMs: number,
     begins: boolean,
-): Pick<SidebarSnapshot, "memoryCount" | "memoryBySearchAlone"> {
+): Pick<SidebarSnapshot, "memoryCount" | "memoryBySearchAlone" | "memoryMarkedStale"> {
     // An expired anti-memory stays out, as in the list and the search.
     const served = rows.filter((row) => isServedMemoryDecisionRow(row, nowMs));
-    const bySearchAlone = served.filter((row) => !begins || !entersBlock(row)).length;
+    const unmarked = served.filter((row) => !markedStale?.ids.has(row.object.object_id));
+    const bySearchAlone = unmarked.filter((row) => !begins || !entersBlock(row)).length;
+    const memoryMarkedStale = markedStale && {
+        count: served.length - unmarked.length,
+        atLeast: markedStale.atLeast,
+    };
     return {
         memoryCount: served.length,
         ...(bySearchAlone > 0 ? { memoryBySearchAlone: bySearchAlone } : {}),
+        ...(memoryMarkedStale === undefined ? {} : { memoryMarkedStale }),
     };
 }
 
@@ -156,22 +177,29 @@ function holdsWords(row: ReadRow, words: readonly string[]): boolean {
     return words.every((word) => text.includes(word));
 }
 
+/** What a `moot` record names replaced nothing, so that id is not printed. A caller can have written the record, so a replacing memory's id that is not plain is left out. */
+function changedState({ effect, memory }: MemoryChange): string {
+    if (effect === "moot") return "no longer applies";
+    return memory !== undefined && isPlainContestId(memory)
+        ? `replaced by ${markableId(memory)}`
+        : "replaced";
+}
+
+/** A row that the user marked stale says that alone: what else keeps it out of the block no longer matters. */
 function listedRow(
     row: ReadRow,
     result: KernelMemorySearchResult,
+    isStale: boolean,
     keptForSearch: ReadonlySet<ReadRow>,
 ): string {
-    const outside = keptForSearch.has(row)
-        ? "not in block (written with the memory tool; a search finds it)"
-        : "not in block";
+    const outside = keptForSearch.has(row) ? `not in block (${KEPT_FOR_SEARCH})` : "not in block";
     const state = [entersBlock(row) ? "block" : outside];
-    if (result.source !== "anti_memory") {
+    if (isStale) state.unshift("stale");
+    else if (result.source !== "anti_memory") {
         if (result.work?.state === "live") state.push("open work");
         if (result.work?.state === "ended") state.push("ended");
-        if (result.changedBy) {
-            state.push(result.changedBy.effect === "replaced" ? "replaced" : "no longer applies");
-        }
-        // Without an excerpt the contesting memory could not be read, so it may be gone.
+        if (result.changedBy) state.push(changedState(result.changedBy));
+        // Without an excerpt the contesting memory could not be checked.
         if (result.contestedBy) {
             state.push(result.contestedBy.excerpt === undefined ? "may be contested" : "contested");
         }
@@ -181,13 +209,26 @@ function listedRow(
     return `- ${markableId(row.object.object_id)}\n  ${state.join(", ")}: ${shown}`;
 }
 
-/** The named memory as the list shows it; `undefined` where the list's read serves no such memory, or fails. */
-export async function listedMemory(
+/** A memory that the list's read serves, and its two lines in the list. */
+export interface ListedMemory {
+    row: ReadRow;
+    result: KernelMemorySearchResult;
+    isStale: boolean;
+    /** Whether the daemon holds it as disputed. Its answer does not say who disputes it (host wire protocol, section 7.12). */
+    isDisputed: boolean;
+    /** Whether the question for the marks got no answer. */
+    unread: boolean;
+    keptForSearch: boolean;
+    listed: string;
+}
+
+/** The named memory by one read of its id, as the list reads: `row` is absent where that read serves no such memory, or fails. */
+export async function readMemoryRow(
     client: KernelClient,
     objectId: string,
     signal?: AbortSignal,
-): Promise<string | undefined> {
-    // Neither read of the user's question keeps a token: a newer one would carry the agent's tool past a change that landed after the agent's own reading.
+): Promise<{ read: ReadResult; row?: ReadRow }> {
+    // No read of the user's question keeps a token: a newer one would carry the agent's tool past a change that landed after the agent's own reading.
     const quiet = { cacheTokens: false, ...(signal ? { signal } : {}) } as const;
     const read = await client.read({
         surface: "explicit_search",
@@ -195,27 +236,61 @@ export async function listedMemory(
         objectIds: [objectId],
         ...quiet,
     });
-    if (!isAvailable(read)) return undefined;
+    if (!isAvailable(read)) return { read };
     const row = read.rows.find((candidate) => candidate.object.object_id === objectId);
-    if (row === undefined || !isServedMemoryDecisionRow(row, Date.now())) return undefined;
-    const result = memoryResultFromRow(row, 0, "exact");
-    const asOf = read.known_as_of;
-    await resolveContests({ client, results: [result], rows: read.rows, asOf, ...quiet });
-    return listedRow(row, result, await keptForSearchByTool(client, [row], signal));
+    return row && isServedMemoryDecisionRow(row, Date.now()) ? { read, row } : { read };
 }
 
-/** For the id of an earlier version, the sentence that names both ids and the newest version as the list shows it; `undefined` where the list's read serves no newest version. */
-async function listedNewest(
+/**
+ * The named memory as the list shows it, and its row. `memory` is absent where there is no row, which `state` tells from a
+ * read that failed, and where two daemons can have answered. It waits for `readStaleMarks`, and where that gets no answer
+ * the row stands without its word.
+ */
+export async function readListedMemory(
     client: KernelClient,
     objectId: string,
     signal?: AbortSignal,
-): Promise<{ newestId: string; sentence: string; listed: string } | undefined> {
+): Promise<{ state: MemoryState; memory?: ListedMemory }> {
+    const connection = client.connectionIdentity();
+    const { read, row } = await readMemoryRow(client, objectId, signal);
+    const { state } = read;
+    if (!isAvailable(read) || row === undefined) return { state };
+    const result = memoryResultFromRow(row, 0, "exact");
+    const disputed = new Set<string>();
+    const stale = await readStaleMarks(client, [row], signal, undefined, disputed);
+    const isStale = stale?.has(objectId) === true;
+    const asOf = read.known_as_of;
+    const results = isStale ? [] : [result];
+    const lifetime = { cacheTokens: false, signal } as const;
+    await resolveContests({ client, results, rows: read.rows, asOf, ...lifetime });
+    if (client.connectionIdentity() !== connection) return { state };
+    const kept = keptForSearchByTool(client, [row], stale);
+    const listed = listedRow(row, result, isStale, kept);
+    const marks = { isStale, isDisputed: disputed.has(objectId), unread: stale === undefined };
+    return { state, memory: { row, result, ...marks, keptForSearch: kept.has(row), listed } };
+}
+
+/** The lines that `readListedMemory` has for the memory, if any. */
+export async function listedMemory(
+    client: KernelClient,
+    objectId: string,
+    signal?: AbortSignal,
+): Promise<string | undefined> {
+    return (await readListedMemory(client, objectId, signal)).memory?.listed;
+}
+
+/** For the id of an earlier version, the sentence that names both ids and the newest version as the list shows it; `undefined` where the list's read serves no newest version. */
+export async function listedNewest(
+    client: KernelClient,
+    objectId: string,
+    signal?: AbortSignal,
+): Promise<(ListedMemory & { newestId: string; sentence: string }) | undefined> {
     const connection = client.connectionIdentity();
     const newestId = (await newestVersions(client, [objectId], { signal })).get(objectId);
     if (newestId === undefined) return undefined;
-    const listed = await listedMemory(client, newestId, signal);
-    if (listed === undefined || client.connectionIdentity() !== connection) return undefined;
-    return { newestId, sentence: earlierVersionText(objectId, newestId), listed };
+    const { memory } = await readListedMemory(client, newestId, signal);
+    if (memory === undefined || client.connectionIdentity() !== connection) return undefined;
+    return { ...memory, newestId, sentence: earlierVersionText(objectId, newestId) };
 }
 
 /**
@@ -257,9 +332,13 @@ interface MemoryListInput {
     request: MemoryListRequest;
     /** Says why no message is being read for memories, when none is. */
     memoryNotice?: string;
+    /**
+     * Reads `session.status` on the session's route, for how many messages wait. Only an empty list asks, and a read that
+     * fails says nothing. The caller bounds its time, ends it with `signal` and sends no `looks`, which can write.
+     */
+    readStatus?: () => Promise<unknown>;
     /** The `memory.auto_inject.enabled` that the plugin loaded; on where it is left out. */
     autoInject?: boolean;
-    pageRows?: number;
     /** Ends the list between and inside its reads: one for a session that is gone would open its route again. */
     signal?: AbortSignal;
 }
@@ -270,8 +349,22 @@ export interface MemoryList {
     text: string;
 }
 
+/** The answer to words that no memory of the project has. */
+export function noMemoryText(projectRoot: string, words: string): string {
+    return `No memory of ${shownFilePath(projectRoot)} has "${shownPlainText(words, MAX_SHOWN_WORDS_CHARS)}". A rejected memory is not listed, and one that a correction replaced can be missing as well.`;
+}
+
+export function unreadList(state: Parameters<typeof renderToolStateText>[0]): MemoryList {
+    const text = `${renderToolStateText(state)} (${stateKey(state)})`;
+    return { title: MEMORY_LIST_UNAVAILABLE_TITLE, text };
+}
+
 /** The page as plain text, or the state's text for a store that cannot be read; `undefined` once cancelled. */
-export async function renderMemoryList(input: MemoryListInput): Promise<MemoryList | undefined> {
+export async function renderMemoryList(
+    input: MemoryListInput,
+    isAgain = false,
+): Promise<MemoryList | undefined> {
+    const connection = input.client.connectionIdentity();
     const read = await input.client.read({
         surface: "explicit_search",
         gated: false,
@@ -279,12 +372,12 @@ export async function renderMemoryList(input: MemoryListInput): Promise<MemoryLi
         ...(input.signal ? { signal: input.signal } : {}),
     });
     if (input.signal?.aborted) return undefined;
-    if (!isAvailable(read)) {
-        const text = `${renderToolStateText(read.state)} (${stateKey(read.state)})`;
-        return { title: MEMORY_LIST_UNAVAILABLE_TITLE, text };
-    }
+    if (!isAvailable(read)) return unreadList(read.state);
     const text = await renderPage(input, read);
-    return text === undefined ? undefined : { title: MEMORY_LIST_TITLE, text };
+    if (text === undefined) return undefined;
+    if (input.client.connectionIdentity() === connection) return { title: MEMORY_LIST_TITLE, text };
+    // Another daemon can have answered a part of the page, so it is read once more, from the one that is there now.
+    return isAgain ? unreadList(unavailable("snapshot_diverged")) : renderMemoryList(input, true);
 }
 
 /**
@@ -292,7 +385,7 @@ export async function renderMemoryList(input: MemoryListInput): Promise<MemoryLi
  * at the canonical tip, so a search index that lags does not hold them back.
  */
 async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<string | undefined> {
-    const { client, request, pageRows = PAGE_ROWS } = input;
+    const { client, request } = input;
     // As in `listedMemory`, the read of a contesting memory keeps no token.
     const lifetime = { cacheTokens: false, signal: input.signal } as const;
     const now = Date.now();
@@ -312,51 +405,69 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
         return `The newest rows of ${project} hold no memory${wanted}. Older rows were not read, so there may be one.`;
     }
     if (stored.length === 0) {
+        const waiting = waitingMessagesText(await input.readStatus?.().catch(() => undefined));
+        if (input.signal?.aborted) return undefined;
+        const first =
+            waiting === undefined
+                ? "has no memory to list."
+                : `has no memory to list yet: ${waiting}. /eidnara-status says why.`;
         return [
-            `${project} has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.`,
-            // A read of a route whose memory is off gives no row of any kind.
-            ...(read.rows.length > 0 ? [] : [DAEMON_MAY_READ_OFF]),
+            `${project} ${first} A rejected memory is not listed, and files that a session named are no part of this list.`,
+            // A read of a route whose memory is off gives no row of any kind. A count comes with a capture that is not off.
+            ...(read.rows.length > 0 || waiting !== undefined ? [] : [DAEMON_MAY_READ_OFF]),
             ...(input.memoryNotice === undefined ? [] : [input.memoryNotice]),
             'To store a rule, state it as a plain sentence in a message of its own, such as "From now on always run clippy." With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.',
         ].join("\n");
     }
-    if (found.length === 0) {
-        return `No memory of ${project} has "${words}". A rejected memory is not listed, and one that a correction replaced can be missing as well.`;
-    }
+    if (found.length === 0) return noMemoryText(input.projectRoot, request.words.join(" "));
 
     // The daemon serves the newest row first, and both halves keep that order.
     const ordered = [...found.filter(entersBlock), ...found.filter((row) => !entersBlock(row))];
-    const pages = Math.max(1, Math.ceil(ordered.length / pageRows));
+    const pages = Math.max(1, Math.ceil(ordered.length / MEMORY_LIST_PAGE_ROWS));
     const page = Math.min(Math.max(1, request.page), pages);
-    const shown = ordered.slice((page - 1) * pageRows, page * pageRows);
-    const results = shown.map((row) => memoryResultFromRow(row, 0, "exact"));
+    const end = page * MEMORY_LIST_PAGE_ROWS;
+    const shown = ordered.slice(end - MEMORY_LIST_PAGE_ROWS, end);
+    const stale = await readStaleMarks(client, shown, input.signal);
+    const listed = shown.map((row) => ({
+        row,
+        result: memoryResultFromRow(row, 0, "exact"),
+        isStale: stale?.has(row.object.object_id) === true,
+    }));
+    const results = listed.filter(({ isStale }) => !isStale).map(({ result }) => result);
     const asOf = read.known_as_of;
     await resolveContests({ client, results, rows: read.rows, asOf, ...lifetime });
-    const keptForSearch = await keptForSearchByTool(client, shown, input.signal);
     if (input.signal?.aborted) return undefined;
+    const keptForSearch = keptForSearchByTool(client, shown, stale);
 
     const command = `/${MEMORY_MARK_COMMAND}`;
     const memories = stored.length === 1 && !read.truncated ? "memory" : "memories";
     const count = `${stored.length}${read.truncated ? "+" : ""} ${memories} of ${project}`;
     const older = read.truncated ? " Older ones were not read." : "";
     const paged = request.words.length === 0;
-    const first = pages > 1 ? ` The first ${pageRows} are listed; add a word to narrow them.` : "";
+    const first =
+        pages > 1
+            ? ` The first ${MEMORY_LIST_PAGE_ROWS} are listed; add a word to narrow them.`
+            : "";
     const place = paged
         ? `${count}, page ${page} of ${pages}.${older}`
         : `${found.length} of ${count} with "${words}".${first}${older}`;
-    const contested = results.some((result) => result.source === "memory" && result.contestedBy);
+    const contested = results.some(
+        (result) => result.source === "memory" && result.contestedBy?.excerpt !== undefined,
+    );
     return [
         place,
         "",
-        ...shown.map((row, index) =>
-            listedRow(row, results[index] as KernelMemorySearchResult, keptForSearch),
-        ),
+        ...listed.map(({ row, result, isStale }) => listedRow(row, result, isStale, keptForSearch)),
         "",
         ...ownProjectLines(client.projectRoot, blockMemoryCount(stored)),
         ...(paged && page < pages ? ["Next page:", `${command} ${LIST_WORD} ${page + 1}`] : []),
         input.autoInject === false
-            ? '"block": it can enter the block, but no session is given it now: memory.auto_inject.enabled was off when this plugin was loaded.'
+            ? `"block": it can enter the block${BLOCK_OFF}`
             : '"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.',
+        ...(stale?.size
+            ? ['"stale": you marked it so. To have it back, state the rule again.']
+            : []),
+        ...(stale === undefined ? ["Which of these are marked stale could not be read."] : []),
         ...(keptForSearch.size > 0
             ? [
                   "A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).",

@@ -59,7 +59,7 @@ export async function createTestAgentSession(args: {
     startReason?: SessionStartEvent["reason"];
     /** The interface the extensions see, as in Pi's TUI; the session has none when unset. */
     ui?: Pick<ExtensionUIContext, "notify"> &
-        Partial<Pick<ExtensionUIContext, "setStatus" | "setWidget" | "custom">>;
+        Partial<Pick<ExtensionUIContext, "setStatus" | "setWidget" | "custom" | "select">>;
 }): Promise<TestAgentSession> {
     const faux = fauxProvider({
         provider: "faux",

@@ -1,7 +1,7 @@
 //! What the six cases share: a site (a daemon under a data root of its own, the test's client, its gateways and two of
-//! the writes a host has), the members of a Bind, the registry's reader, and the check of a case's names against its
-//! rows, with the tests of that check, of the registry, of the site, of the gateway process's reader and of the
-//! helpers that read an answer.
+//! the writes a host has), a plugin's session, the members of a Bind, the registry's reader, and the check of a case's
+//! names against its rows, with the tests of that check, of the registry, of the site, of the gateway process's reader
+//! and of the helpers that read an answer.
 
 use std::any::Any;
 use std::cell::Cell;
@@ -14,14 +14,16 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use daemon::kernel_route_fixtures::{commit_request, read_request, route_identity, sha256_hex};
-use host_runtime::{Client, ClientRoute, RouteTarget, TargetKind};
+use host_runtime::{CallError, Client, ClientRoute, RouteTarget, TargetKind};
 use portable_contract::BindRequest;
-use portable_gateway::{GatewayConfig, SeedError, SeedMemory, SeedStatement, Written, seed};
+use portable_gateway::{
+    GatewayConfig, SeedError, SeedMemory, SeedStanding, SeedStatement, Written, seed_as,
+};
 use serde_json::{Value, json};
 
 use super::cited::ruling;
 use super::support::data_files::{self, files_holding, listing};
-use super::support::direct_host::{Launch, request_json, wait_for_store};
+use super::support::direct_host::{Launch, request_json, try_request_json, wait_for_store};
 use super::support::gateway_process::{
     GatewayProcess as Process, ended as run, erase_command, find, handle_of, private_dir, read,
 };
@@ -62,8 +64,6 @@ fn mode_of(directory: &Path) -> u32 {
 fn start_build() -> (Box<dyn Any>, PathBuf) {
     let scene = super::support::held_calls::Scene::new();
     let root = scene.data_root();
-    let mode = std::fs::Permissions::from_mode(0o700);
-    std::fs::set_permissions(&root, mode).expect("the data root's mode");
     let started = scene.start();
     assert_eq!(
         (&started["ok"], &started["state"]),
@@ -78,15 +78,164 @@ fn start_build() -> (Box<dyn Any>, PathBuf) {
     panic!("{DAEMON_VARIABLE}=build serves Linux x64 gnu alone");
 }
 
-/// A route at `root` with the harness `opencode`, as a plugin opens one.
-async fn open_route(client: &Client, root: &Path, session: &str) -> ClientRoute {
+/// A route at `root` with a plugin's harness name, which names `person` as its principal where one is given.
+async fn open_route(
+    client: &Client,
+    root: &Path,
+    harness: &str,
+    session: &str,
+    person: Option<&str>,
+) -> ClientRoute {
     let target = RouteTarget {
         module_id: "context".to_owned(),
         kind: TargetKind::ToolProvider,
     };
-    let identity = route_identity(root, "opencode", session);
+    let mut identity = route_identity(root, harness, session);
+    identity.principal = person.map(str::to_owned);
     let route = client.open_route(target, identity).await;
     route.expect("route opens")
+}
+
+/// The values of a session's rows, by their table.
+pub type SessionRows = BTreeMap<String, Vec<Vec<rusqlite::types::Value>>>;
+
+/// One session of a plugin: a route of the site's client, with the serializer profile of its passes.
+pub struct Session<'a> {
+    site: &'a Site,
+    pub project: &'a Path,
+    profile: &'static str,
+    pub id: String,
+    route: ClientRoute,
+}
+
+impl<'a> Session<'a> {
+    /// `plugin` holds the harness name and the serializer profile.
+    pub async fn open(
+        site: &'a Site,
+        project: &'a Path,
+        plugin: (&'static str, &'static str),
+        id: &str,
+        person: Option<&str>,
+    ) -> Self {
+        let (harness, profile) = plugin;
+        Self {
+            site,
+            project,
+            profile,
+            id: id.to_owned(),
+            route: open_route(&site.client, project, harness, id, person).await,
+        }
+    }
+
+    /// The daemon's answer to `body`, or its refusal. An error of the client's own, such as a timeout, fails.
+    pub async fn send(&self, body: Value) -> Result<Value, CallError> {
+        let answer = try_request_json(&self.site.client, self.route, body).await;
+        if let Err(error) = &answer {
+            assert!(error.code().starts_with("host."), "{error}");
+        }
+        answer
+    }
+
+    /// `send` of `method` under the session's id, with the further members of `body`.
+    pub async fn call(&self, method: &str, mut body: Value) -> Result<Value, CallError> {
+        body["method"] = json!(method);
+        body["session_id"] = json!(self.id);
+        self.send(body).await
+    }
+
+    /// A pass's request, in the form that the session's profile reads. Its window is one user message for each of
+    /// `said`, by the message's id and its text.
+    pub fn window(&self, said: &[(&str, &str)]) -> Value {
+        let sent = 1_700_000_000_000_u64;
+        let mut parent = Value::Null;
+        let messages = said.iter().map(|(mid, text)| match self.profile {
+            "pi" => json!({
+                "type": "message",
+                "id": mid,
+                "parentId": std::mem::replace(&mut parent, json!(mid)),
+                "message": {"role": "user", "content": text, "timestamp": sent},
+            }),
+            "opencode-aisdk" => json!({
+                "info": {"id": mid, "sessionID": self.id, "role": "user", "time": {"created": sent}},
+                "parts": [{"type": "text", "text": text}],
+            }),
+            "owned-llmrunner" => {
+                let content = json!([{"kind": {"type": "text", "text": text}}]);
+                json!({"mid": mid, "ck": {"role": "user", "content": content}})
+            }
+            other => panic!("no window is known for the profile {other}"),
+        });
+        let messages: Vec<Value> = messages.collect();
+        let owned = self.profile == "owned-llmrunner";
+        let window = if owned { "messages" } else { "native_messages" };
+        json!({
+            "kind": "transform",
+            "boundary": null,
+            "base_revision": "base-1",
+            "serializer_profile": self.profile,
+            "session_id": self.id,
+            "render_config": "config-1",
+            window: messages,
+        })
+    }
+
+    /// The answer to a pass of the messages `said`, which the daemon commits.
+    pub async fn say(&self, said: &[(&str, &str)]) -> Value {
+        self.commit(self.window(said)).await
+    }
+
+    /// The answer to the pass `request`, which the daemon commits.
+    pub async fn commit(&self, request: Value) -> Value {
+        let answer = self.send(request).await;
+        let answer = answer.unwrap_or_else(|error| panic!("{}: no served pass: {error}", self.id));
+        assert_eq!(answer["committed"], true, "{}: {answer}", self.id);
+        answer
+    }
+
+    /// The rows of the site's Memory Store that carry the session's id, less the columns of `pass_trace` that the daemon
+    /// settles behind a pass's answer. A store with no `cache_state` fails, since its search shows nothing.
+    pub fn rows(&self) -> SessionRows {
+        self.rows_in(MEMORY_STORE)
+    }
+
+    /// [`Self::rows`] of the store `file`.
+    fn rows_in(&self, file: &str) -> SessionRows {
+        const SETTLED: [&str; 3] = [
+            "last_received_at_ms",
+            "last_completed_at_ms",
+            "receive_count",
+        ];
+        let store = self.site.store(file);
+        let sql = "SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c \
+                   ON c.name = 'session_id' WHERE m.type = 'table'";
+        let mut tables = store.prepare(sql).expect("a query of the schema");
+        let tables = tables.query_map([], |row| row.get::<_, String>(0));
+        let tables: rusqlite::Result<BTreeSet<_>> = tables.expect("the tables").collect();
+        let tables = tables.expect("the tables' names");
+        assert!(
+            tables.contains("cache_state"),
+            "no store of sessions: {tables:?}"
+        );
+        let mut held = SessionRows::new();
+        for table in tables {
+            let quoted = table.replace('"', "\"\"");
+            let sql = format!("SELECT * FROM main.\"{quoted}\" WHERE session_id = ?1");
+            let mut statement = store.prepare(&sql).expect("a query of the session's rows");
+            let mut columns = statement.column_names();
+            columns.retain(|column| table != "pass_trace" || !SETTLED.contains(column));
+            let columns: Vec<String> = columns.into_iter().map(str::to_owned).collect();
+            let rows = statement.query_map([&self.id], |row| {
+                let values = columns.iter().map(|column| row.get(column.as_str()));
+                values.collect::<rusqlite::Result<Vec<_>>>()
+            });
+            let rows: rusqlite::Result<Vec<_>> = rows.expect("the session's rows").collect();
+            let rows = rows.expect("the session's rows");
+            if !rows.is_empty() {
+                held.insert(table, rows);
+            }
+        }
+        held
+    }
 }
 
 /// What a plugin's route is served: the summary of each memory by its object id, the memories that the other rows copy,
@@ -111,7 +260,7 @@ pub struct Site {
     connection_file: PathBuf,
     pub client: Client,
     /// Where the fixture daemon reads its user tier; a real build's daemon gets none.
-    pub config_home: PathBuf,
+    config_home: PathBuf,
     scratch: tempfile::TempDir,
 }
 
@@ -136,9 +285,18 @@ impl Site {
             scratch,
         };
         let project = site.project("readiness-project");
-        let route = open_route(&site.client, &project, "readiness").await;
+        let route = open_route(&site.client, &project, "opencode", "readiness", None).await;
         wait_for_store(&site.client, route, "readiness").await;
         site
+    }
+
+    /// Names a model in the site's user tier. Capture issues no lease and the daemon folds no session without one, and
+    /// nothing the probes send calls it. A real build's daemon does not read the tier.
+    pub fn name_a_model(&self) {
+        let tier = self.config_home.join("eidnara");
+        std::fs::create_dir(&tier).expect("the user tier's directory");
+        let config = json!({"history_summarizer": {"model": "test/model"}});
+        std::fs::write(tier.join("eidnara.jsonc"), config.to_string()).expect("the user tier");
     }
 
     pub fn config(&self) -> GatewayConfig {
@@ -190,43 +348,61 @@ impl Site {
         }
     }
 
-    /// Writes `text` under `name` in the workspace `who` binds, through a Bind of `who`'s own principal and host
-    /// session and with that principal as the commit's actor, once no gateway holds a connection, and waits for the
-    /// seed's connection to end. No gateway of the site runs meanwhile.
+    /// Writes `text` to the workspace under `name` in the workspace `who` binds, through a Bind of `who`'s own principal and
+    /// host session and with that principal as the note's author and the commit's actor, once no gateway holds a connection,
+    /// and waits for the seed's connection to end. No gateway of the site runs meanwhile.
     pub async fn write(&self, who: &Who, name: &str, text: &str) -> Written {
+        self.written(who, name, text, SeedStanding::Authored).await
+    }
+
+    /// [`Self::write`] of a note that `who`'s principal writes for itself.
+    pub async fn write_own(&self, who: &Who, name: &str, text: &str) -> Written {
+        self.written(who, name, text, SeedStanding::Own).await
+    }
+
+    async fn written(&self, who: &Who, name: &str, text: &str, standing: SeedStanding) -> Written {
         let statement = SeedStatement::Put {
             name,
             memory: SeedMemory::tool("DECISION", text),
             writer: &who.principal,
         };
-        (self.state(who, &statement).await)
+        (self.state(who, &statement, standing).await)
             .unwrap_or_else(|error| panic!("the memory {name:?} was not written: {error}"))
     }
 
-    /// The answer to one statement of the seeding function in the workspace `who` binds, sent while no gateway
-    /// holds a connection.
+    /// The answer to one statement of the seeding function in the workspace `who` binds, with its standing, sent while no
+    /// gateway holds a connection.
     pub async fn state(
         &self,
         who: &Who,
         statement: &SeedStatement<'_>,
+        standing: SeedStanding,
     ) -> Result<Written, SeedError> {
         self.settled(1).await;
-        let answer = seed(&self.config(), &who.request("seed"), statement).await;
+        let answer = seed_as(&self.config(), &who.request("seed"), statement, standing).await;
         self.settled(1).await;
         answer
     }
 
     /// Writes one memory through a route at `root` with the harness `opencode`, as a plugin's memory tool does.
     pub async fn plugin_put(&self, root: &Path, object_id: &str, summary: &str) {
-        let answer = self.plugin_commit(root, object_id, summary).await;
+        let ids = (object_id, &*format!("dec-{object_id}"));
+        let answer = self.plugin_insert(root, object_id, ids, summary).await;
         assert_eq!(answer["state"]["kind"], "available", "{answer}");
     }
 
-    /// The daemon's answer to a plugin's commit of one memory under `object_id` at `root`.
-    pub async fn plugin_commit(&self, root: &Path, object_id: &str, summary: &str) -> Value {
-        let route = open_route(&self.client, root, "plugin-session").await;
+    /// The daemon's answer to a plugin's commit at `root` of one memory under the operation key `key`, with the
+    /// memory's object id and decision id.
+    pub async fn plugin_insert(
+        &self,
+        root: &Path,
+        key: &str,
+        (object_id, decision_id): (&str, &str),
+        summary: &str,
+    ) -> Value {
+        let route = open_route(&self.client, root, "opencode", "plugin-session", None).await;
         let operations = vec![json!({"op": "insert_decision", "spec": {
-            "decision_id": format!("dec-{object_id}"),
+            "decision_id": decision_id,
             "object_id": object_id,
             "domain_id": "memory",
             "decision_kind": "DECISION",
@@ -235,7 +411,7 @@ impl Site {
             "source_revision": 1,
         }})];
         let digest = sha256_hex(serde_json::to_string(&operations).unwrap().as_bytes());
-        let mut request = commit_request(root, "plugin-session", object_id, operations, vec![]);
+        let mut request = commit_request(root, "plugin-session", key, operations, vec![]);
         request["intent"]["actor"] = json!("agent:opencode");
         request["intent"]["request_digest"] = json!(digest);
         let answer = request_json(&self.client, route, request).await;
@@ -249,7 +425,7 @@ impl Site {
     /// called a copy here. A row that is neither a memory nor a copy of a memory served here fails the probe, and so
     /// does a copy with a decision's text, or a memory with a rationale, since the probes write none.
     pub async fn plugin_read(&self, root: &Path) -> PluginRead {
-        let route = open_route(&self.client, root, "reader").await;
+        let route = open_route(&self.client, root, "opencode", "reader", None).await;
         let request = read_request(root, "reader", "explicit_search", None);
         let read = request_json(&self.client, route, request).await;
         self.client.close_route(route).await.expect("route closes");
@@ -391,11 +567,10 @@ impl Site {
         query: &str,
         root: &Path,
     ) {
-        let beacon = "mem-beacon-rule";
         assert_eq!(found(process, handle, query), [].into(), "probe {probe}");
-        (self.plugin_put(root, beacon, "the beacon stays lit")).await;
+        (self.plugin_put(root, BEACON, "the beacon stays lit")).await;
         let reached = found(process, handle, "beacon");
-        assert_eq!(reached, [beacon.to_owned()].into(), "probe {probe}");
+        assert_eq!(reached, [BEACON.to_owned()].into(), "probe {probe}");
         assert_eq!(found(process, handle, query), [].into(), "probe {probe}");
     }
 
@@ -436,15 +611,16 @@ impl Site {
     }
 }
 
-/// The handle of the answer to `bind`. The answer names a version that `bind` offered, and its workspace and principal
-/// in the scope; a member of the scope that the contract does not define is passed over, as the contract asks of a
+/// The handle of the answer to `bind`. The answer names the highest version that `bind` offered, and its workspace and
+/// principal in the scope; a member of the scope that the contract does not define is passed over, as the contract asks of a
 /// client.
 fn bound_handle(answer: &Value, bind: &BindRequest) -> String {
     let handle = handle_of(answer, &bind.request_id);
-    let offered = &bind.versions;
-    assert!(
-        offered.iter().any(|version| answer["version"] == *version),
-        "bound at a version that is none of {offered:?}: {answer}"
+    let highest = bind.versions.iter().max();
+    assert_eq!(
+        answer["version"].as_u64(),
+        highest.map(|version| u64::from(*version)),
+        "not bound at the highest version offered: {answer}"
     );
     let scope = &answer["scope"];
     assert_eq!(
@@ -455,12 +631,17 @@ fn bound_handle(answer: &Value, bind: &BindRequest) -> String {
     handle
 }
 
+/// The id of the note that [`Site::finds_nothing`] writes, once in a site.
+pub const BEACON: &str = "mem-beacon-rule";
+
 #[derive(Clone)]
 pub struct Who {
     pub workspace: String,
     pub principal: String,
     pub host_session: String,
     pub directory: Option<PathBuf>,
+    /// Whether the Bind states that the workspace is the existing project at `directory`.
+    pub existing_project: bool,
     /// The further source names that the Bind lists for a `reach`.
     pub aliases: Vec<String>,
 }
@@ -473,11 +654,12 @@ impl Who {
             principal: principal.to_owned(),
             host_session: "s-1".to_owned(),
             directory: None,
+            existing_project: false,
             aliases: Vec::new(),
         }
     }
 
-    /// The same Bind at version 2, which also allows a `reach` of `aliases`.
+    /// The same Bind, which also allows a `reach` of `aliases`.
     pub fn reaching(&self, aliases: &[&str]) -> Self {
         Self {
             aliases: aliases.iter().map(|alias| (*alias).to_owned()).collect(),
@@ -488,21 +670,31 @@ impl Who {
     /// The same Bind with the statement that the workspace is the existing project at `directory`.
     pub fn mapped(&self, directory: &Path) -> Self {
         Self {
+            existing_project: true,
+            ..self.placed(directory)
+        }
+    }
+
+    /// The same Bind with `directory` as the place its host's session runs in, and no statement.
+    pub fn placed(&self, directory: &Path) -> Self {
+        Self {
             directory: Some(directory.to_path_buf()),
+            existing_project: false,
             ..self.clone()
         }
     }
 
+    /// A Bind of version 2, the highest of the offered versions that the build serves.
     pub fn request(&self, request_id: &str) -> BindRequest {
         let list = |word: &str| vec![word.to_owned()];
-        let (versions, reach) = if self.aliases.is_empty() {
-            (vec![1], Vec::new())
+        let reach = if self.aliases.is_empty() {
+            Vec::new()
         } else {
-            (vec![1, 2], list("reach"))
+            list("reach")
         };
         BindRequest {
             request_id: request_id.to_owned(),
-            versions,
+            versions: vec![1, 2],
             workspace: self.workspace.clone(),
             principal: self.principal.clone(),
             host_session: self.host_session.clone(),
@@ -510,7 +702,7 @@ impl Who {
             operations: [list("find"), list("read"), reach].concat(),
             directory: (self.directory.as_deref())
                 .map(|directory| directory.to_str().expect("a UTF-8 path").to_owned()),
-            existing_project: self.directory.is_some(),
+            existing_project: self.existing_project,
         }
     }
 
@@ -548,7 +740,7 @@ fn findings() -> Vec<Finding> {
 }
 
 /// The rows of a registry's `text`, in its order. A row fails that has not six fields, whose verdict is none of
-/// [`VERDICTS`], whose unit is no `U` or `T` and a number, or whose answer is empty.
+/// [`VERDICTS`], whose unit is no `U`, `T` or `#` and a number in digits with no zero ahead, or whose answer is empty.
 fn registry(text: &'static str) -> Vec<Finding> {
     let lines = text.lines();
     lines
@@ -558,10 +750,12 @@ fn registry(text: &'static str) -> Vec<Finding> {
             let [name, case, verdict, class, unit, answer] = fields[..] else {
                 panic!("a row of the registry has not six fields: {line:?}");
             };
-            let number = unit.strip_prefix(['U', 'T']).map(str::parse::<u32>);
+            let number = unit.strip_prefix(['U', 'T', '#']).unwrap_or_default();
+            let numbered = number.starts_with(|first| matches!(first, '1'..='9'))
+                && number.bytes().all(|digit| digit.is_ascii_digit());
             assert!(
-                VERDICTS.contains(&verdict) && matches!(number, Some(Ok(_))) && !answer.is_empty(),
-                "a row's verdict is none of {VERDICTS:?}, its unit no U or T and a number, or its answer empty: {line:?}"
+                VERDICTS.contains(&verdict) && numbered && !answer.is_empty(),
+                "a row's verdict is none of {VERDICTS:?}, its unit no U, T or # and a number, or its answer empty: {line:?}"
             );
             Finding {
                 name,
@@ -585,7 +779,13 @@ enum Report {
 }
 
 /// The probes that a real build's daemon, as the target starts it, does not run, each with whether it has a row.
-const NOT_RUN_ON_A_BUILD: [(&str, bool); 2] = [("1.8", false), ("1.9", false)];
+const NOT_RUN_ON_A_BUILD: [(&str, bool); 5] = [
+    ("1.8", false),
+    ("1.9", false),
+    ("1.10", false),
+    ("1.11", false),
+    ("1.13", false),
+];
 
 /// Where the probes of a case and its rows of the registry disagree: `pinned` holds the names the case has,
 /// `reported` the probes that reported, `rows` the names of the case's rows, and `real_build` whether the daemon is a
@@ -669,18 +869,31 @@ impl Table {
         self.report(name, Report::Same, cells);
     }
 
-    /// A probe that is not `same` by that rule: its name, what was sent and what isolation requires. The registry
-    /// holds the rest; a probe with no row prints empty cells and fails at the finish. A probe that a sentence of the
-    /// contract rules `same` fails here.
-    pub fn registered(&mut self, name: &'static str, probe: &str, requires: &str) {
+    /// A probe that is not `same` by that rule: its name, the class that its own assertions show, what was sent and
+    /// what isolation requires. The registry holds the rest; a probe with no row prints empty cells and fails at the
+    /// finish, and one whose row has another class fails here, since the counts line would count it there. A probe
+    /// that a sentence of the contract rules `same` fails here.
+    pub fn registered(&mut self, name: &'static str, class: &str, probe: &str, requires: &str) {
+        self.registered_in(findings(), name, [class, probe, requires]);
+    }
+
+    /// [`Self::registered`] against the rows `held`, with the probe's class, what was sent and what isolation requires.
+    fn registered_in(&mut self, held: Vec<Finding>, name: &'static str, said: [&str; 3]) {
+        let [class, probe, requires] = said;
         assert!(
             ruling(name).is_none(),
             "case {}: {name} reports itself registered, and a sentence of the contract rules it `same`",
             self.case
         );
-        let mut rows = findings().into_iter();
+        let mut rows = held.into_iter();
         let row = rows.find(|row| (row.case, row.name) == (self.case, name));
         let row = row.unwrap_or_default();
+        assert!(
+            row.name.is_empty() || row.class == class,
+            "case {}: {name} has a row of the class {}, and its probe shows {class}",
+            self.case,
+            row.class
+        );
         let cells = format!(
             "{probe} | {} | {requires} | {} | {} | {}",
             row.answer, row.verdict, row.class, row.unit
@@ -865,6 +1078,16 @@ fn a_search_that_lost_a_file_is_made_again_and_fails_at_the_third() {
         });
         assert_eq!(found, [["ahead"]], "{text}");
     }
+    // A file that is written for longer than three passes take is read once it rests.
+    let (began, writes) = (Instant::now(), Cell::new(1));
+    let found = files_holding(root.path(), &["needle"], |file| {
+        if file.ends_with("listed") && began.elapsed() < Duration::from_millis(200) {
+            writes.set(writes.get() + 1);
+            write("ahead", &needle.repeat(writes.get()));
+        }
+        std::fs::read(file)
+    });
+    assert_eq!(found, [["ahead"]]);
     assert_eq!(listing(&place("gone")), Err(place("gone")));
     let lost = AtomicU64::new(0);
     let failed = failure(AssertUnwindSafe(|| {
@@ -878,7 +1101,8 @@ fn a_search_that_lost_a_file_is_made_again_and_fails_at_the_third() {
 }
 
 /// `bound_handle`, `keys` and `assert_content` take a right answer, a bound one also with a member that a later build
-/// adds. A bound answer fails where it names a version that its Bind did not offer, below or above the offered one, or
+/// adds. A bound answer fails where it names another version than the highest that its Bind offered, a lower one that it
+/// offered too, or
 /// another workspace or principal, and a content where another text stands in one of its three members or in a
 /// further one. Each of the three fails where it refuses as well, and `content` fails on an answer of its process that
 /// holds no content.
@@ -886,11 +1110,11 @@ fn a_search_that_lost_a_file_is_made_again_and_fails_at_the_third() {
 fn a_wrong_answer_fails_the_helper_that_reads_it() {
     let bind = Who::new("ws", "p").request("b-1");
     let scope = json!({"workspace": "ws", "principal": "p", "later": true});
-    let bound = json!({"request_id": "b-1", "version": 1, "handle": "h", "scope": scope});
+    let bound = json!({"request_id": "b-1", "version": 2, "handle": "h", "scope": scope});
     assert_eq!(bound_handle(&bound, &bind), "h");
     let above = bind.versions.iter().max().expect("an offered version") + 1;
     for (member, wrong) in [
-        ("/version", json!(0)),
+        ("/version", json!(1)),
         ("/version", json!(above)),
         ("/scope/workspace", json!("ws-other")),
         ("/scope/principal", json!("p-other")),
@@ -942,8 +1166,7 @@ fn a_wrong_answer_fails_the_helper_that_reads_it() {
 
 /// A site fails a project whose name is taken, fails a search of a store with no table, and keeps its scratch
 /// directory closed to other users. The data root's mode is held where the root is made: `start_daemon` asserts it
-/// ahead of the fixture daemon's start, which closes that root, and `start_build` closes a real build's ahead of its
-/// start.
+/// ahead of the fixture daemon's start, which closes that root, and `Scene::new` makes a real build's closed.
 #[tokio::test]
 async fn a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others() {
     let site = Site::start().await;
@@ -957,6 +1180,12 @@ async fn a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others(
         site.rows_holding("empty.sqlite", "a text");
     }));
     assert!(empty.contains("empty.sqlite holds no table"), "{empty}");
+    let project = site.project("sessions");
+    let session = Session::open(&site, &project, ("pi", "pi"), "s-1", None).await;
+    let empty = failure(AssertUnwindSafe(|| {
+        session.rows_in("empty.sqlite");
+    }));
+    assert!(empty.contains("no store of sessions"), "{empty}");
     // A real build's data root stands in a scratch directory of its own.
     let scene = real_build().then(|| site.root.parent().expect("the scene's directory"));
     for directory in scene.into_iter().chain([site.scratch.path()]) {
@@ -988,7 +1217,7 @@ fn a_case_that_leaves_out_its_last_step_fails() {
 
 /// A probe that a sentence of the contract rules reports itself `same` with that sentence, as 5.6 does with the
 /// sentence on the daemon's key. With the sentence of another probe it fails at its report, and so does each of the
-/// nine ruled probes that reports itself registered.
+/// fifteen ruled probes that reports itself registered.
 #[test]
 fn a_ruled_probe_reports_same_with_its_sentence() {
     use super::cited::{DAEMON_USER_READS_THE_KEY, ONE_MEMORY};
@@ -1006,13 +1235,32 @@ fn a_ruled_probe_reports_same_with_its_sentence() {
         "{other}"
     );
     for name in [
-        "3.3", "4.5", "4.7", "5.2", "5.5", "5.6", "6.1", "6.2", "6.3",
+        "2.5", "3.3", "4.5", "4.6", "4.7", "5.2", "5.5", "5.6", "6.1", "6.2", "6.3", "6.5", "6.6",
+        "6.7", "6.8",
     ] {
-        let registered = failure(|| case(name, |table, name| table.registered(name, "", "")));
+        let registered = failure(|| case(name, |table, name| table.registered(name, "", "", "")));
         assert!(
             registered.contains("a sentence of the contract rules it `same`"),
             "{name}: {registered}"
         );
+    }
+}
+
+/// A registered probe names the class that its own assertions show: under its row's class and with no row it reports,
+/// and under a row of each other class it fails, which a harness that takes the class from the row alone would pass.
+#[test]
+fn a_registered_probe_under_a_row_of_another_class_fails() {
+    let report = |rows: &'static str, class: &'static str| {
+        let mut table = Table::new("9", "a case that the registry does not have");
+        table.registered_in(registry(rows), "9.1", [class, "", ""]);
+        table.finished = true;
+    };
+    let row = "9.1\t9\tDIFFERS\tnone\tU1\tan answer";
+    report(row, "none");
+    report("", "none");
+    for other in CLASSES.into_iter().filter(|class| *class != "none") {
+        let fault = failure(|| report(row, other));
+        assert!(fault.contains("has a row of the class none"), "{fault}");
     }
 }
 
@@ -1063,24 +1311,25 @@ fn a_pinned_name_that_did_not_report_is_a_fault() {
     }
 }
 
-/// A probe that did not run is a fault on the fixture daemon, with a row or without one. On a real build's daemon 1.8
-/// and 1.9 may report so while they have none, and no other probe may. The registry has no row of theirs.
+/// A probe that did not run is a fault on the fixture daemon, with a row or without one. On a real build's daemon the
+/// five that need capture work may report so while they have none, and no other probe may. The registry has no row of
+/// theirs.
 #[test]
-fn a_probe_that_did_not_run_is_a_fault_but_for_two_on_a_real_build() {
-    let faults = |names: [&str; 2], rows: &[&str], real_build| {
-        let reported = names.map(|name| (name, Report::NotRun));
-        faults(&names, &reported, rows, real_build)
+fn a_probe_that_did_not_run_is_a_fault_but_for_five_on_a_real_build() {
+    let faults = |names: &[&'static str], rows: &[&str], real_build| {
+        let reported = names.iter().map(|name| (*name, Report::NotRun));
+        faults(names, &reported.collect::<Vec<_>>(), rows, real_build)
     };
     let not_run =
         |name| format!("{name} did not run, which NOT_RUN_ON_A_BUILD does not allow here");
-    let two = ["1.8", "1.9"];
-    assert_eq!(faults(two, &[], true), Vec::<String>::new());
-    assert_eq!(faults(two, &[], false), two.map(not_run));
-    for name in two {
-        assert_eq!(faults(two, &[name], true), [not_run(name)]);
+    let five = ["1.8", "1.9", "1.10", "1.11", "1.13"];
+    assert_eq!(faults(&five, &[], true), Vec::<String>::new());
+    assert_eq!(faults(&five, &[], false), five.map(not_run));
+    for name in five {
+        assert_eq!(faults(&five, &[name], true), [not_run(name)]);
     }
     let others = ["1.6", "1.7"];
-    assert_eq!(faults(others, &["1.7"], true), others.map(not_run));
+    assert_eq!(faults(&others, &["1.7"], true), others.map(not_run));
     for (name, row) in NOT_RUN_ON_A_BUILD {
         assert_eq!(
             findings().iter().any(|held| held.name == name),
@@ -1090,23 +1339,43 @@ fn a_probe_that_did_not_run_is_a_fault_but_for_two_on_a_real_build() {
     }
 }
 
-/// The registry's reader takes a row with one of its two verdict words, and fails on the same row with `host alone`, a
-/// word that no row holds. It takes a unit of issue #1622 and a ticket of issue #2021, and fails on a unit of neither.
+/// The registry's reader takes the closer of each form: a unit or a ticket by its number, and an issue by its own. It
+/// fails where no such number follows the letter, which a reader that takes any text behind `#` or `U` would pass, on a
+/// signed one, which a parse of an integer takes as it takes zeros ahead, on another letter, and on a number alone.
 #[test]
-fn a_row_with_a_verdict_of_neither_word_fails_the_reader() {
-    let [row] = &registry("9.1\t9\tDIFFERS\tnone\tT3\tan answer")[..] else {
-        panic!("not one row");
-    };
-    assert_eq!(row.unit, "T3");
+fn a_row_whose_closer_has_no_number_in_digits_fails_the_reader() {
+    for (closed, unit) in [
+        ("9.1\t9\tDIFFERS\tnone\t#1926\tan answer", "#1926"),
+        ("9.1\t9\tDIFFERS\tnone\tT3\tan answer", "T3"),
+        ("9.1\t9\tDIFFERS\tnone\tU1\tan answer", "U1"),
+    ] {
+        assert_eq!(registry(closed)[0].unit, unit);
+    }
     for other in [
+        "9.1\t9\tDIFFERS\tnone\t#\tan answer",
+        "9.1\t9\tDIFFERS\tnone\t#0\tan answer",
+        "9.1\t9\tDIFFERS\tnone\t#012\tan answer",
+        "9.1\t9\tDIFFERS\tnone\tU012\tan answer",
+        "9.1\t9\tDIFFERS\tnone\tT0\tan answer",
+        "9.1\t9\tDIFFERS\tnone\t#12a\tan answer",
+        "9.1\t9\tDIFFERS\tnone\t#+5\tan answer",
+        "9.1\t9\tDIFFERS\tnone\tU+5\tan answer",
         "9.1\t9\tDIFFERS\tnone\tT\tan answer",
-        "9.1\t9\tDIFFERS\tnone\tX3\tan answer",
+        "9.1\t9\tDIFFERS\tnone\tX1\tan answer",
+        "9.1\t9\tDIFFERS\tnone\t1926\tan answer",
+        "9.1\t9\tDIFFERS\tnone\t\tan answer",
     ] {
         let refused = failure(|| {
             registry(other);
         });
-        assert!(refused.contains("its unit no U or T"), "{refused}");
+        assert!(refused.contains("its unit no U, T or #"), "{refused}");
     }
+}
+
+/// The registry's reader takes a row with one of its two verdict words, and fails on the same row with `host alone`, a
+/// word that no row holds.
+#[test]
+fn a_row_with_a_verdict_of_neither_word_fails_the_reader() {
     let [row] = &registry("9.1\t9\tno way to say\tnone\tU1\tan answer")[..] else {
         panic!("not one row");
     };
@@ -1288,10 +1557,28 @@ pub fn ended(process: Process) {
     assert_eq!((status, left), (0, Vec::<String>::new()));
 }
 
-/// The members of a content answer's provenance.
-pub fn provenance_members(content: &Value) -> Vec<String> {
-    let provenance = content["provenance"]
-        .as_object()
-        .unwrap_or_else(|| panic!("{content}"));
-    provenance.keys().cloned().collect()
+/// What the answer to a Read says of the record's scope, its author and the one it applies to: the content answer's
+/// provenance without release 1's other members, each of which stands as the seeding function writes it.
+pub fn attribution(content: &Value) -> Value {
+    let mut provenance = content["provenance"].clone();
+    let members = (provenance.as_object_mut()).unwrap_or_else(|| panic!("{content}"));
+    for (name, written) in [
+        ("source_kind", "assistant"),
+        ("lineage", "eidnara_memory"),
+        ("label", "inferred"),
+    ] {
+        assert_eq!(members.remove(name), Some(json!(written)), "{content}");
+    }
+    provenance
+}
+
+/// The provenance of each result of a Find of `query` on `process`, by its key, held as [`found`] holds them.
+pub fn attributions(process: &mut Process, handle: &str, query: &str) -> BTreeMap<String, Value> {
+    let answer = searched(process, handle, &["memory"], query);
+    keys(&answer);
+    let results = answer["results"].as_array().expect("results");
+    let key = |result: &Value| result["key"].as_str().expect("a key").to_owned();
+    (results.iter())
+        .map(|result| (key(result), result["provenance"].clone()))
+        .collect()
 }
