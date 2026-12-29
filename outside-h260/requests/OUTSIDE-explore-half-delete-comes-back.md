@@ -1,4 +1,4 @@
-OUTSIDE explore: a session's delete that a kill cuts in two is finished by no start, and the session's words come back as memories
+OUTSIDE explore: a session's delete that a kill cuts in two is finished by no start; where the caller does not send it again, the session's words come back as memories
 
 ## What I need
 

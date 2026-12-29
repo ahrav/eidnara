@@ -47,8 +47,8 @@ what must hold between the stores of a data root, read whole roots against it, a
 | Rules | 54: 36 breaks, 13 residue, 5 notes |
 | Checked by the daemon at start / at a use / nowhere found | 10 / 24 / 20 |
 | Planted breaks named by their rule | 54 of 54 |
-| Roots read | 445 killed roots before their next start and 445 behind it; 20 roots behind nine roads; the scripted week and a killed pair of it; 22 roots of seat h227; 13 roots of the seat's own runs |
-| Break rules that a root of the product's roads broke | 7: U01 and Q05, with the residue Q03 beside them (a `session.delete` over the wire cut by a kill; on OpenCode's own road the plugin's noted deletion closed it in 20 of 20 kills), S01 (the README's copy of `eidnara` put back beside a newer search family), and S04 to S07 (the README's copy of `eidnara/context` put back) |
+| Roots read | 445 killed roots before their next start and 445 behind it; 20 roots behind nine roads; the scripted week and 25 killed pairs of it; 22 roots of seat h227; 13 roots of the seat's own runs |
+| Break rules that a root of the product's roads broke | 8: Q02 (a kill between a capture's kernel commit and the queue's mark: 2 of 24 kills under a model; the next capture pass ends it), U01 and Q05, with the residue Q03 beside them (a `session.delete` over the wire cut by a kill; on OpenCode's own road the plugin's noted deletion closed it in 20 of 20 kills), S01 (the README's copy of `eidnara` put back beside a newer search family), and S04 to S07 (the README's copy of `eidnara/context` put back) |
 | Of these, repaired by the next start | 0 |
 | Residue that the next start cleans | K12 (69 of 445 killed roots), K22 (32 of 445), F01 (445 of 445) |
 | Residue that nothing takes | K13, S08, S11 |
@@ -69,7 +69,7 @@ from `packages/e2e-tests` so that the package's imports resolve; each names its 
 
 The rules were written from the schema and from two read-only lookups of the source in one afternoon; the lookups
 found twelve premises of the first list wrong or too wide, ten rules were changed and two carry a note. A rule that
-read 0 on every root shows that these roads did not break it. The kill roots have no model: capture stored nothing
-in them (the week and seat h227's roots cover capture). No run cut power or moved a clock; the one run that put a part back
+read 0 on every root shows that these roads did not break it. The 445 kill roots have no model: capture stored nothing
+in them (the week, its 25 killed pairs and seat h227's roots cover capture). No run cut power or moved a clock; the one run that put a part back
 alone is the `context` restore. The 50,000-memory root holds no sessions and no search. Three of the 445 "behind the start" copies were
 taken from a daemon that had not ended (`evidence/k-NOTES.txt`).

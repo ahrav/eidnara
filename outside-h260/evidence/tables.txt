@@ -25,6 +25,15 @@ S08 residue roots_broken=306 of 445 breaks=3000
 S11 residue roots_broken=442 of 445 breaks=6211
 U01 break roots_broken=38 of 445 breaks=38
 
+=== kills of the scripted week under a model, wk-roots: 48 roots (24 before the next start, 24 behind it)
+--- by rule: roots where the rule broke / roots where it applied, and the sum of breaks
+D01 residue roots_broken=2 of 48 breaks=2
+F01 residue roots_broken=24 of 48 breaks=24
+F02 info roots_broken=24 of 48 breaks=48
+K12 residue roots_broken=2 of 48 breaks=94
+Q02 break roots_broken=4 of 48 breaks=4
+Q04 info roots_broken=2 of 48 breaks=2
+
 === r-roots
 out/erase-decision mem=1100 obj=1073 ses=0 jobs=0 srch=0 BAD: LEFT:K13=218 note: 170ms
 out/erase-decision-14 mem=1100 obj=1082 ses=0 jobs=0 srch=0 BAD: LEFT:K13=228 note: 170ms

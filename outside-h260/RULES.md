@@ -31,8 +31,8 @@ Read from the "Checked by the daemon" lines below, with each "not sure" counted 
 | at a use (a read, a retry or a background pass meets the row) | 24 | K04, K07, K08, K09, K10, K14, K15, K16, K17, K19, K21, K24, K25, Q02, X01, X03, S01, S02, S03, S05, S06, S08, S09, S10 |
 | nowhere found | 20 | K01, K05, K06, K13, K18, K23, M01, M02, Q01, Q03, Q04, Q05, X02, X04, U01, U02, D01, S04, S07, S11 |
 
-The rules that a run of the product's own roads broke are U01, Q03 and Q05 (a session's delete cut by a kill, and
-what capture then stores), S01 and S04 to S07 (the README's two copies put back beside a newer search family), and the residues K12 and
+The rules that a run of the product's own roads broke are Q02 (a kill between a capture's two stores, ended by the
+next capture pass), U01, Q03 and Q05 (a session's delete cut by a kill, and what capture then stores), S01 and S04 to S07 (the README's two copies put back beside a newer search family), and the residues K12 and
 K22 (which the next start cleans), K13, S08 and S11 (which nothing takes). `../README.md` has the table.
 
 ## The rules

@@ -32,6 +32,7 @@ Each root was made by the product's own roads, stopped, copied, and read by the 
 | Seat h203's scripted week, two days (40 sessions in Pi and OpenCode, 64 typed rules, capture through a scripted model, 4 OpenCode sessions deleted) | `week` | clean, nothing left |
 | A fold | the same root: 20 summarizer calls a day, 152 history segments | clean |
 | The week killed 15 s into a day; then a start, 30 s, a stop | `week-killed-before`, `-after` | before: F01 and two unapplied logs; behind the start: clean |
+| 24 more such kills, 2 to 30 s into a day, the model offering a memory for each user message (75 to 218 memories stored at the kill) | `mk1` to `mk24`, `-before` and `-after` | **Q02** in 2 of 24 before the start and behind it (a job waiting beside its kernel receipt); K12 in 2 before (94 files), 0 behind; D01 in 1 (a note of a delete that had completed) |
 | 12 OpenCode sessions typed with source capture, 5 deleted by `session.delete` | `session-delete-pre`, `session-delete` | clean, nothing left (48 object files before, 28 behind) |
 | 20 records erased (`erase_decision`) | `erase-decision` | clean; K13 218 |
 | One workspace's memory deleted (`erase_project`) | `erase-project` | clean; K13 32 |
@@ -67,15 +68,17 @@ Each root was made by the product's own roads, stopped, copied, and read by the 
 
 The one F01 behind a start is a copy taken from a daemon that had not ended (`evidence/k-NOTES.txt` names three such copies). The 38 roots of U01 are 22 sessions, each seen in 1 to 4 consecutive kills of its lineage.
 
+No model answers in these 445 roots, so no kill there could cut a capture's commit. The 24 kills of the scripted week with a model did: in 2 of them the kill fell between the kernel's commit of a captured message and the queue's mark (Q02). The start with no model left both as they were. A short day with the model then marked each job at its receipt's commit (321 and 166) with its attempt count unchanged, the message's memory stood once before and behind (`mem_8991e8d4215d9dd02f29f85ff17ee58b`, born at commit 166), and the checker read both roots clean: the replay by receipt does what `RULES.md` says of Q02.
+
 ### 4. The counts the bet asked for
 
 | | |
 | --- | --- |
 | Rules | 54 |
-| Rules that a root of the product's roads ever broke | 18: 7 breaks (U01, Q05, S01, S04, S05, S06, S07), 7 residue (F01, K12, K13, K22, Q03, S08, S11), 4 notes (F02, K25, Q04, X04) |
-| Rules that read 0 on every root | 36 (29 breaks, 6 residue, 1 note) |
+| Rules that a root of the product's roads ever broke | 20: 8 breaks (U01, Q02, Q05, S01, S04, S05, S06, S07), 8 residue (D01, F01, K12, K13, K22, Q03, S08, S11), 4 notes (F02, K25, Q04, X04) |
+| Rules that read 0 on every root | 34 (28 breaks, 5 residue, 1 note) |
 | Broken states that the next start repairs | F01, K12, K22, K25 |
-| Broken states that stay behind the next start | U01 and Q03 (until the delete is sent again), Q05 (for good), S01 and S04 to S07 (through every start and every `search` command I ran), K13, S08, S11 (until an erase or a rebuild), and the notes Q04, F02 |
+| Broken states that stay behind the next start | Q02 (until the next capture pass, which ends it with no second memory), D01 (until OpenCode's next turn), U01 and Q03 (until the delete is sent again), Q05 (for good), S01 and S04 to S07 (through every start and every `search` command I ran), K13, S08, S11 (until an erase or a rebuild), and the notes Q04, F02 |
 | Planted breaks named by their rule | 54 of 54 (`evidence/plants.log`) |
 
 What a person or an agent is told or given that is untrue, for each state that stays:
@@ -112,4 +115,4 @@ At 50,000: copy of the stores 0.13 s, derived tables 2.5 s, reading and hashing 
 
 ### 6. What a pass leaves unestablished
 
-The rules were written from the schema and two lookups in one afternoon; the lookups found twelve premises of the first list wrong or too wide (ten rules changed, two carry a note). A rule that read 0 shows that these roads did not break it. No model answered in the kill roots, so no capture commit was ever cut by a kill there (Q01, Q02 read 0 on roots where no job was stored); the week's killed pair is one kill with a model. No run cut power, moved a clock or filled a disk; the one run that put a part back alone is the `context` restore. The 50,000-memory root holds no sessions and no search. The kill load corrects and retires about half of its memories and deletes sessions far more often than a person does: the shares are the load's.
+The rules were written from the schema and two lookups in one afternoon; the lookups found twelve premises of the first list wrong or too wide (ten rules changed, two carry a note). A rule that read 0 shows that these roads did not break it. No model answered in the 445 kill roots; the kills under a model are 25, of one rig and one day's shape. No run cut power, moved a clock or filled a disk; the one run that put a part back alone is the `context` restore. The 50,000-memory root holds no sessions and no search. The kill load corrects and retires about half of its memories and deletes sessions far more often than a person does: the shares are the load's.

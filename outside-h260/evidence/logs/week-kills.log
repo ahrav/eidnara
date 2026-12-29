@@ -1,0 +1,1095 @@
+m1: kill 27 s into the day
+2026-12-29T14:05:14.071Z daemon 589225 got SIGKILL (kill exit 0)
+driver 585744, harness processes: 7, daemon children: 2
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/644048/environ: No such file or directory
+others ended: 0
+daemon 589225 is gone
+driver 585744 is gone
+lifecycle record left behind: "phase":"running"
+copied /data/tsw/tmp/h260.FVfAD5/w/m1/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk1-before
+2026-12-29T14:05:19Z status before the start:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+2026-12-29T14:05:20Z start:
+Daemon start: running (started)
+2026-12-29T14:05:20Z status behind the start:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 158, leased 0, retrying 107, paused 0, prepared 14; oldest 26 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:05:51Z status behind 30 seconds:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 158, leased 0, retrying 107, paused 0, prepared 14; oldest 56 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:05:51Z stop:
+Daemon stop: stopped (stopped)
+2026-12-29T14:05:51Z status behind the stop:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+copied /data/tsw/tmp/h260.FVfAD5/w/m1/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk1-after
+m1: done
+m10: kill 22 s into the day
+2026-12-29T14:05:08.569Z daemon 589094 got SIGKILL (kill exit 0)
+driver 585760, harness processes: 6, daemon children: 1
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/642220/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/642233/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/642354/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/642943/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/642944/environ: No such file or directory
+others ended: 0
+daemon 589094 is gone
+driver 585760 is gone
+lifecycle record left behind: "phase":"running"
+copied /data/tsw/tmp/h260.FVfAD5/w/m10/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk10-before
+2026-12-29T14:05:15Z status before the start:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+2026-12-29T14:05:15Z start:
+Daemon start: running (started)
+2026-12-29T14:05:16Z status behind the start:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 137, leased 0, retrying 94, paused 0, prepared 4; oldest 23 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:05:46Z status behind 30 seconds:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 137, leased 0, retrying 94, paused 0, prepared 4; oldest 53 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:05:47Z stop:
+Daemon stop: stopped (stopped)
+2026-12-29T14:05:47Z status behind the stop:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+copied /data/tsw/tmp/h260.FVfAD5/w/m10/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk10-after
+m10: done
+m11: kill 24 s into the day
+2026-12-29T14:05:10.568Z daemon 589164 got SIGKILL (kill exit 0)
+driver 585763, harness processes: 6, daemon children: 1
+others ended: 0
+daemon 589164 is gone
+driver 585763 is gone
+lifecycle record left behind: "phase":"running"
+copied /data/tsw/tmp/h260.FVfAD5/w/m11/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk11-before
+2026-12-29T14:05:17Z status before the start:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+2026-12-29T14:05:17Z start:
+Daemon start: running (started)
+2026-12-29T14:05:18Z status behind the start:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 170, leased 0, retrying 52, paused 0, prepared 17; oldest 24 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:05:48Z status behind 30 seconds:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 170, leased 0, retrying 52, paused 0, prepared 17; oldest 54 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:05:48Z stop:
+Daemon stop: stopped (stopped)
+2026-12-29T14:05:49Z status behind the stop:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+copied /data/tsw/tmp/h260.FVfAD5/w/m11/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk11-after
+m11: done
+m12: kill 4 s into the day
+2026-12-29T14:04:51.083Z daemon 589246 got SIGKILL (kill exit 0)
+driver 585762, harness processes: 8, daemon children: 3
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/614393/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/614454/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/614561/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/614579/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/614652/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/614653/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/614654/environ: No such file or directory
+others ended: 0
+daemon 589246 is gone
+driver 585762 is gone
+lifecycle record left behind: "phase":"running"
+copied /data/tsw/tmp/h260.FVfAD5/w/m12/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk12-before
+2026-12-29T14:04:59Z status before the start:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+2026-12-29T14:04:59Z start:
+Daemon start: running (started)
+2026-12-29T14:05:00Z status behind the start:
+Daemon status: running (kernel_starting)
+Remediation: wait_and_retry
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 35, leased 0, retrying 34, paused 0, prepared 3; oldest 19 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+2026-12-29T14:05:30Z status behind 30 seconds:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 35, leased 0, retrying 34, paused 0, prepared 3; oldest 19 s; sampled 30 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:05:31Z stop:
+Daemon stop: stopped (stopped)
+2026-12-29T14:05:31Z status behind the stop:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+copied /data/tsw/tmp/h260.FVfAD5/w/m12/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk12-after
+m12: done
+m13: kill 21 s into the day
+2026-12-29T14:07:20.349Z daemon 654414 got SIGKILL (kill exit 0)
+driver 650821, harness processes: 6, daemon children: 2
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/710370/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/710948/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/711109/environ: No such file or directory
+others ended: 0
+daemon 654414 is gone
+driver 650821 is gone
+lifecycle record left behind: "phase":"running"
+copied /data/tsw/tmp/h260.FVfAD5/w/m13/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk13-before
+2026-12-29T14:07:27Z status before the start:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+2026-12-29T14:07:27Z start:
+Daemon start: running (started)
+2026-12-29T14:07:28Z status behind the start:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 166, leased 0, retrying 81, paused 0, prepared 30; oldest 23 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:07:58Z status behind 30 seconds:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 166, leased 0, retrying 81, paused 0, prepared 30; oldest 53 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:07:59Z stop:
+Daemon stop: stopped (stopped)
+2026-12-29T14:07:59Z status behind the stop:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+copied /data/tsw/tmp/h260.FVfAD5/w/m13/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk13-after
+m13: done
+m14: kill 18 s into the day
+2026-12-29T14:07:18.361Z daemon 654558 got SIGKILL (kill exit 0)
+driver 650827, harness processes: 6, daemon children: 3
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/708243/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/708620/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/708635/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/708681/environ: No such file or directory
+others ended: 0
+daemon 654558 is gone
+driver 650827 is gone
+lifecycle record left behind: "phase":"running"
+copied /data/tsw/tmp/h260.FVfAD5/w/m14/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk14-before
+2026-12-29T14:07:25Z status before the start:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+2026-12-29T14:07:26Z start:
+Daemon start: running (started)
+2026-12-29T14:07:26Z status behind the start:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 189, leased 0, retrying 44, paused 0, prepared 13; oldest 21 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:07:57Z status behind 30 seconds:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 189, leased 0, retrying 44, paused 0, prepared 13; oldest 51 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:07:57Z stop:
+Daemon stop: stopped (stopped)
+2026-12-29T14:07:57Z status behind the stop:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+copied /data/tsw/tmp/h260.FVfAD5/w/m14/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk14-after
+m14: done
+m15: kill 15 s into the day
+2026-12-29T14:07:15.364Z daemon 654598 got SIGKILL (kill exit 0)
+driver 650825, harness processes: 6, daemon children: 3
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/699943/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/700022/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/700254/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/700293/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/700471/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/703944/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/703946/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/703947/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/703953/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/703983/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/704063/environ: No such file or directory
+others ended: 0
+daemon 654598 is gone
+driver 650825 is gone
+lifecycle record left behind: "phase":"running"
+copied /data/tsw/tmp/h260.FVfAD5/w/m15/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk15-before
+2026-12-29T14:07:23Z status before the start:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+2026-12-29T14:07:23Z start:
+Daemon start: running (started)
+2026-12-29T14:07:24Z status behind the start:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 169, leased 0, retrying 22, paused 0, prepared 6; oldest 20 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:07:54Z status behind 30 seconds:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 169, leased 0, retrying 22, paused 0, prepared 6; oldest 50 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:07:55Z stop:
+Daemon stop: stopped (stopped)
+2026-12-29T14:07:55Z status behind the stop:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+copied /data/tsw/tmp/h260.FVfAD5/w/m15/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk15-after
+m15: done
+m16: kill 14 s into the day
+2026-12-29T14:07:14.374Z daemon 654560 got SIGKILL (kill exit 0)
+driver 650829, harness processes: 6, daemon children: 2
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/650825/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/654598/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/664386/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/665880/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/675918/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/684223/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/685960/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/688814/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/697922/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/698113/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/698557/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/698920/environ: Permission denied
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/698934/environ: Permission denied
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/698939/environ: Permission denied
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/698942/environ: Permission denied
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/698949/environ: Permission denied
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/698991/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/700082/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/701193/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/701665/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/701805/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/701930/environ: No such file or directory
+others ended: 0
+daemon 654560 is gone
+driver 650829 is gone
+lifecycle record left behind: "phase":"running"
+copied /data/tsw/tmp/h260.FVfAD5/w/m16/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk16-before
+2026-12-29T14:07:22Z status before the start:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+2026-12-29T14:07:22Z start:
+Daemon start: running (started)
+2026-12-29T14:07:23Z status behind the start:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 154, leased 0, retrying 43, paused 0, prepared 6; oldest 19 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:07:53Z status behind 30 seconds:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 154, leased 0, retrying 43, paused 0, prepared 6; oldest 49 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:07:54Z stop:
+Daemon stop: stopped (stopped)
+2026-12-29T14:07:54Z status behind the stop:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+copied /data/tsw/tmp/h260.FVfAD5/w/m16/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk16-after
+m16: done
+m17: kill 22 s into the day
+2026-12-29T14:07:21.851Z daemon 654551 got SIGKILL (kill exit 0)
+driver 650830, harness processes: 8, daemon children: 2
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/712023/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/712024/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/712060/environ: No such file or directory
+others ended: 0
+daemon 654551 is gone
+driver 650830 is gone
+lifecycle record left behind: "phase":"running"
+copied /data/tsw/tmp/h260.FVfAD5/w/m17/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk17-before
+2026-12-29T14:07:28Z status before the start:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+2026-12-29T14:07:28Z start:
+Daemon start: running (started)
+2026-12-29T14:07:29Z status behind the start:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 139, leased 0, retrying 93, paused 0, prepared 17; oldest 23 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:07:59Z status behind 30 seconds:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 139, leased 0, retrying 93, paused 0, prepared 17; oldest 53 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:08:00Z stop:
+Daemon stop: stopped (stopped)
+2026-12-29T14:08:00Z status behind the stop:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+copied /data/tsw/tmp/h260.FVfAD5/w/m17/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk17-after
+m17: done
+m18: kill 21 s into the day
+2026-12-29T14:07:19.848Z daemon 654385 got SIGKILL (kill exit 0)
+driver 650831, harness processes: 6, daemon children: 1
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/710383/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/710587/environ: No such file or directory
+others ended: 0
+daemon 654385 is gone
+driver 650831 is gone
+lifecycle record left behind: "phase":"running"
+copied /data/tsw/tmp/h260.FVfAD5/w/m18/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk18-before
+2026-12-29T14:07:27Z status before the start:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+2026-12-29T14:07:27Z start:
+Daemon start: running (started)
+2026-12-29T14:07:28Z status behind the start:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 137, leased 0, retrying 99, paused 0, prepared 15; oldest 23 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:07:58Z status behind 30 seconds:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 137, leased 0, retrying 99, paused 0, prepared 15; oldest 53 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:07:58Z stop:
+Daemon stop: stopped (stopped)
+2026-12-29T14:07:59Z status behind the stop:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+copied /data/tsw/tmp/h260.FVfAD5/w/m18/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk18-after
+m18: done
+m19: kill 5 s into the day
+2026-12-29T14:07:04.864Z daemon 654513 got SIGKILL (kill exit 0)
+driver 650834, harness processes: 8, daemon children: 0
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/664075/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/664083/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/664187/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/664245/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/681641/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/681642/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/681665/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/682138/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/682163/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/682164/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/682167/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/682535/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/682547/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/682548/environ: No such file or directory
+others ended: 0
+daemon 654513 is gone
+driver 650834 is gone
+lifecycle record left behind: "phase":"running"
+copied /data/tsw/tmp/h260.FVfAD5/w/m19/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk19-before
+2026-12-29T14:07:15Z status before the start:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+2026-12-29T14:07:15Z start:
+Daemon start: running (started)
+2026-12-29T14:07:16Z status behind the start:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 41, leased 0, retrying 28, paused 0, prepared 4; oldest 22 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:07:46Z status behind 30 seconds:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 41, leased 0, retrying 28, paused 0, prepared 4; oldest 52 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:07:46Z stop:
+Daemon stop: stopped (stopped)
+2026-12-29T14:07:47Z status behind the stop:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+copied /data/tsw/tmp/h260.FVfAD5/w/m19/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk19-after
+m19: done
+m2: kill 23 s into the day
+2026-12-29T14:05:10.072Z daemon 589185 got SIGKILL (kill exit 0)
+driver 585745, harness processes: 6, daemon children: 2
+others ended: 0
+daemon 589185 is gone
+driver 585745 is gone
+lifecycle record left behind: "phase":"running"
+copied /data/tsw/tmp/h260.FVfAD5/w/m2/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk2-before
+2026-12-29T14:05:17Z status before the start:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+2026-12-29T14:05:17Z start:
+Daemon start: running (started)
+2026-12-29T14:05:17Z status behind the start:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 149, leased 0, retrying 114, paused 0, prepared 9; oldest 24 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:05:48Z status behind 30 seconds:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 149, leased 0, retrying 114, paused 0, prepared 9; oldest 54 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:05:48Z stop:
+Daemon stop: stopped (stopped)
+2026-12-29T14:05:48Z status behind the stop:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+copied /data/tsw/tmp/h260.FVfAD5/w/m2/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk2-after
+m2: done
+m20: kill 20 s into the day
+2026-12-29T14:07:20.356Z daemon 654653 got SIGKILL (kill exit 0)
+driver 650835, harness processes: 6, daemon children: 1
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/710948/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/711109/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/711181/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/711182/environ: No such file or directory
+others ended: 0
+daemon 654653 is gone
+driver 650835 is gone
+lifecycle record left behind: "phase":"running"
+copied /data/tsw/tmp/h260.FVfAD5/w/m20/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk20-before
+2026-12-29T14:07:27Z status before the start:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+2026-12-29T14:07:27Z start:
+Daemon start: running (started)
+2026-12-29T14:07:28Z status behind the start:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 161, leased 0, retrying 54, paused 0, prepared 28; oldest 24 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:07:58Z status behind 30 seconds:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 161, leased 0, retrying 54, paused 0, prepared 28; oldest 54 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:07:59Z stop:
+Daemon stop: stopped (stopped)
+2026-12-29T14:07:59Z status behind the stop:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+copied /data/tsw/tmp/h260.FVfAD5/w/m20/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk20-after
+m20: done
+m21: kill 16 s into the day
+2026-12-29T14:07:16.867Z daemon 654742 got SIGKILL (kill exit 0)
+driver 650840, harness processes: 6, daemon children: 1
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/650843/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/654438/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/663436/environ: Permission denied
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/666647/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/670749/environ: Permission denied
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/673112/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/673752/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/674902/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/679489/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/704025/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/706147/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/706335/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/706390/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/706439/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/706586/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/706591/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/706774/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/706788/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/706789/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/706790/environ: No such file or directory
+others ended: 0
+daemon 654742 is gone
+driver 650840 is gone
+lifecycle record left behind: "phase":"running"
+copied /data/tsw/tmp/h260.FVfAD5/w/m21/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk21-before
+2026-12-29T14:07:24Z status before the start:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+2026-12-29T14:07:25Z start:
+Daemon start: running (started)
+2026-12-29T14:07:25Z status behind the start:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 145, leased 0, retrying 79, paused 0, prepared 5; oldest 20 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:07:56Z status behind 30 seconds:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 145, leased 0, retrying 79, paused 0, prepared 5; oldest 50 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:07:56Z stop:
+Daemon stop: stopped (stopped)
+2026-12-29T14:07:56Z status behind the stop:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+copied /data/tsw/tmp/h260.FVfAD5/w/m21/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk21-after
+m21: done
+m22: kill 2 s into the day
+2026-12-29T14:07:02.369Z daemon 654593 got SIGKILL (kill exit 0)
+driver 650842, harness processes: 5, daemon children: 0
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/662809/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/663434/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/672911/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/672956/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/672961/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/673079/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/673107/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/673745/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/673778/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/673853/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/673876/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/673881/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/673979/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/674064/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/674225/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/674230/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/674233/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/674238/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/674242/environ: No such file or directory
+others ended: 0
+daemon 654593 is gone
+driver 650842 is gone
+lifecycle record left behind: "phase":"running"
+copied /data/tsw/tmp/h260.FVfAD5/w/m22/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk22-before
+2026-12-29T14:07:11Z status before the start:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+2026-12-29T14:07:11Z start:
+Daemon start: running (started)
+2026-12-29T14:07:12Z status behind the start:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 16, leased 0, retrying 15, paused 0, prepared 2; oldest 18 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:07:42Z status behind 30 seconds:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 16, leased 0, retrying 15, paused 0, prepared 2; oldest 48 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:07:42Z stop:
+Daemon stop: stopped (stopped)
+2026-12-29T14:07:43Z status behind the stop:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+copied /data/tsw/tmp/h260.FVfAD5/w/m22/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk22-after
+m22: done
+m23: kill 18 s into the day
+2026-12-29T14:07:17.862Z daemon 654438 got SIGKILL (kill exit 0)
+driver 650843, harness processes: 6, daemon children: 1
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/704859/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/704964/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/705042/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/705056/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/705195/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/705402/environ: Permission denied
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/705418/environ: Permission denied
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/707838/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/707951/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/708123/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/708183/environ: No such file or directory
+others ended: 0
+daemon 654438 is gone
+driver 650843 is gone
+lifecycle record left behind: "phase":"running"
+copied /data/tsw/tmp/h260.FVfAD5/w/m23/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk23-before
+2026-12-29T14:07:25Z status before the start:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+2026-12-29T14:07:25Z start:
+Daemon start: running (started)
+2026-12-29T14:07:26Z status behind the start:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 134, leased 0, retrying 121, paused 0, prepared 8; oldest 21 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:07:56Z status behind 30 seconds:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 134, leased 0, retrying 121, paused 0, prepared 8; oldest 51 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:07:57Z stop:
+Daemon stop: stopped (stopped)
+2026-12-29T14:07:57Z status behind the stop:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+copied /data/tsw/tmp/h260.FVfAD5/w/m23/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk23-after
+m23: done
+m24: kill 25 s into the day
+2026-12-29T14:07:25.354Z daemon 654740 got SIGKILL (kill exit 0)
+driver 650844, harness processes: 6, daemon children: 2
+others ended: 0
+daemon 654740 is gone
+driver 650844 is gone
+lifecycle record left behind: "phase":"running"
+copied /data/tsw/tmp/h260.FVfAD5/w/m24/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk24-before
+2026-12-29T14:07:31Z status before the start:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+2026-12-29T14:07:31Z start:
+Daemon start: running (started)
+2026-12-29T14:07:32Z status behind the start:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 163, leased 0, retrying 128, paused 0, prepared 5; oldest 25 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:08:02Z status behind 30 seconds:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 163, leased 0, retrying 128, paused 0, prepared 5; oldest 55 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:08:02Z stop:
+Daemon stop: stopped (stopped)
+2026-12-29T14:08:03Z status behind the stop:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+copied /data/tsw/tmp/h260.FVfAD5/w/m24/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk24-after
+m24: done
+m3: kill 30 s into the day
+2026-12-29T14:05:16.568Z daemon 589130 got SIGKILL (kill exit 0)
+driver 585746, harness processes: 8, daemon children: 2
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/647800/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/647801/environ: No such file or directory
+others ended: 0
+daemon 589130 is gone
+driver 585746 is gone
+lifecycle record left behind: "phase":"running"
+copied /data/tsw/tmp/h260.FVfAD5/w/m3/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk3-before
+2026-12-29T14:05:21Z status before the start:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+2026-12-29T14:05:21Z start:
+Daemon start: running (started)
+2026-12-29T14:05:22Z status behind the start:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 242, leased 0, retrying 77, paused 0, prepared 38; oldest 28 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:05:52Z status behind 30 seconds:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 242, leased 0, retrying 77, paused 0, prepared 38; oldest 58 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:05:52Z stop:
+Daemon stop: stopped (stopped)
+2026-12-29T14:05:53Z status behind the stop:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+copied /data/tsw/tmp/h260.FVfAD5/w/m3/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk3-after
+m3: done
+m4: kill 21 s into the day
+2026-12-29T14:05:08.075Z daemon 589222 got SIGKILL (kill exit 0)
+driver 585747, harness processes: 6, daemon children: 1
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/608751/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/641833/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/641851/environ: No such file or directory
+others ended: 0
+daemon 589222 is gone
+driver 585747 is gone
+lifecycle record left behind: "phase":"running"
+copied /data/tsw/tmp/h260.FVfAD5/w/m4/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk4-before
+2026-12-29T14:05:15Z status before the start:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+2026-12-29T14:05:15Z start:
+Daemon start: running (started)
+2026-12-29T14:05:16Z status behind the start:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 136, leased 0, retrying 116, paused 0, prepared 6; oldest 23 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:05:46Z status behind 30 seconds:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 136, leased 0, retrying 116, paused 0, prepared 6; oldest 53 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:05:46Z stop:
+Daemon stop: stopped (stopped)
+2026-12-29T14:05:47Z status behind the stop:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+copied /data/tsw/tmp/h260.FVfAD5/w/m4/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk4-after
+m4: done
+m5: kill 2 s into the day
+2026-12-29T14:04:49.076Z daemon 589223 got SIGKILL (kill exit 0)
+driver 585748, harness processes: 4, daemon children: 0
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/606537/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/606724/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/606744/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/606749/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/606754/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/606823/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/606928/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/606960/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/607081/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/607317/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/607362/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/607367/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/607377/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/607386/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/607412/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/607503/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/607505/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/608011/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/608309/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/608310/environ: No such file or directory
+others ended: 0
+daemon 589223 is gone
+driver 585748 is gone
+lifecycle record left behind: "phase":"running"
+copied /data/tsw/tmp/h260.FVfAD5/w/m5/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk5-before
+2026-12-29T14:04:57Z status before the start:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+2026-12-29T14:04:57Z start:
+Daemon start: running (started)
+2026-12-29T14:04:58Z status behind the start:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 17, leased 0, retrying 10, paused 0, prepared 2; oldest 17 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:05:28Z status behind 30 seconds:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 17, leased 0, retrying 10, paused 0, prepared 2; oldest 47 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:05:29Z stop:
+Daemon stop: stopped (stopped)
+2026-12-29T14:05:29Z status behind the stop:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+copied /data/tsw/tmp/h260.FVfAD5/w/m5/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk5-after
+m5: done
+m6: kill 2 s into the day
+2026-12-29T14:04:48.573Z daemon 589129 got SIGKILL (kill exit 0)
+driver 585749, harness processes: 6, daemon children: 0
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/605719/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/605784/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/605893/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/605940/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/605958/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/605960/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/606010/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/606080/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/606109/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/606312/environ: Permission denied
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/606600/environ: No such file or directory
+others ended: 0
+daemon 589129 is gone
+driver 585749 is gone
+lifecycle record left behind: "phase":"running"
+copied /data/tsw/tmp/h260.FVfAD5/w/m6/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk6-before
+2026-12-29T14:04:57Z status before the start:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+2026-12-29T14:04:57Z start:
+Daemon start: running (started)
+2026-12-29T14:04:58Z status behind the start:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 11, leased 0, retrying 12, paused 0, prepared 3; oldest 17 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:05:28Z status behind 30 seconds:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 11, leased 0, retrying 12, paused 0, prepared 3; oldest 47 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:05:28Z stop:
+Daemon stop: stopped (stopped)
+2026-12-29T14:05:29Z status behind the stop:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+copied /data/tsw/tmp/h260.FVfAD5/w/m6/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk6-after
+m6: done
+m7: kill 10 s into the day
+2026-12-29T14:04:57.076Z daemon 589180 got SIGKILL (kill exit 0)
+driver 585752, harness processes: 6, daemon children: 2
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/623500/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/623524/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/623964/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/624008/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/624479/environ: Permission denied
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/626646/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/626648/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/626913/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/627423/environ: No such file or directory
+others ended: 0
+daemon 589180 is gone
+driver 585752 is gone
+lifecycle record left behind: "phase":"running"
+copied /data/tsw/tmp/h260.FVfAD5/w/m7/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk7-before
+2026-12-29T14:05:06Z status before the start:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+2026-12-29T14:05:06Z start:
+Daemon start: running (started)
+2026-12-29T14:05:07Z status behind the start:
+Daemon status: running (kernel_starting)
+Remediation: wait_and_retry
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 91, leased 0, retrying 20, paused 0, prepared 6; oldest 17 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+2026-12-29T14:05:37Z status behind 30 seconds:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 91, leased 0, retrying 20, paused 0, prepared 6; oldest 47 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:05:37Z stop:
+Daemon stop: stopped (stopped)
+2026-12-29T14:05:37Z status behind the stop:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+copied /data/tsw/tmp/h260.FVfAD5/w/m7/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk7-after
+m7: done
+m8: kill 8 s into the day
+2026-12-29T14:04:55.077Z daemon 589176 got SIGKILL (kill exit 0)
+driver 585753, harness processes: 6, daemon children: 1
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/623302/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/623324/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/623634/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/623900/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/623976/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/623981/environ: No such file or directory
+others ended: 0
+daemon 589176 is gone
+driver 585753 is gone
+lifecycle record left behind: "phase":"running"
+copied /data/tsw/tmp/h260.FVfAD5/w/m8/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk8-before
+2026-12-29T14:05:04Z status before the start:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+2026-12-29T14:05:04Z start:
+Daemon start: running (started)
+2026-12-29T14:05:05Z status behind the start:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 35, leased 0, retrying 45, paused 0, prepared 4; oldest 15 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:05:35Z status behind 30 seconds:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 35, leased 0, retrying 45, paused 0, prepared 4; oldest 45 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:05:35Z stop:
+Daemon stop: stopped (stopped)
+2026-12-29T14:05:36Z status behind the stop:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+copied /data/tsw/tmp/h260.FVfAD5/w/m8/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk8-after
+m8: done
+m9: kill 8 s into the day
+2026-12-29T14:04:54.576Z daemon 589183 got SIGKILL (kill exit 0)
+driver 585757, harness processes: 7, daemon children: 1
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/622146/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/622165/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/622505/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/622616/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/622650/environ: No such file or directory
+/home/tsw/research/outside/h260/week/kill-daemon.sh: line 40: /proc/622651/environ: No such file or directory
+others ended: 0
+daemon 589183 is gone
+driver 585757 is gone
+lifecycle record left behind: "phase":"running"
+copied /data/tsw/tmp/h260.FVfAD5/w/m9/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk9-before
+2026-12-29T14:05:03Z status before the start:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+2026-12-29T14:05:04Z start:
+Daemon start: running (started)
+2026-12-29T14:05:04Z status behind the start:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 61, leased 0, retrying 26, paused 0, prepared 2; oldest 15 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:05:35Z status behind 30 seconds:
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
+Readiness local_embeddings: idle (healthy)
+AWS credentials: environment ready
+Capture queue: waiting 61, leased 0, retrying 26, paused 0, prepared 2; oldest 45 s; sampled 0 s ago
+Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0
+Readiness kernel: ready (healthy)
+2026-12-29T14:05:35Z stop:
+Daemon stop: stopped (stopped)
+2026-12-29T14:05:35Z status behind the stop:
+Daemon status: stopped (not_running)
+Remediation: run_daemon_start
+copied /data/tsw/tmp/h260.FVfAD5/w/m9/d to /data/tsw/tmp/h260.FVfAD5/w/out/mk9-after
+m9: done
