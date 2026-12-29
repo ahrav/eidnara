@@ -3518,6 +3518,16 @@ describe("the zone handed to the daemon", () => {
         });
     });
 
+    // A home that no reader reads goes to the daemon as it is, so that it reads none either. Rejects a start that leaves the
+    // variable out, whose daemon would go by the file under `HOME`.
+    test("a home that was not decoded or leads nowhere is handed on beside a usable one", () => {
+        for (const home of ["/home/u/cfg-\uFFFD", "/home/u/missing/../cfg"])
+            expect(configLocationEnv({ HOME: "/home/u", XDG_CONFIG_HOME: home }, {})).toEqual({
+                HOME: "/home/u",
+                XDG_CONFIG_HOME: home,
+            });
+    });
+
     test("a zone is a name, also where a colon or the path of its file stands for it, and no other file is named", () => {
         for (const [value, name] of [
             ["Europe/Berlin", "Europe/Berlin"],

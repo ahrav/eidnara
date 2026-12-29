@@ -45,7 +45,7 @@ function load() {
 
 /** Holds a load to a user's file that was not read: `sentence` stands on one line, and the path of the home on none. */
 function expectUnread(sentence: string): void {
-    const { config, warnings, admission } = loadPiConfig({ cwd: project });
+    const { config, warnings, admission, loadedFromPaths } = loadPiConfig({ cwd: project });
     const { enabled, auto_promote, auto_capture, auto_search } = config.memory;
     const switches = { enabled, auto_promote, auto_capture, auto_search: auto_search.enabled };
     expect(switches).toEqual({
@@ -58,11 +58,17 @@ function expectUnread(sentence: string): void {
     expect(config.toast_duration_ms).toBe(5000);
     expect(warnings.filter((warning) => warning.includes(sentence))).toHaveLength(1);
     expect(warnings.join("\n")).not.toContain(dir);
+    const file = sentence.includes("`HOME`") ? "$HOME/.config" : "$XDG_CONFIG_HOME";
+    expect(warnings).toContain(
+        `[merged config] ${file}/eidnara/eidnara.jsonc gives no JSON object and may turn memory off, so memory is off.`,
+    );
+    expect(loadedFromPaths).toEqual([]);
 }
 
 // Bun and Node put U+FFFD in the place of the bytes of a variable that are no UTF-8, and the daemon that Pi starts gets
 // that name too. Rejects a loader that warns and leaves memory on, one that reads a file under that name, one that says
-// the sentence twice, one that shows the value, and one that names the wrong variable.
+// the sentence twice, one that shows the value, and one that names the wrong variable. A home that truly spells U+FFFD, as
+// these do on the disk, cannot be told from one that was not decoded.
 test("a home whose name is no UTF-8 gives one warning that names the variable", () => {
     process.env.HOME = join(dir, "home-\uFFFD");
     expectUnread(notDecoded("HOME"));
@@ -74,8 +80,7 @@ test("a home whose name is no UTF-8 gives one warning that names the variable", 
     expectUnread(notDecoded("XDG_CONFIG_HOME"));
 });
 
-// Rejects a warning wherever no user's file is found, and one for a `HOME` that is not used. A home that truly spells
-// U+FFFD cannot be told from one that was not decoded.
+// Rejects a warning wherever no user's file is found, and one for a `HOME` that is not used.
 test("no absolute home, a home without a file and one that is not there yet give no warning", () => {
     const silent = { memory: true, warnings: [], admission: "admitted" };
     expect(load()).toEqual(silent);
@@ -86,10 +91,6 @@ test("no absolute home, a home without a file and one that is not there yet give
     process.env.HOME = join(dir, "unused-\uFFFD");
     process.env.XDG_CONFIG_HOME = dir;
     expect(load()).toEqual(silent);
-    const spelled = join(dir, "spelled-\uFFFD");
-    place(join(spelled, "eidnara"), OFF);
-    process.env.XDG_CONFIG_HOME = spelled;
-    expectUnread(notDecoded("XDG_CONFIG_HOME"));
 });
 
 // The path itself is held by `configuration-home.test.ts` of the OpenCode plugin. Rejects a loader that folds it.
@@ -116,6 +117,36 @@ test("a `..` from a directory that is not there leaves the file unread, and any 
     process.env.XDG_CONFIG_HOME = `${dir}/real/../cfg`;
     expect(load()).toEqual({ memory: true, warnings: [], admission: "admitted" });
     expect(loadPiConfig({ cwd: project }).config.toast_duration_ms).toBe(7777);
+});
+
+// The second read of the variable stands for the moment between two looks of a load at the home. Rejects a loader that looks
+// for the fault on one side alone of the path that it makes, and then reads the file at the folded place.
+test.each([
+    "goes away",
+    "comes",
+])("a link that %s while the home is looked at leaves the file unread", (what) => {
+    const link = () => symlinkSync(join("real", "deep"), join(dir, "link"));
+    mkdirSync(join(dir, "real", "deep"), { recursive: true });
+    if (what === "goes away") link();
+    place(join(dir, "real", "cfg", "eidnara"), ON);
+    place(join(dir, "cfg", "eidnara"), ON);
+    process.env.XDG_CONFIG_HOME = `${dir}/link/../cfg`;
+    const given = process.env;
+    let reads = 0;
+    process.env = new Proxy(given, {
+        get(env, name) {
+            if (name === "XDG_CONFIG_HOME" && ++reads === 2) {
+                if (what === "comes") link();
+                else rmSync(join(dir, "link"));
+            }
+            return env[name as string];
+        },
+    });
+    try {
+        expectUnread(NOT_RESOLVED);
+    } finally {
+        process.env = given;
+    }
 });
 
 // The refused file stands in "refuses a link in the place of a project's file alone" of `index.test.ts`. For the daemon,

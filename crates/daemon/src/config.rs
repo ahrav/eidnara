@@ -4408,6 +4408,7 @@ mod tests {
             ),
             ("missing.md", "could not be read"),
             ("missing/../guide.md", "could not be read"),
+            ("guide.md/", "could not be read"),
             ("oversized.md", "exceeds"),
             ("directory.md", "is not a file"),
             ("blank.md", "is empty"),

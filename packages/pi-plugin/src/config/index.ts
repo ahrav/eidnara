@@ -498,9 +498,11 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         if (loaded) loadedFiles.push(loaded);
     }
 
-    const fault = homeFault();
-    // Without an absolute home from the environment there is no user tier to read.
+    // Without an absolute home from the environment there is no user tier to read. A link can go away or come while the path
+    // is made, which then names the folded place, so a fault on either side of that counts.
+    const before = homeFault();
     const userBasePath = eidnaraUserConfigBasePath();
+    const fault = before ?? homeFault();
     const userPath = fault || !userBasePath ? undefined : findTierFile(userBasePath);
     if (userPath) {
         const loaded = loadConfigFile(userPath, "user");
@@ -620,7 +622,8 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userRaw?.allow_home_project === false,
         warnings,
-        loadedFromPaths: loadedFiles.map((loaded) => loaded.path),
+        // No user's file was looked for under a fault.
+        loadedFromPaths: loadedFiles.map(({ path }) => path).filter((path) => path !== fault?.file),
         loadOutcome: combinedOutcome({
             sources,
             recoveredTopLevelKeys,

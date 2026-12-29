@@ -604,13 +604,15 @@ export function loadSessionAdmission(directory: string): ConfigAdmission {
  * read. Its refusal says the fault, and it has no warning beside that, so that one line says it.
  */
 function loadUserTier(): LoadedConfigFileDetailed | null {
-    const fault = homeFault();
+    // Without an absolute home from the environment there is no user tier to read. A link can go away or come while the path
+    // is made, which then names the folded place, so a fault on either side of that counts.
+    const before = homeFault();
+    const base = eidnaraUserConfigBasePath();
+    const fault = before ?? homeFault();
     if (fault) {
         const { file, sentence } = fault;
         return { ...failedLoad(file, "user", sentence, "project-file-io-error"), warnings: [] };
     }
-    // Without an absolute home from the environment there is no user tier to read.
-    const base = eidnaraUserConfigBasePath();
     const path = base === undefined ? undefined : findTierFile(base);
     return path === undefined ? null : loadConfigFileDetailed(path, "user");
 }
