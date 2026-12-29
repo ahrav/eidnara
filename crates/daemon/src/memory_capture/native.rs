@@ -2,7 +2,7 @@
 //! validation, frozen plans, and publication; no credentials cross this API.
 
 use super::*;
-use crate::config::CaptureModels;
+use crate::config::{CaptureModels, StatementReadingConfig};
 use memory_store::MemoryStoreError;
 use memory_store::memory_capture::{RipeSource, ToldGivenUp};
 use std::collections::HashMap;
@@ -301,6 +301,19 @@ struct NativePlan {
     read: Vec<Vec<CapturedMemory>>,
 }
 
+impl NativePlan {
+    /// Whether the user's file lets this work go out as it stands now, behind a claim that made it under `reading`. Work
+    /// that names no model goes back also where it carries what a reading named that the file has turned off since. A
+    /// plugin's extraction goes out with that.
+    fn is_permitted(&self, named: &CaptureModels, reading: &StatementReadingConfig) -> bool {
+        let (reads, reads_changes) = named.readings();
+        let is_revoked = !reads || (reading.changes && !reads_changes);
+        let carries_a_reading = self.read.iter().any(|statements| !statements.is_empty());
+        !(self.model.is_none() && carries_a_reading && is_revoked)
+            && self.kind.permits(named, self.model.as_deref())
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PlanKind {
     Extraction,
@@ -316,7 +329,9 @@ impl PlanKind {
     fn permits(self, named: &CaptureModels, model: Option<&str>) -> bool {
         let (reads, reads_changes) = named.readings();
         match self {
-            Self::Extraction => model.is_none_or(|model| named.permits(model)),
+            Self::Extraction => {
+                model.map_or(named.permit_a_hosts_own(), |model| named.permits(model))
+            }
             Self::Reading => reads && model.is_none_or(|model| named.permits_reading(model)),
             Self::Changes => {
                 reads_changes && model.is_none_or(|model| named.permits_reading(model))
@@ -437,14 +452,23 @@ impl HandlerCore {
             .lock()
             .expect("native capture mutex")
             .waits;
-        let mut models = binding.config.model_chain.clone();
-        let mut reading = binding.config.statement_reading.clone();
         // The host of an observational route runs the work on a model of its own.
-        if binding.is_observational() {
-            models.clear();
-            reading.model = None;
-        }
+        let runs_its_own = binding.is_observational();
+        let config = &binding.config;
+        let (models, model) = if runs_its_own {
+            (Vec::new(), None)
+        } else {
+            (
+                config.model_chain.clone(),
+                config.statement_reading.model.clone(),
+            )
+        };
+        let reading = StatementReadingConfig {
+            model,
+            ..config.statement_reading
+        };
         CaptureWork {
+            runs_its_own,
             store,
             kernel: Arc::clone(&self.kernel),
             models,
@@ -709,7 +733,7 @@ impl HandlerCore {
             let word = consent.word();
             let asked = Instant::now();
             let is_permitted =
-                (word.models()).is_some_and(|named| plan.kind.permits(named, plan.model.as_deref()));
+                (word.models()).is_some_and(|named| plan.is_permitted(named, &work.reading));
             let unissued = {
                 // None of the three takes a source out while this lock is held, from the question to the queue until
                 // the work is issued. So one of them has come ahead of both, or it comes behind both and cannot call it
@@ -1354,8 +1378,10 @@ impl CaptureWork {
 
     /// Leaves of the models that the route was opened with those that the user's file still names, in their order. A
     /// statement reading whose own model is gone is asked of the chain, and one that the file turns off is asked of
-    /// nobody, as is a change reading. With no model left the queue waits for a session that was opened behind the change.
+    /// nobody, as is a change reading. With no model left a plugin's queue waits for a session that was opened behind the change.
+    /// An observational route has no model to leave, and gets no extraction either where the file turns the summarizer off.
     fn keep_named_models(&mut self, named: &CaptureModels) {
+        self.runs_its_own &= named.permit_a_hosts_own();
         self.models.retain(|model| named.permits(model));
         let (reads, reads_changes) = named.readings();
         self.reading.enabled &= reads;
@@ -1779,9 +1805,10 @@ impl CaptureWork {
         }
         // Only the configured summarizer chain reads captured text. An empty
         // chain leaves unprepared sources queued, but for those of an
-        // observational route, whose host reads them. `claim` reports
-        // `pending` when the store reports pending work.
-        if self.models.is_empty() && !self.binding.is_observational() {
+        // observational route, whose host reads them unless the user has turned
+        // the summarizer off. `claim` reports `pending` when the store reports
+        // pending work.
+        if self.models.is_empty() && !self.runs_its_own {
             return Ok(None);
         }
         // A source that goes behind the others waits while there are any, so such

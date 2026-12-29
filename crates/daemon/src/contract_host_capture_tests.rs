@@ -330,6 +330,141 @@ async fn a_change_reading_goes_to_no_host_behind_the_users_no() {
     assert_eq!(host.work().await["system"], CAPTURE_SYSTEM_PROMPT);
 }
 
+/// Alone here: a host's extraction that carries what a reading named. The user turns the reading off, or the change reading
+/// alone, while the extraction is made ready. It goes to nobody and counts as no attempt, and the next one stores nothing of
+/// what was turned off. With the switches as they were the statement is stored, and the change replaces it. A plugin's
+/// extraction goes out with what it carries, as before.
+#[tokio::test]
+async fn a_hosts_extraction_carries_no_reading_that_the_user_turned_off() {
+    const RULE: &str = "User stated: squash before merging";
+    const CHANGED: &str = "User stated: no squash before merging from now on";
+    let on = reads_statements();
+    let no_changes = StatementReadingConfig {
+        changes: false,
+        ..reads_statements()
+    };
+    let off = StatementReadingConfig::default();
+    let host = OBSERVATIONAL_HARNESS;
+    for (harness, turned, behind_the_rule, behind_the_change) in [
+        (host, &on, &[RULE][..], &[CHANGED][..]),
+        (host, &no_changes, &[RULE], &[RULE]),
+        (host, &off, &[], &[]),
+        ("pi", &off, &[RULE], &[CHANGED]),
+    ] {
+        let case = format!("{harness}, {turned:?}");
+        let chain: &[&str] = if harness == host {
+            &[]
+        } else {
+            &["test/model"]
+        };
+        let goes_back = harness == host && turned != &on;
+        let (handler, store, _dir, project) = handler_on_a_kernel().await;
+        let mut binding = binding_of(&project, harness, "ses");
+        binding.config.statement_reading = reads_statements();
+        let host = Host::bind(&handler, 7, binding);
+        let key = capture_key(&project);
+        let extract = async || {
+            users_file(&handler, [named(chain, &on), named(chain, turned)]);
+            if goes_back {
+                let withheld = host.next().await;
+                assert_eq!(withheld["state"], "pending", "{case}: {withheld}");
+                let queued = store.pending_memory_captures(&key, OBSERVATIONAL_HARNESS, i64::MAX);
+                assert_eq!(queued.unwrap()[0].attempts, 0, "{case}");
+            }
+            let work = host.work().await;
+            assert_eq!(work["system"], CAPTURE_SYSTEM_PROMPT, "{case}");
+            let taken = host.answer(&work, &extraction(&work, json!([]))).await;
+            assert_eq!(taken["state"], "processed", "{case}: {taken}");
+            users_file(&handler, [named(chain, &on)]);
+        };
+
+        host.offer("m1", "user", "House rules:\n- squash before merging")
+            .await;
+        let reading = host.work().await;
+        let statement = json!({"quote": "squash before merging", "holds": "lasting", "speaker": "user", "category": "PROJECT_RULES"});
+        host.answer(&reading, &json!({"statements": [statement]}))
+            .await;
+        extract().await;
+        assert_eq!(summaries(&handler, &project), behind_the_rule, "{case}");
+        if behind_the_rule.is_empty() {
+            continue;
+        }
+
+        let quote = "no squash before merging from now on";
+        host.offer("m2", "user", quote).await;
+        let reading = host.work().await;
+        host.answer(&reading, &json!({"statements": []})).await;
+        let changes = host.work().await;
+        assert_eq!(changes["system"], STATEMENT_CHANGE_SYSTEM_PROMPT, "{case}");
+        let change = json!({"quote": quote, "changes": "s1", "how": "replaces", "speaker": "user", "sure": true});
+        host.answer(&changes, &json!({"changes": [change]})).await;
+        extract().await;
+        assert_eq!(summaries(&handler, &project), behind_the_change, "{case}");
+    }
+}
+
+/// Alone here: a user's own file with `history_summarizer.disable` leaves a host no extraction, be the key there at the
+/// claim or come while the work is made ready. The checkpoint is taken and its text waits, with no attempt counted. A file
+/// that names no chain and has no such key gives the same host the work.
+#[tokio::test]
+async fn a_summarizer_that_the_user_turned_off_leaves_a_host_no_extraction() {
+    use crate::memory_capture::UserConsent;
+    for is_there_at_the_claim in [true, false] {
+        let (mut handler, store, dir, project) = handler_on_a_kernel().await;
+        let [no_chain, off] = [
+            ("no-chain", "{}"),
+            ("off", r#"{ "history_summarizer": { "disable": true } }"#),
+        ]
+        .map(|(name, document)| {
+            let home = dir.path().join(name);
+            std::fs::create_dir_all(home.join("eidnara")).unwrap();
+            std::fs::write(home.join("eidnara/eidnara.jsonc"), document).unwrap();
+            home.into_os_string()
+        });
+        // The file of each look, until the last of them is left.
+        let files = Arc::new(Mutex::new(std::collections::VecDeque::from([
+            no_chain.clone()
+        ])));
+        let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+        let base = {
+            let files = Arc::clone(&files);
+            move || {
+                let mut files = files.lock().unwrap();
+                let file = files.front().cloned();
+                if files.len() > 1 {
+                    files.pop_front();
+                }
+                (file, None)
+            }
+        };
+        core.capture_consent = UserConsent::of_user_file(base, &core.capture_switch).of_capture();
+        let mut binding = binding_of(&project, OBSERVATIONAL_HARNESS, "ses");
+        binding.config.model_chain = Vec::new();
+        let host = Host::bind(&handler, 7, binding);
+        let offered = host.offer("m1", "user", STATED).await;
+        assert_eq!(offered["state"], "accepted", "{offered}");
+
+        let first = if is_there_at_the_claim {
+            &off
+        } else {
+            &no_chain
+        };
+        *files.lock().unwrap() = [first.clone(), off.clone()].into();
+        let withheld = host.next().await;
+        assert_eq!(withheld["state"], "pending", "{withheld}");
+        assert_eq!(withheld.get("lease"), None, "{withheld}");
+        let key = capture_key(&project);
+        let queued = store.pending_memory_captures(&key, OBSERVATIONAL_HARNESS, i64::MAX);
+        let queued: Vec<_> = (queued.unwrap().into_iter())
+            .map(|job| (job.text, job.attempts))
+            .collect();
+        assert_eq!(queued, [(STATED.to_owned(), 0)]);
+
+        *files.lock().unwrap() = [no_chain].into();
+        host.work().await;
+    }
+}
+
 /// Alone here: a submit that names a model for work that named none, be it a string or not, is refused, and the lease
 /// stands for the submit without one. With source capture on and no principal named, the
 /// memory says that its message has no descriptor, since a host has none to cite.

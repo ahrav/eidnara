@@ -1829,7 +1829,11 @@ impl CaptureConsent {
         }
         // The stamp of the bytes that say yes, and not one that the path shows by now. A file that is gone has none.
         let changed = last_change(&read.path, self.held.stamp.as_ref());
-        let models = CaptureModels::of(&merge_tiers_with_warnings(tier, None).0);
+        let models = if tier.is_some_and(turns_summarizer_off) {
+            CaptureModels::SummarizerOff
+        } else {
+            CaptureModels::of(&merge_tiers_with_warnings(tier, None).0)
+        };
         CaptureSetting::Yes {
             in_jsonc,
             changed,
@@ -1897,6 +1901,9 @@ pub enum CaptureModels {
         reading: StatementReadingConfig,
         reviewers: Vec<String>,
     },
+    /// None, and no model of a contract host's either: the user has turned the summarizer off, which ends each use of a
+    /// model. A file that only names no chain leaves such a host its own.
+    SummarizerOff,
     /// Each one, for a handler whose configuration a test fixes.
     #[cfg(test)]
     Any,
@@ -1922,6 +1929,10 @@ impl CaptureModels {
     fn are_asked_under_other_keys(&self, harness: &str, differences: &RouteDifferences) -> bool {
         let differs = CredentialDifference::Differs;
         let (credentials, addresses) = (&differences.credentials, &differences.addresses);
+        let differs_anywhere = || {
+            credentials.values().any(|found| *found == differs)
+                || (addresses.values()).any(|found| *found == AddressDifference::Differs)
+        };
         match self {
             Self::Named {
                 chain,
@@ -1930,15 +1941,13 @@ impl CaptureModels {
             } => {
                 let reader = reading.model.iter().filter(|_| reading.enabled);
                 let models = chain.iter().chain(reader).chain(reviewers);
-                let is_open = chain.is_empty()
-                    && (credentials.values().any(|found| *found == differs)
-                        || (addresses.values()).any(|found| *found == AddressDifference::Differs));
-                is_open
+                (chain.is_empty() && differs_anywhere())
                     || any_counts(models.map(String::as_str), harness, |provider| {
                         credentials.get(provider) == Some(&differs)
                             || addresses.contains_key(provider)
                     })
             }
+            Self::SummarizerOff => differs_anywhere(),
             #[cfg(test)]
             Self::Any => false,
         }
@@ -1953,10 +1962,16 @@ impl CaptureModels {
         self.are_asked_under_other_keys(&keys.harness, &keys.differences)
     }
 
+    /// Whether a contract host may take the memories out of messages with a model of its own.
+    pub(crate) fn permit_a_hosts_own(&self) -> bool {
+        *self != Self::SummarizerOff
+    }
+
     /// Whether `model` may take the memories out of messages and judge the stored ones.
     pub(crate) fn permits(&self, model: &str) -> bool {
         match self {
             Self::Named { chain, .. } => chain.iter().any(|named| named == model),
+            Self::SummarizerOff => false,
             #[cfg(test)]
             Self::Any => true,
         }
@@ -1966,6 +1981,7 @@ impl CaptureModels {
     pub(crate) fn readings(&self) -> (bool, bool) {
         match self {
             Self::Named { reading, .. } => (reading.enabled, reading.enabled && reading.changes),
+            Self::SummarizerOff => (false, false),
             #[cfg(test)]
             Self::Any => (true, true),
         }
@@ -9809,6 +9825,16 @@ mod memory_switch {
                 let of_chain = (chained, reads);
                 let expected = [of_chain, of_chain, (false, reads), (false, false)];
                 assert_eq!(models, expected, "{document:?}: {now:?}");
+                assert_eq!(now.readings(), (reads, false), "{document:?}: {now:?}");
+                // With no chain named, another credential for any provider holds a session back.
+                let mut keys = SessionKeys {
+                    harness: "pi".to_owned(),
+                    ..SessionKeys::default()
+                };
+                assert!(!now.hold_back(&keys), "{document:?}: {now:?}");
+                let differs = ("openai", CredentialDifference::Differs);
+                keys.differences.credentials = [differs].into();
+                assert_eq!(now.hold_back(&keys), !chained, "{document:?}: {now:?}");
             }
         }
     }

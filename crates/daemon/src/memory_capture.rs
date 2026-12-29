@@ -2917,6 +2917,9 @@ struct CaptureWork {
     /// The summarizer chain of the bound configuration. It is empty for an observational route, whose work names no model
     /// and whose drained queue starts no judging.
     models: Vec<String>,
+    /// Whether the client runs an extraction on a model of its own: that of an observational route, while the user's file
+    /// leaves it one.
+    runs_its_own: bool,
     /// The statement-reading switch and model of the bound configuration, without the model for an observational route.
     reading: crate::config::StatementReadingConfig,
     /// The leases and the readings held for sources awaiting extraction.
