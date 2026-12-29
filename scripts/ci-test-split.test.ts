@@ -13,7 +13,7 @@ type Job = {
 // The tests run on two compilers, and each run is divided among two jobs.
 for (const [compiler, runner, names] of [
     ["the pinned compiler", "nextest run", ["test-shards", "eval-campaign"]],
-    ["the stable compiler", "cargo +stable test", ["stable", "stable-tests"]],
+    ["the stable compiler", "cargo +${{ needs.changes.outputs.stable }} test", ["stable", "stable-tests"]],
 ] as const) {
     test(`each Rust test target runs in the tests of exactly one job on ${compiler}`, () => {
         const { jobs } = Bun.YAML.parse(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8")) as {

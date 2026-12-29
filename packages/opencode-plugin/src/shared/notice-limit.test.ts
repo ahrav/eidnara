@@ -142,7 +142,7 @@ const KEY = / also (?:need|goes by) |\. Set the daemon's /;
 
 /** How a sentence begins that says what to do against one of these. */
 const STEP =
-    /`eidnara setup|Install (?:it|what)|Check space|Set the same|run `eidnara daemon stop`|Take `host\.connection_file` out|restart it where it was started|(?:re)?start the daemon that your|Start again from|Set AWS_REGION to|Start Pi with|Name only models of other providers/i;
+    /`eidnara setup|Install it|Check space|Set the same|run `eidnara daemon stop`|Take `host\.connection_file` out|restart it where it was started|(?:re)?start the daemon that your|Start again from|Set AWS_REGION to|Start Pi with|Name only models of other providers/i;
 
 const TWO_STARTS = /Then start again\. (?!Or ).*start again\.|daemon stop`\. .*daemon stop`/;
 const COMPACT = expect.stringContaining("type /compact");

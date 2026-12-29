@@ -20,7 +20,7 @@
  */
 import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 import {
@@ -37,6 +37,7 @@ import {
     type Told,
 } from "../src/pi-runner/rust-fixture";
 import { detectPiPrereqs } from "../src/pi-runner/spawn";
+import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import { detectRustModePrereqs } from "../src/rust-runner/hermetic-host";
 
 const rust = detectRustModePrereqs();
@@ -151,7 +152,7 @@ async function firstRootWithNote() {
     const fixture = await startFixture(binaries, [SESSION], undefined, undefined, (dir) => {
         dataDir = dir;
     });
-    roots.push(fixture.root);
+    roots.push(noteFixtureRoot(fixture.root));
     const rootA = join(fixture.root, "a", "proj");
     const rootB = join(fixture.root, "b", "proj");
     let first: Awaited<ReturnType<typeof openPiSession>> | undefined;
@@ -227,7 +228,7 @@ describe.skipIf(!active)("a route of one project root and what another root hold
     }, 600_000);
 
     afterAll(() => {
-        for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+        for (const root of roots.splice(0)) removeFixtureRoot(root);
     });
 
     it("is given no history segment of a session whose lineage is on the other root", async () => {
