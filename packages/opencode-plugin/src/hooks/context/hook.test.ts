@@ -6506,7 +6506,10 @@ describe("eidnara hook", () => {
                 const output = { messages: installOneRawMessage("ses-over-limit") };
                 Object.assign(output.messages[0]!.info!, { model });
                 await hook["experimental.chat.messages.transform"]({}, output);
-                expect(output.messages[0]?.info?.id).toBeUndefined();
+                const texts = output.messages.map(
+                    ({ parts }) => (parts[0] as { text?: string }).text,
+                );
+                expect(texts).toEqual(["m".repeat(10_000), "hello"]);
                 expect(stands("ses-over-limit")).toBeUndefined();
             };
             await served();

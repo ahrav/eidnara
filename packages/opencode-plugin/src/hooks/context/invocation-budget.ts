@@ -123,7 +123,8 @@ export function validateInvocation(
 ): InvocationValidation {
     const candidate = chargeInvocation(candidateLengths, budget);
     if (budget.maxTokens === undefined) return { ok: true, candidate, reason: "limit_unknown" };
-    const countedTokens = budget.countedTokens?.();
+    const stated = budget.countedTokens?.() ?? 0;
+    const countedTokens = stated > 0 && Number.isFinite(stated) ? stated : undefined;
     if ((countedTokens ?? candidate.chargedTokens) <= budget.maxTokens)
         return { ok: true, candidate, reason: "fits" };
     const incoming = chargeInvocation(incomingLengths, budget);

@@ -1227,13 +1227,14 @@ describe("Pi context handler in compaction-off mode", () => {
         }
     });
 
-    // Rejects a hold that only a small addition over the limit begins. By the count, 137,500 tokens and the block fit.
+    // Rejects a hold that only a small addition over the limit begins. The block is charged 50,000 tokens, over the share
+    // for a small growth, and by the count the message of 137,500 tokens and the block fit.
     it.each([
         ["where Pi has nothing to compact", { enabled: true, keepRecentTokens: 150_000 }],
         ["where Pi's compaction is off", { enabled: false }],
     ])("holds the block back behind a refused request that only the provider's count let in, %s", async (_, compaction) => {
         writeUserConfig({});
-        const block = `${M0}${"m".repeat(40_000)}`;
+        const block = `${M0}${"m".repeat(140_000)}`;
         const long = `${"word ".repeat(110_000)}end`;
         let failing = true;
         const { call } = daemon((body) =>

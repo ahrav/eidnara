@@ -2644,6 +2644,111 @@ describe("a request that would pass the model's limit", () => {
             }
         });
 
+        /** Limits between the count and the charge of `japanese`, with a host that names its answers. */
+        const below = { contextLimit: () => 16_000, userBytesAt: () => null };
+        const foldedAt =
+            (mid: string): Reply =>
+            (body) => ({
+                ...(withBlock(IDLE, RULES)(body) as Record<string, unknown>),
+                boundary: { mid, sequence: 1 },
+            });
+
+        // Rejects a record of a request that never went out, which the next pass would take for one without an answer.
+        it("lets a turn that the user stopped ahead of its request begin no hold", async () => {
+            const host = japanese(COUNTED);
+            const turn = new AbortController();
+            const stopped: Reply = (body) => {
+                turn.abort();
+                return withBlock(IDLE, RULES)(body);
+            };
+            const request = gated(host, [stopped, RULES]);
+            expect((await request({ ...below, turn: turn.signal })).outcome.kind).toBe("applied");
+            expect((await request(below, [])).branch).toBe("fits");
+        });
+
+        // Rejects a hold that stands behind no known fold, so that no later one is another.
+        it("ends the hold of an output that went out again at the first fold behind it", async () => {
+            const host = japanese(COUNTED);
+            const busy: Reply = () => ({ status: "session_busy" });
+            const request = gated(host, [RULES, busy, foldedAt("m1"), RULES]);
+            expect((await request()).branch).toBe("fits");
+            goOn(host, 1, COUNTED);
+            const again = await request(below);
+            expect(again.outcome).toEqual({ kind: "declined", servedLastApplied: true });
+            goOn(host, 2, COUNTED);
+            expect((await request({}, [[false]])).branch).toBe("fits");
+            goOn(host, 3, COUNTED);
+            expect((await request(below)).branch).toBe("fits");
+        });
+
+        // Rejects an older answer whose error puts the hold back behind its own fold, so that the next fitting request ends it.
+        it("keeps the hold of a request without a reported end from the late error of the answer before it", async () => {
+            const host = japanese(COUNTED);
+            const request = gated(host, [RULES, foldedAt("m1"), RULES, RULES, RULES]);
+            expect((await request(below)).branch).toBe("fits");
+            goOn(host, 1, COUNTED);
+            expect((await request(below, [[true, "n1"]])).branch).toBe("fits");
+            goOn(host, 2, COUNTED);
+            expect((await request(below, [])).branch).toBe("declined");
+            goOn(host, 3, COUNTED);
+            expect((await request({}, [[false, "n1"]])).branch).toBe("fits");
+            goOn(host, 4, COUNTED);
+            expect((await request(below)).branch).toBe("declined");
+        });
+
+        // Rejects a plain read of the host's objects ahead of the check of what was captured.
+        it("reads no message for the count that has changed since the last output or this window was taken", async () => {
+            for (const changed of ["output", "window"] as const) {
+                const host = english(COUNTED);
+                let reads = 0;
+                const busy: Reply = () => {
+                    const value =
+                        changed === "output" ? host.published[0]?.[0] : host.values.at(-1);
+                    const get = () => {
+                        reads += 1;
+                        return "x";
+                    };
+                    Object.defineProperty(value, "text", { get, enumerable: true });
+                    return { status: "session_busy" };
+                };
+                const own = (start: number, end: number) => host.values.slice(start, end);
+                const plain = { readWindow: own, liveWindow: own };
+                const request = gated(host, [RULES, busy]);
+                expect((await request(plain)).branch).toBe("fits");
+                goOn(host, 1, COUNTED);
+                const { outcome } = await request(plain);
+                expect([changed, outcome, reads]).toEqual([
+                    changed,
+                    { kind: "declined", servedLastApplied: false },
+                    0,
+                ]);
+            }
+        });
+
+        // Rejects a search that ends at a count which is none.
+        it("goes by the last whole count behind an answer whose count is endless", async () => {
+            const host = english(COUNTED);
+            goOn(host, 1);
+            const requestTokensAt = (index: number) =>
+                host.values[index]?.id === "a1"
+                    ? Number.POSITIVE_INFINITY
+                    : host.values[index]?.tokens;
+            expect((await gated(host, [RULES])({ requestTokensAt })).branch).toBe("fits");
+        });
+
+        // Rejects two divisions, whose sum is a little over 27,904: 14,339 bytes of text and 151 beside them are 4,140 tokens.
+        it("adds the text and what stands beside the window ahead of the one division", async () => {
+            const beside = { besideBytes: () => 151 };
+            for (const [tokens, branch] of [
+                [23_764, "fits"],
+                [23_765, "declined"],
+            ] as const) {
+                const host = japanese(tokens);
+                const { branch: read } = await gated(host, ["r".repeat(14_332)])(beside);
+                expect([tokens, read]).toEqual([tokens, branch]);
+            }
+        });
+
         // Its count is under the limit and its charge is over it, and by the charge alone it goes out as one that shrinks.
         // Rejects a record of growth for it, which would hold memory back once its request got no answer.
         it("takes no fold that makes the request shorter for a growth", async () => {

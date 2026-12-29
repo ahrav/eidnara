@@ -152,6 +152,8 @@ interface AppliedOutput {
     charge: number;
     /** It has a placeholder in the place of the history. */
     isWithoutHistory: boolean;
+    /** What the output stood behind: `null` where nothing is folded, `undefined` where the daemon's answer did not say. */
+    boundary: TransformBoundary | null | undefined;
 }
 
 /**
@@ -402,7 +404,7 @@ export function isOtherFront(then: RequestFront, now: RequestFront): boolean {
     );
 }
 
-/** A request that went out over the limit by its charge, since its count fits or its growth is small. */
+/** A request that went out by its count alone or as a small growth, so that its length can still be too much. */
 interface GrownRequest {
     readonly front: RequestFront;
     /**
@@ -1224,7 +1226,7 @@ export type TransformPassOutcome =
           readonly refusedModels?: RefusedModels;
           /** Whether eight runs of the summarizer in a row gave this session no summary. Absent where the daemon did not look. */
           readonly keepsFailing?: boolean;
-          /** The output is over the limit by its charge, and its count or its small growth let it out. */
+          /** The output went out by its count alone or as a small growth, so that its length can still be too much. */
           readonly grew?: true;
           /** The output has a placeholder in the place of the history, since the conversation is too long to go out whole. */
           readonly isWithoutHistory?: true;
@@ -1708,6 +1710,7 @@ export function createTransformSessionClient(
         if (state.grown && !source.summarizes) {
             holdGrowth(sessionId, state, state.grown.front);
             state.grown = undefined;
+            state.answeredRow = undefined;
         }
         // Only a pass that waits ends with the turn, and at the end of its time. Any other one is
         // over sooner than its answer.
@@ -1782,7 +1785,7 @@ export function createTransformSessionClient(
                 throw error;
             }
         };
-        /** What was judged last goes out over the limit by its charge, by its count or as a small growth, and is no shorter. */
+        /** What was judged last goes out by its count alone or as a small growth, and is no shorter than what came in. */
         let grows = false;
         let hostHead: string | undefined;
         let newestId: string | undefined;
@@ -1824,7 +1827,7 @@ export function createTransformSessionClient(
             let counted: number | undefined;
             for (; answer >= 0; answer -= 1) {
                 counted = source.requestTokensAt(answer);
-                if (counted !== undefined) break;
+                if (Number.isFinite(counted)) break;
             }
             return { answer, counted };
         };
@@ -1957,9 +1960,9 @@ export function createTransformSessionClient(
         const countOf = ({ window, hadFolds, textBytes }: JudgedText): number | undefined => {
             if (source.summarizes) return undefined;
             const { answer, counted } = latestCount();
-            const tokens = countSince(answer, counted, window, hadFolds, textBytes, true);
-            if (tokens === undefined) return undefined;
-            return Math.ceil(tokens + (source.besideBytes?.() ?? 0) / BYTE_BUDGET_BYTES_PER_TOKEN);
+            const bytes = (): number => textBytes() + (source.besideBytes?.() ?? 0);
+            const tokens = countSince(answer, counted, window, hadFolds, bytes, true);
+            return tokens === undefined ? undefined : Math.ceil(tokens);
         };
         /** The texts of the messages that the daemon put ahead of the harness's own. */
         const textsAhead = (values: readonly unknown[]): string[] =>
@@ -1973,7 +1976,7 @@ export function createTransformSessionClient(
             text: JudgedText,
         ): InvocationValidation => {
             // A note is acknowledged once it is published, so a pass that carries one takes no
-            // chance on its answer.
+            // chance on its answer by a small growth. What fits by its count or its charge goes out with it.
             const mayGrow =
                 !state.growthHold && !source.summarizes && deliveries.attempted.size === 0;
             const lengths = [
@@ -2037,13 +2040,13 @@ export function createTransformSessionClient(
         };
         /**
          * Records what has just gone out behind `boundary`. A candidate that was not published says
-         * nothing, and neither does a summary call, whose compaction can still fail.
+         * nothing, and neither does a summary call, whose compaction can still fail, or a turn that the user stopped.
          */
         const noteServed = (
             invocation: InvocationValidation,
             boundary: TransformBoundary | null | undefined,
         ): void => {
-            if (!invocation.ok || source.summarizes) return;
+            if (!invocation.ok || source.summarizes || source.turn?.aborted) return;
             const front = { boundary, hostHead };
             state.grown = grows ? { front, newestId } : undefined;
             const hold = state.growthHold;
@@ -2103,6 +2106,10 @@ export function createTransformSessionClient(
                 // The fallback is a candidate too: it may not grow past the limit the pass would refuse.
                 let judged: InvocationValidation | undefined;
                 if (gated) {
+                    // The count reads the messages plainly, as ahead of the normal path's verdict.
+                    failOpen.recheck("fail-open-count");
+                    if (!capturedMessagesUnchanged(applied.values, applied.capture, prefix))
+                        return false;
                     const incoming =
                         failOpen.inputLengths ??
                         measureInputLengths(
@@ -2150,7 +2157,7 @@ export function createTransformSessionClient(
                     );
                     return false;
                 }
-                if (judged) noteServed(judged, state.boundary);
+                if (judged) noteServed(judged, applied.boundary);
                 return true;
             } catch (error) {
                 sessionLog.debug(sessionId, "rust transform fail-open reuse declined:", error);
@@ -3067,6 +3074,7 @@ export function createTransformSessionClient(
                         application.lengths.length * LENGTH_SLOT_BYTES +
                         reserved.bytes,
                     isWithoutHistory,
+                    boundary: nextBoundary,
                 };
                 // Final synchronous guards, after the last read of host values: ownership, source
                 // membership and content, and the host container contract.
