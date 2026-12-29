@@ -824,7 +824,7 @@ describe("executeEidnaraMemory evidence", () => {
         expect(commit.intent.cause).toBe("call-4 reason: fixed");
     });
 
-    test("a merge keeps the evidence of its first target where no other holds any, and asks for evidence where more than one holds some", async () => {
+    test("a merge keeps the evidence of its first target where no other holds any, and asks for evidence where a target's would leave with it", async () => {
         const h = harness();
         const finding = { category: "FINDING", content: CONTENT, evidence: "first run" };
         const first = await write(h, "create", finding, "call-1");
@@ -880,24 +880,29 @@ describe("executeEidnaraMemory evidence", () => {
         });
         return { h, merge: { content: "One.", objectIds } };
     };
-    const turned = { category: "CONSTRAINTS" };
-    const settled = { ...turned, reason: "settled" };
+    const elsewhere = { category: "CONSTRAINTS" };
+    const elsewhereByReason = { ...elsewhere, reason: "settled" };
 
     // Rejects a check that counts the targets with evidence, and one that reads the survivor's category alone.
     test.each([
-        ["a later target's, by another category", ["", "a run"], turned, "mem_2 holds"],
-        ["a later target's, by a reason", ["", "a run"], settled, "mem_2 holds"],
+        ["a later target's, by another category", ["", "a run"], elsewhere, "mem_2 holds"],
+        ["a later target's, by a reason", ["", "a run"], elsewhereByReason, "mem_2 holds"],
         ["a later target's, by a finding", ["", "a run"], { category: "FINDING" }, "mem_2 holds"],
-        ["the first target's, by a reason", ["a run", ""], settled, "mem_1 holds"],
+        ["the first target's, by a reason", ["a run", ""], elsewhereByReason, "mem_1 holds"],
         [
             "the first target's, by a blank reason",
             ["a run", ""],
-            { ...turned, reason: " " },
+            { ...elsewhere, reason: " " },
             "mem_1 holds",
         ],
-        ["one of two that differ", ["a run", "a test"], turned, "mem_2 holds"],
+        ["one of two that differ", ["a run", "a test"], elsewhere, "mem_2 holds"],
         ["two of three that differ", ["a run", "a test", "a log"], {}, "mem_2, mem_3 hold"],
-        ["two that are equal, by a reason", ["a run", "a run"], settled, "mem_1, mem_2 hold"],
+        [
+            "two that are equal, by a reason",
+            ["a run", "a run"],
+            elsewhereByReason,
+            "mem_1, mem_2 hold",
+        ],
         [
             "ones close to the text that is kept",
             ["a run twice", "a run", "A run twice", "a  run twice"],
@@ -926,18 +931,17 @@ describe("executeEidnaraMemory evidence", () => {
     // Rejects a refusal of every merge of findings.
     test.each([
         ["the first target's evidence in a finding", ["a run", ""], {}, "a run"],
-        ["it beside a reason", ["a run", ""], { reason: "clarified" }, "a run"],
-        ["it as another category's reason", ["a run", ""], turned, "a run"],
-        ["nothing where no target holds any", ["", ""], turned, ""],
-        ["a reason where no target holds any", ["", ""], settled, "settled"],
+        ["it as another category's reason", ["a run", ""], elsewhere, "a run"],
+        ["nothing where no target holds any", ["", ""], elsewhere, ""],
+        ["a reason where no target holds any", ["", ""], elsewhereByReason, "settled"],
         [
             "a reason that is the later target's evidence",
             ["", "a run"],
-            { ...turned, reason: "a run" },
+            { ...elsewhere, reason: "a run" },
             "a run",
         ],
         ["one text of equal ones in a finding", ["a run", "a run"], {}, "a run"],
-        ["one text of equal ones in another category", ["a run", "a run"], turned, "a run"],
+        ["one text of equal ones in another category", ["a run", "a run"], elsewhere, "a run"],
         ["one text of ones that differ in outer blanks", ["a run\n", "a run"], {}, "a run"],
     ])("a merge that leaves no evidence behind is applied and stores %s", async (_name, rationales, stated, rationale) => {
         const { h, merge } = seedTargets(rationales);
@@ -966,8 +970,12 @@ describe("executeEidnaraMemory evidence", () => {
     // Rejects a clause that only a call with both texts gets.
     test.each([
         ["create", { category: "FINDING", evidence: "a test", reason: "asked for" }, "a test"],
-        ["create", { ...settled, evidence: "a test" }, "a test"],
-        ["create", { ...settled, reason: "a test", evidence: "a test of it" }, "a test of it"],
+        ["create", { ...elsewhereByReason, evidence: "a test" }, "a test"],
+        [
+            "create",
+            { ...elsewhereByReason, reason: "a test", evidence: "a test of it" },
+            "a test of it",
+        ],
         ["revise", { evidence: "a test", reason: "clarified" }, "a test"],
         ["revise", { reason: "clarified" }, "a run"],
         ["merge", { evidence: "a test", reason: "clarified" }, "a test"],
@@ -1005,15 +1013,15 @@ describe("executeEidnaraMemory evidence", () => {
 
     // Rejects a clause on every write.
     test.each([
-        ["create", settled],
+        ["create", elsewhereByReason],
         ["create", { category: "FINDING", evidence: "a test" }],
         ["create", { category: "FINDING", evidence: "a test", reason: " " }],
         ["create", { category: "FINDING", evidence: "a test", reason: " a test " }],
-        ["revise", settled],
-        ["revise", turned],
+        ["revise", elsewhereByReason],
+        ["revise", elsewhere],
         ["revise", { evidence: "a test" }],
         ["revise", { reason: "a run" }],
-        ["merge", turned],
+        ["merge", elsewhere],
         ["merge", { evidence: "a test" }],
         ["merge", {}],
     ] as const)("the answer to a %s with %o, which leaves no reason out, says nothing of one", async (action, stated) => {
@@ -1089,12 +1097,16 @@ describe("executeEidnaraMemory evidence", () => {
         await write(h, "create", args, "call-1");
         const recovered = async (again: EidnaraMemoryArgs) => {
             h.kernel.nextCommitState = { kind: "invalid", reason: "operation_key_reused" };
-            return await run(h.client, "create", again, "call-1");
+            const text = await run(h.client, "create", again, "call-1");
+            expect(h.kernel.nextCommitState).toBeNull();
+            return text;
         };
         const { outcome, note } = JSON.parse(await recovered(args)) as CommitReply;
         expect(outcome).toBe("already applied");
         expect(note).toBe(`${STORED} ${REASON_NOT_STORED}`);
-        expect(await recovered({ ...args, evidence: "another" })).not.toContain(REASON_NOT_STORED);
+        const refused = await recovered({ ...args, evidence: "another" });
+        expect(refused).toContain("That write could not be matched with this request");
+        expect(refused).not.toContain(REASON_NOT_STORED);
         const shown = { ...args, reason: "a test" };
         expect((JSON.parse(await recovered(shown)) as CommitReply).note).toBe(STORED);
     });
