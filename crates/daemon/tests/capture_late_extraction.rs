@@ -1645,33 +1645,52 @@ async fn a_late_statement_is_stored_without_the_failure_it_introduces() {
 
 /// The order is the queue's as the answer comes in. While the model answers for the first statement, the message of the
 /// stored correction is queued again with other words, so the user stands by it behind the first statement. A rule that
-/// reads the order when the work is handed out takes the replacement.
+/// reads the order when the work is handed out takes the replacement. The other way round, the session of a correction
+/// that was typed behind the first statement is deleted meanwhile: no order is left, and it is replaced.
 #[tokio::test]
 async fn a_message_queued_while_the_model_answers_counts() {
     if ran_in_a_child("a_message_queued_while_the_model_answers_counts") {
         return;
     }
-    let daemon = start().await;
-    let opencode = (bind_opencode(&daemon).await, SECOND);
-    offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
-    extract_on(&daemon, opencode, no_links).await;
-    offer_on(&daemon, PI_SESSION, ("typed-1", "user", FIRST)).await;
-    let work = next(&daemon).await;
-    let again = format!("{CORRECTION} {OTHER}");
-    offer_on(&daemon, opencode, ("typed-2", "user", &again)).await;
-    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
-    let mut answer: Value = serde_json::from_str(&whole_answer(&work)).unwrap();
-    answer["decisions"][0]["memories"][0]["replaces"] =
-        prompt["existing_memories"][0]["id"].clone();
-    let settled = daemon
+    for is_deleted in [false, true] {
+        let daemon = start().await;
+        let opencode = (bind_opencode(&daemon).await, SECOND);
+        if is_deleted {
+            offer_on(&daemon, PI_SESSION, ("typed-1", "user", FIRST)).await;
+        }
+        offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
+        extract_on(&daemon, opencode, no_links).await;
+        if !is_deleted {
+            offer_on(&daemon, PI_SESSION, ("typed-1", "user", FIRST)).await;
+        }
+        let work = next(&daemon).await;
+        if is_deleted {
+            let delete = json!({"method": "session.delete", "session_id": SECOND});
+            let deleted = daemon.call_on(opencode.0, delete).await;
+            assert_eq!(deleted["ok"], true, "{deleted}");
+        } else {
+            let again = format!("{CORRECTION} {OTHER}");
+            offer_on(&daemon, opencode, ("typed-2", "user", &again)).await;
+        }
+        let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+        let mut answer: Value = serde_json::from_str(&whole_answer(&work)).unwrap();
+        answer["decisions"][0]["memories"][0]["replaces"] =
+            prompt["existing_memories"][0]["id"].clone();
+        let settled = daemon
         .call(
             json!({"method": "memory.capture.submit", "session_id": SESSION, "lease": work["lease"],
             "model": work["model"], "output": answer.to_string()}),
         )
         .await;
-    assert_eq!(settled["state"], "processed", "{settled}");
-    assert_the_correction_stands(&daemon).await;
-    daemon.shutdown().await;
+        assert_eq!(settled["state"], "processed", "{settled}");
+        if is_deleted {
+            assert_eq!(delivered_of(&daemon, FIRST).await, 1);
+            assert_eq!(stored_of(&daemon, CORRECTION).await, 0);
+        } else {
+            assert_the_correction_stands(&daemon).await;
+        }
+        daemon.shutdown().await;
+    }
 }
 
 /// The user rejects the correction while the model answers for the first statement, which the answer then keeps for
@@ -1749,5 +1768,39 @@ async fn an_earlier_repeat_of_a_stale_contested_statement_is_stored_for_search()
     assert_eq!(written.len(), 1, "{written:?}");
     assert_eq!(written[0]["labeled"], true, "{written:?}");
     assert_eq!(stored_of(&daemon, "contested_by").await, 1);
+    daemon.shutdown().await;
+}
+
+/// The late statement repeats one that the user rejected, here with the second line of a failure behind it. The usual
+/// checks at the commit read its own words alone: it is stored rejected, so no search finds it, and the correction
+/// stands. A text that takes the failure's line repeats nothing rejected and is found.
+#[tokio::test]
+async fn a_late_repeat_of_a_rejected_statement_is_found_by_no_search() {
+    if ran_in_a_child("a_late_repeat_of_a_rejected_statement_is_found_by_no_search") {
+        return;
+    }
+    const LATE: &str = "Error: use port 4321 for the staging server.";
+    let daemon = start().await;
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    offer_on(&daemon, PI_SESSION, ("typed-0", "user", LATE)).await;
+    extract_on(&daemon, PI_SESSION, no_links).await;
+    let (rejected, _) = record_of(&daemon, LATE).await;
+    mark(&daemon, "explicit_reject", &rejected).await;
+    let typed = format!("{LATE}\nat startup the address was already in use");
+    offer_on(&daemon, PI_SESSION, ("typed-1", "user", &typed)).await;
+    offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
+    extract_on(&daemon, opencode, no_links).await;
+    let prompt = extract_on(
+        &daemon,
+        PI_SESSION,
+        |offered| json!({"content": LATE, "quote": LATE, "replaces": offered[0]["id"]}),
+    )
+    .await;
+    assert!(offered(&prompt)[0].0.contains(CORRECTION), "{prompt}");
+    assert_eq!(stored_of(&daemon, "port 4321").await, 0);
+    let (_, record) = record_of(&daemon, CORRECTION).await;
+    assert_eq!(record.get("contested_by"), None, "{record}");
+    assert_eq!(delivered_of(&daemon, CORRECTION).await, 1);
+    assert_drained(&daemon, 3).await;
     daemon.shutdown().await;
 }
