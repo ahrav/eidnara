@@ -241,26 +241,27 @@ sessions, and a long session keeps working inside its context window.
   block and of search and leaves its text in the store. Deleting an OpenCode
   session where Eidnara's plugin is on removes its session rows from Eidnara's Memory Store but leaves saved project
   statements. Where `source_capture.enabled` or `memory_reviewer.enabled` is on, the delete also ends the stored source
-  messages of that session that no memory cites: they can no longer be read, and a file of each can stay in the data
-  root. Deleting a Pi session does not notify Eidnara, so its stored messages and prompt text, including memory it was
-  shown, stay in that store until you run `/eidnara-forget`, as [Deleting what is stored of one Pi
-  session](#deleting-what-is-stored-of-one-pi-session) says. Where Eidnara manages the context window, those stored
-  messages hold the text of the session's messages and of the results of its tool calls, the body of a file that the
-  agent read among them, as sent, with secrets redacted, but no result of a tool that `retention.transient_tools` in
-  your own file named when the harness started; the model's reasoning is not in them. What a tool was called with is
-  stored apart from them once Eidnara shortens that call in the request: whole up to 500 bytes, and cut down above.
-  Deleting the session in OpenCode ends them, and on Pi `/eidnara-forget` does. With no summarizer model, or with
-  `compaction.enabled` at `false` when the harness started, no more of them are stored. The session-start message, with
-  the text of the project documents that it shows, is stored in either case ([Configuration](#configuration), at
-  `project_docs.files`). What you type can still wait in the queue for memory, as [Install](#install) says. The
-  summaries of a session that Eidnara folded are stored too, as the summarizer model wrote them, and can repeat what you
-  typed; they end with the messages at the latest. A note that the agent wrote with `eidnara_note` and dismissed stays
-  in the Memory Store. The agent can still read it, with the `dismissed` or `all` filter of that tool, but does not by
-  default, and you have no command for it. The text of a session's notes also stays when that session is deleted.
-  Deleting a session leaves a note's text in the store's record of changes, and no command removes it alone. All of it
-  at once can be deleted, as [Removing what Eidnara stored](#removing-what-eidnara-stored) says. A session that you
-  delete in OpenCode while the daemon cannot answer is deleted in Eidnara at the end of a later turn there. The
-  harness's own transcripts and any
+  messages of that session that no other record cites: Eidnara reads them no more, and a file with the text of each can
+  stay on the disk. Deleting a Pi session does not notify Eidnara, so its stored messages and prompt text, including
+  memory it was shown, stay in that store until you run `/eidnara-forget`, as [Deleting what is stored of one Pi
+  session](#deleting-what-is-stored-of-one-pi-session) says. Where Eidnara manages the context window, and the agent has
+  `eidnara_reduce` or `terse_text_compression` is on, those stored messages hold the text of the session's messages and
+  of the results of its tool calls, the body of a file that the agent read among them, as sent, with secrets redacted,
+  but no new result of a tool that `retention.transient_tools` in [the daemon's file](#configuration) named when the
+  session connected; the model's reasoning is not in them. What a tool was called with is stored apart from them once
+  Eidnara shortens that call in the request: whole up to 500 bytes, and cut down above. Deleting the session in OpenCode
+  ends them, and on Pi `/eidnara-forget` does. With no summarizer model, or with `compaction.enabled` at `false`, no
+  more of them are stored once the harness has the context window back. The session-start message, with the text of the
+  project documents that it shows, is stored in either case ([Configuration](#configuration), at `project_docs.files`).
+  What you type can still wait in the queue for memory, as [Install](#install) says. The summaries of a session that
+  Eidnara folded are stored too, in the summarizer model's words, with secrets redacted, and can repeat what you typed;
+  they end with the messages at the latest. A note that the agent wrote with `eidnara_note` and dismissed stays in the
+  Memory Store. The agent can still read it, with the `dismissed` or `all` filter of that tool, but does not by default,
+  and you have no command for it. The text of a session's notes also stays when that session is deleted. Deleting a
+  session leaves a note's text in the store's record of changes, and no command removes it alone. All of it at once can
+  be deleted, as [Removing what Eidnara stored](#removing-what-eidnara-stored) says. A session that you delete in
+  OpenCode while the daemon cannot answer is deleted in Eidnara at the end of a later turn there. The harness's own
+  transcripts and any
   backup of yours are outside the store. Close every harness and stop the daemon before you copy
   `$XDG_DATA_HOME/eidnara`, and before you put a copy back. A copy made while the daemon runs can be damaged although
   the tool that made it reports no error, since its files are then of different moments; the daemon refuses such a copy
@@ -705,12 +706,12 @@ What a fresh install does:
   back, with `/undo` in OpenCode or in Pi's tree, takes nothing out of the queue: it can still become a memory. Capture
   makes no memory of what a drop took, also when its session is opened again within 30 days. A fork that you made of
   that session can offer the messages again, and so can the session itself where you delete it and bring it back. Where
-  you turned `memory_reviewer.enabled` on, turn it off first and leave it off for 30 days: its reviews read what you
-  said from the store of sources, which serves it that long in a standard installation, and can serve it longer where
-  the two admission records of the search index are installed, removes its file no sooner than 14 days after the commit
-  that retires it, though it can do so sooner where you delete the session in OpenCode or by `/eidnara-forget`, keeps a
-  message for as long as a stored memory cites it, and is left as it is by a drop, so they can send what you dropped and
-  change a memory by it. The review of one memory that is under way at that moment goes on. What a model has
+  you turned `memory_reviewer.enabled` on, turn it off first: its reviews read what you said from the store of sources,
+  which a drop leaves as it is, so they can send what you dropped and change a memory by it. A message there can expire
+  once it is 30 days old. It stays longer where a stored memory or another record cites it, or where the two admission
+  records of the search index are installed, which a standard installation has not. Its file goes 14 days after that at
+  the earliest, but can go sooner where you delete the session in OpenCode, or in Pi and then run `/eidnara-forget`. The
+  review of one memory that is under way at that moment goes on. What a model has
   read already stays. What is at a model at that moment has been sent, and capture makes no memory of it either. The
   harness still has its sessions: one that you open again sends its history to whatever model you then use. The daemon
   compares the keys when a session opens, for the models that your configuration names at that time. So before you name
@@ -1584,7 +1585,7 @@ delete the keys you did not choose. Some keys are accepted and have no effect: t
 | `memory.auto_inject.enabled` | `true` | the `<project-memory>` block at the start of a session; with `false` the stored memories still go to the models that summarize and that read your messages, to compare, and `memory.enabled` ends that too |
 | `memory.injection_budget_tokens` | `4000` | the block's token budget, from 500 to 20,000 inclusive; a number outside that range uses the default |
 | `memory.auto_search.enabled` | `true` | while Eidnara manages the context window, a search hint that can stand beside an eligible user message that matches this session's own folded history; there is none before the first fold |
-| `compaction.enabled` | `true` | Eidnara's management of the context window; with `false` an open session gets no new summary from then on, and when the harness starts anew the window goes back and no more of a session's messages and tool results go into its stored history |
+| `compaction.enabled` | `true` | Eidnara's management of the context window; with `false` an open session gets no new summary from then on, and the window goes back when the harness starts anew, or at a later start where the session is open elsewhere or a summary is under way; from then on no more of a session's messages and tool results go into its stored history |
 | `history_summarizer.model` | unset | the model `eidnara setup` asks for; the effective chain is used for history folding, extraction and sorting, with `history_summarizer.module_model` taking precedence when set |
 | `history_summarizer.disable` | unset | `true` turns the summarizer off, whatever models are named: no history is folded and no memory is taken from new messages, and the harness's own compaction may be off as well. The statement reading and the memory reviewer, both off by default, stop as well, also with a model of their own. To have the review without summaries, take the summarizer's models out in place of setting this key |
 | `retention.transient_tools` | `[]` | tools whose results Eidnara does not keep or summarize; user file only |
