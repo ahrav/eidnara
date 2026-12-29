@@ -30,7 +30,7 @@ the link between a marker and its test is the Observed column.
 | `uo-subagent-pass-serves-no-composition-under-eidnara-folds` (invalidated) | Exercise a first kept folding-subagent pass with and without deliverable rows, then withdraw a rule of a stored block; keep the native-authority control. |
 | `uo-known-as-of-is-the-tip-bound-read-sequence` | A Canonical read with a concurrent Kernel commit. |
 | `uo-memory-disabled-route-takes-no-canonical-read` | A route bound with `/memory/enabled: false`. |
-| `uo-consent-gate-source-is-the-route-frozen-config` | A route bound with memory on, then a reload that turns it off (and the reverse), then a pass and a wrapup. |
+| `uo-consent-gate-source-is-the-route-frozen-config` | A route bound with memory on, then a reload that turns it off (and the reverse), then a pass and a wrapup; an archive of its project ahead of a pass, and the restore. |
 | `uo-disputed-decision-is-hidden-on-auto-inject-and-labeled-on-explicit-search` | A decision admitted, then a committed `mark_disputed` on it. |
 | `uo-admission-reads-require-a-non-null-commit-seq` | A row whose `commit_seq` is nulled by direct SQL. |
 | `uo-disposition-events-append-rows-and-newest-by-commit-seq-wins` | A `mark_stale` and a `mark_disputed` committed together. |

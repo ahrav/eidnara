@@ -381,7 +381,8 @@ pass that carries `memory_enabled` as `false` on a route whose memory is on
 composes and reads nothing; a wrapup under a live config that differs from the
 binding records no serve; a real config reload is not constructed (R14 seam)
 Guarantee: A pass reads `memory.enabled` from the config frozen at `route.open`,
-and a pass that carries `memory_enabled` as `false` composes no project memory
+as off where its project was archived as the pass took its binding, and a pass that
+carries `memory_enabled` as `false` composes no project memory
 and reads no record, as on a route whose memory is off; the wrapup fire reads
 the live effective config.
 Check: `always` - the consent value a pass uses is on exactly when its binding's
@@ -391,7 +392,8 @@ config says.
 Fault/timing angle: A config reload between bind and a later pass or wrapup.
 Required faults and enabling state: A route bound with memory on, then a reload
 that turns it off (and the reverse), then a pass and a wrapup; a route bound with
-memory on, then a pass that carries `memory_enabled` as `false`.
+memory on, then a pass that carries `memory_enabled` as `false`; a route bound with
+memory on, then an archive of its project and a pass, then the restore and a pass.
 Confidence: medium -
 [evidence](evidence/uo-consent-gate-source-is-the-route-frozen-config.md). bind
 freezes `effective_config` into the binding
