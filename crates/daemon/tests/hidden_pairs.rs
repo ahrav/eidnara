@@ -76,6 +76,8 @@ struct Store {
     root: PathBuf,
     connection_file: PathBuf,
     client: Client,
+    /// The `eidnara-host` that started the daemon and runs its commands.
+    host: PathBuf,
 }
 
 fn target() -> RouteTarget {
@@ -88,7 +90,7 @@ fn target() -> RouteTarget {
 impl Store {
     /// A command of the host binary under this store's data root, in an environment that holds nothing of the login's.
     fn command(&self, args: &[&str]) -> Command {
-        let mut command = Command::new(host());
+        let mut command = Command::new(&self.host);
         command
             .args(args)
             .env_clear()
@@ -104,6 +106,11 @@ impl Store {
 impl Store {
     /// Starts a daemon with a development payload under a new data root and waits until its stores are ready.
     async fn start() -> Self {
+        Self::start_from(host()).await
+    }
+
+    /// [`Self::start`] with the daemon of the binary `host`.
+    async fn start_from(host: PathBuf) -> Self {
         let owner_only = std::fs::Permissions::from_mode(0o700);
         let scratch = tempfile::Builder::new().permissions(owner_only).tempdir();
         let scratch = scratch.expect("a scratch directory");
@@ -127,6 +134,7 @@ impl Store {
             scratch,
             root,
             connection_file,
+            host,
         };
         let started = unstarted.as_commands().output_of(&[
             "start",
@@ -146,12 +154,14 @@ impl Store {
             scratch,
             root,
             connection_file,
+            host,
         } = unstarted;
         let store = Self {
             scratch,
             root,
             connection_file,
             client,
+            host,
         };
         let project = store.scratch.path().join("readiness-project");
         std::fs::create_dir_all(project.join(".git")).expect("a project");
@@ -209,19 +219,20 @@ struct UnstartedStore {
     scratch: tempfile::TempDir,
     root: PathBuf,
     connection_file: PathBuf,
+    host: PathBuf,
 }
 
-struct Commands<'a>(&'a Path, &'a Path);
+struct Commands<'a>(&'a Path, &'a Path, &'a Path);
 
 impl UnstartedStore {
     fn as_commands(&self) -> Commands<'_> {
-        Commands(&self.root, self.scratch.path())
+        Commands(&self.root, self.scratch.path(), &self.host)
     }
 }
 
 impl Commands<'_> {
     fn output_of(&self, args: &[&str]) -> std::process::Output {
-        let mut command = Command::new(host());
+        let mut command = Command::new(self.2);
         command
             .args(args)
             .env_clear()
@@ -1294,8 +1305,12 @@ async fn hidden_pairs() {
             continue;
         }
         for order in orders.split(',') {
-            let (a, b) = (Store::start().await, Store::start().await);
-            let laid_a = lay(&a, kind, hidden, order, false).await;
+            // With `HIDDEN_PAIRS_HOST_B` store B's daemon is of another build, and with `HIDDEN_PAIRS_BOTH` store A is
+            // laid as store B is: two builds over equal stores, whose answers must be equal.
+            let host_b = std::env::var_os("HIDDEN_PAIRS_HOST_B").map_or_else(host, PathBuf::from);
+            let both = std::env::var_os("HIDDEN_PAIRS_BOTH").is_some();
+            let (a, b) = (Store::start().await, Store::start_from(host_b).await);
+            let laid_a = lay(&a, kind, hidden, order, both).await;
             let laid = lay(&b, kind, hidden, order, true).await;
             let mut tallies = Tallies::new();
             let (keys_a, keys_b) = (
@@ -1574,14 +1589,36 @@ impl Caller {
         (median(times.into_iter()), found)
     }
 
-    /// Whether Finds of `term` answer nothing and take longer than `threshold`: nine Finds, and thirty more where the
-    /// middle time stands within fifteen microseconds of the threshold.
+    /// Whether Finds of `term` answer nothing and take longer than `threshold`: nine Finds, and forty more where the
+    /// middle time stands within twelve microseconds of the threshold.
     fn hits(&mut self, term: &str, threshold: u64) -> bool {
         let (mut time, found) = self.probe(term, 9);
-        if !found && time.abs_diff(threshold) < 15 {
-            time = self.probe(term, 30).0;
+        if !found && time.abs_diff(threshold) < 12 {
+            time = self.probe(term, 40).0;
         }
         !found && time > threshold
+    }
+
+    /// `word` with the letter at its end, or with `at_end` unset at its start, whose Finds answer nothing and take
+    /// longer: by [`Self::hits`], and where no letter does, by forty Finds a letter.
+    fn longer(&mut self, word: &str, threshold: u64, at_end: bool) -> Option<String> {
+        let terms: Vec<String> = ('a'..='z')
+            .map(|letter| {
+                if at_end {
+                    format!("{word}{letter}")
+                } else {
+                    format!("{letter}{word}")
+                }
+            })
+            .collect();
+        if let Some(term) = terms.iter().find(|term| self.hits(term, threshold)) {
+            return Some(term.clone());
+        }
+        let surely = |caller: &mut Self, term: &String| {
+            let (time, found) = caller.probe(term, 40);
+            !found && time > threshold
+        };
+        terms.into_iter().find(|term| surely(self, term))
     }
 }
 
@@ -1645,7 +1682,7 @@ async fn hidden_pairs_oracle() {
         );
     }
     let base = median(base.into_iter());
-    let threshold = base + 33;
+    let threshold = base + 30;
     let mut pairs = Vec::new();
     for first in &letters {
         for second in &letters {
@@ -1662,21 +1699,14 @@ async fn hidden_pairs_oracle() {
         }
         let mut word = pair.clone();
         while word.len() < 64 {
-            let longer = letters
-                .iter()
-                .map(|letter| format!("{word}{letter}"))
-                .find(|term| caller.hits(term, threshold));
-            let longer = longer.or_else(|| {
-                letters
-                    .iter()
-                    .map(|letter| format!("{letter}{word}"))
-                    .find(|term| caller.hits(term, threshold))
-            });
+            let longer = caller.longer(&word, threshold, true);
+            let longer = longer.or_else(|| caller.longer(&word, threshold, false));
             match longer {
                 Some(longer) => word = longer,
                 None => break,
             }
         }
+        words.retain(|built| !word.contains(built.as_str()));
         words.push(word);
     }
     println!(
