@@ -1561,6 +1561,83 @@ async fn hidden_pairs_time() {
                 lines.push_str(&row.to_string());
                 lines.push('\n');
             }
+            // The same Find under a deadline shorter than the hidden records make it: what each store answered, counted.
+            for deadline in [5_u32, 20] {
+                let mut body = json!({"request_id": "t-1", "query": ALL, "sources": ["memory"], "limit": 8, "deadline_ms": deadline});
+                let mut seen: [BTreeMap<String, u32>; 3] = Default::default();
+                for run in 0..60 {
+                    for turn in 0..3 {
+                        let store = (run + turn) % 3;
+                        body["handle"] = json!(handles[store]);
+                        let (answer, _) =
+                            gateways[store].exchange(&json!({"find": body}).to_string());
+                        let answer: Value =
+                            serde_json::from_str(&answer).expect("an answer line is JSON");
+                        let results = answer["results"].as_array().map_or(0, Vec::len);
+                        let said = format!("{results} results, {}", answer["sources"]);
+                        *seen[store].entry(said).or_default() += 1;
+                    }
+                }
+                println!(
+                    "| {name} | {hidden} | gateway v{version} | find the word of every record within {deadline} ms | A {:?} | A' {:?} | B {:?} |",
+                    seen[0], seen[1], seen[2]
+                );
+                let row = json!({"kind": name, "hidden": hidden, "version": version, "deadline_ms": deadline, "a": seen[0], "a2": seen[1], "b": seen[2]});
+                lines.push_str(&row.to_string());
+                lines.push('\n');
+            }
+        }
+        // The tool mode's `memory_find`, timed the same way under a launch of version 2.
+        let launch = bind(&[1, 2], WORKSPACE, CALLER, &["memory"], &["find", "read"]);
+        let args = vec![
+            "--tools".to_owned(),
+            serde_json::to_string(&launch).expect("a Bind encodes"),
+        ];
+        let log = |store: usize| out.join(format!("{name}-m{hidden}-time-tools-{store}.log"));
+        let mut servers: Vec<Lines> = (0..3)
+            .map(|store| stores[store].gateway(&args, log(store)))
+            .collect();
+        let hello = json!({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "hidden-pairs", "version": "0"}}});
+        for server in &mut servers {
+            server.exchange(&hello.to_string());
+        }
+        for (label, query) in [
+            ("find a word of no record", "wexlore"),
+            ("find the word of the hidden records alone", BAIT),
+        ] {
+            let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "memory_find", "arguments": {"query": query, "sources": ["memory"], "limit": 8}}}).to_string();
+            let mut times: [Vec<u64>; 3] = Default::default();
+            let mut answers: [String; 3] = Default::default();
+            for run in 0..runs + 10 {
+                for turn in 0..3 {
+                    let store = (run + turn) % 3;
+                    let (answer, time) = servers[store].exchange(&call);
+                    if run >= 10 {
+                        times[store].push(micros(time));
+                    }
+                    answers[store] = answer;
+                }
+            }
+            times.iter_mut().for_each(|times| times.sort_unstable());
+            let at =
+                |store: usize, tenth: usize| times[store][(times[store].len() - 1) * tenth / 10];
+            let equal = answers[0] == answers[2] && answers[0] == answers[1];
+            println!(
+                "| {name} | {hidden} | tool mode v2 | {label} | {equal} | {} | {} | {} | {}-{} | {}-{} |",
+                at(0, 5),
+                at(1, 5),
+                at(2, 5),
+                at(0, 1),
+                at(0, 9),
+                at(2, 1),
+                at(2, 9)
+            );
+            let row = json!({
+                "kind": name, "hidden": hidden, "road": "tool mode v2", "question": label, "equal_bytes": equal, "runs": runs,
+                "a": [at(0, 1), at(0, 5), at(0, 9)], "a2": [at(1, 1), at(1, 5), at(1, 9)], "b": [at(2, 1), at(2, 5), at(2, 9)],
+            });
+            lines.push_str(&row.to_string());
+            lines.push('\n');
         }
         std::fs::write(out.join(format!("time-{name}-m{hidden}.jsonl")), &lines).expect("the rows");
     }
