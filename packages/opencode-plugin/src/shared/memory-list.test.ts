@@ -913,7 +913,7 @@ describe("renderMemoryList", () => {
         expect(refused.stored).not.toContain("limit");
     });
 
-    test("names under each contested row its own contest, also behind a stale row of the page", async () => {
+    test("names under each contested row its own contest, also behind a stale row of the page, and the ways out once behind the rows", async () => {
         const h = harness();
         h.capture(1, "Assistant reported: The limit is 500.", true);
         h.capture(2, "Assistant reported: The port is 90.", true);
@@ -921,7 +921,8 @@ describe("renderMemoryList", () => {
         h.capture(3, "User stated: The limit is 300.", true, contest(1));
         h.capture(4, "User stated: The port is 80.", true, contest(2));
         h.capture(5, "User stated: Use tabs.", true).disposition = "stale";
-        expect(await h.list("list user")).toContain(
+        const page = await h.list("list user");
+        expect(page).toContain(
             [
                 "",
                 `- ${id(5)}`,
@@ -935,6 +936,22 @@ describe("renderMemoryList", () => {
                 "",
             ].join("\n"),
         );
+        // Two contested rows share one line on the ways out, where the legend on `contested` stood: behind the rows.
+        expect(page.split("\n").filter((line) => line === WAYS_OUT)).toHaveLength(1);
+        expect(page).toContain(`\n${WAYS_OUT}\nFind one by words of its text or by its id:\n`);
+        // The second page of the whole list shows the two reports, which nothing contests, and no word of a contest.
+        const reports = await h.list("list 2");
+        expect(reports).toContain(
+            `\n- ${id(2)}\n  not in block: Assistant reported: The port is 90.\n- ${id(1)}\n`,
+        );
+        expect(reports).not.toContain("contested");
+        // Nor does the first page, once three newer reports stand ahead of the contested rows.
+        for (const n of [6, 7, 8]) h.capture(n, `Assistant reported: Fact ${n}.`, true);
+        const newest = await h.list("list 1");
+        expect(newest).toContain(
+            `\n- ${id(8)}\n  not in block: Assistant reported: Fact 8.\n- ${id(7)}\n`,
+        );
+        expect(newest).not.toContain("contested");
     });
 
     for (const disposition of ["stale", "disputed"] as const) {
