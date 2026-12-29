@@ -388,8 +388,8 @@ OpenCode 1.19.6, `opencode session list` and `opencode export` showed each perso
 
 To keep two people apart, give each a login, or an `XDG_DATA_HOME` of their own with no `host.connection_file` that
 names one daemon for both and no `OPENCODE_DB` that names one database for both; for Pi set another
-`PI_CODING_AGENT_DIR` as well. Under one login this keeps the memories and sessions of the two from mixing, and each can
-still read the other's files.
+`PI_CODING_AGENT_DIR` as well, and no session directory that both name. Under one login this keeps the memories and
+sessions of the two from mixing, and each can still read the other's files.
 
 ## Install
 
