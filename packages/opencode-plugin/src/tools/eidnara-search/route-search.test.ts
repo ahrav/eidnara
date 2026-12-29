@@ -105,6 +105,7 @@ describe("eidnara_search through the fused route", () => {
         expect(execution.text).toContain("Keep the store embedded.");
         expect(execution.text).not.toContain("Unranked memory.");
         expect(execution.text).not.toContain("legacy snapshot");
+        expect(execution.text).not.toContain("ranked search is not set up");
         expect(methods(transport)).toEqual(["retrieval.query", "kernel.read"]);
         expect(transport.calls[1]?.body).toMatchObject({ object_ids: [id(2), id(1)] });
         expect(bodies[0]).toMatchObject({ query: "semantic phrasing", destination: "local" });
@@ -269,6 +270,7 @@ describe("eidnara_search through the fused route", () => {
             " match=lexical trust=[stale] (marked stale: it no longer holds)",
         );
         expect(long.text).not.toContain("legacy snapshot");
+        expect(long.text).not.toContain("ranked search is not set up");
         expect(long.text).not.toContain("ask again with fewer words");
         expect(methods(transport).slice(beforeLong)).toEqual(["kernel.read", "kernel.chain"]);
     });
@@ -489,6 +491,7 @@ describe("eidnara_search through the fused route", () => {
             expect(execution.text).toContain(
                 "Memory: the fused search route is unavailable (no_family); results come from the legacy snapshot scan.",
             );
+            expect(execution.text).not.toContain("ranked search is not set up");
             expect(execution.text).toContain(`id=${id(1)}`);
             expect(methods(transport)).toEqual(["retrieval.query", "kernel.read", "kernel.chain"]);
         }
@@ -570,6 +573,31 @@ describe("eidnara_search through the fused route", () => {
             expect(execution.text).not.toContain(id(1));
             expect(methods(transport)).toEqual(["retrieval.query"]);
         }
+    });
+
+    it("says that ranked search is not set up for `no_manifest` alone, ahead of the scan's result", async () => {
+        const search = async (reason: string) => {
+            const { kernel, transport, run } = harness();
+            kernel.seedDecision({
+                object_id: id(1),
+                decision_kind: "NAMING",
+                summary: "memory text",
+            });
+            kernel.routeReply = () => ({ kind: "terminal", terminal: "lane_unavailable", reason });
+            const { text } = await run({ query: "memory text" });
+            expect(methods(transport)).toEqual(["retrieval.query", "kernel.read", "kernel.chain"]);
+            expect(text).toContain(`\n\n[1] [memory] score=1.00 id=${id(1)}`);
+            return text;
+        };
+        const notSetUp = await search("no_manifest");
+        expect(notSetUp).toStartWith(
+            'Memory: ranked search is not set up on this installation; this answer reads the stored rows.\n\nFound 1 result for "memory text":\n\n',
+        );
+        expect(notSetUp).not.toMatch(/unavailable|legacy/i);
+        // A damaged record is not the state in which an installation ships.
+        expect(await search("records_malformed")).toStartWith(
+            'Memory: the fused search route is unavailable (records_malformed); results come from the legacy snapshot scan.\n\nFound 1 result for "memory text":\n\n',
+        );
     });
 
     it("renders no stale, withdrawn, or expired text that changed after ranking", async () => {
