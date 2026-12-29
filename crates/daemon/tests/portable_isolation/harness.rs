@@ -306,6 +306,10 @@ impl Site {
     }
 
     /// The data root, for a process that a test of the outside seat h286 starts itself.
+    #[allow(
+        dead_code,
+        reason = "the seat's own targets call it, and `portable_isolation` does not"
+    )]
     pub fn data_root(&self) -> &Path {
         &self.root
     }
@@ -313,6 +317,10 @@ impl Site {
     /// The record of the host command's `restart` on the site's daemon where it is a real build's, for a test of the
     /// outside seat h286; `None` on the fixture daemon. The site's own client does not outlive the restart.
     #[cfg(target_os = "linux")]
+    #[allow(
+        dead_code,
+        reason = "the seat's own targets call it, and `portable_isolation` does not"
+    )]
     pub fn restart_daemon(&self) -> Option<Value> {
         let scene = (self._daemon).downcast_ref::<super::support::held_calls::Scene>()?;
         let payload = scene.scratch.path().join("payload");
