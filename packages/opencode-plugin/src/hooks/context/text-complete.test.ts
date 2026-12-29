@@ -67,10 +67,42 @@ describe("text-complete handler", () => {
             '```yaml\nmessage: "§4Red §lbold"\n```',
             "The sign § alone.",
             "Is it §42",
+            "§7§2026$ was the total.",
+            "The pattern is `/§433$/`, and ``§1§`` is code too.",
+            '<a href="#§433">§433 BGB</a> und <a title = "BGB §823">§823 BGB</a>',
+            '<a data-section="§42§">Section 42</a>',
+            "> ~~~\n> /§433$/\n> ~~~",
+            '- ```js\n  const tag = "§12§";\n  ```',
+            "\tcc -c $<\n\tcc -o $@\n",
         ])("leaves every citation as the agent wrote it: %s", async (text) => {
             expect(await run(text)).toBe(text);
             expect(await run(`${SECTION}17${SECTION} ${text}`)).toBe(text);
         });
+    });
+
+    it("leaves the citation behind a tag that a model broke off, and the white space of the answer", async () => {
+        await expectEach([
+            ['See §40827">§7§2026$ was the total.', "See §7§2026$ was the total."],
+            ['See §40827">§823§826.', "See §823§826."],
+            ['See §40827">§ 433 BGB.', "See § 433 BGB."],
+            ['See §40827">§§ 812, 818 BGB.', "See §§ 812, 818 BGB."],
+            ['See §40827">§40827§ here.', "See  here."],
+            ["See §1$§2$ here.", "See §2$ here."],
+            ["§17§     return x;", "    return x;"],
+            ["§17§ \tcc -c $<\n§18§ \tcc -o $@\n", "\tcc -c $<\n \tcc -o $@\n"],
+            ["\n§7§ Hello\n", "Hello\n"],
+            [" \n ", ""],
+        ]);
+    });
+
+    it("reads a long answer once, whatever stands in it", async () => {
+        for (const unit of ["§12§ a ", "§1§", "§7§2", '§1">', ' §1">', '=" §1">', " ", '"', "= "])
+            for (const end of ["x", " §1§", ' §1">']) {
+                const text = unit.repeat(Math.ceil(100_000 / unit.length)) + end;
+                const began = performance.now();
+                await run(text);
+                expect([unit, end, performance.now() - began < 1_000]).toEqual([unit, end, true]);
+            }
     });
 
     describe("text without § (no-op)", () => {

@@ -192,10 +192,14 @@ impl ProjectBinding {
     }
 }
 
+/// What precedes a project's digest in the id of its scope, and of the scope
+/// of a principal in it. A scope's id is also its row's object id.
+pub(crate) const SCOPE_ID_PREFIX: &str = "project:";
+
 /// The id of a scope the daemon writes rows under: the workspace's for a project's digest, and for a
 /// [`ProjectBinding::reader_key`] that names a principal the one of the rows that principal alone reads.
 fn scope_id_of(key: &str) -> String {
-    format!("project:{key}")
+    format!("{SCOPE_ID_PREFIX}{key}")
 }
 
 /// The bytes of the longest [`ProjectBinding::reader_id`], a principal's: two digests and what stands around them.
@@ -379,17 +383,28 @@ pub(crate) mod tests {
     /// Commits two memories of `text` that every surface serves: `object-shared` under the workspace's scope, and
     /// `object-hers` under that of the principal `alice` alone.
     pub(crate) fn lay_shared_and_hers(kernel: &KernelStore, project: &ProjectBinding, text: &str) {
-        let hers = project.clone().read_by(Some("alice"));
-        let scopes = [
-            ("object-shared", project.scope_spec(MEMORY_DOMAIN)),
-            (
-                "object-hers",
-                hers.principal_scope_spec(MEMORY_DOMAIN).unwrap(),
-            ),
+        let rows = [
+            ("object-shared", None, text),
+            ("object-hers", Some("alice"), text),
         ];
-        let laid = kernel.commit(intent("shared and hers"), |envelope| {
+        lay(kernel, project, &rows);
+    }
+
+    /// Commits a memory for each `(id, principal, text)` that every surface serves, under the scope of that principal
+    /// alone, or under the workspace's without one. No two rows are of one scope.
+    pub(crate) fn lay(
+        kernel: &KernelStore,
+        project: &ProjectBinding,
+        rows: &[(&str, Option<&str>, &str)],
+    ) {
+        let laid = kernel.commit(intent(rows[0].0), |envelope| {
             ensure_domain(envelope, MEMORY_DOMAIN)?;
-            for (id, scope) in scopes {
+            for &(id, principal, text) in rows {
+                let reader = project.clone().read_by(principal);
+                let scope = match principal {
+                    Some(_) => reader.principal_scope_spec(MEMORY_DOMAIN).unwrap(),
+                    None => reader.scope_spec(MEMORY_DOMAIN),
+                };
                 let spec = memory_decision_spec(id, &scope.scope_id, "PROJECT_RULES", text);
                 envelope.insert_scope(scope)?;
                 envelope.insert_decision(spec)?;

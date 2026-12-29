@@ -316,6 +316,7 @@ fn pass(bytes: &[u8], mut at: usize) -> Option<usize> {
 
 /// A place in a line's text. Each read fails with `None` on a text that is no JSON, and the line is then
 /// undecodable under the shape in hand.
+#[derive(Clone)]
 pub struct Reader<'a> {
     text: &'a str,
     at: usize,
