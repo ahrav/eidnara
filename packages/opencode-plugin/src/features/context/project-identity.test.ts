@@ -94,6 +94,47 @@ describe("resolveProjectRootDirectory", () => {
             rmSync(root, { recursive: true, force: true });
         }
     });
+
+    // Outside seat h228: Müller and Möller as Latin-1 writes them. The runtime gives a session in either the working
+    // directory `M\uFFFDller`, so a root taken from that string alone is one root for two checkouts, and the daemon
+    // hashes the root's bytes into the project's identity. A wrong implementation that this rejects: the root is the
+    // runtime's spelling of the working directory wherever that spelling does not resolve.
+    test.skipIf(process.platform !== "linux")(
+        "two working directories whose names differ in a byte that is no UTF-8 have two roots",
+        () => {
+            const base = realpathSync.native(tempDir());
+            try {
+                const rootOf = (octal: string): string => {
+                    // `printf` writes the byte, which no argument of the runtime's own can carry.
+                    const made = spawnSync(
+                        "sh",
+                        [
+                            "-c",
+                            'd="$(printf "$1")" && mkdir -p "$d/.git" && cd "$d" && exec "$2" -e "$3"',
+                            "sh",
+                            octal,
+                            process.execPath,
+                            `import { resolveProjectRootDirectory } from ${JSON.stringify(join(import.meta.dir, "project-identity.ts"))};` +
+                                "console.log(JSON.stringify(resolveProjectRootDirectory(process.cwd())));",
+                        ],
+                        { cwd: base, encoding: "utf8" },
+                    );
+                    expect(made.status).toBe(0);
+                    return JSON.parse(made.stdout) as string;
+                };
+                const [first, second] = [rootOf("M\\374ller"), rootOf("M\\366ller")];
+                expect(first).not.toBe(second);
+                // A third directory, whose name is the runtime's spelling of the other two, is no root of theirs.
+                mkdirSync(join(base, "M\uFFFDller", ".git"), { recursive: true });
+                const third = resolveProjectRootDirectory(join(base, "M\uFFFDller"));
+                expect(third).toBe(join(base, "M\uFFFDller"));
+                expect([rootOf("M\\374ller"), rootOf("M\\366ller")]).toEqual([first, second]);
+                expect([first, second]).not.toContain(third);
+            } finally {
+                spawnSync("rm", ["-rf", base]);
+            }
+        },
+    );
 });
 
 describe("readGitEntry", () => {
