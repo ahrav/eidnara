@@ -24,7 +24,8 @@ const SUMMARIZER_SYSTEM_PROMPT = readFileSync(
 
 const text = (value: string) => [{ text: value }];
 
-// A proxy of the environment would else be asked for the loopback too.
+// A proxy of the environment would else be asked for the loopback too. Bun keeps the direct route for the rest of
+// the process, whatever the hook behind the tests puts back.
 const proxied = new Map<string, string | undefined>();
 beforeAll(() => {
     for (const name of ["NO_PROXY", "no_proxy"]) {
@@ -889,7 +890,7 @@ describe("what a request offers and what its turn did", () => {
                     body: JSON.stringify(body),
                 }).then(({ status }) => status);
             const statuses = [post(agent), post(capture)];
-            const until = Date.now() + 10_000;
+            const until = Date.now() + 2_000;
             while (gateway.inFlight < 2 && Date.now() < until) await Bun.sleep(5);
             expect(gateway.inFlight).toBe(2);
             gateway.abandonCalls();

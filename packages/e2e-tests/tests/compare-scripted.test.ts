@@ -58,10 +58,10 @@ import {
     type Upstream,
 } from "../src/ab-eval/gateway";
 import { parseHarness } from "../src/ab-eval/harness-file";
-import { descendants, running } from "../src/ab-eval/procs";
+import { running } from "../src/ab-eval/procs";
 import { readJsonl } from "../src/ab-eval/results";
 import { type ScriptedTruth, scriptedModel } from "../src/ab-eval/scripted-model";
-import { type Labels, readWorkflow, sha256, splitPair } from "../src/ab-eval/workflow";
+import { type Labels, readWorkflow, splitPair } from "../src/ab-eval/workflow";
 import type { Fact, FactKind, Probe, Turn, World } from "../src/ab-eval/world";
 import { detectHarnessRuntimeSources } from "../src/bedrock-peer/harness-runtime";
 import { REQUIRED } from "../src/bedrock-peer/scenario";
@@ -321,6 +321,8 @@ interface Asked {
     caller: Caller;
     tools: (string | undefined)[];
     maxTokens: unknown;
+    /** The texts of the request's user messages. */
+    typed: string[];
     usage?: Record<string, number>;
 }
 
@@ -339,7 +341,7 @@ interface Run {
     /** How many processes of the run the test saw while an arm asked the model, and those it sees behind the run. */
     alive: number;
     left: string[];
-    /** The time of each commit of an arm's project and then the files of its last one. */
+    /** The time of each commit of an arm's project and then each file of its last one: its path and its content. */
     project(means: Means, age: Age): string[];
     record(means: Means, age: Age): { head: RecordHead; rows: RecordRow[] };
     scores(means: Means, age: Age): any;
@@ -351,9 +353,10 @@ const fileOf = (means: Means, age: Age) => `${HARNESS.name}-${age}-${means}.json
 const sources = detectHarnessRuntimeSources();
 const active = rustPrereqs.ok && sources.ok;
 
-/** The running processes below this one that work in `dir` or name it in their command line. */
+/** The running processes that work in `dir` or name it in their command line, whatever started them. */
 function processesIn(dir: string): string[] {
-    return descendants(process.pid)
+    return readdirSync("/proc")
+        .flatMap((entry) => (/^\d+$/.test(entry) ? [Number(entry)] : []))
         .filter(running)
         .flatMap((pid) => {
             try {
@@ -361,7 +364,7 @@ function processesIn(dir: string): string[] {
                 const names = `${command}${readlinkSync(`/proc/${pid}/cwd`)}`.includes(dir);
                 return names ? [command] : [];
             } catch {
-                // It ended between the two reads.
+                // It ended between the two reads, or it is another user's.
                 return [];
             }
         });
@@ -392,6 +395,11 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                     caller: classify(body),
                     tools: (body.toolConfig?.tools ?? []).map(({ toolSpec }) => toolSpec?.name),
                     maxTokens: command.input.inferenceConfig?.maxTokens,
+                    typed: (body.messages ?? []).flatMap(({ role, content }) =>
+                        content.flatMap(({ text }) =>
+                            role === "user" && typeof text === "string" ? [text] : [],
+                        ),
+                    ),
                 };
                 asked.push(call);
                 if (alive === 0) alive = processesIn(dir).length;
@@ -408,15 +416,21 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         let left = processesIn(dir);
         for (const end = Date.now() + 5_000; left.length > 0 && Date.now() < end; )
             left = await Bun.sleep(100).then(() => processesIn(dir));
+        // The reads take no setting of the caller's environment, as the driver's own commit takes none.
+        const env = { PATH: process.env.PATH ?? "", GIT_CONFIG_GLOBAL: "/dev/null" };
         const projects = new Map(
             readdirSync(join(dir, "arms")).map((arm) => {
+                const work = join(dir, "arms", arm, "work");
                 const git = (...words: string[]) =>
-                    Bun.spawnSync(["git", "-C", join(dir, "arms", arm, "work"), ...words])
-                        .stdout.toString()
+                    Bun.spawnSync(["git", "-C", work, ...words], { env }).stdout.toString();
+                const lines = (...words: string[]) =>
+                    git(...words)
                         .split("\n")
                         .filter(Boolean);
-                const files = git("ls-tree", "-r", "--name-only", "HEAD");
-                return [arm, [...git("log", "--format=%ct"), ...files]];
+                const files = lines("ls-tree", "-r", "--name-only", "HEAD").map(
+                    (path) => `${path}\n${git("show", `HEAD:${path}`)}`,
+                );
+                return [arm, [...lines("log", "--format=%ct"), ...files]];
             }),
         );
         const records = join(dir, "records");
@@ -552,19 +566,15 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             expect(digests(first?.rows ?? [])).toEqual(
                 WORKFLOW.tasks.map(({ id }) => split.digests.prompts[id] as string),
             );
-            // A row's digest is that of what the arm asked: the request's line with the prompt, without the plugin's
-            // tag. An arm that was asked more than the prompt holds a longer line.
-            for (const means of MEANS) {
-                const { rows } = main.record(means, age);
-                for (const [i, { prompt_digest, stages }] of rows.entries()) {
-                    const { prompt } = WORKFLOW.tasks[i] as Task;
-                    const shown = textOf(stages.model_input).split("\n");
-                    const asked = shown.filter((line) => line.includes(prompt));
-                    expect(asked.map((line) => sha256(line.replace(/^§\d+§ /u, "")))).toEqual([
-                        prompt_digest,
-                    ]);
-                }
-            }
+        }
+        // What an arm was asked is the prompt whose digest its rows state: each text of the user that holds a
+        // task's prompt is that prompt, behind the plugin's tag at most. An arm that was asked more holds a longer one.
+        const typed = main.asked.flatMap((call) => (call.caller === "main" ? call.typed : []));
+        for (const { prompt } of WORKFLOW.tasks) {
+            const asked = typed.filter((text) => text.includes(prompt));
+            expect(new Set(asked.map((text) => text.replace(/^§\d+§ /u, "")))).toEqual(
+                new Set([prompt]),
+            );
         }
         // Each arm lived on a project of its own: the workflow's files of its age, in one commit of the stated date.
         for (const { age, means } of cells) {
@@ -572,7 +582,9 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             expect(main.record(means, age).head.fixed.time.value).toMatchObject({ commit_date });
             expect(main.project(means, age)).toEqual([
                 String(Date.parse(commit_date) / 1000),
-                ...Object.keys(files).sort(),
+                ...Object.entries(files)
+                    .map(([path, content]) => `${path}\n${content}`)
+                    .sort(),
             ]);
         }
         // The two ages are two cells: they hold another project.
@@ -771,7 +783,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
 
     it("leaves none of the processes that it started", () => {
         for (const { alive, left } of [main, off, short]) {
-            // The test can see them: while an arm asked the model, its processes stood below the test's own.
+            // The test can see them: while an arm asked the model, it found processes of the run.
             expect(alive).toBeGreaterThan(0);
             expect(left).toEqual([]);
         }
