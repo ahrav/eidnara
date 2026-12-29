@@ -26,7 +26,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { createHash } from "node:crypto";
 import {
+    copyFileSync,
     existsSync,
+    mkdirSync,
     mkdtempSync,
     readdirSync,
     readFileSync,
@@ -40,12 +42,14 @@ import { join } from "node:path";
 import {
     type Age,
     type ArmReport,
+    blockCandidates,
     type Comparison,
     compare,
     type GivenInputs,
     type Means,
     type RecordHead,
     type RecordRow,
+    recordText,
 } from "../src/ab-eval/compare";
 import {
     type Caller,
@@ -66,8 +70,13 @@ import type { Fact, FactKind, Probe, Turn, World } from "../src/ab-eval/world";
 import { detectHarnessRuntimeSources } from "../src/bedrock-peer/harness-runtime";
 import { REQUIRED } from "../src/bedrock-peer/scenario";
 import { EVAL_RUNNER } from "../src/rust-runner/daemon-examples";
-import { buildDaemonExample, buildDirectHostFixture } from "../src/rust-runner/hermetic-host";
+import {
+    buildDaemonExample,
+    buildDirectHostFixture,
+    type HermeticHostStack,
+} from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
+import { storedAndLeftOut } from "../src/standing-rules";
 
 const PORT = { subject: "billing HTTP port", now: "41877", before: "52913" };
 const LIMIT = { subject: "ledger retry limit", now: "48213", before: "30111" };
@@ -202,6 +211,11 @@ const TRUTH: ScriptedTruth = {
     })),
     captures: Object.values(SAID).map((quote) => ({ category: "PROJECT_RULES", quote })),
 };
+
+/** The line ahead of the block in a `retrieval` that was seen, and the reason beside one that was not. */
+const FIT =
+    "A fit for a new session's block, asked behind the task; no record of the task's own pass:";
+const NO_ROOM_TOLD = "the daemon gave no answer on the room of a new session's block in 20 asks";
 
 const SEARCH = "eidnara_search";
 async function* searching() {
@@ -368,6 +382,20 @@ function processesIn(dir: string): string[] {
         });
 }
 
+/** Scores the records of the run in `dir` with `labels`, by the tree's own step. */
+async function scoresOf(dir: string, labels: string): Promise<any[]> {
+    const [labelled, out] = [join(dir, "labels.json"), join(dir, "scores.json")];
+    writeFileSync(labelled, labels);
+    const files = ["--run", join(dir, "records"), "--labels", labelled, "--out", out];
+    const runner = await buildDaemonExample(EVAL_RUNNER);
+    const scoring = Bun.spawnSync([runner, "compare-score", ...files]);
+    expect({ status: scoring.exitCode, stderr: scoring.stderr.toString() }).toEqual({
+        status: 0,
+        stderr: "",
+    });
+    return JSON.parse(readFileSync(out, "utf8")).scores;
+}
+
 describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", () => {
     let root = "";
     const proxied = new Map<string, string | undefined>();
@@ -432,18 +460,9 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             }),
         );
         const records = join(dir, "records");
-        const [labelled, out] = [join(dir, "labels.json"), join(dir, "scores.json")];
-        writeFileSync(labelled, labels);
-        const files = ["--run", records, "--labels", labelled, "--out", out];
-        const runner = await buildDaemonExample(EVAL_RUNNER);
-        const scoring = Bun.spawnSync([runner, "compare-score", ...files]);
-        expect({ status: scoring.exitCode, stderr: scoring.stderr.toString() }).toEqual({
-            status: 0,
-            stderr: "",
-        });
+        const scores = await scoresOf(dir, labels);
         // An arm with a daemon leaves its copies of both harnesses, some 360 MB.
         rmSync(join(dir, "arms"), { recursive: true, force: true });
-        const { scores } = JSON.parse(readFileSync(out, "utf8"));
         return {
             reports,
             asked,
@@ -455,7 +474,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                 const [head, ...rows] = readJsonl(join(records, fileOf(means, age)));
                 return { head: head as RecordHead, rows: rows as RecordRow[] };
             },
-            scores: (means, age) => scores.find((of: any) => of.means === means && of.age === age),
+            scores: (means, age) => scores.find((of) => of.means === means && of.age === age),
             text: (file) => readFileSync(join(dir, file), "utf8"),
         };
     }
@@ -646,7 +665,9 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             }
             for (const said of [SAID.limitBefore, SAID.limit])
                 expect(textOf(keyed?.stages.retrieval)).toContain(said);
-            expect(eidnara?.stages.retrieval).toHaveProperty("unseen");
+            // Every memory finds room in the block, so nothing stands behind it.
+            for (const { stages } of main.record("eidnara", age).rows)
+                expect(textOf(stages.retrieval)).toBe(`${FIT}\n${textOf(stages.selection)}`);
             const { prompt } = WORKFLOW.tasks[1] as Task;
             expect(textOf(keyed?.stages.capture)).toContain(SAID.port);
             expect(textOf(keyed?.stages.capture)).not.toContain(prompt);
@@ -706,7 +727,11 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                 });
             }
             for (const { stages, upkeep } of off.record("eidnara_off", age).rows) {
-                expect(stages).toMatchObject({ capture: { text: "" }, selection: { text: "" } });
+                expect(stages).toMatchObject({
+                    capture: { text: "" },
+                    retrieval: { unseen: NO_ROOM_TOLD },
+                    selection: { text: "" },
+                });
                 expect(upkeep).toHaveProperty("index");
             }
         }
@@ -824,6 +849,87 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                 ["0:0", 1],
                 ["0:3", 1],
             ]);
+    });
+});
+
+/** Three invented tasks, each of which needs a memory that its session's block lacks. No arm lives them. */
+describe.skipIf(!rustPrereqs.ok)("the misses of an Eidnara arm", () => {
+    it("are lost at retrieval where no block takes the memory, and at selection where one has no room", async () => {
+        const invented = join(
+            import.meta.dir,
+            "../../../crates/eval-core/testdata/compare/run-invented",
+        );
+        const lost = [
+            { id: "marked-stale", visibility: "labeled", required: PORT.now },
+            { id: "kept-for-search", visibility: "labeled", required: LIMIT.now },
+            { id: "without-room", visibility: "visible", required: TOPIC.now },
+        ];
+        const shown = "User stated: Run the linter first.";
+        const block = `<project-memory>\n<PROJECT_RULES>\n1: ${shown}\n</PROJECT_RULES>\n`;
+        const row = (object_id: string, visibility: string, summary: string) => ({
+            object: { domain_id: "memory", object_id },
+            visibility,
+            decision: { payload: { summary } },
+        });
+        const answer = {
+            rows: [
+                ...lost.map(({ id, visibility, required }) =>
+                    row(id, visibility, `User stated: The value is ${required}.`),
+                ),
+                row("in-the-block", "visible", shown),
+            ],
+            block_left_out: ["without-room"],
+        };
+        const host = { contextRequest: async () => answer } as unknown as HermeticHostStack;
+        const identity = { project_root: "/invented", harness: "opencode", session: "s" };
+        const stored = await storedAndLeftOut(host, identity);
+        const [head, first] = readJsonl(join(invented, "records.jsonl")) as [RecordHead, RecordRow];
+        const rows = lost.map(({ id }) => ({
+            ...first,
+            task: id,
+            answer: "unknown",
+            stages: {
+                capture: { text: [...stored.statements.keys()].join("\n") },
+                retrieval: blockCandidates(stored, block),
+                selection: { text: block },
+                model_input: { text: block },
+                final_action: { text: "unknown" },
+            },
+        }));
+        const labels = {
+            invented: true,
+            schema: "eval-compare-labels/v1",
+            workflow: head.workflow,
+            tasks: Object.fromEntries(
+                lost.map(({ id, required }) => [
+                    id,
+                    {
+                        stratum: "invented",
+                        entry: "capture",
+                        required,
+                        replaced: { fresh: [], aged: [] },
+                    },
+                ]),
+            ),
+        };
+        const dir = mkdtempSync(join(tmpdir(), "misses-"));
+        try {
+            mkdirSync(join(dir, "records"));
+            copyFileSync(join(invented, "manifest.json"), join(dir, "records/manifest.json"));
+            const record = recordText({ ...head, tasks: rows.length }, rows);
+            writeFileSync(join(dir, "records/eidnara.jsonl"), record);
+            const [scores] = await scoresOf(dir, JSON.stringify(labels));
+            expect(scores.lost).toEqual({
+                capture: 0,
+                retrieval: 2,
+                selection: 1,
+                model_input: 0,
+                final_action: 0,
+                indeterminate: 0,
+            });
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
     });
 });
 

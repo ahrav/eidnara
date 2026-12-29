@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { blockCandidates } from "./ab-eval/compare";
 import type { CapturedBedrockRequest } from "./bedrock-peer/server";
 import {
     ASKED,
@@ -10,6 +11,7 @@ import {
     shownAs,
     standingRules,
     state,
+    storedAndLeftOut,
     storedStatements,
     type Talk,
 } from "./standing-rules";
@@ -168,5 +170,98 @@ describe("storedStatements", () => {
         const stored = await storedStatements(host, identity);
         expect(stored.size).toBe(2);
         expect([...stored.keys()]).toEqual(["An invented fact.", "Another one."]);
+    });
+});
+
+describe("storedAndLeftOut", () => {
+    const identity = { project_root: "/invented", harness: "opencode", session: "s" };
+    const LINE =
+        "A fit for a new session's block, asked behind the task; no record of the task's own pass:";
+    const BLOCK = "<project-memory>\n1: An invented fact.\n";
+    const row = (object_id: string, summary: string) => ({
+        object: { domain_id: "memory", object_id },
+        visibility: "visible",
+        decision: { payload: { summary } },
+    });
+    const PAGE = { rows: [row("a", "An invented fact."), row("b", "Another one.")] };
+
+    /** A daemon that gives `answers` in their order and the last of them from then on. */
+    function daemon(...answers: object[]) {
+        const asked: unknown[] = [];
+        const contextRequest = async (_: unknown, body: unknown) =>
+            answers[Math.min(asked.push(body), answers.length) - 1];
+        return { asked, host: { contextRequest } as unknown as Talk["host"] };
+    }
+
+    it("states no stage where 20 asks got no word on the room", async () => {
+        const { asked, host } = daemon(PAGE);
+        const memory = await storedAndLeftOut(host, identity);
+        expect(asked).toHaveLength(20);
+        expect(blockCandidates(memory, BLOCK)).toEqual({
+            unseen: "the daemon gave no answer on the room of a new session's block in 20 asks",
+        });
+    });
+
+    it("asks again where the answer lacks the room, and takes all from the one that has it", async () => {
+        const earlier = { rows: [row("a", "An earlier fact."), row("b", "An earlier one.")] };
+        const { asked, host } = daemon(earlier, { ...PAGE, block_left_out: ["b", "a"] }, PAGE);
+        const memory = await storedAndLeftOut(host, identity);
+        expect(asked).toHaveLength(2);
+        expect([...memory.statements.keys()]).toEqual(["An invented fact.", "Another one."]);
+        expect(blockCandidates(memory, BLOCK)).toEqual({
+            text: `${LINE}\n${BLOCK}\nAnother one.\nAn invented fact.`,
+        });
+    });
+
+    it("states no stage where the task's request was not seen, whatever the daemon answered", async () => {
+        for (const answer of [PAGE, { ...PAGE, block_left_out: ["b"] }]) {
+            const memory = await storedAndLeftOut(daemon(answer).host, identity);
+            expect(blockCandidates(memory, undefined)).toEqual({
+                unseen: "the agent's last request was not seen with the prompt in it",
+            });
+        }
+    });
+
+    it("takes an empty list for an answer: the block alone stands behind the line", async () => {
+        const { asked, host } = daemon({ ...PAGE, block_left_out: [] });
+        const memory = await storedAndLeftOut(host, identity);
+        expect(asked).toHaveLength(1);
+        expect(blockCandidates(memory, BLOCK)).toEqual({ text: `${LINE}\n${BLOCK}` });
+    });
+
+    it("throws for an id that names no row of the answer", async () => {
+        const { host } = daemon({ ...PAGE, block_left_out: ["b", "c"] });
+        const memory = await storedAndLeftOut(host, identity);
+        expect(() => blockCandidates(memory, BLOCK)).toThrow("no row c");
+    });
+
+    it("finds the text of each of two rows that hold the same one", async () => {
+        const rows = [row("a", "An invented fact."), row("b", "An invented fact.")];
+        const { host } = daemon({ rows, block_left_out: [] });
+        const { statements, texts } = await storedAndLeftOut(host, identity);
+        expect([...statements]).toEqual([["An invented fact.", "visible"]]);
+        expect([texts.get("a"), texts.get("b")]).toEqual([
+            "An invented fact.",
+            "An invented fact.",
+        ]);
+    });
+
+    it("leaves the question out of every other read, whose result is the texts alone", async () => {
+        const plain = {
+            method: "kernel.read",
+            session_id: "s",
+            project_root: "/invented",
+            surface: "explicit_search",
+            gated: false,
+        };
+        const other = daemon(PAGE);
+        expect([...(await storedStatements(other.host, identity))]).toEqual([
+            ["An invented fact.", "visible"],
+            ["Another one.", "visible"],
+        ]);
+        expect(other.asked).toEqual([plain]);
+        const own = daemon({ ...PAGE, block_left_out: [] });
+        await storedAndLeftOut(own.host, identity);
+        expect(own.asked).toEqual([{ ...plain, block_room: true }]);
     });
 });

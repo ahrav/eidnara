@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
 import { canonicalJson } from "../canonical-json";
 import { waitFor } from "../harness-primitives";
-import { memoryBlock, storedStatements } from "../standing-rules";
+import { type AskedMemory, memoryBlock, storedAndLeftOut } from "../standing-rules";
 import { type Arm, type ArmContext, type ArmSpec, armRoot, makeArm } from "./arms";
 import { CommandArm } from "./command-arm";
 import {
@@ -328,6 +328,27 @@ const linesOf = (log: Buffer) => log.toString("utf8").split("\n").filter(Boolean
 const NO_REQUEST = { unseen: "the agent's last request was not seen with the prompt in it" };
 
 /**
+ * What the block of a session could be chosen from: the block that a task's request holds and, behind it, each stored
+ * text that the daemon named as without room in a new session's block. `block` is `undefined` where the request was not
+ * seen. It throws for an id that `texts` lacks.
+ */
+export function blockCandidates(
+    { texts, leftOut, asks }: AskedMemory,
+    block: string | undefined,
+): StageText {
+    if (block === undefined) return NO_REQUEST;
+    if (!leftOut) {
+        const reason = "the daemon gave no answer on the room of a new session's block";
+        return { unseen: `${reason} in ${asks} asks` };
+    }
+    const unknown = leftOut.find((id) => !texts.has(id));
+    if (unknown !== undefined) throw new Error(`the daemon's read holds no row ${unknown}`);
+    const line =
+        "A fit for a new session's block, asked behind the task; no record of the task's own pass:";
+    return { text: [line, block, ...leftOut.map((id) => texts.get(id))].join("\n") };
+}
+
+/**
  * What stood at the stages ahead of the model under the turn `key`, whose keyed calls are those behind `before`, and
  * how many distinct texts Eidnara's statements held.
  */
@@ -340,16 +361,15 @@ async function memoryStages(
     const body = main.mainRequest(key);
     if (runsEidnara(spec)) {
         const { host, identity } = daemonOf(arm);
-        const stored = await storedStatements(host, identity);
+        const stored = await storedAndLeftOut(host, identity);
         // The product puts its block ahead of the first message; one that a later message quotes is none of it.
         const first = body && { ...body, messages: body.messages?.slice(0, 1) };
+        const block = first && memoryBlock({ request: converseRequest(first) });
         return {
-            stored: stored.size,
-            capture: { text: [...stored.keys()].join("\n") },
-            retrieval: { unseen: "no surface returns the candidates of a pass" },
-            selection: first
-                ? { text: memoryBlock({ request: converseRequest(first) }) }
-                : NO_REQUEST,
+            stored: stored.statements.size,
+            capture: { text: [...stored.statements.keys()].join("\n") },
+            retrieval: blockCandidates(stored, block),
+            selection: block === undefined ? NO_REQUEST : { text: block },
         };
     }
     if (spec.memory !== "keyed") {

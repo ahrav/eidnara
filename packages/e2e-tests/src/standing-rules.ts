@@ -100,35 +100,77 @@ export function requestsFor(peer: BedrockPeer, prompt: string): CapturedBedrockR
     );
 }
 
+/** What one answer of the daemon's says of the project's memory. */
+interface StoredMemory {
+    /** Each text once, with the row's `visibility`. */
+    readonly statements: Map<string, unknown>;
+    /** The text of each row by the row's id. Two rows can hold one text. */
+    readonly texts: Map<string, string>;
+    /** The ids of the rows that a new session's block has no room for, where the answer names them. */
+    readonly leftOut: readonly string[] | undefined;
+}
+
+/** A `StoredMemory` that was read with the question for `leftOut`, and how often it was asked. */
+export interface AskedMemory extends StoredMemory {
+    readonly asks: number;
+}
+
 /** What memory holds of the project, by its text, with whether it is `visible` or only `labeled` for the search. A read that was refused or cut throws. */
 export async function storedStatements(
     host: HermeticHostStack,
     identity: BindIdentity,
 ): Promise<Map<string, unknown>> {
+    return (await readMemory(host, identity)).statements;
+}
+
+const MAX_ASKS = 20;
+
+/**
+ * What memory holds of the project, as `storedStatements` reads it, with the ids of the rows that a new session's block
+ * has no room for. An answer can lack these ids with nothing wrong, as where the daemon commits between its two reads,
+ * so it is asked again. All that is returned is of the last answer. A read that was refused or cut throws.
+ */
+export async function storedAndLeftOut(
+    host: HermeticHostStack,
+    identity: BindIdentity,
+): Promise<AskedMemory> {
+    for (let asks = 1; ; asks += 1) {
+        const memory = await readMemory(host, identity, { block_room: true });
+        if (memory.leftOut || asks === MAX_ASKS) return { ...memory, asks };
+    }
+}
+
+async function readMemory(
+    host: HermeticHostStack,
+    identity: BindIdentity,
+    question: { block_room?: true } = {},
+): Promise<StoredMemory> {
     const read = await host.contextRequest(identity, {
         method: "kernel.read",
         session_id: identity.session,
         project_root: identity.project_root,
         surface: "explicit_search",
         gated: false,
+        ...question,
     });
     if (!Array.isArray(read.rows)) {
         throw new Error(`memory was not read: ${JSON.stringify(read.state ?? read)}`);
     }
     if (read.truncated === true) throw new Error("memory was not read whole: the page was cut");
     const rows = read.rows as {
-        object?: { domain_id?: unknown };
+        object?: { domain_id?: unknown; object_id: string };
         visibility?: unknown;
         decision?: { payload?: { summary?: unknown } } | null;
     }[];
-    return new Map(
-        rows.flatMap(({ object, visibility, decision }) => {
-            const summary = decision?.payload?.summary;
-            return object?.domain_id === "memory" && typeof summary === "string"
-                ? [[summary, visibility] as const]
-                : [];
-        }),
-    );
+    const statements = new Map<string, unknown>();
+    const texts = new Map<string, string>();
+    for (const { object, visibility, decision } of rows) {
+        const summary = decision?.payload?.summary;
+        if (object?.domain_id !== "memory" || typeof summary !== "string") continue;
+        statements.set(summary, visibility);
+        texts.set(object.object_id, summary);
+    }
+    return { statements, texts, leftOut: read.block_left_out as string[] | undefined };
 }
 
 /** Types each rule in a session of its own turn, and waits until each has been read for memory. */

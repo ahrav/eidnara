@@ -4760,6 +4760,18 @@ the work that the task caused, and leaves that wait out of `elapsed_ms`. No
 reader can tell that it did: a capture read too early looks like one that held
 nothing.
 
+For the means `eidnara` a writer states in `retrieval` what the session's block
+could be chosen from: one line that says what this is, the text of the block in
+the task's request, and behind it the stored text of each memory that the daemon
+names in `block_left_out` (`kernel.read` with `block_room`,
+`docs/host-wire-protocol.md`), asked once that work is finished. The daemon fits
+a new session's block for the answer and keeps no record of what a pass's read
+left out, so a memory that was stored or changed in between is judged as it
+stands then. Where the answer holds no `block_left_out`, the writer asks up to
+20 times in all and then states `unseen` with that reason and the count of its
+asks, and never an empty text. The stage speaks of the block and not of what
+`eidnara_search` returned.
+
 A null `answer`, `censored`, or token figure is written out, and an optional
 member that has no value is left out: a line whose members and values are not
 those that it writes back is refused. A writer puts the members in the order given here, and those of
