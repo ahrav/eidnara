@@ -17,8 +17,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use portable_contract::{
-    Counted, Coverage, FindRequest, FindResult, Freshness, Gap, KEY_BYTES, Label, MAX_QUERY_BYTES,
-    ScannedRow, TermMatcher, expired, query_terms, rank_counted,
+    Attribution, Counted, Coverage, FindRequest, FindResult, Freshness, Gap, KEY_BYTES, Label,
+    MAX_QUERY_BYTES, NAME_BYTES, ScannedRow, Scope, TermMatcher, expired, query_terms,
+    rank_counted,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -186,6 +187,8 @@ pub(crate) struct Row {
     pub(crate) decision: Option<Decision>,
     pub(crate) labeled: bool,
     pub(crate) object: Object,
+    /// The scope the row stands under.
+    pub(crate) scope_id: String,
     /// The row's mark on the surface read: `visible`, `labeled` or `hidden`.
     pub(crate) visibility: String,
 }
@@ -197,11 +200,15 @@ pub(crate) struct Decision {
 }
 
 /// The texts of a decision as the daemon serves them, which no code outside this module reads: [`Payload::answered`]
-/// gives the texts a caller gets.
+/// gives the texts a caller gets, and [`Source::take_attribution`] the two stored names.
 #[derive(Deserialize)]
 pub(crate) struct Payload {
     summary: String,
     rationale: String,
+    #[serde(default, deserialize_with = "crate::seed::present")]
+    author: Option<String>,
+    #[serde(default, deserialize_with = "crate::seed::present")]
+    applies_to: Option<String>,
 }
 
 impl Payload {
@@ -338,7 +345,9 @@ impl Row {
         let object = &self.object;
         object.domain_id == MEMORY_DOMAIN
             && self.decision.as_ref().is_some_and(|decision| {
-                let Payload { summary, rationale } = &decision.payload;
+                let Payload {
+                    summary, rationale, ..
+                } = &decision.payload;
                 let longest_text = (decision.decision_kind.len())
                     .max(summary.len())
                     .max(rationale.len());
@@ -367,6 +376,13 @@ impl Row {
 /// contract serves, and it bounds the bytes of the two requests, which name at most 32 ids.
 fn named(id: &str) -> bool {
     (KEY_BYTES.0..=KEY_BYTES.1).contains(&id.len())
+}
+
+/// Whether an answer of version 2 can carry the stored names, each 1 to 256 bytes. The daemon's route stores no other,
+/// and a client takes no line that holds one.
+pub(crate) fn names_fit(stated: &Attribution) -> bool {
+    let mut names = [&stated.author, &stated.applies_to].into_iter().flatten();
+    names.all(|name| (NAME_BYTES.0..=NAME_BYTES.1).contains(&name.len()))
 }
 
 /// An answer of `kernel.chain`, with the members Find uses.
@@ -425,17 +441,20 @@ struct Memory {
     /// Whole, also where the gateway does not name it: it orders the memory and tells it from every other.
     object_id: String,
     revision: u64,
+    /// As the scan's row holds it, which the result answers.
+    attribution: Option<Attribution>,
 }
 
 impl Memory {
-    /// The memory of a row that [`Row::ranks`], where it has not expired at `unix_ms` and its answered text holds a
-    /// term of `terms`.
-    fn of(row: Row, terms: &TermMatcher, unix_ms: u64) -> Option<Self> {
+    /// The memory of a row of `source` that [`Row::ranks`], where it has not expired at `unix_ms` and its answered text
+    /// holds a term of `terms`.
+    fn of<R>(row: Row, source: &Source<'_, R>, terms: &TermMatcher, unix_ms: u64) -> Option<Self> {
         let revision = u64::try_from(row.object.source_revision).ok()?;
-        let decision = row.decision?;
+        let mut decision = row.decision?;
         if expired(&decision.decision_kind, &decision.payload.summary, unix_ms) {
             return None;
         }
+        let attribution = source.take_attribution(&row.scope_id, &mut decision.payload);
         let (mut text, rationale) = decision.payload.answered();
         text.reserve_exact(1 + rationale.len());
         text.push('\n');
@@ -446,6 +465,7 @@ impl Memory {
             recency: row.object.created_commit_seq,
             object_id: row.object.object_id,
             revision,
+            attribution,
         })
     }
 }
@@ -507,6 +527,7 @@ fn candidates(query: &Query<'_>, budget: &Budget<'_>) -> Option<Vec<Ranked>> {
                 key: sent[position].key.clone(),
                 revision: sent[position].revision,
                 label: None,
+                provenance: None,
             };
             Ranked::Candidate(counted[position].matched, result)
         })
@@ -632,6 +653,44 @@ pub(crate) struct Source<'a, R> {
     /// Whether the route is the Bind's own, whose end the gateway takes for the daemon's loss. The end of a route that a
     /// `reach` opened is the loss of its source alone.
     pub(crate) is_own: bool,
+    /// The scope id of the rows that every principal of the source's workspace reads, on a version 2 binding, whose
+    /// routes name its principal; `None` on a version 1 binding, which is sent no attribution.
+    pub(crate) shared_scope: Option<&'a str>,
+}
+
+impl<R> Source<'_, R> {
+    /// Whether each row of `page` stands under a scope that an answer can name on a version 2 binding: the shared one, or
+    /// one of the form that the daemon gives a principal's own. A row under any other, as of a root that the daemon
+    /// resolved elsewhere than the gateway, makes the page one that the gateway cannot use.
+    fn names_scopes_of(&self, page: &Page) -> bool {
+        self.shared_scope.is_none_or(|shared| {
+            let mut ids = page
+                .rows
+                .iter()
+                .map(|row| row.scope_id.strip_prefix(shared));
+            ids.all(|own| own.is_some_and(|own| own.is_empty() || own.starts_with(":principal:")))
+        })
+    }
+
+    /// What an answer says of the scope, the author and the applicability of a served row under `scope_id`, with the names
+    /// taken out of its `payload`; `None` on a version 1 binding. The daemon serves the route no row of another principal,
+    /// and [`page`] takes no row under a third scope, so a row that stands under another scope than the shared one is the binding's principal's own.
+    pub(crate) fn take_attribution(
+        &self,
+        scope_id: &str,
+        payload: &mut Payload,
+    ) -> Option<Attribution> {
+        let shared = self.shared_scope?;
+        Some(Attribution {
+            scope: if scope_id == shared {
+                Scope::Workspace
+            } else {
+                Scope::Principal
+            },
+            author: payload.author.take(),
+            applies_to: payload.applies_to.take(),
+        })
+    }
 }
 
 /// What the scan of one source gives.
@@ -744,7 +803,9 @@ pub(crate) async fn search<D: Daemon>(
         };
         behind -= 1;
         let in_cut = kept.len();
-        kept.retain(|(_, memory)| named(&memory.object_id));
+        kept.retain(|(_, memory)| {
+            named(&memory.object_id) && memory.attribution.as_ref().is_none_or(names_fit)
+        });
         let gap = gap.or_else(|| (kept.len() < in_cut).then(|| budget.gap()));
         let (source, reserve) = (&sources[position], (&mut longest, behind));
         reports[position] = match keys(daemon, source, &budget, kept, snapshot, reserve).await {
@@ -782,6 +843,7 @@ pub(crate) async fn search<D: Daemon>(
                 key: keyed.first_id,
                 revision: keyed.memory.revision,
                 label: keyed.caution,
+                provenance: keyed.memory.attribution,
             });
         }
     }
@@ -1011,7 +1073,7 @@ async fn scan<D: Daemon>(
                     break;
                 }
                 counted += 1;
-                memories.extend(Memory::of(row, terms, query.received.unix_ms));
+                memories.extend(Memory::of(row, source, terms, query.received.unix_ms));
             }
         }
         let over = cut.is_some_and(|count| count > left);
@@ -1091,7 +1153,8 @@ pub(crate) enum Lost {
 }
 
 /// The answer of a `kernel.read` for `rows`, while the budget lasts: `None` when no time is left, the call outlasts
-/// it, the daemon answers it with an error, or the answer holds no page. A ranked page whose call fails is asked for
+/// it, the daemon answers it with an error, or the answer holds no page, or one with a row under a scope that no answer
+/// names ([`Source::names_scopes_of`]). A ranked page whose call fails is asked for
 /// again whole, once, at the same place, since the daemon can fail it, as with `encode_failed`, and serve the whole one.
 /// One answered with a state that is not available is not: behind a fault of the store, a second read takes the kernel's
 /// replacement of the connection that met the fault, and the next replacement waits. A daemon that refuses an ask with
@@ -1124,7 +1187,8 @@ pub(crate) async fn page<D: Daemon>(
             is_refused |= answer == Err(CallFailed::InvalidParams);
         }
     }
-    let answered = decoded(budget, source.is_own, answer, Page::well_formed);
+    let keep = |page: &Page| page.well_formed() && source.names_scopes_of(page);
+    let answered = decoded(budget, source.is_own, answer, keep);
     if is_refused && !matches!(answered, Ok(Some(_))) {
         budget.met.another_build.store(true, Ordering::Relaxed);
     }

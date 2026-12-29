@@ -20,7 +20,8 @@
 //! newer than the last no. A no that the store did not take is lost where the daemon ends ahead of the next look. Where the
 //! clock is set back, what is said until it has caught up with the time that stands, or with the file's last change, is not
 //! read, and a message of the time that capture was off, whose time is later than these, can be. A file system that stamps
-//! by the clock of another host moves both by the difference.
+//! by the clock of another host moves the time of the file's change by the difference, and the time that stands as far as
+//! the last no and the end of the look let it.
 
 use std::ffi::OsString;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
@@ -35,6 +36,7 @@ use crate::config::{
     CaptureConsent, CaptureModels, CaptureSetting, Changed, SessionKeys, SummaryWord,
 };
 use crate::dispatch::PreparedOutcome;
+use crate::kernel_routes::STORE_JOBS;
 use crate::{now_ms, respond};
 
 /// How long a [`UserConsent`] waits for a look, for the line of who tells that one gave no answer.
@@ -61,12 +63,15 @@ pub enum CaptureWord {
     Failed,
 }
 
-/// Which messages are read: those said later than both times.
+/// Which messages are read: those said later than both times. Two looks at one file and one mark give equal values, by which
+/// the session review tells that nothing changed since it chose its messages. So no value here is of the look itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReadFrom {
     /// When capture came on again behind a no, by the mark. Absent where capture was never seen off.
     since_ms: Option<i64>,
-    /// By when the last change of the user's file was over. Absent where nothing shows a change.
+    /// By when the last change of the user's file was over. Absent where nothing shows a change. It is not cut to the end of
+    /// the look, also where it is ahead of the clock: a cut one lets through what was said under a no where the clock was set
+    /// back behind the change.
     changed_ms: Option<i64>,
     is_untold: bool,
 }
@@ -151,7 +156,7 @@ fn behind_a_yes(mark: CaptureMark, in_jsonc: bool, changed: Changed, now_ms: i64
 
 pub(crate) struct CaptureSwitch {
     store: Arc<Mutex<Option<Arc<MemoryStore>>>>,
-    /// A mark that the store did not take. It counts in the place of the stored one.
+    /// A mark that the store did not take. Its times count beside those of the stored one.
     unsaved: Mutex<Option<CaptureMark>>,
     /// When the last look began, where it found a no, and else a time that never was.
     last_no_ms: AtomicI64,
@@ -193,15 +198,15 @@ impl CaptureSwitch {
         !(last_no..last_no.saturating_add(LOOKS_AGAIN_AFTER_MS)).contains(&now_ms)
     }
 
-    /// Looks at the file by `says`, takes in what it found, and answers what capture may do. A look whose file took
-    /// [`USER_FILE_ANSWERS`] or longer changes nothing, whatever it read. One that began late, for whoever had waited behind
+    /// Looks at the file by `says`, takes in what it found, and answers what capture may do. A look that gives no setting, or
+    /// whose file took [`USER_FILE_ANSWERS`] or longer, changes nothing, whatever it read. One that began late, for whoever had waited behind
     /// another, can still change the mark when he has given up.
-    pub(crate) fn look(&self, says: impl FnOnce() -> CaptureSetting) -> CaptureWord {
+    pub(crate) fn look(&self, says: impl FnOnce() -> Option<CaptureSetting>) -> CaptureWord {
         let (began, began_ms) = (Instant::now(), now_ms());
-        let setting = says();
-        if began.elapsed() >= USER_FILE_ANSWERS {
+        let setting = says().filter(|_| began.elapsed() < USER_FILE_ANSWERS);
+        let Some(setting) = setting else {
             return CaptureWord::Unanswered;
-        }
+        };
         self.found_at(setting, began_ms, now_ms())
     }
 
@@ -250,13 +255,16 @@ impl CaptureSwitch {
         });
     }
 
-    /// Changes the mark by `change`, which is given what stands. A yes counts once the store holds its mark. Any other
-    /// answer takes nothing, so it is given at once, and the next change brings its mark to the store.
+    /// Changes the mark by `change`, which is given what stands: a mark that the store did not take goes with the stored one,
+    /// and no time of either goes back. A yes counts once the store holds its mark. Any other answer takes nothing, so it is
+    /// given at once, and the next change brings its mark to the store. Nothing is written over a mark that does not read.
+    /// The store is held as a store job, so a stop of the daemon waits for it.
     fn take_in(
         &self,
         change: impl FnOnce(Result<CaptureMark, String>) -> Result<(CaptureMark, CaptureWord), String>,
     ) -> CaptureWord {
         let mut unsaved = self.unsaved.lock().unwrap_or_else(PoisonError::into_inner);
+        let _job = STORE_JOBS.token();
         let store = self.store.lock().expect("store slot mutex").clone();
         let open = || {
             store
@@ -269,7 +277,15 @@ impl CaptureSwitch {
         };
         let stored =
             open().and_then(|store| store.capture_mark().map_err(|error| error.to_string()));
-        let stands = unsaved.map_or_else(|| stored.clone(), Ok);
+        let stands = match (*unsaved, &stored) {
+            (Some(kept), Ok(stored)) => Ok(CaptureMark {
+                off_ms: kept.off_ms.max(stored.off_ms),
+                on_since_ms: kept.on_since_ms.max(stored.on_since_ms),
+                ..kept
+            }),
+            (Some(kept), Err(_)) => Ok(kept),
+            (None, stored) => stored.clone(),
+        };
         let (mark, word) = match change(stands) {
             Ok(changed) => changed,
             Err(error) => return failed(error),
@@ -278,7 +294,7 @@ impl CaptureSwitch {
             *unsaved = None;
             return word;
         }
-        match open().and_then(|store| {
+        match stored.and_then(|_| open()).and_then(|store| {
             store
                 .keep_capture_mark(mark)
                 .map_err(|error| error.to_string())
@@ -356,7 +372,8 @@ mod tests {
     }
 
     /// A sitting that no look met: the file said no by one of its keys, a message was said, and the file says yes since. The
-    /// change of the file is at 100, and the look at 1,000.
+    /// change of the file is at 100, and the look at 3,000. The message behind the change comes behind the second more of a
+    /// file system that keeps whole seconds alone.
     #[test]
     fn nothing_said_ahead_of_the_files_change_is_read() {
         use std::os::unix::fs::MetadataExt as _;
@@ -370,15 +387,19 @@ mod tests {
             let home = tempfile::tempdir().unwrap();
             let file = home.path().join("eidnara/eidnara.jsonc");
             std::fs::create_dir(file.parent().unwrap()).unwrap();
-            let says = || CaptureConsent::default().says(Some(home.path()), None);
+            let says = || {
+                CaptureConsent::default()
+                    .says(Some(home.path()), None)
+                    .unwrap()
+            };
             std::fs::write(&file, no).unwrap();
             assert!(matches!(says(), CaptureSetting::No { .. }), "{no}");
             std::fs::write(&file, no.replace("false", "true")).unwrap();
             let stamp = std::fs::metadata(&file).unwrap();
             let start = stamp.ctime() * 1_000 + stamp.ctime_nsec() / 1_000_000 - 100;
-            let word = switch.found_at(says(), start + 990, start + 1_000);
+            let word = switch.found_at(says(), start + 2_990, start + 3_000);
             let takes = |at| read_from(&word).takes(Some(start + at));
-            assert_eq!([50, 200].map(takes), [false, true], "{no}");
+            assert_eq!([50, 2_000].map(takes), [false, true], "{no}");
         }
     }
 
@@ -428,6 +449,119 @@ mod tests {
             [false, false, true]
         );
         assert_eq!(store.capture_mark().unwrap().on_since_ms, Some(7_020));
+    }
+
+    /// Behind a no that nothing met, the clock was set back ahead of the user's yes. What was said in between bears a later
+    /// time than the change of the file, so it can be read. Where a look met the no, that holds up to the time of the look.
+    #[test]
+    fn a_clock_set_back_ahead_of_the_yes_opens_what_was_said_later_by_it() {
+        let (switch, _store, _dir) = switch_of_a_store();
+        let changed = change(60_000, false);
+        assert!(yes_of(&switch, changed, 61_000).takes(Some(90_001)));
+        let no = CaptureSetting::No {
+            in_jsonc: true,
+            unread: false,
+        };
+        switch.found_at(no, 90_000, 90_000);
+        let behind = yes_of(&switch, changed, 61_000);
+        let takes = [90_000, 90_001].map(|said| behind.takes(Some(said)));
+        assert_eq!(takes, [false, true]);
+    }
+
+    /// A look meets a no while nobody can read the mark: the store is not open yet, or its row is damaged. The no counts once
+    /// the mark reads, and neither the settled time that stood there nor the last no goes back, also where the clock was set
+    /// back meanwhile.
+    #[test]
+    fn a_no_behind_a_mark_that_does_not_read_takes_no_settled_time_back() {
+        let no = CaptureSetting::No {
+            in_jsonc: true,
+            unread: false,
+        };
+        let settled = CaptureMark {
+            on_since_ms: Some(5_000),
+            ..CaptureMark::default()
+        };
+        for (is_damaged, off_ms, on_since_ms) in [
+            (false, None, Some(5_000)),
+            (false, Some(5_000), Some(3_000)),
+            (true, None, Some(5_000)),
+        ] {
+            let stood = CaptureMark {
+                off_ms,
+                on_since_ms,
+                ..CaptureMark::default()
+            };
+            let dir = tempfile::tempdir().unwrap();
+            let store = Arc::new(MemoryStore::open_for_test(dir.path(), "switch"));
+            store.keep_capture_mark(stood).unwrap();
+            let turn = |from: &str, to: &str| {
+                let (from, to) = (
+                    format!("\"on_since_ms\":{from}"),
+                    format!("\"on_since_ms\":{to}"),
+                );
+                let sql = format!("UPDATE cache_state SET meta=replace(meta,'{from}','{to}')");
+                store.execute_tag_sql_for_test(&sql).unwrap();
+            };
+            let slot = Arc::new(Mutex::new(is_damaged.then(|| Arc::clone(&store))));
+            let switch = CaptureSwitch::new(Arc::clone(&slot));
+            if is_damaged {
+                turn("5000", "\"x\"");
+            }
+            let word = switch.found_at(no.clone(), 1_000, 1_000);
+            assert_eq!(word, CaptureWord::No { unread: false });
+            if is_damaged {
+                assert!(store.capture_mark().is_err(), "nothing is written over it");
+                turn("\"x\"", "5000");
+            }
+            *slot.lock().unwrap() = Some(Arc::clone(&store));
+            let behind = yes_of(&switch, change(1_500, false), 2_000);
+            let takes = [5_000, 5_001].map(|said| behind.takes(Some(said)));
+            assert_eq!(takes, [false, true], "{is_damaged}");
+            // The no was met, so the user is told.
+            let expected = CaptureMark {
+                is_untold: true,
+                ..settled
+            };
+            assert_eq!(store.capture_mark().unwrap(), expected, "{is_damaged}");
+        }
+    }
+
+    /// Another call holds the store as a look brings its no there. The look is a store job, so the store jobs are not over
+    /// until the no is in the store. A stop waits for them.
+    #[tokio::test]
+    async fn a_look_holds_the_store_as_a_store_job() {
+        use crate::kernel_routes::store_jobs_ended;
+        let (switch, store, _dir) = switch_of_a_store();
+        let (holds, held) = std::sync::mpsc::channel();
+        let (lets_go, let_go) = std::sync::mpsc::channel::<()>();
+        let of_the_other = Arc::clone(&store);
+        let other = std::thread::spawn(move || {
+            let hold = of_the_other.with_conn_for_test(|_| {
+                holds.send(()).unwrap();
+                let _ = let_go.recv();
+                Ok(())
+            });
+            hold.unwrap();
+        });
+        held.recv().unwrap();
+        let no = CaptureSetting::No {
+            in_jsonc: true,
+            unread: false,
+        };
+        let look = std::thread::spawn(move || switch.found_at(no, 1_000, 1_000));
+        let until = Instant::now() + Duration::from_secs(10);
+        while STORE_JOBS.is_empty() {
+            assert!(Instant::now() < until, "the look is no store job");
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        let ended = tokio::time::timeout(Duration::from_millis(100), store_jobs_ended()).await;
+        assert!(ended.is_err(), "the look still waits for the store");
+        lets_go.send(()).unwrap();
+        let ended = tokio::time::timeout(Duration::from_secs(20), store_jobs_ended()).await;
+        ended.expect("the jobs end once the look has");
+        assert_eq!(store.capture_mark().unwrap().off_ms, Some(1_000));
+        look.join().unwrap();
+        other.join().unwrap();
     }
 
     #[test]
@@ -519,6 +653,7 @@ mod tests {
     fn no_order_of_events_reads_what_was_said_under_a_no_that_was_met() {
         let mut read = 0;
         let mut passed_over = 0;
+        let (mut by_floor, mut by_mark) = (0, 0);
         for seed in 1..=20 {
             let dir = tempfile::tempdir().unwrap();
             let store = Arc::new(MemoryStore::open_for_test(dir.path(), "switch"));
@@ -629,6 +764,12 @@ mod tests {
                             was_yes || !takes || !is_judged,
                             "read under a no that nothing met: {case}"
                         );
+                        assert!(
+                            !takes || message.at_ms > reads.over_by_ms,
+                            "read ahead of the file's change: {case}"
+                        );
+                        by_floor += usize::from(!was_yes && !was_met && is_judged);
+                        by_mark += usize::from(!was_yes && was_met && reads == Changed::NEVER);
                         let may_pass_over = message.at_ms <= reads.over_by_ms
                             || was_off
                                 && (message.under < latest
@@ -649,5 +790,6 @@ mod tests {
             }
         }
         assert!(read > 1_000 && passed_over > 1_000, "{read} {passed_over}");
+        assert!(by_floor > 100 && by_mark > 100, "{by_floor} {by_mark}");
     }
 }

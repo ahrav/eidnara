@@ -17,6 +17,7 @@ import {
     HermeticHostStack,
 } from "../rust-runner/hermetic-host";
 import { isSensitiveEnvKey } from "../secret-env-keys";
+import { writeUserFile } from "../user-file";
 
 const REPO_ROOT = resolve(import.meta.dir, "../../../..");
 /** OpenCode loads the built bundle: loading `src/index.ts` can delay startup enough to exhaust readiness polling on slow CI. */
@@ -287,7 +288,7 @@ export function writeConfigs(env: IsolatedEnv, mockProviderURL: string, opts: Sp
     //
     const userConfigPath = userEidnaraConfigPath(env);
     mkdirSync(dirname(userConfigPath), { recursive: true });
-    writeFileSync(userConfigPath, JSON.stringify(eidnara, null, 2));
+    writeUserFile(userConfigPath, JSON.stringify(eidnara, null, 2));
 
     const projectConfig = projectEidnaraConfig;
     if (projectConfig) {

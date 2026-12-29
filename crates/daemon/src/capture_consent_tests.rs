@@ -202,6 +202,8 @@ fn a_look_that_ends_late_changes_nothing() {
         let dir = tempfile::tempdir().unwrap();
         let store = Arc::new(MemoryStore::open_for_test(dir.path(), "switch"));
         let switch = CaptureSwitch::new(Arc::new(Mutex::new(Some(Arc::clone(&store)))));
+        assert_eq!(switch.look(|| None), CaptureWord::Unanswered);
+        assert_eq!(store.capture_mark().unwrap(), Default::default());
         // What the file says, and whether its reading lasts.
         let file = Arc::new(Mutex::new((in_time.clone(), false)));
         let (lets_go, let_go) = std::sync::mpsc::channel();
@@ -215,7 +217,7 @@ fn a_look_that_ends_late_changes_nothing() {
                     if lasts {
                         let_go.lock().unwrap().recv().unwrap();
                     }
-                    setting
+                    Some(setting)
                 });
                 ends.send(()).unwrap();
                 word
@@ -238,6 +240,54 @@ fn a_look_that_ends_late_changes_nothing() {
         *file.lock().unwrap() = (late.clone(), false);
         assert_eq!(consent.word().is_yes(), late != no);
         assert_ne!(store.capture_mark().unwrap(), mark, "{late:?} in time");
+    }
+}
+
+/// A look waits for another one, so it begins a second behind its question, and its file answers a second later than the
+/// asker waits. The file took less than its two seconds, so the no counts though its asker has gone.
+#[test]
+fn a_look_that_began_late_counts_when_its_asker_has_gone() {
+    use crate::config::{CaptureModels, CaptureSetting, Changed};
+    use crate::memory_capture::switch::{CaptureSwitch, CaptureWord};
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(MemoryStore::open_for_test(dir.path(), "switch"));
+    let switch = CaptureSwitch::new(Arc::new(Mutex::new(Some(Arc::clone(&store)))));
+    let (begins, begun) = std::sync::mpsc::channel();
+    let (lets_go, let_go) = std::sync::mpsc::channel::<CaptureSetting>();
+    let let_go = Mutex::new(let_go);
+    let consent = crate::memory_capture::UserConsent::of_user_tier(
+        || (None, None),
+        move |_: &mut (), _, _| {
+            switch.look(|| {
+                begins.send(()).unwrap();
+                let_go.lock().unwrap().recv().ok()
+            })
+        },
+    );
+    let first = consent.clone();
+    let first = std::thread::spawn(move || first.word());
+    begun.recv().unwrap();
+    let asker = std::thread::spawn(move || consent.word());
+    std::thread::sleep(Duration::from_secs(1));
+    let yes = CaptureSetting::Yes {
+        in_jsonc: true,
+        changed: Changed::NEVER,
+        models: CaptureModels::Any,
+    };
+    lets_go.send(yes).unwrap();
+    assert!(first.join().unwrap().is_yes());
+    begun.recv().unwrap();
+    assert_eq!(asker.join().unwrap(), CaptureWord::Unanswered);
+    assert_eq!(store.capture_mark().unwrap(), Default::default());
+    let no = CaptureSetting::No {
+        in_jsonc: true,
+        unread: false,
+    };
+    lets_go.send(no).unwrap();
+    let until = Instant::now() + Duration::from_secs(10);
+    while store.capture_mark().unwrap().off_ms.is_none() {
+        assert!(Instant::now() < until, "the look left nothing");
+        std::thread::sleep(Duration::from_millis(5));
     }
 }
 
@@ -556,6 +606,8 @@ async fn what_was_said_while_capture_was_off_is_not_taken_once_it_is_on_again() 
         .checkpoint_transform_sources(Arc::clone(&store), &pi, &request, 1)
         .await;
     assert_eq!(checkpointed, 1);
+    let status = store.memory_capture_status(&capture_key(&project)).unwrap();
+    assert_eq!(status.pending, 4);
 }
 
 /// A file that says yes and is older than the no, as one that a disk brought back into its place. Nobody knows when that
@@ -627,10 +679,12 @@ async fn capture_that_came_on_again_is_told_until_a_harness_says_that_the_user_s
         assert_eq!(came_on().await, at);
 
         let anew = CaptureSwitch::new(Arc::clone(&handler.store));
-        let word = anew.look(|| CaptureSetting::Yes {
-            in_jsonc: true,
-            changed: Changed::NEVER,
-            models: CaptureModels::Any,
+        let word = anew.look(|| {
+            Some(CaptureSetting::Yes {
+                in_jsonc: true,
+                changed: Changed::NEVER,
+                models: CaptureModels::Any,
+            })
         });
         let CaptureWord::Yes { read_from, .. } = word else {
             panic!("{word:?}");
@@ -797,10 +851,12 @@ async fn a_no_at_the_stores_open_is_in_the_mark() {
     let factory = Arc::new(TestProducerFactory { state });
     let mut handler = Handler::with_producer_factory_and_config(factory, default_test_config());
     handler.capture_yeses.store(0, SeqCst);
+    let (begins, begun) = std::sync::mpsc::channel();
     let (lets_go, let_go) = std::sync::mpsc::channel::<()>();
     let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
     let (file, let_go) = (core.capture_consent.clone(), Mutex::new(let_go));
     core.capture_consent = crate::memory_capture::UserConsent::of(move || {
+        begins.send(()).unwrap();
         // An open that waits for the look ends as a failure and does not hang.
         let _ = let_go.lock().unwrap().recv_timeout(Duration::from_secs(20));
         file.word()
@@ -808,8 +864,18 @@ async fn a_no_at_the_stores_open_is_in_the_mark() {
     let data = tempfile::tempdir().unwrap();
     let opened_at = now_ms();
     let descriptor = dev_descriptor_at(data.path().to_str().unwrap());
+    let StorageBackend::Sqlite { path } = &descriptor.backend else {
+        panic!("the test's descriptor is SQLite's");
+    };
+    let root = kernel_routes::kernel_root_for(path);
+    let another = kernel::KernelStore::open(&root).unwrap();
     handler.begin_store_open(descriptor).unwrap();
     let until = Instant::now() + Duration::from_secs(10);
+    while begun.try_recv().is_err() {
+        assert!(Instant::now() < until, "the look waits for the Kernel");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    drop(another);
     while handler.kernel.state() != kernel_routes::KernelState::Ready {
         assert!(Instant::now() < until, "the open waits for the look");
         tokio::time::sleep(Duration::from_millis(5)).await;
@@ -833,24 +899,20 @@ async fn a_no_at_the_stores_open_is_in_the_mark() {
 /// still, and a harness that says that it told that time ends it.
 #[tokio::test]
 async fn a_later_change_of_the_file_moves_no_settled_time() {
-    let (handler, _store, _dir, _project) = capturing().await;
+    let (handler, store, _dir, _project) = capturing().await;
     let ask = async |fields: Value| answer(&handler, "memory.capture", fields).await;
     let nothing_new = json!({"messages": [said("m1", Some(1))]});
-    handler.capture_yeses.store(0, SeqCst);
-    assert_eq!(ask(nothing_new.clone()).await["state"], "disabled");
-    tokio::time::sleep(Duration::from_millis(5)).await;
-
-    let changed = now_ms();
-    handler.capture_yeses.store(usize::MAX, SeqCst);
-    handler.capture_changed_ms.store(changed, SeqCst);
-    tokio::time::sleep(Duration::from_millis(40)).await;
-    let settled = changed + 20;
-    assert_eq!(ask(nothing_new.clone()).await["came_on_ms"], settled);
-
-    let again = settled + 2_000;
-    handler.capture_changed_ms.store(again, SeqCst);
-    assert_eq!(ask(nothing_new.clone()).await["came_on_ms"], settled);
-    ask(json!({"told_ms": settled})).await;
+    let no = memory_store::CaptureMark {
+        off_ms: Some(500),
+        off_by_jsonc: true,
+        ..Default::default()
+    };
+    store.keep_capture_mark(no).unwrap();
+    for changed in [1_000, 3_020] {
+        handler.capture_changed_ms.store(changed, SeqCst);
+        assert_eq!(ask(nothing_new.clone()).await["came_on_ms"], 1_020);
+    }
+    ask(json!({"told_ms": 1_020})).await;
     assert_eq!(ask(nothing_new).await.get("came_on_ms"), None);
 }
 
@@ -873,14 +935,16 @@ async fn a_stamp_ahead_of_the_clock_settles_no_time_behind_the_look() {
 }
 
 /// No look met a no, and the file was changed. One request holds a message from ahead of the change and one that gives no
-/// time, and the second alone is taken.
+/// time, and the second alone is taken. No answer tells that capture came on again.
 #[tokio::test]
 async fn a_change_of_the_file_passes_over_no_message_without_a_time() {
     let (handler, store, _dir, project) = capturing().await;
     let changed = now_ms();
     handler.capture_changed_ms.store(changed, SeqCst);
-    let messages = [said("ahead", Some(changed - 1)), said("undated", None)];
-    assert_eq!(offer(&handler, &messages).await, ("accepted".to_owned(), 1));
+    let messages = json!({"messages": [said("ahead", Some(changed - 1)), said("undated", None)]});
+    let reply = answer(&handler, "memory.capture", messages).await;
+    assert_eq!(reply["jobs"].as_array().map(Vec::len), Some(1), "{reply}");
+    assert_eq!(reply.get("came_on_ms"), None, "{reply}");
     let queued = store.pending_memory_captures(&capture_key(&project), "pi", i64::MAX);
     let queued: Vec<_> = (queued.unwrap().into_iter())
         .map(|job| job.message_id)

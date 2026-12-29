@@ -7,14 +7,15 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
 use portable_conformance::{
-    CaseResult, Opened, Provider, ProviderError, ScriptedProvider, Sent, Statement, StoreState,
-    Stored, fixtures_dir, fixtures_version_2_dir, load_cases, run,
+    Case, CaseResult, Memory, Opened, Provider, ProviderError, ScriptedProvider, Sent, Statement,
+    StoreState, Stored, fixtures_dir, fixtures_version_2_dir, load_cases, run,
 };
 use portable_contract::{
-    BindAnswer, BindBody, BindRequest, Candidate, Coverage, EndAnswer, EndBody, EndOutcome,
-    EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, HOST_RECORDS_SOURCE,
-    Label, MAX_REVISION, Operation, ReachAnswer, ReachBody, ReachOutcome, ReachRequest,
-    ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention,
+    Attribution, BindAnswer, BindBody, BindRequest, Candidate, Coverage, EndAnswer, EndBody,
+    EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness,
+    HOST_RECORDS_SOURCE, Label, MAX_REVISION, MemoryContent, Operation, ReachAnswer, ReachBody,
+    ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
+    Refusal, Retention, Scope,
 };
 use serde_json::{Map, Value, json};
 
@@ -23,15 +24,15 @@ use serde_json::{Map, Value, json};
 #[test]
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
-    assert_eq!(cases.len(), 18);
+    assert_eq!(cases.len(), 20);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut ScriptedProvider::both_versions(), &cases, "both");
     for case in &both.cases {
         assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
     }
     assert!(both.passed, "{both:?}");
-    let release = run(&mut ScriptedProvider::new(), &cases[18..], "one");
-    assert_eq!(both.cases[18..], release.cases);
+    let release = run(&mut ScriptedProvider::new(), &cases[20..], "one");
+    assert_eq!(both.cases[20..], release.cases);
 }
 
 /// One planted fault of the provider.
@@ -107,6 +108,21 @@ enum Fault {
     NamesAnotherRevision,
     /// The store answers on behind its loss.
     PassesOverTheLoss,
+    /// Every binding is served as one of alice's.
+    BindsAsAlice,
+    /// A result under version 2 carries no provenance, or a host's own record does.
+    SendsNoProvenance,
+    SendsACandidatesProvenance,
+    /// A Read answers no author, or a note to the workspace answers its author as the one it applies to.
+    NamesNoAuthor,
+    AppliesANoteToItsAuthor,
+    /// A result under version 2 says of each record that the whole workspace reads it.
+    CallsEachResultShared,
+    /// A result under version 2 names no author, a Read says of an own note that the whole workspace reads it, or a Read
+    /// under version 1 names an author.
+    NamesNoAuthorInAFind,
+    CallsAReadRecordShared,
+    NamesAnAuthorOnVersion1,
     /// A Bind is answered as if the members the contract does not define were left out.
     PassesOverMembersOfABind,
     /// A Bind answer of version 2 names no retention class for `memory`, calls `host_records` durable, or names the
@@ -225,6 +241,18 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::MapsAheadOfRefusal(1), "existing-project", 8),
         (Fault::TakesADirectoryForAStatement, "existing-project", 10),
         (Fault::ResolvesAheadOfDenied, "existing-project", 15),
+        (Fault::BindsAsAlice, "own-note", 12),
+        (Fault::MapsOnVersion1, "own-note", 17),
+        (Fault::SendsNoProvenance, "own-note", 7),
+        (Fault::CallsEachResultShared, "own-note", 7),
+        (Fault::NamesNoAuthor, "own-note", 8),
+        (Fault::SendsACandidatesProvenance, "author-of-a-note", 4),
+        (Fault::NamesNoAuthor, "author-of-a-note", 5),
+        (Fault::AppliesANoteToItsAuthor, "author-of-a-note", 5),
+        (Fault::MapsOnVersion1, "author-of-a-note", 8),
+        (Fault::NamesNoAuthorInAFind, "author-of-a-note", 4),
+        (Fault::CallsAReadRecordShared, "own-note", 8),
+        (Fault::NamesAnAuthorOnVersion1, "author-of-a-note", 9),
         (Fault::PassesOverMembersOfABind, "class-of-each-source", 2),
         (Fault::NamesNoClassForMemory, "class-of-each-source", 3),
         (Fault::PassesOverMembersOfAFind, "class-of-each-source", 5),
@@ -488,6 +516,96 @@ fn text_of(file: &str) -> Value {
     let file = fixtures_version_2_dir().join(file).with_extension("json");
     let text = std::fs::read(&file).expect("the case file reads");
     serde_json::from_slice(&text).expect("the case file parses")
+}
+
+/// The loader refuses a step of `own-note` once it states an own memory of a binding that no build serves it to, or its
+/// absence on the one that finds it, and a put that says whose own it is with no author, or with one out of its bounds or
+/// with a NUL. The scripted provider, asked past the loader, stores no own memory that names no author.
+#[test]
+fn the_loader_holds_an_own_memory_to_its_reader() {
+    let own = "/steps/3/put";
+    let reads = |outcome: &str| {
+        let mut expect = json!({"outcome": outcome});
+        if outcome == "content" {
+            expect["memory"] = json!("hers-in-a");
+        }
+        expect
+    };
+    let author = |bytes: usize| json!("a".repeat(bytes));
+    let rows = [
+        (
+            "/steps/8/read/expect",
+            reads("missing"),
+            Some("is not missing"),
+        ),
+        (
+            "/steps/14/read/expect",
+            reads("content"),
+            Some("one principal's own"),
+        ),
+        (
+            "/steps/18/read/expect",
+            reads("content"),
+            Some("one principal's own"),
+        ),
+        (
+            "/steps/12/find/expect",
+            json!({"includes": ["hers-in-a"]}),
+            Some("one principal's own"),
+        ),
+        ("/steps/3/put/author", author(0), Some("1 to 256 bytes")),
+        ("/steps/3/put/author", author(257), Some("1 to 256 bytes")),
+        ("/steps/2/put/author", author(1), None),
+        ("/steps/2/put/author", author(256), None),
+        ("/steps/2/put/author", json!("al\0ice"), Some("a NUL")),
+        (own, Value::Null, Some("names its author")),
+        ("/steps/8/read/expect", reads("content"), None),
+    ];
+    for (place, value, refusal) in rows {
+        let mut case = text_of("own-note");
+        if place == own {
+            let put = case.pointer_mut(own).unwrap().as_object_mut().unwrap();
+            put.remove("author");
+        } else {
+            *case.pointer_mut(place).expect("the place") = value;
+        }
+        let case: Case = serde_json::from_value(case).expect("the case decodes");
+        let checked = case.check();
+        match refusal {
+            Some(words) => {
+                let refused = checked.expect_err(place);
+                assert!(refused.contains(words), "{place}: {refused}");
+            }
+            None => assert_eq!(checked, Ok(()), "{place}"),
+        }
+    }
+    let mut provider = ScriptedProvider::both_versions();
+    provider.open(None).expect("the store opens");
+    let workspace = "a".to_owned();
+    let stated = Statement::Workspace {
+        workspace: workspace.clone(),
+        directory: None,
+        existing_project: false,
+        resolves: true,
+    };
+    provider.seed(&stated).expect("the workspace is stated");
+    let mut memory = Memory {
+        content: MemoryContent {
+            category: "DECISION".into(),
+            summary: "delta".into(),
+            rationale: String::new(),
+        },
+        writer: "assistant".into(),
+        lineage: "l".into(),
+        author: None,
+        own: true,
+    };
+    for (author, stores) in [(None, false), (Some("alice"), true)] {
+        memory.author = author.map(str::to_owned);
+        let (workspace, memory) = (workspace.clone(), memory.clone());
+        let stored = provider.seed(&Statement::Put { workspace, memory });
+        assert_eq!(stored.is_ok(), stores, "{author:?}");
+    }
 }
 
 /// The judge holds the answers of an alias to its records also where the case states no memory and no outcome: each row
@@ -938,6 +1056,9 @@ impl Provider for Faulty {
             altered.extra.clear();
         }
         let operations = &mut altered.request.operations;
+        if self.has(Fault::BindsAsAlice) {
+            altered.request.principal = "alice".into();
+        }
         if self.fault == Some(Fault::MapsWithoutTheWord) && !operations.contains(&"reach".into()) {
             operations.push("reach".into());
         }
@@ -954,9 +1075,11 @@ impl Provider for Faulty {
             version,
             handle,
             capabilities,
+            scope,
             ..
         } = &mut answer.body
         {
+            scope.principal.clone_from(&sent.request.principal);
             if self.fault == Some(Fault::ListsNoReadOnVersion2) && *version == 2 {
                 capabilities[0].operations = vec![Operation::Find];
             }
@@ -1270,6 +1393,7 @@ impl Provider for Faulty {
                         key: entry.key.clone(),
                         revision: entry.revision,
                         label: None,
+                        provenance: None,
                     })
                     .collect();
                 results.extend(left_out);
@@ -1280,6 +1404,21 @@ impl Provider for Faulty {
                     .iter_mut()
                     .filter(|r| r.coverage != Coverage::Denied);
                 searched.for_each(|report| report.coverage = first);
+            }
+            if self.has(Fault::SendsNoProvenance) {
+                results.iter_mut().for_each(|r| r.provenance = None);
+            }
+            if self.has(Fault::CallsEachResultShared) {
+                let stated = results.iter_mut().filter_map(|r| r.provenance.as_mut());
+                stated.for_each(|provenance| provenance.scope = Scope::Workspace);
+            }
+            if self.has(Fault::NamesNoAuthorInAFind) {
+                let stated = results.iter_mut().filter_map(|r| r.provenance.as_mut());
+                stated.for_each(|provenance| provenance.author = None);
+            }
+            if self.has(Fault::SendsACandidatesProvenance) {
+                let candidates = results.iter_mut().filter(|r| r.provenance.is_none());
+                candidates.for_each(|r| r.provenance = Some(Attribution::WORKSPACE));
             }
             for report in sources.iter_mut() {
                 if self.has(Fault::SearchesADeniedSource) && report.coverage == Coverage::Denied {
@@ -1314,6 +1453,20 @@ impl Provider for Faulty {
             return self.inner.read(&gateway, &sent);
         }
         let unwritten = !self.stored.contains(&sent.request.key);
+        if let ReadOutcome::Content { provenance, .. } = outcome {
+            if self.has(Fault::NamesNoAuthor) {
+                provenance.author = None;
+            }
+            if self.has(Fault::CallsAReadRecordShared) {
+                provenance.scope = Scope::Workspace;
+            }
+            if self.has(Fault::NamesAnAuthorOnVersion1) && gateway == "h" {
+                provenance.author = Some("alice".into());
+            }
+            if self.has(Fault::AppliesANoteToItsAuthor) {
+                provenance.applies_to.clone_from(&provenance.author);
+            }
+        }
         let returned = self.candidates.iter().any(|it| it.key == sent.request.key);
         let allowed = (self.binds.get(&gateway))
             .is_some_and(|(bind, _)| bind.request.operations.contains(&"read".into()));

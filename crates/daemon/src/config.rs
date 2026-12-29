@@ -1729,11 +1729,11 @@ impl Changed {
 
     /// By the seconds and the nanoseconds of a stamp.
     pub(crate) fn at((seconds, nanoseconds): (i64, i64)) -> Self {
-        let stamped_ms = seconds * 1_000 + nanoseconds / 1_000_000;
+        let stamped_ms = (seconds.saturating_mul(1_000)).saturating_add(nanoseconds / 1_000_000);
         let cut_off_ms = if nanoseconds == 0 { 1_000 } else { 0 };
         Self {
             stamped_ms,
-            over_by_ms: stamped_ms + cut_off_ms + STAMPED_BEHIND_MS,
+            over_by_ms: stamped_ms.saturating_add(cut_off_ms + STAMPED_BEHIND_MS),
         }
     }
 
@@ -1762,16 +1762,37 @@ pub enum CaptureSetting {
 
 /// The last change of what was read at `path`: of the file, whose `stamp` it is, or of a link on the way to it, whichever
 /// is the later. A file that is renamed gets a new time by that. What shows nothing: a file that is gone, a directory or
-/// a disk that takes the place of another, and a link that another link leads through.
-fn last_change(path: &Path, stamp: Option<&FileStamp>) -> Changed {
-    let links = path.ancestors().filter_map(|entry| {
-        let found = fs::symlink_metadata(entry).ok()?;
-        found.is_symlink().then(|| FileStamp::of(&found).ctime)
+/// a disk that takes the place of another, and a link that another link leads through. `None` where a part of the path
+/// cannot be looked up, since a link can stand there.
+fn last_change(path: &Path, stamp: Option<&FileStamp>) -> Option<Changed> {
+    let mut changed = stamp.map_or(Changed::NEVER, |stamp| Changed::at(stamp.ctime));
+    for entry in path.ancestors() {
+        match fs::symlink_metadata(entry) {
+            Ok(found) if found.is_symlink() => {
+                changed = changed.max(Changed::at(FileStamp::of(&found).ctime));
+            }
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return None,
+            _ => {}
+        }
+    }
+    Some(changed)
+}
+
+/// How often a look reads the user's file where it is changed meanwhile, until it gives no answer.
+const READINGS_UNTIL_STILL: usize = 3;
+
+/// What stands at the two names of the user's file, `base` with either extension, and at each part of the way to them: of a
+/// file and of a link the stamp, of a directory which one it is, and how a lookup failed where it did.
+fn on_the_way(base: &Path) -> impl PartialEq {
+    let names = ["jsonc", "json"].map(|extension| base.with_extension(extension));
+    let entries = names.iter().map(PathBuf::as_path).chain(base.ancestors());
+    let found = (names.iter().map(fs::metadata)).chain(entries.map(fs::symlink_metadata));
+    let stamps = found.map(|found| {
+        let found = found.map_err(|error| error.kind())?;
+        let stamp = FileStamp::of(&found);
+        Ok((stamp.dev, stamp.ino, (!found.is_dir()).then_some(stamp)))
     });
-    links
-        .chain(stamp.map(|stamp| stamp.ctime))
-        .map(Changed::at)
-        .fold(Changed::NEVER, Changed::max)
+    stamps.collect::<Vec<Result<_, io::ErrorKind>>>()
 }
 
 /// The user's consent to capture as the user's own file says it at the moment, for a session that is open: a route
@@ -1789,27 +1810,45 @@ impl CaptureConsent {
     /// wrong with it. A file whose top, `memory` or `history_summarizer` holds a key that Eidnara does not know can be a
     /// misspelled no, so it says no more than one that gives no object. A plugin reads `enabled` as it starts, so one that
     /// runs asks on behind it. A yes holds the models that the same reading of the file names, whatever else is wrong with it,
-    /// and no file names none. An unchanged file costs status calls and no read.
+    /// and no file names none. An unchanged file costs status calls and no read. `None` where the file cannot be told from a
+    /// changed one: a yes counts from the last change of the file, so the two have to be of one version.
     pub fn says<S: AsRef<std::ffi::OsStr> + ?Sized>(
         &mut self,
         xdg_config_home: Option<&S>,
         home: Option<&S>,
-    ) -> CaptureSetting {
+    ) -> Option<CaptureSetting> {
+        let base = user_config_base_from(xdg_config_home, home);
+        (0..READINGS_UNTIL_STILL).find_map(|_| self.says_once(base.as_deref(), || {}))
+    }
+
+    /// What the file says by one reading, unless something on the way to it changed ahead of the end of it. A no that the
+    /// file states holds whatever changed: it bears no time of the file. A file that gives no object can be one that is
+    /// being written. `then` runs behind the reading.
+    fn says_once(&mut self, base: Option<&Path>, then: impl FnOnce()) -> Option<CaptureSetting> {
+        let way = || base.map(on_the_way);
+        let before = way();
+        let setting = self.says_by_one_reading(base)?;
+        then();
+        let is_no = matches!(setting, CaptureSetting::No { unread: false, .. });
+        (is_no || before == way()).then_some(setting)
+    }
+
+    fn says_by_one_reading(&mut self, base: Option<&Path>) -> Option<CaptureSetting> {
         const KEYS: [ConfigKey; 3] = [
             ConfigKey::MemoryEnabled,
             ConfigKey::MemoryAutoPromote,
             ConfigKey::MemoryAutoCapture,
         ];
-        let Some(base) = user_config_base_from(xdg_config_home, home) else {
+        let Some(base) = base else {
             // With no place for a file there was never another answer.
-            return CaptureSetting::Yes {
+            return Some(CaptureSetting::Yes {
                 in_jsonc: true,
                 changed: Changed::NEVER,
                 models: CaptureModels::of(&DaemonConfig::default()),
-            };
+            });
         };
         let read;
-        (read, self.held) = read_discovered(None, discover_user_tier(base), &self.held);
+        (read, self.held) = read_discovered(None, discover_user_tier(base.into()), &self.held);
         let in_jsonc = read.path.extension() == Some("jsonc".as_ref());
         let is_yes = |value: &Value| value.as_bool() == Some(true);
         let tier = self.held.value.as_ref();
@@ -1825,16 +1864,16 @@ impl CaptureConsent {
         };
         if holds_a_no || !is_understood {
             let unread = !holds_a_no;
-            return CaptureSetting::No { in_jsonc, unread };
+            return Some(CaptureSetting::No { in_jsonc, unread });
         }
         // The stamp of the bytes that say yes, and not one that the path shows by now. A file that is gone has none.
-        let changed = last_change(&read.path, self.held.stamp.as_ref());
+        let changed = last_change(&read.path, self.held.stamp.as_ref())?;
         let models = CaptureModels::of(&merge_tiers_with_warnings(tier, None).0);
-        CaptureSetting::Yes {
+        Some(CaptureSetting::Yes {
             in_jsonc,
             changed,
             models,
-        }
+        })
     }
 
     /// The word on summaries of the file that the last look ([`Self::says`]) has read. No file is a yes. A key that Eidnara
@@ -1997,11 +2036,16 @@ fn discover(base: PathBuf, link: FinalLink) -> SourceIdentity {
 
 /// Whether a look that found nothing at `path` ended at a link without a target: at `path` itself, or at a directory
 /// above it. An opt-out can lie behind that link, on a disk that is not mounted for one, so the file does not count as
-/// missing.
+/// missing. Neither does it where a part of the path cannot be looked up, since such a link can stand there.
 fn leads_nowhere(path: &Path) -> bool {
     path.ancestors()
-        .find_map(|entry| Some((entry, fs::symlink_metadata(entry).ok()?)))
-        .is_some_and(|(entry, found)| found.is_symlink() && fs::metadata(entry).is_err())
+        .map(|entry| (entry, fs::symlink_metadata(entry)))
+        .find(|(_, found)| !matches!(found, Err(error) if error.kind() == io::ErrorKind::NotFound))
+        .is_some_and(|(entry, found)| {
+            found.map_or(true, |found| {
+                found.is_symlink() && fs::metadata(entry).is_err()
+            })
+        })
 }
 
 /// Largest config tier file read. A project controls its own `.eidnara`
@@ -3075,14 +3119,16 @@ fn apply_key(
         ConfigKey::PromptSurfaceGuidanceOverridePath => {}
         ConfigKey::CacheTtl => match tier.pointer(pointer) {
             Some(Value::String(cache_ttl)) => {
-                if !cache_ttl.trim().is_empty() {
+                if is_cache_ttl(cache_ttl) {
                     cfg.cache_ttl = cache_ttl.trim().to_string();
                 }
             }
             Some(Value::Object(map)) => {
-                for (key, value) in map {
-                    let Some(ttl) = value.as_str() else { continue };
-                    if ttl.trim().is_empty() {
+                // The plugins keep nothing of a map that holds anything but texts.
+                let texts = map.iter().map(|(key, value)| Some((key, value.as_str()?)));
+                let texts: Option<Vec<_>> = texts.collect();
+                for (key, ttl) in texts.into_iter().flatten() {
+                    if !is_cache_ttl(ttl) {
                         continue;
                     }
                     if key == "default" {
@@ -3096,6 +3142,17 @@ fn apply_key(
             _ => {}
         },
     }
+}
+
+/// Whether a user's file means `ttl` as a time: what the scheduler's `parse_cache_ttl` reads, but for a number alone below ten
+/// seconds, which is milliseconds there. The plugins' loaders pass over every other text (`CACHE_TTL_PATTERN` in
+/// `packages/opencode-plugin/src/config/schema/eidnara.ts`), and a daemon that did not would go by another time than they.
+fn is_cache_ttl(ttl: &str) -> bool {
+    let is_number = |text: &str| !text.is_empty() && text.bytes().all(|sign| sign.is_ascii_digit());
+    let ttl = ttl.trim();
+    ttl.eq_ignore_ascii_case("never")
+        || ttl.strip_suffix(['s', 'm', 'h']).is_some_and(is_number)
+        || (is_number(ttl) && (ttl.len() >= 5 || ttl.bytes().all(|sign| sign == b'0')))
 }
 
 /// A repeated model would spend a bounded fallback attempt on a provider that already failed.
@@ -3652,6 +3709,20 @@ mod cache_ttl_tests {
                 "shared vector {}",
                 case["name"].as_str().unwrap()
             );
+        }
+    }
+
+    /// The loaders of both plugins read the same cases, so that the daemon's own look at the file finds their time.
+    #[test]
+    fn a_time_that_the_plugins_pass_over_is_none_for_the_daemon() {
+        let cases: Value = serde_json::from_str(include_str!(
+            "../../../packages/opencode-plugin/src/config/__fixtures__/cache-ttl-settings.json"
+        ))
+        .unwrap();
+        for case in cases["settings"].as_array().unwrap() {
+            let cfg = merge_tiers(Some(&json!({ "cache_ttl": case["cache_ttl"] })), None);
+            assert_eq!(cfg.cache_ttl, case["default"], "{case}");
+            assert_eq!(json!(cfg.cache_ttl_by_model), case["models"], "{case}");
         }
     }
 
@@ -5774,7 +5845,7 @@ mod tests {
                 .into_iter()
                 .map(|digit| digits[digit])
                 .collect();
-            (key, serde_json::Value::from("1"))
+            (key, serde_json::Value::from("0"))
         });
         let text = serde_json::json!({
             "cache_ttl": serde_json::Value::Object(models.collect())
@@ -9614,7 +9685,8 @@ mod memory_switch {
             let mut open = CaptureConsent::default();
             let on = r#"{ "memory": { "auto_capture": true } }"#;
             write_tier(user_dir.clone(), Some(on), 1_000);
-            let says = |consent: &mut CaptureConsent| consent.says(home.path().to_str(), None);
+            let says =
+                |consent: &mut CaptureConsent| consent.says(home.path().to_str(), None).unwrap();
             assert!(matches!(says(&mut open), CaptureSetting::Yes { .. }));
 
             std::fs::remove_dir_all(&user_dir).unwrap();
@@ -9790,11 +9862,13 @@ mod memory_switch {
         ] {
             let home = tempfile::tempdir().unwrap();
             let user_dir = home.path().join("eidnara");
-            let named =
-                |consent: &mut CaptureConsent| match consent.says(home.path().to_str(), None) {
-                    CaptureSetting::Yes { models, .. } => models,
-                    setting => panic!("{document:?}: {setting:?}"),
-                };
+            let named = |consent: &mut CaptureConsent| match consent
+                .says(home.path().to_str(), None)
+                .unwrap()
+            {
+                CaptureSetting::Yes { models, .. } => models,
+                setting => panic!("{document:?}: {setting:?}"),
+            };
             let mut open = CaptureConsent::default();
             let ahead = r#"{ "history_summarizer": { "model": "gone/z" } }"#;
             write_tier(user_dir.clone(), Some(ahead), 1_000);
@@ -9823,7 +9897,7 @@ mod memory_switch {
             std::fs::write(user_dir.join("eidnara.json"), "{}").unwrap();
             std::fs::write(user_dir.join("plain"), "").unwrap();
             let mut consent = CaptureConsent::default();
-            let mut says = || consent.says(home.path().to_str(), None);
+            let mut says = || consent.says(home.path().to_str(), None).unwrap();
             assert!(matches!(says(), CaptureSetting::Yes { .. }), "{target}");
 
             let jsonc = user_dir.join("eidnara.jsonc");
@@ -9887,7 +9961,7 @@ mod memory_switch {
                 fs::write(directory.join("eidnara.jsonc"), "{}").unwrap();
             }
             let mut consent = CaptureConsent::default();
-            let mut changed = || match consent.says(home.path().to_str(), None) {
+            let mut changed = || match consent.says(home.path().to_str(), None).unwrap() {
                 CaptureSetting::Yes { changed, .. } => changed.stamped_ms,
                 setting => panic!("{name}: {setting:?}"),
             };
@@ -9909,12 +9983,103 @@ mod memory_switch {
         }
     }
 
+    /// A yes or a no can come of a file that is changed while it is read, or of a name that is looked up ahead of a rename. No
+    /// such yes is given with the change time of another version: neither where the file is saved in place, nor where a link
+    /// is put on the way to it, nor where `eidnara.json` gets the other name.
+    #[test]
+    fn no_yes_is_given_where_the_file_changed_during_its_reading() {
+        use std::os::unix::fs::symlink;
+        type Change = fn(&Path);
+        let changes: [(&str, Change); 4] = [
+            ("nothing", |_| {}),
+            ("a save", |at| {
+                fs::write(at.join("eidnara.json"), "{ }").unwrap()
+            }),
+            ("a link", |at| {
+                fs::rename(at, at.with_extension("away")).unwrap();
+                symlink(at.with_extension("away"), at).unwrap();
+            }),
+            ("a rename", |at| {
+                fs::rename(at.join("eidnara.json"), at.join("eidnara.jsonc")).unwrap();
+            }),
+        ];
+        for (name, change) in changes {
+            let home = tempfile::tempdir().unwrap();
+            let at = home.path().join("eidnara");
+            fs::create_dir(&at).unwrap();
+            fs::write(at.join("eidnara.json"), "{}").unwrap();
+            let mut consent = CaptureConsent::default();
+            let word = consent.says_once(Some(&at.join("eidnara")), || change(&at));
+            assert_eq!(word.is_some(), name == "nothing", "{name}: {word:?}");
+
+            // The next reading finds the file still, and dates the yes by what stands there now.
+            let entry = if name == "a link" {
+                at.clone()
+            } else {
+                at.join("eidnara.json")
+            };
+            let entry = if name == "a rename" {
+                at.join("eidnara.jsonc")
+            } else {
+                entry
+            };
+            let ctime = FileStamp::of(&fs::symlink_metadata(entry).unwrap()).ctime;
+            let word = consent.says(Some(home.path()), None);
+            let Some(CaptureSetting::Yes { changed, .. }) = word else {
+                panic!("{name}: {word:?}");
+            };
+            assert_eq!(changed, Changed::at(ctime), "{name}");
+
+            let no = r#"{ "enabled": false }"#;
+            fs::write(at.join("eidnara.jsonc"), no).unwrap();
+            let word = consent.says_once(Some(&at.join("eidnara")), || {
+                fs::write(at.join("eidnara.jsonc"), "{}").unwrap();
+            });
+            assert!(
+                matches!(word, Some(CaptureSetting::No { .. })),
+                "{name}: {word:?}"
+            );
+
+            // A file that is read while it is written gives no object.
+            fs::write(at.join("eidnara.jsonc"), "{").unwrap();
+            let word = consent.says_once(Some(&at.join("eidnara")), || {
+                fs::write(at.join("eidnara.jsonc"), "{}").unwrap();
+            });
+            assert_eq!(word, None, "{name}");
+        }
+    }
+
+    /// A part of the way that cannot be looked up can be a link of any change time, or one that leads to a no, so no change is
+    /// known and the file does not count as missing.
+    #[test]
+    fn a_part_of_the_way_that_cannot_be_looked_up_gives_no_change() {
+        let home = tempfile::tempdir().unwrap();
+        let too_long = home.path().join("x".repeat(300)).join("eidnara");
+        let stamp = FileStamp::of(&fs::metadata(home.path()).unwrap());
+        assert_eq!(last_change(&too_long, Some(&stamp)), None);
+        assert!(leads_nowhere(&too_long));
+        let absent = home.path().join("absent/eidnara");
+        assert!(last_change(&absent, Some(&stamp)).is_some() && !leads_nowhere(&absent));
+
+        // The other name is not read, so a link there that leads in a circle takes no yes away.
+        let at = home.path().join("eidnara");
+        fs::create_dir(&at).unwrap();
+        fs::write(at.join("eidnara.jsonc"), "{}").unwrap();
+        std::os::unix::fs::symlink("eidnara.json", at.join("eidnara.json")).unwrap();
+        let word = CaptureConsent::default().says(Some(home.path()), None);
+        assert!(matches!(word, Some(CaptureSetting::Yes { .. })), "{word:?}");
+    }
+
     /// A file system that keeps whole seconds alone cuts the rest off, so the change can have come up to a second later.
+    /// A time past what the clock can tell counts as the latest one and not as an early one.
     #[test]
     fn a_change_is_over_a_moment_behind_its_stamp_and_a_second_behind_one_of_whole_seconds() {
-        for (ctime, stamped_ms, over_by_ms) in
-            [((7, 250_900_000), 7_250, 7_270), ((7, 0), 7_000, 8_020)]
-        {
+        for (ctime, stamped_ms, over_by_ms) in [
+            ((7, 250_900_000), 7_250, 7_270),
+            ((7, 0), 7_000, 8_020),
+            ((i64::MAX, 0), i64::MAX, i64::MAX),
+            ((i64::MAX / 1_000, 999_000_000), i64::MAX, i64::MAX),
+        ] {
             let changed = Changed::at(ctime);
             assert_eq!(
                 (changed.stamped_ms, changed.over_by_ms),
@@ -9932,7 +10097,7 @@ mod memory_switch {
     /// With no place for a file there was never another answer than the yes of the defaults.
     #[test]
     fn consent_to_capture_without_a_home_never_changed() {
-        let says = CaptureConsent::default().says(None::<&str>, None);
+        let says = CaptureConsent::default().says(None::<&str>, None).unwrap();
         assert!(
             matches!(&says, CaptureSetting::Yes { changed, .. } if *changed == Changed::NEVER),
             "{says:?}"
@@ -9965,7 +10130,7 @@ mod memory_switch {
 mod memory_reviewer_model_parity {
     use super::*;
 
-    const FIXTURE: &str = include_str!(
+    pub(super) const FIXTURE: &str = include_str!(
         "../../../packages/opencode-plugin/src/config/__fixtures__/memory-reviewer-model-parity.json"
     );
 
@@ -10200,6 +10365,23 @@ mod verifier_parity {
             Some("provider/reader")
         );
         assert!(warnings.is_empty(), "{warnings:?}");
+
+        // The white space around the slash is no part of the name, and the bound is the name's.
+        let fixture: Value = serde_json::from_str(super::memory_reviewer_model_parity::FIXTURE)
+            .expect("the fixture");
+        let longest = format!("provider/{}", "m".repeat(503));
+        let mut rows = fixture["reading"].as_array().expect("rows").clone();
+        rows.push(serde_json::json!({ "value": longest.replace('/', " /\t"), "model": longest }));
+        for row in rows {
+            let (cfg, warnings) =
+                read(serde_json::json!({ "enabled": true, "model": row["value"] }));
+            assert_eq!(
+                cfg.statement_reading.model.as_deref(),
+                row["model"].as_str(),
+                "{row}"
+            );
+            assert_eq!(warnings.is_empty(), row["model"].is_string(), "{row}");
+        }
 
         // A model a capture work item cannot name leaves the reading on the
         // model that an extraction issued in its place would name.

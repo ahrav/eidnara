@@ -1644,7 +1644,10 @@ async fn serve_pi_with(
 /// The user named the file while capture was off, and the agent read it: no record, also once
 /// capture is on again. A row that says no sure time of its input records nothing behind an off
 /// time and as before without one: the message that a handler changed, whose row has no `type`,
-/// and the one that the plugin could lay to no input.
+/// and the one that the plugin could lay to no input. A file that is named ahead of the last change
+/// of the user's own file has no record either, where no look met a no: that change, at 1,980, is over
+/// by 2,000. There the message's own time speaks against it, also where nobody knows when it was typed.
+/// A message that gives no time at all is taken.
 #[tokio::test]
 async fn a_file_that_was_named_while_capture_was_off_is_not_recorded() {
     let message = || json!({ "type": "message", "parentId": null });
@@ -1654,22 +1657,29 @@ async fn a_file_that_was_named_while_capture_was_off_is_not_recorded() {
         row.as_object_mut().unwrap().extend(members);
         row
     };
-    for (since, made_at, members, records) in [
-        (Some(1), 1, message(), 0),
-        (Some(0), 1, message(), 1),
-        (Some(1), 2, message(), 1),
-        (Some(1), 2, with(json!({ "typedAt": 1 })), 0),
-        (Some(1), 2, with(json!({ "typedAt": "1" })), 0),
-        (Some(1), 2, json!({}), 0),
-        (None, 2, json!({}), 1),
-        (Some(1), 3, with(json!({ "userTyped": false })), 0),
-        (None, 3, with(json!({ "userTyped": false })), 1),
+    for (since, changed, made_at, members, records) in [
+        (Some(1), 0, Some(1), message(), 0),
+        (Some(0), 0, Some(1), message(), 1),
+        (Some(1), 0, Some(2), message(), 1),
+        (Some(1), 0, Some(2), with(json!({ "typedAt": 1 })), 0),
+        (Some(1), 0, Some(2), with(json!({ "typedAt": "1" })), 0),
+        (Some(1), 0, Some(2), json!({}), 0),
+        (None, 0, Some(2), json!({}), 1),
+        (Some(1), 0, Some(3), with(json!({ "userTyped": false })), 0),
+        (None, 0, Some(3), with(json!({ "userTyped": false })), 1),
         (
             Some(1),
-            3,
+            0,
+            Some(3),
             with(json!({ "userTyped": false, "typedAt": 2 })),
             1,
         ),
+        (None, 1_980, Some(2_000), message(), 0),
+        (None, 1_980, Some(2_001), message(), 1),
+        (None, 1_980, Some(2_000), json!({}), 0),
+        (None, 1_980, Some(2_000), with(json!({ "typedAt": "1" })), 0),
+        (None, 1_980, Some(2_001), json!({}), 1),
+        (None, 1_980, None, json!({}), 1),
     ] {
         let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
         handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
@@ -1680,37 +1690,18 @@ async fn a_file_that_was_named_while_capture_was_off_is_not_recorded() {
         };
         store.keep_capture_mark(mark).unwrap();
         let mut turn = pi_turn(true);
-        turn[0]["message"]["timestamp"] = json!(made_at);
-        let case = format!("since {since:?}, made at {made_at}, {members}");
+        let said = turn[0]["message"].as_object_mut().unwrap();
+        said.remove("timestamp");
+        said.extend(made_at.map(|at| ("timestamp".to_owned(), json!(at))));
+        let changed_ms = &handler.capture_changed_ms;
+        changed_ms.store(changed, std::sync::atomic::Ordering::SeqCst);
+        let case = format!("since {since:?}, {changed}, made at {made_at:?}, {members}");
         let opener = turn[0].as_object_mut().unwrap();
         opener.extend(members.as_object().unwrap().clone());
         let served = serve_pi(&handler, WRITER, "writer", &turn).await.unwrap();
         assert_eq!(served["status"], "ok", "{served}");
         settle(&handler).await;
         assert_eq!(stored_records(&handler, &project).len(), records, "{case}");
-    }
-}
-
-/// No look met a no, and the user's file was changed at 1,980, which is over by 2,000. A file that a message ahead of that
-/// named has no record. One that a message behind it named has one, and so has one whose message gives no time.
-#[tokio::test]
-async fn a_file_that_was_named_ahead_of_the_users_files_change_is_not_recorded() {
-    let dated = json!({ "type": "message", "parentId": null });
-    for (made_at, members, records) in [(1_979, &dated, 0), (2_001, &dated, 1), (1, &json!({}), 1)]
-    {
-        let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
-        handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
-        let changed = &handler.capture_changed_ms;
-        changed.store(1_980, std::sync::atomic::Ordering::SeqCst);
-        let mut turn = pi_turn(true);
-        turn[0]["message"]["timestamp"] = json!(made_at);
-        let opener = turn[0].as_object_mut().unwrap();
-        opener.extend(members.as_object().unwrap().clone());
-        let served = serve_pi(&handler, WRITER, "writer", &turn).await.unwrap();
-        assert_eq!(served["status"], "ok", "{served}");
-        settle(&handler).await;
-        let stored = stored_records(&handler, &project).len();
-        assert_eq!(stored, records, "made at {made_at}, {members}");
     }
 }
 

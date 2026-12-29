@@ -508,12 +508,14 @@ repository.
   The transcript keeps the user's words, and the model, which no longer sees them, would have to ask for them.
 - Known limits: the refusal is about an agent's request alone. The strip of host reminders, which goes by their
   spelling and is on by default, terse text compression where it is on, and a drop seeded through state sync can still
-  change the text a user's message is served with. An answer the user typed into the host's question tool is a tool
-  result: a drop of it still applies, and the selection by age and at an emergency can take it too, although only the
-  user could give it again. A drop an earlier version froze stays dropped until a fold. The tool's answer says that user
-  text is not eligible and does not name the tags it covers, since a tag row holds one kind for both sides' text. The
-  reminders' count of tokens still to reduce includes tagged text of the user and of the assistant, so a large paste can
-  bring a reminder of room that cannot be won.
+  change the text a user's message is served with. A text of the user of which that strip leaves nothing is served as
+  `[dropped]`, so that its message keeps its turn; one that an earlier build has stored as empty stays empty. An answer
+  the user typed into the host's question tool is a tool result: a drop of it still applies, and the selection by age
+  and at an emergency can take it too, although only the user could give it again. A drop an earlier version froze
+  stays dropped until a fold. The tool's answer says that user text is not eligible and does not name the tags it
+  covers, since a tag row holds one kind for both sides' text. The reminders' count of tokens still to reduce
+  includes tagged text of the user and of the assistant, so a large paste can bring a reminder of room that cannot be
+  won.
 - Evidence: the tests `an_agent_drop_of_user_text_is_refused_and_leaves_the_queue`,
   `absent_target_pending_row_survives_subset_pass`,
   `a_users_turn_keeps_its_place_and_its_picture_where_an_earlier_release_dropped_its_text` and
@@ -743,16 +745,16 @@ repository.
   when the first was taken away. The mark keeps which of the two it was. No writer of memory takes a message that was
   said earlier or that names no time: capture, the failed commands, the named files, and the session review, which sends
   none to its model either. A look without an answer is neither. It takes nothing and leaves nothing behind it: the
-  harness offers its messages again, and a slow disk costs nobody one, unless the file was changed behind it. An answer
-  that comes behind the two seconds in which somebody waits for it is none either and moves no mark. The looks run one
-  at a time and are taken in in that order, under one lock, and a yes counts once the store holds what it settled. Where
-  the store fails, the answer says so, and not that the user turned capture off. A pass of a session that was opened
-  with capture off has the file looked at, since the plugin of such a session offers nothing. A look that found a no
-  does for all of them for a minute; behind a yes the next pass can be the only one that meets a short no. The passes
-  have one such look under way at a time, so a disk that hangs holds one thread and not one for each pass. A mark in
-  each session was tried and is gone: a session without one behind a restart, a fork and a link that was put back let
-  messages through, and each new session lost its first message behind a no of long ago. The mark has no end: Pi offers
-  a reply for as long as it is in the context window.
+  harness offers its messages again, and a slow disk costs nobody one, unless the file was changed behind it. A file
+  that takes two seconds or longer to read gives no answer either and moves no mark; a look that began late can still
+  move it when its asker has gone. The looks run one at a time and are taken in in that order, under one lock, and a yes
+  counts once the store holds what it settled. Where the store fails, the answer says so, and not that the user turned
+  capture off. A pass of a session that was opened with capture off has the file looked at, since the plugin of such a
+  session offers nothing. A look that found a no does for all of them for a minute; behind a yes the next pass can be
+  the only one that meets a short no. The passes have one such look under way at a time, so a disk that hangs holds one
+  thread and not one for each pass. A mark in each session was tried and is gone: a session without one behind a
+  restart, a fork and a link that was put back let messages through, and each new session lost its first message behind
+  a no of long ago. The mark has no end: Pi offers a reply for as long as it is in the context window.
 - Reason: someone who writes `"enabled": false` and loses a brace got the defaults, and memory was on: her messages
   were queued, and what was stored before was put into the next session. A mistaken off costs statements that can be
   said again. Memory that has gone into a prompt cannot be taken back. A tool that keeps settings in a repository puts
@@ -1488,6 +1490,17 @@ repository.
   stays whole. So does the value of such a key in a JSON object that is stored as an object, whose keys `context-core`
   judges by its own words. A literal in code that a user pastes is masked, such as `passphrase: 'top secret'` in a
   sample.
+- Rejected: a rule for a value that stands alone on the line below its name, as in `Your new password:` with the
+  password below. It masked 21 of 24 planted ones and nothing in 5,011 recorded outputs. But each of its three forms
+  also took an ordinary name: `color100blue` below `Design token:`, `builduser42` below `Users without a new
+  password:`, and `inputPassword1` below `Password:` in a list of form fields. The two lines alone do not tell such a
+  name from a password, so that value stays as it was typed. A rule would have to read the text around them.
+- Rejected: rules for a value in quotes behind `..._pass`, or behind `pass` below a user's name, and for the cookie of a
+  session. The same 5,011 outputs lost nothing by them, and two readers found ordinary code that did: in
+  `"&db_pass=" + given + "&"` what stands between two strings reads as a value in quotes, and a closing tag behind a
+  cookie as a part of it. A pattern does not tell the inside of a string from its outside, which a reader of the language
+  would. Such lines stand in `crates/context-core/src/redaction/ordinary_code.txt`, against which a new rule is held
+  first. So the value of a line such as `pass: ...` and the cookie of a session are stored as they were typed.
 - Evidence: `a_passphrase_a_passcode_and_a_pwd_are_redacted` in
   `crates/context-core/src/redaction/credential_form_tests.rs`. In 2.2 GB of source code, 1,692 lines hold one of the
   names; the new patterns take 10 values in quotes there, all samples or test data, and the numbers of tokenizer
@@ -2151,12 +2164,12 @@ repository.
   summarizer model is named, nobody knows which provider will read what waits (D51). So any provider that is called
   elsewhere keeps the session's messages out of the queue, also one that nobody uses. No notice says so: the status says
   that nothing is learned until a model is named. Once one of another provider is named, a session that goes on is read
-  from that change of the file on. Where `models.json` cannot be read, Pi itself calls the providers' own addresses and
-  says so, and Eidnara goes by that. Of Bedrock's address by a variable the host alone is compared, since the daemon
-  tells no more of its own. Not seen are a plugin of OpenCode's that puts its own `fetch` in the place of the
-  provider's, `endpoint_url` and `use_fips_endpoint` in the AWS config file, a client library in the place of the
-  provider's own that passes over the address that is named, an extension of Pi's that makes the calls itself, an
-  address that Pi gets with a sign-in, and a gateway that only the name server or the network knows.
+  from that change of the file on, and at most its last 48 hours. Where `models.json` cannot be read, Pi itself calls
+  the providers' own addresses and says so, and Eidnara goes by that. Of Bedrock's address by a variable the host alone
+  is compared, since the daemon tells no more of its own. Not seen are a plugin of OpenCode's that puts its own `fetch`
+  in the place of the provider's, `endpoint_url` and `use_fips_endpoint` in the AWS config file, a client library in the
+  place of the provider's own that passes over the address that is named, an extension of Pi's that makes the calls
+  itself, an address that Pi gets with a sign-in, and a gateway that only the name server or the network knows.
 - Tests: the harnesses of the end-to-end tests call the tests' own peers, so the test host takes the zeros for a
   credential like another, unless `EIDNARA_FIXTURE_MOVED_CLAIMS_DIFFER` is `1`.
 - Evidence: measured with OpenCode 1.19.6 against a listener: which settings and variables move its calls, and what
@@ -2530,3 +2543,69 @@ exception and no precedent.
   `crates/daemon/src/history_summarizer_chunk.rs`, `the_count_of_a_chunk_reads_the_text_that_the_chunk_shows` in
   `crates/daemon/src/lib.rs` and `both_stages_of_a_review_read_a_control_character_as_a_space` in
   `crates/daemon/src/memory_reviewer_switch_tests.rs`.
+
+### D116. An older message loses whole reminders of the harness and of plugins, and nothing else
+
+- State: in force with the pull request that adds this entry.
+- Choice: ahead of the newest messages, twice as many as `protected_tags` says and so 40 by default, the daemon takes
+  each whole `<system-reminder>` out, for the session's own model. It does so where a request's beginning is written
+  anew, while Eidnara folds, and in no subagent's session. Every other request repeats the cuts that stand. Its opening
+  tag begins a line and its closing tag ends one. No other text of a plugin goes. In doubt nothing is cut: a reminder
+  costs tokens, and a word of the user that is missing can be a rule.
+- What leaves a doubt, so that the whole text stays: a code fence, a line that opens like another tag, or a first line
+  in square brackets, since the text can hold a paste or a file; tags of reminders that do not come in plain pairs; and
+  a text of which the store would keep something else than was cut, as one with a secret in it, or one that is too long.
+  What an editor attached is not looked at.
+- What was before: a reminder, a directive and six known notices were cut wherever they stood. "Why do I see [EDIT
+  ERROR - IMMEDIATE ACTION REQUIRED] here? From now on use tabs." was sent as "Why do I see" from then on.
+- A cut is stored and stays as it was made. So the provider's cache holds, and a word that an earlier build cut does not
+  come back in that session. Where a message is edited, the cut of the edited text goes, and the pass that sees the edit
+  makes no new one in the message.
+- Rejected: to cut the directives and notices of plugins by their first words. Two forms were written, and reviews found
+  the user's words cut in both: such a text has no end of its own, so nothing tells it from what the user typed below.
+  To make the old cuts anew behind a new head: a review found four faults in that.
+- How often: no marker stands in 534 texts that people typed. With one laid into each of them by ten forms, a word of
+  the user went in 2,671 of 5,340 by the rule of before and in none by this one. That count was made outside of the
+  repository, by a copy of the two rules in TypeScript, and no test here repeats it.
+- Known limits: a user of a plugin that posts directives and notices pays for them until a summary takes their messages.
+  What stands between the two tags of a reminder that the user pasted bare goes with them. A harness can wrap what its
+  user types while the agent works into a whole reminder, and that goes too, as it did by the rule of before. By their
+  public sources Claude Code does so, which asks Eidnara for tools alone, and OpenCode did until June 2026; its release
+  1.19.6 does not. Before a harness that wraps gets folds, this rule has to be looked at anew.
+- The plugin takes the same blocks out of what it hands in for memory. The two read some texts that nobody types in two
+  ways: a closing tag spelled with a long s, which the daemon alone takes for one, a marker inside of a reminder that
+  stands within a line, and a notice that is no directive with such a reminder in it.
+- Evidence: `an_older_message_loses_a_whole_reminder_and_nothing_else` and `a_notice_ends_where_the_plugin_ends_it` in
+  `crates/daemon/src/chunk_text.rs`; `a_cut_is_made_once_and_only_where_the_store_keeps_it_whole`,
+  `a_row_of_opencodes_differs_by_the_reminder_alone` and
+  `an_edited_text_is_cut_anew_behind_the_pass_that_sees_the_edit` in `crates/daemon/src/transform.rs`;
+  `handler_emergency_rerun_serves_an_edited_message_as_it_is` in `crates/daemon/src/lib.rs`.
+
+### D124. A notice that comes by itself has 75 words at most, and one cause gives one notice
+
+- State: in force with the pull request that adds this entry.
+- Choice: where nothing is wrong, no notice comes by itself. Where something is, each cause has one notice, and none
+  has more than 75 words. A text that is longer loses its less important sentences, by a rank that each has, and says
+  that Eidnara's log has the rest. The log has all of it. What stays is the first cause and what the user can do
+  against it. Of several ways the first one stays, so that is one that sends no text past a gateway: for Bedrock in Pi
+  the variable that leads the daemon through it, which keeps the summaries, and else to go without a summarizer.
+- Once a sentence finds no room, none that is less important is shown, however short it is. Else a user behind a gateway
+  could read of the way past it alone, since that one is shorter than the way through it. The first cause and the steps
+  against it always have room, which a test holds over the texts of both plugins.
+- Where the daemon of before an update still runs, the notice names one step, to stop it, which serves each update. The
+  log, the statuses and the daemon's own commands say when a restart does.
+- Two causes stand in one notice where both fit with their steps. Where they do not, the second one waits and has a
+  notice of its own behind the first.
+- A daemon without a copy of the harness, whose calls would lack the key as well, is one notice with both steps. A user
+  who read of the copy alone would start again and only then read of the key.
+- Reason: OpenCode shows a notice for twenty seconds, which is some 75 words at four words a second. Of 177 texts that
+  the two plugins made in a count of their cases, 62 were longer, the longest with 138 words.
+- What it leaves alone: a dialog, which stays until it is answered; the answer to a command; OpenCode's list of
+  settings that Eidnara passes over, which names up to five; and the list of the rejected memories that a user has
+  stated again, which has an id for each, since the command that brings one back takes it.
+- Known limits: a path or a model's name counts as one word, whatever its length. A daemon's reason for a failure is
+  not cut. A key that turns out to be missing behind the notice on the copy is told at the next start. A log that
+  `EIDNARA_LOG_LEVEL` turns off, or keeps for errors alone, does not have what a notice leaves out.
+- Evidence: `packages/opencode-plugin/src/shared/notice-limit.test.ts`, which makes each notice in its cases for both
+  harnesses, `packages/opencode-plugin/src/index-startup-notices.test.ts`, and
+  `packages/pi-plugin/src/index-home-directory-notice.test.ts`.

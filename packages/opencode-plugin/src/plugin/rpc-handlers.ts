@@ -2,7 +2,7 @@ import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { isCompactionEnabled } from "../config/agent-disable";
 import { type ConfigAdmission, compactionOffText } from "../config/fold-authority";
-import type { MemoryOffSource } from "../config/project-security";
+import type { LoadedOffSources } from "../config/project-security";
 import type { EidnaraConfig } from "../config/schema/eidnara";
 import {
     readGitEntry,
@@ -72,6 +72,7 @@ import {
     memoryExtractionNotice,
     memoryOffNotice,
     memoryStatusText,
+    projectCaptureOffText,
 } from "../shared/memory-capture";
 import { beginsWithMemories, blockMemoryCount, countMemories } from "../shared/memory-list";
 import { memoryRoots, shownRootEnd, youngCheckoutNotice } from "../shared/memory-project";
@@ -141,7 +142,9 @@ interface SessionOwner {
     /** The loaded settings, read by key. */
     config: Record<string, unknown>;
     memoryNotice: string | undefined;
-    /** That memory is off since a settings file could not be read. The status is silent on a `false` that somebody wrote. */
+    /** What the status says while capture is off, where the project's file alone turned it off. */
+    projectCaptureOff: string | undefined;
+    /** That memory is off since a settings file could not be read. Where somebody wrote a `false`, this is absent. */
     memoryOffUnread: string | undefined;
     /** Whether this instance hands in what is said in its sessions, its subagents aside. */
     offersCapture: boolean;
@@ -540,7 +543,7 @@ export function buildSidebarSnapshot(
         const summarizing = summarizerRunning(moduleStatus);
 
         const begins = beginsWithMemories(config);
-        const memoryCounts = countMemories(memory?.rows ?? [], Date.now(), begins);
+        const memoryCounts = countMemories(memory ?? { rows: [] }, Date.now(), begins);
         const memoryTruncated = memory?.truncated === true;
         const memoryState = memory ? stateKey(memory.state) : null;
 
@@ -881,7 +884,7 @@ export function registerRpcHandlers(
     rpcServer: EidnaraRpcServer,
     args: {
         directory: string;
-        config: EidnaraConfig & { memoryOffSources?: readonly MemoryOffSource[] };
+        config: EidnaraConfig & LoadedOffSources;
         /** The loader's word on the files that `config` came from. */
         admission: ConfigAdmission;
         client: PluginContext["client"] | null;
@@ -945,7 +948,11 @@ export function registerRpcHandlers(
     const own: SessionOwner = {
         liveSessionState,
         config: rawConfig,
-        memoryNotice: memoryExtractionNotice(config, args.admission),
+        get memoryNotice() {
+            const waits = memoryExtractionNotice(config, args.admission);
+            return waits ?? liveSessionState.unlistedReader;
+        },
+        projectCaptureOff: projectCaptureOffText(config),
         memoryOffUnread: isMemoryOffUnread(config) ? memoryOffNotice(config) : undefined,
         offersCapture: memoryAutoCaptureEnabled(config) && !projectConfigDisabled(),
         ownership: {
@@ -1061,7 +1068,16 @@ export function registerRpcHandlers(
         if (!sessionId) return { error: "unavailable" };
         const { dir, owner } = await locate(sessionId, params.directory);
         const inputs = await loadPollInputs(sessionId, dir, owner, false);
-        if (typeof inputs === "string") return { error: inputs || "status detail unavailable" };
+        const standing = owner?.liveSessionState.standingNotices.get(sessionId);
+        const cause = owner?.foldAuthority && compactionOffText(owner.foldAuthority.startup);
+        const compactionOff = cause && `Compaction is disabled: ${cause}`;
+        if (typeof inputs === "string") {
+            const stillHolds = [owner?.memoryOffUnread, standing, compactionOff]
+                .filter(Boolean)
+                .join("\n\n");
+            const error = inputs || "status detail unavailable";
+            return stillHolds ? { error, stillHolds } : { error };
+        }
         const { foldAuthority } = inputs.ownership;
         const ownership =
             foldAuthority && owner?.foldAuthority
@@ -1082,12 +1098,13 @@ export function registerRpcHandlers(
         );
         // The read that named the directory also recorded, for this instance, whether the session is a child.
         detail.isSubagent ||= liveSessionState.subagentSessions.has(sessionId);
-        const cause = owner?.foldAuthority && compactionOffText(owner.foldAuthority.startup);
-        if (cause) detail.foldAuthorityLines?.push(`- Compaction is disabled: ${cause}`);
+        if (compactionOff) detail.foldAuthorityLines?.push(`- ${compactionOff}`);
+        // What is said in a subagent's session is never taken, whatever a file says.
+        const projectOff = detail.isSubagent ? undefined : owner?.projectCaptureOff;
         const memory = [
             owner?.memoryOffUnread,
-            owner?.liveSessionState.standingNotices.get(sessionId),
-            memoryStatusText(inputs.moduleStatus, owner?.memoryNotice, inputs.queue),
+            standing,
+            memoryStatusText(inputs.moduleStatus, owner?.memoryNotice, projectOff, inputs.queue),
         ].filter((text) => text !== undefined);
         if (memory.length > 0) detail.memoryNotice = memory.join(" ");
         const offers = owner?.offersCapture === true && !detail.isSubagent;

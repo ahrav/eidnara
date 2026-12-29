@@ -35,6 +35,12 @@ slow-timeout = { period = "60s", terminate-after = 2 }
 filter = 'binary(lifecycle_cli) & test(=a_look_that_stalls_withholds_no_refusal)'
 slow-timeout = { period = "60s", terminate-after = 2 }
 
+# This test has a look begin a second behind its question and end behind the asker's two seconds. A stall of a second in
+# between fails it, so it runs with no other test beside it.
+[[profile.default.overrides]]
+filter = 'binary_id(daemon) & test(=tests::capture_consent_tests::a_look_that_began_late_counts_when_its_asker_has_gone)'
+threads-required = 'num-test-threads'
+
 # The planted faults of a client run the release set on twelve real builds at once.
 # The run takes about 25 s on a workstation, beside the test seeder's build, which its bound includes where no test
 # ahead of it built the seeder; at three minutes it ends as a failure.

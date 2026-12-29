@@ -730,7 +730,8 @@ fn parse_request_body<T: DeserializeOwned>(
 }
 
 /// Blocking store jobs that a stop can give up its wait for: those of [`blocking`], the kernel facts sample, the
-/// MemoryReviewer's side renewal and the embedding supervisor's slice. Such a job outlives the wait for it, and it
+/// MemoryReviewer's side renewal, the embedding supervisor's slice and what a look at the user's file does with the store.
+/// Such a job outlives the wait for it, and it
 /// holds the store until it returns. All handlers of one process share the tracker.
 pub(crate) static STORE_JOBS: LazyLock<TaskTracker> = LazyLock::new(TaskTracker::new);
 
