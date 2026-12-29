@@ -5168,12 +5168,21 @@ fn apply_once(
     };
     let coverage_fold_due =
         system_absorb_hard_due || archive_fold_due || published_above_coverage_at_cap;
+    // One cut for the summaries of several runs: a published one waits while the tail behind it is long enough for the
+    // next run, since each cut sends the whole tail anew. The band of Force85 does not wait.
+    let folds_on = scheduler_outcome.pass == scheduler::PassDecision::Execute
+        && m1_signal.max_history_segment_seq > meta_coverage_history_segment_seq(&loaded.meta)
+        && tail_tokens_behind(
+            store.max_history_segment_end_ordinal(&req.session_id)?,
+            &projection,
+            &tag_rows,
+        ) > FOLD_LOW_WATER * context_limit_tokens;
     let ActivationGates {
         hard_fold_requested,
         ordinary_history_summarizer_veto,
     } = activation_gates(&ActivationGateInputs {
         pass: scheduler_outcome.pass,
-        history_summarizer_active: ctx.history_summarizer_active,
+        history_summarizer_active: ctx.history_summarizer_active || folds_on,
         initialized: loaded.meta.initialized,
         soft_refresh_pending: loaded.meta.soft_refresh_pending,
         render_config_changed,
@@ -9217,6 +9226,21 @@ fn load_window_tags(
         .into_iter()
         .map(Arc::new)
         .collect())
+}
+
+/// The part of the window down to which runs go on before their summaries are cut in at once.
+const FOLD_LOW_WATER: f64 = 0.25;
+
+/// The tokens of the numbered blocks behind message `end`.
+fn tail_tokens_behind(end: i64, projection: &FlatProjection, tag_rows: &[Arc<TagRow>]) -> f64 {
+    let tail: HashSet<&str> = (projection.blocks.iter())
+        .filter(|block| i64::try_from(block.ordinal).is_ok_and(|ordinal| ordinal > end))
+        .map(|block| block.id.as_str())
+        .collect();
+    (tag_rows.iter())
+        .filter(|row| tail.contains(row.block_id.as_str()))
+        .map(|row| row.token_count.max(0) as f64)
+        .sum()
 }
 
 /// The lowest tag number of a block behind `coverage`, where the tail has a numbered block.
