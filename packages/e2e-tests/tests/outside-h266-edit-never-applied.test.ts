@@ -20,6 +20,7 @@ import {
     writeTextSession,
 } from "../src/pi-runner/rust-fixture";
 import { createPiIsolatedEnv, detectPiPrereqs } from "../src/pi-runner/spawn";
+import { RustTestHarness } from "../src/rust-harness";
 import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import { detectRustModePrereqs, type HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import {
@@ -2827,6 +2828,86 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
             await mock.stop();
             await stack.stop();
             rmSync(env.baseDir, { recursive: true, force: true });
+        }
+    });
+
+    // OpenCode itself: `opencode serve` with the built plugin, a mock provider and the fixture daemon. A fold is made
+    // by pressure, then OpenCode is killed and started anew, the daemon is started anew, and the session is forked.
+    cell("opencode serve itself", async () => {
+        const h = await RustTestHarness.create({
+            modelContextLimit: 30_000,
+            eidnaraConfig: {
+                history_summarizer: { model: "fixture/deterministic" },
+                execute_threshold_percentage: 25,
+                protected_tags: 1,
+            },
+        });
+        const trace: string[] = [];
+        let turns = 0;
+        /** One prompt in `sessionId`, and what the provider got for it. */
+        const turn = async (sessionId: string, label: string, tokens = 12_000): Promise<void> => {
+            turns += 1;
+            const marker = `marker-${turns}-of-${label}`;
+            h.mock.setDefault({
+                text: `answer to ${marker}`,
+                usage: {
+                    input_tokens: tokens,
+                    output_tokens: 20,
+                    cache_creation_input_tokens: 2_000,
+                },
+            });
+            await h.sendPrompt(sessionId, `${marker}: ${h.ballast(1_200)}`);
+            await Bun.sleep(300);
+            await settled(h.host);
+            const wire = h.lastMainWireSerialized();
+            const first = JSON.stringify(h.lastMainMessages()[0] ?? "");
+            const shown = segmentRanges(first.replace(/\\n/g, "\n"));
+            const raw = [
+                ...new Set([...wire.matchAll(/marker-(\d+)-of-/g)].map(([, n]) => Number(n))),
+            ].sort((a, b) => a - b);
+            const identity = {
+                project_root: h.env.workdir,
+                harness: "opencode",
+                session: sessionId,
+            };
+            const stored = await storedSegments(h.host, identity);
+            const pass = h.readRustPasses().at(-1);
+            trace.push(
+                `${label} turn ${turns}: ${h.lastMainWireBytes()} bytes; history ${first.includes("<session-history></session-history>") ? "empty" : first.includes("<session-history>") ? `${shown.length} summaries (${shown[0] ?? ""}..${shown.at(-1) ?? ""})` : "none"}; markers themselves [${ranges(raw)}]; pass ${pass?.decision}/${pass?.servedFrom}; stored ${stored.length === 0 ? "none" : `${stored[0]?.range}..${stored.at(-1)?.range} (${stored.length})`}; rendered ${await renderedEnd(h.host, identity)}; OpenCode holds ${(await h.listMessages(sessionId)).length} messages`,
+            );
+        };
+        try {
+            const sessionId = await h.createSession();
+            for (let n = 0; n < 10; n += 1) await turn(sessionId, "grow", 3_000 * (n + 1));
+            for (let n = 0; n < 2; n += 1) await turn(sessionId, "folded");
+            await h.restart();
+            for (let n = 0; n < 3; n += 1) await turn(sessionId, "opencode-anew");
+            await h.host.restartHost();
+            await awaitStore(h.host, h.env.workdir);
+            for (let n = 0; n < 3; n += 1) await turn(sessionId, "daemon-anew");
+            const forked = (await (
+                h.client as unknown as {
+                    session: {
+                        fork(args: unknown): Promise<{ data?: { id?: string }; error?: unknown }>;
+                    };
+                }
+            ).session.fork({ path: { id: sessionId }, body: {} })) as {
+                data?: { id?: string };
+                error?: unknown;
+            };
+            const forkId = forked.data?.id;
+            trace.push(
+                `fork: ${forkId ? "a session of its own" : `refused: ${JSON.stringify(forked.error).slice(0, 200)}`}`,
+            );
+            if (forkId) for (let n = 0; n < 3; n += 1) await turn(forkId, "fork");
+            console.log(`[h266] opencode serve itself\n    ${trace.join("\n    ")}`);
+            writeFileSync(
+                OUT,
+                `${JSON.stringify({ harness: "opencode", way: "opencode serve itself: killed and started anew, the daemon anew, a fork", run: 1, trace })}\n`,
+                { flag: "a" },
+            );
+        } finally {
+            await h.dispose();
         }
     });
 });
