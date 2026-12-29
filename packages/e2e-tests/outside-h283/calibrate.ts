@@ -348,6 +348,8 @@ const means = (option("means") ?? "none,keyed,eidnara").split(",") as Means[];
 const fixtureBin = option("fixture") ?? join(REPO, "target/debug/examples/direct_host_fixture");
 const runner = option("runner") ?? join(REPO, "target/debug/examples/eval_runner");
 
+// The plant `slow-2s-client` of the plugins' client passes over the process that has this mark.
+(globalThis as { H283_DRIVER?: true }).H283_DRIVER = true;
 for (const name of ["NO_PROXY", "no_proxy"])
     process.env[name] = [process.env[name], "127.0.0.1", "localhost"].filter(Boolean).join();
 const [ofModel, ofProduct] = both(plant);
@@ -376,7 +378,8 @@ writeFileSync(labelled, split.labels);
 const scoring = Bun.spawnSync([runner, "compare-score", "--run", records, "--labels", labelled, "--out", out]);
 if (scoring.exitCode !== 0) throw new Error(`compare-score: ${scoring.stderr.toString()}`);
 // An arm with a daemon leaves its copies of both harnesses, some 360 MB; the records and the calls stay.
-rmSync(join(dir, "arms"), { recursive: true, force: true });
+// `--keep-arms` leaves them for a look at the logs of the plugin and the daemon.
+if (!process.argv.includes("--keep-arms")) rmSync(join(dir, "arms"), { recursive: true, force: true });
 mkdirSync(dir, { recursive: true });
 const { scores } = JSON.parse(readFileSync(out, "utf8"));
 writeFileSync(

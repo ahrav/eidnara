@@ -1109,6 +1109,12 @@ export class HostClient {
         generation: ConnectionGeneration,
         params: RequestParams,
     ): Promise<RequestTerminal> {
+        // Outside seat h283: a plant behind H283_PLANT, which lands nowhere. Each request of a harness's plugin waits two
+        // seconds more; the driver of a run marks its own process and is passed over.
+        const ofDriver = (globalThis as { H283_DRIVER?: true }).H283_DRIVER === true;
+        if (process.env.H283_PLANT === "slow-2s-client" && !ofDriver) {
+            await new Promise((done) => setTimeout(done, 2_000));
+        }
         // The daemon-binding gate runs before `generation.request` sends any bytes.
         this.assertExpectedDaemon(generation, params.options.expectedDaemonId);
         if (params.options.admissionClass === AdmissionClass.Sheddable) {
