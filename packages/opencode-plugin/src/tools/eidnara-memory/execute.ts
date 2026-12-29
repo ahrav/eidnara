@@ -387,6 +387,13 @@ const WRITE_SERVED = {
     note: "Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.",
 } as const;
 
+/** The `note` of a written memory's answer. `args` are the caller's own, not yet merged with what a target holds, so the clause answers only a reason that the call states and `stored` does not hold. */
+function writeNote(args: EidnaraMemoryArgs, stored: DecisionSpecInput): string {
+    const reason = args.reason?.trim();
+    if (!reason || reason === stored.payload.rationale) return WRITE_SERVED.note;
+    return `${WRITE_SERVED.note} The evidence is stored as this memory's rationale; the reason given beside it is not.`;
+}
+
 /** The answer to a rewrite that the admission policy refuses where the read served a target of the user's, else `undefined`. A memory of capture that is served with no label rests on the user's statement or on an approval, and the daemon refuses to rewrite it; capture replaces one of normal sensitivity alone, so a stricter one is not named here. A labeled row may be protected as well, which it does not tell. An archive names one target and asks for no new rule, so its two ways are the user's marks, in the words of the likely-cause answer. */
 function refusedRewriteText(
     action: EidnaraMemoryAction,
@@ -409,12 +416,13 @@ function refusedRewriteText(
     return `Error: ${rests} on the user's own statement or on an approval, and this tool does not change or archive ${them}; nothing was written. Tell the user the two ways, in a session opened at the root of this project: ${ways} If memory was switched off for this session since this call read the memory, that is the cause instead.`;
 }
 
-/** `objectId` names the written object (the survivor for revise/merge) apart from the retired predecessors that `objects` also lists; `archive` writes none. `targetRows` are the targets as the read ahead of the commit served them, in the caller's order; a refusal alone reads them. */
+/** `objectId` names the written object (the survivor for revise/merge) apart from the retired predecessors that `objects` also lists; `archive` writes none, and has no `note`. `targetRows` are the targets as the read ahead of the commit served them, in the caller's order; a refusal alone reads them. */
 function renderCommit(
     action: EidnaraMemoryAction,
     result: CommitResult,
     targetRows: readonly ReadRow[],
     writtenObjectId?: string,
+    note?: string,
 ): string {
     if (!isAvailable(result)) {
         return (
@@ -431,6 +439,7 @@ function renderCommit(
         commitSeq: result.receipt.commit_seq,
         knownAsOf: result.known_as_of,
         ...(writtenObjectId === undefined ? {} : { objectId: writtenObjectId, ...WRITE_SERVED }),
+        note,
         objects: result.tokens.map((token) => token.object_id),
     });
 }
@@ -665,7 +674,7 @@ function successorSpec(identity: RootedWriteIdentity, successor: ReadRow): Decis
 }
 
 /** Renders a create replay from the row the first delivery wrote. Only `create` uses this: a redelivered generated-expiry create hashes to a different digest, so the daemon answers `operation_key_reused` and no replayed receipt exists to render from; a create touches exactly the object it inserted, so the row alone names the complete affected set. Revise and merge render their replayed probe receipt instead, whose tokens also list the retired predecessors. `knownAsOf` is the row's creating commit because a daemon replay reports the stored receipt's commit sequence as `known_as_of`, not the tip the probe read. */
-function renderReplayedOutcome(action: EidnaraMemoryAction, row: ReadRow): string {
+function renderReplayedOutcome(action: EidnaraMemoryAction, row: ReadRow, note: string): string {
     return JSON.stringify({
         action,
         outcome: "already applied",
@@ -673,6 +682,7 @@ function renderReplayedOutcome(action: EidnaraMemoryAction, row: ReadRow): strin
         knownAsOf: row.object.created_commit_seq,
         objectId: row.object.object_id,
         ...WRITE_SERVED,
+        note,
         objects: [row.object.object_id],
     });
 }
@@ -825,11 +835,11 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 : undefined;
             if (existing) {
                 return replayMatchesRow(args, existing)
-                    ? renderReplayedOutcome(action, existing)
+                    ? renderReplayedOutcome(action, existing, writeNote(args, spec))
                     : `${renderCommit(action, result, [])} ${unmatchedWriteText(spec.object_id)}`;
             }
         }
-        const answer = renderCommit(action, result, [], spec.object_id);
+        const answer = renderCommit(action, result, [], spec.object_id, writeNote(args, spec));
         // A create sent again as a new call stores a second memory, so the answer names the one that an earlier delivery would have stored.
         return stateKey(result.state) === "unavailable:lane_full"
             ? `${answer} If an earlier delivery of this call was stored, its memory is \`${spec.object_id}\`: read it before you send the call again.`
@@ -890,6 +900,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             : redeliveredSuccessor(args, identity, read.rows, [target], generatedExpiry);
         if (replayed) {
             // Absence plus a matching successor only suggests a redelivery; the daemon's receipt ledger proves it. The probe resubmits the committed operation bytes rebuilt from the successor row: a digest match replays before token validation, while an identity reused with a different target hashes differently, answers `operation_key_reused`, and falls through to the ordinary visibility error.
+            const spec = successorSpec(identity, replayed);
             const probe = await client.commit({
                 ...mutation,
                 tokens: [{ object_id: target, known_as_of: 0 }],
@@ -897,12 +908,12 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                     {
                         op: "supersede_decision",
                         replaced_object_id: target,
-                        spec: successorSpec(identity, replayed),
+                        spec,
                     },
                 ],
             });
             if (isAvailable(probe) && probe.receipt.replayed) {
-                return renderCommit(action, probe, [], replayed.object.object_id);
+                return renderCommit(action, probe, [], spec.object_id, writeNote(args, spec));
             }
         }
         const predecessors = requireVisible(read.rows, [target], derivedId("mem", identity, 0));
@@ -929,6 +940,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             await client.revise(target, spec, { ...mutation, sourceKind: lineage.sourceKind }),
             predecessors,
             spec.object_id,
+            writeNote(args, spec),
         );
     }
 
@@ -988,19 +1000,22 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             })),
         });
         if (isAvailable(probe) && probe.receipt.replayed) {
-            return renderCommit(action, probe, [], replayed.object.object_id);
+            return renderCommit(action, probe, [], spec.object_id, writeNote(args, spec));
         }
     }
     const predecessors = requireVisible(read.rows, targets, derivedId("mem", identity, 0));
     const predecessorCategory = requireMergeableCategory(predecessors);
-    // A survivor keeps at most its first target's evidence, so the others' would leave without a word of the caller's.
-    const withEvidence = predecessors.filter((row) => row.decision?.payload.rationale).length;
-    if (predecessorCategory === FINDING_CATEGORY && withEvidence > 1 && !args.evidence?.trim()) {
+    const merged = revisionArgs(args, predecessors);
+    // A survivor keeps one rationale, so a merge that would leave a target's evidence behind asks the caller for it.
+    const kept = rationaleOf(merged);
+    const left = predecessors
+        .filter((row) => !["", kept].includes(row.decision?.payload.rationale.trim() ?? ""))
+        .map((row) => row.object.object_id);
+    if (predecessorCategory === FINDING_CATEGORY && left.length > 0 && !args.evidence?.trim()) {
         throw new MemoryInputError(
-            "merge of findings that each hold evidence requires 'evidence': state what shows the merged memory; the targets' evidence is not combined automatically",
+            `merge of findings requires 'evidence' where a target's evidence would leave with it: ${left.join(", ")} ${left.length === 1 ? "holds" : "hold"} evidence that the merged memory would not keep; state what shows the merged memory; the targets' evidence is not combined automatically`,
         );
     }
-    const merged = revisionArgs(args, predecessors);
     assertEidnaraMemoryWriteShape({ ...merged, action: "revise" });
     const category = merged.category?.trim();
     if (!category) throw new MemoryInputError("merge requires a category");
@@ -1021,5 +1036,6 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         await client.merge(targets, spec, { ...mutation, sourceKind: lineage.sourceKind }),
         predecessors,
         spec.object_id,
+        writeNote(args, spec),
     );
 }

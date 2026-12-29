@@ -30,6 +30,7 @@ interface CommitReply {
     outcome: string;
     objectId: string;
     objects: string[];
+    note: string;
 }
 
 function harness(kernel = new FakeKernel(), projectRoot = PROJECT, sessionId = SESSION) {
@@ -705,8 +706,12 @@ describe("executeEidnaraMemory", () => {
 describe("executeEidnaraMemory evidence", () => {
     const NEEDS_EVIDENCE =
         "a FINDING needs 'evidence'. Say what showed it: a command and its output, a file and its line, or a test.";
-    const MERGE_NEEDS_EVIDENCE =
-        "merge of findings that each hold evidence requires 'evidence': state what shows the merged memory; the targets' evidence is not combined automatically";
+    const mergeNeedsEvidence = (leaving: string) =>
+        `merge of findings requires 'evidence' where a target's evidence would leave with it: ${leaving} evidence that the merged memory would not keep; state what shows the merged memory; the targets' evidence is not combined automatically`;
+    const STORED =
+        "Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.";
+    const REASON_NOT_STORED =
+        "The evidence is stored as this memory's rationale; the reason given beside it is not.";
     const write = async (
         { client, kernel, transport }: ReturnType<typeof harness>,
         action: EidnaraMemoryAction,
@@ -733,10 +738,12 @@ describe("executeEidnaraMemory evidence", () => {
         expect(JSON.parse(await run(client, action, args, call))).toMatchObject({
             outcome: "already applied",
             objectId: reply.objectId,
+            note: reply.note,
         });
         expect(kernel.liveRows()).toEqual(live);
         return {
             objectId: reply.objectId,
+            note: reply.note,
             rationale: kernel.objects.get(reply.objectId)?.decision?.payload.rationale,
         };
     };
@@ -839,22 +846,132 @@ describe("executeEidnaraMemory evidence", () => {
         const commits = () => h.transport.methods().filter((method) => method === "kernel.commit");
         const sent = commits();
         expect(sent.length).toBeGreaterThan(0);
-        for (const without of [
-            {},
-            { evidence: " \n" },
-            { evidence: null },
-            { category: "FINDING", reason: "clarified" },
-            { category: "CONSTRAINTS", reason: "settled" },
-        ]) {
+        const second = `${other.objectId} holds`;
+        for (const [without, leaving] of [
+            [{}, second],
+            [{ evidence: " \n" }, second],
+            [{ evidence: null }, second],
+            [{ category: "FINDING", reason: "clarified" }, second],
+            [
+                { category: "CONSTRAINTS", reason: "settled" },
+                `${merged.objectId}, ${other.objectId} hold`,
+            ],
+        ] as const) {
             const refused = run(h.client, "merge", rawArgs({ ...both, ...without }), "call-4");
             const refusal = await refused.catch((error: unknown) => error);
             expect(refusal).toBeInstanceOf(MemoryInputError);
-            expect((refusal as Error).message).toBe(MERGE_NEEDS_EVIDENCE);
+            expect((refusal as Error).message).toBe(mergeNeedsEvidence(leaving));
         }
         expect(h.kernel.liveRows()).toEqual(live);
         expect(commits()).toEqual(sent);
         const shownTwice = await write(h, "merge", { ...both, evidence: "both runs" }, "call-4");
         expect(shownTwice.rationale).toBe("both runs");
+    });
+
+    /** Seeds one target for each rationale, as `mem_1`, `mem_2` and so on, and answers a merge of them all. */
+    const seedTargets = (rationales: readonly string[], decision_kind = "FINDING") => {
+        const h = harness();
+        const objectIds = rationales.map((rationale, index) => {
+            const object_id = `mem_${index + 1}`;
+            h.kernel.seedDecision({ object_id, decision_kind, summary: "Seeded.", rationale });
+            return object_id;
+        });
+        return { h, merge: { content: "One.", objectIds } };
+    };
+    const turned = { category: "CONSTRAINTS" };
+    const settled = { ...turned, reason: "settled" };
+
+    // Rejects a check that counts the targets with evidence, and one that reads the survivor's category alone.
+    test.each([
+        ["a later target's, by another category", ["", "a run"], turned, "mem_2 holds"],
+        ["a later target's, by a reason", ["", "a run"], settled, "mem_2 holds"],
+        ["a later target's, by a finding", ["", "a run"], { category: "FINDING" }, "mem_2 holds"],
+        ["the first target's, by a reason", ["a run", ""], settled, "mem_1 holds"],
+        [
+            "the first target's, by a blank reason",
+            ["a run", ""],
+            { ...turned, reason: " " },
+            "mem_1 holds",
+        ],
+        ["one of two that differ", ["a run", "a test"], turned, "mem_2 holds"],
+        ["two of three that differ", ["a run", "a test", "a log"], {}, "mem_2, mem_3 hold"],
+        ["two that are equal, by a reason", ["a run", "a run"], settled, "mem_1, mem_2 hold"],
+    ])("a merge that would leave evidence behind is refused: %s", async (_name, rationales, stated, leaving) => {
+        const { h, merge } = seedTargets(rationales);
+        const { tip } = h.kernel;
+        const live = h.kernel.liveRows();
+        // The second delivery is refused as the first is.
+        for (const evidence of [undefined, " \n", undefined]) {
+            await expect(
+                run(h.client, "merge", { ...merge, ...stated, evidence }, "call-1"),
+            ).rejects.toThrow(new MemoryInputError(mergeNeedsEvidence(leaving)));
+        }
+        expect(h.transport.methods()).not.toContain("kernel.commit");
+        expect(h.kernel.tip).toBe(tip);
+        expect(h.kernel.liveRows()).toEqual(live);
+        // The control: the same call with evidence reaches the commit.
+        const shown = { ...merge, ...stated, evidence: "both runs" };
+        expect((await write(h, "merge", shown, "call-1")).rationale).toBe("both runs");
+        expect(h.transport.methods()).toContain("kernel.commit");
+    });
+
+    // Rejects a refusal of every merge of findings.
+    test.each([
+        ["the first target's evidence in a finding", ["a run", ""], {}, "a run"],
+        ["it beside a reason", ["a run", ""], { reason: "clarified" }, "a run"],
+        ["it as another category's reason", ["a run", ""], turned, "a run"],
+        ["nothing where no target holds any", ["", ""], turned, ""],
+        ["a reason where no target holds any", ["", ""], settled, "settled"],
+        ["one text of equal ones in a finding", ["a run", "a run"], {}, "a run"],
+        ["one text of equal ones in another category", ["a run", "a run"], turned, "a run"],
+        ["one text of ones that differ in outer blanks", ["a run\n", "a run"], {}, "a run"],
+    ])("a merge that leaves no evidence behind is applied and stores %s", async (_name, rationales, stated, rationale) => {
+        const { h, merge } = seedTargets(rationales);
+        expect((await write(h, "merge", { ...merge, ...stated }, "call-1")).rationale).toBe(
+            rationale,
+        );
+    });
+
+    test("a merge of memories that are no findings keeps its first target's reason and asks for no evidence", async () => {
+        const { h, merge } = seedTargets(["asked for", "agreed"], "CONSTRAINTS");
+        expect((await write(h, "merge", merge, "call-1")).rationale).toBe("asked for");
+    });
+
+    // Rejects a clause that only a call with both texts gets.
+    test.each([
+        ["create", { category: "FINDING", evidence: "a test", reason: "asked for" }, "a test"],
+        ["create", { ...settled, evidence: "a test" }, "a test"],
+        ["revise", { evidence: "a test", reason: "clarified" }, "a test"],
+        ["revise", { reason: "clarified" }, "a run"],
+        ["merge", { evidence: "a test", reason: "clarified" }, "a test"],
+        ["merge", { reason: "clarified" }, "a run"],
+    ] as const)("the answer to a %s with %o says that the reason is not stored", async (action, stated, rationale) => {
+        const { h, merge } = seedTargets(["a run", ""]);
+        const target = { create: {}, revise: { objectId: "mem_1" }, merge }[action];
+        const args = { content: "New words.", ...target, ...stated };
+        const written = await write(h, action, args, "call-1");
+        expect(written.rationale).toBe(rationale);
+        expect(written.note).toBe(`${STORED} ${REASON_NOT_STORED}`);
+    });
+
+    // Rejects a clause on every write.
+    test.each([
+        ["create", settled],
+        ["create", { category: "FINDING", evidence: "a test" }],
+        ["create", { category: "FINDING", evidence: "a test", reason: " " }],
+        ["create", { category: "FINDING", evidence: "a test", reason: " a test " }],
+        ["revise", settled],
+        ["revise", turned],
+        ["revise", { evidence: "a test" }],
+        ["revise", { reason: "a run" }],
+        ["merge", turned],
+        ["merge", { evidence: "a test" }],
+        ["merge", {}],
+    ] as const)("the answer to a %s with %o, which leaves no reason out, says nothing of one", async (action, stated) => {
+        const { h, merge } = seedTargets(["a run", ""]);
+        const target = { create: {}, revise: { objectId: "mem_1" }, merge }[action];
+        const args = { content: "New words.", ...target, ...stated };
+        expect((await write(h, action, args, "call-1")).note).toBe(STORED);
     });
 
     test("a finding that becomes a memory of another category stores a reason as that category does", async () => {
@@ -910,6 +1027,27 @@ describe("executeEidnaraMemory evidence", () => {
             "That write could not be matched with this request",
         );
         expect(h.kernel.liveRows()).toHaveLength(1);
+    });
+
+    test("a create replay recovered from the row says that the reason is not stored, and its refusal does not", async () => {
+        const h = harness();
+        const args = {
+            category: "REJECTED_APPROACH",
+            antiMemory: ANTI_MEMORY,
+            reason: "asked for",
+            evidence: "a test",
+        };
+        await write(h, "create", args, "call-1");
+        const recovered = async (again: EidnaraMemoryArgs) => {
+            h.kernel.nextCommitState = { kind: "invalid", reason: "operation_key_reused" };
+            return await run(h.client, "create", again, "call-1");
+        };
+        const { outcome, note } = JSON.parse(await recovered(args)) as CommitReply;
+        expect(outcome).toBe("already applied");
+        expect(note).toBe(`${STORED} ${REASON_NOT_STORED}`);
+        expect(await recovered({ ...args, evidence: "another" })).not.toContain(REASON_NOT_STORED);
+        const shown = { ...args, reason: "a test" };
+        expect((JSON.parse(await recovered(shown)) as CommitReply).note).toBe(STORED);
     });
 });
 
