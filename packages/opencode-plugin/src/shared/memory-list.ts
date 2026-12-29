@@ -206,7 +206,7 @@ export interface ListedMemory {
     row: ReadRow;
     result: KernelMemorySearchResult;
     isStale: boolean;
-    /** Whether the daemon holds it as disputed: its user or a session review marked it, or the daemon refuses its approval. */
+    /** Whether the daemon holds it as disputed. Its answer does not say who disputes it (host wire protocol, section 7.12). */
     isDisputed: boolean;
     /** Whether the question for the marks got no answer. */
     unread: boolean;

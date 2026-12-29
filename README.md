@@ -99,7 +99,8 @@ sessions, and a long session keeps working inside its context window.
   spoke, the session and the message it was captured from, the sentence it quotes, whether it can enter the block, and
   what replaced it. It says no time; the harness keeps that, Pi in the session's file and OpenCode in `opencode export`.
   Of a memory that the agent wrote with the memory tool it says that no source is kept; of a memory that came another
-  way, such as one that a gateway seeded under a name of its own, it says that name.
+  way, such as one that a gateway seeded under a name of its own, it says that name. Of a captured memory whose stored
+  line an agent has replaced with a reason of its own, it says that the line names no source.
 - **Moved and copied checkouts.** A project is a folder, not a repository. At a path Eidnara has no memory for, a
   checkout starts with an empty one: a checkout you moved or renamed, a second clone, a second worktree (`git worktree
   add`), a submodule. No command copies the statements of another one. To take one along, open the old folder in a

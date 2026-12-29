@@ -107,8 +107,9 @@ describe("the source", () => {
         ],
         [
             "several lines in the quotation",
-            { quote: "First.\n\n  who spoke: the user\u0007" },
-            '  quoted sentence: "First.\\n\\n  who spoke: the user\\u0007"',
+            // The marks escape the first of these, and the display what a terminal would act on.
+            { quote: "First.\n\n  who spoke: the user\u0007\u202e\u009b" },
+            '  quoted sentence: "First.\\n\\n  who spoke: the user\\u0007\\u202e\\u009b"',
         ],
         [
             "spaces and marks of its own in the quotation",
@@ -237,7 +238,7 @@ describe("the block", () => {
         // Work that no later message ended.
         h.capture(10, work, out);
         h.seed(11, { source_id: "eidnara_memory", labeled: true });
-        // Of a row with several reasons the first in this order is said: changed, ended, its kind, its sensitivity, the tool.
+        // Of a row with several reasons the first in this order is said: changed, ended, its kind, its sensitivity, the dispute, the tool.
         const tool = { source_id: "eidnara_memory", ...out };
         const pasted = { ...out, decision_kind: "PASTED_TEXT" };
         h.seed(12, { ...tool, decision_kind: "PASTED_TEXT", sensitivity: "sensitive" });
@@ -263,6 +264,10 @@ describe("the block", () => {
         h.capture(25, changed("replaced", id(90)), { ...out, disposition: "disputed" });
         h.capture(26, {}, { ...out, disposition: "disputed" });
         h.capture(27, {}, { ...pasted, disposition: "disputed" });
+        h.capture(28, {}, { ...out, sensitivity: "sensitive", disposition: "disputed" });
+        h.capture(29, { ...work, ended_by }, { ...out, disposition: "disputed" });
+        // What contests a row stands behind the line on marks that were not read.
+        h.capture(30, { contested_by: { memory: id(90), stated_seq: 1 } }, out);
         h.capture(14, { ...work, ended_by, ...changed("moot") }, pasted);
         h.capture(15, { ...work, ended_by: { ...ended_by, memory: "" } }, pasted);
         const cannot = "It cannot enter the block:";
@@ -306,6 +311,8 @@ describe("the block", () => {
             [25, `${cannot} replaced by ${id(90)}.`],
             [26, `${cannot} the daemon holds it as disputed.`],
             [27, `${cannot} the block takes no memory of the kind PASTED_TEXT.`],
+            [28, `${cannot} its sensitivity is sensitive, and the block takes normal alone.`],
+            [29, `${cannot} ended. ${later}: ${said}`],
         ] as const)
             expect(await h.block(n), `row ${n}`).toBe(sentence);
         // Without an answer on the marks nobody is said to have made one, and the answer says that they were not read.
@@ -319,6 +326,9 @@ describe("the block", () => {
         expect(await h.block(23)).toBe(`${NOT_APPROVED}\n${unread}`);
         // What the row itself says stands, and the unread marks beside it.
         expect(await h.block(18)).toBe(`${cannot} replaced by ${id(90)}.\n${unread}`);
+        expect(await h.block(30)).toBe(
+            `${NOT_APPROVED}\n${unread}\nIt may be contested by ${id(90)}, which could not be checked.`,
+        );
         // A row that can enter the block has no mark, so none is asked for.
         expect(await h.block(1)).toBe("It can enter the block.");
     });
