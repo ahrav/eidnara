@@ -626,13 +626,15 @@ What a fresh install does:
   back to a project and a model is set, what still waits there is read behind your next message: the seven days hold
   again an hour after that. While you are away, a run that a timer starts, as with `pi -p`, says in its output or in the
   log of the plugin what was dropped in your other projects, and a terminal that you open later says it too, unless the
-  daemon was started anew before that one asked.
+  daemon was started anew before that one asked. `/eidnara-status` says it in each case.
   The status, `eidnara doctor` and setup say that turns wait, and name that key where it is the
   cause. A turn waits as long where the configured model gives no answer about it: with a refused key, where the model
   is too slow, or where the provider refuses that turn and names no reason. In both cases OpenCode and Pi with a UI say
   it unasked, once per process, when the oldest has waited four days. They also say how many were given up, for that
-  reason or because nine tries failed, once a day at most. While no terminal that loads Eidnara is connected to
-  OpenCode, as with its desktop, its web page or an editor, both stand in the log of the plugin alone. Where OpenCode
+  reason or because nine tries failed: once, and once more a day later or more in a new terminal, since the first one can
+  have closed just then. `/eidnara-status` names that number and its days for a week, in every client. While no terminal
+  that loads Eidnara is connected to OpenCode, as with its desktop, its web page or an editor, both notices stand in the
+  log of the plugin alone. Where OpenCode
   does not list the model that a message was to be read by, as behind a sign-in without it or with its provider switched
   off in your own settings, a terminal of OpenCode is told so once for each such model, and `/eidnara-status` says it until
   a message is read again. A session that saves no memories since Eidnara cannot tell where a provider is called is

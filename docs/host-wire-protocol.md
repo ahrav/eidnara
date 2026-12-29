@@ -838,7 +838,8 @@ started and are of other sessions, so that this one does not get them: it shows
 a credential that the daemon has none for (`absent_on_host`, Section 7.2). Their
 own session gets them, and so does one that shows no such credential. On an observational route (Section 8.2) `in_other_sessions` counts each of the `count` sources that is of another session, whenever it was queued, and that session alone gets it. The member
 is absent where there is none.
-`waiting_messages` is absent where none waits.
+`waiting_messages` is absent where none waits. `given_up` and the members beside it say what the queues of all projects,
+harnesses and principals lost in the last days, by the rules of Section 7.9.
 
 `session.status` can also carry `model_usage`, the daemon's observed, settled model runs. Its object has `since_ms` (the daemon's start time in Unix milliseconds) and `session` and `project` arrays; an empty array is omitted, and with neither array the member is omitted. `session` has only a `summary` row for the route's bound project, harness and session. `project` can have `sorting` and `review` rows for its bound project, one per kind. OpenCode leaves the project rows out, without a notice, where no read has named the session's folder and it asked the daemon about a fallback. No observed call means no row, not a zero measurement.
 
@@ -2246,15 +2247,21 @@ work, and is not revived by a new store owner.
 
 The answer to `memory.capture.next` or `memory.capture.submit` can carry `given_up`, a whole number above zero: how many
 sources, of any project, harness and principal, were abandoned or expired, without those that the user dropped or that an
-`erase_project` abandoned (Section 7.17). A part of a split message is one source. The host keeps
-two such counts, one for each audience: the users who see an answer, and the log of a call that is `unattended` (below).
-A source that is given up counts in both. An answer carries the count of its own audience, which begins anew behind it.
-One to a call without `unattended` begins the count of the log anew as well, since what a user was told needs no log.
-One to an unattended call leaves the count of the users as it is, so they are still told of the same sources. Each
-audience gets a number once in 24 hours at most, by an interval of its own, and what is given up in between stays in its
-count. An error carries no number and leaves both counts. Both counts and both intervals are in the memory of the host's
-process, and a restart forgets them. What no answer has carried is told to nobody then. What an unattended answer alone
-has carried stands in that log, and no user is told of it any more. The next number can come at once.
+`erase_project` abandoned (Section 7.17). A part of a split message is one source. `given_up_first_at_ms` and
+`given_up_last_at_ms` stand beside it with the Unix milliseconds at which the first and the last of them was given up.
+The host keeps one count. It ends seven days behind its last source, or behind the last answer to a call without
+`unattended` (below) that carried it, whichever is later, and stays while no such answer has carried its last source. The
+next source begins a count anew then. `session.status` of any session carries the same members for as long as the count is
+kept, and takes nothing.
+
+Two answers to calls without `unattended` carry a count, since the terminal of the first can close before it shows it. One
+answer to an `unattended` call does, and none behind an answer to a call without it, since what a user was told needs no
+log. Each of the two audiences gets a count once in 24 hours at most, by an interval of its own, and a source that is given
+up later begins both anew. An error carries no count and takes none. A client that has shown a user the count with one
+`given_up_last_at_ms` passes over another one with the same. A restart of the host forgets which answers carried a count.
+It reads the count and its two times from the rows of the queue, of which it holds each for 30 days (above), without the
+two members below. `session.status` alone carries that count, until another source is given up.
+
 `given_up_unopened` stands beside `given_up` with how many of its sources expired while they
 waited for their own session: they waited when the daemon was started, a session
 of their harness asked for work that does not get those of others
@@ -2270,20 +2277,20 @@ Both methods take the optional boolean `unattended`, absent for false. A client 
 notice: in `opencode run`; in an OpenCode server while no terminal of Eidnara's plugin is connected to it, be it that of
 `opencode serve` or `web`, to which a run can attach, an editor's or the desktop's; in Pi's print and JSON mode; and in a
 call that it makes behind the close of its drain. It decides that anew for each call. Such an answer carries `given_up` by
-the count of the unattended calls (above), and each id of `rejected_repeats` that no unattended answer has carried since
+the interval of the unattended calls (above), and each id of `rejected_repeats` that no unattended answer has carried since
 the rule was last stated. It takes none of them from what a call without the member is still answered with. What an answer
 to a call without it has carried comes in no unattended one. Any other value of the member is `invalid_params`.
 
 The client names the audience as it sends the call. A call that is on its way when the drain closes, when the last
 terminal leaves an OpenCode server or when the user of Pi goes on to another session counts as one with a user. Its
-answer takes `given_up` and `rejected_repeats` along, though nobody may see them any more, and no later call is answered
-with them. So the host gives each of them to one call with a user at most, and does not know whether the user was shown
-it. A client that still reads such an answer writes the number to its log, and drops the ids of an answer that comes
-behind the close without a line.
+answer takes `rejected_repeats` along, though nobody may see them any more, and no later call is answered with them.
+`given_up` goes to one more call, a day later or more. The host does not know whether the user was shown either. A client
+that still reads such an answer writes the number to its log, and drops the ids of an answer that comes behind the close
+without a line.
 
 The harness tells its user of each number: OpenCode in a toast, Pi in a notification where it has a UI and on stderr in
 print and JSON mode, and both in the plugin log. What an unattended call of OpenCode's was answered with goes to that
-log alone, and its list of memories still names a rule stated again.
+log alone, and its list of memories still names a rule stated again. `/eidnara-status` of both names the count.
 
 The native drain processes at most 160 work items per
 invocation, readings and extraction batches alike. No reading or extraction runs

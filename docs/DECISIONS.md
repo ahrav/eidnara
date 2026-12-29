@@ -2430,10 +2430,8 @@ exception and no precedent.
   in a project that the user comes back to drops what the same turn would have read.
 - The 30 days are those for which the store keeps the identity of a message that was read or dropped. A text that nobody
   asks for lies in the user's own store for longer by it. README says both numbers and names the command that drops it.
-- Known limits: the asks are kept in the memory of the daemon, so behind each start the hour begins anew. The daemon
-  gives the number of losses out to a terminal and, by a count of its own, to the output or the log of a run that nobody
-  watches, each once in 24 hours at most. Both counts are in its memory as well: where it is started anew before a
-  terminal asks, that output or log alone has the number. No notice comes ahead of the 30 days.
+- Known limits: the asks are kept in the memory of the daemon, so behind each start the hour begins anew. No notice comes
+  ahead of the 30 days. The number of losses goes by D134.
 - Evidence: `work_in_one_project_leaves_what_waits_in_another_for_thirty_days` and the two tests behind it in
   `crates/memory-store/src/memory_capture.rs`.
 
@@ -2456,10 +2454,9 @@ exception and no precedent.
 - What does not wait: the answer to a command, the word on a request that waits for a summary, the word on a request
   that the provider refused as too long, and a daemon that did not start, also at the hello of the first terminal. Each
   is about what the user does at that moment, or replaces an earlier word of its kind. Nor does the count of messages
-  that capture gave up on: the daemon gives it to a terminal once, one in 24 hours at most, and an instance that ends
-  would take it along. It takes the place of the notice that stands, as before this entry. The next notice in the queue
-  leaves each of them its time, and so does the short word on a rule stated again, which goes to all terminals where
-  that of the session does not answer.
+  that capture gave up on (D134): an instance that ends would take it along. It takes the place of the notice that
+  stands, as before this entry. The next notice in the queue leaves each of them its time, and so does the short word on
+  a rule stated again, which goes to all terminals where that of the session does not answer.
 - Reason: OpenCode's terminal shows one notice at a time, and a newer one takes the place of the one before it with no
   word to the sender. Several of Eidnara's can come within the first seconds of a session, and it noted each as told. In
   a model with two notices within ten seconds and OpenCode open for ten minutes on the mean, 49 percent of them stood
@@ -2748,3 +2745,32 @@ exception and no precedent.
   in `crates/daemon/src/canonical_memory.rs`; `an_emergency_pass_records_the_set_that_its_answer_has_and_no_other` and
   `an_emergency_pass_whose_rerun_has_no_block_records_none` in
   `crates/daemon/src/use_outcome_writer_tests.rs`.
+
+### D134. What capture gave up on stands in the status for a week, and two answers carry it
+
+- State: in force with the pull request that adds this entry. It adds to D108 and D114.
+- Choice: the daemon keeps one count of the messages that it gave up on, with the times of the first and the last. The
+  status of every client names it for seven days behind the last loss and the last answer that carried it to a user. Two
+  answers that a user sees carry it, a day apart at least, and one answer that only a log sees.
+- Reason: the daemon forgot the count with the first answer that carried it. Where the terminal closed just then, or
+  OpenCode refused the toast, the user heard nothing. In a web page, the desktop or an editor no toast comes, so the log
+  of the plugin alone had it.
+- The second answer is for the terminal that closed at the first. A process that has shown the count passes the second
+  one over, by the time of the last loss. So a user with one open terminal reads the notice once, and one who opens a
+  new terminal each day twice.
+- Rejected: to keep the count until a client says that a user saw it. That was built. No client knows it: a socket that
+  took a frame, a toast call that ran out of time and a status that a dialog reads anew all counted as seen. Two
+  terminals, a late word and one that comes twice each needed a rule of their own.
+- Rejected: an interval in each plugin process in place of the daemon's. A script that runs `pi -p` each hour would print
+  one loss at each run.
+- Cost: the status names for some days what the user has read. The text has the days of the first and the last loss, so a
+  new loss shows.
+- Known limits: the count is one for all projects, harnesses and principals of the account. The daemon that starts next
+  reads the count and its times from the rows of the queue. It does not know which answers carried it, so its status alone
+  names that count, and it cannot say how many waited for their own session or elsewhere. The rows of a session that the
+  user deletes leave that count.
+- Evidence: `what_was_given_up_is_kept_for_a_week_once_a_user_was_told_of_it` in
+  `crates/memory-store/src/memory_capture.rs`, and the tests of "gave up on" and of "a loss" in
+  `packages/opencode-plugin/src/shared/memory-capture-native.test.ts`,
+  `packages/opencode-plugin/src/hooks/context/hook.test.ts` and
+  `packages/pi-plugin/src/index-session-release.test.ts`.
