@@ -170,9 +170,10 @@ sessions, and a long session keeps working inside its context window.
   an edit takes away the summaries of what stood behind it.
   Where Eidnara's daemon does not answer, a request goes out as the harness has it, with nothing new from Eidnara. A
   folded Pi session still has the summary that stands in its own file, and OpenCode can send the form that Eidnara sent
-  last, which holds the project's rules as they were then. A request whose text is well over what the model takes waits
-  for the daemon first, in the same way; both waits together take 90
-  seconds at most. Where the daemon does not come back in that time, no request waits again until it has answered one.
+  last: with its summaries, and without the project's rules where the daemon's start is refused, or the memory store
+  of a daemon that the harness starts does not open, for a reason that stays. A request whose text is well over what
+  the model takes waits for the daemon first, in the same way; both waits together take 90 seconds at most. Where the
+  daemon does not come back in that time, no request waits again until it has answered one.
   Where eight tries that begin at the same message bring no usable summary, the messages stay in the request until the
   provider counts it at 95 percent of the model's limit. Then a note takes the place of the first ones and says which were
   not summarized. Where no count of the request is known, the note comes with the next try. A wrapup writes no note. The
@@ -343,11 +344,11 @@ One daemon can serve your OpenCode and Pi sessions. The session that starts it g
 until `eidnara daemon stop`. Check this condition before you join it from another session:
 
 - **Your harnesses have different Eidnara payloads.** A managed start with a different payload is refused with
-  `native_payload_invalid` or `incompatible_daemon`. Eidnara is off in that session. An open OpenCode session whose own
-  start is refused can go on sending the rules it was last given until the OpenCode that serves it is closed; with
-  `opencode attach` that is the server. Close every OpenCode and Pi, install the same Eidnara release for both
-  harnesses, run `eidnara daemon stop`, and open the harness again. Upgrading just Pi or OpenCode is not an Eidnara
-  payload change.
+  `native_payload_invalid` or `incompatible_daemon`. Eidnara is off in that session. In an open OpenCode session whose
+  own start is refused, each request that meets the refusal goes out without the project's rules, and can still have the
+  summaries that it was last sent, until the OpenCode that serves it is closed; with `opencode attach` that is the
+  server. Close every OpenCode and Pi, install the same Eidnara release for both harnesses, run `eidnara daemon stop`,
+  and open the harness again. Upgrading just Pi or OpenCode is not an Eidnara payload change.
 
 A daemon from before 26 December 2026 can lose turns when you go back to an earlier prompt in Pi and return. If you work
 on behind `/tree` until Eidnara has made a summary there, and then return, the agent can miss turns of the branch that
@@ -1448,9 +1449,10 @@ that the command does not take.
 An erase does not reach the stored history and prompt text of the sessions that were shown the memory, a source
 message that the memory cites, which is stored only where source capture or memory review was turned on, or a page
 that an earlier build freed in the store's file; the contract's section
-[Deployment](docs/portable-contract.md#deployment) says what else the store keeps. An open OpenCode session that Eidnara
-refuses goes on sending the block that it has, with the erased words in it, until you close OpenCode or leave that
-session. A session that typed the text or was shown it keeps it in its stored history; on OpenCode deleting that session
+[Deployment](docs/portable-contract.md#deployment) says what else the store keeps. An open OpenCode session whose own
+start is not refused, but whose requests the daemon refuses, goes on sending the block that it has, with the erased
+words in it, until you close OpenCode or leave that session. A session that typed the text or was shown it keeps it in
+its stored history; on OpenCode deleting that session
 removes that history; on Pi [`/eidnara-forget`](#deleting-what-is-stored-of-one-pi-session) does. Deleting all, as
 [Removing what Eidnara stored](#removing-what-eidnara-stored) says, removes these too. The harness's own transcripts
 and your backups are outside the store. So is a copy that a host made through the gateway's Find and Read, and any other store it wrote that copy into. The same words stated again are stored as a new memory, also where you had
