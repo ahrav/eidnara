@@ -81,3 +81,13 @@ repository's Bedrock peer, whose scripted extractor quotes one sentence of a typ
 `H264_CAPTURE=0` and `1` it shows what the kernel keeps of the rest. It needs `XDG_CACHE_HOME` set to a scratch
 directory, where the harness installs its pinned Pi. Records: `records/tip/oc-cited-off`, `oc-cited-on` and the same
 under `records/prototype-2/` (the run on the branch's fixture).
+
+## A store that the tip left, and two open sessions with different lists
+
+`rig/walk-upgrade.test.ts` (`H264_TIP_BIN`, `H264_PROTO_BIN`): the tip's daemon retires a deleted document's row, then
+the branch's daemon opens the same data root. Record: `records/prototype-2/oc-upgrade`.
+
+`rig/walk-two-lists.test.ts` (`H264_ROUNDS`, the fixture by `EIDNARA_E2E_DIRECT_HOST_FIXTURE_BIN`): a session opens
+under the list of four, the daemon's user file is rewritten with one document off the list while every process goes
+on, a second session opens, and the two compose in turn. Records: `records/tip/oc-two-lists`, `-run2`, `-10-rounds`
+and the same under `records/prototype-2/`.

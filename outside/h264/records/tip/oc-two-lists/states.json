@@ -1,0 +1,601 @@
+[
+ {
+  "who": "S1",
+  "step": "s1.first",
+  "turn": 1,
+  "seconds": 3.8,
+  "live": [
+   "ARCHITECTURE.md",
+   "STRUCTURE.md",
+   "docs/GUIDE.md",
+   "docs/LOCKED.md"
+  ],
+  "showsGuide": true,
+  "requestBytes": 62621,
+  "counters": {
+   "documents_retired": 0,
+   "documents_unchanged": 0,
+   "documents_missing": 0,
+   "documents_unreadable": 0,
+   "documents_refused": 0,
+   "units_published": 5,
+   "completed": 1,
+   "publish_ms_last": 19,
+   "publish_ms_max": 19,
+   "kernel_error": 0
+  },
+  "commits": 3,
+  "causes": {
+   "source capture scope": 1,
+   "source publication": 2
+  },
+  "evidence": [
+   "2385: 1 live, 0 invalidated",
+   "2421: 1 live, 0 invalidated",
+   "2456: 1 live, 0 invalidated",
+   "2492: 1 live, 0 invalidated"
+  ],
+  "objects": {
+   "domain": "2 live, 0 invalidated",
+   "evidence": "5 live, 0 invalidated",
+   "observation": "5 live, 0 invalidated",
+   "scope": "1 live, 0 invalidated"
+  },
+  "sqliteBytes": 1589240,
+  "artifacts": {
+   "files": 5,
+   "bytes": 9837
+  },
+  "attempt": 1
+ },
+ {
+  "who": "S1",
+  "step": "s1.second",
+  "turn": 2,
+  "seconds": 3.9,
+  "live": [
+   "ARCHITECTURE.md",
+   "STRUCTURE.md",
+   "docs/GUIDE.md",
+   "docs/LOCKED.md"
+  ],
+  "showsGuide": true,
+  "requestBytes": 62808,
+  "counters": {
+   "documents_retired": 0,
+   "documents_unchanged": 4,
+   "documents_missing": 0,
+   "documents_unreadable": 0,
+   "documents_refused": 0,
+   "units_published": 7,
+   "completed": 2,
+   "publish_ms_last": 20,
+   "publish_ms_max": 20,
+   "kernel_error": 0
+  },
+  "commits": 5,
+  "causes": {
+   "source capture scope": 1,
+   "source publication": 3,
+   "use outcome served": 1
+  },
+  "evidence": [
+   "2385: 1 live, 0 invalidated",
+   "2421: 1 live, 0 invalidated",
+   "2456: 1 live, 0 invalidated",
+   "2492: 1 live, 0 invalidated"
+  ],
+  "objects": {
+   "domain": "2 live, 0 invalidated",
+   "evidence": "7 live, 0 invalidated",
+   "observation": "7 live, 0 invalidated",
+   "scope": "1 live, 0 invalidated"
+  },
+  "sqliteBytes": 1939440,
+  "artifacts": {
+   "files": 7,
+   "bytes": 9891
+  },
+  "attempt": 1
+ },
+ {
+  "who": "S2",
+  "step": "s2.first",
+  "turn": 3,
+  "seconds": 4.1,
+  "live": [
+   "ARCHITECTURE.md",
+   "STRUCTURE.md",
+   "docs/GUIDE.md",
+   "docs/LOCKED.md"
+  ],
+  "showsGuide": false,
+  "requestBytes": 60122,
+  "counters": {
+   "documents_retired": 0,
+   "documents_unchanged": 7,
+   "documents_missing": 0,
+   "documents_unreadable": 0,
+   "documents_refused": 0,
+   "units_published": 8,
+   "completed": 3,
+   "publish_ms_last": 17,
+   "publish_ms_max": 20,
+   "kernel_error": 0
+  },
+  "commits": 7,
+  "causes": {
+   "source capture scope": 1,
+   "source publication": 4,
+   "use outcome served": 2
+  },
+  "evidence": [
+   "2385: 1 live, 0 invalidated",
+   "2421: 1 live, 0 invalidated",
+   "2456: 1 live, 0 invalidated",
+   "2492: 1 live, 0 invalidated"
+  ],
+  "objects": {
+   "domain": "2 live, 0 invalidated",
+   "evidence": "8 live, 0 invalidated",
+   "observation": "8 live, 0 invalidated",
+   "scope": "1 live, 0 invalidated"
+  },
+  "sqliteBytes": 2273160,
+  "artifacts": {
+   "files": 8,
+   "bytes": 9980
+  },
+  "attempt": 1
+ },
+ {
+  "who": "S2",
+  "step": "s2.second",
+  "turn": 4,
+  "seconds": 4.2,
+  "live": [
+   "ARCHITECTURE.md",
+   "STRUCTURE.md",
+   "docs/GUIDE.md",
+   "docs/LOCKED.md"
+  ],
+  "showsGuide": false,
+  "requestBytes": 60309,
+  "counters": {
+   "documents_retired": 0,
+   "documents_unchanged": 10,
+   "documents_missing": 0,
+   "documents_unreadable": 0,
+   "documents_refused": 0,
+   "units_published": 10,
+   "completed": 4,
+   "publish_ms_last": 14,
+   "publish_ms_max": 20,
+   "kernel_error": 0
+  },
+  "commits": 8,
+  "causes": {
+   "source capture scope": 1,
+   "source publication": 5,
+   "use outcome served": 2
+  },
+  "evidence": [
+   "2385: 1 live, 0 invalidated",
+   "2421: 1 live, 0 invalidated",
+   "2456: 1 live, 0 invalidated",
+   "2492: 1 live, 0 invalidated"
+  ],
+  "objects": {
+   "domain": "2 live, 0 invalidated",
+   "evidence": "10 live, 0 invalidated",
+   "observation": "10 live, 0 invalidated",
+   "scope": "1 live, 0 invalidated"
+  },
+  "sqliteBytes": 2569800,
+  "artifacts": {
+   "files": 8,
+   "bytes": 9980
+  },
+  "attempt": 1
+ },
+ {
+  "who": "S1",
+  "step": "r1.s1.fill7",
+  "turn": 11,
+  "seconds": 5,
+  "live": [
+   "ARCHITECTURE.md",
+   "STRUCTURE.md",
+   "docs/GUIDE.md",
+   "docs/LOCKED.md"
+  ],
+  "showsGuide": true,
+  "requestBytes": 134031,
+  "counters": {
+   "documents_retired": 0,
+   "documents_unchanged": 14,
+   "documents_missing": 0,
+   "documents_unreadable": 0,
+   "documents_refused": 0,
+   "units_published": 24,
+   "completed": 11,
+   "publish_ms_last": 18,
+   "publish_ms_max": 21,
+   "kernel_error": 0
+  },
+  "commits": 15,
+  "causes": {
+   "source capture scope": 1,
+   "source publication": 12,
+   "use outcome served": 2
+  },
+  "evidence": [
+   "2385: 1 live, 0 invalidated",
+   "2421: 1 live, 0 invalidated",
+   "2456: 1 live, 0 invalidated",
+   "2492: 1 live, 0 invalidated"
+  ],
+  "objects": {
+   "domain": "2 live, 0 invalidated",
+   "evidence": "24 live, 0 invalidated",
+   "observation": "24 live, 0 invalidated",
+   "scope": "1 live, 0 invalidated"
+  },
+  "sqliteBytes": 4695720,
+  "artifacts": {
+   "files": 17,
+   "bytes": 80553
+  },
+  "attempt": 1
+ },
+ {
+  "who": "S1",
+  "step": "r1.s1.short1",
+  "turn": 12,
+  "seconds": 5.2,
+  "live": [
+   "ARCHITECTURE.md",
+   "STRUCTURE.md",
+   "docs/GUIDE.md",
+   "docs/LOCKED.md"
+  ],
+  "showsGuide": true,
+  "requestBytes": 103513,
+  "counters": {
+   "documents_retired": 0,
+   "documents_unchanged": 18,
+   "documents_missing": 0,
+   "documents_unreadable": 0,
+   "documents_refused": 0,
+   "units_published": 26,
+   "completed": 12,
+   "publish_ms_last": 17,
+   "publish_ms_max": 21,
+   "kernel_error": 0
+  },
+  "commits": 16,
+  "causes": {
+   "source capture scope": 1,
+   "source publication": 13,
+   "use outcome served": 2
+  },
+  "evidence": [
+   "2385: 1 live, 0 invalidated",
+   "2421: 1 live, 0 invalidated",
+   "2456: 1 live, 0 invalidated",
+   "2492: 1 live, 0 invalidated"
+  ],
+  "objects": {
+   "domain": "2 live, 0 invalidated",
+   "evidence": "26 live, 0 invalidated",
+   "observation": "26 live, 0 invalidated",
+   "scope": "1 live, 0 invalidated"
+  },
+  "sqliteBytes": 4996480,
+  "artifacts": {
+   "files": 18,
+   "bytes": 80600
+  },
+  "attempt": 1
+ },
+ {
+  "who": "S2",
+  "step": "r1.s2.fill7",
+  "turn": 20,
+  "seconds": 6,
+  "live": [
+   "ARCHITECTURE.md",
+   "STRUCTURE.md",
+   "docs/GUIDE.md",
+   "docs/LOCKED.md"
+  ],
+  "showsGuide": false,
+  "requestBytes": 131532,
+  "counters": {
+   "documents_retired": 0,
+   "documents_unchanged": 21,
+   "documents_missing": 0,
+   "documents_unreadable": 0,
+   "documents_refused": 0,
+   "units_published": 42,
+   "completed": 20,
+   "publish_ms_last": 15,
+   "publish_ms_max": 21,
+   "kernel_error": 0
+  },
+  "commits": 24,
+  "causes": {
+   "source capture scope": 1,
+   "source publication": 21,
+   "use outcome served": 2
+  },
+  "evidence": [
+   "2385: 1 live, 0 invalidated",
+   "2421: 1 live, 0 invalidated",
+   "2456: 1 live, 0 invalidated",
+   "2492: 1 live, 0 invalidated"
+  ],
+  "objects": {
+   "domain": "2 live, 0 invalidated",
+   "evidence": "42 live, 0 invalidated",
+   "observation": "42 live, 0 invalidated",
+   "scope": "1 live, 0 invalidated"
+  },
+  "sqliteBytes": 5389840,
+  "artifacts": {
+   "files": 25,
+   "bytes": 151167
+  },
+  "attempt": 1
+ },
+ {
+  "who": "S2",
+  "step": "r1.s2.short1",
+  "turn": 21,
+  "seconds": 6.2,
+  "live": [
+   "ARCHITECTURE.md",
+   "STRUCTURE.md",
+   "docs/GUIDE.md",
+   "docs/LOCKED.md"
+  ],
+  "showsGuide": false,
+  "requestBytes": 101008,
+  "counters": {
+   "documents_retired": 0,
+   "documents_unchanged": 24,
+   "documents_missing": 0,
+   "documents_unreadable": 0,
+   "documents_refused": 0,
+   "units_published": 44,
+   "completed": 21,
+   "publish_ms_last": 17,
+   "publish_ms_max": 21,
+   "kernel_error": 0
+  },
+  "commits": 25,
+  "causes": {
+   "source capture scope": 1,
+   "source publication": 22,
+   "use outcome served": 2
+  },
+  "evidence": [
+   "2385: 1 live, 0 invalidated",
+   "2421: 1 live, 0 invalidated",
+   "2456: 1 live, 0 invalidated",
+   "2492: 1 live, 0 invalidated"
+  ],
+  "objects": {
+   "domain": "2 live, 0 invalidated",
+   "evidence": "44 live, 0 invalidated",
+   "observation": "44 live, 0 invalidated",
+   "scope": "1 live, 0 invalidated"
+  },
+  "sqliteBytes": 5389840,
+  "artifacts": {
+   "files": 25,
+   "bytes": 151167
+  },
+  "attempt": 1
+ },
+ {
+  "who": "S1",
+  "step": "r2.s1.fill2",
+  "turn": 24,
+  "seconds": 6.6,
+  "live": [
+   "ARCHITECTURE.md",
+   "STRUCTURE.md",
+   "docs/GUIDE.md",
+   "docs/LOCKED.md"
+  ],
+  "showsGuide": true,
+  "requestBytes": 103705,
+  "counters": {
+   "documents_retired": 0,
+   "documents_unchanged": 28,
+   "documents_missing": 0,
+   "documents_unreadable": 0,
+   "documents_refused": 0,
+   "units_published": 50,
+   "completed": 24,
+   "publish_ms_last": 25,
+   "publish_ms_max": 25,
+   "kernel_error": 0
+  },
+  "commits": 28,
+  "causes": {
+   "source capture scope": 1,
+   "source publication": 25,
+   "use outcome served": 2
+  },
+  "evidence": [
+   "2385: 1 live, 0 invalidated",
+   "2421: 1 live, 0 invalidated",
+   "2456: 1 live, 0 invalidated",
+   "2492: 1 live, 0 invalidated"
+  ],
+  "objects": {
+   "domain": "2 live, 0 invalidated",
+   "evidence": "50 live, 0 invalidated",
+   "observation": "50 live, 0 invalidated",
+   "scope": "1 live, 0 invalidated"
+  },
+  "sqliteBytes": 5865288,
+  "artifacts": {
+   "files": 27,
+   "bytes": 171329
+  },
+  "attempt": 1
+ },
+ {
+  "who": "S2",
+  "step": "r2.s2.fill2",
+  "turn": 28,
+  "seconds": 7.1,
+  "live": [
+   "ARCHITECTURE.md",
+   "STRUCTURE.md",
+   "docs/GUIDE.md",
+   "docs/LOCKED.md"
+  ],
+  "showsGuide": false,
+  "requestBytes": 101200,
+  "counters": {
+   "documents_retired": 0,
+   "documents_unchanged": 31,
+   "documents_missing": 0,
+   "documents_unreadable": 0,
+   "documents_refused": 0,
+   "units_published": 58,
+   "completed": 28,
+   "publish_ms_last": 18,
+   "publish_ms_max": 25,
+   "kernel_error": 0
+  },
+  "commits": 32,
+  "causes": {
+   "source capture scope": 1,
+   "source publication": 29,
+   "use outcome served": 2
+  },
+  "evidence": [
+   "2385: 1 live, 0 invalidated",
+   "2421: 1 live, 0 invalidated",
+   "2456: 1 live, 0 invalidated",
+   "2492: 1 live, 0 invalidated"
+  ],
+  "objects": {
+   "domain": "2 live, 0 invalidated",
+   "evidence": "58 live, 0 invalidated",
+   "observation": "58 live, 0 invalidated",
+   "scope": "1 live, 0 invalidated"
+  },
+  "sqliteBytes": 5865288,
+  "artifacts": {
+   "files": 29,
+   "bytes": 191491
+  },
+  "attempt": 1
+ },
+ {
+  "who": "S1",
+  "step": "r3.s1.fill2",
+  "turn": 32,
+  "seconds": 7.5,
+  "live": [
+   "ARCHITECTURE.md",
+   "STRUCTURE.md",
+   "docs/GUIDE.md",
+   "docs/LOCKED.md"
+  ],
+  "showsGuide": true,
+  "requestBytes": 103989,
+  "counters": {
+   "documents_retired": 0,
+   "documents_unchanged": 35,
+   "documents_missing": 0,
+   "documents_unreadable": 0,
+   "documents_refused": 0,
+   "units_published": 66,
+   "completed": 32,
+   "publish_ms_last": 20,
+   "publish_ms_max": 25,
+   "kernel_error": 0
+  },
+  "commits": 36,
+  "causes": {
+   "source capture scope": 1,
+   "source publication": 33,
+   "use outcome served": 2
+  },
+  "evidence": [
+   "2385: 1 live, 0 invalidated",
+   "2421: 1 live, 0 invalidated",
+   "2456: 1 live, 0 invalidated",
+   "2492: 1 live, 0 invalidated"
+  ],
+  "objects": {
+   "domain": "2 live, 0 invalidated",
+   "evidence": "66 live, 0 invalidated",
+   "observation": "66 live, 0 invalidated",
+   "scope": "1 live, 0 invalidated"
+  },
+  "sqliteBytes": 5865288,
+  "artifacts": {
+   "files": 31,
+   "bytes": 211653
+  },
+  "attempt": 1
+ },
+ {
+  "who": "S2",
+  "step": "r3.s2.fill2",
+  "turn": 36,
+  "seconds": 8.1,
+  "live": [
+   "ARCHITECTURE.md",
+   "STRUCTURE.md",
+   "docs/GUIDE.md",
+   "docs/LOCKED.md"
+  ],
+  "showsGuide": false,
+  "requestBytes": 101484,
+  "counters": {
+   "documents_retired": 0,
+   "documents_unchanged": 38,
+   "documents_missing": 0,
+   "documents_unreadable": 0,
+   "documents_refused": 0,
+   "units_published": 74,
+   "completed": 36,
+   "publish_ms_last": 17,
+   "publish_ms_max": 25,
+   "kernel_error": 0
+  },
+  "commits": 40,
+  "causes": {
+   "source capture scope": 1,
+   "source publication": 37,
+   "use outcome served": 2
+  },
+  "evidence": [
+   "2385: 1 live, 0 invalidated",
+   "2421: 1 live, 0 invalidated",
+   "2456: 1 live, 0 invalidated",
+   "2492: 1 live, 0 invalidated"
+  ],
+  "objects": {
+   "domain": "2 live, 0 invalidated",
+   "evidence": "74 live, 0 invalidated",
+   "observation": "74 live, 0 invalidated",
+   "scope": "1 live, 0 invalidated"
+  },
+  "sqliteBytes": 6369816,
+  "artifacts": {
+   "files": 33,
+   "bytes": 231815
+  },
+  "attempt": 1
+ }
+]
