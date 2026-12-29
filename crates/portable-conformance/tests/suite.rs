@@ -1181,6 +1181,7 @@ fn a_provider_that_lists_a_capability_and_leaves_its_case_unserved_fails_the_run
 #[test]
 fn a_run_in_which_no_case_passed_fails_and_an_unchecked_case_fails_before_any_call() {
     let mut stub = Stub::new(|_| vec![]);
+    stub.served = vec![1, 2];
     let case: portable_conformance::Case = serde_json::from_str(TWO_BINDS).unwrap();
     let report = run(&mut stub, &[case], HOST_REVISION);
     assert!(matches!(
@@ -1189,6 +1190,8 @@ fn a_run_in_which_no_case_passed_fails_and_an_unchecked_case_fails_before_any_ca
     ));
     assert!(report.listed_but_not_served.is_empty());
     assert!(!report.passed, "a run with nothing passed is not green");
+    // The version counts though its Bind lists nothing and no case is served; the refusal's 2 does not.
+    assert_eq!(Vec::from_iter(report.bound_versions), [1]);
 
     let unchecked = r#"{"name": "t", "steps": [{"put": {"memory": "m", "workspace": "nowhere",
         "category": "c", "summary": "s", "rationale": "r", "writer": "w", "lineage": "l"}}]}"#;
@@ -1217,10 +1220,12 @@ fn a_run_in_which_no_case_passed_fails_and_an_unchecked_case_fails_before_any_ca
 fn the_report_names_the_contract_version_the_build_and_the_host_revision() {
     let report = sample_run(&mut Stub::new(memory_only));
     assert_eq!(report.contract_version, 1);
+    assert_eq!(Vec::from_iter(report.bound_versions.clone()), [1]);
     assert_eq!(report.build, BUILD);
     assert_eq!(report.host_revision, HOST_REVISION);
     let json = serde_json::to_value(&report).unwrap();
     assert_eq!(json["contract_version"], 1);
+    assert_eq!(json["bound_versions"], serde_json::json!([1]));
     assert_eq!(json["build"], BUILD);
     assert_eq!(json["host_revision"], HOST_REVISION);
     assert_eq!(
@@ -1242,6 +1247,11 @@ fn the_report_names_the_contract_version_the_build_and_the_host_revision() {
     assert_eq!(failed["result"], "fail");
     assert_eq!(failed["step"], 3);
     assert!(failed["reason"].is_string(), "{failed}");
+    // A run accepted no version where each Bind is refused, or answered at a version that it did not offer.
+    for fault in [Fault::RefusesBinds, Fault::UnofferedVersion] {
+        let json = serde_json::to_value(sample_run(&mut faulty(fault))).unwrap();
+        assert_eq!(json["bound_versions"], serde_json::json!([]), "{fault:?}");
+    }
 }
 
 #[test]

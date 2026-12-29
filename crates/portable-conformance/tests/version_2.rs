@@ -36,7 +36,10 @@ fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provid
         assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
     }
     assert!(both.passed, "{both:?}");
+    assert_eq!(both.contract_version, 1);
+    assert_eq!(Vec::from_iter(both.bound_versions), [1, 2]);
     let release = run(&mut ScriptedProvider::new(), &cases[own..], "one");
+    assert_eq!(Vec::from_iter(release.bound_versions), [1]);
     assert_eq!(both.cases[own..], release.cases);
     let mut without = ScriptedProvider::both_versions().with_write();
     let without = run(&mut without, &cases[..own], "both");

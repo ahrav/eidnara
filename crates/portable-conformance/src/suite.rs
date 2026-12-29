@@ -6,7 +6,7 @@
 //! and each other call by a provider-set timeout. Behind an answer its gateway may end behind, a provider over a process
 //! first waits a bound of its own for that gateway's exit, ahead of the next call's wait.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use portable_contract::{
@@ -48,6 +48,9 @@ pub(crate) const REQUEST_IDS: &str = "conformance-";
 pub struct Report {
     /// The version of the contract that the release states, whatever versions the run bound.
     pub contract_version: u32,
+    /// The versions of the Bind answers that the run accepted, each once, in rising order, also of a case that then failed
+    /// or was not served. Empty where the run accepted none.
+    pub bound_versions: BTreeSet<u32>,
     /// The build identity the provider supplied.
     pub build: String,
     /// The revision of the host the run served, as the caller passed it in.
@@ -133,6 +136,7 @@ fn report(
     let mut run = Run {
         provider,
         sent: 0,
+        bound: BTreeSet::new(),
         listed: HashSet::new(),
         lacking: Vec::new(),
         issued_handles: HashSet::new(),
@@ -170,6 +174,7 @@ fn report(
             .any(|case| matches!(case.result, CaseResult::Fail { .. }));
     Report {
         contract_version: CONTRACT_VERSION,
+        bound_versions: run.bound,
         build: run.provider.build_identity(),
         host_revision: host_revision.to_owned(),
         cases,
@@ -183,6 +188,9 @@ struct Run<'p> {
     provider: &'p mut dyn Provider,
     /// Request ids sent so far in the run.
     sent: u64,
+    /// Every version an accepted Bind answer of the run bound, also one that listed nothing and so added nothing to
+    /// `listed`.
+    bound: BTreeSet<u32>,
     /// Every capability an accepted Bind answer of the run listed, with the version it bound: a build lists the same for
     /// every binding of one version.
     listed: HashSet<(u32, Needed)>,
@@ -724,6 +732,7 @@ impl Run<'_> {
                 state.handles.insert(bind.gateway.clone(), handle);
                 let grant = Grant::new(bind, Some(bound));
                 state.grants.insert(bind.gateway.clone(), grant);
+                self.bound.insert(bound);
                 self.listed
                     .extend(offered.iter().map(|needed| (bound, needed.clone())));
                 let listing = (offered.clone(), taking);

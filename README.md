@@ -1130,6 +1130,14 @@ runs them on a build of the default branch, whose gateway binds version 2 and li
 the six cases that need one as not served, and which leaves the cases that need `capture`, `select`, `summarize` or
 `edit` not served; they are part of no run against the pinned build of release 1, which binds version 1 alone.
 
+A run's report is the result to keep. `serde_json::to_string_pretty(&report)` writes it as JSON, and three of its
+members name what ran: `contract_version` is the version of the contract that the release states, `build` is the
+name that the provider gave its build, for the pinned build the manifest's `build.sha256`, and `host_revision`
+is the string that `run_dir` was given, which is yours to set: the commit or the release of the host or the
+client that ran the suite. In the crates of the default branch, `bound_versions` lists the versions of the
+contract that the run accepted in the answers to its Binds. Version 2 is a draft until a release publishes it,
+so beside a result that lists 2, note the commit of the checkout whose crates and case files ran.
+
 A client that is a program, in any language, runs through `ThroughProgram`: in the block above, the lines from
 `let mut provider` to `provider.stop().unwrap();` become these.
 
