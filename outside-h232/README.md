@@ -12,7 +12,7 @@ correction, a fold, the session review, a second session with a search and the l
 stopped copy as the README's road for a backup has it. Then 24 places were listed that hold the sentence, a digest of
 it or text written from it, and five acts (correct, a newer rule, expiry, each deleting command, a rebuild) were run
 on equal copies of that state, 43 labs in all, each read back place by place and reader by reader. The two failing
-cells were then run once more on the product's own daemon (`eidnara-host start` of the built payload), on three roots.
+cells were then run once more on the product's own daemon (`eidnara-host start` of the built payload), on four roots.
 
 - `requests/`: the bet, the five parts of the table, the two findings and the idea with their three addenda, the
   report of one breach of a bound, the result and its addendum, and the lead's answers.
@@ -44,7 +44,7 @@ cells were then run once more on the product's own daemon (`eidnara-host start` 
   (each step's answer, with every command line and its output word for word), `logs/<lab>.direct-host.log` (the
   daemon's log), `model-requests/<lab>.jsonl.gz` (every request the scripted model was sent, whole), `runs/`,
   `tables/` (with `open-<lab>.txt` for the open sessions), `tests/` (the runs of the failing tests),
-  `real-daemon/` (the product's own daemon on the roots h1, h2, h3: its log, the counts, the `search status`
+  `real-daemon/` (the product's own daemon on the roots h1 to h4: its log, the counts, the `search status`
   answers), `needles.json`, `rows-day.json`.
 - `failed/`: a test that was tried and not kept, and what came of it.
 
@@ -61,7 +61,7 @@ store of sources, no session review) with `zn`, `bn`, `e3n`, `e1n`, `e5n`, its c
 configuration, and `o4`, `o5`, `o6` the same three kinds where the harness manages the context window (wide and
 erase, standard and erase, standard and reject). On the product's own daemon: `h1` the 31 days with the search index
 admitted, started twice (on a copy, then in place), `h2` the same with no admission records, `h3` the search files
-removed.
+removed, `h4` the search files, the seeds and the selection file removed (the projection comes back).
 
 The first eleven labs were started from a state that my own scan had opened in place, which left a log beside the
 seed's database: the daemon refused that seed ("generation contains an unlisted file") and built no projection. They
