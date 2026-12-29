@@ -32,12 +32,12 @@ Daemon side:
 
 Host wire and application:
 
-- `ROUTE_LANES` (`packages/opencode-plugin/src/shared/kernel-client/wire.ts:544`)
-  names `exact`, `lexical`, `dense`. `RouteEntry` (`:561`) carries
-  `occurrence_id`, `position`, the contributing `lanes` (`:566`), and a
+- `ROUTE_LANES` (`packages/opencode-plugin/src/shared/kernel-client/wire.ts:546`)
+  names `exact`, `lexical`, `dense`. `RouteEntry` (`:563`) carries
+  `occurrence_id`, `position`, the contributing `lanes` (`:568`), and a
   `canonical` reference whose `causality` names the claim's causal class. The
-  fused payload carries one `LaneStatus` per lane (`:575`, `:581`).
-- `wire.test.ts:565` parses a lexical status of `incomplete` with reason
+  fused payload carries one `LaneStatus` per lane (`:577`, `:583`).
+- `wire.test.ts:576` parses a lexical status of `incomplete` with reason
   `common_terms` and `also: ["rank_budget"]`; it exercises status parsing,
   not an entry with a lexical lane.
 - `searchThroughRoute`
@@ -139,7 +139,7 @@ is unset.
 - Sources examined: `payload-fused-search.test.ts:18`, `:32`, `:38`, `:44`,
   `:50`, `:51`, `:169-180`; `payload-gateway-memory.test.ts:54-57`;
   `route-search.test.ts:71`, `:94`, `:101`, `:103`, `:105`;
-  `eidnara-search.test.ts:123`, `:143`; `wire.test.ts:565`;
+  `eidnara-search.test.ts:123`, `:143`; `wire.test.ts:576`;
   `query_route_handler.rs:317`.
 - Findings: the payload suite asserts `lanes=dense` for the queries whose
   words are disjoint from their memories (`payload-fused-search.test.ts:32`),

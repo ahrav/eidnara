@@ -303,7 +303,7 @@ export function isCaptureRow(row: ReadRow): boolean {
 }
 
 /** The record that capture keeps in the rationale of its row (host wire protocol, sections 7.9 and 7.13): a JSON object whose `source` is capture's. `undefined` for every other row and rationale, such as the reason of an agent that revised a captured memory. */
-function captureRecordOf(row: ReadRow): Record<string, unknown> | undefined {
+export function captureRecordOf(row: ReadRow): Record<string, unknown> | undefined {
     if (!row.decision || !isCaptureRow(row)) return undefined;
     try {
         const parsed: unknown = JSON.parse(row.decision.payload.rationale);
