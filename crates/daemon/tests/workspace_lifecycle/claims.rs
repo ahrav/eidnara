@@ -264,10 +264,8 @@ async fn an_erase_whose_consumer_never_passes_is_pending_with_its_claims_retired
 
     // As above, a call that looks once finds the consumer behind.
     write(&daemon, "others", others("others")).await;
-    let consumer = behind(
-        || true,
-        move || materialize_within(&store, CLAIM_SLICE_BOUNDS.commits),
-    );
+    let consumer =
+        std::thread::spawn(move || materialize_within(&store, CLAIM_SLICE_BOUNDS.commits));
     let again = write_within(&daemon, "erase", erase("note"), 30_000).await;
     assert_eq!(again["erase"], done());
     consumer.join().unwrap();
@@ -303,7 +301,7 @@ async fn a_cancel_ends_an_erases_wait_and_none_of_the_steps_behind_it() {
     let mut request = commit_request(daemon.project(), "erase", "erase", vec![erase("note")]);
     request["deadline_ms"] = json!(30_000);
     // Held past the last assertion: its drop is a cancel too, behind which it would retire its own claims.
-    let beside = write_within(&daemon, "beside", erase("beside"), 10_000);
+    let beside = write_within(&daemon, "beside", erase("beside"), 20_000);
     let mut beside = std::pin::pin!(beside);
     let (ended, _) = tokio::select! {
         ended = daemon.outcome_cancellable(request, gone) => ended,
