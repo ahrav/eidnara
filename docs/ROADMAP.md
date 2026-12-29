@@ -163,10 +163,16 @@ these hold on `main`:
   rules into a later session than the release before, and the cause is not found. Its page has the readings.
 - 2026-12-28: what a user typed last is kept in a kill of Pi and a quit of OpenCode, a notice that comes once waits for its
   turn, memories are sorted only where they can outgrow a block, and setup and the statuses say what is so (#2038).
+- 2026-12-28: release `eidnara-2026.12.28.2` is cut from 873e59cb3, and `eidnara-2026.12.28.3` from 0e915779a. A session
+  that could be given no more summaries and memory says so and says why, and in most cases goes on by itself.
+- 2026-12-28: the seventh release is cut from a932e6fb7. A section sign and its number stay in the agent's answers in
+  OpenCode (#2180). Words of the user stay in older messages beside another plugin's marker (#2141, #2171). The memory
+  list, the mark and the status say when a rule is stale (#2124). A command deletes all memory of one project and refuses
+  a folder below its root (#2194). The page of each release has its readings and its known limits.
 
 ## Next, in order
 
-1. Deliver the campaign rsw-mem1's landed work as pull requests (D15), each with its held-out grades when they stand.
+1. Take the pieces that the campaign rsw-mem1 left behind (D131), the cures of faults that users have first.
 2. Take the first item of the list below.
 3. The next change that is worth an evaluator's run: a statement keeps the sentence ahead of it that says what it is
    about. Today "Merge nothing into it after that." reaches a later session without the name of the branch. It changes
