@@ -1271,7 +1271,7 @@ const RELEASE_1_FORMAT: &str = "1 7a3a869af2d00c1767c0e578ef065b4241255920c2510d
 
 /// RM5. A store that the build of `contract-release-1` wrote, laid down here from literals, opens with no row
 /// rewritten; every key, revision and text reads as it was to a route that names a principal and to one that names
-/// none, each record with no author, for the whole workspace; and its lineage, which is not the memory tool's, goes on
+/// none, each record with no author and none it applies to; and its lineage, which is not the memory tool's, goes on
 /// under the same scope from the route that names none.
 #[tokio::test]
 async fn an_earlier_store_reads_back_as_it_was() {
