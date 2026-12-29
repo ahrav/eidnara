@@ -2737,8 +2737,8 @@ outlives its task: each such fact the plan names as a replacement stays live and
 labeled correction, contested by it (below), and as a replacement the labeled commit supersedes or retires only a named
 fact that is itself labeled; live work in progress that the plan names is ended in either attempt (below), since ending
 it needs no approval. Every other captured fact remains labeled model inference for explicit search, not human approval
-or automatic-context eligibility; the one text of such a fact that reaches automatic context is the bounded, quoted
-excerpt on a contested statement's line (below). Each reference memory offered to the extractor carries
+or automatic-context eligibility; the texts of such a fact that reach automatic context are the bounded, quoted
+excerpts on a contested statement's line and in a line of `CHANGED_SINCE_STATED` (below). Each reference memory offered to the extractor carries
 `user_statement`, true when the Kernel serves it on automatic surfaces, which a user's recorded statement is, and
 `current_work: true` when it is live work in progress. A proposal that names `duplicate_of` writes no fact, with three
 exceptions, may still record a contest through the fact it duplicates, and can settle a contest when it is the user's
@@ -2777,17 +2777,19 @@ composes m0 behind a summary, the block can have a lasting fact of the session's
 send behind that summary. These facts take a quarter of the budget at most, the newest first, and they stand ahead of
 the others in it: work in progress gives way first, and then the last facts of the order. A line that finds no room is
 passed over, so a shorter one behind it can stay. The newest 64 that a block may
-hold are fitted, whatever else the session recorded for the search alone, and the line that tells of more counts none of
+hold are fitted, and behind them the older ones that had a line, for 64 lines at most, whatever else the session
+recorded for the search alone, and the line that tells of more counts none of
 these facts. A summary that takes such a message away composes m0 anew for that, with the `materialize_reason`
 `coverage_fold` where no other reason composes it. Between two compositions the ones that have a line are read again
 by their ids at each pass, so one that is withdrawn or reads otherwise composes the block anew as any other line does,
 and one that has no line waits. The block of such a session also holds the element `<CHANGED_SINCE_STATED>`, under a
 bound of its own outside the budget: one line for each lasting fact of the session's own that had a line in its block
-and has since been replaced, marked stale, disputed or taken out, the newest change first, 8 at most. A line holds the
+and has since been replaced, marked stale, disputed or taken out, the change that a pass found last first, and of those
+it found together the fact stated last, 8 at most. A line holds the
 fact's id and that word; for a replaced fact the id that replaced it, and that fact's text but where the block serves it
-as the session's own statement or the store holds it with the caution `outdated` or `disputed`; for a stale or a
-disputed fact its own text; each text only where the store serves it to the session's reader, and no word of a fact that
-is gone. The ids of these facts stay beside m0 with the ids of the served ones until the bound pushes the oldest out,
+as the session's own statement or the store holds it with the caution `inferred`, `outdated` or `disputed`; for a
+stale or a disputed fact its own text; each text only where the store serves it to the session's reader, and, once the
+lookup has answered, no word of a fact that is gone. The ids of these facts stay beside m0 with the ids of the served ones until the bound pushes the oldest out,
 and a pass asks what became of them by one lookup of their chains.
 Where no summary of Eidnara's stands, as behind a compaction by the harness itself,
 none joins until the next one does. A fact also comes back from a message that the user undid. A fact stays out where
@@ -3445,7 +3447,8 @@ session's observation of the newer value can leave its conversation at a
 fold while the statement stays in its block. The session whose message made
 the statement is delivered neither the statement nor its contest while its
 conversation holds that message, and both once its block has the statement
-(above).
+(above). A line of `CHANGED_SINCE_STATED` can quote it before that, where it
+corrects a fact of the session's own.
 `eidnara_search` renders a contested statement with a line
 `Contested by <fact id>: "<excerpt>"` after its text, the fact id being the
 contesting fact's own result id, shown by the block's rule for a fact id, and the excerpt the same 240-character form
