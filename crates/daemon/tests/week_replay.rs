@@ -411,6 +411,20 @@ fn extraction_answer(prompt: &Value) -> String {
             } else {
                 if let Some(row) = repeat {
                     memory["duplicate_of"] = row["id"].clone();
+                } else if std::env::var_os("WEEK_MODEL_TAKES_THE_LAST_READ_FOR_THE_LAST_SAID")
+                    .is_some()
+                {
+                    // The other reading a model can take: the prompt gives no time, so the message it is asked
+                    // about is the user's newest word, and a stored statement of the topic with another value
+                    // is what it changes.
+                    let changed = existing.iter().find(|row| {
+                        row["can_replace"] == true
+                            && row["user_statement"] == true
+                            && names(&content(row), topic)
+                    });
+                    if let Some(row) = changed {
+                        memory["replaces"] = row["id"].clone();
+                    }
                 }
                 memories.push(memory);
             }
