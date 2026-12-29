@@ -1805,16 +1805,17 @@ says so.
   `"retention":"transient"` to the capability for `host_records`. On a version 1 binding this build omits `retention`,
   as does the pinned build. This build serves no `reference` source. For a candidate returned from `host_records`,
   Find returns the key and revision as sent, and the host rereads a selected record through its own access.
-- The label `outdated` also for work that was ended: a memory that a later statement of the user ended, as a remark
-  that it is finished or a cancellation, and that the product had captured as work in progress and served as approved
-  when that statement came, is served with `outdated` where it would else be served with `inferred`. The gateway
-  decides this label from the record's own stored text, behind the lookup of its key. For such a memory this replaces
-  what the sections above say of `inferred` for an approval that was withdrawn and of `outdated` as the mark of a
-  stale record. It also replaces, for such a memory, the statement above that the label is the caution the provider
-  read from the store's latest state, and the statement above that the label is the caution the provider read for the
-  record. The caller's action for the word stands: use it as history, and look for the current fact. Its key stays its
-  own: a Read of it gives the ended work and names no record that took its place, so a caller that meets the label
-  looks for the current fact with a Find.
+- The label `outdated` also for work that was ended: a memory that the product had captured as work in progress, and
+  that it served as approved when it recorded that a later statement of the user ended it, as a remark that it is
+  finished, a cancellation or a newer plan does, is served with `outdated` where it would else be served with
+  `inferred`. The gateway decides this label from the record's own stored text, behind the lookup of its key. Where it
+  gives `outdated` so, this replaces what the sections above say of `inferred` for an approval that was withdrawn, of
+  `outdated` as the mark of a stale record, and of the label as the caution that the provider read: the provider reads
+  the caution as they say, and makes the label from it and from that text. The caller's action for the word stands:
+  use it as history, and look for the current fact. The end is a correction of the record that keeps its text: its key
+  stays and its revision is another one. While the ended record is the key's served head, a Read of its current pair
+  gives the ended work and names no record that took its place, so a caller that meets the label looks for the current
+  fact with a Find.
 
 ## Deployment
 
