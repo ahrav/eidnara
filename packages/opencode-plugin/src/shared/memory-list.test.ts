@@ -1396,5 +1396,13 @@ describe("the footer", () => {
             '3 memories of /repo/project.\n\nNo page 5: there is 1 page. To list the memories that hold "5", put `--all` ahead of it.\n\n',
         );
         expect(ids(await h.list("list --all 5"))).toEqual([3, 1].map(id));
+
+        h.capture(4, "User stated: The gateway listens on port 5500.", false);
+        const missing = await h.list("list 5500");
+        expect(missing).toContain(
+            '\nNo page 5500: there are 2 pages. To list the memories that hold "5500", put `--all` ahead of it.\n',
+        );
+        expect(ids(missing)).toEqual([]);
+        expect(ids(await h.list("list --all 5500"))).toEqual([id(4)]);
     });
 });
