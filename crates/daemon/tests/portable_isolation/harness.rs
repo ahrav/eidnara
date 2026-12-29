@@ -899,6 +899,16 @@ fn a_search_that_lost_a_file_is_made_again_and_fails_at_the_third() {
         });
         assert_eq!(found, [["ahead"]], "{text}");
     }
+    // A file that is written for longer than three passes take is read once it rests.
+    let (began, writes) = (Instant::now(), Cell::new(1));
+    let found = files_holding(root.path(), &["needle"], |file| {
+        if file.ends_with("listed") && began.elapsed() < Duration::from_millis(200) {
+            writes.set(writes.get() + 1);
+            write("ahead", &needle.repeat(writes.get()));
+        }
+        std::fs::read(file)
+    });
+    assert_eq!(found, [["ahead"]]);
     assert_eq!(listing(&place("gone")), Err(place("gone")));
     let lost = AtomicU64::new(0);
     let failed = failure(AssertUnwindSafe(|| {
