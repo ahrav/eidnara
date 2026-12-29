@@ -44,3 +44,9 @@ the run searches whole and removes.
 One run a cell; the cells say present or absent. The daemon is the repository's direct-host fixture in release profile
 with its deterministic summarizer, not `eidnara-host` from a payload. Memory capture is off. Nothing here is a test of
 the repository: the expected values are read by a person from the tables.
+
+## Later additions
+
+- `run-bang-oc.ts`: the person's own command in OpenCode (`POST /session/:id/shell`), beside `run-bang.ts` for Pi.
+- `run-report.ts`: a subagent runs the listed tool and reports its output word for word; the report is the result of
+  `task`. Reports: `reports/bang-oc-tip`, `reports/report-tip`.

@@ -1,0 +1,608 @@
+{
+ "run": {
+  "harness": "oc",
+  "arm": "U",
+  "kind": "08bomnul",
+  "T": "zqoU08nitqnw",
+  "W": "nbweuirwz8",
+  "W2": "nba573ysmh"
+ },
+ "sizes": {
+  "bytes": 71,
+  "chars": 69
+ },
+ "commit": "467b11a0b",
+ "phases": {
+  "A": {
+   "scanned": 11049,
+   "bytes": 198722256,
+   "files": [
+    {
+     "path": "opencode-e2e-my95guqabxhk/data/eidnara/context/store.db-wal",
+     "size": 1845792,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 5,
+       "shapes": {
+        "plain": 5
+       },
+       "sample": "one..line two.nbweuirwz8 nba573ysmh.nul.zqoU08nitqnwa\"Qv7.end......I.M.....ses_d3c8a5b93ffejy"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 5,
+       "shapes": {
+        "other: nba": 5
+       },
+       "sample": "tool_result%...u.....line one..line two.nbweuirwz8 nba573ysmh.nul.zqoU08nitqnwa\"Qv7.end..."
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 5,
+       "shapes": {},
+       "sample": "%...u.....line one..line two.nbweuirwz8 nba573ysmh.nul.zqoU08nitqnwa\"Qv7.end......I.M....."
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "opencode-e2e-my95guqabxhk/data/eidnara/context/kernel/artifacts/objects/d8/f4f72c88b204bb1d2118469da060613ce467e17fab0709db10f5ce9fc3e5d4",
+     "size": 189,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "plain": 1
+       },
+       "sample": "one..line two.nbweuirwz8 nba573ysmh.nul.zqoU08nitqnwa\"Qv7.end...</task_result>.</task>"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other: nba": 1
+       },
+       "sample": "e probe returned:....line one..line two.nbweuirwz8 nba573ysmh.nul.zqoU08nitqnwa\"Qv7.end..."
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "urned:....line one..line two.nbweuirwz8 nba573ysmh.nul.zqoU08nitqnwa\"Qv7.end...</task_resu"
+      }
+     ],
+     "place": "eidnara-artifacts"
+    },
+    {
+     "path": "opencode-e2e-my95guqabxhk/data/opencode/opencode.db-wal",
+     "size": 2323712,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 51,
+       "shapes": {
+        "json-escaped": 51
+       },
+       "sample": "ne two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7\\u0000end\\r\\n\",\"metadata\":{\"truncat"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 51,
+       "shapes": {
+        "other: nba": 51
+       },
+       "sample": "\":{},\"output\":\"...line one\\r\\nline two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 51,
+       "shapes": {},
+       "sample": "t\":\"...line one\\r\\nline two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7\\u0000end\\r"
+      }
+     ],
+     "place": "harness-store"
+    }
+   ],
+   "numbers": []
+  },
+  "C": {
+   "scanned": 11060,
+   "bytes": 208321265,
+   "files": [
+    {
+     "path": "opencode-e2e-my95guqabxhk/data/eidnara/context/store.db",
+     "size": 1327104,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 5,
+       "shapes": {
+        "plain": 2,
+        "other:'Qv7": 3
+       },
+       "sample": "one..line two.nbweuirwz8 nba573ysmh.nul.zqoU08nitqnwa\"Qv7.end...</task_result>.</task>.!..I.M"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 5,
+       "shapes": {
+        "other: nba": 5
+       },
+       "sample": "e probe returned:....line one..line two.nbweuirwz8 nba573ysmh.nul.zqoU08nitqnwa\"Qv7.end..."
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 5,
+       "shapes": {},
+       "sample": "urned:....line one..line two.nbweuirwz8 nba573ysmh.nul.zqoU08nitqnwa\"Qv7.end...</task_resu"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "opencode-e2e-my95guqabxhk/data/eidnara/context/kernel/artifacts/objects/d8/f4f72c88b204bb1d2118469da060613ce467e17fab0709db10f5ce9fc3e5d4",
+     "size": 189,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "plain": 1
+       },
+       "sample": "one..line two.nbweuirwz8 nba573ysmh.nul.zqoU08nitqnwa\"Qv7.end...</task_result>.</task>"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other: nba": 1
+       },
+       "sample": "e probe returned:....line one..line two.nbweuirwz8 nba573ysmh.nul.zqoU08nitqnwa\"Qv7.end..."
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "urned:....line one..line two.nbweuirwz8 nba573ysmh.nul.zqoU08nitqnwa\"Qv7.end...</task_resu"
+      }
+     ],
+     "place": "eidnara-artifacts"
+    },
+    {
+     "path": "opencode-e2e-my95guqabxhk/data/opencode/opencode.db",
+     "size": 446464,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 9,
+       "shapes": {
+        "json-escaped": 9
+       },
+       "sample": "ne two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7\\u0000end\\r\\n\\n</task_result>\\n</ta"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 9,
+       "shapes": {
+        "other: nba": 9
+       },
+       "sample": "obe returned:\\n...line one\\r\\nline two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 9,
+       "shapes": {},
+       "sample": "d:\\n...line one\\r\\nline two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7\\u0000end\\r"
+      }
+     ],
+     "place": "harness-store"
+    },
+    {
+     "path": "opencode-e2e-my95guqabxhk/data/opencode/opencode.db-wal",
+     "size": 4136512,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 21,
+       "shapes": {
+        "json-escaped": 21
+       },
+       "sample": "ne two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7\\u0000end\\r\\n\\n</task_result>\\n</ta"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 21,
+       "shapes": {
+        "other: nba": 21
+       },
+       "sample": "obe returned:\\n...line one\\r\\nline two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 21,
+       "shapes": {},
+       "sample": "d:\\n...line one\\r\\nline two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7\\u0000end\\r"
+      }
+     ],
+     "place": "harness-store"
+    }
+   ],
+   "numbers": []
+  }
+ },
+ "requests": [
+  {
+   "n": 1,
+   "phase": "A-result",
+   "main": false,
+   "bytes": 2604,
+   "hits": [],
+   "kind": "other"
+  },
+  {
+   "n": 2,
+   "phase": "A-result",
+   "main": true,
+   "bytes": 52480,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 3,
+   "phase": "A-result",
+   "main": true,
+   "bytes": 44338,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 4,
+   "phase": "A-result",
+   "main": true,
+   "bytes": 44669,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "ne two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7\\u0000end\\r\\n\",\"cache_control\":{\"ty"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "ontent\":\"..2.. ...line one\\r\\nline two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "2.. ...line one\\r\\nline two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7\\u0000end\\r"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 5,
+   "phase": "A-result",
+   "main": true,
+   "bytes": 53025,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "ne two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7\\u0000end\\r\\n\\n</task_result>\\n</ta"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "obe returned:\\n...line one\\r\\nline two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "d:\\n...line one\\r\\nline two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7\\u0000end\\r"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 6,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 53172,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "ne two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7\\u0000end\\r\\n\\n</task_result>\\n</ta"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "obe returned:\\n...line one\\r\\nline two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "d:\\n...line one\\r\\nline two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7\\u0000end\\r"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 7,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 63377,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "ne two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7\\u0000end\\r\\n\\n</task_result>\\n</ta"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "obe returned:\\n...line one\\r\\nline two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "d:\\n...line one\\r\\nline two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7\\u0000end\\r"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 8,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 73582,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "ne two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7\\u0000end\\r\\n\\n</task_result>\\n</ta"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "obe returned:\\n...line one\\r\\nline two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "d:\\n...line one\\r\\nline two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7\\u0000end\\r"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 9,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 83788,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "ne two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7\\u0000end\\r\\n\\n</task_result>\\n</ta"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "obe returned:\\n...line one\\r\\nline two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "d:\\n...line one\\r\\nline two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7\\u0000end\\r"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 10,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 93995,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "ne two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7\\u0000end\\r\\n\\n</task_result>\\n</ta"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "obe returned:\\n...line one\\r\\nline two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "d:\\n...line one\\r\\nline two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7\\u0000end\\r"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 11,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 104202,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "ne two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7\\u0000end\\r\\n\\n</task_result>\\n</ta"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "obe returned:\\n...line one\\r\\nline two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "d:\\n...line one\\r\\nline two\\rnbweuirwz8 nba573ysmh\\nnul\\u0000zqoU08nitqnwa\\\"Qv7\\u0000end\\r"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 12,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 103463,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 13,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 72794,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 14,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 72794,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 15,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 72794,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 16,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 72795,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 17,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 62740,
+   "hits": [],
+   "kind": "main"
+  }
+ ],
+ "notes": [
+  "a subagent's report of a listed tool's result; listed tool: none",
+  "the subagent's request held the result: true",
+  "script reached step 3 of 3",
+  "log lines on transient: "
+ ]
+}

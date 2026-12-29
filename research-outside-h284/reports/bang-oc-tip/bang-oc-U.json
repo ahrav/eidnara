@@ -1,0 +1,471 @@
+{
+ "run": {
+  "harness": "oc",
+  "arm": "U",
+  "kind": "09split",
+  "T": "zqoU098272wm",
+  "W": "nbwssrf7cg",
+  "W2": "nbarfjjga4"
+ },
+ "sizes": {
+  "bytes": 51,
+  "chars": 51
+ },
+ "commit": "467b11a0b",
+ "phases": {
+  "A": {
+   "scanned": 7397,
+   "bytes": 141000416,
+   "files": [
+    {
+     "path": "opencode-e2e-my95dfwhqodo/data/eidnara/context/store.db-wal",
+     "size": 1223672,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "plain": 1
+       },
+       "sample": "a made-up line that the person printed: zqoU098272wma\"Qv7 nbwssrf7cg.V..I.M....ses_d3c8cd190f"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other:.V..": 1
+       },
+       "sample": "t the person printed: zqoU098272wma\"Qv7 nbwssrf7cg.V..I.M....ses_d3c8cd190ffeugoB1fitoSiGh"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "opencode-e2e-my95dfwhqodo/data/eidnara/context/kernel/artifacts/objects/c0/2d74e91839d19faa91d5342f87763b1280542fdbe6731764fe39978961e368",
+     "size": 69,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "plain": 1
+       },
+       "sample": "a made-up line that the person printed: zqoU098272wma\"Qv7 nbwssrf7cg."
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other:.": 1
+       },
+       "sample": "t the person printed: zqoU098272wma\"Qv7 nbwssrf7cg."
+      }
+     ],
+     "place": "eidnara-artifacts"
+    },
+    {
+     "path": "opencode-e2e-my95dfwhqodo/data/opencode/opencode.db-wal",
+     "size": 1293712,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 26,
+       "shapes": {
+        "json-escaped": 26
+       },
+       "sample": "a made-up line that the person printed: zqoU098272wma\\\"Qv7 nbwssrf7cg\\n\"}}}.C..III...7prt_2c3"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 26,
+       "shapes": {
+        "other:\\n\"}": 20,
+        "other:\\n\",": 6
+       },
+       "sample": " the person printed: zqoU098272wma\\\"Qv7 nbwssrf7cg\\n\"}}}.C..III...7prt_2c3733376001d1AxHXL"
+      }
+     ],
+     "place": "harness-store"
+    }
+   ],
+   "numbers": []
+  },
+  "C": {
+   "scanned": 7408,
+   "bytes": 151637058,
+   "files": [
+    {
+     "path": "opencode-e2e-my95dfwhqodo/data/eidnara/context/store.db",
+     "size": 1024000,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 4,
+       "shapes": {
+        "plain": 1,
+        "other:'Qv7": 3
+       },
+       "sample": "a made-up line that the person printed: zqoU098272wma\"Qv7 nbwssrf7cg.V..I.M....ses_d3c8cd190f"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 4,
+       "shapes": {
+        "other:.V..": 1,
+        "other:\"; A": 3
+       },
+       "sample": "t the person printed: zqoU098272wma\"Qv7 nbwssrf7cg.V..I.M....ses_d3c8cd190ffeugoB1fitoSiGh"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "opencode-e2e-my95dfwhqodo/data/eidnara/context/store.db-wal",
+     "size": 4276592,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other:'Qv7": 1
+       },
+       "sample": "a made-up line that the person printed: zqoU098272wma'Qv7 nbwssrf7cg\"; A plain turn behind it"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other:\"; A": 1
+       },
+       "sample": "t the person printed: zqoU098272wma'Qv7 nbwssrf7cg\"; A plain turn behind it.; ok; fold tur"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "opencode-e2e-my95dfwhqodo/data/eidnara/context/kernel/artifacts/objects/c0/2d74e91839d19faa91d5342f87763b1280542fdbe6731764fe39978961e368",
+     "size": 69,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "plain": 1
+       },
+       "sample": "a made-up line that the person printed: zqoU098272wma\"Qv7 nbwssrf7cg."
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other:.": 1
+       },
+       "sample": "t the person printed: zqoU098272wma\"Qv7 nbwssrf7cg."
+      }
+     ],
+     "place": "eidnara-artifacts"
+    },
+    {
+     "path": "opencode-e2e-my95dfwhqodo/data/opencode/opencode.db",
+     "size": 491520,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 7,
+       "shapes": {
+        "json-escaped": 7
+       },
+       "sample": "a made-up line that the person printed: zqoU098272wma\\\"Qv7 nbwssrf7cg\\n\"},\"output\":\"a made-up"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 7,
+       "shapes": {
+        "other:\\n\"}": 6,
+        "other:\\n\",": 1
+       },
+       "sample": " the person printed: zqoU098272wma\\\"Qv7 nbwssrf7cg\\n\"},\"output\":\"a made-up line that the p"
+      }
+     ],
+     "place": "harness-store"
+    },
+    {
+     "path": "opencode-e2e-my95dfwhqodo/data/opencode/opencode.db-wal",
+     "size": 4132392,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 14,
+       "shapes": {
+        "json-escaped": 14
+       },
+       "sample": "a made-up line that the person printed: zqoU098272wma\\\"Qv7 nbwssrf7cg\\n\"},\"output\":\"a made-up"
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 14,
+       "shapes": {
+        "other:\\n\"}": 14
+       },
+       "sample": " the person printed: zqoU098272wma\\\"Qv7 nbwssrf7cg\\n\"},\"output\":\"a made-up line that the p"
+      }
+     ],
+     "place": "harness-store"
+    }
+   ],
+   "numbers": []
+  }
+ },
+ "requests": [
+  {
+   "n": 1,
+   "phase": "A-result",
+   "main": true,
+   "bytes": 52874,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "a made-up line that the person printed: zqoU098272wma\\\"Qv7 nbwssrf7cg\\n\",\"cache_control\":{\"ty"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other:\\n\",": 1
+     },
+     "sample": " the person printed: zqoU098272wma\\\"Qv7 nbwssrf7cg\\n\",\"cache_control\":{\"type\":\"ephemeral\"}"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 2,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 63079,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "a made-up line that the person printed: zqoU098272wma\\\"Qv7 nbwssrf7cg\\n\"},{\"type\":\"text\",\"tex"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other:\\n\"}": 1
+     },
+     "sample": " the person printed: zqoU098272wma\\\"Qv7 nbwssrf7cg\\n\"},{\"type\":\"text\",\"text\":\"..4.. A plai"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 3,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 73284,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "a made-up line that the person printed: zqoU098272wma\\\"Qv7 nbwssrf7cg\\n\"},{\"type\":\"text\",\"tex"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other:\\n\"}": 1
+     },
+     "sample": " the person printed: zqoU098272wma\\\"Qv7 nbwssrf7cg\\n\"},{\"type\":\"text\",\"text\":\"..4.. A plai"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 4,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 83490,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "a made-up line that the person printed: zqoU098272wma\\\"Qv7 nbwssrf7cg\\n\"},{\"type\":\"text\",\"tex"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other:\\n\"}": 1
+     },
+     "sample": " the person printed: zqoU098272wma\\\"Qv7 nbwssrf7cg\\n\"},{\"type\":\"text\",\"text\":\"..4.. A plai"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 5,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 93697,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "a made-up line that the person printed: zqoU098272wma\\\"Qv7 nbwssrf7cg\\n\"},{\"type\":\"text\",\"tex"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other:\\n\"}": 1
+     },
+     "sample": " the person printed: zqoU098272wma\\\"Qv7 nbwssrf7cg\\n\"},{\"type\":\"text\",\"text\":\"..4.. A plai"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 6,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 103904,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "a made-up line that the person printed: zqoU098272wma\\\"Qv7 nbwssrf7cg\\n\"},{\"type\":\"text\",\"tex"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other:\\n\"}": 1
+     },
+     "sample": " the person printed: zqoU098272wma\\\"Qv7 nbwssrf7cg\\n\"},{\"type\":\"text\",\"text\":\"..4.. A plai"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 7,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 113878,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "a made-up line that the person printed: zqoU098272wma\\\"Qv7 nbwssrf7cg\\n\"},{\"type\":\"text\",\"tex"
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other:\\n\"}": 1
+     },
+     "sample": " the person printed: zqoU098272wma\\\"Qv7 nbwssrf7cg\\n\"},{\"type\":\"text\",\"text\":\"A plain turn"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 8,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 113496,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 9,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 72716,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 10,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 72620,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 11,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 72621,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 12,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 62566,
+   "hits": [],
+   "kind": "main"
+  }
+ ],
+ "notes": [
+  "the person's own command in OpenCode; listed tool: none; marker a by the person's command",
+  "the person's command answered 200: {\"info\":{\"id\":\"msg_2c37333770010VdVVQDSFVWAWL\",\"sessionID\":\"ses_d3c8cd190ffeugoB1fitoSiGhL\",\"role\":\"assistant\",\"time\":{\"created\":1798575436663,\"completed\":1798575436702},\"parentID\":\"msg_2c3733375001ELm5V5BxHwZRU7\",\"modelID\":\"mock-sonnet\",\"providerID\":\"mock-anthropic\",\"mode\":\"build\",\"agent\":\"build\",\"path\":{\"cwd\":\"/data/tsw/tmp/h284.RwHiOt/r/cU/opencode-e2e-my95dfwhqodo/work\",\"root\":\"/\"},\"cost\":0,\"tokens\":{\"input\":0,\"output\":0,\"reasoning\":0,\"cache\":{\"read\":0,\"write\":0}}},\"parts\":[{\"id\":\"prt_2c3733",
+  "log lines on transient: "
+ ]
+}
