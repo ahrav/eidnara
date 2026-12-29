@@ -204,16 +204,17 @@ sessions, and a long session keeps working inside its context window.
   was shown, stay in that store until the store is removed. Where Eidnara manages the context window, those stored
   messages hold the text of the session's messages and of the results of its tool calls, the body of a file that the
   agent read among them, as sent, with secrets redacted; the model's reasoning and what a tool was called with are not
-  in them. Deleting the session in OpenCode ends them; on Pi nothing does short of removing the store. With no
-  summarizer model, or with `compaction.enabled` at `false` when the harness started, no more of them are stored. What
-  you type can still wait in the queue for memory, as [Install](#install) says. The summaries of a session that Eidnara
-  folded are stored too, as the summarizer model wrote them, and can repeat what you typed; they end with the messages
-  at the latest. A note that the agent wrote with `eidnara_note` and dismissed stays in the Memory Store. The agent can
-  still read it, with the `dismissed` or `all` filter of that tool, but does not by default, and you have no command for
-  it. The text of a session's notes also stays when that session is deleted. Deleting a session leaves a note's text in
-  the store's record of changes, and no command removes it alone. All of it at once can be deleted, as [Removing what
-  Eidnara stored](#removing-what-eidnara-stored) says. A session that you delete in OpenCode while the daemon cannot
-  answer is deleted in Eidnara at the end of a later turn there. The harness's own transcripts and any
+  in them. Deleting the session in OpenCode ends them; on Pi nothing does short of removing the store, with every
+  project in it. With no summarizer model, or with `compaction.enabled` at `false` when the harness started, no more of
+  them are stored. What you type can still wait in the queue for memory, as [Install](#install) says. The summaries of a
+  session that Eidnara folded are stored too, as the summarizer model wrote them, and can repeat what you typed; they
+  end with the messages at the latest. A note that the agent wrote with `eidnara_note` and dismissed stays in the Memory
+  Store. The agent can still read it, with the `dismissed` or `all` filter of that tool, but does not by default, and
+  you have no command for it. The text of a session's notes also stays when that session is deleted. Deleting a session
+  leaves a note's text in the store's record of changes, and no command removes it alone. All of it at once can be
+  deleted, as [Removing what Eidnara stored](#removing-what-eidnara-stored) says. A session that you delete in OpenCode
+  while the daemon cannot answer is deleted in Eidnara at the end of a later turn there. The harness's own transcripts
+  and any
   backup of yours are outside the store. Close every harness and stop the daemon before you copy
   `$XDG_DATA_HOME/eidnara`, and before you put a copy back. A copy made while the daemon runs can be damaged although
   the tool that made it reports no error, since its files are then of different moments; the daemon refuses such a copy
@@ -634,9 +635,9 @@ What a fresh install does:
   that session can offer the messages again, and so can the session itself where you delete it and bring it back. Where
   you turned `memory_reviewer.enabled` on, turn it off first and leave it off for 30 days: its reviews read what you
   said from the store of sources, which serves it that long, removes its file no sooner than 14 days after the commit
-  that retires it, or sooner where you delete the session in OpenCode, keeps a message for as long as a stored memory
-  cites it, and is left as it is by a drop, so they can send what you dropped and change a memory by it. The review of
-  one memory that is under way at that moment goes on. What a model has
+  that retires it, though it can do so sooner where you delete the session in OpenCode, keeps a message for as long as a
+  stored memory cites it, and is left as it is by a drop, so they can send what you dropped and change a memory by it.
+  The review of one memory that is under way at that moment goes on. What a model has
   read already stays. What is at a model at that moment has been sent, and capture makes no memory of it either. The
   harness still has its sessions: one that you open again sends its history to whatever model you then use. The daemon
   compares the keys when a session opens, for the models that your configuration names at that time. So before you name
