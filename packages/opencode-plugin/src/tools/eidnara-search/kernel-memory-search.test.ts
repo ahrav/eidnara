@@ -1954,9 +1954,13 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
         const lineOf = (letter: string) =>
             all.text.split("\n").find((line) => line.includes(`id=${id(letter)} `));
         for (const live of ["a", "b"]) expect(lineOf(live)).not.toContain("labeled");
-        for (const labeled of ["c", "d", "e", "f"])
-            expect(lineOf(labeled)).toEndWith(
-                " trust=[labeled] (kept for search; no line of its own in <project-memory>)",
+        // A labeled row says why where the daemon holds a mark for it: a row that only a tool wrote has the tag alone.
+        const tag = " trust=[labeled] (kept for search; no line of its own in <project-memory>)";
+        expect(lineOf("c")).toEndWith(tag);
+        expect(lineOf("d")).toEndWith(`${tag} marked=disputed (evidence speaks against it)`);
+        for (const stale of ["e", "f"])
+            expect(lineOf(stale)).toEndWith(
+                `${tag} marked=stale (the user marked it so: it no longer holds)`,
             );
     });
 

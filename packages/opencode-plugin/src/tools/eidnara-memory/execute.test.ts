@@ -847,9 +847,16 @@ describe("executeEidnaraMemory get of an earlier version", () => {
         ]);
         expect(reply.notes).toEqual([note("1", "3"), note("2", "3"), note("6", "7")]);
         expect(reply.missingObjectIds).toEqual([id("4"), id("9")]);
-        expect(transport.methods()).toEqual(["kernel.read", "kernel.chain", "kernel.read"]);
+        // The last call asks which of the two labeled memories that the get returns are marked.
+        expect(transport.methods()).toEqual([
+            "kernel.read",
+            "kernel.chain",
+            "kernel.read",
+            "kernel.chain",
+        ]);
         expect(transport.calls[1]?.body).toMatchObject({ ids: ["1", "2", "4", "6", "9"].map(id) });
         expect(transport.calls[2]?.body).toMatchObject({ object_ids: [id("3"), id("5")] });
+        expect(transport.calls[3]?.body).toMatchObject({ ids: [id("7"), id("3")] });
     });
 
     test("the notes of twenty earlier ids stay inside the response budget", async () => {
@@ -973,5 +980,45 @@ describe("executeEidnaraMemory get on a truncated read", () => {
         } finally {
             setSystemTime();
         }
+    });
+});
+
+describe("executeEidnaraMemory get marks", () => {
+    // A get that gives a memory the user marked stale with `labeled` alone reads as one that nobody approved; one that
+    // calls every labeled memory stale takes a tool's own claim out of use.
+    test("get says which memory the user marked stale and which is disputed, and marks no other labeled one", async () => {
+        const { kernel, client } = harness();
+        for (const [object_id, disposition] of [
+            ["mem_stale", "stale"],
+            ["mem_disputed", "disputed"],
+            ["mem_tool", "active"],
+        ] as const)
+            kernel.seedDecision({
+                object_id,
+                decision_kind: "PROJECT_RULES",
+                summary: `Rule of ${object_id}.`,
+                disposition,
+            });
+        const text = await run(
+            client,
+            "get",
+            { objectIds: ["mem_stale", "mem_disputed", "mem_tool"] },
+            "call-get-marks",
+        );
+        const reply = JSON.parse(text) as {
+            memories: Array<{ objectId: string; labeled: boolean; marked?: string }>;
+            notes?: string[];
+        };
+        const said = reply.memories.map(({ objectId, labeled, marked }) => [
+            objectId,
+            labeled,
+            marked,
+        ]);
+        expect(said.sort()).toEqual([
+            ["mem_disputed", true, "disputed"],
+            ["mem_stale", true, "stale"],
+            ["mem_tool", true, undefined],
+        ]);
+        expect(reply.notes?.join(" ")).toContain("it no longer holds");
     });
 });

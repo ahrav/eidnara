@@ -9,6 +9,12 @@ export const LIMIT_DESCRIPTION =
 /** What the renderer's `trust=[labeled]` tag says of a result. The full and the light description both carry it. */
 export const LABELED_RESULT_NOTE = `A result tagged \`trust=[labeled]\` is kept for search and has no line of its own in \`<project-memory>\`: it was never approved for that block, or was later replaced, ended, disputed or marked stale. The tag does not say who wrote the result: a labeled result can hold the user's own words.`;
 
+/** What a row of the plugin's own scan says of the mark that the daemon holds for it, in the words of the list. */
+export const MARK_NOTES = {
+    stale: "the user marked it so: it no longer holds",
+    disputed: "evidence speaks against it",
+} as const;
+
 /** What a row of the plugin's own scan says of its label. */
 export const LABELED_ROW_NOTE = "(kept for search; no line of its own in <project-memory>)";
 

@@ -20,6 +20,7 @@ import {
     OPERATION_KEY_SEPARATOR,
     type ReadDecision,
     type ReadRow,
+    readMarks,
     renderToolStateText,
     SENSITIVITIES,
     type Sensitivity,
@@ -85,6 +86,14 @@ function memoryView(row: ReadRow): Record<string, unknown> {
         knownAsOf: row.token.known_as_of,
     };
 }
+
+/** What `marked` says of a memory that `get` returns, in the words of the list. */
+const GET_MARK_NOTE =
+    '"marked": "stale" says that the user marked the memory so: it no longer holds, and it stands here as history. "disputed" says that evidence speaks against it.';
+
+/** What `get` says where the daemon did not answer which labeled memories are marked. */
+const GET_MARKS_UNREAD_NOTE =
+    "Which of these memories are marked stale or disputed could not be read.";
 
 /** The marker a bounded field ends with, so an elided middle is visible in the tool text. */
 const EIDNARA_MEMORY_TRUNCATION_MARKER = "… [truncated]";
@@ -739,14 +748,24 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             ...newest.rows,
         ].filter((row) => isServedMemoryDecisionRow(row, nowMs));
         const foundIds = new Set(found.map((row) => row.object.object_id));
+        // A row says that it is labeled and not why: the daemon is asked which of them a person marked stale and which are disputed, as the list asks it.
+        const marks = await readMarks(client, found, signal);
+        const viewOf = (row: ReadRow): Record<string, unknown> => {
+            const mark = marks?.get(row.object.object_id);
+            return { ...memoryView(row), ...(mark === undefined ? {} : { marked: mark }) };
+        };
+        const markNotes = [
+            ...(marks?.size ? [GET_MARK_NOTE] : []),
+            ...(marks === undefined ? [GET_MARKS_UNREAD_NOTE] : []),
+        ];
         const heads = newest.heads.filter(([, head]) => foundIds.has(head));
         const answered = new Set([...foundIds, ...heads.map(([id]) => id)]);
-        const notes = heads.map(([id, head]) => earlierVersionText(id, head));
+        const notes = [...heads.map(([id, head]) => earlierVersionText(id, head)), ...markNotes];
         const budgetBytes =
             EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES -
             (notes.length > 0 ? serializedBytes({ notes }) : 0);
         // Each named id serializes complete when it fits; ids past the response byte budget are elided by name so the caller can re-request them in smaller batches.
-        const packed = packMemoryViews(found, memoryView, budgetBytes);
+        const packed = packMemoryViews(found, viewOf, budgetBytes);
         const elidedObjectIds = packed.elidedRows.map((row) => row.object.object_id);
         // Ids the read did not serve echo back as the caller wrote them. They are caller input the packer never measures and the daemon caps their count but not their length, so the echo shares the response budget with the packed views: each id is field-bounded, and ids past the remaining budget are counted instead of named.
         const notServed = wanted.filter((id) => !answered.has(id));

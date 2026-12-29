@@ -12,6 +12,7 @@ import {
     isMemoryDecisionRow,
     type KernelClient,
     MAX_READ_OBJECT_IDS,
+    type MemoryMark,
     type MemoryState,
     type ReadCursor,
     type ReadDecision,
@@ -64,6 +65,8 @@ export interface MemorySearchResult {
     work?: WorkInProgress;
     /** Present on a labeled capture row whose rationale holds `changed_by`: a session review found a later user message that replaced the statement or made it moot. */
     changedBy?: MemoryChange;
+    /** Present on a row of the plugin's own scan that the daemon holds as marked stale by the user, or as disputed. */
+    marked?: MemoryMark;
 }
 
 /** A labeled row whose `changed_by` holds `effect` `replaced` or `moot`, a string `session`, and a string `message` supplies `effect`, and `memory` when the record names the row of the user's later sentence as a string. */
@@ -97,6 +100,8 @@ export interface AntiMemorySearchResult {
     policyLabel?: string;
     /** The causal class the daemon's route validated a `fused` result's claim under. */
     provenance?: RouteCausality;
+    /** As `marked` of a memory result. */
+    marked?: MemoryMark;
 }
 
 export type KernelMemorySearchResult = MemorySearchResult | AntiMemorySearchResult;
@@ -514,6 +519,8 @@ export interface KernelMemorySearchArgs {
     excludeObjectIds?: ReadonlySet<string> | null;
     /** The rows that a person marked stale. A row says that it is labeled and not why, so the caller asks the daemon. */
     stale?: ReadonlySet<string>;
+    /** The rows that the daemon holds as disputed, asked with the stale ones. */
+    disputed?: ReadonlySet<string>;
     /** Expiry filtering compares timestamps against `nowMs`; defaults to the wall clock. */
     nowMs?: number;
 }
@@ -545,9 +552,16 @@ export function searchKernelMemoryRows(
         (row) => !args.excludeObjectIds?.has(row.object.object_id),
     );
     const words = typeof args.query === "string" ? prepareSnapshotWords(args.query) : args.query;
-    const scored = rankLexicalRows(candidates, words, args.limit, args.stale).map((entry) =>
-        memoryResultFromRow(entry.row, entry.score, entry.matchType),
-    );
+    const scored = rankLexicalRows(candidates, words, args.limit, args.stale).map((entry) => {
+        const result = memoryResultFromRow(entry.row, entry.score, entry.matchType);
+        const id = entry.row.object.object_id;
+        const marked: MemoryMark | null = args.stale?.has(id)
+            ? "stale"
+            : args.disputed?.has(id)
+              ? "disputed"
+              : null;
+        return marked === null ? result : { ...result, marked };
+    });
     return scored.length > 0 ? scored : null;
 }
 

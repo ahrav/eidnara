@@ -14,7 +14,7 @@ import {
     leavesCanonicalRows,
     type MemoryState,
     type ReadRow,
-    readStaleMarks,
+    readMarks,
     renderToolStateText,
 } from "../../shared/kernel-client";
 import { searchProjectLead } from "../../shared/memory-project";
@@ -426,14 +426,24 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
     }
     // The scan keeps no more labeled rows than the ids that one request takes. A row that was unlabeled when it was read is not asked about, so a mark that lands on it meanwhile counts from the next search on.
     const scanned = ids === null ? memoryRows : [];
-    const stale = await readStaleMarks(client, scanned, toolContext.abort);
+    const marks = await readMarks(client, scanned, toolContext.abort);
+    const marked = (word: string) =>
+        marks && new Set([...marks].filter(([, mark]) => mark === word).map(([id]) => id));
+    const stale = marked("stale");
     if (stale === undefined) {
         notes.push(
             "Memory: the daemon did not say which memories are marked stale, so one that is can stand ahead of the others.",
         );
     }
     const hits =
-        searchKernelMemoryRows({ rows: memoryRows, query: snapshotQuery, ids, limit, stale }) ?? [];
+        searchKernelMemoryRows({
+            rows: memoryRows,
+            query: snapshotQuery,
+            ids,
+            limit,
+            stale,
+            disputed: marked("disputed"),
+        }) ?? [];
     const contestNote = await resolveContests({
         client,
         results: hits,

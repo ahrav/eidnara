@@ -43,7 +43,12 @@ export {
     sha256Hex,
 } from "./client";
 export { isServedMemoryDecisionRow, renderToolStateText } from "./render";
-export { readSearchMemorySnapshot, readStaleMarks } from "./snapshot-read";
+export {
+    type MemoryMark,
+    readMarks,
+    readSearchMemorySnapshot,
+    readStaleMarks,
+} from "./snapshot-read";
 export {
     ALL_STATE_KEYS,
     abstained,
