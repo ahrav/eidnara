@@ -2320,3 +2320,35 @@ async fn no_hint_is_looked_for_by_what_a_withheld_summary_says() {
         assert_eq!(hints.is_empty(), is_listed, "{hints:?}");
     }
 }
+
+/// Nor is the size of a summary that Pi made itself part of what a handoff holds, so one past the bound keeps no other
+/// message of the window from being captured. The row itself goes on, and the adapter refuses it as ever.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_handoff_is_charged_nothing_of_a_withheld_summary_of_pis() {
+    let (handler, store, _dir, project) =
+        handler_with_store_and_kernel(Arc::default(), keeping(listed(&[]))).await;
+    let charged = |of: &str, size: usize, tools: TransientTools| {
+        let turn = behind_a_summary(of, &"a".repeat(size));
+        let mut request: TransformRequest = serde_json::from_value(turn.request(0, 1_000)).unwrap();
+        request.transient_tools = tools.clone();
+        let held = handler.source_capture.offer(source_capture::Offer {
+            profile: turn.profile,
+            session_id: SESSION.to_owned(),
+            project: kernel_routes::ProjectBinding::new(&project),
+            window: turn.rows.iter().cloned().map(Arc::new).collect(),
+            epoch: handler.source_capture.epoch(),
+            documents: None,
+            candidates: false,
+            transient_answers: TransientAnswers::in_window(&store, &request, &Default::default())
+                .unwrap(),
+            transient_tools: tools,
+        });
+        held.map(|_held| handler.source_capture.report(false, now_ms())["retained_bytes"].clone())
+    };
+    for of in ["compactionSummary", "branchSummary"] {
+        let small = charged(of, 1, listed(&[VAULT]));
+        assert!(small.is_some(), "{of}");
+        assert_eq!(charged(of, 40 << 20, listed(&[VAULT])), small, "{of}");
+        assert_eq!(charged(of, 40 << 20, listed(&[])), None, "{of}");
+    }
+}

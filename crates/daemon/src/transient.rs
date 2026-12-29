@@ -355,7 +355,7 @@ impl TransientAnswers {
         Ok(withheld)
     }
 
-    /// The rows of `window`, the native one of `profile`, without what the model said in the answers and without the text of OpenCode's own summaries, and how many rows hold an answer. The results of an answer's calls stay, but for a to-do list. A `question` call keeps what it asked and its result, by which the person's typed answer is told, under the mark that no unit is made of the result itself ([`IS_WITHHELD`]).
+    /// The rows of `window`, the native one of `profile`, without what the model said in the answers and without the text of the harness's own summaries, and how many rows hold an answer. The results of an answer's calls stay, but for a to-do list. A `question` call keeps what it asked and its result, by which the person's typed answer is told, under the mark that no unit is made of the result itself ([`IS_WITHHELD`]).
     pub(crate) fn cut_from(
         &self,
         mut window: Vec<Arc<Value>>,
@@ -373,9 +373,11 @@ impl TransientAnswers {
             };
             answers += usize::from(self.hold_an_answer(&id));
             let row = Arc::make_mut(row);
-            // Pi's to-do tool keeps the list here too.
-            if let Some(details) = row.pointer_mut("/message/details") {
-                *details = Value::Null;
+            // Pi's to-do tool keeps the list in the first, and Pi its own summary in the second.
+            for kept in ["/message/details", "/message/summary"] {
+                if let Some(kept) = row.pointer_mut(kept) {
+                    *kept = Value::Null;
+                }
             }
             if let Some(said) = row.pointer_mut("/message/content")
                 && said.is_string()
