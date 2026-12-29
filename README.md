@@ -123,7 +123,11 @@ sessions, and a long session keeps working inside its context window.
   the path of an earlier one is given the earlier one's statements. Marking one stale by its id, or erasing it by its
   object id as [Erasing one memory](#erasing-one-memory) says, takes it out of the block. A session that began in
   another folder can be refused in this one: its messages are then not queued for new memory. Eidnara says so. Fork the
-  session (Pi) or start a new one (OpenCode) to save memory in this folder.
+  session (Pi) or start a new one (OpenCode) to save memory in this folder. A fork saves what you type in it from then
+  on: what you typed in the session before the fork is not read into this folder's memory. Replies of the assistant from
+  before the fork can be. If the first session's file can no longer be read, Eidnara tells the fork's own messages from
+  the earlier ones by their times, and an earlier message that bears a later time than the fork is read as the fork's
+  own.
 - **Search.** The agent searches stored memory through the `eidnara_search` tool, including the statements and open work
   a block leaves out. Where Eidnara folds the session, the tool also searches the summaries of its earlier messages,
   those among them that have left the request. An answer has up to three of them behind the memories, and says that a
@@ -1417,9 +1421,7 @@ session. A session that typed the text or was shown it keeps it in its stored hi
 removes that history; on Pi [`/eidnara-forget`](#deleting-what-is-stored-of-one-pi-session) does. Deleting all, as
 [Removing what Eidnara stored](#removing-what-eidnara-stored) says, removes these too. The harness's own transcripts
 and your backups are outside the store. So is a copy that a host made through the gateway's Find and Read, and any other store it wrote that copy into. The same words stated again are stored as a new memory, also where you had
-rejected the erased one. In Pi that can happen without a word of yours: a fork of the session in which you typed them,
-closed and opened again within 48 hours of the message, offers the message once more. Look at the list behind it, or go
-on in a new session. A write of the memory tool, a seeding statement or any other `kernel.commit` that stored the
+rejected the erased one. A write of the memory tool, a seeding statement or any other `kernel.commit` that stored the
 memory or a correction of it, sent again behind the erase, is refused with `operation_key_reused`, whatever it holds, so
 a writer that lost the answer to its first send learns that the key is used and not that its write was applied. A seeding
 `put` that another build sent first can be taken in place of that refusal, and then it stores the erased words once more:
