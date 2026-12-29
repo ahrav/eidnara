@@ -1435,6 +1435,192 @@ async fn a_repeat_typed_before_a_contested_statement_settles_no_contest() {
     }
 }
 
+/// The row that the session review writes for a user's sentence, whose record names the sentence's message as capture's
+/// does. The statement read late names it as replaced and is kept for search.
+#[tokio::test]
+async fn a_statement_that_the_session_review_stored_is_a_later_statement() {
+    if ran_in_a_child("a_statement_that_the_session_review_stored_is_a_later_statement") {
+        return;
+    }
+    let daemon = start().await;
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    offer_on(&daemon, PI_SESSION, ("typed-0", "user", OTHER)).await;
+    extract_on(&daemon, PI_SESSION, no_links).await;
+    let stored = memories_of(&daemon, "explicit_search", OTHER).await;
+    let scope = stored[0]["scope_id"].as_str().unwrap();
+    offer_on(&daemon, PI_SESSION, ("typed-1", "user", FIRST)).await;
+    offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
+    let summary = format!("User stated: {CORRECTION}");
+    let mut rule = memory_decision_spec("mem-rule", scope, "PROJECT_RULES", &summary);
+    rule.source_id = "memory_capture".to_owned();
+    rule.source_kind = "assistant".to_owned();
+    rule.payload.rationale = json!({"source": "memory_capture", "session": SECOND, "message": "typed-2",
+        "quote": CORRECTION, "lifetime": "lasting", "recorded_by": "change_detection", "speaker": "user"})
+    .to_string();
+    daemon
+        .store()
+        .commit(intent("rule"), |envelope| {
+            envelope.insert_decision(rule.clone())?;
+            verify_decision(envelope, "mem-rule")?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let prompt = extract_on(&daemon, PI_SESSION, replaces).await;
+    assert_eq!(offered(&prompt)[0], (&*summary, true), "{prompt}");
+    assert_kept_for_search(&daemon, FIRST, &["PROJECT_RULES"]).await;
+    daemon.shutdown().await;
+}
+
+/// The correction is queued by a route that names no principal, and the first statement by one that names "alice",
+/// whose queue is another. The correction is then no later statement for hers: her statement is stored as any other,
+/// though her answer names the correction. The control is the same on a route with no principal.
+#[tokio::test]
+async fn a_message_that_another_principals_route_queued_is_no_later_statement() {
+    if ran_in_a_child("a_message_that_another_principals_route_queued_is_no_later_statement") {
+        return;
+    }
+    for (principal, kept) in [(Some("alice"), 0), (None, 1)] {
+        let daemon = start().await;
+        let route = RouteHandle {
+            channel: 13,
+            epoch: 1,
+        };
+        let mut identity = route_identity(daemon.project(), "pi", "her-session");
+        identity.principal = principal.map(str::to_owned);
+        assert!(matches!(
+            daemon.handler().bind(route, identity).await,
+            BindOutcome::Accept
+        ));
+        let hers = (route, "her-session");
+        let opencode = (bind_opencode(&daemon).await, SECOND);
+        offer_on(&daemon, hers, ("typed-1", "user", FIRST)).await;
+        offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
+        extract_on(&daemon, opencode, no_links).await;
+        let prompt = extract_on(&daemon, hers, replaces).await;
+        assert!(offered(&prompt)[0].0.contains(CORRECTION), "{prompt}");
+        let read = json!({"method": "kernel.read", "session_id": "her-session",
+            "project_root": daemon.project(), "surface": "explicit_search", "gated": false});
+        let read = daemon.call_on(route, read).await.to_string();
+        assert!(read.contains(FIRST), "{read}");
+        assert_eq!(
+            read.matches("typed_before").count(),
+            kept,
+            "{principal:?}: {read}"
+        );
+        daemon.shutdown().await;
+    }
+}
+
+/// The late words are an item of a list, which is no statement of its own, and the answer names the correction as
+/// replaced. The item is stored for search as any other, and its record names no rule that it was typed before.
+#[tokio::test]
+async fn a_late_list_item_names_no_rule_it_was_typed_before() {
+    if ran_in_a_child("a_late_list_item_names_no_rule_it_was_typed_before") {
+        return;
+    }
+    let daemon = start().await;
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    let typed = format!("What the servers use:\n- {FIRST}\n- Port 8080 for production.");
+    offer_on(&daemon, PI_SESSION, ("typed-1", "user", &typed)).await;
+    offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
+    extract_on(&daemon, opencode, no_links).await;
+    let item = |offered: &Value| json!({"quote": FIRST, "replaces": offered[0]["id"]});
+    extract_on(&daemon, PI_SESSION, item).await;
+    let (_, record) = record_of(&daemon, FIRST).await;
+    assert_eq!(record.get("typed_before"), None, "{record}");
+    assert_eq!(
+        (
+            delivered_of(&daemon, FIRST).await,
+            delivered_of(&daemon, CORRECTION).await,
+            stored_of(&daemon, "contested_by").await
+        ),
+        (0, 1, 0)
+    );
+    daemon.shutdown().await;
+}
+
+/// The late sentence names the correction as replaced, a clause of it names an older rule as its copy, and a second
+/// message of the batch replaces that older rule. A clause whose copy is replaced is widened to its sentence, which is
+/// then stored once, for search.
+#[tokio::test]
+async fn a_late_clause_whose_copy_is_replaced_stores_its_sentence_once() {
+    if ran_in_a_child("a_late_clause_whose_copy_is_replaced_stores_its_sentence_once") {
+        return;
+    }
+    const OLDER: &str = "Use port 4321 for staging.";
+    const NEWER: &str = "Use port 7000 for staging, not 4321.";
+    const SENTENCE: &str = "From now on, use port 4321 for the staging server.";
+    const CLAUSE: &str = "use port 4321 for the staging server";
+    let daemon = start().await;
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    offer_on(&daemon, PI_SESSION, ("typed-0", "user", OLDER)).await;
+    extract_on(&daemon, PI_SESSION, no_links).await;
+    offer_on(&daemon, PI_SESSION, ("typed-1", "user", SENTENCE)).await;
+    offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
+    extract_on(&daemon, opencode, no_links).await;
+    offer_on(&daemon, PI_SESSION, ("typed-3", "user", NEWER)).await;
+    answer_on(&daemon, PI_SESSION, |work, prompt| {
+        let id = |text: &str| {
+            let rows = prompt["existing_memories"].as_array().unwrap();
+            let row = rows
+                .iter()
+                .find(|row| row["content"].as_str().unwrap().contains(text));
+            row.unwrap()["id"].clone()
+        };
+        let mut answer: Value = serde_json::from_str(&whole_answer(work)).unwrap();
+        let late = &mut answer["decisions"][0]["memories"];
+        let mut clause = late[0].clone();
+        late[0]["replaces"] = id(CORRECTION);
+        clause["content"] = json!(CLAUSE);
+        clause["quote"] = json!(CLAUSE);
+        clause["duplicate_of"] = id(OLDER);
+        late.as_array_mut().unwrap().push(clause);
+        answer["decisions"][1]["memories"][0]["replaces"] = id(OLDER);
+        answer
+    })
+    .await;
+    assert_kept_for_search(&daemon, SENTENCE, &["PROJECT_RULES"]).await;
+    assert_eq!(
+        (
+            stored_of(&daemon, "").await,
+            stored_of(&daemon, OLDER).await,
+            delivered_of(&daemon, NEWER).await,
+            delivered_of(&daemon, CORRECTION).await
+        ),
+        (3, 0, 1, 1)
+    );
+    daemon.shutdown().await;
+}
+
+/// Two sentences that are quoted apart, in two categories, and stand as one statement: the colon of the first
+/// introduces the second. The first names the correction as replaced. They are stored as one row with the joined text.
+#[tokio::test]
+async fn late_sentences_that_are_joined_are_kept_for_search_as_one() {
+    if ran_in_a_child("late_sentences_that_are_joined_are_kept_for_search_as_one") {
+        return;
+    }
+    const SENTENCES: [&str; 2] = [
+        "Correction: two ports of the staging server changed.",
+        "One is the port of its database.",
+    ];
+    let daemon = start().await;
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    let typed = SENTENCES.join(" ");
+    offer_on(&daemon, PI_SESSION, ("typed-1", "user", &typed)).await;
+    offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
+    extract_on(&daemon, opencode, no_links).await;
+    let apart = |offered: &Value| {
+        json!([
+            {"content": SENTENCES[0], "quote": SENTENCES[0], "replaces": offered[0]["id"]},
+            {"content": SENTENCES[1], "quote": SENTENCES[1], "category": "CONFIG_VALUES"},
+        ])
+    };
+    extract_on(&daemon, PI_SESSION, apart).await;
+    assert_kept_for_search(&daemon, &typed, &["PROJECT_RULES"]).await;
+    assert_eq!(stored_of(&daemon, "").await, 2);
+    daemon.shutdown().await;
+}
+
 /// The late statement stands on a line that reads as a failure's, with a line behind it that completes one. It is stored
 /// as the user typed it, and the second line, which may hold what the user would not have stored, is not stored with it.
 #[tokio::test]
