@@ -1388,3 +1388,45 @@ async fn h286_j_a_kill_and_a_new_binding() {
         let _ = child.wait();
     }
 }
+
+/// The ordinary path, with no `end` among the lines: the time from one write of the lines to the last answer, which
+/// a build that looks ahead must not lengthen.
+#[tokio::test]
+async fn h286_l_no_end_at_all() {
+    let world = World::lay().await;
+    let site = &world.site;
+    let road = "gateway, version 2";
+    for kind in ["Find", "Read"] {
+        for ahead in [128_usize, 512] {
+            let mut lines = Lines::granted(site, 1, &world.reader("s-1")).await;
+            let batch: Vec<Value> = (0..ahead)
+                .map(|at| match kind {
+                    "Find" => lines.find_line(&BOTH),
+                    _ => lines.read_line(ALIAS, &world.marks[at % MARKS]),
+                })
+                .collect();
+            let written = Instant::now();
+            lines.send_together(&batch);
+            let mut holding = 0;
+            for _ in 0..ahead {
+                let answer = lines.process.answer();
+                let marked = world.marked_keys(&answer) + usize::from(World::marked_text(&answer));
+                holding += usize::from(marked > 0);
+            }
+            let ms = written.elapsed().as_secs_f64() * 1e3;
+            let detail = format!(
+                "{holding} answer(s) with a marked record; the last answer {ms:.1} ms behind the write"
+            );
+            let place = "lines with no `end` among them";
+            row(
+                place,
+                road,
+                "none",
+                &format!("{ahead} {kind}s"),
+                holding,
+                &detail,
+            );
+            let _ = lines.process.finish();
+        }
+    }
+}

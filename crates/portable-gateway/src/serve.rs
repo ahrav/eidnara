@@ -222,7 +222,12 @@ pub async fn serve_ingress<D: Daemon>(
 /// The longest line that [`look_ahead`] decodes: an `end` of the contract's bounds, each character escaped, is shorter.
 const END_LINE_BYTES: usize = 4096;
 
+/// The member's name as an `end` line spells it. A line that spells the name with an escape is not seen ahead and is
+/// taken up in its turn, as every `end` is by a gateway that does not look ahead.
+const END_NAME: &[u8] = b"\"end\"";
+
 /// Takes the lines that have arrived into `queued`, in their order, and has the gateway note each `end` among them.
+/// A line is decoded here only where it is short and holds the member's name, so a Find or a Read is decoded once.
 fn look_ahead<D: Daemon>(
     gateway: &mut Gateway<D>,
     ingress: &mut Ingress,
@@ -235,6 +240,7 @@ fn look_ahead<D: Daemon>(
             line: Some(line), ..
         }) = &arrival
             && line.len() <= END_LINE_BYTES
+            && line.windows(END_NAME.len()).any(|name| name == END_NAME)
             && let Ok(Request::End(end)) = decode_request_or_fault(line)
         {
             gateway.end_arrived(&end);
