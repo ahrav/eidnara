@@ -13,7 +13,7 @@ what must hold between the stores of a data root, read whole roots against it, a
 
 ## What stands where
 
-- `RULES.md`: the 56 rules, each with the line of the product that makes it true, the crash or order of writes that
+- `RULES.md`: the 57 rules, each with the line of the product that makes it true, the crash or order of writes that
   can break it, where the daemon itself checks it (at start, at a use, nowhere found), and a document line.
 - `rootcheck/rootcheck.ts`: the checker. `bun rootcheck.ts ROOT [--json] [--no-hash] [--only=RULE,...]` on a stopped
   root or a copy. It opens copies of the SQLite files, so the root keeps its bytes. It prints by rule: checked,
@@ -31,14 +31,14 @@ what must hold between the stores of a data root, read whole roots against it, a
   product says of a half-deleted session, what capture stores from one, and the two readers of the stores that
   those runs end with; the runs on seat h203's week driver are its three small changes, `week/week-any.diff`, `week-hd.diff` and
   `week-pi.diff`, with `week/week-kills.sh` for the 24 kills under a model; `erase-kills.ts` and `erase-cut-one.ts`
-  are the erase run). `build-rest.sh` is the README's
+  are the erase run; `search-freeze.ts` is the run of the search that short daemon lives leave blocked). `build-rest.sh` is the README's
   install steps behind the cargo build. The three helpers that wrote `kill/`, `roads/` and `week/` worked from the
   briefs in `briefs/`.
 - `evidence/`: `tables.txt` (the checker over every root, by root and by rule), the JSON lines behind it
   (`k-before.jsonl.xz`, `k-after.jsonl.xz`, `r-roots.jsonl`, `w-roots.jsonl`, `wk-roots.jsonl`, `x-roots.jsonl`,
   `h227-roots.jsonl`),
   `kills.jsonl.xz` (one line a kill: what was in flight), `plants.log` and `plants.jsonl`, the two lookups
-  (`lookup-a.md`, `lookup-b.md`), the helpers' end notes, `logs/` of the seat's runs, and `roots/`: nine
+  (`lookup-a.md`, `lookup-b.md`), the helpers' end notes, `logs/` of the seat's runs, and `roots/`: ten
   small roots as archives (the stores, the object files and the search families; no payload, no run files).
 - `requests/`: the bet, the findings, the table, the helpers' incidents and the result, with the lead's answers as
   they stood when the seat ended.
@@ -47,15 +47,15 @@ what must hold between the stores of a data root, read whole roots against it, a
 
 | | Count |
 | --- | --- |
-| Rules | 56: 38 breaks, 13 residue, 5 notes |
-| Checked by the daemon at start / at a use / nowhere found | 10 / 26 / 20 |
-| Planted breaks named by their rule | 56 of 56 |
-| Roots read | 445 killed roots before their next start and 445 behind it; 20 roots behind nine roads; the scripted week and 25 killed pairs of it; 22 roots of seat h227; 21 roots of the seat's own runs |
-| Break rules that a root of the product's roads broke | 10: Q02 (a kill between a capture's kernel commit and the queue's mark: 2 of 24 kills under a model; the next capture pass ends it), U01 and Q05, with the residue Q03 beside them (a `session.delete` over the wire cut by a kill; on OpenCode's own road the plugin's noted deletion closed it in 20 of 20 kills), S01, S04 to S07 and S13 (a copy put back without all three of `eidnara`, `search-families` and `search-lifecycle`; the three together come back clean), and E01 (an erase cut by a kill and not sent again) |
+| Rules | 57: 39 breaks, 13 residue, 5 notes |
+| Checked by the daemon at start / at a use / nowhere found | 10 / 27 / 20 |
+| Planted breaks named by their rule | 57 of 57 |
+| Roots read | 445 killed roots before their next start and 445 behind it; 20 roots behind nine roads; the scripted week and 25 killed pairs of it; 22 roots of seat h227; 29 roots of the seat's own runs |
+| Break rules that a root of the product's roads broke | 11: S14 (three daemon lives that end inside the restart's rebuild of the search: the search blocked through every later start; the checkpoint of all eight kill lineages stood that way), Q02 (a kill between a capture's kernel commit and the queue's mark: 2 of 24 kills under a model; the next capture pass ends it), U01 and Q05, with the residue Q03 beside them (a `session.delete` over the wire cut by a kill; on OpenCode's own road the plugin's noted deletion closed it in 20 of 20 kills), S01, S04 to S07 and S13 (a copy put back without all three of `eidnara`, `search-families` and `search-lifecycle`; the three together come back clean), and E01 (an erase cut by a kill and not sent again) |
 | Of these, repaired by the next start | 0 |
 | Residue that the next start cleans | K12 (69 of 445 killed roots), K22 (32 of 445), F01 (445 of 445) |
 | Residue that nothing takes | K13, S08, S11 |
-| Time and memory of a check | 0.21 s and 60 MB at 1,000 memories; 13.7 s and 127 MB at 50,000 (warm cache; 68 s cold) |
+| Time and memory of a check | 0.22 s and 60 MB at 1,000 memories; 14.1 s and 126 MB at 50,000 (warm cache, three runs each); cold 0.96 s and 50.5 s |
 
 ## How a run is made again
 

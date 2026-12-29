@@ -572,6 +572,16 @@ const plants: Plant[] = [
         },
     },
     {
+        rule: "S14", base: "K", what: "the lifecycle's record of a rebuild in work has every episode of its allowance consumed",
+        apply: (root) => {
+            const path = join(root.dir, "search-lifecycle", "intent.json");
+            const whole = JSON.parse(readFileSync(path, "utf8"));
+            const record = whole.current ?? whole;
+            record.episodes = { ...record.episodes, consumed: record.episodes.allowance };
+            writeFileSync(path, JSON.stringify(record));
+        },
+    },
+    {
         rule: "F01", base: "K", what: "a lifecycle record that says a daemon runs",
         apply: (root) => { mkdirSync(join(root.dir, "eidnara", "run"), { recursive: true }); writeFileSync(join(root.dir, "eidnara", "run", "host-lifecycle.json"), JSON.stringify({ phase: "running", pid: 1 })); },
     },

@@ -1205,6 +1205,33 @@ const rules: Rule[] = [
         },
     },
     {
+        id: "S14",
+        kind: "break",
+        title: "search: a rebuild that the lifecycle's record holds in work has an episode of its allowance left",
+        needs: [],
+        run: () => {
+            // A record in work stands bare in `search-lifecycle/intent.json`; a completed one stands under `current`.
+            const path = join(root, "search-lifecycle", "intent.json");
+            if (!existsSync(path)) return { checked: 0, bad: 0, note: "no lifecycle intent record" };
+            let record: Record<string, unknown>;
+            try {
+                record = JSON.parse(readFileSync(path, "utf8"));
+            } catch (error) {
+                return { checked: 1, bad: 1, examples: [`unreadable: ${String(error).slice(0, 60)}`] };
+            }
+            if (record.current !== undefined || typeof record.attempt_id !== "string") return { checked: 1, bad: 0, note: "no rebuild in work" };
+            const episodes = record.episodes as { allowance?: number; consumed?: number; deadline?: number } | undefined;
+            const spent = typeof episodes?.allowance === "number" && typeof episodes?.consumed === "number" && episodes.consumed >= episodes.allowance;
+            const staged = typeof record.staged_seed_digest === "string";
+            return {
+                checked: 1,
+                bad: spent ? 1 : 0,
+                examples: spent ? [`attempt ${record.attempt_id}: ${episodes?.consumed} of ${episodes?.allowance} episodes consumed, ${staged ? "a staged seed (left for the operator)" : "no staged seed (renewed at its deadline)"}, deadline ${new Date(episodes?.deadline ?? 0).toISOString()}`] : [],
+                note: `in work: attempt ${record.attempt_id}, ${episodes?.consumed} of ${episodes?.allowance} episodes consumed`,
+            };
+        },
+    },
+    {
         id: "F01",
         kind: "residue",
         title: "run record: a stopped root's lifecycle record does not say that a daemon runs",

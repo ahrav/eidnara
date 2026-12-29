@@ -55,3 +55,7 @@ named  S13 (base K): the lifecycle's intent record names an attempt that the ker
 named  F01 (base K): a lifecycle record that says a daemon runs: 0 -> 1
 named  F02 (base W): a write-ahead log of 64 bytes beside the Memory Store: 0 -> 1
 56 plants named, 0 missed, of 56
+
+# the plant of S14, the 57th rule, in a run of its own (base root x/sg-final; the first base, a kill root, was removed by then):
+named  S14 (base K): the lifecycle's record of a rebuild in work has every episode of its allowance consumed: 0 -> 1
+1 plants named, 0 missed, of 1

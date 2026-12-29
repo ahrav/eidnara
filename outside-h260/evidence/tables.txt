@@ -1,4 +1,5 @@
 # rootcheck over every root of seat h260 (table.sh over the files beside this one), 29 December 2026
+# The kill roots (k-before, k-after) and the week-kill roots (wk-roots) were read with 56 rules and removed before the 57th, S14, was written; the other sets were read with all 57.
 
 === kill roots, k-before: 445 roots; rules with a break, residue or note
 --- by rule: roots where the rule broke / roots where it applied, and the sum of breaks
@@ -37,75 +38,94 @@ Q02 break roots_broken=4 of 48 breaks=4
 Q04 info roots_broken=2 of 48 breaks=2
 
 === r-roots
-out/erase-decision mem=1100 obj=1073 ses=0 jobs=0 srch=0 BAD: LEFT:K13=218 note: 176ms
-out/erase-decision-14 mem=1100 obj=1082 ses=0 jobs=0 srch=0 BAD: LEFT:K13=228 note: 176ms
-out/erase-project mem=1100 obj=491 ses=0 jobs=0 srch=0 BAD: LEFT:K13=32 note: 182ms
-out/erase-project-pb-after-14 mem=1100 obj=588 ses=0 jobs=0 srch=0 BAD: LEFT:K13=192 note: 174ms
-out/fresh mem=0 obj=0 ses=0 jobs=0 srch=0 BAD: LEFT: note: 15ms
-out/m1000 mem=1100 obj=1100 ses=0 jobs=0 srch=0 BAD: LEFT:K13=240 note: 188ms
-out/m50000 mem=55000 obj=55000 ses=0 jobs=0 srch=0 BAD: LEFT:K13=12000 note: 14161ms
-out/m50000-49747 mem=54665 obj=54665 ses=0 jobs=0 srch=0 BAD: LEFT:K13=11832 note: 14004ms
-out/restore mem=360 obj=384 ses=7 jobs=0 srch=0 BAD: LEFT:K13=144 note: 72ms
-out/restore-at-copy mem=360 obj=384 ses=7 jobs=0 srch=0 BAD: LEFT:K13=144 note: 75ms
-out/restore-later mem=460 obj=480 ses=6 jobs=0 srch=0 BAD: LEFT:K13=164 note: 90ms
-out/restore-pre-start mem=360 obj=384 ses=7 jobs=0 srch=0 BAD: LEFT:K13=144 note: 75ms
-out/search-rebuild mem=260 obj=260 ses=0 jobs=0 srch=440 BAD: LEFT:K13=80,S11=2 note: 71ms
+out/erase-decision mem=1100 obj=1073 ses=0 jobs=0 srch=0 BAD: LEFT:K13=218 note: 178ms
+out/erase-decision-14 mem=1100 obj=1082 ses=0 jobs=0 srch=0 BAD: LEFT:K13=228 note: 178ms
+out/erase-project mem=1100 obj=491 ses=0 jobs=0 srch=0 BAD: LEFT:K13=32 note: 174ms
+out/erase-project-pb-after-14 mem=1100 obj=588 ses=0 jobs=0 srch=0 BAD: LEFT:K13=192 note: 175ms
+out/fresh mem=0 obj=0 ses=0 jobs=0 srch=0 BAD: LEFT: note: 18ms
+out/m1000 mem=1100 obj=1100 ses=0 jobs=0 srch=0 BAD: LEFT:K13=240 note: 189ms
+out/m50000 mem=55000 obj=55000 ses=0 jobs=0 srch=0 BAD: LEFT:K13=12000 note: 45666ms
+out/m50000-49747 mem=54665 obj=54665 ses=0 jobs=0 srch=0 BAD: LEFT:K13=11832 note: 14063ms
+out/restore mem=360 obj=384 ses=7 jobs=0 srch=0 BAD: LEFT:K13=144 note: 73ms
+out/restore-at-copy mem=360 obj=384 ses=7 jobs=0 srch=0 BAD: LEFT:K13=144 note: 86ms
+out/restore-later mem=460 obj=480 ses=6 jobs=0 srch=0 BAD: LEFT:K13=164 note: 91ms
+out/restore-pre-start mem=360 obj=384 ses=7 jobs=0 srch=0 BAD: LEFT:K13=144 note: 86ms
+out/search-rebuild mem=260 obj=260 ses=0 jobs=0 srch=440 BAD: LEFT:K13=80,S11=2 note: 72ms
 out/search-rebuild-pre mem=260 obj=260 ses=0 jobs=0 srch=520 BAD: LEFT:S08=40 note: 72ms
-out/session-delete mem=0 obj=28 ses=8 jobs=0 srch=0 BAD: LEFT: note: 23ms
-out/session-delete-pre mem=0 obj=48 ses=13 jobs=0 srch=0 BAD: LEFT: note: 23ms
-out/update mem=360 obj=382 ses=7 jobs=0 srch=0 BAD: LEFT:K13=144 note: 71ms
-out/update-pre mem=360 obj=382 ses=7 jobs=0 srch=0 BAD: LEFT:K13=144 note: 75ms
+out/session-delete mem=0 obj=28 ses=8 jobs=0 srch=0 BAD: LEFT: note: 25ms
+out/session-delete-pre mem=0 obj=48 ses=13 jobs=0 srch=0 BAD: LEFT: note: 24ms
+out/update mem=360 obj=382 ses=7 jobs=0 srch=0 BAD: LEFT:K13=144 note: 70ms
+out/update-pre mem=360 obj=382 ses=7 jobs=0 srch=0 BAD: LEFT:K13=144 note: 74ms
 out/update-sessions-only mem=0 obj=23 ses=7 jobs=0 srch=0 BAD: LEFT: note: 19ms
 out/update-sessions-only-pre mem=0 obj=23 ses=7 jobs=0 srch=0 BAD: LEFT: note: 19ms
 
 === w-roots
-out/week mem=60 obj=120 ses=46 jobs=2470 srch=0 BAD: LEFT: note: 90ms
+out/week mem=60 obj=120 ses=46 jobs=2470 srch=0 BAD: LEFT: note: 91ms
 out/week-killed-after mem=11 obj=22 ses=11 jobs=553 srch=0 BAD: LEFT: note: 34ms
-out/week-killed-before mem=11 obj=20 ses=11 jobs=553 srch=0 BAD: LEFT:F01=1 note:F02=2 55ms
+out/week-killed-before mem=11 obj=20 ses=11 jobs=553 srch=0 BAD: LEFT:F01=1 note:F02=2 63ms
 
 === x-roots
-x/ek-final mem=260 obj=244 ses=0 jobs=0 srch=408 BAD: LEFT:K13=80,S11=18 note: 72ms
+x/ek-final mem=260 obj=244 ses=0 jobs=0 srch=408 BAD: LEFT:K13=80,S11=18 note: 73ms
 x/ek-half-after mem=260 obj=244 ses=0 jobs=0 srch=408 BAD:E01=2 LEFT:K13=80,S11=18 note: 73ms
-x/hc-after-capture mem=11 obj=22 ses=11 jobs=553 srch=0 BAD:U01=1 LEFT:Q03=60 note: 34ms
-x/hc-after-week mem=295 obj=590 ses=37 jobs=971 srch=0 BAD:Q05=59,U01=1 LEFT: note: 130ms
+x/hc-after-capture mem=11 obj=22 ses=11 jobs=553 srch=0 BAD:U01=1 LEFT:Q03=60 note: 35ms
+x/hc-after-week mem=295 obj=590 ses=37 jobs=971 srch=0 BAD:Q05=59,U01=1 LEFT: note: 132ms
 x/hc-half-deleted mem=11 obj=22 ses=11 jobs=553 srch=0 BAD:U01=1 LEFT:Q03=60,F01=1 note:F02=2 50ms
-x/hd-after-second-delete mem=367 obj=467 ses=33 jobs=64 srch=442 BAD: LEFT:K13=600,S08=2,S11=18 note:Q04=1,F02=1 142ms
-x/hp-after-pi-day mem=315 obj=630 ses=52 jobs=1215 srch=0 BAD:Q05=59,U01=2 LEFT:Q03=3 note: 143ms
-x/hp-half-deleted mem=295 obj=590 ses=37 jobs=971 srch=0 BAD:Q05=59,U01=2 LEFT:Q03=3,F01=1 note:F02=2 132ms
-x/rsa-after mem=180 obj=180 ses=0 jobs=0 srch=360 BAD: LEFT:S11=1 note: 55ms
-x/rsa-later mem=250 obj=250 ses=0 jobs=0 srch=500 BAD: LEFT:S08=30,S11=1 note: 249ms
-x/rsa-pre-start mem=120 obj=120 ses=0 jobs=0 srch=240 BAD: LEFT: note: 42ms
-x/rsc-after mem=180 obj=180 ses=0 jobs=0 srch=500 BAD:S04=1,S05=260,S06=180,S07=260 LEFT:S08=30,S11=1 note: 58ms
-x/rsc-later mem=250 obj=250 ses=0 jobs=0 srch=500 BAD: LEFT:S08=30,S11=1 note: 71ms
-x/rsc-pre-start mem=120 obj=120 ses=0 jobs=0 srch=500 BAD:S04=1,S05=260,S06=60,S07=260,S13=2 LEFT:S08=30,S11=1 note: 50ms
-x/rss-after mem=180 obj=180 ses=0 jobs=0 srch=0 BAD:S01=1,S13=2 LEFT:S11=1 note: 42ms
+x/hd-after-second-delete mem=367 obj=467 ses=33 jobs=64 srch=442 BAD: LEFT:K13=600,S08=2,S11=18 note:Q04=1,F02=1 144ms
+x/hp-after-pi-day mem=315 obj=630 ses=52 jobs=1215 srch=0 BAD:Q05=59,U01=2 LEFT:Q03=3 note: 144ms
+x/hp-half-deleted mem=295 obj=590 ses=37 jobs=971 srch=0 BAD:Q05=59,U01=2 LEFT:Q03=3,F01=1 note:F02=2 138ms
+x/rsa-after mem=180 obj=180 ses=0 jobs=0 srch=360 BAD: LEFT:S11=1 note: 56ms
+x/rsa-later mem=250 obj=250 ses=0 jobs=0 srch=500 BAD: LEFT:S08=30,S11=1 note: 71ms
+x/rsa-pre-start mem=120 obj=120 ses=0 jobs=0 srch=240 BAD: LEFT: note: 43ms
+x/rsc-after mem=180 obj=180 ses=0 jobs=0 srch=500 BAD:S04=1,S05=260,S06=180,S07=260,S14=1 LEFT:S08=30,S11=1 note: 60ms
+x/rsc-later mem=250 obj=250 ses=0 jobs=0 srch=500 BAD: LEFT:S08=30,S11=1 note: 72ms
+x/rsc-pre-start mem=120 obj=120 ses=0 jobs=0 srch=500 BAD:S04=1,S05=260,S06=60,S07=260,S13=2 LEFT:S08=30,S11=1 note: 51ms
+x/rss-after mem=180 obj=180 ses=0 jobs=0 srch=0 BAD:S01=1,S13=2 LEFT:S11=1 note: 44ms
 x/rss-later mem=250 obj=250 ses=0 jobs=0 srch=500 BAD: LEFT:S08=30,S11=1 note: 71ms
-x/rss-pre-start mem=120 obj=120 ses=0 jobs=0 srch=0 BAD:S01=1,S13=2 LEFT:S11=1 note: 36ms
-x/rsw-after mem=180 obj=180 ses=0 jobs=0 srch=240 BAD:S13=2 LEFT: note: 48ms
-x/rsw-later mem=250 obj=250 ses=0 jobs=0 srch=500 BAD: LEFT:S08=30,S11=1 note: 248ms
-x/rsw-pre-start mem=120 obj=120 ses=0 jobs=0 srch=240 BAD:S13=2 LEFT: note: 42ms
-x/week-hd-final mem=409 obj=818 ses=30 jobs=486 srch=0 BAD: LEFT: note: 155ms
+x/rss-pre-start mem=120 obj=120 ses=0 jobs=0 srch=0 BAD:S01=1,S13=2 LEFT:S11=1 note: 35ms
+x/rsw-after mem=180 obj=180 ses=0 jobs=0 srch=240 BAD:S13=2 LEFT: note: 51ms
+x/rsw-later mem=250 obj=250 ses=0 jobs=0 srch=500 BAD: LEFT:S08=30,S11=1 note: 71ms
+x/rsw-pre-start mem=120 obj=120 ses=0 jobs=0 srch=240 BAD:S13=2 LEFT: note: 43ms
+x/sf-blocked mem=250 obj=250 ses=0 jobs=0 srch=440 BAD: LEFT:K13=60,S11=2 note: 242ms
+x/sf-final mem=290 obj=290 ses=0 jobs=0 srch=500 BAD: LEFT:K13=80,S11=4 note: 77ms
+x/sg-blocked mem=250 obj=250 ses=0 jobs=0 srch=440 BAD: LEFT:K13=60,S11=12 note: 70ms
+x/sg-final mem=290 obj=290 ses=0 jobs=0 srch=500 BAD: LEFT:K13=80,S11=14 note: 77ms
+x/sh-blocked mem=250 obj=250 ses=0 jobs=0 srch=440 BAD:S14=1 LEFT:K13=60,S11=2,F01=1 note:F02=3 94ms
+x/sh-final mem=290 obj=290 ses=0 jobs=0 srch=440 BAD:S14=1 LEFT:K13=80,S11=2 note:F02=1 88ms
+x/si-blocked mem=250 obj=250 ses=0 jobs=0 srch=440 BAD:S14=1 LEFT:K13=60,S11=2,F01=1 note:F02=3 285ms
+x/si-final mem=290 obj=290 ses=0 jobs=0 srch=440 BAD:S14=1 LEFT:K13=80,S11=2 note:F02=1 278ms
+x/week-hd-final mem=409 obj=818 ses=30 jobs=486 srch=0 BAD: LEFT: note: 160ms
 
 === h227-roots
-copies/c2-after mem=2 obj=7 ses=3 jobs=8 srch=0 BAD: LEFT: note: 24ms
+copies/c2-after mem=2 obj=7 ses=3 jobs=8 srch=0 BAD: LEFT: note: 26ms
 copies/m2-deleted mem=24 obj=51 ses=3 jobs=8 srch=0 BAD: LEFT: note: 26ms
-copies/m2-erased mem=24 obj=51 ses=3 jobs=8 srch=0 BAD: LEFT: note: 26ms
+copies/m2-erased mem=24 obj=51 ses=3 jobs=8 srch=0 BAD: LEFT: note: 27ms
 copies/m2-resent mem=24 obj=51 ses=3 jobs=8 srch=0 BAD: LEFT: note: 26ms
 copies/m3-deleted mem=25 obj=53 ses=3 jobs=8 srch=0 BAD: LEFT: note: 26ms
-copies/r10-cc2-60s mem=4 obj=11 ses=0 jobs=0 srch=9 BAD: LEFT:S11=5 note:F02=2 48ms
+copies/r10-cc2-60s mem=4 obj=11 ses=0 jobs=0 srch=9 BAD: LEFT:S11=5 note:F02=2 54ms
 copies/r10-cc2-rebuilt-45s mem=4 obj=9 ses=0 jobs=0 srch=9 BAD: LEFT:S11=6 note:F02=2 47ms
 copies/r10-m2-erased mem=2 obj=3 ses=0 jobs=0 srch=3 BAD: LEFT:S11=3 note:F02=2 43ms
 copies/r10-pn1-rebuilt-45s mem=1 obj=3 ses=0 jobs=0 srch=3 BAD: LEFT:S11=1 note:F02=2 44ms
-copies/r2-c2-after0 mem=1 obj=7 ses=2 jobs=4 srch=12 BAD: LEFT:S11=1 note: 20ms
+copies/r2-c2-after0 mem=1 obj=7 ses=2 jobs=4 srch=12 BAD: LEFT:S11=1 note: 19ms
 copies/r2-g1-stopped mem=14 obj=66 ses=3 jobs=4 srch=46 BAD: LEFT:S08=2,S11=6 note:X04=1 30ms
-copies/r2-m2-erased mem=13 obj=61 ses=2 jobs=4 srch=38 BAD: LEFT:S11=6 note:F02=2 54ms
-copies/r2-w1-71min mem=29 obj=130 ses=7 jobs=16 srch=106 BAD: LEFT:S08=4,S11=14 note:X04=1,F02=2 73ms
-copies/r2-y1-applied mem=12 obj=59 ses=2 jobs=4 srch=41 BAD: LEFT:S08=3,S11=5 note:F02=2 58ms
-copies/r2-z-all mem=26 obj=118 ses=6 jobs=12 srch=91 BAD: LEFT:S08=2,S11=13 note:X04=1 41ms
-copies/r3-after mem=0 obj=5 ses=2 jobs=0 srch=0 BAD: LEFT: note: 23ms
+copies/r2-m2-erased mem=13 obj=61 ses=2 jobs=4 srch=38 BAD: LEFT:S11=6 note:F02=2 55ms
+copies/r2-w1-71min mem=29 obj=130 ses=7 jobs=16 srch=106 BAD: LEFT:S08=4,S11=14 note:X04=1,F02=2 82ms
+copies/r2-y1-applied mem=12 obj=59 ses=2 jobs=4 srch=41 BAD: LEFT:S08=3,S11=5 note:F02=2 57ms
+copies/r2-z-all mem=26 obj=118 ses=6 jobs=12 srch=91 BAD: LEFT:S08=2,S11=13 note:X04=1 42ms
+copies/r3-after mem=0 obj=5 ses=2 jobs=0 srch=0 BAD: LEFT: note: 24ms
 copies/r4-after mem=0 obj=7 ses=2 jobs=0 srch=0 BAD: LEFT: note: 18ms
 copies/r5-pn1-rebuilt-45s mem=11 obj=45 ses=0 jobs=0 srch=33 BAD: LEFT:S11=11 note:F02=2 55ms
-copies/r6-final mem=0 obj=21 ses=22 jobs=0 srch=0 BAD: LEFT: note: 24ms
+copies/r6-final mem=0 obj=21 ses=22 jobs=0 srch=0 BAD: LEFT: note: 25ms
 copies/r7-final mem=0 obj=31 ses=22 jobs=0 srch=0 BAD: LEFT: note: 34ms
 copies/r8-after mem=0 obj=3 ses=2 jobs=0 srch=0 BAD: LEFT: note: 18ms
 copies/r9-final mem=0 obj=21 ses=22 jobs=0 srch=0 BAD: LEFT: note: 26ms
+
+=== the search checkpoint of the kill lineages (from S04's note in k-after): lineage, kills, the kill at which it last moved, the kills behind it, checkpoint, tip at the end
+L0 kills=7 last_moved_at_kill=4 attempt=1 kills_behind=3 checkpoint=512 tip=669 behind_by=157 live_memories=169 search_rows=609
+L1 kills=64 last_moved_at_kill=27 attempt=21 kills_behind=37 checkpoint=955 tip=3987 behind_by=3032 live_memories=736 search_rows=493
+L2 kills=51 last_moved_at_kill=22 attempt=20 kills_behind=29 checkpoint=888 tip=3373 behind_by=2485 live_memories=690 search_rows=480
+L3 kills=55 last_moved_at_kill=19 attempt=15 kills_behind=36 checkpoint=625 tip=3027 behind_by=2402 live_memories=664 search_rows=385
+L4 kills=55 last_moved_at_kill=23 attempt=16 kills_behind=32 checkpoint=733 tip=3365 behind_by=2632 live_memories=722 search_rows=452
+L5 kills=55 last_moved_at_kill=22 attempt=18 kills_behind=33 checkpoint=934 tip=3535 behind_by=2601 live_memories=768 search_rows=442
+L6 kills=51 last_moved_at_kill=23 attempt=17 kills_behind=28 checkpoint=713 tip=2947 behind_by=2234 live_memories=634 search_rows=409
+L7 kills=52 last_moved_at_kill=22 attempt=17 kills_behind=30 checkpoint=694 tip=3224 behind_by=2530 live_memories=690 search_rows=399
+L8 kills=55 last_moved_at_kill=23 attempt=18 kills_behind=32 checkpoint=856 tip=3836 behind_by=2980 live_memories=788 search_rows=443

@@ -54,3 +54,4 @@
 {"rule":"S13","base":"K","what":"the lifecycle's intent record names an attempt that the kernel never recorded","before":0,"after":1,"named":true,"others":[]}
 {"rule":"F01","base":"K","what":"a lifecycle record that says a daemon runs","before":0,"after":1,"named":true,"others":[]}
 {"rule":"F02","base":"W","what":"a write-ahead log of 64 bytes beside the Memory Store","before":0,"after":1,"named":true,"others":[]}
+{"rule":"S14","base":"K","what":"the lifecycle's record of a rebuild in work has every episode of its allowance consumed","before":0,"after":1,"named":true,"others":[]}
