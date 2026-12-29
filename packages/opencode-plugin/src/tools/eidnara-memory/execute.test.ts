@@ -1481,7 +1481,9 @@ describe("executeEidnaraMemory on a route that names a person", () => {
 
     // Rejects the starting head, which sends no member, the member on every route, and a `forProject` other than `true` read as one.
     test("a create is kept for that person unless the call says that it is for the project", async () => {
-        const anti = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };
+        // A generated expiry could fall on two days in the two calls that are compared.
+        const antiMemory = { ...ANTI_MEMORY, expiresAt: 4_102_444_800_000 };
+        const anti = { category: "REJECTED_APPROACH", antiMemory };
         for (const args of [
             NOTE,
             anti,

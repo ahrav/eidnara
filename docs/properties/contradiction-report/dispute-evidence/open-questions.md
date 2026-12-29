@@ -184,7 +184,7 @@ Options:
   not citable by id (it is citable by `evidence_ref`).
 - (c) Live and the evidence's registry `domain_id` equals the project's
   domain. Not a project boundary: `MEMORY_DOMAIN_ID` is shared across
-  projects (`execute.ts:51`).
+  projects (`packages/opencode-plugin/src/tools/eidnara-memory/execute.ts#EIDNARA_MEMORY_DOMAIN_ID`).
 
 Recommendation: (b), implemented inside the writer transaction, with the
 citing-row scan bounded. Alternative: (a), with the plan's R2 wording

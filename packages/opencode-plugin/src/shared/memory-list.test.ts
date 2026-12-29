@@ -1663,3 +1663,15 @@ describe("a rule marked stale", () => {
         expect(await listedMemory(h.client, id(1))).toBe(`- ${id(1)}\n  not in block: ${RULE}`);
     });
 });
+
+// Rejects a list that leaves out what the memory tool wrote for one person: a ranked search shows it to nobody, so the
+// README sends the person here for it.
+test("the list shows a note that the agent wrote for one person as that person's", async () => {
+    const h = harness();
+    h.transport.person = ALICE;
+    h.byTool(1, "Made up: use tabs.");
+    h.kernel.scopeIds.set(id(1), aliceScopeId(PROJECT));
+    expect(await h.list()).toContain(
+        `\n- ${id(1)}\n  not in block (written with the memory tool; a search finds it), yours: Made up: use tabs.\n`,
+    );
+});
