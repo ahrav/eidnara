@@ -11,7 +11,6 @@ use serde::Serialize;
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
-use crate::harness_sources::HARNESS_CAPTURE_RETENTION_MS;
 use crate::kernel_routes::{KernelOpenCoordinator, KernelState, erase};
 use crate::memory_capture::{PASS_TRUNCATION_WAIT, truncate_cleared_captures};
 use crate::source_capture;
@@ -24,9 +23,9 @@ pub const SAMPLE_RETRY_INTERVAL: Duration = Duration::from_secs(5);
 pub const SAMPLE_STALE_AFTER: Duration = Duration::from_secs(300);
 /// Cap on staging maintenance calls per slice. Only the staging-run deleter inside a call is batched; artifact GC walks every object each call, so a repeat is earned only by a full deleter batch.
 pub const MAINTENANCE_PASSES_PER_SLICE: usize = 4;
-/// The commits whose ended artifacts each pass asks the collector for again: the pages of a session's retirement, and the retirement of an erased record's claims. Each is a producer and the start of its operation key.
+/// The commits whose ended artifacts each pass asks the collector for again: the pages of a session's retirement, and the retirement of an erased record's claims. Each is a producer and the kind that leads its operation key. An erase that ended `done` beside live evidence of the same bytes has overwritten the address in its own rows, so a walk that reads the erase's commit behind that finds no file by it.
 pub(crate) const ENDED_BY: [(&str, &str); 2] = [
-    (source_capture::PRODUCER, source_capture::RETIREMENT_KEY),
+    (source_capture::PRODUCER, source_capture::SESSION_RETIRE),
     (erase::PRODUCER, erase::CLAIMS),
 ];
 
@@ -351,7 +350,7 @@ pub fn reconcile_review_holds(
     Ok(Some(released))
 }
 
-/// Returns whether capture expiry, use-outcome expiry, staging maintenance, or an asked reclaim advanced, or `None` when `cancelled` fired before a step. The MemoryReviewer and harness capture sweeps run first, so the artifact walk in staging maintenance sees the references they retired; the harness sweep's progress is stored in `harness_expiry` as soon as it returns. The use-outcome sweep runs after the capture sweeps. Last, behind the collection, the collector is asked again for what a deleted session or an erased record left ([`kernel::KernelStore::reclaim_ended`]), within the retention of a capture. Behind that the collector's own clocks have run out, but for the 14 days behind the end of a later pin. That step reads `cancelled` ahead of each artifact.
+/// Returns whether capture expiry, use-outcome expiry, staging maintenance, or an asked reclaim advanced, or `None` when `cancelled` fired before a step. The MemoryReviewer and harness capture sweeps run first, so the artifact walk in staging maintenance sees the references they retired; the harness sweep's progress is stored in `harness_expiry` as soon as it returns. The use-outcome sweep runs after the capture sweeps. Last, behind the collection, the collector is asked again for what a deleted session or an erased record left ([`kernel::KernelStore::reclaim_ended`]). That step reads `cancelled` ahead of each artifact.
 fn kernel_slice(
     kernel: &kernel::KernelStore,
     now_ms: i64,
@@ -378,8 +377,7 @@ fn kernel_slice(
     else {
         return Ok(None);
     };
-    let since = now_ms.saturating_sub(HARNESS_CAPTURE_RETENTION_MS);
-    let (_, reclaimed) = kernel.reclaim_ended(&ENDED_BY, since, now_ms, cancelled)?;
+    let (_, reclaimed) = kernel.reclaim_ended(&ENDED_BY, now_ms, cancelled)?;
     advanced |= maintained || reclaimed > 0;
     Ok(Some(advanced))
 }

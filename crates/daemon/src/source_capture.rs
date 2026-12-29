@@ -1524,8 +1524,8 @@ pub(crate) const SESSION_RETIREMENT_PAGE: usize = 128;
 const SESSION_INVENTORY_PAGES: usize = 16;
 /// How long a session-retirement or document preview waits for a pooled reader, and each hand-over of an artifact to the collector for the writer. No longer than the Kernel's `BUSY_TIMEOUT_MS` (`crates/kernel/src/open.rs`), its wait for a lock that another process holds: [`hand_over`] ends its hand-overs at one that this wait has passed.
 const PREVIEW_WAIT: Duration = Duration::from_secs(5);
-/// Leads the operation key of a session-retirement page.
-pub(crate) const RETIREMENT_KEY: &str = "source-session-retire:";
+/// The kind of a session-retirement page, which leads its operation key.
+pub(crate) const SESSION_RETIRE: &str = "source-session-retire";
 /// Leads the bytes a session-retirement page's receipt key binds.
 const SESSION_RETIREMENT_FORMAT: &str = "source-session-retire.v1";
 
@@ -1745,7 +1745,7 @@ pub(crate) fn session_page_intent(session: CapturedSession<'_>, page: &[String])
     let digest = kernel::source_identity::identity_digest(&bytes);
     CommitIntent {
         producer: PRODUCER.to_owned(),
-        operation_key: format!("{RETIREMENT_KEY}{digest}"),
+        operation_key: format!("{SESSION_RETIRE}:{digest}"),
         request_digest: digest,
         actor: session.harness.to_owned(),
         cause: "session deleted".to_owned(),

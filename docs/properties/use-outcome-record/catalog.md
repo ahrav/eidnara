@@ -23,6 +23,8 @@ revision of the directory. A specification reference that moved or
 pointed at a test rather than production code is corrected in the record's
 evidence file. `Exercised` cites tests that run in the #1157 PR's recorded
 gate run, and the passages on a route whose memory is off are of #1810. The
+session-delete checks that name the maintenance pass are of #2285 and outside
+that run, as are those that other later changes added. The
 definitions in `canonical_memory.rs` are cited by name and resolve in the
 current tree. The line numbers into `crates/kernel/src/open.rs` are those of
 `1a18b44f8`. The five tests of `canonical_memory.rs` that
@@ -597,15 +599,18 @@ returns before the Memory Store is touched. Each artifact's hand-over to the
 collector comes behind the release of the gate and ahead of the answer, on the
 way that completes and on each early return, and not in a panic; it is best
 effort and changes no answer. What a hand-over left, and what never had one,
-the maintenance pass asks the collector for again.
+the maintenance pass looks at again. It asks the collector for the file where no
+live evidence names it, and the collector decides on pins, reservations and
+consumers.
 Check: `always` - after `ok` the Kernel step and the memory delete both ran in
 that order, and evidence that a live or a retired descriptor of the session
 names was retired unless, as its page's commit or the last inventory read it, a
 live row outside the session's sources cited it; after `kernel_unavailable` the
 memory rows are intact. Evidence whose descriptor's commit failed has none and
-stays until its retention ends. Once a pass has read the commit that ended an
-artifact, which it reads back to 30 days, the next passes behind the end of what
-kept the artifact take its file, up to 128 files a pass.
+stays until its retention ends. In one open store whose pass has read the commit
+that ended an artifact, with no other file waiting, no writer in the way and its
+shard readable, the first pass behind the end of the last live evidence, pin,
+reservation and consumer lag takes its file. A pass asks for up to 128 files.
 Fault/timing angle: A stop between the stores or between two pages, then a
 retry; a Kernel that is starting. A stop between a page's commit and the
 hand-over leaves the artifacts to the maintenance pass,
@@ -616,8 +621,8 @@ of it that ran again, and one capture that a live memory cites; the
 `stop_after_retirement` hook. For the hand-over: a registered consumer that has
 passed the descriptors, an unlink that is refused, slowed or held
 (`ArtifactStorageStep::Unlink`), and a bound route of another session. For the
-pass: a page committed with no hand-over, a consumer that lags, and a search
-projection's hold that a rebuild ends.
+pass: a page committed with no hand-over, a consumer that lags, a search
+projection's hold that a rebuild ends, and a shard that cannot be read.
 Confidence: high -
 [evidence](evidence/uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate.md).
 handler `handle_session_delete_value` (`crates/daemon/src/lib.rs#handle_session_delete_value`); gate
@@ -655,12 +660,20 @@ Existing check:
 (`crates/daemon/src/source_capture_tests.rs#a_pass_leaves_what_the_collector_keeps_until_it_lets_go`);
 `a_pass_asks_for_one_page_and_reads_on_from_where_it_stood`
 (`crates/daemon/src/source_capture_tests.rs#a_pass_asks_for_one_page_and_reads_on_from_where_it_stood`);
-`a_restarted_walk_goes_down_a_page_a_pass_to_the_edge_of_the_retention`
-(`crates/daemon/src/source_capture_tests.rs#a_restarted_walk_goes_down_a_page_a_pass_to_the_edge_of_the_retention`);
+`a_restarted_walk_goes_down_a_page_a_pass_to_the_first_commit`
+(`crates/daemon/src/source_capture_tests.rs#a_restarted_walk_goes_down_a_page_a_pass_to_the_first_commit`);
 `no_file_is_lost_among_more_kept_ones_than_the_store_remembers`
 (`crates/daemon/src/source_capture_tests.rs#no_file_is_lost_among_more_kept_ones_than_the_store_remembers`);
 `one_text_of_several_deleted_sessions_is_asked_for_once`
 (`crates/daemon/src/source_capture_tests.rs#one_text_of_several_deleted_sessions_is_asked_for_once`);
+`a_file_that_cannot_be_looked_at_waits_for_the_repair`
+(`crates/daemon/src/source_capture_tests.rs#a_file_that_cannot_be_looked_at_waits_for_the_repair`);
+`a_shutdown_ends_a_pass_between_two_files`
+(`crates/daemon/src/source_capture_tests.rs#a_shutdown_ends_a_pass_between_two_files`);
+`the_ended_files_count_against_the_rows_of_a_pass`
+(`crates/daemon/src/source_capture_tests.rs#the_ended_files_count_against_the_rows_of_a_pass`);
+`an_older_delete_is_reached_beside_a_newer_one_ahead_of_each_pass`
+(`crates/daemon/src/source_capture_tests.rs#an_older_delete_is_reached_beside_a_newer_one_ahead_of_each_pass`);
 `a_walk_starts_anew_behind_a_restore`
 (`crates/daemon/src/source_capture_tests.rs#a_walk_starts_anew_behind_a_restore`);
 `a_pass_behind_the_claim_consumers_step_takes_a_deleted_sessions_file`

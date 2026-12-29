@@ -10,11 +10,13 @@ re-verified at this branch tip.
 ## Evidence trail
 
 References are verified at the #1157 branch tip, the commit that carries this
-revision.
+revision, but for those by a definition's name, which later changes added and
+which resolve in the current tree.
 
 - Handler and step order: `handle_session_delete_value`
-  (`crates/daemon/src/lib.rs:7025`).
-- Test hook `stop_after_retirement`: `crates/daemon/src/lib.rs:7061`.
+  (`crates/daemon/src/lib.rs#handle_session_delete_value`).
+- Test hook `stop_after_retirement`, a field of
+  `crates/daemon/src/source_capture.rs#SourceCapture`.
 - Correction: the spec's `lib.rs:25158, 25911` were test functions that moved by
   31 lines.
 
@@ -25,12 +27,13 @@ revision.
   of the artifacts to the collector, behind the release of the gate and ahead
   of the answer, is best effort.
 - Since [#2285](https://github.com/ahrav/eidnara/issues/2285) the daemon's
-  maintenance pass asks the collector again for each artifact that a page ended
-  and whose file stands (`crates/daemon/src/memory_reviewer/lifecycle.rs#kernel_slice`,
+  maintenance pass looks again at each artifact that a page ended and whose file
+  stands, and asks the collector for it where no live evidence names it
+  (`crates/daemon/src/memory_reviewer/lifecycle.rs#kernel_slice`,
   `crates/kernel/src/cas/gc.rs#reclaim_ended`). It finds the pages in the
-  commit log by their producer and the start of their operation key, back to 30
-  days, one page of the log and at most 128 artifacts a pass
-  (`crates/daemon/src/source_capture_tests.rs#a_restarted_walk_goes_down_a_page_a_pass_to_the_edge_of_the_retention`,
+  commit log by their producer and the kind of their operation key, down to the
+  first commit, one page of the log and at most 128 artifacts a pass
+  (`crates/daemon/src/source_capture_tests.rs#a_restarted_walk_goes_down_a_page_a_pass_to_the_first_commit`,
   `crates/daemon/src/source_capture_tests.rs#a_pass_asks_for_one_page_and_reads_on_from_where_it_stood`).
   The collector's checks decide as they do for a hand-over.
 - Since [#2026](https://github.com/ahrav/eidnara/issues/2026) a page's commit
@@ -81,7 +84,7 @@ days later.
 
 Between the Kernel step and the memory delete; between two pages; between a
 page's commit and the hand-over, where a stop of the daemon
-leaves the artifacts to the maintenance pass, which asks for them again from the
+leaves the artifacts to the maintenance pass, which looks at them again from the
 first pass that holds the Kernel. What no pass gets goes in the collector's own
 run, behind the later of its grace of 14 days, from the retirement and from the
 end of a pin, and the capture's retention deadline.

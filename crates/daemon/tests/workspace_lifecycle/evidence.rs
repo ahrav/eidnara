@@ -302,8 +302,8 @@ async fn a_rebuild_and_a_copy_behind_an_expiry_hold_nothing_of_its_text() {
 /// that leaves the descriptor of a cited capture, and one that leaves the evidence of an uncited capture.
 ///
 /// The object outlives the delete here: the source hold of the family that was selected at the delete pins it, and the
-/// rebuild that releases the hold asks for no object, and the daemon ends ahead of its next maintenance pass. So the
-/// collector's own run takes it, past the capture's deadline.
+/// rebuild that releases the hold asks for no object. Behind that a maintenance pass of the daemon takes it, or else the
+/// collector's own run, past the capture's deadline.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_rebuild_behind_a_session_delete_holds_nothing_of_its_text() {
     let ended = prose("deleted", 12);
@@ -319,7 +319,10 @@ async fn a_rebuild_behind_a_session_delete_holds_nothing_of_its_text() {
     let home = scene.daemon.shutdown_keeping_data().await;
     let past_deadlines = scene.observed_at + PAST_DEADLINES_MS;
     let collected = opened(home.path()).run_staging_maintenance(past_deadlines);
-    assert_eq!(collected.unwrap().artifact_gc.reclaimed_objects, 1);
+    collected.unwrap();
+    let digest = &evidence.digest;
+    let object = home.path().join(OBJECTS).join(&digest[..2]);
+    assert!(!object.join(&digest[2..]).exists());
     let copy = copied(home.path());
     assert_family_without(copy.path(), &ended);
     assert_family_without(copy.path(), &prose(KEPT, 12));
@@ -383,7 +386,7 @@ async fn a_pass_behind_the_claim_consumers_step_takes_a_deleted_sessions_file() 
     let read = store.read_artifact(&evidence).map_err(|error| error.kind());
     assert_eq!(read, Err(ArtifactErrorKind::ReferenceUnavailable));
     maintain(&daemon);
-    assert!(published(&daemon, &text));
+    assert!(object(&daemon, &text).is_file());
 
     materialize(&store);
     maintain(&daemon);
@@ -403,7 +406,7 @@ async fn a_pass_behind_a_rebuild_takes_a_deleted_sessions_file() {
     delete_session(&scene.daemon).await;
     materialize(&scene.daemon.store());
     maintain(&scene.daemon);
-    assert!(published(&scene.daemon, &ended));
+    assert!(object(&scene.daemon, &ended).is_file());
 
     rebuild(&scene.daemon).await;
     maintain(&scene.daemon);
