@@ -3190,6 +3190,91 @@ async fn two_sessions_that_repeat_one_rule_are_quoted_their_own_words() {
     }
 }
 
+/// The daemon's own log of a sentence that it kept out holds the row and the rejected memory by their ids and no
+/// word of the sentence, also where its session is answered the start. A daemon that writes the start into its line
+/// on the stored row, or reports each repeat that it holds with its start, fails here. The daemon's log is the
+/// standard error of its process, so the lines are read from a child of this test binary, and the line on the stored
+/// row is the control: it shows that the child's log of this repeat was read.
+#[tokio::test]
+async fn the_daemons_log_of_a_kept_out_sentence_holds_its_ids_and_no_word_of_it() {
+    const CHILD: &str = "EIDNARA_TEST_REPEAT_LOG_CHILD";
+    const END: &str = "end of the child's reports:";
+    // No line of the daemon holds one of these words by itself.
+    let sentence = "Zebras count lanterns before each harvest.";
+    if std::env::var_os(CHILD).is_some() {
+        // The bound of the child: its parent reads until the last report below or the end of the child.
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(60));
+            std::process::exit(1);
+        });
+        let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+        bind(&handler, 31, &project, "states", capture_config());
+        bind(&handler, 32, &project, "says", capture_config());
+        let first = say_whole(&handler, (31, "states"), "first", sentence).await;
+        mark(&handler, &project, &first, "explicit_reject").await;
+        let repeat = say_whole(&handler, (32, "says"), "again", sentence).await;
+        // The start is held and answered, to a run and to a terminal.
+        for more in [json!({ "unattended": true }), json!({})] {
+            assert_eq!(
+                drained_by(&handler, 32, "says", more).await,
+                ("ready".to_owned(), json!({first.as_str(): sentence}))
+            );
+        }
+        // The writer's queue keeps order, so the lines of the repeat stand ahead of this one. The process stays until
+        // the parent has read it: an exit drops what is still queued.
+        host_runtime::reportln!("{END} {repeat} {first}");
+        std::io::stdin().read_line(&mut String::new()).unwrap();
+        return;
+    }
+    // libtest names tests without the crate segment that `module_path!` includes.
+    let (_, module) = module_path!().split_once("::").unwrap();
+    let name = stringify!(the_daemons_log_of_a_kept_out_sentence_holds_its_ids_and_no_word_of_it);
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", &format!("{module}::{name}"), "--nocapture"])
+        .env(CHILD, "1")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut log = std::io::BufReader::new(child.stderr.take().unwrap());
+    let mut logged = String::new();
+    let mut ids = None;
+    while ids.is_none() {
+        let read = logged.len();
+        if std::io::BufRead::read_line(&mut log, &mut logged).unwrap() == 0 {
+            break;
+        }
+        ids = logged[read..]
+            .split_once(END)
+            .map(|(_, ids)| ids.trim().to_owned());
+    }
+    // `wait_with_output` closes the child's standard input first.
+    let child = child.wait_with_output().unwrap();
+    let stdout = String::from_utf8_lossy(&child.stdout);
+    assert!(
+        child.status.success() && stdout.contains("1 passed"),
+        "{stdout}\n{logged}"
+    );
+    let ids = ids.expect("the child's last report");
+    let (repeat, first) = ids.split_once(' ').unwrap();
+    let line = format!(
+        "daemon: memory capture stored {repeat} rejected: it repeats {first}, a memory that was taken out"
+    );
+    let of_the_repeat: Vec<&str> = logged
+        .lines()
+        .filter(|line| line.contains("rejected: it repeats"))
+        .collect();
+    assert!(
+        matches!(of_the_repeat[..], [one] if one.ends_with(&line)),
+        "{logged}"
+    );
+    let lower = logged.to_lowercase();
+    for word in ["zebras", "lanterns", "harvest"] {
+        assert!(!lower.contains(word), "{logged}");
+    }
+}
+
 /// The commit of a repeat can come after the submission that froze its plan, in a
 /// later drain of another session. The session where the rule was said is told
 /// then, and not before. What waits for a session goes with its deletion.
