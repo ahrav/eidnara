@@ -5,7 +5,7 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { detectHarnessRuntimeSources } from "../src/bedrock-peer/harness-runtime";
@@ -18,6 +18,7 @@ import {
     PI_CLI,
     type PiIsolatedEnv,
 } from "../src/pi-runner/spawn";
+import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import { buildDirectHostFixture, type HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
 import {
@@ -49,17 +50,27 @@ const NOBODYS_TOO: Rule = { typed: LOWER, quote: LOWER, stated: LOWER };
 describe.skipIf(!active)("the name of a Pi session behind a change of the user file", () => {
     let product: BedrockProduct | undefined;
     let env: PiIsolatedEnv | undefined;
-    let dataDir: string | undefined;
+    let hostRoot: string | undefined;
     let host: HermeticHostStack | undefined;
     let talk: ReturnType<typeof piTalk> | undefined;
 
-    /** What the extension of the open session shows for `line`: its answer, or the question that it asks first. */
-    const shownFor = async (line: string, method: "notify" | "confirm"): Promise<string> => {
+    /**
+     * What the extension of the open session shows for `line`: its answer, or the question that it asks first. Another
+     * notice does not begin with the answer's heading.
+     */
+    const shownFor = async (
+        line: string,
+        method: "notify" | "confirm",
+        heading = "",
+    ): Promise<string> => {
         if (!talk) throw new Error("nothing was started");
         const shown = talk
             .client()
             .waitForEvent(
-                (event) => event.type === "extension_ui_request" && event.method === method,
+                (event) =>
+                    event.type === "extension_ui_request" &&
+                    event.method === method &&
+                    String(event.message).startsWith(heading),
                 { label: line },
             );
         // The command of a question that nobody answers ends with its session.
@@ -82,26 +93,37 @@ describe.skipIf(!active)("the name of a Pi session behind a change of the user f
 
     beforeAll(async () => {
         product = await startBedrockProduct();
-        dataDir = mkdtempSync(join(tmpdir(), "eidnara-named-pi-"));
+        hostRoot = noteFixtureRoot(realpathSync(mkdtempSync(join(tmpdir(), "eidnara-named-pi-"))));
+        const dataDir = join(hostRoot, "data");
+        mkdirSync(dataDir);
         env = createPiIsolatedEnv();
+        noteFixtureRoot(env.baseDir);
         writeFileSync(join(env.agentDir, "extensions", "reloader.ts"), RELOADER);
         host = await product.startHost(dataDir, await buildDirectHostFixture());
+    }, 600_000);
+
+    afterAll(async () => {
+        // A process that did not stop fails the file and keeps its directories.
+        try {
+            await talk?.close();
+        } finally {
+            try {
+                await host?.stop();
+            } finally {
+                await product?.stop();
+            }
+        }
+        if (env) removeFixtureRoot(env.baseDir);
+        if (hostRoot) removeFixtureRoot(hostRoot);
+    });
+
+    it("is kept while the session is open, for what it captures too, and read anew at a new session, at a reload and at a resumed one", async () => {
+        if (!product || !env || !host) throw new Error("nothing was started");
+        await talk?.close();
         talk = piTalk(product.peers, env, host, {
             ...(PI_CLI === null ? {} : { command: PI_CLI }),
             principal: "alice",
         });
-    }, 600_000);
-
-    afterAll(async () => {
-        await talk?.close().catch(() => undefined);
-        await host?.stop().catch(() => undefined);
-        await product?.stop();
-        for (const dir of [dataDir, env?.baseDir])
-            if (dir) rmSync(dir, { recursive: true, force: true });
-    });
-
-    it("is kept while the session is open, for what it captures too, and read anew at a new session, at a reload and at a resumed one", async () => {
-        if (!talk || !env || !host) throw new Error("nothing was started");
         const client = () => (talk as ReturnType<typeof piTalk>).client();
         const file = join(env.configDir, "eidnara", "eidnara.jsonc");
         const names = (principal: string) =>
@@ -110,7 +132,9 @@ describe.skipIf(!active)("the name of a Pi session behind a change of the user f
                 JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), principal }),
             );
         const named = async (): Promise<string | undefined> =>
-            /^Name: (\S+)/m.exec(await shownFor("/eidnara-status", "notify"))?.[1];
+            /^Name: (\S+)/m.exec(
+                await shownFor("/eidnara-status", "notify", "## Eidnara Status"),
+            )?.[1];
         const stateOf = async () =>
             (await client().sendCommand<{ sessionId?: string; sessionFile?: string }>("get_state"))
                 .data;
@@ -155,8 +179,8 @@ describe.skipIf(!active)("the name of a Pi session behind a change of the user f
     }, 300_000);
 
     it("gives a session that names a person what was captured with no name set, calls it the project's, and takes it out of everybody's block at a mark", async () => {
-        if (!product || !talk || !env || !host) throw new Error("nothing was started");
-        await talk.close();
+        if (!product || !env || !host) throw new Error("nothing was started");
+        await talk?.close();
         talk = piTalk(product.peers, env, host);
         const stated = await state(talk, [NOBODYS, NOBODYS_TOO]);
         for (const rule of [NOBODYS, NOBODYS_TOO]) expect(stated.has(shownAs(rule))).toBe(true);
@@ -167,7 +191,7 @@ describe.skipIf(!active)("the name of a Pi session behind a change of the user f
             [shownAs(NOBODYS), shownAs(NOBODYS_TOO)].sort(),
         );
 
-        const list = await shownFor("/eidnara-memory-mark list", "notify");
+        const list = await shownFor("/eidnara-memory-mark list", "notify", "## Eidnara Memory");
         expect(list).toContain(
             '\nThis session reads as "bob": 0 of them are kept under that name, 2 for the project.\n',
         );

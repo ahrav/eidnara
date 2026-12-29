@@ -712,8 +712,8 @@ object_id != operation.object_id || event != operation.event`, or where a
 denial names another disposition than the one before it
 (`packages/opencode-plugin/src/shared/memory-mark-command.ts#verdictFor`), and a null verdict maps to
 `refused(preview, invalid("internal"))` on the preview branch
-(`memory-mark-command.ts:471-473`) and to `refused(commit, unavailable("outcome_unknown"))` on
-the commit branch (`memory-mark-command.ts:544-552`) (portfolio refinement R6). Every
+(`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeMark`) and to `refused(commit, unavailable("outcome_unknown"))` on
+the commit branch (`packages/opencode-plugin/src/shared/memory-mark-command.ts#commitMark`) (portfolio refinement R6). Every
 invocation, so `always`. Coverage marker to add:
 `command_preview_visibility_changes` (the confirmation branch is reached
 only when `visibility_changes` is true, so the at-most-once clause is

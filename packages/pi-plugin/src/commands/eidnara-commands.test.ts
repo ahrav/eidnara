@@ -205,7 +205,8 @@ describe("Pi /eidnara-status", () => {
                 return { height, opened: opened(), text: entries.at(-1)?.text };
             };
             const { height } = await openAt(200);
-            expect(height).toBeGreaterThan(10);
+            // The rows of a session under no name, counted by hand: its name takes none that was not there.
+            expect(height).toBe(30);
             // A narrow terminal wraps the lines, so the same dialog has more of them there.
             const narrow = await openAt(200, 40);
             expect(narrow.height).toBeGreaterThan(height);
@@ -303,8 +304,11 @@ describe("Pi /eidnara-status", () => {
                     return { result: DAEMON_STATUS };
                 });
                 const { pi, run } = harness();
-                registerCtxStatusCommand(pi, statusDeps(moving.client));
+                // The name is of the root that the status was asked for.
+                const personOf = (_session: string, asked: string) => ({ ...ALICE, name: asked });
+                registerCtxStatusCommand(pi, statusDeps({ ...moving.client, personOf }));
                 const [during] = await run("eidnara-status", "", { cwd });
+                expect(during?.text).toContain(`\nName: ${root.slice(0, 40)}`);
                 expect(moving.calls.map((call) => call.projectRoot)).toEqual([root]);
                 expect(during?.text).toEndWith(`\n\n### Memory Project\n- ${root}\n- Memories: 0`);
             }
@@ -372,6 +376,7 @@ describe("Pi /eidnara-status", () => {
                     shown.push(dialog.render(120).join("\n"));
                 });
                 await run("eidnara-status", "", { hasUI: true, ui });
+                expect(JSON.stringify(log.mock.calls)).not.toMatch(/alice|Name: /);
                 const notify = (text: string) => shown.push(text);
                 log.mockClear();
                 await run("eidnara-status", "", {

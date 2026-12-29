@@ -84,8 +84,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                 kernelClient: deps.kernelClient,
                 unservedAddresses: deps.unservedAddresses,
                 isNamedDaemon: deps.isNamedDaemon,
-                person: () =>
-                    deps.moduleClient.personOf?.(sessionId, resolveProjectRootDirectory(ctx.cwd)),
+                person: (root) => deps.moduleClient.personOf?.(sessionId, root),
                 ...settings,
                 // A root that is refused by the time of a refresh leaves the dialog as it stands: a refresh that fails keeps its detail.
                 projectSettings: () => {
@@ -189,7 +188,7 @@ export function registerCtxStatusCommand(pi: ExtensionAPI, deps: RegisterCtxStat
                         "- Reasoning is excluded from both terms.",
                     );
                 }
-                const name = `\n${personLine(dialogDeps.person?.())}`;
+                const name = `\n${personLine(dialogDeps.person?.(root))}`;
                 lines.push(name);
                 // The root of before the daemon was asked, given twice: a lookup of its own could find another by now.
                 if (dialogDeps.projectIdentity) {

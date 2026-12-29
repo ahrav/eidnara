@@ -574,7 +574,7 @@ Open questions:
   `AssistantInference`; the deny shape is the owner's to pick. (needs
   human input)
 - `visibilityChanged` in an applied tool result is the preview's
-  `visibility_changes` (`memory-mark-command.ts:453`, `:517`); after a
+  `visibility_changes` (`packages/opencode-plugin/src/shared/memory-mark-command.ts#judgeMark`); after a
   concurrent move it describes the previewed object, not the committed
   verdict. Rename or re-read after the commit. (needs human input)
 
@@ -583,7 +583,7 @@ Open questions:
 Type: safety
 Reachability: default-production - both harness commands derive the
 identity with `memoryMarkOperationId(sessionId, args)`
-(in the current tree `command-handler.ts#executeMemoryMark`,
+(in the current tree `packages/opencode-plugin/src/hooks/context/command-handler.ts#executeMemoryMark`,
 `packages/pi-plugin/src/commands/eidnara-memory-mark.ts#registerEidnaraMemoryMarkCommand`).
 Status: active
 Exercised: yes - `memory-mark-command.test.ts:340` files a dispute by id
@@ -670,7 +670,7 @@ evidence check runs inside `disposition_request`, which both paths call
 (`commit.rs:796`, `:851`).
 Fault/timing angle: a commit between preview and commit can change the
 answer; the commit's verdict is the one recorded
-(`memory-mark-command.ts:510-511`). Constructed at the route by
+(`packages/opencode-plugin/src/shared/memory-mark-command.ts#commitMark`). Constructed at the route by
 `kernel_routes.rs:6425`.
 Required faults and enabling state: a preview of each refused input and
 of a valid one at the same tip as the following commit; a commit between

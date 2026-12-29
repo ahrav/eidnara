@@ -1434,7 +1434,7 @@ describe("createEidnaraCommandHandler", () => {
                 );
                 expect(kernel.receipts.size).toBe(0);
                 const read = Array.from({ length: reads }, () => "kernel.read");
-                expect(transport.methods()).toEqual([...read, "kernel.commit", "kernel.read"]);
+                expect(transport.methods()).toEqual(["kernel.commit", ...read, "kernel.read"]);
                 transport.calls.length = 0;
                 const said = await answer(`mark_stale ${RULE} --yes`);
                 // The first session is under no name, and a named one's answer is that and the sentence.
@@ -1443,8 +1443,48 @@ describe("createEidnaraCommandHandler", () => {
                 expect(applied).toEndWith("\nReceipt #2.");
                 expect(said).toBe(`${applied}${reach}${reach && `\n${ALICE_BACK}`}`);
                 expect(kernel.receipts.size).toBe(1);
-                expect(transport.methods()).toEqual([...read, "kernel.commit", "kernel.commit"]);
+                expect(transport.methods()).toEqual(["kernel.commit", ...read, "kernel.commit"]);
             }
+            // The session's route named nobody, and the preview opens it anew under the name of now.
+            for (const [args, end] of [
+                [`mark_stale ${RULE}`, `\n${ALICE_REACH}`],
+                [`mark_stale ${RULE} --yes`, `\n${ALICE_REACH}\n${ALICE_BACK}`],
+            ] as const) {
+                const { answer, kernel, transport } = marked();
+                const reply = kernel.reply.bind(kernel);
+                kernel.reply = (call) => {
+                    transport.person = ALICE;
+                    return reply(call);
+                };
+                expect(await answer(args)).toEndWith(end);
+            }
+            // The same mark once more. A rejected memory is hidden from the read that says whose it is, a stale one is not.
+            for (const [event, end] of [
+                [
+                    "mark_stale",
+                    `\nTo have it back, state the rule again. A rule stored again has a new id.\n${ALICE_REACH}\n${ALICE_BACK}`,
+                ],
+                ["explicit_reject", ""],
+            ] as const) {
+                const { answer, kernel, transport } = marked();
+                transport.person = ALICE;
+                await answer(`${event} ${RULE} --yes`);
+                const said = await answer(`${event} ${RULE} --yes`);
+                expect(said).toStartWith("Eidnara Memory: Unchanged\n");
+                expect(said).toEndWith(end);
+                expect(said.includes(ALICE_REACH), event).toBe(end !== "");
+                expect(kernel.receipts.size).toBe(1);
+            }
+            // Whose the memory is cannot be read. The mark is made all the same, and its answer does not say it.
+            const { answer, kernel, transport } = marked();
+            transport.person = ALICE;
+            const reply = kernel.reply.bind(kernel);
+            kernel.reply = (call) =>
+                call.method === "kernel.read"
+                    ? { state: { kind: "unavailable", reason: "store_unavailable" } }
+                    : reply(call);
+            expect(await answer(`mark_stale ${RULE} --yes`)).toBe(applied);
+            expect(kernel.receipts.size).toBe(1);
         });
 
         it("answers a client without the TUI in its request, and prompts and toasts none of the text", async () => {

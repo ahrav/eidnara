@@ -303,8 +303,8 @@ can be invalidated later without violating any rule here.
     `dispositions` (`commit.rs:1224-1240`, asserted equal to the first
     response at `kernel_routes.rs:6116-6123`), so the TS command reports
     the stored verdict with `replayed: true`. Its `outcome_unknown`
-    branch (`memory-mark-command.ts:501-508`) covers a commit response
-    that omits the verdict (Q8).
+    branch (`packages/opencode-plugin/src/shared/memory-mark-command.ts#commitMark`)
+    covers a commit response that omits the verdict (Q8).
   - Definitely not applied / domain rejection (`invalid`:
     `invalid_input` for A1, A4; `not_found` for subject or evidence
     liveness or visibility; `admission_policy` for a subject without an
@@ -325,7 +325,7 @@ Same admission and guards as FileDispute, no write (A9). It is a query by
 effect but it reads the receipt table and the admission state, so its
 answer expires as soon as another envelope commits (FACT: the TS command
 accepts that the commit verdict may differ from the preview,
-`memory-mark-command.ts:510`). Consumers: the slash command's confirmation
+`packages/opencode-plugin/src/shared/memory-mark-command.ts#commitMark`). Consumers: the slash command's confirmation
 step only. Prohibited decision: a preview result never authorizes skipping
 any check at commit.
 
@@ -491,7 +491,7 @@ record itself has no lifecycle: NOT EARNED.
 | Freshness | Expires at the next commit touching the subject, its approvals, or the evidence |
 | Allowed consumers | The command's confirmation prompt |
 | Prohibited decisions | Skipping A1 to A5 at commit; reporting `applied` from a preview |
-| Mismatch | The commit's verdict wins (FACT: `memory-mark-command.ts:510-511`) |
+| Mismatch | The commit's verdict wins (FACT: `packages/opencode-plugin/src/shared/memory-mark-command.ts#commitMark`) |
 
 ### 9.2 Structured `reason` (PR A) as a projection of typed data
 

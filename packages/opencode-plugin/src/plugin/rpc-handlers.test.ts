@@ -262,6 +262,7 @@ describe("registerRpcHandlers", () => {
                 [undefined, "Name: none"],
             ] as const) {
                 const none = [undefined, undefined, undefined, undefined, undefined] as const;
+                const asked: unknown[] = [];
                 const { handlers } = register(
                     {},
                     DAEMON_STATUS,
@@ -269,14 +270,18 @@ describe("registerRpcHandlers", () => {
                     undefined,
                     undefined,
                     (...session) => {
-                        expect(session).toEqual([sessionId, process.cwd()]);
+                        asked.push(session);
                         return person;
                     },
                 );
+                // The sidebar shows no name, so its poll looks for none.
+                await handlers.get("sidebar-snapshot")?.({ sessionId });
+                expect(asked).toEqual([]);
                 const detail = (await handlers.get("status-detail")?.({
                     sessionId,
                 })) as unknown as StatusDetail;
                 expect(evenBlanks(detail.personLine ?? "")).toBe(line);
+                expect(asked).toEqual([[sessionId, process.cwd()]]);
             }
         } finally {
             configurePrincipal(undefined);

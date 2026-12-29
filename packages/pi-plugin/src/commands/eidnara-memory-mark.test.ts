@@ -327,14 +327,30 @@ describe("Pi /eidnara-memory-mark", () => {
             expect(text).toBe(`${applied}${reach}${reach && `\n${ALICE_BACK}`}`);
             expect(h.kernel.receipts.size).toBe(1);
             expect(h.transport.methods()).toEqual([
-                ...(person === undefined ? [] : ["kernel.read"]),
                 "kernel.commit",
+                ...(person === undefined ? [] : ["kernel.read"]),
                 "kernel.read",
                 "kernel.commit",
             ]);
             expect(JSON.stringify(logged)).toContain("mark_stale: applied");
             expect(JSON.stringify(logged)).not.toContain("alice");
         }
+        // The session's route named nobody, and the preview opens it anew under the name of now.
+        const h = harness();
+        h.kernel.seedDecision({
+            object_id: "mem_rule",
+            decision_kind: "PROJECT_RULES",
+            summary: "Use tabs.",
+            labeled: false,
+        });
+        const reply = h.kernel.reply.bind(h.kernel);
+        h.kernel.reply = (call) => {
+            h.transport.person = ALICE;
+            return reply(call);
+        };
+        const { text } = await h.run("mark_stale mem_rule");
+        expect(h.confirmations[0]?.message).toEndWith(`\n${ALICE_REACH}`);
+        expect(text).toEndWith(`\n${ALICE_REACH}\n${ALICE_BACK}`);
     });
 
     it("asks through the dialog when a served surface would change; declining writes nothing", async () => {

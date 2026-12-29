@@ -244,7 +244,8 @@ and the built Pi extension. With
 skipping it; the `fixture` part of the `native-addon` job sets it because it provides
 all three, so a skip there would mean a resolution or layout regression.
 
-The Bedrock-only files, those on standing rules and `compare-scripted` also need the pinned OpenCode (`opencode` on `PATH`
+The Bedrock-only files, those on standing rules, `gateway-opencode`, `named-session-pi` and `compare-scripted` also need
+the pinned OpenCode (`opencode` on `PATH`
 resolving to the `opencode.exe` the OpenCode release closure pins), `node`
 on `PATH` matching the Pi closure's interpreter pin, and `npm` with registry
 access: the first run installs `@earendil-works/pi-coding-agent` at the
