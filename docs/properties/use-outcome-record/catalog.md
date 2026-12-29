@@ -218,7 +218,9 @@ Existing check: `revision_changes_only_when_the_rendered_inputs_change`
 `rows_of_one_id_enter_the_revision_in_category_order`
 (`crates/daemon/src/canonical_memory.rs#rows_of_one_id_enter_the_revision_in_category_order`);
 `the_element_is_served_as_no_object_and_enters_the_revision`
-(`crates/daemon/src/canonical_memory.rs#the_element_is_served_as_no_object_and_enters_the_revision`). Status: unaudited.
+(`crates/daemon/src/canonical_memory.rs#the_element_is_served_as_no_object_and_enters_the_revision`);
+`a_session_is_told_what_became_of_a_rule_that_it_stated`
+(`crates/daemon/src/own_rule_changes_tests.rs#a_session_is_told_what_became_of_a_rule_that_it_stated`). Status: unaudited.
 Impact: A spurious revision change can request an unnecessary HARD fold. If
 the project, session, harness, role, and served IDs are unchanged and an
 earlier serve wrote its receipt, the serve replays that receipt instead of
@@ -1216,6 +1218,8 @@ Existing check: `a_hard_fold_records_its_frozen_composition_once_per_served_set`
 (`crates/daemon/src/canonical_memory.rs#rows_past_the_memory_budget_are_neither_injected_nor_digested`);
 `the_element_is_served_as_no_object_and_enters_the_revision`
 (`crates/daemon/src/canonical_memory.rs#the_element_is_served_as_no_object_and_enters_the_revision`);
+`a_session_with_no_changed_rule_looks_no_chain_up`
+(`crates/daemon/src/own_rule_changes_tests.rs#a_session_with_no_changed_rule_looks_no_chain_up`);
 `a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve`
 (`crates/daemon/src/use_outcome_writer_tests.rs#a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve`);
 Kernel half:

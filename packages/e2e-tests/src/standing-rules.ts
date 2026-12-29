@@ -216,15 +216,27 @@ export async function correctedSession(
     const sessionId = await stateIn(talk, [CORRECTED]);
     const [, folded] = await fold(talk, sessionId);
     const [correction] = scriptedCaptures([CORRECTION]) as [ScriptedCapture];
-    await stateIn(talk, [CORRECTION], [{ ...correction, replaces: CORRECTED.quote }]);
+    const later = await stateIn(talk, [CORRECTION], [{ ...correction, replaces: CORRECTED.quote }]);
+    // The project has read messages before this one, so their count does not tell that this one was offered.
+    await waitFor(
+        "the correction in memory",
+        async () => {
+            const stored = await storedStatements(talk.host, talk.identity(later));
+            return stored.has(shownAs(CORRECTION)) ? stored : undefined;
+        },
+        180_000,
+        talk.diagnostics,
+    );
     await talk.reopen(sessionId);
     const told = [await ask(talk, "Go on with the log files."), await ask(talk, "And the rest.")];
     return { folded: folded as CapturedBedrockRequest, told };
 }
 
 async function ask(talk: Talk, text: string): Promise<CapturedBedrockRequest> {
+    // An earlier session of the talk can have typed the same.
+    const earlier = requestsFor(talk.peer, text).length;
     await talk.prompt(text);
-    const request = requestsFor(talk.peer, text).at(-1);
+    const request = requestsFor(talk.peer, text).slice(earlier).at(-1);
     if (!request) throw new Error(`the provider got no request for ${text}\n${talk.diagnostics()}`);
     return request;
 }

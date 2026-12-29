@@ -12,7 +12,8 @@ use kernel::applicability::EvalBudget;
 use kernel::{Surface, SurfaceVisibility};
 use memory_store::ProjectMemoryComposition;
 
-use crate::kernel_routes::chain::{Caution, ChainEntry};
+use crate::kernel_routes::chain::{Caution, ChainEntry, chains_then, head_caution};
+use crate::kernel_routes::commit::names_bound_project;
 use crate::kernel_routes::project::ScopeFilter;
 use crate::kernel_routes::read::{
     MAX_READ_OBJECT_IDS, MAX_READ_ROW_BYTES, MAX_READ_ROWS, MAX_WALK_BYTES, ReadResponse,
@@ -380,7 +381,7 @@ impl CanonicalMemorySnapshot {
 
     /// The snapshot with `changes` behind its rows, outside every budget: the lines that tell what became of the rules
     /// which the block's own session stated.
-    fn telling(mut self, changes: Vec<CanonicalMemory>) -> Self {
+    pub(crate) fn telling(mut self, changes: Vec<CanonicalMemory>) -> Self {
         self.rows.extend(changes);
         let rows = std::mem::take(&mut self.rows);
         let told = Self::with_row_handle(self.known_as_of, self.truncated, rows, self.row_handle);
@@ -787,7 +788,7 @@ pub(crate) struct Stood {
     /// The ids beside it: of those that have a line, and behind them of those that had one and changed since.
     pub(crate) ids: Vec<String>,
     /// The lines that tell what became of the latter.
-    pub(crate) changes: Vec<String>,
+    pub(crate) lines: Vec<String>,
 }
 
 /// `common`, the read of a pass, with lasting statements that its session `session_id` recorded itself, read at the same
@@ -802,10 +803,7 @@ pub(crate) fn with_own_statements(
     session_id: &str,
     budget: f64,
     common: &CanonicalMemorySnapshot,
-    Stood {
-        ids: stood,
-        changes,
-    }: &Stood,
+    Stood { ids: stood, lines }: &Stood,
     joins: Option<&MayJoin<'_>>,
 ) -> Result<CanonicalMemorySnapshot, KernelOutcome> {
     let store = kernel.kernel_store()?;
@@ -866,8 +864,7 @@ pub(crate) fn with_own_statements(
     let mut behind = std::collections::HashSet::new();
     // The walk tests no visibility and no category: one that is for search alone takes no place here.
     while !ids.is_empty() {
-        let later = ids.split_off(ids.len().min(MAX_READ_OBJECT_IDS));
-        let page = std::mem::replace(&mut ids, later);
+        let page: Vec<String> = ids.drain(..ids.len().min(MAX_READ_OBJECT_IDS)).collect();
         let mut read = read_visible_page(
             &store,
             project,
@@ -919,27 +916,41 @@ pub(crate) fn with_own_statements(
         Vec::new(),
         Vec::new(),
         &std::collections::HashMap::new(),
+        f64::MAX,
+        common.row_handle,
+    );
+    // One trim to the whole share, also where it leaves rows out. A second one that keeps room for the notice, which
+    // the block tells of in its own way, would fit fewer rows here than the later passes fit of what is kept.
+    own.rows = trim_block_charging(
+        &[],
+        &[],
+        &own.rows,
+        &[],
         budget * OWN_STATEMENTS_SHARE,
+        crate::token_cache::cached_estimate_tokens,
         common.row_handle,
     );
     own.rows.truncate(MAX_READ_OBJECT_IDS);
-    let mut block = if own.inventory.lines.is_empty() {
+    let mut block = if own.rows.is_empty() {
         common.clone()
     } else {
         common.with_own(own, budget)
     };
-    let is_served = |id: &String| block.inventory.own.contains(id);
-    let waits = |id: &&String| behind.contains(*id) && !is_served(id);
-    let waiting = stood.iter().filter(waits).take(MAX_READ_OBJECT_IDS);
-    let mut kept: Vec<String> = waiting.cloned().collect();
-    let is_gone = |id: &&String| !returned.contains(*id) && !behind.contains(*id);
-    let gone: Vec<String> = stood.iter().filter(is_gone).cloned().collect();
+    let (mut kept, mut gone) = (Vec::new(), Vec::new());
+    for id in stood.iter().filter(|id| !block.inventory.own.contains(id)) {
+        if behind.contains(id) {
+            kept.push(id.clone());
+        } else if !returned.contains(id) {
+            gone.push(id.clone());
+        }
+        // The rest have a row, and their message is sent again or they find no room: their ids go.
+    }
+    kept.truncate(MAX_READ_OBJECT_IDS);
     if !gone.is_empty() {
-        let asked = &gone[..gone.len().min(MAX_CHANGES_TOLD)];
         let of = (kernel, &*store, project, &lists);
         // A failure proves nothing of any of them.
-        let found = changes_of(of, asked, &block.inventory.own, &limit()).unwrap_or_default();
-        let (told, changed) = told_changes(gone, found, changes);
+        let found = changes_of(of, &gone, &block.inventory.own, &limit()).unwrap_or_default();
+        let (told, changed) = told_changes(gone, found, lines);
         kept.extend(changed);
         if !told.is_empty() {
             block = block.telling(told);
@@ -960,11 +971,11 @@ type Found = (Vec<Became>, std::collections::HashMap<String, String>);
 
 /// The lines that tell of `ids`, which the store serves no more, by what was `found` of the first of them, and the ids that
 /// stay kept: both in the order of `ids`, and [`MAX_CHANGES_TOLD`] at most. One of which nothing was found keeps its line
-/// of `stood`.
+/// of `stood_lines`.
 fn told_changes(
     ids: Vec<String>,
     (changes, texts): Found,
-    stood: &[String],
+    stood_lines: &[String],
 ) -> (Vec<CanonicalMemory>, Vec<String>) {
     let shown_id = |id: &str| contest_id(&served(id)).into_owned();
     let quote = |lead: &str, id: &str| {
@@ -974,6 +985,9 @@ fn told_changes(
     let (mut told, mut kept) = (Vec::new(), Vec::new());
     let mut changes = changes.into_iter();
     for object_id in ids {
+        if kept.len() == MAX_CHANGES_TOLD {
+            break;
+        }
         let shown = shown_id(&object_id);
         let taken_out = format!("{TAKEN_OUT}{shown}");
         let line = match changes.next().unwrap_or(Became::Unknown) {
@@ -982,7 +996,7 @@ fn told_changes(
             Became::Unknown => {
                 let opening = format!("{shown}: ");
                 let is_of_it = |line: &&String| **line == taken_out || line.starts_with(&opening);
-                stood.iter().find(is_of_it).cloned()
+                stood_lines.iter().find(is_of_it).cloned()
             }
             Became::TakenOut => Some(taken_out),
             Became::Marked(word) => Some(format!("{shown}: {word}{}", quote(": ", &object_id))),
@@ -992,9 +1006,6 @@ fn told_changes(
                 Some(format!("{shown}: replaced by {}{text}", shown_id(&by)))
             }
         };
-        if kept.len() == MAX_CHANGES_TOLD {
-            break;
-        }
         kept.push(object_id.clone());
         told.extend(line.map(|content| CanonicalMemory {
             object_id,
@@ -1005,8 +1016,8 @@ fn told_changes(
     (told, kept)
 }
 
-/// What became of the statements `ids`, by one look at their chains, in a block that serves those of `own` as its session's.
-/// Each text is read as the session's reader is served.
+/// What became of the first [`MAX_CHANGES_TOLD`] of the statements `gone`, by one look at their chains, in a block that
+/// serves those of `own` as its session's. Each text is read as the session's reader is served.
 fn changes_of(
     (kernel, store, project, lists): (
         &KernelOpenCoordinator,
@@ -1014,13 +1025,14 @@ fn changes_of(
         &ProjectBinding,
         &kernel::ScopeListSlot,
     ),
-    ids: &[String],
+    gone: &[String],
     own: &[String],
     budget: &EvalBudget,
 ) -> Result<Found, kernel::KernelError> {
     #[cfg(test)]
     run_read_cut("changes");
-    let (tip, changes) = crate::kernel_routes::chain::chains_then(
+    let ids = &gone[..gone.len().min(MAX_CHANGES_TOLD)];
+    let (tip, changes) = chains_then(
         (store, project, lists),
         ids,
         kernel.chain_memo(),
@@ -1103,16 +1115,18 @@ impl Became {
             None => (head_id, caution),
             // A session review left the statement's own copy as the head, and the copy names the later sentence.
             Some(change) if change.effect == "replaced" => {
-                let row = preview.supersession_row(&change.memory)?;
-                let Some(row) = row.filter(|row| row.invalidated_commit_seq.is_none()) else {
+                let mut end = preview.supersession_row(&change.memory)?;
+                let scope = end.as_ref().and_then(|row| row.scope_id.clone());
+                let is_the_readers = names_bound_project(preview, filter, scope.as_deref())?;
+                while let Some(next) = end.as_mut().and_then(|row| row.superseded_by.take()) {
+                    end = preview.supersession_row(&next)?;
+                }
+                let is_live = |row: &kernel::SupersessionRow| row.invalidated_commit_seq.is_none();
+                let Some(end) = end.filter(|row| is_the_readers && is_live(row)) else {
                     return Ok(Self::TakenOut);
                 };
-                let scope = row.scope_id.as_deref();
-                if !crate::kernel_routes::commit::names_bound_project(preview, filter, scope)? {
-                    return Ok(Self::TakenOut);
-                }
-                let caution =
-                    crate::kernel_routes::chain::head_caution(preview, &change.memory, &row)?;
+                // One that was itself replaced, or written again, is named, and the store serves no text under its id.
+                let caution = head_caution(preview, &change.memory, &end)?;
                 (change.memory, caution)
             }
             Some(_) => return Ok(Self::TakenOut),

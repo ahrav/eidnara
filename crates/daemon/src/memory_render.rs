@@ -488,11 +488,8 @@ pub(crate) fn delivered_changes(m0: &str) -> Vec<String> {
         let close = format!("\n</{CHANGED_SINCE_STATED_SECTION}>");
         Some(lines.split_once(&close)?.0)
     };
-    let as_told = |line: &str| {
-        let line = line.replace("&lt;", "<").replace("&gt;", ">");
-        line.replace("&amp;", "&")
-    };
-    element().map_or_else(Vec::new, |lines| lines.lines().map(as_told).collect())
+    let unescape = crate::history_summarizer_validate::unescape_xml;
+    element().map_or_else(Vec::new, |lines| lines.lines().map(unescape).collect())
 }
 
 /// The frame of a delivered block: its opening line, [`PROJECT_MEMORY_NOTE`],

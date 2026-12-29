@@ -705,13 +705,10 @@ impl ProducerContext<'_> {
             return None;
         };
         let m0 = stored.frozen_units.iter().find(|unit| unit.key == "m0");
-        let changes = m0.map_or_else(Vec::new, |m0| {
+        let lines = m0.map_or_else(Vec::new, |m0| {
             crate::memory_render::delivered_changes(&m0.frozen_payload)
         });
-        let stood = Stood {
-            ids: stood,
-            changes,
-        };
+        let stood = Stood { ids: stood, lines };
         Some(Self {
             project_memory: Some(ask(common, &stood, joins)),
             ..self.clone()
@@ -26741,7 +26738,10 @@ pub(crate) mod tests {
         let s = store(dir.path());
         let [look_fails, question_fails] = [false; 2].map(Cell::new);
         let recorded: Cell<&[&str]> = Cell::new(&["own_a"]);
+        let lines_that_stood = std::cell::RefCell::new(Vec::new());
+        let told = "gone: marked stale: \"a < b\"";
         let ask = |common: &CanonicalMemorySnapshot, stood: &Stood, joins: Option<&MayJoin<'_>>| {
+            lines_that_stood.replace(stood.lines.clone());
             let stood = &stood.ids;
             let fails = joins.map_or(&look_fails, |_| &question_fails);
             if fails.get() {
@@ -26757,7 +26757,12 @@ pub(crate) mod tests {
                 content: format!("Rule {id}."),
             });
             let own = CanonicalMemorySnapshot::new(common.known_as_of(), false, own.collect());
-            CanonicalMemoryRead::Available(common.with_own(own.showing_its_rows(), 4_000.0))
+            let block = common.with_own(own.showing_its_rows(), 4_000.0);
+            CanonicalMemoryRead::Available(block.telling(vec![CanonicalMemory {
+                object_id: "gone".to_owned(),
+                category: crate::memory_render::CHANGED_SINCE_STATED_SECTION.to_owned(),
+                content: told.to_owned(),
+            }]))
         };
         let mut ctx = pctx("git:proj", dir.path().to_str().unwrap(), 1);
         ctx.project_memory = canonical_read(1, &[("shared", "PROJECT_RULES", "Rule shared.")]);
@@ -26787,6 +26792,7 @@ pub(crate) mod tests {
             (first.action.as_str(), rules),
             ("HARD", [true, true, false])
         );
+        assert_eq!(*lines_that_stood.borrow(), [""; 0]);
 
         recorded.set(&["own_a", "own_b"]);
         question_fails.set(true);
@@ -26795,6 +26801,8 @@ pub(crate) mod tests {
             (second.action.as_str(), rules),
             ("SOFT", [true, true, false])
         );
+        // What the stored block tells of changed statements goes with each question.
+        assert_eq!(*lines_that_stood.borrow(), [told]);
         question_fails.set(false);
         let (third, rules) = pass(3);
         assert_eq!((third.action.as_str(), rules), ("HARD", [true; 3]));

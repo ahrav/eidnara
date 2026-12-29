@@ -306,11 +306,8 @@ interface Extraction {
     decisions: { memories: { quote: string; replaces?: string }[] }[];
 }
 
-/** The messages of an extraction's prompt and the memories that it offers. */
-function asked(prompt: string): {
-    messages: { role: string; text: string }[];
-    existing_memories: { id: string; content: string }[];
-} {
+/** The messages of an extraction's prompt. */
+function asked(prompt: string): { messages: { role: string; text: string }[] } {
     return JSON.parse(prompt.slice(prompt.indexOf("{")));
 }
 
@@ -325,17 +322,15 @@ export const asksOfDecision = (prompt: string): boolean =>
  * gets a line where the decision is read behind its correction.
  */
 export function extraction(prompt: string, record: string[]): string {
-    const answer: Extraction = JSON.parse(
-        captureAnswer(prompt, scriptedCaptures([DECISION, CORRECTION])),
-    );
-    const stored = [...asked(prompt).existing_memories];
-    for (const memory of answer.decisions.flatMap(({ memories }) => memories)) {
-        const isDecision = memory.quote === DECISION.quote;
-        const changed = isDecision ? CORRECTION : DECISION;
-        memory.replaces = stored.find(({ content }) => content.includes(changed.quote))?.id;
-        if (isDecision && memory.replaces !== undefined) record.push(READ_LATE);
-    }
-    return JSON.stringify(answer);
+    const captures = scriptedCaptures([DECISION, CORRECTION]).map((capture) => ({
+        ...capture,
+        replaces: capture.quote === DECISION.quote ? CORRECTION.quote : DECISION.quote,
+    }));
+    const answer = captureAnswer(prompt, captures);
+    for (const { memories } of (JSON.parse(answer) as Extraction).decisions)
+        for (const { quote, replaces } of memories)
+            if (quote === DECISION.quote && replaces !== undefined) record.push(READ_LATE);
+    return answer;
 }
 
 const HOST_BIN = resolve(import.meta.dir, "../../../target/debug/eidnara-host");

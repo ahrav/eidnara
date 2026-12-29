@@ -38,6 +38,15 @@ fn changes(pass: &Value) -> Vec<String> {
     told(pass).1
 }
 
+/// The two requests behind `pass` have what it had, and m0 is not composed anew for them.
+async fn assert_stands(s: &OwnSession, pass: &Value) {
+    for _ in 0..2 {
+        let again = s.pass().await;
+        assert_ne!(again["action"], "HARD", "{again}");
+        assert_eq!(again["native_messages"], pass["native_messages"]);
+    }
+}
+
 /// The line of the rule of turn `turn` as the block has it.
 fn line(turn: usize) -> String {
     format!("{}: {}", OwnSession::id(turn), stored(turn))
@@ -81,11 +90,15 @@ impl OwnSession {
 
     /// Records `event` on the rule of turn `turn`.
     fn mark(&self, turn: usize, event: kernel::EventKind) {
-        let id = Self::id(turn);
+        self.mark_as(&Self::id(turn), event);
+    }
+
+    /// Records `event` on the memory `id`.
+    fn mark_as(&self, id: &str, event: kernel::EventKind) {
         self.0.change(&format!("{event:?}-{id}"), |envelope| {
-            let (stands, _) = envelope.subject_admission(&id)?.unwrap();
+            let (stands, _) = envelope.subject_admission(id)?.unwrap();
             let of = (stands.source_class, stands.taint_class);
-            let admission = kernel_route_fixtures::admission(&id, event, None, of);
+            let admission = kernel_route_fixtures::admission(id, event, None, of);
             envelope.record_admission(admission).map(drop)
         });
     }
@@ -205,7 +218,8 @@ impl OwnSession {
 
 /// The rule of turn 1 changes outside the session, or its message is sent again by a step back. The next request holds the
 /// summary's line with the old rule still, and one line that says what became of it, and the two requests behind it are
-/// the same. What the store serves no more is told by no word of it. The other lines of the block stand.
+/// the same. What the store serves no more is told by no word of it. The other lines of the block stand. Where the message
+/// is sent again, the summary is gone and nothing is said.
 #[tokio::test(flavor = "current_thread")]
 async fn a_session_is_told_what_became_of_a_rule_that_it_stated() {
     let id = OwnSession::id(1);
@@ -261,14 +275,7 @@ async fn a_session_is_told_what_became_of_a_rule_that_it_stated() {
             );
             assert_eq!(lines.len(), stood.len() + new.len(), "{became}: {lines:?}");
         }
-        for _ in 0..2 {
-            let again = s.pass().await;
-            assert_ne!(again["action"], "HARD", "{became}: {again}");
-            assert_eq!(
-                again["native_messages"], next["native_messages"],
-                "{became}"
-            );
-        }
+        assert_stands(&s, &next).await;
     }
 }
 
@@ -290,7 +297,9 @@ async fn the_lines_of_changed_rules_take_no_room_of_the_block() {
     s.summarize(1, (1, 4));
     let (lines, ..) = told(&s.flushed().await);
     assert!(own.clone().all(|n| lines.contains(&line(n))), "{lines:?}");
-    own.clone().for_each(|n| s.mark(n, MarkStale));
+    // One pass finds them all, and tells of the one that was stated last first.
+    let order = [504, 508, 501, 507, 502, 506, 503, 505];
+    order.iter().for_each(|n| s.mark(*n, MarkStale));
     let next = s.pass().await;
     let (lines, changes, _) = told(&next);
     assert_eq!(lines, full);
@@ -309,7 +318,7 @@ async fn the_lines_of_changed_rules_take_no_room_of_the_block() {
 /// line. A correction that the user typed in the session is one, also where it was itself contested and written again.
 #[tokio::test(flavor = "current_thread")]
 async fn a_rule_under_a_new_id_is_told_apart_from_a_correction() {
-    let (mut s, _) = OwnSession::summarized().await;
+    let (s, _) = OwnSession::summarized().await;
     let again = s.contest(&OwnSession::id(2), 20);
     let (lines, changes, _) = told(&s.pass().await);
     assert_eq!(changes, Vec::<String>::new());
@@ -319,6 +328,15 @@ async fn a_rule_under_a_new_id_is_told_apart_from_a_correction() {
     };
     assert!(has(&lines, &again, 2), "{lines:?}");
     assert_eq!(s.kept(), [again, OwnSession::id(1)]);
+
+    // Where the block has no line for the new row, that is told of.
+    let (s, _) = OwnSession::summarized().await;
+    let again = s.contest(&OwnSession::id(2), 20);
+    s.mark_as(&again, MarkStale);
+    let replaced = format!("mem-own-2: replaced by {again}");
+    assert_eq!(self::changes(&s.pass().await), [replaced]);
+
+    let (mut s, _) = OwnSession::summarized().await;
 
     // The correction stands in the session's own messages first, and the block does not serve it.
     s.turn(5, false).await;
@@ -382,6 +400,35 @@ async fn a_reviews_finding_names_the_later_sentence_and_not_the_copy() {
     s.review(1, "replaced", 9);
     assert_eq!(changes(&s.pass().await), [quoted]);
     s.erase(9).await;
+    assert_eq!(changes(&s.pass().await), [gone.as_str()]);
+
+    // The later sentence is one of this session's own, and the block has its line.
+    let (s, _) = OwnSession::summarized().await;
+    s.review(1, "replaced", 2);
+    assert_eq!(
+        changes(&s.pass().await),
+        ["mem-own-1: replaced by mem-own-2"]
+    );
+
+    // The later sentence was written again itself: it is no retired one, and its row is not served under that id. Once
+    // the row in its place is erased, nothing replaces the rule.
+    let (s, _) = OwnSession::summarized().await;
+    s.approved(9, &elsewhere(), None);
+    s.review(1, "replaced", 9);
+    s.contest(&OwnSession::id(9), 20);
+    assert_eq!(
+        changes(&s.pass().await),
+        ["mem-own-1: replaced by mem-own-9"]
+    );
+    s.erase(9).await;
+    assert_eq!(changes(&s.pass().await), [gone.as_str()]);
+
+    // The later sentence is kept for one person, and this session names none.
+    let (mut s, _) = OwnSession::summarized().await;
+    s.0.bound.principal = Some("alice".to_owned());
+    s.approved(9, &elsewhere(), None);
+    s.0.bound.principal = None;
+    s.review(1, "replaced", 9);
     assert_eq!(changes(&s.pass().await), [gone]);
 }
 
@@ -472,6 +519,76 @@ async fn the_newest_eight_changes_are_told() {
     assert!(!s.kept().contains(&OwnSession::id(4)));
 }
 
+/// A stale rule is quoted as the session's reader is served it. One whose text is restricted since is named alone.
+#[tokio::test(flavor = "current_thread")]
+async fn a_stale_rule_whose_text_is_restricted_is_not_quoted() {
+    let s = OwnSession::new().await;
+    ingest_evidence(&s.0.kernel, "ev", CITED, kernel::Sensitivity::Normal);
+    let scope = s.0.bound.kernel_project.scope_id();
+    s.0.change("citing", |envelope| {
+        let mut spec = statement(&scope, "mem-own-1", 1);
+        spec.payload.summary = stored(1);
+        spec.payload.rationale = OwnSession::said_in(1).to_string();
+        spec.evidence_id = Some("ev".to_owned());
+        envelope.insert_decision(spec)?;
+        verify_on(envelope, "mem-own-1", ("assistant", "memory_capture", 1))
+    });
+    s.mark(1, MarkStale);
+    let ids = [OwnSession::id(1)];
+    let quoted = format!("mem-own-1: marked stale: \"{}\"", stored(1));
+    assert_eq!(lines_of(&look(&s, &ids, &[])), [quoted]);
+    ingest_evidence(&s.0.kernel, "ev-2", CITED, kernel::Sensitivity::Sensitive);
+    assert_eq!(lines_of(&look(&s, &ids, &[])), ["mem-own-1: marked stale"]);
+}
+
+/// A quoted text is cut to 240 characters, as the excerpt of a contest is.
+#[tokio::test(flavor = "current_thread")]
+async fn a_long_rule_is_quoted_in_part() {
+    let s = OwnSession::new().await;
+    let scope = s.0.bound.kernel_project.scope_id();
+    s.0.change("long", |envelope| {
+        kernel_route_fixtures::ensure_domain(envelope, kernel_route_fixtures::MEMORY_DOMAIN)?;
+        let mut spec = statement(&scope, "mem-long", 1);
+        spec.payload.summary = format!("User stated: {}", "ab ".repeat(200));
+        spec.payload.rationale = OwnSession::said_in(1).to_string();
+        envelope.insert_decision(spec)?;
+        verify_on(envelope, "mem-long", ("assistant", "memory_capture", 1))
+    });
+    s.mark_as("mem-long", MarkStale);
+    let told = format!(
+        "mem-long: marked stale: \"User stated: {}ab\u{2026}\"",
+        "ab ".repeat(75)
+    );
+    assert_eq!(lines_of(&look(&s, &["mem-long".to_owned()], &[])), [told]);
+}
+
+/// The session's only rule changes, and later m1 grows until a pass composes m0 anew for that alone. The block has no
+/// statement of the session's own then, and the line and the id go on.
+#[tokio::test(flavor = "current_thread")]
+async fn the_line_goes_through_a_composition_for_length() {
+    let mut s = OwnSession::new().await;
+    for turn in 1..=4 {
+        s.turn(turn, turn == 1).await;
+    }
+    let done = "The helpers of these steps were renamed and their tests pass. ";
+    s.publish(1, (1, 4), "00000004", &done.repeat(80));
+    s.flushed().await;
+    s.mark(1, ExplicitReject);
+    assert_eq!(changes(&s.pass().await), ["taken out: mem-own-1"]);
+    for turn in 5..=8 {
+        s.turn(turn, false).await;
+    }
+    s.publish(2, (5, 12), "0000000c", &done.repeat(40));
+    let refolded = s.flushed().await;
+    assert_eq!(
+        refolded["materialize_reason"], "pressure_refold",
+        "{refolded}"
+    );
+    assert_eq!(changes(&refolded), ["taken out: mem-own-1"]);
+    assert_eq!(s.kept(), ["mem-own-1"]);
+    assert_stands(&s, &refolded).await;
+}
+
 /// What a pass reads of the session's own statements, where the block that stands has `ids` beside it and the lines `changes`.
 fn look(
     s: &OwnSession,
@@ -482,8 +599,8 @@ fn look(
         panic!("the common read is withheld");
     };
     let (kernel, project) = (&s.0.handler.kernel, &s.0.bound.kernel_project);
-    let (ids, changes) = (ids.to_vec(), changes.to_vec());
-    let stood = &canonical_memory::Stood { ids, changes };
+    let (ids, lines) = (ids.to_vec(), changes.to_vec());
+    let stood = &canonical_memory::Stood { ids, lines };
     canonical_memory::with_own_statements(kernel, project, "ses", 4_000.0, &common, stood, None)
         .unwrap()
 }
@@ -568,12 +685,11 @@ async fn a_rule_behind_the_newest_sixty_four_is_no_changed_one() {
     );
     assert_eq!(changes, Vec::<String>::new());
     assert!(s.kept().contains(&OwnSession::id(1)));
-    let next = s.pass().await;
-    assert_eq!(next["native_messages"], folded["native_messages"]);
+    assert_stands(&s, &folded).await;
     s.mark(1, ExplicitReject);
     let next = s.pass().await;
     assert_eq!(self::changes(&next), ["taken out: mem-own-1"]);
-    assert_eq!(s.pass().await["native_messages"], next["native_messages"]);
+    assert_stands(&s, &next).await;
 }
 
 /// The newest 64 rules pass their share of the block and leave room in it for a short one alone. An older rule that had a
@@ -611,7 +727,7 @@ async fn an_old_rule_that_the_newest_leave_room_for_keeps_its_line() {
         "{lines:?}"
     );
     assert_eq!(changes, Vec::<String>::new());
-    assert_eq!(s.pass().await["native_messages"], folded["native_messages"]);
+    assert_stands(&s, &folded).await;
 }
 
 /// A read of the session's rules ends at its byte cap, ahead of the oldest. Those have a row, so none of them changed.
@@ -628,8 +744,8 @@ async fn a_rule_behind_the_byte_cap_of_the_read_is_no_changed_one() {
     assert!(read.inventory().own.contains(&OwnSession::id(1)));
 }
 
-/// The session's own rules alone pass their share of the block, in a first fold and in a second one that takes the line of
-/// an older rule for newer ones. No notice tells of those without a line, and no line says that one of them changed.
+/// The session's own rules alone pass their share of the block in a second fold, which takes the line of an older rule for
+/// newer ones. No notice tells of those without a line, and no line says that one of them changed.
 #[tokio::test(flavor = "current_thread")]
 async fn own_rules_that_find_no_room_in_their_share_raise_no_notice() {
     let mut s = OwnSession::new().await;
@@ -651,5 +767,5 @@ async fn own_rules_that_find_no_room_in_their_share_raise_no_notice() {
     assert!(!lines.concat().contains("ALSO_IN_MEMORY"), "{lines:?}");
     assert_eq!(changes, Vec::<String>::new());
     assert!(!s.kept().contains(&OwnSession::id(1)));
-    assert_eq!(s.pass().await["native_messages"], folded["native_messages"]);
+    assert_stands(&s, &folded).await;
 }

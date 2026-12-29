@@ -2848,6 +2848,11 @@ async fn a_statement_that_a_step_back_sends_again_leaves_the_block() {
     let back = s.turn(6, false).await;
     assert_eq!(back["boundary"]["mid"], "00000004", "{back}");
     assert_eq!(shown(&back), [IN_BLOCK, IN_MESSAGE]);
+    // The rule did not change, and nothing is composed anew for it.
+    assert!(!back.to_string().contains("CHANGED_SINCE_STATED"), "{back}");
+    let again = s.pass().await;
+    assert_ne!(again["action"], "HARD", "{again}");
+    assert_eq!(again["native_messages"], back["native_messages"]);
 }
 
 /// A rule that the user corrects in the same session is there in its new words alone: as a message while that is sent, and
@@ -3107,7 +3112,7 @@ fn look_for_a_fold(
         common,
         &canonical_memory::Stood {
             ids: stood,
-            changes: Vec::new(),
+            lines: Vec::new(),
         },
         Some(&|_, message| sent != message),
     )?;
