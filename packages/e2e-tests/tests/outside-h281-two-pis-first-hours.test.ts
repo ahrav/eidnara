@@ -3,8 +3,9 @@
  *
  * A session of Pi with a scripted model and a small window is run until the history budget has dropped the summary of
  * its first tasks from the request. Five facts are stated in those first tasks and nowhere later. Then the session is
- * opened in a second process of Pi and the two take turns, and beside that arm stand four more: a second process that
- * takes one turn, the second process started and ended at once, a fork in its place, and the first process alone.
+ * opened in a second process of Pi and the two take turns, and beside that arm stand five more: a second process that
+ * takes one turn, the second process started and ended at once, a fork in its place, the first process alone, and
+ * the first process ended with another one that goes on in its place.
  * Behind each turn the case writes down where each fact still stands: in the request, in a stored summary, in Pi's
  * row, in the search, in the session file.
  *
@@ -46,7 +47,14 @@ const GROWTH = Number(process.env.H281_GROWTH ?? 60);
 const ROUNDS = Number(process.env.H281_ROUNDS ?? 8);
 /** Characters of filler in each prompt and each answer of a filler turn. */
 const FILLER_CHARS = Number(process.env.H281_FILLER ?? 2_400);
-const EVICTING = { compaction: { enabled: true, keepRecentTokens: 1 } };
+/**
+ * Pi refuses a compaction that keeps fewer tokens than `keepRecentTokens` behind its cut. With 1, as the repository's
+ * Pi cases set it, Pi writes a row for each fold; `H281_KEEP_RECENT` names another number, and with one that no
+ * session reaches Pi writes no row at all and goes on holding each message itself.
+ */
+const EVICTING = {
+    compaction: { enabled: true, keepRecentTokens: Number(process.env.H281_KEEP_RECENT ?? 1) },
+};
 /** Whether each arm has to end with the five facts found by the search, in every process. */
 const WANTS_REACH = process.env.H281_WANT_REACH === "1";
 
@@ -690,6 +698,15 @@ describe.skipIf(!active)("outside h281: two Pis, one long session, and the first
     arm("alone", async ({ first, turn, asks, note }) => {
         for (let round = 0; round < 2 * ROUNDS; round += 1) await turn(first, "alone");
         note(`the search as a tool call at the end, A: ${await asks(first)}`);
+    });
+
+    arm("resumed", async ({ first, start, turn, asks, note }) => {
+        // One writer at a time: the first process ends, and a process of its own opens the session and goes on.
+        note(`A has ended: ${await first.end("quit")}`);
+        const again = await start("A2");
+        note(`A2 has opened the session: ${JSON.stringify(again.opened)}`);
+        for (let round = 0; round < 2 * ROUNDS; round += 1) await turn(again, "alone, anew");
+        note(`the search as a tool call at the end, A2: ${await asks(again)}`);
     });
 
     arm("once", async ({ first, start, turn, asks, note }) => {
