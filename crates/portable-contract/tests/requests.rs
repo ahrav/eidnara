@@ -759,7 +759,7 @@ fn a_part_of_no_author_of_two_or_of_an_undefined_word_is_refused() {
 }
 
 /// The bounds count parts, the bytes of an id and the bytes of all texts together. Rejects a bound off by one, one that
-/// counts characters, and one that holds each text alone to the bound of all.
+/// counts characters, one that holds each text alone to the bound of all, and one that takes an empty text beside another.
 #[test]
 fn each_value_of_an_offer_is_held_to_its_bound() {
     let holds = |line: &str, is_inside: bool| {
@@ -798,6 +798,12 @@ fn each_value_of_an_offer_is_held_to_its_bound() {
     let full = parts(32, 2_048);
     holds(&offer(&full), true);
     holds(&offer(&full.replacen("xx", "xxx", 1)), false);
+    let two = parts(2, 1);
+    holds(&offer(&two), true);
+    holds(
+        &offer(&two.replacen(r#""text":"x""#, r#""text":"""#, 1)),
+        false,
+    );
     // An id stands once, whatever else the two parts say.
     let other = r#"{"id":"p-1","by":"tool","text":"u"}"#;
     holds(&offer(&format!("{PART},{other}")), false);

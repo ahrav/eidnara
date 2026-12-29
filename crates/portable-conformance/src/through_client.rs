@@ -842,8 +842,12 @@ impl Write for Counting {
             let room = (MAX_LINE_BYTES + 1).saturating_sub(self.line.len());
             self.line.extend_from_slice(&part[..part.len().min(room)]);
             if part.ends_with(b"\n") {
-                // The far end refuses each of the four by itself, so its id pairs no answer with a step.
+                // A step waits for an answer to one of the first three alone: the far end refuses each other request by
+                // itself, so its id pairs no answer with a step.
                 let id = match decode_request(&self.line) {
+                    Ok(Request::Bind(request)) => Some(request.request_id),
+                    Ok(Request::Find(request)) => Some(request.request_id),
+                    Ok(Request::Read(request)) => Some(request.request_id),
                     Ok(
                         Request::Reach(_)
                         | Request::End(_)
@@ -851,7 +855,6 @@ impl Write for Counting {
                         | Request::Capture(_),
                     )
                     | Err(_) => None,
-                    Ok(request) => Some(request.request_id().to_owned()),
                 };
                 let mut written = held(&self.seen.written);
                 *written = (written.0 + 1, id, 0);

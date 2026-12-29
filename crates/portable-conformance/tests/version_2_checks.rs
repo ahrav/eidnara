@@ -1092,6 +1092,23 @@ fn a_write_step_is_closed_and_its_line_holds_each_extra_member() {
     }
 }
 
+/// A `capture` step takes no member that it does not know, but for one inside a part, which goes on the line as written.
+#[test]
+fn a_capture_step_is_closed_but_for_its_parts() {
+    let is_step = |step: &Value| serde_json::from_value::<Step>(step.clone()).is_ok();
+    for (place, stands) in [
+        ("/capture", false),
+        ("/capture/form", false),
+        ("/capture/form/offer", false),
+        ("/capture/form/offer/parts/0", true),
+    ] {
+        let mut step = offer(json!("denied"));
+        assert!(is_step(&step), "{step}");
+        step.pointer_mut(place).expect("an object")["free"] = json!({});
+        assert_eq!(is_step(&step), stands, "{step}");
+    }
+}
+
 /// `host_records` is the contract's own source under version 2 too: a build lists it there, a Find asks it beside an
 /// alias and carries its candidates, and a case may need it of a Bind of version 2.
 #[test]

@@ -37,7 +37,8 @@ use portable_contract::{
 };
 
 use crate::case::{
-    CAUTIONED_SOURCE, END_WORD, MEMORY_SOURCE, REACH_WORD, lacking_inference, of_contract,
+    CAUTIONED_SOURCE, END_WORD, MEMORY_SOURCE, REACH_WORD, lacking_inference, lacks_inference,
+    of_contract,
 };
 use crate::provider::{
     Caution, Memory, OWN_WITHOUT_AUTHOR, Opened, Provider, ProviderError, Sent, SentCapture,
@@ -241,10 +242,9 @@ impl ScriptedProvider {
     fn capturing(&self, gateway: &str, request: &CaptureRequest) -> Option<&Binding> {
         let allowed = |binding: &&Binding| {
             let operation = Operation::Capture;
-            let lacked = lacking_inference(&binding.request.operations);
             binding.version == CONTRACT_VERSION_2
                 && self.serves(binding, MEMORY_SOURCE, operation)
-                && !lacked.iter().any(|entry| entry.operation == operation)
+                && !lacks_inference(&binding.request.operations, operation)
         };
         self.binding(gateway, &request.handle).filter(allowed)
     }
@@ -962,6 +962,8 @@ impl Provider for ScriptedProvider {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
     use portable_contract::{Author, MemoryContent, PutForm, WriteForm};
     use serde_json::{Map, Value, json};
 
@@ -997,7 +999,7 @@ mod tests {
         }
     }
 
-    /// The answer to an `offer` of parts, each an id, an author and a text.
+    /// The answer to an `offer` of parts, each an id, an author and a text, under a request id of its own.
     fn offered(
         provider: &mut ScriptedProvider,
         gateway: &str,
@@ -1008,8 +1010,10 @@ mod tests {
             let part = json!({"id": id, "by": by, "text": text});
             part.as_object().expect("an object").clone()
         };
+        static SENT: AtomicU32 = AtomicU32::new(0);
+        let request_id = format!("c-{}", SENT.fetch_add(1, Ordering::Relaxed));
         let sent = SentCapture {
-            request_id: "c".into(),
+            request_id: request_id.clone(),
             handle: handle.into(),
             deadline_ms: 1000,
             form: CaptureCallForm::Offer {
@@ -1017,7 +1021,7 @@ mod tests {
             },
         };
         let answer = provider.capture(gateway, &sent).expect("it completes");
-        assert_eq!(answer.request_id.as_deref(), Some("c"));
+        assert_eq!(answer.request_id, Some(request_id));
         answer.body
     }
 
@@ -1045,9 +1049,10 @@ mod tests {
         outcome: CaptureOutcome::Denied,
     };
 
-    /// Rejects a store that tells a part by less than its id, its author and its text, that keeps the parts of two sessions
-    /// under one, that tells a workspace by the project its Bind maps it to, or that forgets a session's parts with its
-    /// gateway or at a restart.
+    /// Rejects a store that tells a part by less than its id, its author and its text or by the request that held it, that
+    /// weighs an `offer` as a whole, that loses the order of the parts, that keeps the parts of two sessions under one,
+    /// that tells a workspace by the project its Bind maps it to, or that forgets a session's parts with its gateway or at
+    /// a restart.
     #[test]
     fn a_part_is_held_once_for_its_three_names_and_its_three_members() {
         let mut provider = ScriptedProvider::optional_operations();
@@ -1055,16 +1060,32 @@ mod tests {
         let words = "capture infer";
         let handle = bound(&mut provider, "g", own, words);
         let kite = ["k", "user", "kite"];
-        for parts in [&[kite, ["l", "user", "kite"]][..], &[kite], &[kite]] {
+        for parts in [
+            &[["m", "tool", "kite"]][..],
+            &[kite],
+            &[["l", "user", "kite"], kite],
+            &[kite],
+        ] {
             assert_eq!(offered(&mut provider, "g", &handle, parts), ACCEPTED);
         }
+        let [parts] = provider.store.parts.values().collect::<Vec<_>>()[..] else {
+            panic!("one session's parts");
+        };
+        let ids: Vec<&str> = parts.iter().map(|part| part.id.as_str()).collect();
+        assert_eq!(ids, ["m", "k", "l"]);
         provider.close("g").expect("it closes");
         let restarted = provider.set_store(&StoreState::Restarted);
         restarted.expect("a state");
         let handle = bound(&mut provider, "h", own, words);
         assert_eq!(offered(&mut provider, "h", &handle, &[kite]), ACCEPTED);
-        let mut expected =
-            HashSet::from(["w p s k user kite", "w p s l user kite"].map(str::to_owned));
+        let mut expected = HashSet::from(
+            [
+                "w p s k user kite",
+                "w p s l user kite",
+                "w p s m tool kite",
+            ]
+            .map(str::to_owned),
+        );
         assert_eq!(held(&provider), expected);
         for part in [["k", "assistant", "kite"], ["k", "user", "kites"]] {
             assert_eq!(offered(&mut provider, "h", &handle, &[part]), ACCEPTED);
@@ -1086,8 +1107,9 @@ mod tests {
         }
     }
 
-    /// No `offer` that is denied, refused or unavailable leaves a part, and no other request hands one in: each of these is
-    /// sent on a provider that serves `capture`, and the last `offer` is the control that a part taken is seen. The
+    /// No `offer` that is denied, refused or unavailable leaves a part or takes away an earlier one, and no other request
+    /// hands one in: each of these is sent on a provider that serves `capture`, and the last `offer` is the control that a
+    /// part taken is seen. The
     /// answer under a handle that no gateway issued is the one of an `offer` ahead of Bind.
     #[test]
     fn an_offer_that_is_not_accepted_and_one_in_another_request_leave_no_part() {
@@ -1096,6 +1118,10 @@ mod tests {
         let kite = [["k", "user", "kite"]];
         let ahead = offered(&mut provider, "g", NO_BINDING, &kite);
         let handle = bound(&mut provider, "g", own, "find read write capture infer");
+        let earlier = [["e", "user", "lamp"]];
+        assert_eq!(offered(&mut provider, "g", &handle, &earlier), ACCEPTED);
+        let kept = held(&provider);
+        assert_eq!(kept, HashSet::from(["w p s e user lamp".to_owned()]));
         let unissued = offered(&mut provider, "g", "a-handle-no-gateway-issued", &kite);
         assert_eq!([ahead, unissued], [DENIED, DENIED]);
         for (gateway, words) in [("none", "find infer"), ("lacking", "capture")] {
@@ -1177,12 +1203,12 @@ mod tests {
                 outcome: CaptureOutcome::Unavailable
             }
         );
-        assert_eq!(held(&provider), HashSet::new());
+        assert_eq!(held(&provider), kept);
         provider.store.unavailable = false;
         assert_eq!(offered(&mut provider, "g", &handle, &kite), ACCEPTED);
         assert_eq!(
             held(&provider),
-            HashSet::from(["w p s k user kite".to_owned()])
+            HashSet::from(["w p s e user lamp", "w p s k user kite"].map(str::to_owned))
         );
     }
 }

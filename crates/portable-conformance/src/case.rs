@@ -76,13 +76,20 @@ pub(crate) const END_WORD: &str = "end";
 /// The word of Bind's `operations` that allows the provider to hand the binding model work.
 const INFER_WORD: &str = "infer";
 
+/// The operations that work on an answer of the host's own model.
+const NEEDING_INFERENCE: [Operation; 2] = [Operation::Capture, Operation::Summarize];
+
+/// Whether Bind's `operations` list this one of [`NEEDING_INFERENCE`] without `infer`.
+pub(crate) fn lacks_inference(operations: &[String], operation: Operation) -> bool {
+    let lists = |word: &str| operations.iter().any(|listed| listed == word);
+    NEEDING_INFERENCE.contains(&operation) && lists(operation.word()) && !lists(INFER_WORD)
+}
+
 /// What a binding of version 2 lacks where the build lists `capture` and `summarize`: each of the two that Bind's
 /// `operations` list without `infer`.
 pub(crate) fn lacking_inference(operations: &[String]) -> Vec<Unsupported> {
-    let lists = |word: &str| operations.iter().any(|listed| listed == word);
-    let needing = [Operation::Capture, Operation::Summarize].into_iter();
-    needing
-        .filter(|operation| lists(operation.word()) && !lists(INFER_WORD))
+    (NEEDING_INFERENCE.into_iter())
+        .filter(|operation| lacks_inference(operations, *operation))
         .map(|operation| Unsupported {
             operation,
             reason: UnsupportedReason::NeedsInference,
@@ -1810,11 +1817,10 @@ impl Grant {
     /// Whether the binding's `operations` and `sources` admit a `write` or a `capture` of the source under version 2. A
     /// `capture` that the binding lacks for want of inference is not admitted.
     fn admits_under_version_2(&self, source: &str, operation: Operation) -> bool {
-        let lacked = lacking_inference(&self.operations);
         source == MEMORY_SOURCE
             && self.lists(operation.word())
             && self.sources.iter().any(|listed| listed == source)
-            && !lacked.iter().any(|entry| entry.operation == operation)
+            && !lacks_inference(&self.operations, operation)
     }
 
     /// Whether the source answers from the records of a workspace: `memory`, or an alias that a `reach` mapped.

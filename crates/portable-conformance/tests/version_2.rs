@@ -1121,8 +1121,9 @@ fn a_capture_that_its_binding_allows_is_served_where_the_build_lists_it_and_is_n
     }
 }
 
-/// Each `capture` arrives at its gateway with the parts of its step as the file writes them, one out of the contract's form
-/// among them, and under the handle of the gateway it names: its own, another's where `handle_of` says so, or none.
+/// Each `capture` arrives at its gateway with the deadline and the parts of its step as the file writes them, one out of the
+/// contract's form among them, under a request id of its own and under the handle of the gateway it names: its own,
+/// another's where `handle_of` says so, or none.
 #[test]
 fn a_capture_arrives_at_its_gateway_under_the_handle_and_with_the_parts_of_its_step() {
     let mut elsewhere = text_of("capture-not-listed");
@@ -1134,25 +1135,39 @@ fn a_capture_arrives_at_its_gateway_under_the_handle_and_with_the_parts_of_its_s
     for step in steps.iter_mut().filter(sent_there) {
         step["capture"]["handle_of"] = json!("h");
     }
-    for (case, handle_of) in [
+    for (mut case, handle_of) in [
         (text_of("capture-by-no-author"), "g"),
         (text_of("capture-without-infer"), "lacking"),
         (text_of("capture-before-bind"), ""),
         (elsewhere, "h"),
     ] {
+        let steps = case["steps"].as_array_mut().expect("the steps");
+        for (count, step) in steps.iter_mut().filter(sent_there).enumerate() {
+            step["capture"]["deadline_ms"] = json!(count + 1);
+        }
         let mut provider = Faulty::new(None);
         let read = serde_json::from_value(case.clone()).expect("the case decodes");
         let result = run(&mut provider, &[read], "t").cases.remove(0).result;
         assert_eq!(result, CaseResult::Pass);
         let handle = provider.binds.get(handle_of);
         let handle = handle.map_or(NO_BINDING, |(_, handle)| handle);
+        let mut ids = HashSet::new();
         let sent = provider.captures.iter().map(|(gateway, sent)| {
             let line: Value = serde_json::from_slice(&sent.line()).expect("a line of JSON");
-            json!([gateway, line["capture"]["handle"], line["capture"]["offer"]])
+            let of = &line["capture"];
+            assert!(ids.insert(of["request_id"].to_string()), "{line}");
+            json!([gateway, of["handle"], of["deadline_ms"], of["offer"]])
         });
         let stated = case["steps"].as_array().unwrap().iter();
         let stated = stated.filter_map(|step| step.get("capture"));
-        let stated = stated.map(|of| json!([of["gateway"], handle, of["form"]["offer"]]));
+        let stated = stated.map(|of| {
+            json!([
+                of["gateway"],
+                handle,
+                of["deadline_ms"],
+                of["form"]["offer"]
+            ])
+        });
         let (sent, stated): (Vec<_>, Vec<_>) = (sent.collect(), stated.collect());
         assert!(!sent.is_empty() && sent == stated, "{sent:?}");
     }

@@ -32,6 +32,7 @@ pub fn passes_but_for_the_optional_operations(provider: &mut dyn Provider, host_
         (name, CaseResult::NotServed { capability })
     });
     let report = run(provider, &cases, host_revision);
+    assert_eq!(report.cases.len(), cases.len());
     for case in &report.cases {
         let named = unserved.iter().find(|(name, _)| *name == case.name);
         let expected = named.map_or(&CaseResult::Pass, |(_, result)| result);

@@ -292,7 +292,8 @@ pub struct Sent<T> {
 }
 
 /// A `capture` as the suite sends it. Its form is the case's own and no request of the contract, so that a part can lack
-/// an author, state two or hold a word the contract does not define: a provider decodes [`SentCapture::line`].
+/// an author, state two in a list or hold a word the contract does not define: a provider decodes [`SentCapture::line`].
+/// A part goes through a map, so no case sends one that holds `by` twice; the contract crate's own tests refuse that line.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SentCapture {
     pub request_id: String,
