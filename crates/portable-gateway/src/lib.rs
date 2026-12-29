@@ -205,7 +205,7 @@ use std::sync::atomic::Ordering;
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
     Candidate, Capability, CaptureAnswer, CaptureBody, CaptureOutcome, CaptureRequest, Coverage,
-    EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest,
+    EndAnswer, EndBody, EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, Freshness,
     HOST_RECORDS_SOURCE, HOST_REFERENCES_SOURCE, Malformed, Operation, ReachAnswer, ReachBody,
     ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request,
     Retention, SERVED_VERSIONS, SourceReport, WriteAnswer, WriteBody, WriteForm, WriteOutcome,
@@ -1091,7 +1091,18 @@ impl<D: Daemon> Gateway<D> {
         )
         .await;
         let of_references = match &references {
-            Some(Some(_)) => searched.of_candidates,
+            // The index is a copy that the host alone keeps level with its records, and the provider is never told how
+            // far behind it is: the report of the references never vouches that the copy is current.
+            Some(Some(_)) => searched.of_candidates.map(|coverage| match coverage {
+                Coverage::Complete { .. } => Coverage::Complete {
+                    freshness: Freshness::Stale,
+                },
+                Coverage::Partial { gap, .. } => Coverage::Partial {
+                    gap,
+                    freshness: Freshness::Stale,
+                },
+                other => other,
+            }),
             Some(None) => Some(Coverage::Unavailable),
             None => None,
         };
