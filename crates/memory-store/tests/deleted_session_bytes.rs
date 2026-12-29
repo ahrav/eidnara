@@ -407,8 +407,10 @@ fn a_store_that_opens_over_a_log_truncates_it() {
     assert_text_gone(dir.path(), "behind the first truncation of the next store");
 }
 
-/// The wait for the store's own connection counts against the same limit, and a call that it ends leaves the mark. It fails
-/// a limit on another process's locks alone.
+/// A call that finds the store's own connection taken answers `Deadline` while it is still taken, and leaves the mark. The
+/// connection is given back behind the answer alone, so a wait with no limit never answers: the minute then ends the test
+/// and gives the connection back, for the threads to end. It fails a limit on another process's locks alone, also one
+/// that answers the same error once the connection is free.
 #[test]
 fn a_truncation_waits_for_the_connection_within_its_limit() {
     let dir = tempfile::tempdir().unwrap();
@@ -418,22 +420,29 @@ fn a_truncation_waits_for_the_connection_within_its_limit() {
     assert_eq!(dropped.unwrap().count, 1);
     let (taken, is_taken) = std::sync::mpsc::channel();
     let (release, released) = std::sync::mpsc::channel::<()>();
+    let (answer, answered) = std::sync::mpsc::channel();
     std::thread::scope(|scope| {
         let store = &store;
         scope.spawn(move || {
             store.with_conn_for_test(|_| {
                 taken.send(()).unwrap();
-                let _ = released.recv_timeout(Duration::from_secs(10));
+                let _ = released.recv();
                 Ok(())
             })
         });
         is_taken.recv().unwrap();
-        let refused = store.truncate_cleared_captures(Duration::from_millis(20));
+        scope.spawn(move || {
+            let _ = answer.send(store.truncate_cleared_captures(Duration::from_millis(20)));
+        });
+        let refused = answered.recv_timeout(Duration::from_secs(60));
         drop(release);
-        assert!(matches!(
-            refused,
-            Err(MemoryStoreError::Store(StoreError::Deadline))
-        ));
+        assert!(
+            matches!(
+                refused,
+                Ok(Err(MemoryStoreError::Store(StoreError::Deadline)))
+            ),
+            "while the connection was taken: {refused:?}"
+        );
     });
     assert!(truncates(&store));
 }
